@@ -38,4 +38,4 @@ A core goal of `gamma` is rebuilding Miguel’s own fluency in mathematics, logi
 
 - Keep `README.md` and subfolder `README.md` indexes accurate whenever adding a new study, benchmark, or design folder.
 - Every runnable subfolder under `02-studies/`, `03-bench/`, or `04-designs/` must have a short `README.md` stating what question it tests, prerequisites, and exact commands to re-run it.
-- Verify links and run builds/tests before committing. Do not push upstream unless asked.
+- Verify links and run builds/tests before committing, then push directly to `origin/main` so Miguel can review on GitHub and iterate.
