@@ -25,7 +25,7 @@ gamma/
 
 ## Where to start
 
-- **Current design thesis (`v1`):** [04-designs/gamma-thesis.md](04-designs/gamma-thesis.md) — our falsifiable four-pillar hypothesis for a stratified verified-machine core (`γ0` vs. `γ1+` scope and stress tests).
+- **Current design thesis & User’s Guide (`v0.1` draft):** [04-designs/gamma-thesis.md](04-designs/gamma-thesis.md) · [04-designs/gamma-guide.md](04-designs/gamma-guide.md) — our falsifiable four-pillar hypothesis plus a concrete syntax, host-integration, and CLI walkthrough written before implementation.
 - **Systems & languages comparison:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) — comparative table and concrete code examples across Erlang/OTP, Rust (+ Verus/Aeneas), OCaml/OxCaml, Lean 4 (+ Veil), Koka, Unison, Temporal/Restate, Pi Durable, F\*/Dafny, TLA+/Quint, ETAS, and Nulang.
 - **Journal:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) · [journal/2026-12-10-the-fusion-question.md](journal/2026-12-10-the-fusion-question.md).
 - **Benchmark design:** [03-bench/README.md](03-bench/README.md) — the shared durable/concurrent task problem and four maintainability stress tests.
