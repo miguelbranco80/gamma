@@ -25,6 +25,6 @@ gamma/
 
 ## Where to start
 
-- **Systems & languages comparison:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) — comparative table and concrete code examples across Erlang/OTP, Rust (+ Verus/Aeneas), OCaml/OxCaml, Lean 4 (+ Veil), Koka, Unison, Temporal/Restate, Pi Durable, F\*/Dafny, and TLA+/Quint.
+- **Systems & languages comparison:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) — comparative table and concrete code examples across Erlang/OTP, Rust (+ Verus/Aeneas), OCaml/OxCaml, Lean 4 (+ Veil), Koka, Unison, Temporal/Restate, Pi Durable, F\*/Dafny, TLA+/Quint, ETAS, and Nulang.
 - **Starting note:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) — context coming out of [`sloppy-pi-proofs`](https://github.com/miguelbranco80/sloppy-pi-proofs).
 - **Benchmark design:** [03-bench/README.md](03-bench/README.md) — the shared durable/concurrent task problem and four maintainability stress tests.

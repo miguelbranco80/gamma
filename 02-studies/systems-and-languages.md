@@ -22,6 +22,8 @@ Very different languages and runtime systems have spent decades solving differen
 | **F\* / Low\* & Dafny** | Verification-aware compilers | Logic & boundary bugs inside verified cores | Auto-active SMT verification integrated with executable code; F\*/Low\* compiles to zero-GC C; Dafny compiles to JS/Go/C#/Java/Python | Extracted Dafny code carries runtime/BigInt shims; async/I/O shells around the verified core remain empirical |
 | **TLA+ / Quint & P** | Protocol spec & model checkers | Concurrency deadlocks, subtle interleavings, design flaws | State-machine modeling, exhaustive bounded BFS, temporal liveness (`<>`), trace validation (`B_impl ⊆ B_spec`), P actor state machines | Standalone specs rot unless mechanically coupled to CI via trace validation or codegen; finite bounds without induction |
 | **Temporal / Restate / Pi Durable** | Durable execution runtimes | Process crashes, retries, multi-day waits, lost progress | Deterministic replay (Temporal), journaled RPC/state (Restate), or explicit state-machine tasks + clean effect seams (Pi Durable) | Host language (TS/Go/Java) can't statically enforce replay rules, child lifetimes, idempotency obligations, or `wake()` liveness |
+| **ETAS** | Effect-typed agent language | Unchecked agent tool calls, hidden nondeterminism, policy drift | Rust compiler + row-polymorphic effects + typed action-trace indices + compile-time `trace specs` & policy checks (formal soundness proofs) | Research prototype; focuses on typed traces & policy safety rather than full crash-safe distributed durability, upgrades, or host liveness |
+| **Nulang** | Concurrent durable actor language | Aliasing races, effect chaos, actor crashes, ad-hoc persistence | Combines Erlang-style supervised actors, Pony reference capabilities (incl. `lineariso`), row-polymorphic algebraic effects (WasmFX), `nudb` persistence & ORCA GC | Young/ambitious runtime; does not yet provide machine-checked crash-replay soundness, Lean/SMT application invariant proofs, or static upgrade proofs |
 
 ---
 
@@ -278,9 +280,53 @@ async function temporalStyleWorkflow(id: string) {
 
 ---
 
+## 11. ETAS — Effect-typed agent language with static policy & trace specs
+
+**Why study it:** Directly relevant prior art sitting right at the intersection of **effect systems**, **agent security**, and **formal soundness**. Built in Rust ([`etas-project/etas`](https://github.com/etas-project/etas)), ETAS treats LLM inference, tool calls, region-scoped resources, approvals, and execution traces as first-class semantic elements rather than library callbacks.
+
+**What it gives you:**
+- **Dual behavioral indices:** Every computation is statically typed with both an *escaping effect row* (what external/agentic effects can happen) and a *persistent abstraction of its typed action trace*.
+- **Compile-time policy & trace specs:** Supports `type specs`, `callable specs`, and `trace specs` enforcing allow/deny and temporal constraints statically — emitting explicit *residual obligations* only when dynamic resources prevent full static proof.
+- **Formal core calculus:** Proves preservation, progress, type/effect soundness, handler trace-transparency, and policy safety, while distinguishing *requested*, *handled*, *denied*, and *committed* events in dynamic traces.
+
+```text
+// Illustrative ETAS-style flow: region-scoped FS write + explicit effect row
+effect AskArchitect {
+    action clarify(question: string) -> string;
+}
+
+public flow implement<R ~ Region>(var self, task: string, path: WorkspacePath<R>) -> string
+    ![AskArchitect.clarify, Fs.write<R>, Error<std.fs.IOError>] {
+    let design = perform AskArchitect.clarify(task);
+    ...
+}
+```
+
+**Where it still leaks:** Experimental research prototype; its focus is typed traces, handler transparency, and agent policy enforcement rather than full crash-safe distributed durability, `v1 → v2` schema upgrades across restarts, or machine-checked storage/host-liveness recovery.
+
+**Start reading:** [*ETAS: An Effect-Typed Language for Agent Systems*](https://arxiv.org/abs/2607.17780) (arXiv:2607.17780) · [`github.com/etas-project`](https://github.com/etas-project).
+
+---
+
+## 12. Nulang — Actors + Pony reference capabilities + algebraic effects + durable state
+
+**Why study it:** Directly relevant prior art that already attempts to synthesize **four** of the mechanisms in this document inside one Rust-built language and runtime ([`nulang.org`](https://nulang.org/), [`nulang-org/nulang`](https://github.com/nulang-org/nulang)). Reading Nulang closely is essential so we see what happens when you actually fuse actors, linear capabilities, algebraic effects, and persistence in one system.
+
+**What it gives you:**
+- **Erlang-style actors & supervision:** Isolated state and fault-tolerant supervision trees without forcing ordinary local code into actor ceremony.
+- **Pony-style reference capabilities (`iso`, `trn`, `ref`, `val`, `box`, `tag`, `lineariso`):** Static data-race freedom plus linear isolated ownership (`lineariso`) across concurrent actor boundaries, paired with ORCA concurrent GC.
+- **Row-polymorphic algebraic effects:** Clean effect tracking, with an experimental **WasmFX** stack-switching backend for suspending effects, plus a bytecode VM / Cranelift JIT.
+- **Built-in durable persistence (`nudb`):** Treats persistent actor state as a first-class runtime concept.
+
+**Where it still leaks:** Ambitious, early-stage full-stack language/runtime — does not yet establish formal machine-checked crash-replay soundness, static separation of idempotent vs. non-recoverable external side effects, schema-upgrade proofs, or Lean/Verus-grade application-invariant verification.
+
+**Start reading:** [Nulang](https://nulang.org/) · [`github.com/nulang-org/nulang`](https://github.com/nulang-org/nulang).
+
+---
+
 ## What none of them unifies cleanly yet
 
-Every single system above excels at **one or two** axes of long-term maintainability — and leaves the rest to convention or external testing:
+Every single system above excels at **one or more** axes of long-term maintainability — and leaves key gaps open:
 
 - **Erlang** nails runtime fault isolation, supervision lifetimes, and hot upgrades, without static types or formal proofs.
 - **Rust + Verus** nails aliasing, native speed, and erased proofs, while async cancellation and I/O liveness stay awkward.
@@ -288,5 +334,6 @@ Every single system above excels at **one or two** axes of long-term maintainabi
 - **Lean 4 + Veil** nails mathematical proofs and refinement, without production runtime durability/supervision ergonomics.
 - **Austral / Idris 2** nail strict linear cleanup obligations, without mainstream ecosystems or distributed crash semantics.
 - **Temporal / Pi Durable** nail practical durability in mainstream languages, without compiler-enforced replay, effect, or lifetime guarantees.
+- **ETAS** and **Nulang** come closest to this intersection — ETAS on typed agent effects, trace specs, and policy soundness; Nulang on fusing supervised actors, linear reference capabilities, algebraic effects, and durable state — yet neither yet closes the full loop from **compiler-enforced crash/replay & non-recoverable effect obligations** down to **verified storage/runtime recovery and application invariants**.
 
-Our next step in `gamma` is **not** to invent a giant language combining all ten. It is to study **two contrasting beasts deeply first** (starting with **Erlang/OTP** and **Rust + Verus**, alongside a daily **Lean 4** foundations track) and isolate **one concrete maintainability guarantee** that existing stacks fail to enforce cleanly.
+Our next step in `gamma` is **not** to invent a giant language combining all twelve. It is to study **two contrasting systems deeply first** (starting with **Erlang/OTP** and **Rust + Verus**, alongside a daily **Lean 4** foundations track — and reading ETAS and Nulang closely as direct prior art) and isolate **one concrete maintainability guarantee** that existing stacks fail to enforce cleanly.
