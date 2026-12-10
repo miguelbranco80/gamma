@@ -347,5 +347,3 @@ Every single system above excels at **one or more** axes of long-term maintainab
 - **Austral / Idris 2** nail strict linear cleanup obligations, without mainstream ecosystems or distributed crash semantics.
 - **Temporal / Pi Durable** nail practical durability in mainstream languages, without compiler-enforced replay, effect, or lifetime guarantees.
 - **ETAS** and **Nulang** come closest to this intersection — ETAS on typed agent effects, trace specs, and policy soundness; Nulang on fusing supervised actors, linear reference capabilities, algebraic effects, and durable state — yet neither yet closes the full loop from **compiler-enforced crash/replay & non-recoverable effect obligations** down to **verified storage/runtime recovery and application invariants**.
-
-Our next step in `gamma` is **not** to invent a giant language combining all twelve. It is to study **two contrasting systems deeply first** (starting with **Erlang/OTP** and **Rust + Verus**, alongside a daily **Lean 4** foundations track — and reading ETAS and Nulang closely as direct prior art) and isolate **one concrete maintainability guarantee** that existing stacks fail to enforce cleanly.
