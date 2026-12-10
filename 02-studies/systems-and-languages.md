@@ -324,6 +324,18 @@ public flow implement<R ~ Region>(var self, task: string, path: WorkspacePath<R>
 
 ---
 
+## Historical pillars and lineage
+
+Several foundational languages and verification landmarks shaped the ideas above. We keep them out of the active hands-on table to stay focused, while noting where each core mechanism came from:
+
+- **Haskell (+ QuickCheck & Liquid Haskell):** Pioneered separating pure computation from side effects (`IO`) directly in the type system, invented **property-based testing** ([QuickCheck](https://hackage.haskell.org/package/QuickCheck), the ancestor of modern differential fuzzing), and introduced SMT-checked **refinement types** ([Liquid Haskell](https://ucsd-progsys.github.io/liquidhaskell/), the direct inspiration for Rust’s `Flux`).
+- **Pony:** Invented the 6-level **reference capability** matrix (`iso`, `trn`, `ref`, `val`, `box`, `tag`) for lock-free, data-race-free actor message passing alongside the **ORCA** concurrent actor garbage collector — the exact concurrency foundation Nulang builds on ([ponylang.io](https://www.ponylang.io/)).
+- **Ada / SPARK:** Proved in safety-critical production (aerospace, rail, defense) for over 30 years that combining restricted aliasing with built-in contracts and SMT checking (`GNATprove`) delivers formally verified, zero-runtime-error systems code decades before Verus ([SPARK User's Guide](https://docs.adacore.com/spark2014-docs/html/ug/)).
+- **CompCert & seL4 (Rocq / Coq):** Demonstrated that even the *compiler* and *binary* trust gaps can be closed — [CompCert](https://compcert.org/) is a formally verified optimizing C compiler, and [seL4](https://sel4.systems/) proved end-to-end refinement from abstract specification down to executable microkernel binary.
+- **Session Types (PL theory):** Statically type multi-step message-passing protocols (including dual send/receive obligations and protocol completion) between concurrent processes — a direct theoretical lens for typed actor and durable-task protocols.
+
+---
+
 ## What none of them unifies cleanly yet
 
 Every single system above excels at **one or more** axes of long-term maintainability — and leaves key gaps open:
