@@ -25,7 +25,7 @@ gamma/
 
 ## Where to start
 
-- **Current design thesis & User’s Guide (`v0.1` draft):** [04-designs/gamma-thesis.md](04-designs/gamma-thesis.md) · [04-designs/gamma-guide.md](04-designs/gamma-guide.md) — our falsifiable four-pillar hypothesis plus a concrete syntax, host-integration, and CLI walkthrough written before implementation.
-- **Systems & languages comparison:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) — comparative table and concrete code examples across Erlang/OTP, Rust (+ Verus/Aeneas), OCaml/OxCaml, Lean 4 (+ Veil), Koka, Unison, Temporal/Restate, Pi Durable, F\*/Dafny, TLA+/Quint, ETAS, and Nulang.
-- **Journal:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) · [journal/2026-12-10-the-fusion-question.md](journal/2026-12-10-the-fusion-question.md).
+- **Current design thesis & candidate guides:** [04-designs/gamma-thesis.md](04-designs/gamma-thesis.md) · [Bet 1: Statecharts + P](04-designs/gamma-guide-bet1-statechart.md) · [Bet 2: Synchronous Direct Flow](04-designs/gamma-guide-bet2-syncflow.md) — our falsifiable four-pillar hypothesis plus two short Go-style execution-model candidates to compare before implementation.
+- **Studies & references:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) (12 active systems + 5 historical pillars) · [02-studies/execution-models.md](02-studies/execution-models.md) (7 control-flow models from Statecharts and Céu to algebraic effects and choreographies).
+- **Journal:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) · [journal/2026-12-10-the-fusion-question.md](journal/2026-12-10-the-fusion-question.md) · [journal/2026-12-10-execution-models-bet1-vs-bet2.md](journal/2026-12-10-execution-models-bet1-vs-bet2.md).
 - **Benchmark design:** [03-bench/README.md](03-bench/README.md) — the shared durable/concurrent task problem and four maintainability stress tests.

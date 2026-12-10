@@ -2,6 +2,7 @@
 
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
-- **Start here:** [systems-and-languages.md](systems-and-languages.md) — single comparative map of what each language or system contributes (and where it leaks), with concrete illustrative examples.
+- **[systems-and-languages.md](systems-and-languages.md)** — single comparative map of what each language or system contributes (and where it leaks), with concrete illustrative examples.
+- **[execution-models.md](execution-models.md)** — descriptive comparison of seven control-flow and execution models for stateful, concurrent, and durable systems (flat FSM, direct `await`, Harel Statecharts + P/`gen_statem`, Esterel/Céu synchronous concurrency, algebraic effects/continuations, choreographies/MPST, and guarded relational rules).
 
 When we begin running real code or proofs for a specific system, give it its own focused subfolder here (e.g. `02-studies/erlang-otp/`, `02-studies/rust-verus/`, `02-studies/ocaml-oxcaml/`, `02-studies/lean4-veil/`) with a short `README.md` and reproducible commands.
