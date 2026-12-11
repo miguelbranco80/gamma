@@ -443,7 +443,7 @@ contract {
   assumes A1_atomic_db:             "Host withTransaction commits γ state + timers + deferred inbox + outbox atomically."
   assumes A2_bank_key_window:       "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
   assumes A3_timer_progress:        "Host timers and external call timeouts eventually fire."
-  assumes A4_bounded_dispatch_delay:"Bank enforces `expires_at <= safe_until`, OR worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
+  assumes A4_bounded_dispatch_delay:"Bank enforces a server-issued deadline (`expires_at <= safe_until`), OR host clock skew + worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
 
   scenario cancel_mid_checks_drains_first {
     given  Init("r1", 500)
@@ -620,176 +620,27 @@ machine LeaseClient(holder: NodeId, ttl: Duration, cas_timeout: Timeout) uses Le
 
 ---
 
-## 10. Exact generated code & host integration (TypeScript and Rust)
+## 10. Host integration (TypeScript and Rust)
 
-`gamma build --target ts` emits **two plain things** into `src/generated/payout_flow.ts` — no VM, no hidden framework, and **no in-memory-only command arrays**:
+`gamma build --target ts` emits **two plain artifacts** into `src/generated/payout_flow.ts` — no VM, no hidden framework:
 
-```ts
-// 1. GENERATED pure functions (zero I/O, exact mirror of the TLA+/Lean model)
-export function init(req: RequestId, amount: Amount): StepResult;
-export function step(state: State, event: Event): StepResult;
+1. **Pure compiled transition functions** (`init`, `step`): zero I/O, exact mirror of the TLA+/Lean model, returning `{ nextState, entered, deferred, emits, outboxCmds, cancelledAttempts, timers }`.
+2. **A clean typed runner interface** (`createPayoutFlow(store, effects)`) backed by a drop-in transactional-outbox store (`@gamma/sqlite` / `@gamma/postgres` — see the real tested implementation in [03-bench/](../03-bench/README.md)):
+   - **`create(id, args)` / `dispatch(id, event)`** commit durable acceptance atomically in one transaction (consuming `eventId`, retiring `(attemptId, claimGen)`, buffering or replaying `deferred_inbox` whenever `entered === true`, saving state + absolute timers + new `Pending` intents) and return immediately — decoupled from external transport execution.
+   - **`pump(id)`** runs independently to fire due timers (`after`), recover abandoned `Dispatched` rows via CAS on `(attemptId, claimGen)` (`readonly → Pending`, non-`readonly → UncertainCrash`), enforce a fresh `now >= safe_until` check immediately before sending (`Expired` if past cutoff), and execute `execSend`.
+   - **`wake(id)`** derives `"RunnableNow" | { dueAt: number } | "Blocked"` mechanically from persisted state, pending/abandoned/expired outbox rows, deferred inbox, and due timers.
 
-type StepResult = {
-  nextState:         State;
-  deferred?:         boolean;        // true when `defer` buffered this event for a future state
-  emits:             EmitCmd[];      // `emit` calls: run after commit (console.log, metrics)
-  outboxCmds:        OutboxIntent[]; // `send`/cancel intents: PERSISTED in SAME tx (+ optional safeUntil)
-  cancelledAttempts: AttemptId[];    // obsolete attempts cancelled by this transition
-  timers:            TimerSpec[];    // updated absolute deadline_at timers for nextState
-};
-
-// 2. GENERATED transactional-outbox runner (RSM pattern — survives crash right after COMMIT)
-export function createPayoutFlow(host: PayoutFlowHost) {
-  // Shared persistence helper used by BOTH create() and dispatch() so initial timers are never lost
-  async function persistTransition(
-    tx: Tx, id: string, expectedVer: number | null, res: StepResult,
-  ): Promise<void> {
-    await host.cancelObsoleteIntents(tx, id, res.cancelledAttempts);
-    await host.appendOutbox(tx, id, res.outboxCmds);    // durable Pending rows (+ optional safeUntil)
-    if (expectedVer === null) {
-      await host.insertEnvelope(tx, id, res.nextState, res.timers);
-    } else {
-      await host.commitEnvelope(tx, id, expectedVer, res.nextState, res.timers);
-    }
-  }
-
-  async function create(id: string, req: RequestId, amount: Amount): Promise<State> {
-    const out = await host.withTransaction(async (tx) => {
-      const res = init(req, amount);
-      await persistTransition(tx, id, null, res);       // commits initial state, timers, AND outbox!
-      return res;
-    });
-    for (const e of out.emits) host.execEmit(e);
-    await pumpOutbox(id);
-    return out.nextState;
-  }
-
-  async function dispatch(id: string, event: Event): Promise<State> {
-    // A. ONE atomic transaction consumes inbound event, retires (attemptId, claimGen),
-    //    buffers deferred events or replays deferred_inbox on state change, and commits state+timers+outbox
-    const out = await host.withTransaction(async (tx) => {
-      const row = await host.loadEnvelope(tx, id);      // state, ver, timers
-      if (event.eventId && await host.isEventConsumed(tx, id, event.eventId)) {
-        return { nextState: row.state, emits: [] };     // drop duplicate inbound event
-      }
-      if (event.attemptId !== undefined) {
-        // Requires BOTH attemptId AND claimGen to match (fences out late replies from reclaimed readonly claims)
-        const retired = await host.retireAttempt(tx, id, event.attemptId, event.claimGen!);
-        if (!retired) return { nextState: row.state, emits: [] };
-      }
-
-      const res = step(row.state, event);               // pure compiled γ code
-      if (event.eventId) await host.markEventConsumed(tx, id, event.eventId);
-
-      if (res.deferred) {
-        await host.enqueueDeferred(tx, id, event);      // persisted in deferred_inbox until state changes
-        return { nextState: row.state, emits: [] };
-      }
-
-      let curState = res.nextState;
-      let curVer   = row.ver;
-      const emits  = [...res.emits];
-      await persistTransition(tx, id, curVer, res);
-      curVer += 1;
-
-      // On every state change (`enter`), replay buffered deferred events FIFO until fixed point
-      let prevTag = row.state.tag;
-      while (curState.tag !== prevTag) {
-        prevTag = curState.tag;
-        const pending = await host.takeDeferred(tx, id);
-        const stillDeferred: Event[] = [];
-        for (let i = 0; i < pending.length; i++) {
-          const deferredEv = pending[i];
-          const dRes = step(curState, deferredEv);
-          if (dRes.deferred) {
-            stillDeferred.push(deferredEv);
-          } else {
-            await persistTransition(tx, id, curVer, dRes);
-            curState = dRes.nextState;
-            curVer += 1;
-            emits.push(...dRes.emits);
-            if (curState.tag !== prevTag) {
-              stillDeferred.push(...pending.slice(i + 1)); // preserve FIFO order for next state
-              break;
-            }
-          }
-        }
-        for (const ev of stillDeferred) await host.enqueueDeferred(tx, id, ev);
-      }
-      return { nextState: curState, emits };
-    });
-
-    // B. Fire-and-forget logs / metrics (outside tx)
-    for (const e of out.emits) host.execEmit(e);
-
-    // C. Drain durable outbox (also called automatically on reboot when wake() === "RunnableNow")
-    await pumpOutbox(id);
-    return out.nextState;
-  }
-
-  async function pumpOutbox(id: string): Promise<void> {
-    // 1. Recover abandoned Dispatched rows (dead bootId or expired lease)
-    for (const stale of await host.findAbandonedDispatched(id, host.bootId, host.nowMs())) {
-      if (stale.readonly) {
-        await host.resetToPending(id, stale.attemptId); // next claim gets claimGen + 1 (fences old worker!)
-      } else {
-        await dispatch(id, {
-          kind: stale.kind, attemptId: stale.attemptId, claimGen: stale.claimGen,
-          result: { tag: "UncertainCrash" },
-        });
-      }
-    }
-
-    // 2. Claim Pending rows (Pending -> Dispatched(bootId, claimGen + 1, leaseUntil))
-    for (const item of await host.claimPendingOutbox(id, host.bootId, host.nowMs())) {
-      // Fresh timestamp check immediately before send (reduces pause-TOCTOU; pair with provider expires_at / A4)
-      if (item.safeUntil !== undefined && host.nowMs() >= item.safeUntil) {
-        await dispatch(id, {
-          kind: item.kind, attemptId: item.attemptId, claimGen: item.claimGen,
-          result: { tag: "Expired" },
-        });
-        continue;
-      }
-      const reply = await host.execSend(item);          // forwards item.safeUntil as provider expires_at
-      await dispatch(id, {
-        kind: item.kind, attemptId: item.attemptId, claimGen: item.claimGen, result: reply,
-      });
-    }
-  }
-
-  // Derived mechanically from persisted state, pending/crashed outbox, deferred inbox, & timers
-  async function wake(id: string): Promise<"RunnableNow" | { dueAt: number } | "Blocked"> {
-    return host.deriveWake(id);
-  }
-  return { create, dispatch, pumpOutbox, wake };
-}
-```
-
-Your ordinary TypeScript app implements **only dumb leaves** — `console.log`, `γ`’s own state/outbox store, and a bank client with an explicit key-retention/lookup contract *(note: real Stripe v1 retrieves by `payout_id` and prunes idempotency keys after ~24h, so a real Stripe adapter stores `payout_id` or bounds reconciliation within key retention rather than assuming `lookupByKey`)*:
+Your ordinary TypeScript app wires only the drop-in store and stateless effect leaves *(note: real Stripe v1 retrieves by `payout_id` and prunes idempotency keys after ~24h, so a real Stripe adapter stores `payout_id` or bounds reconciliation within key retention rather than assuming `lookupByKey`)*:
 
 ```ts
-// src/adapters/postgres_host.ts (in production, store methods come from drop-in `@gamma/postgres` / `@gamma/sqlite`)
-export const payoutFlow = createPayoutFlow({
-  bootId:                  processBootId,
-  nowMs:                   () => Date.now(),
-  withTransaction:         (fn) => pgPool.transaction(fn),
-  insertEnvelope:          (tx, id, state, timers) => insertEnvelopeRow(tx, id, state, timers),
-  loadEnvelope:            (tx, id) => tx.one("SELECT * FROM gamma_flows WHERE id=$1 FOR UPDATE", [id]),
-  isEventConsumed:         (tx, id, eventId) => checkConsumed(tx, id, eventId),
-  markEventConsumed:       (tx, id, eventId) => insertConsumed(tx, id, eventId),
-  enqueueDeferred:         (tx, id, event) => insertDeferredRow(tx, id, event),
-  takeDeferred:            (tx, id) => popDeferredRowsFifo(tx, id),
-  retireAttempt:           (tx, id, attemptId, claimGen) => retireOutboxRow(tx, id, attemptId, claimGen),
-  cancelObsoleteIntents:   (tx, id, ids) => cancelOutboxRows(tx, id, ids),
-  appendOutbox:            (tx, id, cmds) => insertOutboxRows(tx, id, cmds),
-  commitEnvelope:          (tx, id, ver, state, timers) => updateEnvelope(tx, id, ver, state, timers),
-  findAbandonedDispatched: (id, bootId, now) => queryAbandonedRows(pgPool, id, bootId, now),
-  resetToPending:          (id, attemptId) => resetOutboxRow(pgPool, id, attemptId),
-  claimPendingOutbox:      (id, bootId, now) => claimOutboxRowsIncrementGen(pgPool, id, bootId, now),
-  deriveWake:              (id) => queryWakeStatus(pgPool, id),
+// src/adapters/payout_host.ts — ~10 lines of wiring, zero outbox SQL or retry loops
+import { createSqliteStore } from "@gamma/sqlite";
+import { createPayoutFlow } from "./generated/payout_flow.ts";
 
+const store = createSqliteStore(sqliteDb); // handles envelope, outbox, timers, deferred_inbox, claimGen, wake()
+
+export const payoutFlow = createPayoutFlow(store, {
   execEmit: (e) => console.log(`[PayoutFlow] ${e.event}`, { req: e.req }),
-
   execSend: async (item) => {
     if (item.kind === "Host.bank_payout")
       return classify(await bankClient.createPayout(item.amount, {
@@ -801,23 +652,23 @@ export const payoutFlow = createPayoutFlow({
   },
 });
 
-// src/server.ts — ordinary HTTP handlers, zero γ syntax
+// src/server.ts — durable acceptance returns immediately; background loop drives payoutFlow.pump()
 app.post("/payouts", async (req, res) => {
-  const state = await payoutFlow.create(req.body.id, req.body.id, req.body.amount);
-  res.json({ status: state.tag });
+  const accepted = await payoutFlow.create(req.body.id, req.body.id, req.body.amount);
+  res.status(202).json({ status: accepted.state.tag });
 });
 
 app.post("/payouts/:id/approve", async (req, res) => {
-  const state = await payoutFlow.dispatch(req.params.id, {
+  const accepted = await payoutFlow.dispatch(req.params.id, {
     eventId: req.header("idempotency-key"),
     kind: "Approve",
     value: { who: req.user.id, sig: req.body.sig, epoch: req.body.epoch, at: Date.now() },
   });
-  res.json({ status: state.tag });
+  res.status(202).json({ status: accepted.state.tag });
 });
 ```
 
-Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC: a `PayoutFlowHost` trait, a private-field newtype `ApprovedToken` that host Rust cannot forge, and `flow.create(...)` / `flow.dispatch(...)` / `flow.pump_outbox(...)` / `flow.wake(...)`.
+Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC: a `PayoutFlowEffects` trait, a private-field newtype `ApprovedToken` that host Rust cannot forge, and `flow.create(...)` / `flow.dispatch(...)` / `flow.pump(...)` / `flow.wake(...)`.
 
 ---
 

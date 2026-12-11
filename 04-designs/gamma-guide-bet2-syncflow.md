@@ -333,7 +333,7 @@ contract {
   assumes A1_atomic_db:             "Host withTransaction commits γ checkpoint + timers + deferred inbox + outbox atomically."
   assumes A2_bank_key_window:       "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
   assumes A3_timer_progress:        "Host timers and external call timeouts eventually fire."
-  assumes A4_bounded_dispatch_delay:"Bank enforces `expires_at <= safe_until`, OR worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
+  assumes A4_bounded_dispatch_delay:"Bank enforces a server-issued deadline (`expires_at <= safe_until`), OR host clock skew + worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
 
   scenario cancel_mid_checks_drains_first {
     given  Init("r1", 500)
@@ -463,7 +463,7 @@ Notice the honest contrast with Bet 1:
 
 ## 10. Exact generated code & host integration (identical to Bet 1)
 
-Bet 2 lowers into the **exact same** pure `init()` / `step(state, event)` functions and transactional-outbox TypeScript/Rust runner shown in [Bet 1 §10](gamma-guide-bet1-statechart.md#10-exact-generated-code--host-integration-typescript-and-rust). Your `γ` state/outbox store (`withTransaction`), `console.log` (`execEmit`), benchmark `bankClient` (`execSend`), Express/Hono routes, and Rust `PayoutFlowHost` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
+Bet 2 lowers into the **exact same** pure `init()` / `step(state, event)` functions and decoupled transactional-outbox runner contract shown in [Bet 1 §10](gamma-guide-bet1-statechart.md#10-host-integration-typescript-and-rust). Your drop-in store adapter, `console.log` (`execEmit`), benchmark `bankClient` (`execSend`), Express/Hono routes, and Rust `PayoutFlowEffects` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
 
 ---
 
