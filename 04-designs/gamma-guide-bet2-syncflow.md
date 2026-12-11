@@ -16,8 +16,8 @@ You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in o
 Instead of splitting a workflow into separate `on State + Event` handlers, you write straight-line code that pauses at `await` (or `select`) points.
 
 - Between any two `await` points, code runs **synchronously to completion** as one atomic reaction — zero OS threads, zero locks, zero preemptive races (the Esterel / Céu execution model).
-- Every `local` DB write, outbox intent, and checkpoint change in that reaction commits together in **one SQL transaction**.
-- Every `emit` (log/metric) and `remote` call (bank API, HTTP, timer) runs **after** commit.
+- Every outbox intent and checkpoint change in that reaction commits together in **one atomic transaction** in `γ`’s own store.
+- Every `emit` (log/metric) and `remote` call (app DB, bank API, HTTP, timer) runs **after** commit.
 
 Here is the exact same `Reminder` example from Bet 1, written in Bet 2:
 
@@ -63,7 +63,7 @@ Bet 2 shares the exact same four core rules as Bet 1:
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
 | `type`, `sealed` | Declares a data type (record, enum, or `where` refinement); `sealed` restricts construction to this module. |
-| `external` (`emit`, `local`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget, same-DB tx, or async remote). |
+| `external` (`emit`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget observability or async remote I/O). |
 | `flow`, `uses` | Declares a durable control-plane procedure (and its external interfaces), lowered into a flat state machine. |
 | `checkpoint`, `defer` | Names a durable pause region, its saved variables, and any early signals buffered (`defer`) for later stages. |
 | `migrate` | Total function mapping every suspended `v1` checkpoint frame into a valid `v2` frame. |
@@ -71,7 +71,7 @@ Bet 2 shares the exact same four core rules as Bet 1:
 | `par`, `race`, `watching` | Scoped concurrency: wait for all (`par`), first wins & aborts rest (`race`), or abort block on event (`watching`). |
 | `after`, `finalize` | Deterministic duration timer (`after(24h)`) and guaranteed unwind cleanup when aborted. |
 | `loop`, `continue`, `break`, `return` | Structured immutable state loop (must pause or be bounded), loop exit, and flow termination (unwinding `finalize`). |
-| `emit`, `local`, `issue` | Emits a log/metric (`emit`), same-DB SQL write (`local`), or non-blocking outbox command (`issue`, returning `AttemptId`). |
+| `emit`, `issue` | Emits a fire-and-forget log/metric (`emit`) or non-blocking outbox command (`issue`, returning `AttemptId`). |
 
 ### Standard expression keywords (familiar from Rust / TypeScript)
 
@@ -111,23 +111,37 @@ module Approval {
 }
 ```
 
+**Exact type spec & TypeScript ↔ Rust middle ground (zero-wrapper boundary):**
+
+| `γ` type | Exact spec | TypeScript emitted | Rust emitted | Conversion cost |
+| --- | --- | --- | --- | --- |
+| `Bool` | boolean | `boolean` | `bool` | Zero |
+| `Int` / `Nat` | **53-bit safe integer** (`±(2^53−1)`) | `number` (no `BigInt`) | `i64` / `u64` (bounds-checked) | Zero |
+| `Instant` / `Duration` | unsigned ms (`Nat`, ~285k years) | `number` | `u64` | Zero |
+| `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
+| Record (**AND** type) | named fields | `{ readonly a: T; ... }` | `struct` | Zero |
+| Enum (**OR** type) | tagged variants (exhaustive `match`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum` | Zero |
+| `Option<T>` | present or absent | `T \| undefined` | `Option<T>` | Zero |
+| `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
+| `Map<K, V>` / `Set<T>` | deterministic sorted order | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `sealed type` | opaque capability token | branded TS type (`unique symbol`) | `struct` with private fields | Zero (erased at runtime) |
+
+Control-plane time is plain integer milliseconds (calendar/timezone math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions.
+
 ---
 
 ## 5. Integrating external side effects (`console.log`, DB writes, APIs)
 
-Identical to Bet 1 — **all** outside interactions live in one `external` block with the exact same three physical categories:
+Identical to Bet 1 — **`γ` never assumes it shares a database or transaction with your app**. All outside interactions live in one `external` block with **two** honest physical categories (plus pure host FFI):
 
 | Category | Examples | Failure physics | How you call it in Bet 2 |
 | --- | --- | --- | --- |
 | **`emit`** | `console.log`, `pino`, metrics, traces | Fire-and-forget after commit. Never returns a value. | `emit Host.log(...)` — non-blocking, zero `timeout` or `UncertainCrash`. |
-| **`local`** | `INSERT INTO invoices`, `UPDATE orders` in the **same** Postgres/SQLite DB | Atomic with the checkpoint commit at the end of the current reaction. | `local Host.mark_invoice_paying(...)` — non-blocking, zero `UncertainCrash`. |
-| **`remote`** | Bank/payment API, LLM call, email, S3, separate DB/service | Runs *after* DB commit via durable outbox; reply resumes the flow. | `await @send Host.bank_payout(...)` — enforces `timeout` + `TimedOut` + `UncertainCrash` (unless `readonly`). |
+| **`remote`** | **Your app’s own DB (`OrdersDB`)**, microservices, bank API, LLM, email, S3 | Separate failure domain; runs *after* commit via durable outbox; reply resumes the flow. | `await @send Host.bank_payout(...)` — enforces `timeout` + `TimedOut` + `UncertainCrash` (unless `readonly`). |
 
 ```gamma
 external Host {
-  emit  log(event: String, req: RequestId)
-  local mark_invoice_paying(req: RequestId, amount: Amount)
-  local mark_invoice_paid(req: RequestId, receipt: ReceiptId)
+  emit log(event: String, req: RequestId)
 
   remote bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout)
     -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | UncertainCrash
@@ -137,7 +151,7 @@ external Host {
 }
 ```
 
-For `SELECT` (DB reads): either read in your HTTP handler and pass values as flow parameters (`PayoutFlow(req, amount, customer_tier)`), or declare a `remote readonly` query and `await` it so replay always sees the exact recorded answer.
+For writing or reading your application’s own DB: use idempotent `remote` commands for writes (or project `γ`’s committed state directly), and either pass `SELECT` results as flow arguments or declare a `remote readonly` query so replay always sees the exact recorded answer.
 
 ---
 
@@ -223,16 +237,14 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
 
   // Outside `watching Cancel`: once Paying starts, Cancel is ignored cleanly.
   let key = "payout:" + req
-  emit  Host.log("approval_accepted", req)
-  local Host.mark_invoice_paying(req, amount) // commits atomically with entering Paying@send
+  emit Host.log("approval_accepted", req)
 
   // Stage 3: bounded non-recoverable payout (<= 5 attempts) + durable NeedsReconciliation handoff
   checkpoint Paying(token, key) {
     loop (attempts: Nat = 1) {
       match await @send Host.bank_payout(token, amount, key, timeout: 10s) {
         Ok(receipt) => {
-          local Host.mark_invoice_paid(req, receipt) // commits atomically with returning Paid
-          emit  Host.log("payout_paid", req)
+          emit Host.log("payout_paid", req)
           return Paid { req, receipt }
         }
         Fatal(why)   => return Rejected { req, reason: why }
@@ -244,7 +256,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
         TimedOut | UncertainCrash => {
           match await @lookup Host.bank_lookup(key, timeout: 10s) {
             Found(receipt) => {
-              local Host.mark_invoice_paid(req, receipt)
+              emit Host.log("payout_paid", req)
               return Paid { req, receipt }
             }
             NotFound | Retryable(_) | TimedOut => {
@@ -288,7 +300,7 @@ contract {
   liveness eventual_settlement:
     always (at Paying ~> (returned Paid || returned Rejected || returned NeedsReconciliation))
 
-  assumes A1_atomic_db:       "Host withTransaction commits checkpoint + local writes + outbox atomically."
+  assumes A1_atomic_db:       "Host withTransaction commits γ checkpoint + outbox atomically."
   assumes A2_bank_key_window: "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
   assumes A3_timer_progress:  "Host timers and remote call timeouts eventually fire."
 
@@ -419,7 +431,7 @@ Notice the honest contrast with Bet 1:
 
 ## 9. Exact generated code & host integration (identical to Bet 1)
 
-Bet 2 lowers into the **exact same** pure `step(state, event)` function and transactional-outbox TypeScript/Rust runner shown in [Bet 1 §9](gamma-guide-bet1-statechart.md#9-exact-generated-code--host-integration-typescript-and-rust). Your Postgres `withTransaction` + durable outbox table, `console.log` (`execEmit`), SQL `INSERT`/`UPDATE` (`execLocal`), benchmark `bankClient` (`execRemote`), Express/Hono route, and Rust `PayoutFlowHost` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
+Bet 2 lowers into the **exact same** pure `init()` / `step(state, event)` functions and transactional-outbox TypeScript/Rust runner shown in [Bet 1 §9](gamma-guide-bet1-statechart.md#9-exact-generated-code--host-integration-typescript-and-rust). Your `γ` state/outbox store (`withTransaction`), `console.log` (`execEmit`), benchmark `bankClient` (`execRemote`), Express/Hono routes, and Rust `PayoutFlowHost` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
 
 ---
 

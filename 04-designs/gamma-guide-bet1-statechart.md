@@ -17,7 +17,7 @@ A `γ` machine never calls `console.log`, Postgres, or a bank API directly. It i
 
 1. **States** — plain data saved in your database while the machine is waiting.
 2. **Events (inputs)** — things that happen outside (`Approve`, `Cancel`, `TimerFired`, `BankReplied`).
-3. **Commands (outputs)** — plain descriptions of side effects for your TypeScript/Rust app to run (`emit`, `local`, `issue`).
+3. **Commands (outputs)** — plain descriptions of side effects for your TypeScript/Rust app to run (`emit`, `issue`).
 
 ```text
 (CurrentState, Event)  --->  (NextState, [Commands])
@@ -82,7 +82,7 @@ Every keyword used in this guide fits in three small tables.
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
 | `type`, `sealed` | Declares a data type (record, enum, or `where` refinement); `sealed` restricts construction to this module. |
-| `external` (`emit`, `local`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget, same-DB tx, or async remote). |
+| `external` (`emit`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget observability or async remote I/O). |
 | `event` | Declares the closed set of external input events a machine can receive (used for exhaustiveness checks). |
 | `state`, `terminal` | Declares versioned durable states at top level (`state v1 { ... }`), marks terminal states, and opens handler blocks inside `machine`. |
 | `migrate` | Total function converting every suspended `v1` state into a `v2` state. |
@@ -90,7 +90,7 @@ Every keyword used in this guide fits in three small tables.
 | `group`, `parallel` | Optional sugar: `group` shares `on`/`ignore`/`defer` rules across states; `parallel` attaches fixed child tasks. |
 | `on`, `defer`, `ignore` | Handles an event (`on`), buffers it until state change (`defer`), or drops it explicitly (`ignore`). |
 | `enter`, `stay`, `after` | Transitions to a new durable state (`enter`), updates current state (`stay`), or binds a state timer (`after 24h => Event`, delivering fire `Instant`). |
-| `emit`, `local`, `issue` | Emits a log/metric (`emit`), same-DB SQL write (`local`), or durable outbox remote command (`issue`, returning an `AttemptId`). |
+| `emit`, `issue` | Emits a fire-and-forget log/metric (`emit`) or durable outbox remote command (`issue`, returning an `AttemptId`). |
 
 ### Standard expression keywords (familiar from Rust / TypeScript)
 
@@ -146,43 +146,56 @@ module Approval {
 }
 ```
 
+**Exact type spec & TypeScript ↔ Rust middle ground (zero-wrapper boundary):**
+
+To avoid slow runtime wrapper shims (like `BigNumber` or custom sequence classes) while targeting both TypeScript and Rust cleanly, every `γ` type maps to the exact native intersection of both languages:
+
+| `γ` type | Exact spec | TypeScript emitted | Rust emitted | Conversion cost |
+| --- | --- | --- | --- | --- |
+| `Bool` | boolean | `boolean` | `bool` | Zero |
+| `Int` / `Nat` | **53-bit safe integer** (`±(2^53−1)`) | `number` (no `BigInt`) | `i64` / `u64` (bounds-checked) | Zero |
+| `Instant` / `Duration` | unsigned ms (`Nat`, ~285k years) | `number` | `u64` | Zero |
+| `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
+| Record (**AND** type) | named fields | `{ readonly a: T; ... }` | `struct` | Zero |
+| Enum (**OR** type) | tagged variants (exhaustive `match`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum` | Zero |
+| `Option<T>` | present or absent | `T \| undefined` | `Option<T>` | Zero |
+| `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
+| `Map<K, V>` / `Set<T>` | deterministic sorted order | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `sealed type` | opaque capability token | branded TS type (`unique symbol`) | `struct` with private fields | Zero (erased at runtime) |
+
+Control-plane time is plain integer milliseconds (never calendar dates or timezones; calendar math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions.
+
 **Dynamic collections of `@linear` handles:** When a machine manages `0..N` dynamic tasks or in-flight writes (not just two fixed children), put them in `List<@linear T>` or `Map<Id, @linear T>`. The collection itself becomes `@linear`: you cannot leave the state or return to `Idle` until a `for` loop consumes every element inside.
 
 ---
 
 ## 5. Integrating external side effects (`console.log`, DB writes, APIs)
 
-A `.gamma` file has zero ambient I/O, clock, or randomness. **Every** external interaction is declared inside one `external` block using **three categories** that match physical failure reality:
+A `.gamma` file has zero ambient I/O, clock, or randomness — and **`γ` never assumes it shares a database or transaction with your application**. `γ` owns only its own state + outbox store (SQLite, Postgres, etc.). **Every** external interaction lives in one `external` block with **two** honest physical categories (plus pure host FFI for deterministic crypto/parsing):
 
 | Category | Examples | Failure physics | Compiler rule |
 | --- | --- | --- | --- |
 | **`emit`** | `console.log`, `pino`, Prometheus metrics, OpenTelemetry spans | Best-effort, fire-and-forget. Runs *after* commit. Never returns data into `.gamma`. | Zero `timeout`, zero `UncertainCrash`. |
-| **`local`** | `INSERT INTO invoices`, `UPDATE orders` in the **same** Postgres/SQLite DB as the machine | Runs inside the **same SQL transaction** as the machine’s state commit. Atomic: both commit or both roll back. | Zero `UncertainCrash`, zero network timeout. |
-| **`remote`** | Bank/payment API, LLM call, email, S3, another microservice or separate DB | Runs **after** DB commit via durable outbox; result arrives later as an event tagged with its `AttemptId`. | Forces `timeout: Timeout` + `TimedOut` + `UncertainCrash` (unless marked `readonly`, which only forces `TimedOut`). |
+| **`remote`** | **Your app’s own DB (`OrdersDB`)**, microservices, bank/payment API, LLM, email, S3 | Separate failure domain; runs *after* commit via durable outbox; result returns as an event tagged with `AttemptId`. | Forces `timeout: Timeout` + `TimedOut` + `UncertainCrash` (unless marked `readonly`, which only forces `TimedOut`). |
 
 ```gamma
 external Host {
   // 1. Observability (console.log / pino / metrics)
   emit log(event: String, req: RequestId)
 
-  // 2. Local transactional DB write (same Postgres/SQLite transaction as `enter`)
-  local mark_invoice_paying(req: RequestId, amount: Amount)
-  local mark_invoice_paid(req: RequestId, receipt: ReceiptId)
-
-  // 3. Remote external side effect (non-recoverable -> forces timeout + UncertainCrash)
+  // 2. Remote external side effect (bank API, app DB, or microservice -> forces timeout + UncertainCrash)
   remote bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout)
     -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | UncertainCrash
 
-  // 4. Read-only remote lookup (safe to retry -> forces timeout + TimedOut, no UncertainCrash)
+  // 3. Read-only remote lookup (safe to retry -> forces timeout + TimedOut, no UncertainCrash)
   remote readonly bank_lookup(key: String, timeout: Timeout)
     -> Found(ReceiptId) | NotFound | Retryable(String) | TimedOut
 }
 ```
 
-**What about `SELECT` (reading from your own DB)?**
-Two simple rules — neither lets `.gamma` secretly run SQL mid-transition:
-1. **Before creating or dispatching:** Your HTTP handler runs `SELECT` in normal TS/Rust and passes the fetched values into `init(...)` or an `event` (e.g., `init(req, amount, customer_tier)`). Now it is part of the durable state and deterministic forever.
-2. **Mid-workflow:** Declare a `remote readonly` query in `external`, `issue` it, and handle its reply as an event.
+**Writing or reading your application’s own DB:**
+- **Writes (`INSERT` / `UPDATE`):** Either declare them as idempotent `remote` commands (e.g., `INSERT … ON CONFLICT DO NOTHING` — works identically whether your app DB is the same Postgres, another Postgres, DynamoDB, or a microservice), or let your app read/project `γ`’s committed state directly.
+- **Reads (`SELECT`):** Either read in your HTTP handler before calling `create`/`dispatch` and pass values in via `init(...)` or an `event`, or declare a `remote readonly` query so replay always sees the exact recorded result.
 
 ---
 
@@ -308,7 +321,6 @@ machine PayoutFlow uses Host {
         Ok(token) => {
           let key = "payout:" + w.req
           emit  Host.log("approval_accepted", w.req)
-          local Host.mark_invoice_paying(w.req, w.amount)              // atomic with `enter Paying`
           issue Host.bank_payout(token, w.amount, key, timeout: 10s)
           enter Paying { req: w.req, amount: w.amount, token, key, attempts: 1 }
         }
@@ -333,7 +345,6 @@ machine PayoutFlow uses Host {
 
     state Paying(p) {
       on Host.bank_payout::Ok(receipt) => {
-        local Host.mark_invoice_paid(p.req, receipt)                   // atomic with `enter Paid`
         emit  Host.log("payout_paid", p.req)
         enter Paid { req: p.req, receipt }
       }
@@ -349,7 +360,7 @@ machine PayoutFlow uses Host {
 
     state Reconciling(p) {
       on Host.bank_lookup::Found(receipt) => {
-        local Host.mark_invoice_paid(p.req, receipt)
+        emit  Host.log("payout_paid", p.req)
         enter Paid { req: p.req, receipt }
       }
       on Host.bank_lookup::NotFound | Host.bank_lookup::Retryable(_) | Host.bank_lookup::TimedOut =>
@@ -385,7 +396,7 @@ contract {
   liveness eventual_settlement:
     always (in Paying ~> (in Paid || in Rejected || in NeedsReconciliation))
 
-  assumes A1_atomic_db:       "Host withTransaction commits state + local writes + outbox atomically."
+  assumes A1_atomic_db:       "Host withTransaction commits γ state + outbox atomically."
   assumes A2_bank_key_window: "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
   assumes A3_timer_progress:  "Host timers and remote call timeouts eventually fire."
 
@@ -555,10 +566,9 @@ export function init(req: RequestId, amount: Amount): StepResult;
 export function step(state: State, event: Event): StepResult;
 
 type StepResult = {
-  nextState:   State;
-  localWrites: LocalCmd[];    // `local` calls: run inside SAME SQL tx as commitEnvelope
-  emits:       EmitCmd[];     // `emit` calls:  run after commit (console.log, metrics)
-  outboxCmds:  OutboxIntent[];// `issue`/timer/cancel intents: PERSISTED in SAME SQL tx with attemptId
+  nextState:  State;
+  emits:      EmitCmd[];      // `emit` calls:  run after commit (console.log, metrics)
+  outboxCmds: OutboxIntent[]; // `issue`/timer/cancel intents: PERSISTED in SAME tx with attemptId
 };
 
 // 2. GENERATED transactional-outbox runner (RSM pattern — survives crash right after COMMIT)
@@ -566,7 +576,6 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   async function create(id: string, req: RequestId, amount: Amount): Promise<State> {
     const out = await host.withTransaction(async (tx) => {
       const res = init(req, amount);
-      for (const w of res.localWrites) await host.execLocal(tx, w);
       await host.appendOutbox(tx, id, res.outboxCmds);
       await host.insertEnvelope(tx, id, res.nextState);
       return res;
@@ -577,14 +586,13 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   }
 
   async function dispatch(id: string, event: Event): Promise<State> {
-    // A. Machine state + local SQL writes + durable outbox intents commit ATOMICALLY
+    // A. Machine state + durable outbox intents commit ATOMICALLY in γ's own store
     const out = await host.withTransaction(async (tx) => {
       const row = await host.loadEnvelope(tx, id);      // state, ver, activeAttemptIds, timers, deferred
       if (event.attemptId && !row.activeAttemptIds.has(event.attemptId)) {
         return { nextState: row.state, emits: [] };     // drop stale/duplicate reply deterministically
       }
       const res = step(row.state, event);               // pure compiled γ code
-      for (const w of res.localWrites) await host.execLocal(tx, w);
       await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows with monotonic attemptId
       await host.commitEnvelope(tx, id, row.ver, res.nextState);
       return res;
@@ -629,13 +637,6 @@ export const payoutFlow = createPayoutFlow({
   deriveWake:         (id) => queryWakeStatus(pgPool, id),
 
   execEmit: (e) => console.log(`[PayoutFlow] ${e.event}`, { req: e.req }),
-
-  execLocal: async (tx, w) => {
-    if (w.kind === "mark_invoice_paying")
-      await tx.none("INSERT INTO invoices(req_id, amount, status) VALUES ($1,$2,'paying')", [w.req, w.amount]);
-    if (w.kind === "mark_invoice_paid")
-      await tx.none("UPDATE invoices SET status='paid', receipt=$2 WHERE req_id=$1", [w.req, w.receipt]);
-  },
 
   execRemote: async (item) => {
     if (item.kind === "Host.bank_payout")
@@ -686,7 +687,7 @@ Because `γ` draws from several language and systems traditions in [02-studies/s
 
 | Lineage / topic | What Bet 1 **HAS** | What Bet 1 **DOES NOT have** (and why) |
 | --- | --- | --- |
-| **Effects** *(Koka, Haskell, ETAS)* | Closed effects via one `external` block (`emit`, `local`, `remote` / `remote readonly`). Zero ambient `Date.now()`, RNG, or hidden I/O. | **No algebraic effect handlers or delimited continuations** (`perform`/`resume`, captured stacks). Capturing stacks complicates `v1 → v2` upgrades and proofs. |
+| **Effects** *(Koka, Haskell, ETAS)* | Closed effects via one `external` block (`emit`, `remote` / `remote readonly`) + pure host FFI. Zero ambient `Date.now()`, RNG, or hidden I/O; never assumes a shared DB transaction with your app. | **No algebraic effect handlers or delimited continuations** (`perform`/`resume`, captured stacks). Capturing stacks complicates `v1 → v2` upgrades and proofs. |
 | **Erlang / OTP** *(processes, inbox, supervision, upgrades)* | Isolated durable state + sequential event inbox (`defer` = `postpone`, `after` = `state_timeout`), typed `v1 → v2` `migrate` (`code_change/3`), per-instance restart isolation, and durable child `Draining`. | **No BEAM VM, no green-thread runtime, no built-in Erlang cluster transport.** Machines compile to plain TS/Rust backed by your existing SQLite/Postgres DB; multi-node coordination uses the DB/outbox or `remote` calls with `Epoch` fencing. |
 | **Reliable State Machines** *(ECOOP 2019 / P#)* | Atomic transactional state + durable outbox with monotonic `AttemptId`s and deterministic stale-reply dropping. | No heavy custom actor framework — just a ~50-line generated SQL outbox runner. |
 | **Rust / Austral / OCaml** *(ownership, linear, modules)* | Pure immutable values (no shared mutable state, no `null`), `@linear` only on obligation handles, `sealed` cross-module capability tokens, and simple `where` refinements. | **No Rust borrow checker / lifetimes (`'a`), no pointers, no Pony 6-level capabilities, no full dependent types.** Control-plane state is small, so value semantics stays simple. |
@@ -694,7 +695,7 @@ Because `γ` draws from several language and systems traditions in [02-studies/s
 | **Céu / Esterel & `djs`** *(`await`, `par`, `race`, stack capture)* | **None of this.** Bet 1 is strictly non-blocking `(State, Event) → (NextState, Commands)` with plain saved state rows (no stack serialization). | Straight-line `await`/`par`/`race` stays parked in [Bet 2](gamma-guide-bet2-syncflow.md) as a future frontend candidate only if Bet 1 earns its keep first. |
 | **TLA+ / Lean 4 / Fault Simulation** | Small optional `contract` block (`invariant`, `liveness`, `assumes`, `scenario`), independent trace oracle, crash/timeout/duplicate-reply tests, and export to TLA+/Lean 4. | **No choreographies (Choral), no Datalog/Bloom, no automatic theorem proving over arbitrary host heap code.** |
 
-**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`local`/`remote` commands, transactional outbox + `AttemptId`, `@linear` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
+**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`remote` commands, transactional outbox + `AttemptId`, `@linear` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
 
 **Runtime & performance boundary:** The compiled `step()` function is a plain TS/Rust `switch` statement (~nanoseconds, zero VM). Durable workflows (`PayoutFlow`, `TaskScheduler`) pay one SQLite/Postgres transaction per state step (~0.2–2 ms — the same physical `fsync` cost any crash-safe engine pays, negligible next to bank/LLM/human waits). Tight inner loops stay in normal Rust/TS, and in-memory protocol machines (`Writer`, `LeaseClient`) can run the compiled pure `step()` directly in RAM without a local DB commit while keeping all static checks and fault tests.
 

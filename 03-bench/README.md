@@ -6,7 +6,7 @@ Rather than debating languages in prose, `03-bench/` tests concrete implementati
 
 ## Shared ground rules (anti-blind-spot protocol)
 
-1. **Shared durable SQLite runner:** Every compared stack runs on the **exact same** transactional-outbox SQLite runner (`withTransaction` committing state + local writes + durable outbox intents with monotonic `attempt_id`s + absolute `deadline_at` timers + deferred inbox; `pumpOutbox()` recovering `Pending` / `Dispatched → UncertainCrash`; `wake()` returning `RunnableNow | DueAt(Instant) | Blocked`).
+1. **Shared durable SQLite runner:** Every compared stack runs on the **exact same** transactional-outbox SQLite runner (`withTransaction` committing `γ` state + durable outbox intents with monotonic `attempt_id`s + absolute `deadline_at` timers + deferred inbox; `pumpOutbox()` recovering `Pending` / `Dispatched → UncertainCrash`; `wake()` returning `RunnableNow | DueAt(Instant) | Blocked`).
 2. **Independent behavioral oracle:** Expected traces and safety/liveness assertions are authored *independently* of any compiler IR or generated simulator (preventing shared-IR blind spots where buggy codegen and its generated simulator agree on the same bug).
 3. **Held-out faults & adapter mutation gate:** Every suite must survive crashes *before commit*, *after commit / before dispatch*, and *after dispatch / before reply*, plus duplicate/stale `attempt_id` replies and clock jitter — **and** must catch deliberate 1-line mutations in both the application logic **and** the SQLite/host adapter.
 
