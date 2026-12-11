@@ -6,11 +6,11 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { startChildWorker } from "./child-worker.ts";
-import { startSchedulerServer } from "./server.ts";
+import { startChildWorker } from "../app/child-worker.ts";
+import { startSchedulerServer } from "../app/server.ts";
 
-const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
-const SERVER_ENTRY = path.join(SRC_DIR, "server.ts");
+const TESTS_DIR = path.dirname(fileURLToPath(import.meta.url));
+const SERVER_ENTRY = path.resolve(TESTS_DIR, "../app/server.ts");
 
 function makeTmpDb(prefix: string): { dir: string; dbPath: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -115,7 +115,7 @@ async function waitForExit(proc: ChildProcess): Promise<{ code: number | null; s
   });
 }
 
-describe("examples/scheduler end-to-end host integration", () => {
+describe("TaskScheduler HTTP + SQLite + SIGKILL host integration (app/)", () => {
   it("1. HTTP lifecycle: creates task, defers early Approve, deduplicates eventId, and replays to Completed", async () => {
     const { dir, dbPath } = makeTmpDb("gamma-ex-happy-");
     const worker = await startChildWorker();

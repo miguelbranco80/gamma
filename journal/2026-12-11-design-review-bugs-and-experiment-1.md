@@ -10,24 +10,24 @@ An external read-only review of commit `644d415` caught five concrete flaws in o
    - *Fix:* Aligned both guides to identical observable traces before judging Bet 2’s ergonomics.
 4. **Unprovable liveness & inaccurate Stripe sketch:** `eventual_settlement` did not follow when assumptions allowed permanent bank timeouts, and real Stripe v1 retrieves by `payout_id` and prunes idempotency keys rather than supporting `lookupByKey`.
    - *Fix:* Replaced Stripe with an explicit benchmark bank contract (`>= 7d` key retention + `lookupByClientKey`) and added bounded retries (`<= 5`) into a durable `NeedsReconciliation` state so `eventual_settlement` actually follows from `A1` + timer progress.
-5. **Closest comparator, Brooker accuracy, and shared-IR blind spot:** Added **Reliable State Machines** (Mukherjee & Burckhardt, ECOOP 2019 / P#) to [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), corrected the overstated Brooker Part II summary in [04-designs/gamma-thesis.md](../04-designs/gamma-thesis.md), and required independent trace oracles plus SQLite-adapter mutations in [03-bench/README.md](../03-bench/README.md).
+5. **Closest comparator, Brooker accuracy, and shared-IR blind spot:** Added **Reliable State Machines** (Mukherjee & Burckhardt, ECOOP 2019 / P#) to [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), corrected the overstated Brooker Part II summary in [03-designs/gamma-thesis.md](../03-designs/gamma-thesis.md), and required independent trace oracles plus SQLite-adapter mutations in [04-bench/README.md](../04-bench/README.md).
 
-**Next step:** Start Experiment 1 in `03-bench/` — run a handwritten TypeScript reducer against a minimal **flat** Bet 1 checker on the exact same transactional-outbox SQLite runner for Pi’s three `wake()` regressions, letting empirical evidence decide whether Bet 1 earns its keep over a library before adding `group`/`parallel` or SyncFlow.
+**Next step:** Start Experiment 1 in `04-bench/` — run a handwritten TypeScript reducer against a minimal **flat** Bet 1 checker on the exact same transactional-outbox SQLite runner for Pi’s three `wake()` regressions, letting empirical evidence decide whether Bet 1 earns its keep over a library before adding `group`/`parallel` or SyncFlow.
 
 ---
 
 ### Follow-up technical review (on commit `8c76dd4`)
 
-A second read-only review caught four more sharp technical details, now patched across Bet 1, Bet 2, and `03-bench/README.md`:
+A second read-only review caught four more sharp technical details, now patched across Bet 1, Bet 2, and `04-bench/README.md`:
 
 1. **Outbox attempt retirement & crash recovery (core runtime spec):** `dispatch()` checked `AttemptId` freshness without retiring the attempt or consuming inbound `eventId` in the same transaction, leaving duplicate-delivery holes, and `pumpOutbox()` left abandoned `Dispatched` recovery unwritten. Fixed with an explicit `Pending → Dispatched(bootId, leaseUntil) → Settled | Cancelled` lifecycle inside one atomic transaction + explicit `readonly → Pending` / non-`readonly → UncertainCrash` recovery.
 2. **Post-outage double payout past key retention (outbox spec + example):** Bounding retries by count (`<= 5`) did not prevent an 8-day outage past the bank’s 7-day retention window from turning `NotFound` into a second payout. Added an absolute `safe_until` (`< 7d`) dispatch expiry enforced by both `RetryWait` and the outbox drainer (`Expired → NeedsReconciliation`).
 3. **`Writer` timeout receipt bug (example bug illustrating `@linear`’s scope):** Failing all `f.in_flight` parts on `TimedOut`/`UncertainCrash` ignored already-recorded `f.receipts` even though `@linear` passed — clarifying that `@linear` enforces *obligation completeness* (no dropped handles) while contracts/tests enforce *settlement outcome correctness*.
-4. **Fair benchmark controls (`03-bench/`):** Gave `ts-baseline` idiomatic exhaustive `switch` (`never`) and exhaustive migrations so runner and standard-TS wins aren't credited to a checker, focusing the deciding edit squarely on whether static `@linear` checking catches a dropped child/write obligation earlier at comparable edit cost.
+4. **Fair benchmark controls (`04-bench/`):** Gave `ts-baseline` idiomatic exhaustive `switch` (`never`) and exhaustive migrations so runner and standard-TS wins aren't credited to a checker, focusing the deciding edit squarely on whether static `@linear` checking catches a dropped child/write obligation earlier at comparable edit cost.
 
 ### Third review (test-double execution on `4d22e8c`)
 
-Running the printed TypeScript runner with test doubles reproduced three final runner-level bugs, now fixed across Bet 1, Bet 2, and `03-bench/README.md`:
+Running the printed TypeScript runner with test doubles reproduced three final runner-level bugs, now fixed across Bet 1, Bet 2, and `04-bench/README.md`:
 1. **`create()` dropped initial `timers` & `defer` replay was unspecified:** Unified `create()` and `dispatch()` on one `persistTransition` helper so initial deadlines commit atomically, and added explicit `deferred_inbox` buffering + FIFO replay on state change (`enter`).
 2. **Paused-worker TOCTOU on `safe_until`:** Resampled fresh `host.nowMs()` immediately before `execSend()`, forwarded `expiresAtMs: item.safeUntil` to the provider, and added explicit `A4_bounded_dispatch_delay` (provider expiry or `< 24h` transit bound).
 3. **ABA race on reclaimed `readonly` lookups:** Added monotonic `claimGen` incremented on every claim and fenced on `retireAttempt(tx, id, attemptId, claimGen)` so a late `NotFound` from Worker 1 cannot retire Worker 2’s active claim and drop `Found`.

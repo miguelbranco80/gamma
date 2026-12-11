@@ -14,8 +14,8 @@ Red-penning the initial Draft v0.1 guide (since removed; preserved in git histor
 
 ### The two complete Go-style candidates
 
-- **[Bet 1 — Minimal Statecharts + P Discipline](../04-designs/gamma-guide-bet1-statechart.md):** Non-blocking `(State, Event) → (NextState, Commands)` plus `group` superstates, `parallel` child regions, state-bound `after` timers, and explicit `defer`/`ignore`. Zero hidden compiler-generated stack frames, trivial `v1 → v2` migrations, exact 1-to-1 TLA+/Lean transition relation, and natural expression of overlapping event multiplexers (`Writer`, `LeaseClient`).
-- **[Bet 2 — Synchronous Direct Flow (Céu / Esterel Style)](../04-designs/gamma-guide-bet2-syncflow.md):** Straight-line `await` with lexical `par`, `race`, `watching`, deterministic `finalize` cleanup, immutable `loop`/`select`, and explicitly named `checkpoint` frames lowering to the **exact same** generated runner and host adapter as Bet 1.
+- **[Bet 1 — Minimal Statecharts + P Discipline](../03-designs/gamma-guide-bet1-statechart.md):** Non-blocking `(State, Event) → (NextState, Commands)` plus `group` superstates, `parallel` child regions, state-bound `after` timers, and explicit `defer`/`ignore`. Zero hidden compiler-generated stack frames, trivial `v1 → v2` migrations, exact 1-to-1 TLA+/Lean transition relation, and natural expression of overlapping event multiplexers (`Writer`, `LeaseClient`).
+- **[Bet 2 — Synchronous Direct Flow (Céu / Esterel Style)](../03-designs/gamma-guide-bet2-syncflow.md):** Straight-line `await` with lexical `par`, `race`, `watching`, deterministic `finalize` cleanup, immutable `loop`/`select`, and explicitly named `checkpoint` frames lowering to the **exact same** generated runner and host adapter as Bet 1.
 
 ### Honest novelty check
 

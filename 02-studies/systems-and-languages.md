@@ -1,6 +1,6 @@
 # Systems and Languages: A Map of Maintainability Mechanisms
 
-> **Note:** This is our starting reference map for `gamma`. Code snippets below are **illustrative conceptual sketches** (not yet compiled or proved in this repo — runnable studies and verified artifacts will live in dedicated subfolders under `02-studies/` and `03-bench/`).
+> **Note:** This is our starting reference map for `gamma`. Code snippets below are **illustrative conceptual sketches** (not yet compiled or proved in this repo — runnable studies and verified artifacts live in dedicated subfolders under `02-studies/` and `04-bench/`).
 
 When AI agents make writing code cheap, the hard engineering problem shifts from *producing features* to *preventing entropy over time*: aliasing bugs, hidden side effects, leaked tasks, broken upgrades, and silent contract drift.
 

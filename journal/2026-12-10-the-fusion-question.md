@@ -13,4 +13,4 @@ A literal kitchen-sink fusion of Erlang + Rust + OCaml + Koka + Lean + Unison al
 
 ## Working approach
 
-Start with two maximally opposite hands-on studies (**Erlang/OTP** and **Rust + Verus**, reading **OxCaml**, **ETAS**, and **Nulang** closely alongside a daily **Lean 4** foundations track) and push them through the shared benchmark in [03-bench/](../03-bench/README.md) — including both single-node crash recovery and multi-node distributed failure scenarios (partitions, duplicate delivery, stale owners). Let the real friction decide whether the answer is a substrate, an extension layer, or a small 3-primitive core language.
+Start with two maximally opposite hands-on studies (**Erlang/OTP** and **Rust + Verus**, reading **OxCaml**, **ETAS**, and **Nulang** closely alongside a daily **Lean 4** foundations track) and push them through the shared benchmark in [04-bench/](../04-bench/README.md) — including both single-node crash recovery and multi-node distributed failure scenarios (partitions, duplicate delivery, stale owners). Let the real friction decide whether the answer is a substrate, an extension layer, or a small 3-primitive core language.

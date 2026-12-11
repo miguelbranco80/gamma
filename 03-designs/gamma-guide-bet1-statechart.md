@@ -1,6 +1,6 @@
 # `γ` Guide — Bet 1: Minimal Statecharts + P Discipline
 
-> **Status:** Design Candidate 1 — flat Bet 1 core is implemented and verified in [03-bench/exp1-scheduler/](../03-bench/exp1-scheduler/README.md) (`gamma-bet1`, 28/28 tests); `group`, `parallel`, `where`, `sealed`, and `contract` remain planned. Compare apples-to-apples with [Bet 2: Synchronous Direct Flow](gamma-guide-bet2-syncflow.md) and the 7-model study in [02-studies/execution-models.md](../02-studies/execution-models.md).
+> **Status:** Design Candidate 1 — flat Bet 1 core (including `contract` + TLA+ export + HTTP host app) is implemented and verified in [04-bench/exp1-scheduler/](../04-bench/exp1-scheduler/README.md) (`gamma-bet1`, 39/39 tests); `group`, `parallel`, `where`, and `sealed` remain planned. Compare apples-to-apples with [Bet 2: Synchronous Direct Flow](gamma-guide-bet2-syncflow.md) and the 7-model study in [02-studies/execution-models.md](../02-studies/execution-models.md).
 
 `γ` is a small language for the **5–15% of a system that coordinates state, concurrency, crashes, timeouts, and live upgrades**.
 
@@ -617,7 +617,7 @@ machine LeaseClient(holder: NodeId, ttl: Duration, cas_timeout: Timeout) uses Le
 `gamma build --target ts` emits **two plain artifacts** into `src/generated/payout_flow.ts` — no VM, no hidden framework:
 
 1. **Pure compiled transition functions** (`init`, `step`): zero I/O, exact mirror of the TLA+/Lean model, returning `{ nextState, entered, deferred, emits, outboxCmds, cancelledAttempts, timers }`.
-2. **A clean typed runner interface** (`createPayoutFlow(store, effects)`) backed by a drop-in transactional-outbox store (`@gamma/sqlite` / `@gamma/postgres` — see the real tested implementation in [03-bench/](../03-bench/README.md)):
+2. **A clean typed runner interface** (`createPayoutFlow(store, effects)`) backed by a drop-in transactional-outbox store (`@gamma/sqlite` / `@gamma/postgres` — see the real tested implementation in [04-bench/](../04-bench/README.md)):
    - **`create(id, args)` / `dispatch(id, event)`** commit durable acceptance atomically in one transaction (consuming `eventId`, retiring `(attemptId, claimGen)`, buffering or replaying `deferred_inbox` whenever `entered === true`, saving state + absolute timers + new `Pending` intents) and return immediately — decoupled from external transport execution.
    - **`pump(id)`** runs independently to fire due timers (`after`), recover abandoned `Dispatched` rows via CAS on `(attemptId, claimGen)` (`readonly → Pending`, non-`readonly → UncertainCrash`), enforce a fresh `now >= safe_until` check immediately before sending (`Expired` if past cutoff), and execute `execSend`.
    - **`wake(id)`** derives `"RunnableNow" | { dueAt: number } | "Blocked"` mechanically from persisted state, pending/abandoned/expired outbox rows, deferred inbox, and due timers.
@@ -695,7 +695,7 @@ Because `γ` draws from several language and systems traditions in [02-studies/s
 | **Céu / Esterel & `djs`** *(`await`, `par`, `race`, stack capture)* | **None of this.** Bet 1 is strictly non-blocking `(State, Event) → (NextState, Commands)` with plain saved state rows (no stack serialization). | Straight-line `await`/`par`/`race` stays parked in [Bet 2](gamma-guide-bet2-syncflow.md) as a future frontend candidate only if Bet 1 earns its keep first. |
 | **TLA+ / Lean 4 / Fault Simulation** | Small optional `contract` block (`invariant`, `liveness`, `assumes`, `scenario`), independent trace oracle, crash/timeout/duplicate-reply tests, and export to TLA+/Lean 4. | **No choreographies (Choral), no Datalog/Bloom, no automatic theorem proving over arbitrary host heap code.** |
 
-**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`send` commands, transactional outbox + `AttemptId`, `linear type` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
+**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`send` commands, transactional outbox + `AttemptId`, `linear type` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([04-bench/README.md](../04-bench/README.md)).
 
 **Runtime & performance boundary:** The compiled `step()` function is a plain TS/Rust `switch` statement (~nanoseconds, zero VM). Durable workflows (`PayoutFlow`, `TaskScheduler`) pay one SQLite/Postgres transaction per state step (~0.2–2 ms — the same physical `fsync` cost any crash-safe engine pays, negligible next to bank/LLM/human waits). Tight inner loops stay in normal Rust/TS, and in-memory protocol machines (`Writer`, `LeaseClient`) can run the compiled pure `step()` directly in RAM without a local DB commit while keeping all static checks and fault tests.
 

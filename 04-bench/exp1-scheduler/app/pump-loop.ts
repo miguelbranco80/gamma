@@ -5,7 +5,8 @@
 // (no polling busy-loops; wakes immediately on `nudge()` from HTTP handlers or replies).
 
 import { ShutdownAbortError } from "./host-adapter.ts";
-import type { GammaRunner, StateTag } from "./runtime.ts";
+import type { GammaRunner } from "../runner/runner.ts";
+import type { StateTag } from "../runner/types.ts";
 
 export interface PumpLoop {
   start(): void;

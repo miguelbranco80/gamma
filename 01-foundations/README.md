@@ -2,7 +2,7 @@
 
 Hand-worked mathematics, logic, type theory, distributed-systems theory, and Lean 4 exercises.
 
-Unlike the agent-accelerated probes in `02-studies/` and `03-bench/`, this folder is primarily for **human first-principles fluency** — definitions, small proofs, and distilled paper notes written directly to build durable intuition.
+Unlike the agent-accelerated probes in `02-studies/` and `04-bench/`, this folder is primarily for **human first-principles fluency** — definitions, small proofs, and distilled paper notes written directly to build durable intuition.
 
 ## Planned tracks
 

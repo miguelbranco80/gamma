@@ -13,7 +13,7 @@ In that afternoon study on Pi Durable (an existing, well-specified TypeScript du
 
 The deeper question isn't just "how do we verify one workflow or one algorithm?" It is: **when AI agents make writing code cheap, what makes a software artifact genuinely maintainable over time?**
 
-Before designing any new DSL, extension layer, or language core, we want real first-principles fluency across the systems and languages that already embody very different answers to software longevity — starting with **Erlang/OTP**, **Rust (+ Verus)**, **OCaml/OxCaml**, and **Lean 4**, grounded in one demanding shared benchmark ([03-bench/](../03-bench/README.md)) rather than abstract opinions.
+Before designing any new DSL, extension layer, or language core, we want real first-principles fluency across the systems and languages that already embody very different answers to software longevity — starting with **Erlang/OTP**, **Rust (+ Verus)**, **OCaml/OxCaml**, and **Lean 4**, grounded in one demanding shared benchmark ([04-bench/](../04-bench/README.md)) rather than abstract opinions.
 
 ## Immediate next steps
 

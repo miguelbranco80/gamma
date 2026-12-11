@@ -1,6 +1,6 @@
-# Maintainability Benchmark (`03-bench/`)
+# Maintainability Benchmark (`04-bench/`)
 
-Rather than debating languages in prose, `03-bench/` tests concrete implementations on a **shared transactional-outbox SQLite runner** against **independently written trace expectations, held-out faults, and adapter mutants** — letting empirical evidence isolate what a static checker adds beyond a strong library.
+Rather than debating languages in prose, `04-bench/` tests concrete implementations on a **shared transactional-outbox SQLite runner** against **independently written trace expectations, held-out faults, and adapter mutants** — letting empirical evidence isolate what a static checker adds beyond a strong library.
 
 ---
 
@@ -21,8 +21,8 @@ Rather than debating languages in prose, `03-bench/` tests concrete implementati
 **Target slice:** One Pi `TaskScheduler` ownership/cancellation slice covering Pi Durable’s three `wake()` regressions (`S1`–`S3`), durable `Draining` before terminal cancellation, and `Writer` stale-batch reply correlation ([existing Pi experiments](https://github.com/miguelbranco80/sloppy-pi-proofs#3-experiments--03-experiments)).
 
 **Two stacks compared head-to-head on the identical SQLite runner (no strawman baseline):**
-1. **`03-bench/ts-baseline/`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** (zero new language).
-2. **`03-bench/gamma-bet1-flat/`** — minimal **flat** Bet 1 transition table + static obligation checker (no `group`/`parallel` sugar yet) targeting the exact same runner.
+1. **`04-bench/exp1-scheduler/ts-baseline/`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** (zero new language).
+2. **`04-bench/exp1-scheduler/gamma-bet1-flat/`** — minimal **flat** Bet 1 transition table + static obligation checker + TLA+ backend (no `group`/`parallel` sugar yet) targeting the exact same runner, wired into an end-to-end HTTP app in **`04-bench/exp1-scheduler/app/`**.
 
 *Attribution rule:* Because both stacks share the SQLite runner, passing durable timers, `wake()` classification, and stale/duplicate `AttemptId` filtering validates the **runner**, not a language checker. Experiment 1 specifically tests what a static checker adds **beyond** a strong exhaustive TypeScript library.
 
@@ -40,7 +40,7 @@ Rather than debating languages in prose, `03-bench/` tests concrete implementati
 
 ## Experiment 2 — Matched `PayoutFlow` & Upgrade Torture Tests (Evaluating Sugar & Bet 2)
 
-Run once Experiment 1 settles the library-vs-checker verdict — testing whether Bet 1’s `group`/`parallel` sugar or [Bet 2 (SyncFlow)](../04-designs/gamma-guide-bet2-syncflow.md) improves workflow maintainability on **identical observable traces**:
+Run once Experiment 1 settles the library-vs-checker verdict — testing whether Bet 1’s `group`/`parallel` sugar or [Bet 2 (SyncFlow)](../03-designs/gamma-guide-bet2-syncflow.md) improves workflow maintainability on **identical observable traces**:
 
 - **Matched trace contract:** Fail-fast cancellation when `Budget` fails while `Compliance` hangs; durable `Draining` before terminal `Cancelled`/`Rejected`; explicit `defer Approve` buffering during `Checking`; explicit benchmark bank key-retention (`>= 7d`) + `lookup(key)` contract; bounded retries (`<= 5`) **and** absolute `safe_until` (`< 7d`) expiry into durable `NeedsReconciliation`.
 - **Mandatory torture tests:**
@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 28/28 tests passing, 4 adapter mutants + 11 checker/type-system checks + JSON Option round-trip verified, `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 39/39 tests passing: 29 core + 7 TLC & SQLite trace validation + 3 real HTTP & OS `SIGKILL` app integration tests; `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*

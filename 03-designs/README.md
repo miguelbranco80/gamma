@@ -1,4 +1,4 @@
-# Designs & Prototypes (`04-designs/`)
+# Designs & Prototypes (`03-designs/`)
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
