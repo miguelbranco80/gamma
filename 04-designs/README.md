@@ -2,7 +2,7 @@
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
-- **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), validated against all 12 systems and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
+- **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), validated against all 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
 - **[gamma-guide-bet1-statechart.md](gamma-guide-bet1-statechart.md)** — **Candidate Guide — Bet 1 (Minimal Statecharts + P Discipline):** Complete Go-style guide using explicit non-blocking states, `group` superstates, `parallel` child regions, state-bound `after` timers, `defer`/`ignore`, and unified `emit`/`local`/`remote` external boundaries.
 - **[gamma-guide-bet2-syncflow.md](gamma-guide-bet2-syncflow.md)** — **Candidate Guide — Bet 2 (Synchronous Direct Flow — Céu/Esterel Style):** Complete 1-to-1 mirror guide using straight-line `await`, lexical `par`/`race`/`watching`, immutable `loop`/`select`, explicitly named `checkpoint` frames, and the exact same `emit`/`local`/`remote` external boundaries and generated runner.
 - **[gamma-guide.md](gamma-guide.md)** — **Initial Draft v0.1 (superseded by Bet 1 & Bet 2):** Earlier combined draft kept for history; exposed the conflict between explicit state handlers and blocking `await_signal` syntax.

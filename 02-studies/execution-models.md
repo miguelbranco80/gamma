@@ -26,7 +26,7 @@ Different language traditions resolve this tension in seven distinct ways.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | **A** | **Flat Event-Driven FSM** | Mealy/Moore machines, classic protocol code | Verbose (manual slot tracking) | Strong | Manual on every branch | Trivial (explicit `match` on enum) | Exact 1-to-1 transition relation |
 | **B** | **Direct `await` + Named Checkpoints** | Rust `async` MIR lowering, Restate, DBOS, Temporal | Strong | Clumsy (`loop + select`) | Good with scoped `race`/`all` | Tricky (captured locals & hidden sub-PCs) | Medium (lowering gap) |
-| **1** | **Hierarchical Statecharts + P / `gen_statem`** | Harel (1987), Erlang `gen_statem`, AWS **P**, XState | Good | **Strongest** | Clean (superstate `exit` + `state_timeout`) | Explicit & clean | Exact 1-to-1 flattened DFA |
+| **1** | **Hierarchical Statecharts + P / `gen_statem` / RSM** | Harel (1987), Erlang `gen_statem`, AWS **P**, Microsoft **RSM / P#**, XState | Good | **Strongest** | Clean (superstate `exit` + durable draining) | Explicit & clean | Exact 1-to-1 flattened DFA |
 | **2** | **Structured Synchronous Concurrency** | **Esterel** (Berry), **Céu** (Sant'Anna), Lustre | **Strongest** | Good | **Strongest** (lexical `par/or`, `watching`, `finalize`) | Hard (nested active PC trees) | Clean deterministic finite automaton |
 | **3** | **Algebraic Effects + Delimited Continuations** | **Koka**, **OCaml 5**, **Unison**, Effekt, JS `djs` | **Strongest** (composable functions) | Weak | Handler-defined | Hardest (opaque closures or replay patching) | Hard (higher-order stacks unless defunctionalized) |
 | **4** | **Choreographic Programming & MPST** | **Choral**, HasChor, Scribble, Honda et al. | Protocol-specific | Multi-node happy path | Weak under async crashes | Hard | Deadlock-free by construction (under reliable links) |
@@ -226,6 +226,7 @@ These seven paradigms are not isolated islands; several compile cleanly into one
 
 - David Harel (1987), *Statecharts: A Visual Formalism for Complex Systems*, Science of Computer Programming 8(3).
 - Ankush Desai, Vivek Gupta, Ethan Jackson, Shaz Qadeer, Sriram Rajamani, Damien Zufferey (2013), *P: Safe Asynchronous Event-Driven Programming*, PLDI 2013.
+- Suvam Mukherjee, Sebastian Burckhardt et al. (2019), *Reliable State Machines: A Framework for Programming Reliable Cloud Services*, ECOOP 2019 (LIPIcs).
 - Erlang/OTP Documentation, *`gen_statem` Behavior* (state functions, `state_enter`, `postpone`, `state_timeout`, `code_change`).
 - Gérard Berry & Georges Gonthier (1992), *The Esterel Synchronous Programming Language: Design, Semantics, Implementation*, Science of Computer Programming.
 - Francisco Sant'Anna et al. (2013–2017), *The Design and Implementation of the Synchronous Language Céu*, ACM TECS / MODULARITY.

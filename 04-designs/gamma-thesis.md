@@ -14,7 +14,7 @@ When coding agents make writing code cheap, software does not fail because indiv
 4. **Protocol & version evolution** — global safety and temporal liveness across actors/nodes, plus resuming suspended `v1` state and control points cleanly after deploying `v2`.
 5. **Cross-module boundaries & human intent** — preventing an agent editing Module B from bypassing invariants owned by Module A, or silently weakening contracts to make checks pass (VerifyThisBench / Vero).
 
-When those five contracts live in prose, comments, or hand-written async glue, entropy accumulates at the seams — which is why 34/35 of Marc Brooker’s Part II bugs and 8/8 of our `sloppy-pi-proofs` discrepancies happened *outside* pure core algorithms.
+When those five contracts live in prose, comments, or hand-written async glue, entropy accumulates both in liveness gaps inside the core and at the driver/runtime seams — which is why Marc Brooker’s Part II postmortem surfaced 37 post-release issues spanning core liveness coverage gaps as well as timeouts, error mapping, and async cancellation at the boundary, and why all 8 of our `sloppy-pi-proofs` discrepancies lived across storage-failure attribution, async wrappers, and `wake()` liveness.
 
 ---
 
@@ -40,10 +40,10 @@ Rather than verifying arbitrary general-purpose code — or leaving a hand-writt
 - **Strictly `@linear` protocol obligations (not ordinary values):** Ordinary data stays ergonomic; **obligations** are linear (must be explicitly consumed once, never silently dropped — Austral / Idris 2 / Nulang `lineariso` lesson):
   - Spawning a foreground child returns `@linear Child<R>`.
   - Starting an in-flight batch, holding a lock, or deferring recovery work creates a `@linear Obligation`.
-  - **Compiler law:** No scope or parent task may reach `Done`, `Aborted`, or `Idle` while holding any unconsumed `@linear` obligation, along *any* control-flow path (return, error, timeout, or cancellation).
-- **Cancellation safety & `wake()` by construction:**
-  - Silently dropping an in-flight future or leaking an in-flight flag on exception teardown becomes a **compile error**.
-  - Host liveness (`wake()`) is **derived mechanically from the presence of non-empty live linear obligations** rather than hand-coded in a parallel predicate — making `wake()` / `resume()` drift structurally impossible.
+  - **Compiler law & durable draining:** No scope or parent task may enter a terminal state (`Done`, `Cancelled`, `Rejected`, `Idle`) while holding any unconsumed `@linear` obligation along *any* path. When cancellation fires with live children, the machine must persist an explicit durable **`Draining`** state until every child acks settlement — never persisting terminal state before asynchronous drain completes.
+- **Transactional outbox, `attempt_id` correlation & derived `wake()`:**
+  - Outgoing remote/child command intents and monotonic `attempt_id`s are persisted **atomically in the same transaction** as the state transition (Reliable State Machines inbox/outbox lesson), and late replies are correlated by `attempt_id` so stale completions cannot settle newer attempts.
+  - Host liveness (`wake()`) is **derived mechanically** from persisted state, due timers, and durable pending obligations (`runnable now | due later | blocked`) — making `wake()` / `resume()` drift structurally impossible.
 - **Fault containment & supervision ("let it crash" — Erlang/OTP lesson):**
   - Static failure typing handles *expected* physical faults, not unexpected panics, OOMs, or poisoned adapters. Every concurrent actor/task executes inside an **isolated failure domain** with explicit supervision policies (`one_for_one`, `rest_for_one`, restart budgets, and escalation) so an unmodeled failure is contained rather than corrupting siblings or wedging the host.
 
@@ -51,7 +51,7 @@ Rather than verifying arbitrary general-purpose code — or leaving a hand-writt
 One `γ` source compiles from the *same* typed IR into three coupled artifacts:
 1. **Executable host code (clean Rust or TypeScript) + generated thin host wiring:** Eliminates hand-written async glue loops (`SM1`–`SM4` shell bugs).
 2. **Formal transition model (TLA+ / Veil / Lean 4):** Checks global safety *and* temporal liveness (`P ~> Q`) under explicit fairness assumptions, and checks unbounded invariants with mechanical anti-cheat audits (`#print axioms`, zero `assume`).
-3. **Auto-generated deterministic adversary simulator + mutation gate:** Derived directly from the typed effect boundaries — automatically injecting two-tier POSIX `fsync`/torn-write power loss, `TimedOut`, `UncertainCrash`, cancellation at every effect yield, network partitions, duplicate delivery, stale epochs, and deliberate 1-line mutant gates.
+3. **Auto-generated deterministic adversary simulator + independent oracle + adapter mutants:** Derived directly from the typed effect boundaries — automatically injecting two-tier POSIX `fsync`/torn-write power loss, crash-between-commit-and-dispatch, `TimedOut`, `UncertainCrash`, duplicate/stale replies, cancellation at every effect yield, network partitions, stale epochs, and rolling `v1 → v2` upgrades. **Anti-blind-spot rule:** because production code and a generated simulator built from the same IR can agree on the same compiler bug, verification must also run **independently written behavioral trace expectations** against the real runner and apply **mutations to the host/DB adapter**, not only to `.gamma` sources.
 4. **Runtime trace validation (closing the CompCert / MongoDB gap):** To avoid blindly trusting the code generator or the thin physical adapter (real SQLite, Linux `fsync`, TCP), integration runs emit lightweight observable event traces validated back against the emitted TLA+/Veil model (`B_impl ⊆ B_spec`).
 
 ### Pillar 4 — Sealed module firewalls, trace policies & human-owned contracts
@@ -90,7 +90,8 @@ To avoid second-system bloat, start with the smallest core that can genuinely ru
 | **Unison** | Versioned, unambiguous identity of suspended states across deployments |
 | **Austral & Idris 2** | Strict `@linear` obligations (no silent drops) & zero-ambient capability security |
 | **F\* / Dafny** | SMT-checked executable cores + clean separation from unverified host adapters |
-| **TLA+ / Quint & P** | Global safety + temporal liveness (`P ~> Q`) + runtime trace validation (`B_impl ⊆ B_spec`) |
+| **TLA+ / Quint & P** | Global safety + temporal liveness (`P ~> Q`) + exhaustive `defer`/`ignore` + runtime trace validation (`B_impl ⊆ B_spec`) |
+| **Reliable State Machines (RSM / P#)** | Atomic transactional state + durable inbox/outbox command intents, failure-transparency framing, systematic fault testing |
 | **Temporal / Restate / Pi Durable** | Explicit state-machine durability, `External` idempotency/reconciliation, derived `wake()` liveness |
 | **ETAS** | Scoped capabilities, typed action traces, policy rules & explicit audited residual checks |
 | **Nulang & Pony** | Actor isolation + linear ownership (`lineariso`) + durable state without data races |
@@ -104,9 +105,9 @@ This thesis should be revised or rejected if any of four failure modes dominate 
 1. **Linearity ergonomics cliff:** `@linear` obligations + cancellation/timeouts turn real schedulers or consensus code into unreadable ceremony.
 2. **Irreducible adapter gap:** Even with generated host wiring, the remaining OS/DB/network adapter still harbors most real bugs.
 3. **Proof wall (Vero):** Global inductive invariants over realistic data structures stall solver/proof automation beyond practical maintenance cost.
-4. **Standalone vs. extension verdict:** Implementing the guarantees as a thin extension/compiler targeting TypeScript or Rust turns out strictly better (or worse) than a standalone core.
+4. **Language/checker vs. RSM-style library verdict:** Reliable State Machines (ECOOP 2019) already demonstrates transactional state + inbox/outbox failure transparency + systematic testing as a framework. `γ`’s sharper falsifiable claim is whether **typed `@linear` obligations, durable draining, derived `wake()`, and versioned `v1 → v2` recovery** catch additional real bugs during ordinary edits compared to a disciplined TypeScript/Rust library running on the exact same transactional-outbox SQLite runner. If both deliver comparable protection and maintenance cost, keep the runner as a library rather than inventing a language.
 
-### Three direct benchmarks to test `γ0` against
-1. **Pi Durable `Writer` + `TaskScheduler` ownership/`wake()`:** Compile `γ0` to TypeScript and run it directly against Pi Durable’s real upstream test suites — verifying whether `Writer` Bugs 1–4, `SM1`–`SM4` shell bugs, and `wake()` `S1`–`S3` become compile-time errors or structurally impossible.
-2. **Distributed Fenced Lease Client (Brooker Part I + Part II):** Run a multi-node fenced lease client through `γ0`’s auto-generated partition, clock-skew, timeout, and cancellation simulator — testing whether `Timed` + `Fenced` + `External` + `@linear` statically eliminate the Part II bug classes.
-3. **Rolling `v1 → v2` Upgrade & Sloppy-Agent Evolution:** Upgrade a live suspended multi-node workflow across a partition, then have coding agents implement three consecutive feature changes — measuring empirically which invariants hold automatically and where entropy still sneaks in.
+### Direct benchmarks to test `γ0` against
+1. **First experiment — Pi Durable `wake()` regressions & `Writer` stale replies:** Run a handwritten typed TypeScript reducer and a minimal flat Bet 1 checker against the **same** transactional-outbox SQLite runner, independently authored trace expectations, held-out faults, and adapter mutants — checking whether Bet 1 makes known `wake()` (`S1`–`S3`), stale-reply, or `Writer` (`Bugs 1–4`, `SM1`–`SM4`) classes impossible or caught earlier without extra trusted glue.
+2. **Cancel / Upgrade / Duplicate-Reply Torture Test (`PayoutFlow`):** Upgrade a suspended `v1` workflow to `v2` *after* one parallel child finishes, crash, then deliver the second child’s old reply twice around the original (non-reset!) deadline — verifying preservation of partial results, deadlines, deferred signals, durable `Draining`, and pending `attempt_id`s.
+3. **Distributed Fenced Lease Client (Brooker Part I + Part II):** Run a multi-node fenced lease client through partition, clock-skew, timeout, and cancellation faults — testing core liveness coverage as well as boundary error/timeout handling.

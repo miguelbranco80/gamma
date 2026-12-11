@@ -1,0 +1,15 @@
+# 2026-12-11 — Design Review Catches & Sharpening Experiment 1
+
+An external read-only review of commit `644d415` caught five concrete flaws in our pre-implementation drafts before we wrote any compiler or runner code:
+
+1. **Lost pending work & missing `attempt_id` correlation:** Our shared runner committed `nextState` in SQL and dispatched `remoteCalls` from an in-memory array — losing dispatch intents on a crash right after `COMMIT`. And `Writer` lacked a `batch_id` / `attempt_id`, allowing a late completion from Batch A to settle Batch B.
+   - *Fix:* Persist command intents and monotonic `attempt_id`s in a **durable outbox inside the same SQL transaction** as `commitState`, reject stale/duplicate replies by `attempt_id`, and derive `wake()` (`RunnableNow | DueAt(Instant) | Blocked`) directly from persisted state, outbox, deferred inbox, and timers.
+2. **Premature terminal cancellation & upgrade-envelope gaps:** Entering terminal `Cancelled` before asynchronous child draining completed violated our own `no_terminal_with_live_children` invariant on crash. Exhaustive enum `migrate` alone also didn't specify preserving partial child results, original (non-reset) deadlines, deferred signals, or active `attempt_id`s.
+   - *Fix:* Added an explicit durable **`Draining`** state before terminal transitions and codified the review’s upgrade torture test (*upgrade after one child finishes, crash, deliver the second child’s old reply twice around the original timeout*).
+3. **Mismatched Bet 1 vs. Bet 2 behavior:** Bet 1 failed fast when `Budget` failed while `Compliance` hung and buffered early `Approve` via `defer`; Bet 2 waited for both children (hitting the 30s timeout) and left early approvals unspecified.
+   - *Fix:* Aligned both guides to identical observable traces before judging Bet 2’s ergonomics.
+4. **Unprovable liveness & inaccurate Stripe sketch:** `eventual_settlement` did not follow when assumptions allowed permanent bank timeouts, and real Stripe v1 retrieves by `payout_id` and prunes idempotency keys rather than supporting `lookupByKey`.
+   - *Fix:* Replaced Stripe with an explicit benchmark bank contract (`>= 7d` key retention + `lookupByClientKey`) and added bounded retries (`<= 5`) into a durable `NeedsReconciliation` state so `eventual_settlement` actually follows from `A1` + timer progress.
+5. **Closest comparator, Brooker accuracy, and shared-IR blind spot:** Added **Reliable State Machines** (Mukherjee & Burckhardt, ECOOP 2019 / P#) to [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), corrected the overstated Brooker Part II summary in [04-designs/gamma-thesis.md](../04-designs/gamma-thesis.md), and required independent trace oracles plus SQLite-adapter mutations in [03-bench/README.md](../03-bench/README.md).
+
+**Next step:** Start Experiment 1 in `03-bench/` — run a handwritten TypeScript reducer against a minimal **flat** Bet 1 checker on the exact same transactional-outbox SQLite runner for Pi’s three `wake()` regressions, letting empirical evidence decide whether Bet 1 earns its keep over a library before adding `group`/`parallel` or SyncFlow.

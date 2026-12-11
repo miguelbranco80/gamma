@@ -24,6 +24,7 @@ Very different languages and runtime systems have spent decades solving differen
 | **Temporal / Restate / Pi Durable** | Durable execution runtimes | Process crashes, retries, multi-day waits, lost progress | Deterministic replay (Temporal), journaled RPC/state (Restate), or explicit state-machine tasks + clean effect seams (Pi Durable) | Host language (TS/Go/Java) can't statically enforce replay rules, child lifetimes, idempotency obligations, or `wake()` liveness |
 | **ETAS** | Effect-typed agent language | Unchecked agent tool calls, hidden nondeterminism, policy drift | Rust compiler + row-polymorphic effects + typed action-trace indices + compile-time `trace specs` & policy checks (formal soundness proofs) | Research prototype; focuses on typed traces & policy safety rather than full crash-safe distributed durability, upgrades, or host liveness |
 | **Nulang** | Concurrent durable actor language | Aliasing races, effect chaos, actor crashes, ad-hoc persistence | Combines Erlang-style supervised actors, Pony reference capabilities (incl. `lineariso`), row-polymorphic algebraic effects (WasmFX), `nudb` persistence & ORCA GC | Young/ambitious runtime; does not yet provide machine-checked crash-replay soundness, Lean/SMT application invariant proofs, or static upgrade proofs |
+| **Reliable State Machines (RSM / P#)** | Transactional durable actor framework | Crash-induced lost/duplicated messages, inconsistent persistent state | Transactional state commits coupled atomically with persistent **inbox/outbox** logs, formal **failure-transparency** proof, and systematic testing via **P#** | Failure transparency covers closed RSM-to-RSM messaging; does not statically enforce `@linear` child-drain obligations, non-recoverable external API reconciliation, derived host `wake()` liveness, or compiler-checked `v1 → v2` migrations |
 
 ---
 
@@ -324,6 +325,32 @@ public flow implement<R ~ Region>(var self, task: string, path: WorkspacePath<R>
 
 ---
 
+## 13. Reliable State Machines (RSM / P#) — Transactional inbox/outbox + failure transparency
+
+**Why study it:** One of the closest direct comparators to any transactional durable state-machine framework. Developed at Microsoft Research (ECOOP 2019), **Reliable State Machines (RSM)** pairs actor-style state machines with atomic persistence of incoming and outgoing messages so crash-recovery semantics are proved once at the framework level rather than re-invented per application.
+
+**What it gives you:**
+- **Transactional state + inbox/outbox:** Each transition atomically commits the machine’s next state together with durable inbox consumption and durable **outbox** message intents — eliminating the classic crash window where a state change commits in the database while outgoing commands sit only in memory.
+- **Formal failure-transparency proof:** Proves that executions under crash/failover are observationally equivalent to an ideal always-alive execution (each message processed once across RSM boundaries).
+- **Systematic testing via P#:** Integrates with Microsoft’s P# systematic concurrency/interleaving tester to explore crash and message-reordering schedules deterministically.
+
+```text
+// Conceptual RSM transition cycle (atomic transaction)
+BEGIN TX
+  dequeue event E from durable Inbox (idempotent by msg_id)
+  (nextState, outMsgs) = step(currentState, E)
+  persist nextState
+  append outMsgs (with stable msg_ids) to durable Outbox
+COMMIT TX
+// Separate delivery worker drains Outbox to target Inboxes with retries & deduplication
+```
+
+**Where it still leaks:** Failure transparency holds *inside* the closed RSM-to-RSM universe; calls to external non-transactional APIs (banks, third-party HTTP services) still require explicit reconciliation semantics. RSM also leaves `@linear` obligation discharge (such as durable draining of cancelled children), compiler-derived host `wake()` liveness, and typed `v1 → v2` live schema/in-flight-obligation upgrades outside its static type system.
+
+**Start reading:** Suvam Mukherjee, Sebastian Burckhardt et al., [*Reliable State Machines: A Framework for Programming Reliable Cloud Services*](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2019.18) (ECOOP 2019).
+
+---
+
 ## Historical pillars and lineage
 
 Several foundational languages and verification landmarks shaped the ideas above. We keep them out of the active hands-on table to stay focused, while noting where each core mechanism came from:
@@ -346,4 +373,5 @@ Every single system above excels at **one or more** axes of long-term maintainab
 - **Lean 4 + Veil** nails mathematical proofs and refinement, without production runtime durability/supervision ergonomics.
 - **Austral / Idris 2** nail strict linear cleanup obligations, without mainstream ecosystems or distributed crash semantics.
 - **Temporal / Pi Durable** nail practical durability in mainstream languages, without compiler-enforced replay, effect, or lifetime guarantees.
+- **Reliable State Machines (RSM / P#)** nails transactional state + durable inbox/outbox delivery with a failure-transparency proof and systematic P# testing, while leaving typed `@linear` draining obligations, non-recoverable external API reconciliation, derived `wake()`, and compiler-checked `v1 → v2` upgrades to convention.
 - **ETAS** and **Nulang** come closest to this intersection — ETAS on typed agent effects, trace specs, and policy soundness; Nulang on fusing supervised actors, linear reference capabilities, algebraic effects, and durable state — yet neither yet closes the full loop from **compiler-enforced crash/replay & non-recoverable effect obligations** down to **verified storage/runtime recovery and application invariants**.

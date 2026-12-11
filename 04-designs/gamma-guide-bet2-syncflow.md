@@ -66,7 +66,8 @@ Bet 2 shares the exact same four core rules as Bet 1:
 | `sealed` | Marks a `type` constructible only inside its own module. |
 | `external` | Declares the outside world (`emit`, `local`, `remote` operations). |
 | `flow` | Declares a durable control-plane procedure lowered into a flat state machine. |
-| `checkpoint` | Names a durable pause region and its versioned saved variables (`checkpoint Paying`). |
+| `checkpoint` | Names a durable pause region, its versioned saved variables, and any `defer`red early signals. |
+| `defer` | Buffers an early signal in the durable inbox during a `checkpoint` so later stages receive it. |
 | `migrate` | Total function mapping every suspended `v1` checkpoint frame into a valid `v2` frame. |
 | `await` | Pauses the current trail for a timer, signal, child, or `remote` call (must carry `@label` inside multi-await checkpoints). |
 | `select` | Pauses until **whichever** listed event arrives first (Go-style event multiplexing). |
@@ -144,16 +145,16 @@ For `SELECT` (DB reads): either read in your HTTP handler and pass values as flo
 
 ## 6. How Bet 2 executes (and keeps `v1 → v2` safe)
 
-1. **Deterministic flattening:** The compiler flattens nested `par`, `race`, `watching`, and `checkpoint` blocks into a finite deterministic automaton (`step(state, event)`) with run-to-completion reactions.
-2. **Lexical cancellation:** When a `race` branch finishes or a `watching` event fires, every losing branch’s `finalize` handler runs deterministically (cancelling timers and draining child tasks) before the flow continues.
-3. **Explicit checkpoint frames (avoiding silent `v1 → v2` breakage):** In naive `async` runtimes, editing a local variable or moving an `await` silently corrupts persisted `v1` stacks. In Bet 2, **every durable `await` or `select` must live inside a named `checkpoint`** (with explicit `@sublabel` tags if a checkpoint contains more than one pause). `gamma check` prints the exact lowered frame enum and rejects any incomplete `migrate v1 -> v2`.
-4. **Crash recovery & derived `wake()`:** Identical to Bet 1 — crash before SQL commit rolls back cleanly; crash after a `remote` call resumes with `UncertainCrash`; unexpected adapter panics stay isolated per instance (`max_restarts`); `flow.wake()` is derived mechanically from active timers, remote calls, and `@linear` obligations.
+1. **Deterministic flattening:** The compiler flattens nested `par`, `race`, `watching`, and `checkpoint` blocks into the exact same flat automaton (`step(state, event)`) and transactional-outbox runner as Bet 1.
+2. **Lexical cancellation lowers to durable `Draining`:** When a `race` branch finishes, a `par` branch returns early on fail-fast, or `watching Signal::Cancel` fires while child tasks are still live, the lowered machine **does not** persist terminal `Cancelled` / `Rejected` yet. It persists a durable **`Draining`** frame (emitting cancel intents into the durable outbox) and enters the terminal state only once every child’s `finalize` drain ack commits.
+3. **Explicit checkpoint frames & upgrade envelope (`v1 → v2`):** Every durable `await` or `select` must live inside a named `checkpoint` (with explicit `@sublabel` tags if a checkpoint contains multiple pauses). Alongside the user’s `migrate v1 -> v2`, the durable envelope preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and active outbox `attempt_id`s**.
+4. **Transactional outbox, `attempt_id` correlation & derived `wake()`:** Identical to [Bet 1 §6](gamma-guide-bet1-statechart.md#6-how-bet-1-executes-and-survives-crashes) — outbox intents and `attempt_id`s commit atomically with the checkpoint frame, stale/duplicate replies are discarded by `attempt_id`, crashes after dispatching a non-`readonly` remote call resume with `UncertainCrash`, and `wake()` returns `RunnableNow | DueAt(Instant) | Blocked`.
 
 ---
 
-## 7. Complete Example 1: Durable Payout Flow (with `v1 → v2` upgrade)
+## 7. Complete Example 1: Durable Payout Flow (trace-matched with Bet 1)
 
-Notice how compact `Checking`, shared `Cancel`, and `Paying` become compared to Bet 1:
+This version produces the **exact same observable traces** as Bet 1 — including fail-fast cancellation when `Budget` fails while `Compliance` hangs, durable `Draining` before terminal state, explicit `defer Signal::Approve` buffering during `Checking`, bounded retries (`attempts <= 5`) into `NeedsReconciliation`, and the exact same `v1 → v2` upgrade contract:
 
 ```gamma
 module PayoutFlow
@@ -162,9 +163,10 @@ version 2
 use Approval::{ApprovedToken}
 
 type Outcome =
-  | Paid      { req: RequestId, receipt: ReceiptId }
-  | Rejected  { req: RequestId, reason: String }
-  | Cancelled { req: RequestId }
+  | Paid                { req: RequestId, receipt: ReceiptId }
+  | Rejected            { req: RequestId, reason: String }
+  | Cancelled           { req: RequestId }
+  | NeedsReconciliation { req: RequestId, key: String }
 
 // ------------------------------------------------------------------
 // 1. Straight-line flow with lexical cancellation & named checkpoints
@@ -174,32 +176,35 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
 {
   emit Host.log("payout_started", req)
 
-  // Watching Cancel covers BOTH Checking and WaitingApproval in one lexical scope.
-  // If Cancel fires at any await inside, children and timers unwind via finalize.
+  // Watching Cancel covers BOTH Checking and WaitingApproval.
+  // If Cancel fires while children are live in Checking, `finalize` lowers to durable Draining
+  // before persisting Cancelled.
   let token = watching Signal::Cancel => {
     emit Host.log("payout_cancelled", req)
     return Cancelled { req }
   } {
-    // Stage 1: parallel checks + 30s timeout (first to finish aborts & drains the rest)
-    let checks = checkpoint Checking {
+    // Stage 1: parallel checks + 30s timeout + explicit early-approval deferral (matches Bet 1!)
+    // Either branch returning Rejected immediately aborts & durably drains the hanging sibling.
+    checkpoint Checking defer Signal::Approve {
       race {
         par {
-          await child(BudgetCheck, req)     // built-in finalize: cancel & drain child
+          match await @budget child(BudgetCheck, req) {
+            Pass      => {}
+            Fail(why) => return Rejected { req, reason: why } // fail-fast -> durable Draining of compliance
+          }
         } with {
-          await child(ComplianceCheck, req) // built-in finalize: cancel & drain child
-        } => |(b, c)| Done(b, c)
+          match await @compliance child(ComplianceCheck, req) {
+            Pass      => {}
+            Fail(why) => return Rejected { req, reason: why } // fail-fast -> durable Draining of budget
+          }
+        }
       } with {
-        await after(30s) => TimedOut
+        await @checks_timeout after(30s)
+        return Rejected { req, reason: "checks_timed_out" }
       }
     }
 
-    match checks {
-      Done(Pass, Pass)                      => {}
-      Done(Fail(why), _) | Done(_, Fail(why)) => return Rejected { req, reason: why }
-      TimedOut                              => return Rejected { req, reason: "checks_timed_out" }
-    }
-
-    // Stage 2: wait up to 24h for a valid approval
+    // Stage 2: wait up to 24h for a valid approval (replays any Signal::Approve deferred in Checking)
     let notes: Option<String> = None
     checkpoint WaitingApproval(notes) {
       race {
@@ -223,9 +228,9 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   emit  Host.log("approval_accepted", req)
   local Host.mark_invoice_paying(req, amount) // commits atomically with entering Paying@send
 
-  // Stage 3: non-recoverable payout with explicit sub-labels for v1 -> v2 migration
+  // Stage 3: bounded non-recoverable payout (<= 5 attempts) + durable NeedsReconciliation handoff
   checkpoint Paying(token, key) {
-    loop () {
+    loop (attempts: Nat = 1) {
       match await @send Host.bank_payout(token, amount, key, timeout: 10s) {
         Ok(receipt) => {
           local Host.mark_invoice_paid(req, receipt) // commits atomically with returning Paid
@@ -233,14 +238,22 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
           return Paid { req, receipt }
         }
         Fatal(why)   => return Rejected { req, reason: why }
-        Retryable(_) => { await @backoff after(1s); continue () }
+        Retryable(_) => {
+          if attempts >= 5 { return NeedsReconciliation { req, key } }
+          await @backoff after(1s)
+          continue (attempts + 1)
+        }
         TimedOut | UncertainCrash => {
           match await @lookup Host.bank_lookup(key, timeout: 10s) {
             Found(receipt) => {
               local Host.mark_invoice_paid(req, receipt)
               return Paid { req, receipt }
             }
-            NotFound | Retryable(_) | TimedOut => { await @backoff after(1s); continue () }
+            NotFound | Retryable(_) | TimedOut => {
+              if attempts >= 5 { return NeedsReconciliation { req, key } }
+              await @backoff after(1s)
+              continue (attempts + 1)
+            }
           }
         }
       }
@@ -252,7 +265,8 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
 // 2. Total v1 -> v2 migration over compiler-checked checkpoint frames
 // ------------------------------------------------------------------
 migrate v1 -> v2 {
-  Checking(c)        => Checking(c)
+  Checking(c)        => Checking(c)                           // envelope preserves partial child results & original 30s deadline
+  Checking@draining(d) => Checking@draining(d)                // lowered durable Draining frame
   WaitingApproval(w) => WaitingApproval { ..w, notes: None }
   Paying@send(p)     => Paying@send    { ..p, key: "payout:" + p.req }
   Paying@lookup(p)   => Paying@lookup  { ..p, key: "payout:" + p.req }
@@ -260,7 +274,7 @@ migrate v1 -> v2 {
 }
 
 // ------------------------------------------------------------------
-// 3. Human-owned contract (identical semantics to Bet 1)
+// 3. Human-owned contract (identical semantics & scenarios to Bet 1)
 // ------------------------------------------------------------------
 contract {
   invariant no_payout_without_approval:
@@ -273,21 +287,31 @@ contract {
     always (trace.count(Host.bank_payout.committed) <= 1)
 
   liveness eventual_settlement:
-    always (at Paying ~> (returned Paid || returned Rejected))
+    always (at Paying ~> (returned Paid || returned Rejected || returned NeedsReconciliation))
 
-  assumes A1_atomic_db:       "Host withTransaction commits checkpoint + local writes atomically."
-  assumes A2_idempotent_bank: "Host.bank_payout deduplicates calls with identical keys."
+  assumes A1_atomic_db:       "Host withTransaction commits checkpoint + local writes + outbox atomically."
+  assumes A2_bank_key_window: "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
+  assumes A3_timer_progress:  "Host timers and remote call timeouts eventually fire."
 
-  scenario cancel_mid_checks {
+  scenario cancel_mid_checks_drains_first {
     given  Start("r1", 500)
     when   ChildDone(budget, Pass), Signal::Cancel
-    expect ChildCancelled(compliance), returned Cancelled("r1"), trace.never(Host.bank_payout)
+    expect at Checking@draining("r1"), ChildCancelIssued(compliance)
+    when   ChildSettled(compliance, Cancelled)
+    expect returned Cancelled("r1"), live_children() == 0, trace.never(Host.bank_payout)
+  }
+
+  scenario upgrade_mid_checks_crash_and_dup_reply {
+    given  v1::Checking("r2", 500), ChildDone(budget, Pass)
+    when   Upgrade(v1 -> v2), InjectCrash, Reopen,
+           ChildDone(compliance, Pass, dup = 2, near_original_deadline = true)
+    expect at WaitingApproval("r2"), original_deadline_preserved, duplicate_reply_ignored
   }
 
   scenario crash_during_payout_reconciles {
-    given  at Paying@send("r2", key = "payout:r2")
+    given  at Paying@send("r3", key = "payout:r3")
     when   InjectCrashAfterExternalBeforeCommit, Reopen
-    expect returned Paid("r2"), trace.count(Host.bank_payout.committed) == 1
+    expect returned Paid("r3"), trace.count(Host.bank_payout.committed) == 1
   }
 }
 ```
@@ -296,40 +320,47 @@ contract {
 
 ## 8. Two real reactive protocols (comparing Bet 2 against Bet 1)
 
-### A. Pi Durable `Writer` (pure immutable `loop` + Go-style `select`, zero `mut`)
+### A. Pi Durable `Writer` (pure immutable `loop` + `select` + `attempt_id` correlation)
 
 ```gamma
 flow Writer() uses Storage, Inbox<@linear AdmittedPart> {
-  // Loop parameters carry immutable state cleanly — zero shared mutable variables
+  // Loop parameters carry immutable state + active batch_id — zero shared mutable variables
   loop (
+    batch_id:  Option<AttemptId> = None,
     in_flight: List<@linear AdmittedPart> = [],
     queued:    List<@linear AdmittedPart> = [],
     receipts:  Set<PartIdx> = {},
   ) {
-    if in_flight.is_empty() {
-      match queued {
-        [] => {
-          let part = await @idle Inbox.recv()
-          continue ([], [part], {})
-        }
-        batch => {
-          issue Storage.write_batch(payloads(batch))
-          continue (batch, [], {})
-        }
-      }
-    } else {
-      // Wait for whichever event arrives next while the batch is in flight
-      checkpoint Flushing(in_flight, queued, receipts) {
-        select @wait {
-          part    = Inbox.recv()            => continue (in_flight, queued.push(part), receipts)
-          idx     = Storage.next_receipt()  => continue (in_flight, queued, receipts.insert(idx))
-          outcome = Storage.batch_done()    => {
-            // `for` consumes `in_flight` and discharges every @linear handle once
-            for part in in_flight { settle_part(part, receipts, outcome) }
-            continue ([], queued, {})
+    match batch_id {
+      None =>
+        match queued {
+          [] => {
+            let part = await @idle Inbox.recv()
+            continue (None, [], [part], {})
+          }
+          batch => {
+            let id = next_attempt_id()
+            issue Storage.write_batch(id, payloads(batch))
+            continue (Some(id), batch, [], {})
           }
         }
-      }
+      Some(active_id) =>
+        checkpoint Flushing(active_id, in_flight, queued, receipts) {
+          select @wait {
+            part = Inbox.recv() =>
+              continue (Some(active_id), in_flight, queued.push(part), receipts)
+            (id, idx) = Storage.next_receipt() =>
+              if id == active_id { continue (Some(active_id), in_flight, queued, receipts.insert(idx)) }
+              else               { continue (Some(active_id), in_flight, queued, receipts) }
+            (id, outcome) = Storage.batch_done() =>
+              if id != active_id {
+                continue (Some(active_id), in_flight, queued, receipts)
+              } else {
+                for part in in_flight { settle_part(part, receipts, outcome) }
+                continue (None, [], queued, {})
+              }
+          }
+        }
     }
   }
 }
@@ -367,7 +398,7 @@ Notice the honest contrast with Bet 1:
 
 ## 9. Exact generated code & host integration (identical to Bet 1)
 
-Bet 2 lowers into the **exact same** pure `step(state, event)` function and ~35-line TypeScript/Rust runner shown in [Bet 1 §9](gamma-guide-bet1-statechart.md#9-exact-generated-code--host-integration-typescript-and-rust). Your Postgres `withTransaction`, `console.log` (`execEmit`), SQL `INSERT`/`UPDATE` (`execLocal`), Stripe SDK (`bankPayout`), Express/Hono route, and Rust `PayoutFlowHost` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
+Bet 2 lowers into the **exact same** pure `step(state, event)` function and transactional-outbox TypeScript/Rust runner shown in [Bet 1 §9](gamma-guide-bet1-statechart.md#9-exact-generated-code--host-integration-typescript-and-rust). Your Postgres `withTransaction` + durable outbox table, `console.log` (`execEmit`), SQL `INSERT`/`UPDATE` (`execLocal`), benchmark `bankClient` (`execRemote`), Express/Hono route, and Rust `PayoutFlowHost` trait are **100% identical** — the host cannot even tell whether the machine was authored in Bet 1 or Bet 2.
 
 ---
 
