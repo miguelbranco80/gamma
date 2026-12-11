@@ -263,4 +263,16 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
     assert.equal(res2.status, 1);
     assert.match(res2.stderr, /E0607/);
   });
+
+  it("Checker Rule G12: omitting enum variant `ToTimedOut` from `match d.target` rejected with E0606", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(
+      `        ToTimedOut => {\n          emit Host.log("task_timed_out", task_id)\n          enter TimedOut("run_timeout")\n        }\n`,
+      ``,
+    );
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0606/);
+    assert.match(res.stderr, /ToTimedOut/);
+  });
 });

@@ -55,6 +55,7 @@ impl<'a> Checker<'a> {
         c.check_terminal_and_context_linearity();
         c.check_migrations();
         c.check_machine();
+        c.check_contract();
         c.errors
     }
 
@@ -950,6 +951,10 @@ impl<'a> Checker<'a> {
             }
             Transition::Match { scrutinee, arms, line } => {
                 self.check_expr_purity_and_linear(scrutinee, &mut live, &mut consumed, state_binding, state_fields, *line);
+                self.check_enum_match_exhaustiveness(
+                    &arms.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>(),
+                    *line,
+                );
                 for arm in arms {
                     self.check_block(&arm.block, enclosing_state, state_binding, state_fields, allowed_close_type, live.clone());
                 }
@@ -1057,15 +1062,10 @@ impl<'a> Checker<'a> {
             }
             Expr::Match { scrutinee, arms, line } => {
                 self.check_expr_purity_and_linear(scrutinee, live, consumed, state_binding, state_fields, *line);
-                let tags: BTreeSet<&str> = arms.iter().map(|a| a.tag.as_str()).collect();
-                if (tags.contains("Some") || tags.contains("None")) && !(tags.contains("Some") && tags.contains("None")) {
-                    self.err(
-                        "E0606",
-                        *line,
-                        "non-exhaustive `match` on `Option<T>`: must cover both `Some(...)` and `None`",
-                        None,
-                    );
-                }
+                self.check_enum_match_exhaustiveness(
+                    &arms.iter().map(|a| a.tag.as_str()).collect::<Vec<_>>(),
+                    *line,
+                );
                 for arm in arms {
                     let mut arm_live = live.clone();
                     let mut arm_consumed = consumed.clone();
@@ -1102,6 +1102,86 @@ impl<'a> Checker<'a> {
                 }
             }
             Expr::IntLit(_, _) | Expr::StrLit(_, _) => {}
+        }
+    }
+
+    fn check_enum_match_exhaustiveness(&mut self, arm_tags: &[&str], line: usize) {
+        let tags: BTreeSet<&str> = arm_tags.iter().copied().collect();
+        if tags.contains("Some") || tags.contains("None") {
+            if !(tags.contains("Some") && tags.contains("None")) {
+                self.err(
+                    "E0606",
+                    line,
+                    "non-exhaustive `match` on `Option<T>`: must cover both `Some(...)` and `None`",
+                    None,
+                );
+            }
+            return;
+        }
+        // Check against any declared user enum whose variants intersect `tags`
+        let enum_matches: Vec<(String, Vec<String>)> = self
+            .enums
+            .iter()
+            .filter(|(_, (_, vs))| vs.iter().any(|v| tags.contains(v.tag.as_str())))
+            .map(|(name, (_, vs))| (name.clone(), vs.iter().map(|v| v.tag.clone()).collect()))
+            .collect();
+        for (enum_name, variants) in enum_matches {
+            for v in variants {
+                if !tags.contains(v.as_str()) {
+                    self.err(
+                        "E0606",
+                        line,
+                        format!("non-exhaustive `match` on enum `{}`: missing variant `{}`", enum_name, v),
+                        None,
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_contract(&mut self) {
+        let Some(contract) = &self.prog.contract else {
+            return;
+        };
+        let event_tags: BTreeSet<String> = self.prog.events.iter().map(|e| e.tag.clone()).collect();
+        for item in &contract.items {
+            match item {
+                ContractItem::Invariant { formula, .. } => {
+                    self.check_formula(formula, &event_tags, false);
+                }
+                ContractItem::Liveness { formula, .. } => {
+                    self.check_formula(formula, &event_tags, true);
+                }
+                ContractItem::Assumes { .. } => {}
+            }
+        }
+    }
+
+    fn check_formula(&mut self, f: &Formula, event_tags: &BTreeSet<String>, allow_temporal: bool) {
+        match f {
+            Formula::InState(st, line) => {
+                if !self.cur_states.contains_key(st) {
+                    self.err("E0604", *line, format!("unknown state `{}` in contract formula", st), None);
+                }
+            }
+            Formula::IsTerminal(_) | Formula::LinearLive(_) => {}
+            Formula::Seen(ev, line) => {
+                if !event_tags.contains(ev) {
+                    self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), None);
+                }
+            }
+            Formula::Not(inner, _) => self.check_formula(inner, event_tags, allow_temporal),
+            Formula::And(a, b, _) | Formula::Or(a, b, _) | Formula::Implies(a, b, _) => {
+                self.check_formula(a, event_tags, allow_temporal);
+                self.check_formula(b, event_tags, allow_temporal);
+            }
+            Formula::LeadsTo(a, b, line) => {
+                if !allow_temporal {
+                    self.err("E0701", *line, "temporal operator `~>` is only allowed inside `liveness`, not `invariant`", None);
+                }
+                self.check_formula(a, event_tags, allow_temporal);
+                self.check_formula(b, event_tags, allow_temporal);
+            }
         }
     }
 }

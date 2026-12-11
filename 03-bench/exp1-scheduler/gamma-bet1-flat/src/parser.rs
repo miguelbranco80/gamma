@@ -20,6 +20,11 @@ enum TokKind {
     Eq,
     EqEq,
     BangEq,
+    Bang,
+    AmpAmp,
+    PipePipe,
+    Implies,  // ==>
+    LeadsTo,  // ~>
     Ge,
     Le,
     Plus,
@@ -113,11 +118,21 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             continue;
         }
 
+        let three = if i + 2 < bytes.len() { &src[i..i + 3] } else { "" };
+        if three == "==>" {
+            out.push(Tok { kind: TokKind::Implies, line });
+            i += 3;
+            continue;
+        }
+
         let two = if i + 1 < bytes.len() { &src[i..i + 2] } else { "" };
         match two {
             "::" => { out.push(Tok { kind: TokKind::ColonColon, line }); i += 2; continue; }
             "->" => { out.push(Tok { kind: TokKind::Arrow, line }); i += 2; continue; }
             "=>" => { out.push(Tok { kind: TokKind::FatArrow, line }); i += 2; continue; }
+            "~>" => { out.push(Tok { kind: TokKind::LeadsTo, line }); i += 2; continue; }
+            "&&" => { out.push(Tok { kind: TokKind::AmpAmp, line }); i += 2; continue; }
+            "||" => { out.push(Tok { kind: TokKind::PipePipe, line }); i += 2; continue; }
             "==" => { out.push(Tok { kind: TokKind::EqEq, line }); i += 2; continue; }
             "!=" => { out.push(Tok { kind: TokKind::BangEq, line }); i += 2; continue; }
             ">=" => { out.push(Tok { kind: TokKind::Ge, line }); i += 2; continue; }
@@ -138,6 +153,7 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             '|' => TokKind::Pipe,
             '=' => TokKind::Eq,
             '+' => TokKind::Plus,
+            '!' => TokKind::Bang,
             _ => return Err(format!("line {}: unexpected character '{}'", line, c)),
         };
         out.push(Tok { kind, line });
@@ -230,6 +246,7 @@ impl Parser {
         let mut state_versions = Vec::new();
         let mut migrations = Vec::new();
         let mut machine = None;
+        let mut contract = None;
 
         while self.peek().kind != TokKind::Eof {
             if self.is_kw("type") || self.is_kw("linear") {
@@ -252,6 +269,11 @@ impl Parser {
                     return Err(format!("line {}: duplicate machine block", self.peek().line));
                 }
                 machine = Some(self.parse_machine_decl()?);
+            } else if self.is_kw("contract") {
+                if contract.is_some() {
+                    return Err(format!("line {}: duplicate contract block", self.peek().line));
+                }
+                contract = Some(self.parse_contract_decl()?);
             } else {
                 let t = self.peek();
                 return Err(format!("line {}: unexpected top-level token {:?}", t.line, t.kind));
@@ -268,6 +290,7 @@ impl Parser {
             state_versions,
             migrations,
             machine,
+            contract,
         })
     }
 
@@ -497,6 +520,128 @@ impl Parser {
         }
         self.expect(TokKind::RBrace)?;
         Ok(MigrateDecl { from_ver, to_ver, arms, line })
+    }
+
+    fn parse_contract_decl(&mut self) -> Result<ContractDecl, String> {
+        let line = self.expect_kw("contract")?;
+        self.expect(TokKind::LBrace)?;
+        let mut items = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            if self.is_kw("invariant") {
+                let iline = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect(TokKind::Colon)?;
+                self.expect_kw("always")?;
+                let formula = self.parse_formula()?;
+                items.push(ContractItem::Invariant { name, formula, line: iline });
+            } else if self.is_kw("liveness") {
+                let lline = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect(TokKind::Colon)?;
+                self.expect_kw("always")?;
+                let formula = self.parse_formula()?;
+                items.push(ContractItem::Liveness { name, formula, line: lline });
+            } else if self.is_kw("assumes") {
+                let aline = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect(TokKind::Colon)?;
+                let tok = self.bump();
+                let text = match tok.kind {
+                    TokKind::Str(s) => s,
+                    other => return Err(format!("line {}: expected assumption string literal, found {:?}", tok.line, other)),
+                };
+                items.push(ContractItem::Assumes { name, text, line: aline });
+            } else {
+                return Err(format!("line {}: expected 'invariant', 'liveness', or 'assumes' inside contract", self.peek().line));
+            }
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(ContractDecl { items, line })
+    }
+
+    fn parse_formula(&mut self) -> Result<Formula, String> {
+        let lhs = self.parse_formula_implies()?;
+        if self.peek().kind == TokKind::LeadsTo {
+            let line = self.bump().line;
+            let rhs = self.parse_formula()?;
+            Ok(Formula::LeadsTo(Box::new(lhs), Box::new(rhs), line))
+        } else {
+            Ok(lhs)
+        }
+    }
+
+    fn parse_formula_implies(&mut self) -> Result<Formula, String> {
+        let lhs = self.parse_formula_or()?;
+        if self.peek().kind == TokKind::Implies {
+            let line = self.bump().line;
+            let rhs = self.parse_formula_implies()?;
+            Ok(Formula::Implies(Box::new(lhs), Box::new(rhs), line))
+        } else {
+            Ok(lhs)
+        }
+    }
+
+    fn parse_formula_or(&mut self) -> Result<Formula, String> {
+        let mut lhs = self.parse_formula_and()?;
+        while self.peek().kind == TokKind::PipePipe {
+            let line = self.bump().line;
+            let rhs = self.parse_formula_and()?;
+            lhs = Formula::Or(Box::new(lhs), Box::new(rhs), line);
+        }
+        Ok(lhs)
+    }
+
+    fn parse_formula_and(&mut self) -> Result<Formula, String> {
+        let mut lhs = self.parse_formula_unary()?;
+        while self.peek().kind == TokKind::AmpAmp {
+            let line = self.bump().line;
+            let rhs = self.parse_formula_unary()?;
+            lhs = Formula::And(Box::new(lhs), Box::new(rhs), line);
+        }
+        Ok(lhs)
+    }
+
+    fn parse_formula_unary(&mut self) -> Result<Formula, String> {
+        if self.peek().kind == TokKind::Bang {
+            let line = self.bump().line;
+            let inner = self.parse_formula_unary()?;
+            Ok(Formula::Not(Box::new(inner), line))
+        } else {
+            self.parse_formula_primary()
+        }
+    }
+
+    fn parse_formula_primary(&mut self) -> Result<Formula, String> {
+        let t = self.peek().clone();
+        match t.kind {
+            TokKind::LParen => {
+                self.bump();
+                let f = self.parse_formula()?;
+                self.expect(TokKind::RParen)?;
+                Ok(f)
+            }
+            TokKind::Ident(ref s) if s == "in" => {
+                let line = self.bump().line;
+                let (st, _) = self.expect_ident()?;
+                Ok(Formula::InState(st, line))
+            }
+            TokKind::Ident(ref s) if s == "is_terminal" => {
+                let line = self.bump().line;
+                Ok(Formula::IsTerminal(line))
+            }
+            TokKind::Ident(ref s) if s == "linear_live" => {
+                let line = self.bump().line;
+                Ok(Formula::LinearLive(line))
+            }
+            TokKind::Ident(ref s) if s == "seen" => {
+                let line = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let (ev, _) = self.expect_ident()?;
+                self.expect(TokKind::RParen)?;
+                Ok(Formula::Seen(ev, line))
+            }
+            _ => Err(format!("line {}: unexpected token in contract formula: {:?}", t.line, t.kind)),
+        }
     }
 
     fn parse_machine_decl(&mut self) -> Result<MachineDecl, String> {

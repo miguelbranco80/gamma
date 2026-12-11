@@ -11,6 +11,45 @@ pub struct Program {
     pub state_versions: Vec<StateVersionDecl>,
     pub migrations: Vec<MigrateDecl>,
     pub machine: MachineDecl,
+    pub contract: Option<ContractDecl>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ContractDecl {
+    pub items: Vec<ContractItem>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum ContractItem {
+    Invariant {
+        name: String,
+        formula: Formula,
+        line: usize,
+    },
+    Liveness {
+        name: String,
+        formula: Formula,
+        line: usize,
+    },
+    Assumes {
+        name: String,
+        text: String,
+        line: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum Formula {
+    InState(String, usize),
+    IsTerminal(usize),
+    LinearLive(usize),
+    Seen(String, usize),
+    Not(Box<Formula>, usize),
+    And(Box<Formula>, Box<Formula>, usize),
+    Or(Box<Formula>, Box<Formula>, usize),
+    Implies(Box<Formula>, Box<Formula>, usize),
+    LeadsTo(Box<Formula>, Box<Formula>, usize),
 }
 
 #[derive(Debug, Clone)]

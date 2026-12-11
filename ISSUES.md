@@ -7,7 +7,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Compiler & Type System (`gamma-bet1`)
 
 - [ ] **No expression type-checker yet:** `gamma-bet1 check` validates `linear` flow, field presence, `send`/`emit` arity, `migrate` totals, and state-scoped exhaustiveness, but does not yet type-check expressions (e.g., `"hi" + 1` or passing a `String` into a `Nat` field is currently caught by `tsc --noEmit` on generated TS rather than by `gamma-bet1 check` itself).
-- [ ] **User-enum `match` exhaustiveness missing in `checker.rs`:** `match` exhaustiveness is enforced for `Option<T>` (`E0606`) and `migrate` (`E0401`), but omitting a variant on a user-defined enum (like `DrainTarget`) is currently caught by `tsc` rather than `gamma-bet1 check`.
+- [x] **User-enum `match` exhaustiveness in `checker.rs`:** Enforced via `E0606` across both transition and expression `match` (tested by `G12`).
 - [ ] **Typed event payload codegen (`as any`):** Generated TypeScript in `codegen_ts.rs` currently binds `on Event(x)` payloads via `event.payload as any` instead of emitting a closed discriminated `Event` union and narrowing `event.payload` cleanly.
 - [ ] **Dynamic linear collections (`List<linear>` / `Map<K, linear>`) & consuming `for` loops:** Linearity propagates through `List`/`Map` types, but list/map/set literals (`[]`, `{}`), `.push()`/`.insert()`, and consuming `for x in list { ... }` loops are not parsed or flow-checked yet (blocks compiling Pi's `Writer` and multi-child `PayoutFlow`).
 - [ ] **Full expression operators:** Only `+`, `==`, `!=`, `>=`, `<=` are implemented; still missing `-`, `*`, `/`, `<`, `>`, `&&`, `||`, `!`.

@@ -1,5 +1,6 @@
 mod ast;
 mod checker;
+mod codegen_tla;
 mod codegen_ts;
 mod parser;
 
@@ -12,7 +13,7 @@ use std::time::Instant;
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage:\n  gamma-bet1 check <file.gamma>\n  gamma-bet1 build <file.gamma> <out.ts>");
+        eprintln!("usage:\n  gamma-bet1 check <file.gamma>\n  gamma-bet1 build <file.gamma> <out.ts>\n  gamma-bet1 tla <file.gamma> <out_dir>");
         process::exit(2);
     }
 
@@ -77,6 +78,36 @@ fn main() {
                 "Built {} -> {} in {:.2}ms.",
                 input_path,
                 out_path,
+                started.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        "tla" => {
+            if args.len() < 4 {
+                eprintln!("usage: gamma-bet1 tla <file.gamma> <out_dir>");
+                process::exit(2);
+            }
+            let out_dir = Path::new(&args[3]);
+            let _ = fs::create_dir_all(out_dir);
+            let filename = Path::new(input_path)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or(input_path);
+            let tla_out = codegen_tla::emit_tla(&prog, filename);
+            let tla_path = out_dir.join(format!("{}.tla", prog.module_name));
+            let cfg_path = out_dir.join(format!("{}.cfg", prog.module_name));
+            if let Err(e) = fs::write(&tla_path, tla_out.tla) {
+                eprintln!("error writing {}: {}", tla_path.display(), e);
+                process::exit(1);
+            }
+            if let Err(e) = fs::write(&cfg_path, tla_out.cfg) {
+                eprintln!("error writing {}: {}", cfg_path.display(), e);
+                process::exit(1);
+            }
+            println!(
+                "Generated TLA+ {} -> {}, {} in {:.2}ms.",
+                input_path,
+                tla_path.display(),
+                cfg_path.display(),
                 started.elapsed().as_secs_f64() * 1000.0
             );
         }

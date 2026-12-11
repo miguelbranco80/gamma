@@ -245,3 +245,29 @@ machine TaskScheduler(task_id: String) uses Host, ChildRuntime {
     }
   }
 }
+
+// ----------------------------------------------------------------------------
+// 6. `contract` — Human-owned safety invariants & temporal liveness (compiled to TLA+)
+// ----------------------------------------------------------------------------
+// `gamma-bet1 tla` compiles this exact AST + contract into TaskScheduler.tla + .cfg
+// so TLC checks global invariants, deadlocks, and temporal liveness (`~>`) with zero spec rot.
+contract {
+  invariant no_terminal_with_live_child:
+    always (is_terminal ==> !linear_live)
+
+  invariant completed_requires_approval:
+    always (in Completed ==> seen(Approve) && !linear_live)
+
+  liveness running_eventually_progresses:
+    always (in Running ~> (in WaitingApproval || in Cancelled || in TimedOut))
+
+  liveness draining_eventually_finishes:
+    always (in Draining ~> (in Cancelled || in TimedOut))
+
+  liveness approval_eventually_finishes:
+    always (in WaitingApproval ~> (in Completed || in Cancelled || in TimedOut))
+
+  assumes A1_atomic_db:      "Host SQLite store commits state, timers, deferred inbox, and outbox atomically."
+  assumes A2_timer_progress: "Host timers and external send timeouts eventually fire."
+  assumes A3_drain_progress: "External cancel_child eventually confirms Drained under retry."
+}
