@@ -1,0 +1,22 @@
+#!/usr/bin/env sh
+set -eu
+
+SELF="$0"
+while [ -L "$SELF" ]; do
+  LINK="$(readlink "$SELF")"
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *)  SELF="$(dirname -- "$SELF")/$LINK" ;;
+  esac
+done
+
+DIR="$(CDPATH= cd -- "$(dirname -- "$SELF")/.." && pwd)"
+BIN="$DIR/target/release/gamma"
+
+if [ ! -x "$BIN" ]; then
+  echo "gamma compiler binary not built yet ($BIN)." >&2
+  echo "Build it from the repo root with: npm run build:compiler" >&2
+  exit 1
+fi
+
+exec "$BIN" "$@"

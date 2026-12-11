@@ -10,10 +10,28 @@ use std::path::Path;
 use std::process;
 use std::time::Instant;
 
+fn print_usage() {
+    eprintln!(
+        "gamma 0.1.0 — flat Bet 1 static checker, TypeScript compiler, and TLA+ exporter\n\n\
+         usage:\n  \
+           gamma check <file.gamma>\n  \
+           gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
+           gamma tla   <file.gamma> <out_dir>"
+    );
+}
+
 fn main() {
     let args: Vec<String> = env::args().collect();
+    if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") {
+        print_usage();
+        return;
+    }
+    if args.len() == 2 && (args[1] == "--version" || args[1] == "-V") {
+        println!("gamma {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     if args.len() < 3 {
-        eprintln!("usage:\n  gamma-bet1 check <file.gamma>\n  gamma-bet1 build <file.gamma> <out.ts> [--runner-import <specifier>]\n  gamma-bet1 tla <file.gamma> <out_dir>");
+        print_usage();
         process::exit(2);
     }
 
@@ -58,14 +76,14 @@ fn main() {
         }
         "build" => {
             if args.len() < 4 {
-                eprintln!("usage: gamma-bet1 build <file.gamma> <out.ts> [--runner-import <specifier>]");
+                eprintln!("usage: gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]");
                 process::exit(2);
             }
             let out_path = &args[3];
-            let runner_import = if args.len() >= 6 && args[4] == "--runner-import" {
+            let runtime_import = if args.len() >= 6 && (args[4] == "--runtime-import" || args[4] == "--runner-import") {
                 args[5].as_str()
             } else {
-                "../../runner/types.ts"
+                "@gamma/runtime"
             };
             if let Some(parent) = Path::new(out_path).parent() {
                 let _ = fs::create_dir_all(parent);
@@ -74,7 +92,7 @@ fn main() {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(input_path);
-            let ts = codegen_ts::emit_typescript(&prog, filename, runner_import);
+            let ts = codegen_ts::emit_typescript(&prog, filename, runtime_import);
             if let Err(e) = fs::write(out_path, ts) {
                 eprintln!("error writing {}: {}", out_path, e);
                 process::exit(1);
@@ -88,7 +106,7 @@ fn main() {
         }
         "tla" => {
             if args.len() < 4 {
-                eprintln!("usage: gamma-bet1 tla <file.gamma> <out_dir>");
+                eprintln!("usage: gamma tla <file.gamma> <out_dir>");
                 process::exit(2);
             }
             let out_dir = Path::new(&args[3]);

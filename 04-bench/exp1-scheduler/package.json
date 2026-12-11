@@ -3,21 +3,22 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "dependencies": {
+    "@gamma/runtime": "0.1.0"
+  },
+  "devDependencies": {
+    "@gamma/cli": "0.1.0"
+  },
   "scripts": {
-    "build:checker": "cargo build --release --manifest-path gamma-bet1-flat/Cargo.toml",
-    "check:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 check gamma-bet1-flat/scheduler.gamma",
-    "build:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 build gamma-bet1-flat/scheduler.gamma gamma-bet1-flat/generated/task-scheduler.ts",
-    "tla:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 tla gamma-bet1-flat/scheduler.gamma gamma-bet1-flat/generated/tla",
-    "check:ts": "npx tsc --noEmit",
+    "check:gamma": "gamma check scheduler.gamma",
+    "build:gamma": "gamma build scheduler.gamma src/generated/task-scheduler.ts",
+    "tla:gamma": "gamma tla scheduler.gamma src/generated/tla",
+    "check:ts": "tsc --noEmit -p tsconfig.json",
     "test": "node --test tests/runner.test.ts tests/parity.test.ts tests/mutants.test.ts tests/obligation-edit.test.ts",
     "test:app": "node --test tests/app-integration.test.ts",
     "verify:tla": "node --test tests/verify-tla.test.ts tests/trace-validate.test.ts",
-    "start:worker": "node app/child-worker.ts",
-    "start:app": "node app/server.ts",
+    "start:worker": "node src/child-worker.ts",
+    "start:app": "node src/server.ts",
     "bench": "node tests/bench.ts"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.12",
-    "typescript": "^7.0.2"
   }
 }

@@ -4,9 +4,8 @@
 // concurrently via `runner.pump(id)`, and sleeps until the earliest `DueAt` deadline
 // (no polling busy-loops; wakes immediately on `nudge()` from HTTP handlers or replies).
 
+import type { GammaRunner, StateTag } from "@gamma/runtime";
 import { ShutdownAbortError } from "./host-adapter.ts";
-import type { GammaRunner } from "../runner/runner.ts";
-import type { StateTag } from "../runner/types.ts";
 
 export interface PumpLoop {
   start(): void;

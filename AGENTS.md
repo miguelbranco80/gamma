@@ -8,13 +8,15 @@ This repository is a long-lived CS, programming-languages, and systems-verificat
 
 | Directory | Put here | Do NOT put here |
 | --- | --- | --- |
-| `README.md` | Short front door, guiding question, directory map, pointers to active docs. | Detailed logs, long essays, stale links. |
+| `README.md` | Short front door, guiding question, directory map, quickstart, pointers to active docs. | Detailed logs, long essays, stale links. |
 | `ISSUES.md` | Living checklist of open compiler, language, verification, and runtime gaps as discovered. | Closed brainstorming or completed task transcripts. |
+| `compiler/` | Standalone Rust crate & `@gamma/cli` (`gamma check \| build \| tla`). | Benchmark fixtures, apps, or runtime DB code. |
+| `runtime/` | Standalone `@gamma/runtime` transactional-outbox SQLite runner package. | Compiler internals or benchmark apps. |
 | `journal/` | Short dated notes (`YYYY-MM-DD-slug.md`, ~150–400 words) on what changed our mind, bugs caught, dead ends, and open questions. | Giant transcripts, raw tool dumps, full manuals. |
 | `01-foundations/` | Hand-worked math, logic, type theory, paper notes, small Lean 4 / proof exercises. | Heavy multi-file prototypes or agent-overwritten exercises. |
 | `02-studies/` | **Strictly descriptive** comparative reference docs and focused hands-on probes (`02-studies/<system>/` with `README.md` + runnable code). | Roadmap/next-step plans, marketing claims copied without checking primary docs. |
 | `03-designs/` | Active architectural thesis, current candidate guides, core calculi, and design specifications. | Superseded old drafts, abandoned sketches, or unindexed leftovers. |
-| `04-bench/` | Shared benchmark runner, experiments (`04-bench/expN-.../`), compared stacks, end-to-end host app integrations (`app/`), and maintainability stress tests. | Duplicate top-level example trees or unrelated toy snippets. |
+| `04-bench/` | Isolated experiments & host apps (`04-bench/expN-.../`) consuming `gamma` CLI + `@gamma/runtime` cleanly. | Embedded compiler/runtime source copies or duplicate top-level example trees. |
 
 ---
 
@@ -25,7 +27,7 @@ This repository is a long-lived CS, programming-languages, and systems-verificat
 - [ ] **Review active files for staleness:** Check whether this change makes any sibling doc, section count, table row, or `README.md` bullet outdated, and update or remove it in the same commit.
 - [ ] **Open issues tracked:** Log newly discovered compiler, language, verification, or runtime gaps in `ISSUES.md` as you find them, and check them off (with commit hash) when fixed.
 - [ ] **Indexes updated:** Keep root `README.md` and relevant subfolder `README.md` indexes accurate whenever adding, renaming, or deleting a doc or runnable folder.
-- [ ] **Runnable folders documented:** Every runnable subfolder under `02-studies/`, `03-designs/`, or `04-bench/` has a clear `README.md` stating the question tested, prerequisites, and exact copy-paste commands to build, test, and run.
+- [ ] **Runnable folders documented:** Every runnable package or experiment (`compiler/`, `runtime/`, `02-studies/`, `04-bench/`) has a clear `README.md` stating what it does, prerequisites, and exact copy-paste commands to build, test, and run.
 - [ ] **No absolute paths or binaries committed:** Downloaded jars/compilers stay in gitignored `tools/`; committed scripts and docs use relative paths or env-var overrides (`PI_ROOT`, `TLC_JAR`, etc.), never hardcoded `/Users/...` paths.
 
 ### Journal & prose discipline

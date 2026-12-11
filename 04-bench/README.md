@@ -21,8 +21,8 @@ Rather than debating languages in prose, `04-bench/` tests concrete implementati
 **Target slice:** One Pi `TaskScheduler` ownership/cancellation slice covering Pi Durable’s three `wake()` regressions (`S1`–`S3`), durable `Draining` before terminal cancellation, and `Writer` stale-batch reply correlation ([existing Pi experiments](https://github.com/miguelbranco80/sloppy-pi-proofs#3-experiments--03-experiments)).
 
 **Two stacks compared head-to-head on the identical SQLite runner (no strawman baseline):**
-1. **`04-bench/exp1-scheduler/ts-baseline/`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** (zero new language).
-2. **`04-bench/exp1-scheduler/gamma-bet1-flat/`** — minimal **flat** Bet 1 transition table + static obligation checker + TLA+ backend (no `group`/`parallel` sugar yet) targeting the exact same runner, wired into an end-to-end HTTP app in **`04-bench/exp1-scheduler/app/`**.
+1. **`ts-baseline/task-scheduler.ts`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** on `@gamma/runtime` (zero new language).
+2. **`scheduler.gamma` -> `src/generated/task-scheduler.ts`** — minimal **flat** Bet 1 machine checked and compiled by the packaged `gamma` CLI (`compiler/`) targeting the exact same `@gamma/runtime`, wired into a real HTTP service in `src/`.
 
 *Attribution rule:* Because both stacks share the SQLite runner, passing durable timers, `wake()` classification, and stale/duplicate `AttemptId` filtering validates the **runner**, not a language checker. Experiment 1 specifically tests what a static checker adds **beyond** a strong exhaustive TypeScript library.
 
@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 39/39 tests passing: 29 core + 7 TLC & SQLite trace validation + 3 real HTTP & OS `SIGKILL` app integration tests; `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) using the packaged `gamma` CLI + `@gamma/runtime` — 39/39 tests passing: 29 core + 7 TLC & SQLite trace validation + 3 real HTTP & OS `SIGKILL` app integration tests; `ForceCancel` obligation-dropping edit caught by `gamma check` with `E0204` where strict `tsc --noEmit` exits `0`.)*

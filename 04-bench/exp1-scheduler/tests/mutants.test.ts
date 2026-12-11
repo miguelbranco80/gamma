@@ -4,14 +4,24 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { createRunner } from "../runner/runner.ts";
-import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import { NONE, some, type AttemptId, type ClaimGen, type MachineDefinition, type Option, type StateTag, type StepResult } from "../runner/types.ts";
+import {
+  createRunner,
+  NONE,
+  some,
+  SqliteGammaStore,
+  type AttemptId,
+  type ClaimGen,
+  type MachineDefinition,
+  type Option,
+  type StateTag,
+  type StepResult,
+} from "@gamma/runtime";
 import { tsBaselineScheduler } from "../ts-baseline/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const GAMMA_BIN = path.join(ROOT, "gamma-bet1-flat/target/release/gamma-bet1");
-const GAMMA_SRC = path.join(ROOT, "gamma-bet1-flat/scheduler.gamma");
+const REPO_ROOT = path.resolve(ROOT, "../..");
+const GAMMA_BIN = path.join(REPO_ROOT, "node_modules/.bin/gamma");
+const GAMMA_SRC = path.join(ROOT, "scheduler.gamma");
 
 function runGammaCheck(source: string): { status: number; stderr: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-mutant-"));

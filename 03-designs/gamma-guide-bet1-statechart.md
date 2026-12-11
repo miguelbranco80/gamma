@@ -1,6 +1,6 @@
 # `γ` Guide — Bet 1: Minimal Statecharts + P Discipline
 
-> **Status:** Design Candidate 1 — flat Bet 1 core (including `contract` + TLA+ export + HTTP host app) is implemented and verified in [04-bench/exp1-scheduler/](../04-bench/exp1-scheduler/README.md) (`gamma-bet1`, 39/39 tests); `group`, `parallel`, `where`, and `sealed` remain planned. Compare apples-to-apples with [Bet 2: Synchronous Direct Flow](gamma-guide-bet2-syncflow.md) and the 7-model study in [02-studies/execution-models.md](../02-studies/execution-models.md).
+> **Status:** Design Candidate 1 — flat Bet 1 core (including `contract` + TLA+ export + HTTP host app) is implemented in [compiler/](../compiler/README.md) (`gamma` CLI) + [runtime/](../runtime/README.md) (`@gamma/runtime`) and verified in [04-bench/exp1-scheduler/](../04-bench/exp1-scheduler/README.md) (39/39 tests); `group`, `parallel`, `where`, and `sealed` remain planned. Compare apples-to-apples with [Bet 2: Synchronous Direct Flow](gamma-guide-bet2-syncflow.md) and the 7-model study in [02-studies/execution-models.md](../02-studies/execution-models.md).
 
 `γ` is a small language for the **5–15% of a system that coordinates state, concurrency, crashes, timeouts, and live upgrades**.
 

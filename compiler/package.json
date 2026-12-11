@@ -1,0 +1,11 @@
+{
+  "name": "@gamma/cli",
+  "version": "0.1.0",
+  "private": true,
+  "bin": {
+    "gamma": "./bin/gamma"
+  },
+  "scripts": {
+    "build": "cargo build --release"
+  }
+}

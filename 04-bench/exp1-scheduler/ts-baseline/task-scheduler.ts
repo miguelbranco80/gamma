@@ -11,7 +11,7 @@ import {
   type Option,
   type OutboxIntent,
   type StepResult,
-} from "../runner/types.ts";
+} from "@gamma/runtime";
 
 export interface ChildHandle {
   readonly childId: string;

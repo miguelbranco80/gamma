@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { gammaGeneratedScheduler } from "../gamma-bet1-flat/generated/task-scheduler.ts";
-import { createRunner } from "../runner/runner.ts";
-import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import { NONE, some, type MachineDefinition, type OutboxClaim, type SendReply, type StateTag } from "../runner/types.ts";
+import {
+  createRunner,
+  NONE,
+  some,
+  SqliteGammaStore,
+  type MachineDefinition,
+  type OutboxClaim,
+  type SendReply,
+  type StateTag,
+} from "@gamma/runtime";
+import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
 import { tsBaselineScheduler, type SchedulerInitArgs } from "../ts-baseline/task-scheduler.ts";
 import { assertExactTraceParity, verifySafetyInvariants, type ObservedStep } from "./oracle.ts";
 
@@ -63,7 +70,7 @@ async function runScenario<S extends StateTag>(
   return observed;
 }
 
-describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite runner", () => {
+describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/runtime", () => {
   it("matches identically on happy path with early deferred Approve", async () => {
     const run = (m: any) =>
       runScenario(m, async ({ runner, record, setSendHandler, oracleTrace }) => {

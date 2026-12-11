@@ -10,14 +10,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { gammaGeneratedScheduler } from "../gamma-bet1-flat/generated/task-scheduler.ts";
-import { createRunner } from "../runner/runner.ts";
-import { SqliteGammaStore, type TraceStep } from "../runner/sqlite-store.ts";
-import { NONE, some, type OutboxClaim, type SendReply } from "../runner/types.ts";
+import {
+  createRunner,
+  NONE,
+  some,
+  SqliteGammaStore,
+  type OutboxClaim,
+  type SendReply,
+  type TraceStep,
+} from "@gamma/runtime";
+import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(ROOT, "../..");
-const TLA_DIR = path.join(ROOT, "gamma-bet1-flat/generated/tla");
+const TLA_DIR = path.join(ROOT, "src/generated/tla");
 const TLC_JAR = process.env.TLC_JAR ?? path.join(REPO_ROOT, "tools/tla2tools.jar");
 
 interface TlaTraceEntry {

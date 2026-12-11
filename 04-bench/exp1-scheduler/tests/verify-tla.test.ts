@@ -1,7 +1,7 @@
-// Single-source TLA+ / TLC verification suite (`gamma-bet1 tla` -> real TLC model checker).
+// Single-source TLA+ / TLC verification suite (`gamma tla` -> real TLC model checker).
 // Proves BOTH:
 //   1. Unmodified `scheduler.gamma` passes deadlock, TypeOK, safety invariants, and temporal liveness (`~>`).
-//   2. Realistic logic & liveness bugs that PASS BOTH `tsc --noEmit` AND `gamma-bet1 check`
+//   2. Realistic logic & liveness bugs that PASS BOTH `tsc --noEmit` AND `gamma check`
 //      are caught automatically by TLC from the exact same `.gamma` source!
 
 import assert from "node:assert/strict";
@@ -13,8 +13,8 @@ import { describe, it } from "node:test";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(ROOT, "../..");
-const GAMMA_BIN = path.join(ROOT, "gamma-bet1-flat/target/release/gamma-bet1");
-const GAMMA_SRC = path.join(ROOT, "gamma-bet1-flat/scheduler.gamma");
+const GAMMA_BIN = path.join(REPO_ROOT, "node_modules/.bin/gamma");
+const GAMMA_SRC = path.join(ROOT, "scheduler.gamma");
 const TLC_JAR = process.env.TLC_JAR ?? path.join(REPO_ROOT, "tools/tla2tools.jar");
 
 function compileAndRunTlc(gammaSource: string): {
@@ -37,7 +37,7 @@ function compileAndRunTlc(gammaSource: string): {
   }
 
   const gen = spawnSync(GAMMA_BIN, ["tla", srcFile, tlaDir], { encoding: "utf8" });
-  assert.equal(gen.status, 0, `gamma-bet1 tla failed:\n${gen.stderr}`);
+  assert.equal(gen.status, 0, `gamma tla failed:\n${gen.stderr}`);
 
   const tlc = spawnSync(
     "java",
@@ -75,7 +75,7 @@ describe("Single-source TLA+ / TLC verification (generated directly from schedul
     assert.match(res.tlcOutput, /Model checking completed\. No error has been found\./);
   });
 
-  it("TLC Liveness Mutant T1 (Draining livelock on Drained): PASSES gamma-bet1 check, CAUGHT by TLC liveness", () => {
+  it("TLC Liveness Mutant T1 (Draining livelock on Drained): PASSES gamma check, CAUGHT by TLC liveness", () => {
     // Realistic bug: developer forgets to close/exit Draining on `Drained` and accidentally loops `stay Draining(d)`.
     // Linear types stay satisfied (`d.child` is preserved!), exhaustiveness passes — only TLC catches the livelock!
     const mutated = origGamma.replace(
@@ -85,12 +85,12 @@ describe("Single-source TLA+ / TLC verification (generated directly from schedul
     assert.notEqual(mutated, origGamma, "mutation T1 must change source");
 
     const res = compileAndRunTlc(mutated);
-    assert.equal(res.checkStatus, 0, `Expected gamma-bet1 check to pass T1 (linear preserved), got:\n${res.checkOutput}`);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass T1 (linear preserved), got:\n${res.checkOutput}`);
     assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject Draining livelock T1!");
     assert.match(res.tlcOutput, /Live_draining_eventually_finishes/);
   });
 
-  it("TLC Safety Mutant T2 (skip WaitingApproval -> auto-Completed): PASSES gamma-bet1 check, CAUGHT by TLC invariant", () => {
+  it("TLC Safety Mutant T2 (skip WaitingApproval -> auto-Completed): PASSES gamma check, CAUGHT by TLC invariant", () => {
     // Realistic business-logic bug: `run_child::Done` validly closes `r.child`, then jumps straight to Completed
     // without waiting for `Approve`! Passes static linear & type checks — caught immediately by TLC!
     const mutated = origGamma.replace(
@@ -100,12 +100,12 @@ describe("Single-source TLA+ / TLC verification (generated directly from schedul
     assert.notEqual(mutated, origGamma, "mutation T2 must change source");
 
     const res = compileAndRunTlc(mutated);
-    assert.equal(res.checkStatus, 0, `Expected gamma-bet1 check to pass T2 (r.child closed validly), got:\n${res.checkOutput}`);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass T2 (r.child closed validly), got:\n${res.checkOutput}`);
     assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject unapproved Completed T2!");
     assert.match(res.tlcOutput, /Invariant Inv_completed_requires_approval is violated/);
   });
 
-  it("TLC Liveness Mutant T3 (WaitingApproval timer stays stuck): PASSES gamma-bet1 check, CAUGHT by TLC liveness", () => {
+  it("TLC Liveness Mutant T3 (WaitingApproval timer stays stuck): PASSES gamma check, CAUGHT by TLC liveness", () => {
     // Realistic bug: ApprovalExpired logs and stays in WaitingApproval instead of timing out.
     const mutated = origGamma.replace(
       `    on ApprovalExpired => {\n      emit Host.log("approval_expired", task_id)\n      enter TimedOut("approval_expired")\n    }`,
@@ -114,7 +114,7 @@ describe("Single-source TLA+ / TLC verification (generated directly from schedul
     assert.notEqual(mutated, origGamma, "mutation T3 must change source");
 
     const res = compileAndRunTlc(mutated);
-    assert.equal(res.checkStatus, 0, `Expected gamma-bet1 check to pass T3, got:\n${res.checkOutput}`);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass T3, got:\n${res.checkOutput}`);
     assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject stuck WaitingApproval T3!");
     assert.match(res.tlcOutput, /Live_approval_eventually_finishes/);
   });

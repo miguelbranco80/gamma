@@ -1,5 +1,5 @@
-// Core types for the shared transactional-outbox SQLite runner.
-// Used identically by `ts-baseline` and `gamma-bet1-flat` generated code.
+// Core types for the `@gamma/runtime` transactional-outbox SQLite runner.
+// Used identically by `ts-baseline` and compiled `.gamma` machines.
 
 export type AttemptId = number;
 export type ClaimGen = number;

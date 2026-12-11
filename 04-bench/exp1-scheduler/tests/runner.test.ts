@@ -3,9 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
-import { createRunner } from "../runner/runner.ts";
-import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import { NONE, some, type MachineDefinition, type OutboxClaim, type SendReply, type StepResult } from "../runner/types.ts";
+import {
+  createRunner,
+  NONE,
+  some,
+  SqliteGammaStore,
+  type MachineDefinition,
+  type OutboxClaim,
+  type SendReply,
+  type StepResult,
+} from "@gamma/runtime";
 import { tsBaselineScheduler } from "../ts-baseline/task-scheduler.ts";
 
 function tmpDbPath(name: string): string {

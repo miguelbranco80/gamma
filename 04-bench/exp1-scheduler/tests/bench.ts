@@ -1,19 +1,18 @@
-// Benchmark: measures save-to-diagnostic latency (`tsc --noEmit` vs `gamma-bet1 check` / `build`)
+// Benchmark: measures save-to-diagnostic latency (`tsc --noEmit` vs `gamma check` / `build`)
 // and file-backed SQLite (`WAL`, `synchronous=FULL`) durable acceptance latency separately from effect completion.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gammaGeneratedScheduler } from "../gamma-bet1-flat/generated/task-scheduler.ts";
-import { createRunner } from "../runner/runner.ts";
-import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import { NONE } from "../runner/types.ts";
+import { createRunner, NONE, SqliteGammaStore } from "@gamma/runtime";
+import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const TSC_BIN = path.join(ROOT, "node_modules/.bin/tsc");
-const GAMMA_BIN = path.join(ROOT, "gamma-bet1-flat/target/release/gamma-bet1");
-const GAMMA_SRC = path.join(ROOT, "gamma-bet1-flat/scheduler.gamma");
+const REPO_ROOT = path.resolve(ROOT, "../..");
+const TSC_BIN = path.join(REPO_ROOT, "node_modules/.bin/tsc");
+const GAMMA_BIN = path.join(REPO_ROOT, "node_modules/.bin/gamma");
+const GAMMA_SRC = path.join(ROOT, "scheduler.gamma");
 
 function stats(samples: number[]): { p50: number; p95: number; mean: number } {
   const sorted = [...samples].sort((a, b) => a - b);
@@ -48,8 +47,8 @@ async function main() {
   const gc = stats(gammaCheckTimes);
   const gb = stats(gammaBuildTimes);
   const tc = stats(tscTimes);
-  console.log(`gamma-bet1 check: p50=${gc.p50.toFixed(2)}ms  p95=${gc.p95.toFixed(2)}ms  (NFR < 100ms)`);
-  console.log(`gamma-bet1 build: p50=${gb.p50.toFixed(2)}ms  p95=${gb.p95.toFixed(2)}ms  (NFR < 200ms)`);
+  console.log(`gamma check:  p50=${gc.p50.toFixed(2)}ms  p95=${gc.p95.toFixed(2)}ms  (NFR < 100ms)`);
+  console.log(`gamma build:  p50=${gb.p50.toFixed(2)}ms  p95=${gb.p95.toFixed(2)}ms  (NFR < 200ms)`);
   console.log(`tsc --noEmit:     p50=${tc.p50.toFixed(2)}ms  p95=${tc.p95.toFixed(2)}ms`);
 
   console.log("\n=== 2. File-backed SQLite latency (PRAGMA journal_mode=WAL, synchronous=FULL) ===");

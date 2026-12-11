@@ -17,16 +17,30 @@ gamma/
 ├── README.md           # Overview and repository map (kept short)
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
+├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`)
+├── compiler/           # Rust crate & `gamma` CLI (`gamma check | build | tla`)
+├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
 ├── 01-foundations/     # Hand-worked math, logic, type theory, papers, and Lean 4 exercises
 ├── 02-studies/         # Comparative studies and hands-on probes of languages & systems
 ├── 03-designs/         # Architectural thesis, candidate guides (Bet 1 / Bet 2), core designs
-└── 04-bench/           # Shared benchmark, experiments, and end-to-end host integrations
+└── 04-bench/           # Isolated experiments and host apps using `gamma` CLI + `@gamma/runtime`
+```
+
+## Quickstart
+
+```bash
+npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
+npm run build:compiler    # compiles Rust `gamma` binary in compiler/
+npm test                  # 29/29 core, parity, mutant, and ForceCancel tests
+npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests
+npm run verify:tla        #  7/7 TLC safety/liveness + SQLite trace validation (requires JDK + tools/tla2tools.jar)
 ```
 
 ## Where to start
 
-- **Experiment 1 — Scheduler compiler, TLC verification, & full HTTP app (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — one `scheduler.gamma` compiled to TypeScript + TLA+ (TLC safety/liveness + SQLite trace validation `B_impl ⊆ B_spec`), wired into a real Node 24 HTTP service + `wake()` pump + external HTTP worker + real SQLite WAL persistence (**39/39 tests**: 29 core + 7 TLC/trace + 3 HTTP/`SIGKILL` integration).
+- **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`).
+- **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, live HTTP service + worker (`src/`), exhaustive TS baseline, and **39/39 passing tests** (incl. TLC + real `kill -9` recovery).
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
 - **Design thesis & candidate guides:** [03-designs/gamma-thesis.md](03-designs/gamma-thesis.md) · [Bet 1: Statecharts + P](03-designs/gamma-guide-bet1-statechart.md) · [Bet 2: Synchronous Direct Flow](03-designs/gamma-guide-bet2-syncflow.md) — our falsifiable four-pillar hypothesis plus two trace-matched Go-style execution-model candidates.
 - **Studies & references:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) (13 active systems incl. Reliable State Machines + 5 historical pillars) · [02-studies/execution-models.md](02-studies/execution-models.md) (7 control-flow models from Statecharts and Céu to algebraic effects and choreographies).

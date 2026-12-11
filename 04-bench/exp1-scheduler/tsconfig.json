@@ -12,5 +12,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["runner/**/*.ts", "ts-baseline/**/*.ts", "gamma-bet1-flat/generated/**/*.ts", "app/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "ts-baseline/**/*.ts", "tests/**/*.ts"]
 }

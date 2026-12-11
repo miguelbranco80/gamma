@@ -1,7 +1,7 @@
 // ============================================================================
 // TaskScheduler — Annotated Flat Bet 1 Language Guide (`scheduler.gamma`)
 // ============================================================================
-// This file is BOTH a real compiled γ machine (checked in ~2 ms by `gamma-bet1`,
+// This file is BOTH a real compiled γ machine (checked in ~2 ms by `gamma check`,
 // compiled to TypeScript, and executed on a real SQLite outbox runner) AND a
 // concise guide to the core language constructs.
 //
@@ -249,7 +249,7 @@ machine TaskScheduler(task_id: String) uses Host, ChildRuntime {
 // ----------------------------------------------------------------------------
 // 6. `contract` — Human-owned safety invariants & temporal liveness (compiled to TLA+)
 // ----------------------------------------------------------------------------
-// `gamma-bet1 tla` compiles this exact AST + contract into TaskScheduler.tla + .cfg
+// `gamma tla` compiles this exact AST + contract into TaskScheduler.tla + .cfg
 // so TLC checks global invariants, deadlocks, and temporal liveness (`~>`) with zero spec rot.
 contract {
   invariant no_terminal_with_live_child:

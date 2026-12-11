@@ -1,0 +1,23 @@
+{
+  "name": "gamma-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "compiler",
+    "runtime",
+    "04-bench/exp1-scheduler"
+  ],
+  "scripts": {
+    "build:compiler": "npm --workspace @gamma/cli run build",
+    "test": "npm --workspace gamma-exp1-scheduler test",
+    "test:app": "npm --workspace gamma-exp1-scheduler run test:app",
+    "verify:tla": "npm --workspace gamma-exp1-scheduler run verify:tla",
+    "check:ts": "npm --workspace gamma-exp1-scheduler run check:ts",
+    "bench": "npm --workspace gamma-exp1-scheduler run bench"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}

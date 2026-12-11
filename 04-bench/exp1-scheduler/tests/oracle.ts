@@ -75,6 +75,6 @@ export function assertExactTraceParity(
   assert.deepEqual(
     gammaTrace,
     tsTrace,
-    `Observable trace divergence between ts-baseline and gamma-bet1-flat in scenario "${label}"`,
+    `Observable trace divergence between ts-baseline and generated gamma machine in scenario "${label}"`,
   );
 }

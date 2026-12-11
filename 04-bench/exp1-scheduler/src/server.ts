@@ -1,5 +1,5 @@
 // Real HTTP microservice wiring the compiled `TaskScheduler` control plane
-// (`gamma-bet1-flat/generated/task-scheduler.ts`) to SQLite (`WAL`, `synchronous=FULL`),
+// (`src/generated/task-scheduler.ts`) to `@gamma/runtime` (SQLite WAL + synchronous=FULL),
 // a `wake()`-driven background `pump-loop.ts`, and `host-adapter.ts`.
 //
 // Routes:
@@ -16,13 +16,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  createRunner,
+  NONE,
+  some,
+  SqliteGammaStore,
+  type GammaRunner,
+} from "@gamma/runtime";
+import {
   gammaGeneratedScheduler,
   type TaskSchedulerInitArgs,
   type TaskSchedulerStateV2,
-} from "../gamma-bet1-flat/generated/task-scheduler.ts";
-import { createRunner, type GammaRunner } from "../runner/runner.ts";
-import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import { NONE, some } from "../runner/types.ts";
+} from "./generated/task-scheduler.ts";
 import { createHttpHostAdapter } from "./host-adapter.ts";
 import { createPumpLoop, type PumpLoop } from "./pump-loop.ts";
 

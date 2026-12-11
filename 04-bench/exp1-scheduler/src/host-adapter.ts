@@ -3,10 +3,10 @@
 //   - `ChildRuntime.*`               -> real HTTP `fetch()` calls to `child-worker.ts`
 //
 // Notice how small this file is: the host owns transport, timeouts, and JSON
-// serialization, while `gamma-bet1-flat/scheduler.gamma` owns durability, linear child
+// serialization, while `scheduler.gamma` owns durability, linear child
 // cleanup, retries, and recovery state transitions.
 
-import type { EmitCmd, OutboxClaim, RunnerEffects, SendReply } from "../runner/types.ts";
+import type { EmitCmd, OutboxClaim, RunnerEffects, SendReply } from "@gamma/runtime";
 
 export class ShutdownAbortError extends Error {
   constructor() {

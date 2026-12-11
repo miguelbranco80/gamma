@@ -1,8 +1,8 @@
 [package]
-name = "gamma-bet1"
+name = "gamma"
 version = "0.1.0"
 edition = "2021"
 
 [[bin]]
-name = "gamma-bet1"
+name = "gamma"
 path = "src/main.rs"

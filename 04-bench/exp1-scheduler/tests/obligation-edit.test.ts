@@ -2,10 +2,10 @@
 // Apply the EXACT SAME realistic obligation-dropping cancellation edit (`ForceCancel`)
 // to BOTH:
 //   1. `ts-baseline/task-scheduler.ts` (strict exhaustive TypeScript + assertNever)
-//   2. `gamma-bet1-flat/scheduler.gamma` (flat Bet 1 + Rust static linear-type checker)
+//   2. `scheduler.gamma` (flat Bet 1 checked by the `gamma` CLI)
 //
 // Measure whether strict TypeScript catches a realistic edit that strands a live child,
-// vs. whether `gamma-bet1 check` rejects it at edit time — and verify both accept the fixed edit.
+// vs. whether `gamma check` rejects it at edit time — and verify both accept the fixed edit.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -15,16 +15,15 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const TSC_BIN = path.join(ROOT, "node_modules/.bin/tsc");
-const GAMMA_BIN = path.join(ROOT, "gamma-bet1-flat/target/release/gamma-bet1");
+const REPO_ROOT = path.resolve(ROOT, "../..");
+const TSC_BIN = path.join(REPO_ROOT, "node_modules/.bin/tsc");
+const GAMMA_BIN = path.join(REPO_ROOT, "node_modules/.bin/gamma");
 
 function checkTsSource(mutatedTs: string): { status: number; output: string; elapsedMs: number } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-ts-edit-"));
-  const runnerDir = path.join(dir, "runner");
   const baseDir = path.join(dir, "ts-baseline");
-  fs.mkdirSync(runnerDir, { recursive: true });
   fs.mkdirSync(baseDir, { recursive: true });
-  fs.copyFileSync(path.join(ROOT, "runner/types.ts"), path.join(runnerDir, "types.ts"));
+  fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(dir, "node_modules"));
   fs.writeFileSync(path.join(baseDir, "task-scheduler.ts"), mutatedTs, "utf8");
   fs.writeFileSync(
     path.join(dir, "tsconfig.json"),
@@ -40,35 +39,42 @@ function checkTsSource(mutatedTs: string): { status: number; output: string; ela
         noUncheckedIndexedAccess: true,
         allowImportingTsExtensions: true,
         types: ["node"],
-        typeRoots: [path.join(ROOT, "node_modules/@types")],
         skipLibCheck: true,
       },
-      include: ["runner/**/*.ts", "ts-baseline/**/*.ts"],
+      include: ["ts-baseline/**/*.ts"],
     }),
   );
 
-  const t0 = performance.now();
-  const res = spawnSync(TSC_BIN, ["-p", path.join(dir, "tsconfig.json"), "--noEmit"], { encoding: "utf8" });
-  const elapsedMs = performance.now() - t0;
-  return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}`, elapsedMs };
+  try {
+    const t0 = performance.now();
+    const res = spawnSync(TSC_BIN, ["-p", path.join(dir, "tsconfig.json"), "--noEmit"], { encoding: "utf8" });
+    const elapsedMs = performance.now() - t0;
+    return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}`, elapsedMs };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function checkGammaSource(mutatedGamma: string): { status: number; output: string; elapsedMs: number } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-bet1-edit-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-edit-"));
   const file = path.join(dir, "scheduler.gamma");
   fs.writeFileSync(file, mutatedGamma, "utf8");
 
-  const t0 = performance.now();
-  const res = spawnSync(GAMMA_BIN, ["check", file], { encoding: "utf8" });
-  const elapsedMs = performance.now() - t0;
-  return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}`, elapsedMs };
+  try {
+    const t0 = performance.now();
+    const res = spawnSync(GAMMA_BIN, ["check", file], { encoding: "utf8" });
+    const elapsedMs = performance.now() - t0;
+    return { status: res.status ?? 1, output: `${res.stdout}${res.stderr}`, elapsedMs };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 describe("Deciding edit experiment: adding `ForceCancel` that accidentally strands live child", () => {
   const origTs = fs.readFileSync(path.join(ROOT, "ts-baseline/task-scheduler.ts"), "utf8");
-  const origGamma = fs.readFileSync(path.join(ROOT, "gamma-bet1-flat/scheduler.gamma"), "utf8");
+  const origGamma = fs.readFileSync(path.join(ROOT, "scheduler.gamma"), "utf8");
 
-  it("BUGGY edit (strands live child): strict tsc SILENTLY PASSES, while gamma-bet1 check REJECTS with E0204", () => {
+  it("BUGGY edit (strands live child): strict tsc SILENTLY PASSES, while `gamma check` REJECTS with E0204", () => {
     // 1. Add ForceCancel event to TypeScript baseline, carelessly entering Cancelled directly from Running (stranding r.child!)
     const buggyTs = origTs
       .replace(`  | { readonly kind: "Cancel" }`, `  | { readonly kind: "Cancel" }\n  | { readonly kind: "ForceCancel" }`)
@@ -102,12 +108,12 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
     assert.equal(tsRes.status, 0, `Expected tsc to compile buggy edit silently, got:\n${tsRes.output}`);
 
     // Flat Bet 1 checker catches the dropped linear obligation at edit time (exit 1, E0204)!
-    assert.equal(gammaRes.status, 1, `Expected gamma-bet1 check to reject buggy edit`);
+    assert.equal(gammaRes.status, 1, `Expected gamma check to reject buggy edit`);
     assert.match(gammaRes.output, /E0204/);
     assert.match(gammaRes.output, /r\.child/);
   });
 
-  it("FIXED edit (routes ForceCancel through durable Draining): BOTH tsc and gamma-bet1 check pass cleanly", () => {
+  it("FIXED edit (routes ForceCancel through durable Draining): BOTH tsc and `gamma check` pass cleanly", () => {
     const fixedTs = origTs
       .replace(`  | { readonly kind: "Cancel" }`, `  | { readonly kind: "Cancel" }\n  | { readonly kind: "ForceCancel" }`)
       .replace(`          case "Cancel":`, `          case "ForceCancel":\n          case "Cancel":`)
