@@ -24,3 +24,10 @@ A second read-only review caught four more sharp technical details, now patched 
 2. **Post-outage double payout past key retention (outbox spec + example):** Bounding retries by count (`<= 5`) did not prevent an 8-day outage past the bank’s 7-day retention window from turning `NotFound` into a second payout. Added an absolute `safe_until` (`< 7d`) dispatch expiry enforced by both `RetryWait` and the outbox drainer (`Expired → NeedsReconciliation`).
 3. **`Writer` timeout receipt bug (example bug illustrating `@linear`’s scope):** Failing all `f.in_flight` parts on `TimedOut`/`UncertainCrash` ignored already-recorded `f.receipts` even though `@linear` passed — clarifying that `@linear` enforces *obligation completeness* (no dropped handles) while contracts/tests enforce *settlement outcome correctness*.
 4. **Fair benchmark controls (`03-bench/`):** Gave `ts-baseline` idiomatic exhaustive `switch` (`never`) and exhaustive migrations so runner and standard-TS wins aren't credited to a checker, focusing the deciding edit squarely on whether static `@linear` checking catches a dropped child/write obligation earlier at comparable edit cost.
+
+### Third review (test-double execution on `4d22e8c`)
+
+Running the printed TypeScript runner with test doubles reproduced three final runner-level bugs, now fixed across Bet 1, Bet 2, and `03-bench/README.md`:
+1. **`create()` dropped initial `timers` & `defer` replay was unspecified:** Unified `create()` and `dispatch()` on one `persistTransition` helper so initial deadlines commit atomically, and added explicit `deferred_inbox` buffering + FIFO replay on state change (`enter`).
+2. **Paused-worker TOCTOU on `safe_until`:** Resampled fresh `host.nowMs()` immediately before `execSend()`, forwarded `expiresAtMs: item.safeUntil` to the provider, and added explicit `A4_bounded_dispatch_delay` (provider expiry or `< 24h` transit bound).
+3. **ABA race on reclaimed `readonly` lookups:** Added monotonic `claimGen` incremented on every claim and fenced on `retireAttempt(tx, id, attemptId, claimGen)` so a late `NotFound` from Worker 1 cannot retire Worker 2’s active claim and drop `Found`.

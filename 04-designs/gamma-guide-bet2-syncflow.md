@@ -169,7 +169,7 @@ For writing or reading your application’s own DB: use idempotent `send` comman
 1. **Deterministic flattening:** The compiler flattens nested `par`, `race`, `watching`, and `checkpoint` blocks into the exact same flat automaton (`init()` / `step(state, event)`) and transactional-outbox runner as Bet 1.
 2. **Lexical cancellation lowers to durable `Draining`:** When a `race` branch finishes, a `par` branch returns early on fail-fast, or `watching Signal::Cancel` fires while child tasks are still live, the lowered machine **does not** persist terminal `Cancelled` / `Rejected` yet. It persists a durable **`Draining`** frame (emitting cancel intents into the durable outbox) and enters the terminal state only once every child’s `finalize` drain ack commits.
 3. **Explicit checkpoint frames & upgrade envelope (`v1 → v2`):** Every durable `await` or `select` must live inside a named `checkpoint` (with explicit `@sublabel` tags if a checkpoint contains multiple pauses). Alongside the user’s `migrate v1 -> v2`, the durable envelope preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and active outbox `AttemptId`s**.
-4. **Full outbox attempt lifecycle, `safe_until` & derived `wake()`:** Identical to [Bet 1 §7](gamma-guide-bet1-statechart.md#7-how-bet-1-executes-and-survives-crashes) — one atomic transaction consumes the inbound event, retires `AttemptId` (`Dispatched → Settled`), and commits checkpoint, timers, and new `Pending` intents; abandoned `Dispatched` rows recover to `Pending` (`readonly`) or `UncertainCrash` (non-`readonly`); expired `safe_until` intents return `Expired` without dispatching; and `wake()` returns `RunnableNow | DueAt(Instant) | Blocked`.
+4. **Full outbox attempt lifecycle, `claimGen` fencing, `safe_until` & derived `wake()`:** Identical to [Bet 1 §7](gamma-guide-bet1-statechart.md#7-how-bet-1-executes-and-survives-crashes) — `create()` persists initial state + timers + outbox through the same path as `dispatch()`; one atomic transaction consumes `eventId`, retires `(AttemptId, claimGen)` (fencing out late replies from reclaimed `readonly` workers), saves/replays `deferred_inbox` on state change, and commits checkpoint + timers + new intents; `pumpOutbox()` checks a fresh `now >= safe_until` right before dispatch (forwarding `expires_at` to the provider); and `wake()` returns `RunnableNow | DueAt(Instant) | Blocked`.
 
 ---
 
@@ -330,9 +330,10 @@ contract {
   liveness eventual_settlement:
     always (at Paying ~> (returned Paid || returned Rejected || returned NeedsReconciliation))
 
-  assumes A1_atomic_db:       "Host withTransaction commits γ checkpoint + outbox atomically."
-  assumes A2_bank_key_window: "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
-  assumes A3_timer_progress:  "Host timers and external call timeouts eventually fire."
+  assumes A1_atomic_db:             "Host withTransaction commits γ checkpoint + timers + deferred inbox + outbox atomically."
+  assumes A2_bank_key_window:       "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
+  assumes A3_timer_progress:        "Host timers and external call timeouts eventually fire."
+  assumes A4_bounded_dispatch_delay:"Bank enforces `expires_at <= safe_until`, OR worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
 
   scenario cancel_mid_checks_drains_first {
     given  Init("r1", 500)

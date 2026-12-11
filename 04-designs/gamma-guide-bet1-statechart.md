@@ -212,12 +212,12 @@ external Host {
 
 1. **One-time creation (`init`) & exhaustive events (AWS P rule):** A machine instance is created once via `init(...)`. Thereafter, every non-`terminal` state must explicitly handle (`on`), postpone (`defer`), or drop (`ignore`) every declared `event` (plus any timer or `send` reply active in that state). States marked `terminal` automatically ignore all further events and cannot hold live children or timers.
 2. **Shared `group` transitions & durable `Draining`:** A `group` lets multiple states share common `on`/`ignore`/`defer` rules without copy-pasting. Crucially, if live children exist when `Cancel`, `CheckTimedOut`, or fail-fast `Fail` fires, the machine **does not** persist terminal `Cancelled`/`Rejected` yet — it persists an explicit durable **`Draining`** state (with cancel intents in the durable outbox) and enters the terminal state only once every live child settles.
-3. **Full outbox attempt lifecycle (`Pending → Dispatched → Settled | Cancelled`):** Every `send` returns a monotonic `AttemptId` and writes a `Pending` intent (plus optional absolute `safe_until` dispatch expiry) inside the same transaction as `enter`/`stay`. When a reply arrives, **one atomic transaction** in `dispatch()` consumes the inbound event, retires that `AttemptId` (`Dispatched → Settled`), commits `nextState`, updates/cancels timers, and inserts any new `Pending` intents — preventing duplicate-reply replay.
-4. **Upgrade envelope preservation (`v1 → v2`):** An exhaustive `migrate` covers state variants, while the durable envelope around the state preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and pending outbox `AttemptId`s**.
+3. **Full outbox attempt lifecycle (`Pending → Dispatched(bootId, claimGen, leaseUntil) → Settled | Cancelled`):** Every `send` returns a monotonic `AttemptId` and writes a `Pending` intent (plus optional absolute `safe_until` expiry) inside the same transaction as `init`/`enter`/`stay`. Every claim increments a monotonic **`claimGen`**. When a reply arrives, **one atomic transaction** in `dispatch()` consumes `eventId`, retires `(attemptId, claimGen)` (rejecting stale replies from reclaimed `readonly` workers as well as duplicates), saves `defer`red events into a durable `deferred_inbox` (replaying them automatically on state transitions), commits `nextState` + timers, cancels obsolete intents, and inserts new `Pending` intents.
+4. **Upgrade envelope preservation (`v1 → v2`):** An exhaustive `migrate` covers state variants, while the durable envelope around the state preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and pending outbox `(AttemptId, claimGen)` state**.
 5. **Crash recovery, expired intents & derived `wake()`:**
    - *Crash before commit:* nothing changed; caller or outbox retries cleanly.
-   - *Crash after commit, before `send` ran:* the durable outbox still holds `Pending` (`wake()` returns `RunnableNow`). If `now >= safe_until` when reclaiming `Pending`, the runner refuses to dispatch and delivers `Expired` instead.
-   - *Crash after a `send` was marked `Dispatched(bootId, leaseUntil)`, before reply committed:* on reboot (new `bootId` or expired lease), `pumpOutbox()` resets `readonly` intents back to `Pending` and synthesizes `UncertainCrash(attemptId)` for non-`readonly` intents, feeding it into `dispatch()` (which retires that `attemptId` atomically).
+   - *Crash after commit, before `send` ran:* the durable outbox still holds `Pending` (`wake()` returns `RunnableNow`). `pumpOutbox()` checks a **fresh** `host.nowMs() >= safe_until` immediately before dispatch (and forwards `safe_until` to the provider as `expires_at`), delivering `Expired` instead of sending past cutoff.
+   - *Crash after a `send` was marked `Dispatched(bootId, claimGen, leaseUntil)`, before reply committed:* on reboot (new `bootId` or expired lease), `pumpOutbox()` resets `readonly` intents to `Pending` (so the next claim gets `claimGen + 1`, fencing out any late reply from the old worker) and synthesizes `UncertainCrash(attemptId, claimGen)` for non-`readonly` intents.
    - *Derived `wake()`:* returns `RunnableNow | DueAt(Instant) | Blocked` mechanically from persisted state, pending/expired/abandoned outbox rows, deferred inbox events, and earliest absolute timer deadline.
 
 ---
@@ -440,9 +440,10 @@ contract {
   liveness eventual_settlement:
     always (in Paying ~> (in Paid || in Rejected || in NeedsReconciliation))
 
-  assumes A1_atomic_db:       "Host withTransaction commits γ state + outbox atomically."
-  assumes A2_bank_key_window: "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
-  assumes A3_timer_progress:  "Host timers and external call timeouts eventually fire."
+  assumes A1_atomic_db:             "Host withTransaction commits γ state + timers + deferred inbox + outbox atomically."
+  assumes A2_bank_key_window:       "Benchmark bank deduplicates `key` and serves `bank_lookup(key)` for >= 7 days."
+  assumes A3_timer_progress:        "Host timers and external call timeouts eventually fire."
+  assumes A4_bounded_dispatch_delay:"Bank enforces `expires_at <= safe_until`, OR worker pause + transit stays < 24h (buffer between 6d safe_until and 7d retention)."
 
   scenario cancel_mid_checks_drains_first {
     given  Init("r1", 500)
@@ -630,6 +631,7 @@ export function step(state: State, event: Event): StepResult;
 
 type StepResult = {
   nextState:         State;
+  deferred?:         boolean;        // true when `defer` buffered this event for a future state
   emits:             EmitCmd[];      // `emit` calls: run after commit (console.log, metrics)
   outboxCmds:        OutboxIntent[]; // `send`/cancel intents: PERSISTED in SAME tx (+ optional safeUntil)
   cancelledAttempts: AttemptId[];    // obsolete attempts cancelled by this transition
@@ -638,11 +640,23 @@ type StepResult = {
 
 // 2. GENERATED transactional-outbox runner (RSM pattern — survives crash right after COMMIT)
 export function createPayoutFlow(host: PayoutFlowHost) {
+  // Shared persistence helper used by BOTH create() and dispatch() so initial timers are never lost
+  async function persistTransition(
+    tx: Tx, id: string, expectedVer: number | null, res: StepResult,
+  ): Promise<void> {
+    await host.cancelObsoleteIntents(tx, id, res.cancelledAttempts);
+    await host.appendOutbox(tx, id, res.outboxCmds);    // durable Pending rows (+ optional safeUntil)
+    if (expectedVer === null) {
+      await host.insertEnvelope(tx, id, res.nextState, res.timers);
+    } else {
+      await host.commitEnvelope(tx, id, expectedVer, res.nextState, res.timers);
+    }
+  }
+
   async function create(id: string, req: RequestId, amount: Amount): Promise<State> {
     const out = await host.withTransaction(async (tx) => {
       const res = init(req, amount);
-      await host.appendOutbox(tx, id, res.outboxCmds);
-      await host.insertEnvelope(tx, id, res.nextState);
+      await persistTransition(tx, id, null, res);       // commits initial state, timers, AND outbox!
       return res;
     });
     for (const e of out.emits) host.execEmit(e);
@@ -651,23 +665,58 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   }
 
   async function dispatch(id: string, event: Event): Promise<State> {
-    // A. ONE atomic transaction consumes inbound event, retires its attemptId (Dispatched -> Settled),
-    //    commits nextState + updated timers + cancelled obsolete intents + new Pending outbox rows
+    // A. ONE atomic transaction consumes inbound event, retires (attemptId, claimGen),
+    //    buffers deferred events or replays deferred_inbox on state change, and commits state+timers+outbox
     const out = await host.withTransaction(async (tx) => {
-      const row = await host.loadEnvelope(tx, id);      // state, ver, timers, deferred
+      const row = await host.loadEnvelope(tx, id);      // state, ver, timers
       if (event.eventId && await host.isEventConsumed(tx, id, event.eventId)) {
         return { nextState: row.state, emits: [] };     // drop duplicate inbound event
       }
-      if (event.attemptId) {
-        const retired = await host.retireAttempt(tx, id, event.attemptId); // Dispatched -> Settled
-        if (!retired) return { nextState: row.state, emits: [] };          // drop stale or duplicate reply
+      if (event.attemptId !== undefined) {
+        // Requires BOTH attemptId AND claimGen to match (fences out late replies from reclaimed readonly claims)
+        const retired = await host.retireAttempt(tx, id, event.attemptId, event.claimGen!);
+        if (!retired) return { nextState: row.state, emits: [] };
       }
+
       const res = step(row.state, event);               // pure compiled γ code
       if (event.eventId) await host.markEventConsumed(tx, id, event.eventId);
-      await host.cancelObsoleteIntents(tx, id, res.cancelledAttempts);
-      await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows (+ optional safeUntil)
-      await host.commitEnvelope(tx, id, row.ver, res.nextState, res.timers);
-      return res;
+
+      if (res.deferred) {
+        await host.enqueueDeferred(tx, id, event);      // persisted in deferred_inbox until state changes
+        return { nextState: row.state, emits: [] };
+      }
+
+      let curState = res.nextState;
+      let curVer   = row.ver;
+      const emits  = [...res.emits];
+      await persistTransition(tx, id, curVer, res);
+      curVer += 1;
+
+      // On every state change (`enter`), replay buffered deferred events FIFO until fixed point
+      let prevTag = row.state.tag;
+      while (curState.tag !== prevTag) {
+        prevTag = curState.tag;
+        const pending = await host.takeDeferred(tx, id);
+        const stillDeferred: Event[] = [];
+        for (let i = 0; i < pending.length; i++) {
+          const deferredEv = pending[i];
+          const dRes = step(curState, deferredEv);
+          if (dRes.deferred) {
+            stillDeferred.push(deferredEv);
+          } else {
+            await persistTransition(tx, id, curVer, dRes);
+            curState = dRes.nextState;
+            curVer += 1;
+            emits.push(...dRes.emits);
+            if (curState.tag !== prevTag) {
+              stillDeferred.push(...pending.slice(i + 1)); // preserve FIFO order for next state
+              break;
+            }
+          }
+        }
+        for (const ev of stillDeferred) await host.enqueueDeferred(tx, id, ev);
+      }
+      return { nextState: curState, emits };
     });
 
     // B. Fire-and-forget logs / metrics (outside tx)
@@ -679,25 +728,32 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   }
 
   async function pumpOutbox(id: string): Promise<void> {
-    const now = host.nowMs();
-
     // 1. Recover abandoned Dispatched rows (dead bootId or expired lease)
-    for (const stale of await host.findAbandonedDispatched(id, host.bootId, now)) {
+    for (const stale of await host.findAbandonedDispatched(id, host.bootId, host.nowMs())) {
       if (stale.readonly) {
-        await host.resetToPending(id, stale.attemptId); // safe to retry readonly lookup
+        await host.resetToPending(id, stale.attemptId); // next claim gets claimGen + 1 (fences old worker!)
       } else {
-        await dispatch(id, { kind: stale.kind, attemptId: stale.attemptId, result: { tag: "UncertainCrash" } });
+        await dispatch(id, {
+          kind: stale.kind, attemptId: stale.attemptId, claimGen: stale.claimGen,
+          result: { tag: "UncertainCrash" },
+        });
       }
     }
 
-    // 2. Claim Pending rows (Pending -> Dispatched(bootId, leaseUntil)), refusing expired safeUntil
-    for (const item of await host.claimPendingOutbox(id, host.bootId, now)) {
-      if (item.safeUntil !== undefined && now >= item.safeUntil) {
-        await dispatch(id, { kind: item.kind, attemptId: item.attemptId, result: { tag: "Expired" } });
+    // 2. Claim Pending rows (Pending -> Dispatched(bootId, claimGen + 1, leaseUntil))
+    for (const item of await host.claimPendingOutbox(id, host.bootId, host.nowMs())) {
+      // Fresh timestamp check immediately before send (reduces pause-TOCTOU; pair with provider expires_at / A4)
+      if (item.safeUntil !== undefined && host.nowMs() >= item.safeUntil) {
+        await dispatch(id, {
+          kind: item.kind, attemptId: item.attemptId, claimGen: item.claimGen,
+          result: { tag: "Expired" },
+        });
         continue;
       }
-      const reply = await host.execSend(item);
-      await dispatch(id, { kind: item.kind, attemptId: item.attemptId, result: reply });
+      const reply = await host.execSend(item);          // forwards item.safeUntil as provider expires_at
+      await dispatch(id, {
+        kind: item.kind, attemptId: item.attemptId, claimGen: item.claimGen, result: reply,
+      });
     }
   }
 
@@ -712,29 +768,33 @@ export function createPayoutFlow(host: PayoutFlowHost) {
 Your ordinary TypeScript app implements **only dumb leaves** — `console.log`, `γ`’s own state/outbox store, and a bank client with an explicit key-retention/lookup contract *(note: real Stripe v1 retrieves by `payout_id` and prunes idempotency keys after ~24h, so a real Stripe adapter stores `payout_id` or bounds reconciliation within key retention rather than assuming `lookupByKey`)*:
 
 ```ts
-// src/adapters/postgres_host.ts
+// src/adapters/postgres_host.ts (in production, store methods come from drop-in `@gamma/postgres` / `@gamma/sqlite`)
 export const payoutFlow = createPayoutFlow({
   bootId:                  processBootId,
   nowMs:                   () => Date.now(),
   withTransaction:         (fn) => pgPool.transaction(fn),
-  insertEnvelope:          (tx, id, state) => tx.none("INSERT INTO gamma_flows(id, ver, state) VALUES ($1, 1, $2)", [id, state]),
+  insertEnvelope:          (tx, id, state, timers) => insertEnvelopeRow(tx, id, state, timers),
   loadEnvelope:            (tx, id) => tx.one("SELECT * FROM gamma_flows WHERE id=$1 FOR UPDATE", [id]),
   isEventConsumed:         (tx, id, eventId) => checkConsumed(tx, id, eventId),
   markEventConsumed:       (tx, id, eventId) => insertConsumed(tx, id, eventId),
-  retireAttempt:           (tx, id, attemptId) => retireOutboxRow(tx, id, attemptId),
+  enqueueDeferred:         (tx, id, event) => insertDeferredRow(tx, id, event),
+  takeDeferred:            (tx, id) => popDeferredRowsFifo(tx, id),
+  retireAttempt:           (tx, id, attemptId, claimGen) => retireOutboxRow(tx, id, attemptId, claimGen),
   cancelObsoleteIntents:   (tx, id, ids) => cancelOutboxRows(tx, id, ids),
   appendOutbox:            (tx, id, cmds) => insertOutboxRows(tx, id, cmds),
   commitEnvelope:          (tx, id, ver, state, timers) => updateEnvelope(tx, id, ver, state, timers),
   findAbandonedDispatched: (id, bootId, now) => queryAbandonedRows(pgPool, id, bootId, now),
   resetToPending:          (id, attemptId) => resetOutboxRow(pgPool, id, attemptId),
-  claimPendingOutbox:      (id, bootId, now) => claimOutboxRows(pgPool, id, bootId, now),
+  claimPendingOutbox:      (id, bootId, now) => claimOutboxRowsIncrementGen(pgPool, id, bootId, now),
   deriveWake:              (id) => queryWakeStatus(pgPool, id),
 
   execEmit: (e) => console.log(`[PayoutFlow] ${e.event}`, { req: e.req }),
 
   execSend: async (item) => {
     if (item.kind === "Host.bank_payout")
-      return classify(await bankClient.createPayout(item.amount, { clientKey: item.key, timeoutMs: item.timeoutMs }));
+      return classify(await bankClient.createPayout(item.amount, {
+        clientKey: item.key, timeoutMs: item.timeoutMs, expiresAtMs: item.safeUntil,
+      }));
     if (item.kind === "Host.bank_lookup")
       return classifyLookup(await bankClient.lookupByClientKey(item.key, { timeoutMs: item.timeoutMs }));
     throw new Error(`unknown send command: ${item.kind}`);
