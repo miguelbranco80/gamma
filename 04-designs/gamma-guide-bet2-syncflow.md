@@ -152,15 +152,15 @@ Identical to Bet 1 — **`γ` never assumes it shares a database or transaction 
 external Host {
   emit log(event: String, req: RequestId)
 
-  send bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout)
-    -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | UncertainCrash
+  send bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout, safe_until: Instant)
+    -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | Expired | UncertainCrash
 
   send readonly bank_lookup(key: String, timeout: Timeout)
     -> Found(ReceiptId) | NotFound | Retryable(String) | TimedOut
 }
 ```
 
-For writing or reading your application’s own DB: use idempotent `send` commands for writes (or project `γ`’s committed state directly), and either pass `SELECT` results as flow arguments or declare a `send readonly` query so replay always sees the exact recorded answer.
+For writing or reading your application’s own DB: use idempotent `send` commands for writes (or project `γ`’s committed state directly), and either pass `SELECT` results as flow arguments or declare a `send readonly` query so replay always sees the exact recorded answer. *(Tradeoff: keeping `γ`’s store separate cleanly avoids assuming a shared DB connection, at the real architectural cost that workflows needing atomic updates to both workflow state and business tables in one DB transaction must use either a shared-store projection or idempotent `send` + reconciliation.)*
 
 ---
 
@@ -169,7 +169,7 @@ For writing or reading your application’s own DB: use idempotent `send` comman
 1. **Deterministic flattening:** The compiler flattens nested `par`, `race`, `watching`, and `checkpoint` blocks into the exact same flat automaton (`init()` / `step(state, event)`) and transactional-outbox runner as Bet 1.
 2. **Lexical cancellation lowers to durable `Draining`:** When a `race` branch finishes, a `par` branch returns early on fail-fast, or `watching Signal::Cancel` fires while child tasks are still live, the lowered machine **does not** persist terminal `Cancelled` / `Rejected` yet. It persists a durable **`Draining`** frame (emitting cancel intents into the durable outbox) and enters the terminal state only once every child’s `finalize` drain ack commits.
 3. **Explicit checkpoint frames & upgrade envelope (`v1 → v2`):** Every durable `await` or `select` must live inside a named `checkpoint` (with explicit `@sublabel` tags if a checkpoint contains multiple pauses). Alongside the user’s `migrate v1 -> v2`, the durable envelope preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and active outbox `AttemptId`s**.
-4. **Transactional outbox, `AttemptId` correlation & derived `wake()`:** Identical to [Bet 1 §7](gamma-guide-bet1-statechart.md#7-how-bet-1-executes-and-survives-crashes) — outbox intents and `AttemptId`s commit atomically with the checkpoint frame, stale/duplicate replies are discarded by `AttemptId`, crashes after dispatching a non-`readonly` `send` resume with `UncertainCrash`, and `wake()` returns `RunnableNow | DueAt(Instant) | Blocked`.
+4. **Full outbox attempt lifecycle, `safe_until` & derived `wake()`:** Identical to [Bet 1 §7](gamma-guide-bet1-statechart.md#7-how-bet-1-executes-and-survives-crashes) — one atomic transaction consumes the inbound event, retires `AttemptId` (`Dispatched → Settled`), and commits checkpoint, timers, and new `Pending` intents; abandoned `Dispatched` rows recover to `Pending` (`readonly`) or `UncertainCrash` (non-`readonly`); expired `safe_until` intents return `Expired` without dispatching; and `wake()` returns `RunnableNow | DueAt(Instant) | Blocked`.
 
 ---
 
@@ -183,7 +183,8 @@ version 2
 
 use Approval::{ApprovedToken}
 
-type ApproveInput  { who: String, sig: Bytes, epoch: Epoch }
+type ApproveInput  { who: String, sig: Bytes, epoch: Epoch, at: Instant }
+type ApprovedInfo  { token: ApprovedToken, at: Instant }
 type PaidData      { req: RequestId, receipt: ReceiptId }
 type RejectedData  { req: RequestId, reason: String }
 type CancelData    { req: RequestId }
@@ -206,7 +207,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   // Watching Cancel covers BOTH Checking and WaitingApproval.
   // If Cancel fires while children are live in Checking, `finalize` lowers to durable Draining
   // before persisting Cancelled.
-  let token = watching Signal::Cancel => {
+  let approved = watching Signal::Cancel => {
     emit Host.log("payout_cancelled", req)
     return Cancelled(CancelData { req: req })
   } {
@@ -238,7 +239,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
         loop () {
           let a = await @wait_sig Signal::Approve
           match Approval::verify(req, a.who, a.sig, a.epoch) {
-            Ok(tok) => break tok
+            Ok(tok) => break ApprovedInfo { token: tok, at: a.at }
             Err(_)  => { emit Host.log("approval_invalid", req); continue () }
           }
         }
@@ -249,21 +250,25 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   }
 
   // Outside `watching Cancel`: once Paying starts, Cancel is ignored cleanly.
-  let key = "payout:" + req
+  let token      = approved.token
+  let key        = "payout:" + req
+  let safe_until = approved.at + 6d                                   // strictly inside bank's 7-day key window (A2)
   emit Host.log("approval_accepted", req)
 
-  // Stage 3: bounded non-recoverable payout (<= 5 attempts) + durable NeedsReconciliation handoff
-  checkpoint Paying(token, key) {
+  // Stage 3: bounded non-recoverable payout (<= 5 attempts AND before safe_until)
+  checkpoint Paying(token, key, safe_until) {
     loop (attempts: Nat = 1) {
-      match await @send Host.bank_payout(token, amount, key, timeout: 10s) {
+      match await @send Host.bank_payout(token, amount, key, timeout: 10s, safe_until: safe_until) {
         Ok(receipt) => {
           emit Host.log("payout_paid", req)
           return Paid(PaidData { req: req, receipt: receipt })
         }
         Fatal(why) => return Rejected(RejectedData { req: req, reason: why })
+        Expired    => return NeedsReconciliation(ReconcileData { req: req, key: key })
         Retryable(_) => {
           if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
-          await @backoff after(1s)
+          let now = await @backoff after(1s)
+          if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
           continue (attempts + 1)
         }
         TimedOut | UncertainCrash => {
@@ -274,7 +279,8 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
             }
             NotFound | Retryable(_) | TimedOut => {
               if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
-              await @backoff after(1s)
+              let now = await @backoff after(1s)
+              if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
               continue (attempts + 1)
             }
           }
@@ -289,11 +295,12 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
 // ------------------------------------------------------------------
 fn upgrade_paying_frame(p: v1::PayingFrame) -> v2::PayingFrame {
   v2::PayingFrame {
-    req:      p.req,
-    amount:   p.amount,
-    token:    p.token,
-    key:      "payout:" + p.req,
-    attempts: p.attempts,
+    req:        p.req,
+    amount:     p.amount,
+    token:      p.token,
+    key:        "payout:" + p.req,
+    attempts:   p.attempts,
+    safe_until: p.safe_until,
   }
 }
 
@@ -407,9 +414,9 @@ flow Writer() uses Storage, Inbox<@linear AdmittedPart>, Signal<ReceiptEvent> {
               if id != active_id {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
-                for part in in_flight { fail_part(part, "storage_uncertain") }
-                for part in queued    { fail_part(part, "storage_uncertain") }
-                continue (None, [], [], {})
+                // Parts already confirmed in `receipts` resolve as stored; only unreceipted parts fail as uncertain
+                for part in in_flight { settle_uncertain(part, receipts) }
+                continue (None, [], queued, {})
               }
           }
         }

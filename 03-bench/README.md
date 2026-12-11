@@ -1,43 +1,50 @@
 # Maintainability Benchmark (`03-bench/`)
 
-Rather than debating languages in prose, `03-bench/` tests concrete implementations on a **shared transactional-outbox SQLite runner** against **independently written trace expectations, held-out faults, and adapter mutants** — letting empirical evidence decide whether `γ` earns its keep as a language/checker over a disciplined library.
+Rather than debating languages in prose, `03-bench/` tests concrete implementations on a **shared transactional-outbox SQLite runner** against **independently written trace expectations, held-out faults, and adapter mutants** — letting empirical evidence isolate what a static checker adds beyond a strong library.
 
 ---
 
 ## Shared ground rules (anti-blind-spot protocol)
 
-1. **Shared durable SQLite runner:** Every compared stack runs on the **exact same** transactional-outbox SQLite runner (`withTransaction` committing `γ` state + durable outbox intents with monotonic `attempt_id`s + absolute `deadline_at` timers + deferred inbox; `pumpOutbox()` recovering `Pending` / `Dispatched → UncertainCrash`; `wake()` returning `RunnableNow | DueAt(Instant) | Blocked`).
-2. **Independent behavioral oracle:** Expected traces and safety/liveness assertions are authored *independently* of any compiler IR or generated simulator (preventing shared-IR blind spots where buggy codegen and its generated simulator agree on the same bug).
-3. **Held-out faults & adapter mutation gate:** Every suite must survive crashes *before commit*, *after commit / before dispatch*, and *after dispatch / before reply*, plus duplicate/stale `attempt_id` replies and clock jitter — **and** must catch deliberate 1-line mutations in both the application logic **and** the SQLite/host adapter.
+1. **Shared durable SQLite runner:** Every compared stack runs on the **exact same** transactional-outbox SQLite runner:
+   - **One atomic transaction in `dispatch()`:** checks/marks inbound `eventId` consumed, retires the replied `AttemptId` (`Dispatched → Settled`, dropping stale or duplicate replies), commits `nextState`, updates absolute `deadline_at` timers, cancels obsolete intents, and inserts new `Pending` outbox rows (with optional absolute `safe_until` expiry).
+   - **Explicit abandoned-`Dispatched` recovery in `pumpOutbox()`:** rows left `Dispatched` by a dead `bootId` or expired lease reset to `Pending` if `readonly`, or synthesize `UncertainCrash(attemptId)` if non-`readonly`. `Pending` rows past `safe_until` deliver `Expired` without dispatching.
+   - **Derived `wake()`:** returns `RunnableNow | DueAt(Instant) | Blocked` from persisted state, pending/abandoned/expired outbox rows, deferred inbox events, and due timers.
+2. **Independent behavioral oracle:** Expected traces and safety/liveness assertions are authored *independently* of any compiler IR or generated simulator (preventing shared-IR blind spots).
+3. **Held-out faults & adapter mutation gate:** Every suite must survive crashes *before commit*, *after commit / before dispatch*, and *after dispatch / before reply*, plus duplicate/stale `AttemptId` replies and clock jitter — **and** must catch deliberate 1-line mutations in both the application logic **and** the SQLite/host adapter.
 
 ---
 
-## Experiment 1 — Library vs. Language Gate (Start Here)
+## Experiment 1 — Library vs. Checker Gate (Start Here)
 
-**Target failure classes:** Pi Durable’s three `wake()` regressions (`S1`–`S3`), `Writer` stale-batch reply correlation (`attempt_id`), and durable `Draining` before terminal cancellation ([existing Pi experiments](https://github.com/miguelbranco80/sloppy-pi-proofs#3-experiments--03-experiments)).
+**Target slice:** One Pi `TaskScheduler` ownership/cancellation slice covering Pi Durable’s three `wake()` regressions (`S1`–`S3`), durable `Draining` before terminal cancellation, and `Writer` stale-batch reply correlation ([existing Pi experiments](https://github.com/miguelbranco80/sloppy-pi-proofs#3-experiments--03-experiments)).
 
-**Two stacks compared head-to-head on the identical SQLite runner:**
-1. **`03-bench/ts-baseline/`** — clean, idiomatic handwritten TypeScript reducer (best-practice library baseline; zero new language).
-2. **`03-bench/gamma-bet1-flat/`** — minimal **flat** Bet 1 transition table + static checker (no `group`/`parallel` sugar yet) targeting the exact same runner.
+**Two stacks compared head-to-head on the identical SQLite runner (no strawman baseline):**
+1. **`03-bench/ts-baseline/`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** (zero new language).
+2. **`03-bench/gamma-bet1-flat/`** — minimal **flat** Bet 1 transition table + static obligation checker (no `group`/`parallel` sugar yet) targeting the exact same runner.
 
-**Four maintainability stress edits applied to both stacks:**
-1. **Refactor:** Restructure internal state fields without changing external traces.
-2. **Cross-cutting requirement change:** Add a new safety rule (e.g., *"never enter terminal state while a child cancel ack is still pending"* or *"never execute an external side effect after cancel"*).
-3. **Live upgrade & crash:** Upgrade persisted `v1` state to `v2`, crash mid-recovery, and replay stale replies.
-4. **Sloppy-agent PR:** Ask a coding agent to bolt on a quick feature clumsily (forgetting `wake()`, leaking an obligation, skipping `Draining`, ignoring `attempt_id`, or smuggling `Date.now()`).
+*Attribution rule:* Because both stacks share the SQLite runner, passing durable timers, `wake()` classification, and stale/duplicate `AttemptId` filtering validates the **runner**, not a language checker. Experiment 1 specifically tests what a static checker adds **beyond** a strong exhaustive TypeScript library.
+
+**Maintainability stress edits applied to both stacks:**
+1. **Obligation-dropping cancellation edit (the sharpest deciding test):** Add a new cancellation or timeout branch that accidentally drops a live child task or unsettled in-flight write obligation — testing whether static `@linear` checking rejects that realistic mistake at edit time where exhaustive TypeScript compiles cleanly.
+2. **Refactor:** Restructure internal state fields without changing external traces.
+3. **Live upgrade & crash:** Upgrade persisted `v1` state to `v2`, crash mid-recovery, and deliver duplicate/stale replies.
+4. **Sloppy-agent PR:** Have a coding agent add a small feature clumsily (skipping `Draining`, forgetting an obligation, mishandling already-recorded receipts on timeout, or smuggling `Date.now()`).
 
 **Explicit pass & decision criteria:**
 - Both stacks must pass **100%** of the independent trace oracle, held-out fault schedules, and **100%** of planted logic + SQLite-adapter mutants.
-- **Decision rule:** Flat Bet 1 earns its keep as a language/checker **only if** it makes at least one known failure class (`wake()` drift, skipped `Draining`, dropped `@linear` obligation, stale `attempt_id`, unhandled event, or broken `v1 → v2` upgrade) statically impossible or caught earlier at edit time **without** adding trusted glue or noticeably hurting ordinary edit cost. If plain TypeScript + the SQLite outbox runner delivers comparable protection and maintenance cost, keep the runner as a library.
+- **Decision rule:** Flat Bet 1 earns its keep as a checker/language **only if** it rejects realistic obligation-dropping or lifecycle bugs earlier (at edit time) **without** adding trusted glue or noticeably raising ordinary edit cost compared to exhaustive TypeScript on the same SQLite runner. *(Note: `@linear` checks obligation completeness, not outcome values — wrong settlement values like failing receipted parts still require contracts/tests.)* If the typed TypeScript library delivers comparable protection and maintenance cost, keep the runner as a library.
 
 ---
 
-## Experiment 2 — Matched `PayoutFlow` & Upgrade Torture Test (Evaluating Sugar & Bet 2)
+## Experiment 2 — Matched `PayoutFlow` & Upgrade Torture Tests (Evaluating Sugar & Bet 2)
 
-Run once Experiment 1 settles the baseline-vs-flat-Bet-1 verdict — testing whether Bet 1’s `group`/`parallel` sugar or [Bet 2 (SyncFlow)](../04-designs/gamma-guide-bet2-syncflow.md) improves workflow maintainability on **identical observable traces**:
+Run once Experiment 1 settles the library-vs-checker verdict — testing whether Bet 1’s `group`/`parallel` sugar or [Bet 2 (SyncFlow)](../04-designs/gamma-guide-bet2-syncflow.md) improves workflow maintainability on **identical observable traces**:
 
-- **Matched trace contract:** Fail-fast cancellation when `Budget` fails while `Compliance` hangs; durable `Draining` before terminal `Cancelled`/`Rejected`; explicit `defer Approve` buffering during `Checking`; explicit benchmark bank key-retention (`>= 7d`) + `lookup(key)` contract; bounded retries (`<= 5`) into durable `NeedsReconciliation`.
-- **Mandatory upgrade torture test:** Suspend on `v1::Checking` *after* `Budget` finishes (`Pass`), deploy `v2`, crash, then deliver `Compliance`’s old `v1` reply **twice** right around the **original** (non-reset!) 30s deadline — verifying partial child results, original deadline, deferred inbox, durable `Draining`, and pending `attempt_id`s all survive intact.
+- **Matched trace contract:** Fail-fast cancellation when `Budget` fails while `Compliance` hangs; durable `Draining` before terminal `Cancelled`/`Rejected`; explicit `defer Approve` buffering during `Checking`; explicit benchmark bank key-retention (`>= 7d`) + `lookup(key)` contract; bounded retries (`<= 5`) **and** absolute `safe_until` (`< 7d`) expiry into durable `NeedsReconciliation`.
+- **Mandatory torture tests:**
+  1. *Upgrade + crash + duplicate reply around deadline:* Suspend on `v1::Checking` *after* `Budget` finishes (`Pass`), deploy `v2`, crash, then deliver `Compliance`’s old `v1` reply **twice** right around the **original** (non-reset!) 30s deadline.
+  2. *Long outage past key retention:* Commit `bank_payout` remotely, crash before saving reply, recover after **8 days** (`> 7d` retention, past `safe_until`), and verify `NotFound` / `Expired` routes straight to `NeedsReconciliation` with **zero** second payout.
 
 ---
 

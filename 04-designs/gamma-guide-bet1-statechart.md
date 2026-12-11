@@ -192,9 +192,9 @@ external Host {
   // 1. Observability (console.log / pino / metrics)
   emit log(event: String, req: RequestId)
 
-  // 2. Two-way async command (bank API, app DB, SSD storage, or microservice)
-  send bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout)
-    -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | UncertainCrash
+  // 2. Two-way async command (optional safe_until prevents outbox dispatch past key retention)
+  send bank_payout(token: ApprovedToken, amount: Amount, key: String, timeout: Timeout, safe_until: Instant)
+    -> Ok(ReceiptId) | Retryable(String) | Fatal(String) | TimedOut | Expired | UncertainCrash
 
   // 3. Read-only async lookup (safe to retry -> forces timeout + TimedOut, no UncertainCrash)
   send readonly bank_lookup(key: String, timeout: Timeout)
@@ -203,7 +203,7 @@ external Host {
 ```
 
 **Writing or reading your application’s own DB:**
-- **Writes (`INSERT` / `UPDATE`):** Either declare them as idempotent `send` commands (e.g., `INSERT … ON CONFLICT DO NOTHING` — works identically whether your app DB is the same Postgres, another Postgres, DynamoDB, or a microservice), or let your app read/project `γ`’s committed state directly.
+- **Writes (`INSERT` / `UPDATE`):** Either declare them as idempotent `send` commands (e.g., `INSERT … ON CONFLICT DO NOTHING` — works identically whether your app DB is the same Postgres, another Postgres, DynamoDB, or a microservice), or let your app read/project `γ`’s committed state directly. *(Tradeoff: keeping `γ`’s store separate cleanly avoids assuming a shared DB connection, at the real architectural cost that workflows requiring atomic updates to both workflow state and app tables in one DB transaction must use either a shared-store projection or idempotent `send` + reconciliation.)*
 - **Reads (`SELECT`):** Either read in your HTTP handler before calling `create`/`dispatch` and pass values in via `init(...)` or an `event`, or declare a `send readonly` query so replay always sees the exact recorded result.
 
 ---
@@ -212,13 +212,13 @@ external Host {
 
 1. **One-time creation (`init`) & exhaustive events (AWS P rule):** A machine instance is created once via `init(...)`. Thereafter, every non-`terminal` state must explicitly handle (`on`), postpone (`defer`), or drop (`ignore`) every declared `event` (plus any timer or `send` reply active in that state). States marked `terminal` automatically ignore all further events and cannot hold live children or timers.
 2. **Shared `group` transitions & durable `Draining`:** A `group` lets multiple states share common `on`/`ignore`/`defer` rules without copy-pasting. Crucially, if live children exist when `Cancel`, `CheckTimedOut`, or fail-fast `Fail` fires, the machine **does not** persist terminal `Cancelled`/`Rejected` yet — it persists an explicit durable **`Draining`** state (with cancel intents in the durable outbox) and enters the terminal state only once every live child settles.
-3. **Transactional outbox & `AttemptId` correlation:** Every `send` command returns a monotonic `AttemptId` and writes a `Pending` intent into a durable outbox table **inside the same transaction** as `enter`/`stay` (Reliable State Machines pattern). Replies carry their `AttemptId`; stale or duplicate replies from superseded attempts are dropped deterministically.
+3. **Full outbox attempt lifecycle (`Pending → Dispatched → Settled | Cancelled`):** Every `send` returns a monotonic `AttemptId` and writes a `Pending` intent (plus optional absolute `safe_until` dispatch expiry) inside the same transaction as `enter`/`stay`. When a reply arrives, **one atomic transaction** in `dispatch()` consumes the inbound event, retires that `AttemptId` (`Dispatched → Settled`), commits `nextState`, updates/cancels timers, and inserts any new `Pending` intents — preventing duplicate-reply replay.
 4. **Upgrade envelope preservation (`v1 → v2`):** An exhaustive `migrate` covers state variants, while the durable envelope around the state preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and pending outbox `AttemptId`s**.
-5. **Crash recovery & derived `wake()`:**
+5. **Crash recovery, expired intents & derived `wake()`:**
    - *Crash before commit:* nothing changed; caller or outbox retries cleanly.
-   - *Crash after commit, before `send` ran:* the durable outbox still holds the `Pending` intent (`wake()` returns `RunnableNow`).
-   - *Crash after a non-`readonly` `send` was dispatched, before reply committed:* on reboot, the outbox drainer sees status `Dispatched` and delivers `UncertainCrash` tagged with that `AttemptId`, forcing reconciliation (`bank_lookup`).
-   - *Derived `wake()`:* returns `RunnableNow | DueAt(Instant) | Blocked` mechanically from persisted state, pending/crashed outbox rows, deferred inbox events, and earliest absolute timer deadline.
+   - *Crash after commit, before `send` ran:* the durable outbox still holds `Pending` (`wake()` returns `RunnableNow`). If `now >= safe_until` when reclaiming `Pending`, the runner refuses to dispatch and delivers `Expired` instead.
+   - *Crash after a `send` was marked `Dispatched(bootId, leaseUntil)`, before reply committed:* on reboot (new `bootId` or expired lease), `pumpOutbox()` resets `readonly` intents back to `Pending` and synthesizes `UncertainCrash(attemptId)` for non-`readonly` intents, feeding it into `dispatch()` (which retires that `attemptId` atomically).
+   - *Derived `wake()`:* returns `RunnableNow | DueAt(Instant) | Blocked` mechanically from persisted state, pending/expired/abandoned outbox rows, deferred inbox events, and earliest absolute timer deadline.
 
 ---
 
@@ -234,14 +234,14 @@ use Approval::{ApprovedToken}
 // 1. Named records (AND types) + closed event enum (OR type)
 // ------------------------------------------------------------------
 type DrainTarget    = ToCancelled | ToRejected(String)
-type ApproveInput   { who: String, sig: Bytes, epoch: Epoch }
+type ApproveInput   { who: String, sig: Bytes, epoch: Epoch, at: Instant }
 
 type CheckData      { req: RequestId, amount: Amount }
 type DrainData      { req: RequestId, target: DrainTarget }
 type ApprovalDataV1 { req: RequestId, amount: Amount }
 type ApprovalDataV2 { req: RequestId, amount: Amount, notes: Option<String> }
-type PaymentV1      { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
-type PaymentV2      { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
+type PaymentV1      { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat, safe_until: Instant }
+type PaymentV2      { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat, safe_until: Instant }
 type PaidData       { req: RequestId, receipt: ReceiptId }
 type RejectedData   { req: RequestId, reason: String }
 type CancelData     { req: RequestId }
@@ -283,11 +283,12 @@ state v2 {
 
 fn upgrade_payment(p: PaymentV1) -> PaymentV2 {
   PaymentV2 {
-    req:      p.req,
-    amount:   p.amount,
-    token:    p.token,
-    key:      "payout:" + p.req,
-    attempts: p.attempts,
+    req:        p.req,
+    amount:     p.amount,
+    token:      p.token,
+    key:        "payout:" + p.req,
+    attempts:   p.attempts,
+    safe_until: p.safe_until,
   }
 }
 
@@ -352,10 +353,13 @@ machine PayoutFlow uses Host {
     on Approve(a) =>
       match Approval::verify(w.req, a.who, a.sig, a.epoch) {
         Ok(token) => {
-          let key = "payout:" + w.req
+          let key        = "payout:" + w.req
+          let safe_until = a.at + 6d                                   // strictly inside bank's 7-day key window (A2)
           emit Host.log("approval_accepted", w.req)
-          send Host.bank_payout(token, w.amount, key, timeout: 10s)
-          enter Paying(PaymentV2 { req: w.req, amount: w.amount, token: token, key: key, attempts: 1 })
+          send Host.bank_payout(token, w.amount, key, timeout: 10s, safe_until: safe_until)
+          enter Paying(PaymentV2 {
+            req: w.req, amount: w.amount, token: token, key: key, attempts: 1, safe_until: safe_until,
+          })
         }
         Err(_) => {
           emit Host.log("approval_invalid", w.req)
@@ -383,6 +387,8 @@ machine PayoutFlow uses Host {
       }
       on Host.bank_payout::Fatal(why) =>
         enter Rejected(RejectedData { req: p.req, reason: why })
+      on Host.bank_payout::Expired =>
+        enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key })
       on Host.bank_payout::Retryable(_) =>
         if p.attempts >= 5 { enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key }) }
         else               { enter RetryWait(p) }
@@ -402,11 +408,15 @@ machine PayoutFlow uses Host {
         else               { enter RetryWait(p) }
     }
 
-    state RetryWait(p) after 1s => RetryNow {
-      on RetryNow => {
-        send Host.bank_payout(p.token, p.amount, p.key, timeout: 10s)
-        enter Paying(p with { attempts: p.attempts + 1 })
-      }
+    state RetryWait(p) after 1s => RetryNow(Instant) {
+      on RetryNow(now) =>
+        // Never dispatch a retry after safe_until (< 7-day key retention), preventing post-outage double payouts
+        if now >= p.safe_until {
+          enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key })
+        } else {
+          send Host.bank_payout(p.token, p.amount, p.key, timeout: 10s, safe_until: p.safe_until)
+          enter Paying(p with { attempts: p.attempts + 1 })
+        }
     }
   }
 }
@@ -533,13 +543,21 @@ machine Writer uses Storage {
       if id != f.batch_id {
         stay Flushing(f)
       } else {
-        for part in f.in_flight { fail_part(part, "storage_uncertain") }
-        for part in f.queued    { fail_part(part, "storage_uncertain") }
-        enter Idle
+        // Parts already confirmed in `f.receipts` resolve as stored; only unreceipted parts fail as uncertain
+        for part in f.in_flight { settle_uncertain(part, f.receipts) }
+        match f.queued {
+          []   => enter Idle
+          next => {
+            let next_id = send Storage.write_batch(payloads(next), timeout: 10s)
+            enter Flushing(FlushData { batch_id: next_id, in_flight: next, queued: [], receipts: {} })
+          }
+        }
       }
   }
 }
 ```
+
+> **Honest scope boundary of `@linear`:** `@linear` guarantees **every obligation handle is settled** on every path (preventing dropped children or hung callers), **not** that the settlement outcome value is right. Catching a bug like failing already-receipted parts on timeout still relies on `contract` invariants and independent trace tests.
 
 ### B. Brooker’s Distributed Fenced Lease Client (plain `send`, zero extra keywords)
 
@@ -611,9 +629,11 @@ export function init(req: RequestId, amount: Amount): StepResult;
 export function step(state: State, event: Event): StepResult;
 
 type StepResult = {
-  nextState:  State;
-  emits:      EmitCmd[];      // `emit` calls: run after commit (console.log, metrics)
-  outboxCmds: OutboxIntent[]; // `send`/timer/cancel intents: PERSISTED in SAME tx with attemptId
+  nextState:         State;
+  emits:             EmitCmd[];      // `emit` calls: run after commit (console.log, metrics)
+  outboxCmds:        OutboxIntent[]; // `send`/cancel intents: PERSISTED in SAME tx (+ optional safeUntil)
+  cancelledAttempts: AttemptId[];    // obsolete attempts cancelled by this transition
+  timers:            TimerSpec[];    // updated absolute deadline_at timers for nextState
 };
 
 // 2. GENERATED transactional-outbox runner (RSM pattern — survives crash right after COMMIT)
@@ -631,15 +651,22 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   }
 
   async function dispatch(id: string, event: Event): Promise<State> {
-    // A. Machine state + durable outbox intents commit ATOMICALLY in γ's own store
+    // A. ONE atomic transaction consumes inbound event, retires its attemptId (Dispatched -> Settled),
+    //    commits nextState + updated timers + cancelled obsolete intents + new Pending outbox rows
     const out = await host.withTransaction(async (tx) => {
-      const row = await host.loadEnvelope(tx, id);      // state, ver, activeAttemptIds, timers, deferred
-      if (event.attemptId && !row.activeAttemptIds.has(event.attemptId)) {
-        return { nextState: row.state, emits: [] };     // drop stale/duplicate reply deterministically
+      const row = await host.loadEnvelope(tx, id);      // state, ver, timers, deferred
+      if (event.eventId && await host.isEventConsumed(tx, id, event.eventId)) {
+        return { nextState: row.state, emits: [] };     // drop duplicate inbound event
+      }
+      if (event.attemptId) {
+        const retired = await host.retireAttempt(tx, id, event.attemptId); // Dispatched -> Settled
+        if (!retired) return { nextState: row.state, emits: [] };          // drop stale or duplicate reply
       }
       const res = step(row.state, event);               // pure compiled γ code
-      await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows with monotonic attemptId
-      await host.commitEnvelope(tx, id, row.ver, res.nextState);
+      if (event.eventId) await host.markEventConsumed(tx, id, event.eventId);
+      await host.cancelObsoleteIntents(tx, id, res.cancelledAttempts);
+      await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows (+ optional safeUntil)
+      await host.commitEnvelope(tx, id, row.ver, res.nextState, res.timers);
       return res;
     });
 
@@ -652,9 +679,23 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   }
 
   async function pumpOutbox(id: string): Promise<void> {
-    // Claims Pending intents (Pending -> Dispatched) and recovers crashed Dispatched non-readonly
-    // intents by delivering UncertainCrash(attemptId) back into dispatch()
-    for (const item of await host.claimPendingOutbox(id)) {
+    const now = host.nowMs();
+
+    // 1. Recover abandoned Dispatched rows (dead bootId or expired lease)
+    for (const stale of await host.findAbandonedDispatched(id, host.bootId, now)) {
+      if (stale.readonly) {
+        await host.resetToPending(id, stale.attemptId); // safe to retry readonly lookup
+      } else {
+        await dispatch(id, { kind: stale.kind, attemptId: stale.attemptId, result: { tag: "UncertainCrash" } });
+      }
+    }
+
+    // 2. Claim Pending rows (Pending -> Dispatched(bootId, leaseUntil)), refusing expired safeUntil
+    for (const item of await host.claimPendingOutbox(id, host.bootId, now)) {
+      if (item.safeUntil !== undefined && now >= item.safeUntil) {
+        await dispatch(id, { kind: item.kind, attemptId: item.attemptId, result: { tag: "Expired" } });
+        continue;
+      }
       const reply = await host.execSend(item);
       await dispatch(id, { kind: item.kind, attemptId: item.attemptId, result: reply });
     }
@@ -673,13 +714,21 @@ Your ordinary TypeScript app implements **only dumb leaves** — `console.log`, 
 ```ts
 // src/adapters/postgres_host.ts
 export const payoutFlow = createPayoutFlow({
-  withTransaction:    (fn) => pgPool.transaction(fn),
-  insertEnvelope:     (tx, id, state) => tx.none("INSERT INTO gamma_flows(id, ver, state) VALUES ($1, 1, $2)", [id, state]),
-  loadEnvelope:       (tx, id) => tx.one("SELECT * FROM gamma_flows WHERE id=$1 FOR UPDATE", [id]),
-  appendOutbox:       (tx, id, cmds) => insertOutboxRows(tx, id, cmds),
-  commitEnvelope:     (tx, id, ver, state) => tx.none("UPDATE gamma_flows SET ver=ver+1, state=$3 WHERE id=$1 AND ver=$2", [id, ver, state]),
-  claimPendingOutbox: (id) => claimOutboxRows(pgPool, id),
-  deriveWake:         (id) => queryWakeStatus(pgPool, id),
+  bootId:                  processBootId,
+  nowMs:                   () => Date.now(),
+  withTransaction:         (fn) => pgPool.transaction(fn),
+  insertEnvelope:          (tx, id, state) => tx.none("INSERT INTO gamma_flows(id, ver, state) VALUES ($1, 1, $2)", [id, state]),
+  loadEnvelope:            (tx, id) => tx.one("SELECT * FROM gamma_flows WHERE id=$1 FOR UPDATE", [id]),
+  isEventConsumed:         (tx, id, eventId) => checkConsumed(tx, id, eventId),
+  markEventConsumed:       (tx, id, eventId) => insertConsumed(tx, id, eventId),
+  retireAttempt:           (tx, id, attemptId) => retireOutboxRow(tx, id, attemptId),
+  cancelObsoleteIntents:   (tx, id, ids) => cancelOutboxRows(tx, id, ids),
+  appendOutbox:            (tx, id, cmds) => insertOutboxRows(tx, id, cmds),
+  commitEnvelope:          (tx, id, ver, state, timers) => updateEnvelope(tx, id, ver, state, timers),
+  findAbandonedDispatched: (id, bootId, now) => queryAbandonedRows(pgPool, id, bootId, now),
+  resetToPending:          (id, attemptId) => resetOutboxRow(pgPool, id, attemptId),
+  claimPendingOutbox:      (id, bootId, now) => claimOutboxRows(pgPool, id, bootId, now),
+  deriveWake:              (id) => queryWakeStatus(pgPool, id),
 
   execEmit: (e) => console.log(`[PayoutFlow] ${e.event}`, { req: e.req }),
 
@@ -700,7 +749,9 @@ app.post("/payouts", async (req, res) => {
 
 app.post("/payouts/:id/approve", async (req, res) => {
   const state = await payoutFlow.dispatch(req.params.id, {
-    kind: "Approve", value: { who: req.user.id, sig: req.body.sig, epoch: req.body.epoch },
+    eventId: req.header("idempotency-key"),
+    kind: "Approve",
+    value: { who: req.user.id, sig: req.body.sig, epoch: req.body.epoch, at: Date.now() },
   });
   res.json({ status: state.tag });
 });
