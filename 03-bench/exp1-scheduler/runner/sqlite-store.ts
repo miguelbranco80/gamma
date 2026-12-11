@@ -522,6 +522,14 @@ export class SqliteGammaStore {
     });
   }
 
+  /** List all non-terminal instance IDs so a background pump loop can resume work after restart. */
+  listActiveInstanceIds(): string[] {
+    const rows = this.db
+      .prepare(`SELECT id FROM envelopes WHERE is_terminal = 0 ORDER BY id ASC`)
+      .all() as Array<{ id: string }>;
+    return rows.map((r) => r.id);
+  }
+
   /** Read current persisted state (useful for tests & queries). */
   getState<S extends StateTag>(instanceId: string): { version: number; schemaVer: number; state: S } | null {
     const row = this.db

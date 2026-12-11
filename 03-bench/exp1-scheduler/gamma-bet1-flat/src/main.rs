@@ -13,7 +13,7 @@ use std::time::Instant;
 fn main() {
     let args: Vec<String> = env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage:\n  gamma-bet1 check <file.gamma>\n  gamma-bet1 build <file.gamma> <out.ts>\n  gamma-bet1 tla <file.gamma> <out_dir>");
+        eprintln!("usage:\n  gamma-bet1 check <file.gamma>\n  gamma-bet1 build <file.gamma> <out.ts> [--runner-import <specifier>]\n  gamma-bet1 tla <file.gamma> <out_dir>");
         process::exit(2);
     }
 
@@ -58,10 +58,15 @@ fn main() {
         }
         "build" => {
             if args.len() < 4 {
-                eprintln!("usage: gamma-bet1 build <file.gamma> <out.ts>");
+                eprintln!("usage: gamma-bet1 build <file.gamma> <out.ts> [--runner-import <specifier>]");
                 process::exit(2);
             }
             let out_path = &args[3];
+            let runner_import = if args.len() >= 6 && args[4] == "--runner-import" {
+                args[5].as_str()
+            } else {
+                "../../runner/types.ts"
+            };
             if let Some(parent) = Path::new(out_path).parent() {
                 let _ = fs::create_dir_all(parent);
             }
@@ -69,7 +74,7 @@ fn main() {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(input_path);
-            let ts = codegen_ts::emit_typescript(&prog, filename);
+            let ts = codegen_ts::emit_typescript(&prog, filename, runner_import);
             if let Err(e) = fs::write(out_path, ts) {
                 eprintln!("error writing {}: {}", out_path, e);
                 process::exit(1);
