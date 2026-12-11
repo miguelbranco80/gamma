@@ -61,9 +61,9 @@ Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 
 1. **Records (AND types) are always named `type Name { ... }`:** Constructed only with explicit fields (`PaidData { req: req, receipt: receipt }`). Updated (same type only) via **`expr with { field: value }`**. No `..` spread syntax and no inline `{ ... }` inside enums or checkpoints.
 2. **Variants (OR types — enums, signals, outcomes) have only two forms:** unit (`Pass`, `Cancel`) or single payload (`Paid(PaidData)`, `Fail(String)`). Always constructed and matched as `Tag` or `Tag(x)`.
-3. **External effects use two words (same in declaration and call):** `emit` (one-way fire-and-forget) and `send` (two-way async outbox command returning `AttemptId`; optional `readonly`).
+3. **External & obligation actions use four bare keywords:** `emit` (one-way fire-and-forget), `send` (two-way async outbox command returning `AttemptId`; optional `readonly`; all parameters declared explicitly in `external`), `cancel` (retires an obsolete `AttemptId`), and `settle` (discharges a `linear` handle inside a reply declaring `settles(Type)`).
 4. **Durable pauses live inside named `checkpoint`s:** Every durable `await`/`select` carries an explicit `@label` inside multi-pause checkpoints so `migrate v1 -> v2` maps named records explicitly (zero `..` spread).
-5. **Parentheses `(...)` have one job:** calls and variant payloads (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `await`, `return`, `emit`, `send`) never wrap their operand in parentheses.
+5. **Parentheses `(...)` have one job:** calls and variant payloads (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `await`, `return`, `emit`, `send`, `cancel`, `settle`) never wrap their operand in parentheses.
 
 ---
 
@@ -75,8 +75,9 @@ Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
 | `type`, `linear`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `linear` forbids copying or silently dropping values of the type; `sealed` restricts construction to this module. |
-| `external`, `emit`, `send`, `readonly` | Declares and invokes external operations: one-way `emit` or two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries). |
-| `flow`, `uses` | Declares a durable control-plane procedure (and its external interfaces), lowered into a flat state machine. |
+| `external`, `emit`, `send`, `readonly`, `cancel` | Declares and invokes external operations: one-way `emit`, two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries; all parameters declared explicitly), and `cancel <attempt_id>`. |
+| `settles`, `settle` | `settles(LinearType)` on an `external` reply authorizes `settle <expr>` to discharge a matching `linear` handle. |
+| `flow`, `uses`, `now` | Declares a durable control-plane procedure, its external interfaces, and reads the deterministic runner-injected timestamp (`now: Instant`). |
 | `checkpoint`, `defer` | Names a durable pause region, its saved variables, and any early signals buffered (`defer`) for later stages. |
 | `migrate` | Total function mapping every suspended `v1` checkpoint frame into a valid `v2` frame. |
 | `await`, `select` | Pauses for one timer/signal/child/`send` reply (`await`, with `@label`), or whichever listed event arrives first (`select`). |
@@ -136,7 +137,7 @@ module Approval {
 | `linear type` | must be consumed/transferred once (propagates to containers) | plain TS record/enum (checked statically) | non-`Copy` `struct`/`enum` | Zero (erased at runtime) |
 | `sealed type` | opaque capability token | branded TS type (`unique symbol`) | `struct` with private fields | Zero (erased at runtime) |
 
-Control-plane time is plain integer milliseconds (calendar/timezone math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions. Built-in parameterized types only (`Option<T>`, `List<T>`, `Map<K, V>`, `Set<T>`) — no user-defined generics and no `null`.
+Control-plane time is plain integer milliseconds (`now: Instant` is injected deterministically by the runner — calendar/timezone math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions. Built-in parameterized types only (`Option<T>`, `List<T>`, `Map<K, V>`, `Set<T>`) — no user-defined generics and no `null`.
 
 ---
 
@@ -184,8 +185,7 @@ version 2
 
 use Approval::{ApprovedToken}
 
-type ApproveInput  { who: String, sig: Bytes, epoch: Epoch, at: Instant }
-type ApprovedInfo  { token: ApprovedToken, at: Instant }
+type ApproveInput  { who: String, sig: Bytes, epoch: Epoch }
 type PaidData      { req: RequestId, receipt: ReceiptId }
 type RejectedData  { req: RequestId, reason: String }
 type CancelData    { req: RequestId }
@@ -208,7 +208,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   // Watching Cancel covers BOTH Checking and WaitingApproval.
   // If Cancel fires while children are live in Checking, `finalize` lowers to durable Draining
   // before persisting Cancelled.
-  let approved = watching Signal::Cancel => {
+  let token = watching Signal::Cancel => {
     emit Host.log("payout_cancelled", req)
     return Cancelled(CancelData { req: req })
   } {
@@ -240,7 +240,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
         loop () {
           let a = await @wait_sig Signal::Approve
           match Approval::verify(req, a.who, a.sig, a.epoch) {
-            Ok(tok) => break ApprovedInfo { token: tok, at: a.at }
+            Ok(tok) => break tok
             Err(_)  => { emit Host.log("approval_invalid", req); continue () }
           }
         }
@@ -251,9 +251,8 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   }
 
   // Outside `watching Cancel`: once Paying starts, Cancel is ignored cleanly.
-  let token      = approved.token
   let key        = "payout:" + req
-  let safe_until = approved.at + 6d                                   // strictly inside bank's 7-day key window (A2)
+  let safe_until = now + 6d                                           // built-in deterministic `now`; strictly inside bank's 7d window (A2)
   emit Host.log("approval_accepted", req)
 
   // Stage 3: bounded non-recoverable payout (<= 5 attempts AND before safe_until)
@@ -268,7 +267,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
         Expired    => return NeedsReconciliation(ReconcileData { req: req, key: key })
         Retryable(_) => {
           if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
-          let now = await @backoff after(1s)
+          await @backoff after(1s)
           if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
           continue (attempts + 1)
         }
@@ -280,7 +279,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
             }
             NotFound | Retryable(_) | TimedOut => {
               if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
-              let now = await @backoff after(1s)
+              await @backoff after(1s)
               if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
               continue (attempts + 1)
             }
@@ -374,12 +373,19 @@ linear type AdmittedPart { idx: PartIdx, payload: Bytes }
 type BatchDone    { batch_id: AttemptId, outcome: CommitOutcome }
 type ReceiptEvent { batch_id: AttemptId, idx: PartIdx }
 
-external Storage {
-  send write_batch(payloads: List<Bytes>, timeout: Timeout)
-    -> Done(BatchDone) | TimedOut(AttemptId) | UncertainCrash(AttemptId)
+external Host {
+  emit resolve_part(id: PartIdx, outcome: CommitOutcome)
+  emit resolve_uncertain(id: PartIdx, confirmed: Bool)
 }
 
-flow Writer() uses Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
+external Storage {
+  send write_batch(payloads: List<Bytes>, timeout: Timeout)
+    -> settles(AdmittedPart) Done(BatchDone)
+     | settles(AdmittedPart) TimedOut(AttemptId)
+     | settles(AdmittedPart) UncertainCrash(AttemptId)
+}
+
+flow Writer() uses Host, Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
   // Loop parameters carry immutable state + active batch_id — zero shared mutable variables
   loop (
     batch_id:  Option<AttemptId> = None,
@@ -411,7 +417,7 @@ flow Writer() uses Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
               if d.batch_id != active_id {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
-                for part in in_flight { settle_part(part, receipts, d.outcome) }
+                for part in in_flight { emit Host.resolve_part(part.idx, d.outcome); settle part }
                 continue (None, [], queued, {})
               }
             Storage.write_batch::TimedOut(id) | Storage.write_batch::UncertainCrash(id) =>
@@ -419,7 +425,7 @@ flow Writer() uses Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
                 // Parts already confirmed in `receipts` resolve as stored; only unreceipted parts fail as uncertain
-                for part in in_flight { settle_uncertain(part, receipts) }
+                for part in in_flight { emit Host.resolve_uncertain(part.idx, receipts.contains(part.idx)); settle part }
                 continue (None, [], queued, {})
               }
           }

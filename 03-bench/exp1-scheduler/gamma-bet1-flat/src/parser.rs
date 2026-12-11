@@ -238,8 +238,13 @@ impl Parser {
                 externals.push(self.parse_external_decl()?);
             } else if self.is_kw("event") {
                 events.extend(self.parse_event_block()?);
-            } else if self.is_kw("state") {
+            } else if self.is_kw("states") {
                 state_versions.push(self.parse_state_version_decl()?);
+            } else if self.is_kw("state") {
+                return Err(format!(
+                    "line {}: use `states vN {{ ... }}` for top-level persisted state declarations (`state Name(x)` is for machine handler blocks)",
+                    self.peek().line
+                ));
             } else if self.is_kw("migrate") {
                 migrations.push(self.parse_migrate_decl()?);
             } else if self.is_kw("machine") {
@@ -359,11 +364,14 @@ impl Parser {
                 self.eat(TokKind::Pipe);
                 let mut replies = Vec::new();
                 loop {
-                    let settles_linear = if self.is_kw("settles") {
+                    let settles_type = if self.is_kw("settles") {
                         self.bump();
-                        true
+                        self.expect(TokKind::LParen)?;
+                        let (ty_name, _) = self.expect_ident()?;
+                        self.expect(TokKind::RParen)?;
+                        Some(ty_name)
                     } else {
-                        false
+                        None
                     };
                     let (rtag, rline) = self.expect_ident()?;
                     let payload = if self.eat(TokKind::LParen) {
@@ -373,7 +381,7 @@ impl Parser {
                     } else {
                         None
                     };
-                    replies.push(ReplyVariant { tag: rtag, payload, settles_linear, line: rline });
+                    replies.push(ReplyVariant { tag: rtag, payload, settles_type, line: rline });
                     if !self.eat(TokKind::Pipe) {
                         break;
                     }
@@ -421,7 +429,7 @@ impl Parser {
     }
 
     fn parse_state_version_decl(&mut self) -> Result<StateVersionDecl, String> {
-        let line = self.expect_kw("state")?;
+        let line = self.expect_kw("states")?;
         let (vname, vline) = self.expect_ident()?;
         let version: u32 = vname
             .strip_prefix('v')
@@ -640,17 +648,13 @@ impl Parser {
                 let sline = self.bump().line;
                 let (ext, op, args) = self.parse_qualified_call()?;
                 stmts.push(Stmt::Send { bind: None, external: ext, op, args, line: sline });
-            } else if self.is_kw("cancel_attempt") {
+            } else if self.is_kw("cancel") {
                 let sline = self.bump().line;
-                self.expect(TokKind::LParen)?;
                 let attempt_expr = self.parse_expr()?;
-                self.expect(TokKind::RParen)?;
-                stmts.push(Stmt::CancelAttempt { attempt_expr, line: sline });
+                stmts.push(Stmt::Cancel { attempt_expr, line: sline });
             } else if self.is_kw("settle") {
                 let sline = self.bump().line;
-                self.expect(TokKind::LParen)?;
                 let target = self.parse_expr()?;
-                self.expect(TokKind::RParen)?;
                 stmts.push(Stmt::Settle { target, line: sline });
             } else {
                 return Err(format!("line {}: expected statement or transition ('enter'/'stay'/'if'/'match'), found {:?}", self.peek().line, self.peek().kind));

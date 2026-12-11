@@ -109,7 +109,7 @@ export interface TaskSchedulerInitArgs {
   readonly safeWindowMs: Option<number>;
 }
 
-// scheduler.gamma:173
+// scheduler.gamma:178
 export function migrateV1ToV2(old: TaskSchedulerStateV1): TaskSchedulerStateV2 {
   switch (old.tag) {
     case "Running": {
@@ -144,7 +144,7 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
   version: 2,
   terminalTags: new Set(["Completed", "Cancelled", "TimedOut"]),
 
-  // scheduler.gamma:197
+  // scheduler.gamma:203
   init(args, allocAttemptId, nowMs): StepResult<TaskSchedulerStateV2> {
     const taskId = args.taskId;
     const childId = args.childId;
@@ -158,7 +158,7 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
     const childAttempt = allocAttemptId();
     outboxCmds.push({ attemptId: childAttempt, kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntilMs });
     emits.push({ kind: "Host.log", payload: { event: "task_started", taskId: taskId } });
-    // scheduler.gamma:210
+    // scheduler.gamma:216
     return { nextState: { tag: "Running", value: { taskId: taskId, child: child, childAttempt: childAttempt, retries: 0, safeUntilMs: safeUntilMs, notes: { tag: "None" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
   },
 
@@ -172,96 +172,96 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
     switch (state.tag) {
-      // scheduler.gamma:224
+      // scheduler.gamma:230
       case "Running": {
         const r = state.value;
         switch (event.kind) {
           case "Approve":
             return { nextState: state, entered: false, deferred: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] };
-          // scheduler.gamma:233
+          // scheduler.gamma:237
           case "Ping":
           {
             emits.push({ kind: "Host.log", payload: { event: "ping", taskId: r.taskId } });
-            // scheduler.gamma:235
+            // scheduler.gamma:239
             return { nextState: { tag: "Running", value: r }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
-          // scheduler.gamma:240
+          // scheduler.gamma:244
           case "RetryChild":
           {
             cancelledAttempts.push(r.childAttempt);
             const nextAttempt = allocAttemptId();
             outboxCmds.push({ attemptId: nextAttempt, kind: "ChildRuntime.run_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: r.safeUntilMs });
             emits.push({ kind: "Host.log", payload: { event: "child_retried", taskId: r.taskId } });
-            // scheduler.gamma:244
+            // scheduler.gamma:248
             return { nextState: { tag: "Running", value: { ...r, childAttempt: nextAttempt, retries: (r.retries + 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
           }
-          // scheduler.gamma:249
+          // scheduler.gamma:253
           case "Cancel":
           {
             cancelledAttempts.push(r.childAttempt);
             const drainAttempt = allocAttemptId();
             outboxCmds.push({ attemptId: drainAttempt, kind: "ChildRuntime.cancel_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "task_draining", taskId: r.taskId } });
-            // scheduler.gamma:253
+            // scheduler.gamma:257
             return { nextState: { tag: "Draining", value: { taskId: r.taskId, child: r.child, drainAttempt: drainAttempt, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:257
+          // scheduler.gamma:261
           case "RunTimeout":
           {
             cancelledAttempts.push(r.childAttempt);
             const drainAttempt = allocAttemptId();
             outboxCmds.push({ attemptId: drainAttempt, kind: "ChildRuntime.cancel_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "task_timeout_draining", taskId: r.taskId } });
-            // scheduler.gamma:261
+            // scheduler.gamma:265
             return { nextState: { tag: "Draining", value: { taskId: r.taskId, child: r.child, drainAttempt: drainAttempt, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:267
+          // scheduler.gamma:271
           case "ChildRuntime.run_child::Done":
           {
             const out = event.payload as any;
-            // scheduler.gamma:268 settled linear obligation (r.child)
+            // scheduler.gamma:272 settled linear obligation (r.child)
             emits.push({ kind: "Host.log", payload: { event: "child_done", taskId: r.taskId } });
-            // scheduler.gamma:270
+            // scheduler.gamma:274
             return { nextState: { tag: "WaitingApproval", value: { taskId: r.taskId, result: out.output, notes: r.notes } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 60000 }] as TimerSpec[] };
           }
-          // scheduler.gamma:274
+          // scheduler.gamma:278
           case "ChildRuntime.run_child::Failed":
           {
             const err = event.payload as any;
-            // scheduler.gamma:275 settled linear obligation (r.child)
+            // scheduler.gamma:279 settled linear obligation (r.child)
             emits.push({ kind: "Host.log_reason", payload: { event: "child_failed", reason: err.reason } });
-            // scheduler.gamma:277
+            // scheduler.gamma:281
             return { nextState: { tag: "Cancelled", value: { taskId: r.taskId } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:281
+          // scheduler.gamma:285
           case "ChildRuntime.run_child::Expired":
           {
             const drainAttempt = allocAttemptId();
             outboxCmds.push({ attemptId: drainAttempt, kind: "ChildRuntime.cancel_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "child_expired", taskId: r.taskId } });
-            // scheduler.gamma:284
+            // scheduler.gamma:288
             return { nextState: { tag: "Draining", value: { taskId: r.taskId, child: r.child, drainAttempt: drainAttempt, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:289
+          // scheduler.gamma:293
           case "ChildRuntime.run_child::TimedOut":
           case "ChildRuntime.run_child::UncertainCrash":
           {
             const probeAttempt = allocAttemptId();
             outboxCmds.push({ attemptId: probeAttempt, kind: "ChildRuntime.probe_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: true, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "child_probing", taskId: r.taskId } });
-            // scheduler.gamma:292
+            // scheduler.gamma:296
             return { nextState: { tag: "Running", value: { ...r, childAttempt: probeAttempt } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
-          // scheduler.gamma:296
+          // scheduler.gamma:300
           case "ChildRuntime.probe_child::Found":
           {
             const out = event.payload as any;
-            // scheduler.gamma:297 settled linear obligation (r.child)
+            // scheduler.gamma:301 settled linear obligation (r.child)
             emits.push({ kind: "Host.log", payload: { event: "child_reconciled", taskId: r.taskId } });
-            // scheduler.gamma:299
+            // scheduler.gamma:303
             return { nextState: { tag: "WaitingApproval", value: { taskId: r.taskId, result: out.output, notes: r.notes } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 60000 }] as TimerSpec[] };
           }
-          // scheduler.gamma:304
+          // scheduler.gamma:308
           case "ChildRuntime.probe_child::NotFound":
           case "ChildRuntime.probe_child::TimedOut":
           {
@@ -269,13 +269,13 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
               const drainAttempt = allocAttemptId();
               outboxCmds.push({ attemptId: drainAttempt, kind: "ChildRuntime.cancel_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
               emits.push({ kind: "Host.log", payload: { event: "probe_past_safe_until", taskId: r.taskId } });
-              // scheduler.gamma:308
+              // scheduler.gamma:312
               return { nextState: { tag: "Draining", value: { taskId: r.taskId, child: r.child, drainAttempt: drainAttempt, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               const retryAttempt = allocAttemptId();
               outboxCmds.push({ attemptId: retryAttempt, kind: "ChildRuntime.run_child", payload: { taskId: r.taskId, childId: r.child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: r.safeUntilMs });
               emits.push({ kind: "Host.log", payload: { event: "child_retry_after_probe", taskId: r.taskId } });
-              // scheduler.gamma:312
+              // scheduler.gamma:316
               return { nextState: { tag: "Running", value: { ...r, childAttempt: retryAttempt, retries: (r.retries + 1) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
             }
           }
@@ -288,35 +288,35 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
             throw new Error(`Unhandled event ${event.kind} in state Running`);
         }
       }
-      // scheduler.gamma:318
+      // scheduler.gamma:322
       case "Draining": {
         const d = state.value;
         switch (event.kind) {
-          // scheduler.gamma:325
+          // scheduler.gamma:326
           case "ChildRuntime.cancel_child::Drained":
           {
-            // scheduler.gamma:326 settled linear obligation (d.child)
+            // scheduler.gamma:327 settled linear obligation (d.child)
             switch ((d.target).tag) {
               case "ToCancelled": {
                 emits.push({ kind: "Host.log", payload: { event: "task_cancelled", taskId: d.taskId } });
-                // scheduler.gamma:330
+                // scheduler.gamma:331
                 return { nextState: { tag: "Cancelled", value: { taskId: d.taskId } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               }
               case "ToTimedOut": {
                 emits.push({ kind: "Host.log", payload: { event: "task_timed_out", taskId: d.taskId } });
-                // scheduler.gamma:334
+                // scheduler.gamma:335
                 return { nextState: { tag: "TimedOut", value: { taskId: d.taskId, reason: "run_timeout" } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               }
             }
           }
-          // scheduler.gamma:340
+          // scheduler.gamma:341
           case "ChildRuntime.cancel_child::TimedOut":
           case "ChildRuntime.cancel_child::UncertainCrash":
           {
             const retryDrain = allocAttemptId();
             outboxCmds.push({ attemptId: retryDrain, kind: "ChildRuntime.cancel_child", payload: { taskId: d.taskId, childId: d.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "drain_retry", taskId: d.taskId } });
-            // scheduler.gamma:343
+            // scheduler.gamma:344
             return { nextState: { tag: "Draining", value: { ...d, drainAttempt: retryDrain } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
           case "Cancel":
@@ -338,30 +338,30 @@ export const gammaGeneratedScheduler: MachineDefinition<TaskSchedulerStateV2, Ta
             throw new Error(`Unhandled event ${event.kind} in state Draining`);
         }
       }
-      // scheduler.gamma:349
+      // scheduler.gamma:350
       case "WaitingApproval": {
         const w = state.value;
         switch (event.kind) {
-          // scheduler.gamma:356
+          // scheduler.gamma:353
           case "Approve":
           {
             const a = event.payload as any;
             emits.push({ kind: "Host.log", payload: { event: "task_completed", taskId: w.taskId } });
-            // scheduler.gamma:358
+            // scheduler.gamma:355
             return { nextState: { tag: "Completed", value: { taskId: w.taskId, result: w.result, approver: a.approver } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:361
+          // scheduler.gamma:358
           case "Cancel":
           {
             emits.push({ kind: "Host.log", payload: { event: "task_cancelled", taskId: w.taskId } });
-            // scheduler.gamma:363
+            // scheduler.gamma:360
             return { nextState: { tag: "Cancelled", value: { taskId: w.taskId } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // scheduler.gamma:366
+          // scheduler.gamma:363
           case "ApprovalExpired":
           {
             emits.push({ kind: "Host.log", payload: { event: "approval_expired", taskId: w.taskId } });
-            // scheduler.gamma:368
+            // scheduler.gamma:365
             return { nextState: { tag: "TimedOut", value: { taskId: w.taskId, reason: "approval_expired" } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "RetryChild":

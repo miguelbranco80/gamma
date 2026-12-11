@@ -90,10 +90,10 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
       .replace(`  Cancel\n`, `  Cancel\n  ForceCancel\n`)
       .replace(
         `    on Cancel => {`,
-        `    on ForceCancel => {\n      cancel_attempt(r.child_attempt)\n      emit Host.log("force_cancelled", r.task_id)\n      enter Cancelled(CancelData { task_id: r.task_id })\n    }\n\n    on Cancel => {`,
+        `    on ForceCancel => {\n      cancel r.child_attempt\n      emit Host.log("force_cancelled", r.task_id)\n      enter Cancelled(CancelData { task_id: r.task_id })\n    }\n\n    on Cancel => {`,
       )
       .replace(`    ignore Cancel, Approve,`, `    ignore Cancel, ForceCancel, Approve,`)
-      .replace(`    ignore RetryChild, Ping,`, `    ignore ForceCancel, RetryChild, Ping,`);
+      .replace(`    ignore RetryChild, Ping`, `    ignore ForceCancel, RetryChild, Ping`);
 
     const tsRes = checkTsSource(buggyTs);
     const gammaRes = checkGammaSource(buggyGamma);
@@ -124,7 +124,7 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
       .replace(`  Cancel\n`, `  Cancel\n  ForceCancel\n`)
       .replace(`    on Cancel => {`, `    on Cancel | ForceCancel => {`)
       .replace(`    ignore Cancel, Approve,`, `    ignore Cancel, ForceCancel, Approve,`)
-      .replace(`    ignore RetryChild, Ping,`, `    ignore ForceCancel, RetryChild, Ping,`);
+      .replace(`    ignore RetryChild, Ping`, `    ignore ForceCancel, RetryChild, Ping`);
 
     const tsRes = checkTsSource(fixedTs);
     const gammaRes = checkGammaSource(fixedGamma);

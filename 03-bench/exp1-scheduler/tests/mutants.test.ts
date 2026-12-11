@@ -21,7 +21,7 @@ function runGammaCheck(source: string): { status: number; stderr: string } {
   return { status: res.status ?? 1, stderr: res.stderr };
 }
 
-describe("Mutation gate: 4 SQLite adapter mutants + 9 static checker & type-system checks", () => {
+describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-system checks", () => {
   it("Adapter Mutant M1: createInstance drops initial timers -> caught by wake() / timer test", () => {
     class M1DropInitialTimers extends SqliteGammaStore {
       protected override persistTransitionInTx<S extends StateTag>(
@@ -139,11 +139,11 @@ describe("Mutation gate: 4 SQLite adapter mutants + 9 static checker & type-syst
     assert.match(res.stderr, /E0204/);
   });
 
-  it("Checker Mutant G2: cheat by calling settle(r.child) inside on Cancel -> rejected with E0207", () => {
+  it("Checker Mutant G2: cheat by calling `settle r.child` inside on Cancel -> rejected with E0207", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(
       `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
-      `settle(r.child)\n      enter Cancelled(CancelData { task_id: r.task_id })`,
+      `settle r.child\n      enter Cancelled(CancelData { task_id: r.task_id })`,
     );
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
@@ -210,5 +210,44 @@ describe("Mutation gate: 4 SQLite adapter mutants + 9 static checker & type-syst
     assert.deepEqual(JSON.parse(JSON.stringify(nested)), nested);
     // Distinct representations: NONE !== some(NONE)
     assert.notDeepEqual(JSON.stringify(NONE), JSON.stringify(some(NONE)));
+  });
+
+  it("Checker Rule G9: typed `settles(WrongType)` rejects settling `r.child` (ChildHandle) with E0207", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src
+      .replace(`linear type ChildHandle { child_id: String }`, `linear type ChildHandle { child_id: String }\nlinear type OtherHandle { id: String }`)
+      .replace(`-> settles(ChildHandle) Done(ChildOutput)`, `-> settles(OtherHandle) Done(ChildOutput)`);
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0207/);
+    assert.match(res.stderr, /OtherHandle/);
+  });
+
+  it("Checker Rule G10: undeclared named argument on `send` rejected with E0312", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(
+      `send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)`,
+      `send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s, magic_flag: 1)`,
+    );
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0312/);
+  });
+
+  it("Checker Rule G11: state-scoped reply exhaustiveness catches missing in-flight reply (E0602) and unknown ignore typo (E0607)", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const missingReply = src.replace(
+      `    on ChildRuntime.run_child::Expired => {\n      let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)\n      emit Host.log("child_expired", r.task_id)\n      enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })\n    }`,
+      ``,
+    );
+    const res1 = runGammaCheck(missingReply);
+    assert.equal(res1.status, 1);
+    assert.match(res1.stderr, /E0602/);
+    assert.match(res1.stderr, /ChildRuntime\.run_child::Expired/);
+
+    const typoIgnore = src.replace(`ignore RetryChild, Ping`, `ignore RetryChild, Ping, TypoEvent`);
+    const res2 = runGammaCheck(typoIgnore);
+    assert.equal(res2.status, 1);
+    assert.match(res2.stderr, /E0607/);
   });
 });

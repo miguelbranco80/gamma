@@ -34,11 +34,22 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
         }
     }
 
-    // Index state timers by state_tag
+    // Index state timers by state_tag + all known timer/reply keys (for out-of-scope runtime no-op handling)
     let mut state_timers: BTreeMap<String, &TimerDecl> = BTreeMap::new();
+    let mut all_scoped_keys: Vec<String> = Vec::new();
     for sb in &prog.machine.handlers {
         if let Some(t) = &sb.timer {
             state_timers.insert(sb.state_tag.clone(), t);
+            all_scoped_keys.push(t.event_name.clone());
+        }
+    }
+    for ext in &prog.externals {
+        for op in &ext.ops {
+            if let ExternalOp::Send { name, replies, .. } = op {
+                for r in replies {
+                    all_scoped_keys.push(format!("{}.{}::{}", ext.name, name, r.tag));
+                }
+            }
         }
     }
 
@@ -164,7 +175,9 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
         }
         let _ = writeln!(out, "        switch (event.kind) {{");
 
+        let mut explicit_cases: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for (def, _) in &sb.defers {
+            explicit_cases.insert(def.clone());
             let _ = writeln!(out, "          case \"{}\":", def);
             let _ = writeln!(out, "            return {{ nextState: state, entered: false, deferred: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] }};");
         }
@@ -172,6 +185,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
         for on in &sb.ons {
             let _ = writeln!(out, "          // {}:{}", source_filename, on.line);
             for pat in &on.patterns {
+                explicit_cases.insert(pat.event_key.clone());
                 let _ = writeln!(out, "          case \"{}\":", pat.event_key);
             }
             let _ = writeln!(out, "          {{");
@@ -182,8 +196,17 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
             let _ = writeln!(out, "          }}");
         }
 
-        if !sb.ignores.is_empty() {
-            for (ig, _) in &sb.ignores {
+        let mut silent_cases: Vec<String> = sb.ignores.iter().map(|(ig, _)| ig.clone()).collect();
+        for ig in &silent_cases {
+            explicit_cases.insert(ig.clone());
+        }
+        for sk in &all_scoped_keys {
+            if !explicit_cases.contains(sk) {
+                silent_cases.push(sk.clone());
+            }
+        }
+        if !silent_cases.is_empty() {
+            for ig in &silent_cases {
                 let _ = writeln!(out, "          case \"{}\":", ig);
             }
             let _ = writeln!(out, "            return {{ nextState: state, entered: false, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] }};");
@@ -274,7 +297,7 @@ fn emit_block(
                     safe_part
                 );
             }
-            Stmt::CancelAttempt { attempt_expr, .. } => {
+            Stmt::Cancel { attempt_expr, .. } => {
                 let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt_expr, None));
             }
             Stmt::Settle { target, line } => {

@@ -25,8 +25,10 @@ pub struct Checker<'a> {
     enums: BTreeMap<String, (bool, Vec<VariantDecl>)>,
     /// External.op -> ExternalOp
     ext_ops: BTreeMap<String, &'a ExternalOp>,
-    /// External.op::Reply -> settles_linear
-    reply_settles: BTreeMap<String, bool>,
+    /// External.op::Reply -> declared `settles(LinearType)`
+    reply_settles_type: BTreeMap<String, Option<String>>,
+    /// External.op -> list of its `External.op::Reply` keys
+    op_reply_keys: BTreeMap<String, Vec<String>>,
     /// All known send reply keys (External.op::Reply)
     all_reply_keys: BTreeSet<String>,
     /// Current version's states: tag -> StateVariantDecl
@@ -41,7 +43,8 @@ impl<'a> Checker<'a> {
             records: BTreeMap::new(),
             enums: BTreeMap::new(),
             ext_ops: BTreeMap::new(),
-            reply_settles: BTreeMap::new(),
+            reply_settles_type: BTreeMap::new(),
+            op_reply_keys: BTreeMap::new(),
             all_reply_keys: BTreeSet::new(),
             cur_states: BTreeMap::new(),
             errors: Vec::new(),
@@ -77,12 +80,16 @@ impl<'a> Checker<'a> {
                         self.ext_ops.insert(format!("{}.{}", ext.name, name), op);
                     }
                     ExternalOp::Send { name, replies, .. } => {
-                        self.ext_ops.insert(format!("{}.{}", ext.name, name), op);
+                        let op_key = format!("{}.{}", ext.name, name);
+                        self.ext_ops.insert(op_key.clone(), op);
+                        let mut rkeys = Vec::new();
                         for r in replies {
-                            let key = format!("{}.{}::{}", ext.name, name, r.tag);
+                            let key = format!("{}::{}", op_key, r.tag);
                             self.all_reply_keys.insert(key.clone());
-                            self.reply_settles.insert(key, r.settles_linear);
+                            self.reply_settles_type.insert(key.clone(), r.settles_type.clone());
+                            rkeys.push(key);
                         }
+                        self.op_reply_keys.insert(op_key, rkeys);
                     }
                 }
             }
@@ -92,7 +99,7 @@ impl<'a> Checker<'a> {
                 self.cur_states.insert(st.tag.clone(), st);
             }
         } else {
-            self.err("E0400", 1, format!("missing state declaration for current version v{}", self.prog.version), None);
+            self.err("E0400", 1, format!("missing `states v{}` declaration for current version", self.prog.version), None);
         }
     }
 
@@ -235,14 +242,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn linear_fields_of_record(&self, rec_name: &str) -> Vec<String> {
+    /// Returns `(field_name, field_type_name)` for every field of `rec_name` whose type is linear.
+    fn linear_fields_of_record(&self, rec_name: &str) -> Vec<(String, String)> {
         self.records
             .get(rec_name)
             .map(|(_, fields)| {
                 fields
                     .iter()
                     .filter(|f| self.is_type_ref_linear(&f.ty))
-                    .map(|f| f.name.clone())
+                    .map(|f| (f.name.clone(), f.ty.name.clone()))
                     .collect()
             })
             .unwrap_or_default()
@@ -258,7 +266,7 @@ impl<'a> Checker<'a> {
                             "E0311",
                             *line,
                             format!("send `{}.{}` must declare a `timeout` parameter", ext.name, name),
-                            Some("add `timeout: Timeout` so remote waits are statically bounded".into()),
+                            Some("add `timeout: Duration` (or `timeout: Timeout`) so remote waits are statically bounded".into()),
                         );
                     }
                     let tags: BTreeSet<&str> = replies.iter().map(|r| r.tag.as_str()).collect();
@@ -278,6 +286,18 @@ impl<'a> Checker<'a> {
                             Some("process crashes after external execution and before commit are physically possible".into()),
                         );
                     }
+                    for r in replies {
+                        if let Some(ty_name) = &r.settles_type {
+                            if !self.is_named_type_linear(ty_name) {
+                                self.err(
+                                    "E0207",
+                                    r.line,
+                                    format!("`settles({})` on `{}.{}::{}` must reference a declared `linear` type", ty_name, ext.name, name, r.tag),
+                                    None,
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -291,7 +311,8 @@ impl<'a> Checker<'a> {
                         if self.is_type_ref_linear(ty) {
                             let lins = self.linear_fields_of_record(&ty.name);
                             let detail = if !lins.is_empty() {
-                                format!("field(s): {}", lins.join(", "))
+                                let names: Vec<&str> = lins.iter().map(|(n, _)| n.as_str()).collect();
+                                format!("field(s): {}", names.join(", "))
                             } else {
                                 format!("type `{}`", ty.name)
                             };
@@ -358,27 +379,27 @@ impl<'a> Checker<'a> {
                         }
                     }
                 } else {
-                    self.err("E0402", *line, format!("migration target `{}` does not exist in state v{}", tag, to_ver), None);
+                    self.err("E0402", *line, format!("migration target `{}` does not exist in states v{}", tag, to_ver), None);
                 }
             }
 
-            // Enforce purity, zero `null`, and linear obligation preservation inside migrate arms too!
-            let mut live: BTreeSet<String> = BTreeSet::new();
+            // Enforce purity, zero `null`, and linear obligation preservation inside migrate arms
+            let mut live: BTreeMap<String, String> = BTreeMap::new();
             if let (Some(from_st), Some(bind)) = (from_map.get(arm.from_tag.as_str()), &arm.binding) {
                 if let Some(ty) = &from_st.payload {
                     let lfs = self.linear_fields_of_record(&ty.name);
                     if !lfs.is_empty() {
-                        for lf in lfs {
-                            live.insert(format!("{}.{}", bind, lf));
+                        for (lf, lty) in lfs {
+                            live.insert(format!("{}.{}", bind, lf), lty);
                         }
                     } else if self.is_type_ref_linear(ty) {
-                        live.insert(bind.clone());
+                        live.insert(bind.clone(), ty.name.clone());
                     }
                 }
             }
-            let mut consumed: BTreeSet<String> = BTreeSet::new();
+            let mut consumed: BTreeMap<String, String> = BTreeMap::new();
             self.check_expr_purity_and_linear(&arm.body, &mut live, &mut consumed, arm.binding.as_deref(), arm.line);
-            for leaked in &live {
+            for (leaked, _) in &live {
                 self.err(
                     "E0204",
                     arm.line,
@@ -402,37 +423,95 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn check_machine(&mut self) {
-        // 1. Check init block (check purity + linear handle discharge)
-        let mut init_live = BTreeSet::new();
-        for p in &self.prog.machine.init.params {
-            if self.is_type_ref_linear(&p.ty) {
-                init_live.insert(p.name.clone());
+    fn check_call_args(
+        &mut self,
+        kind: &str,
+        key: &str,
+        params: &[FieldDecl],
+        args: &[(Option<String>, Expr)],
+        line: usize,
+    ) {
+        let param_names: BTreeSet<&str> = params.iter().map(|p| p.name.as_str()).collect();
+        let mut bound: BTreeSet<&str> = BTreeSet::new();
+        let mut pos_idx = 0usize;
+
+        for (label, _) in args {
+            match label {
+                Some(l) => {
+                    if !param_names.contains(l.as_str()) {
+                        self.err(
+                            "E0312",
+                            line,
+                            format!("undeclared named argument `{}:` on `{} {}`", l, kind, key),
+                            Some(format!("declare `{}` on `{} {}` in its `external` block or remove it", l, kind, key)),
+                        );
+                    } else if !bound.insert(l.as_str()) {
+                        self.err("E0312", line, format!("duplicate argument `{}:` on `{} {}`", l, kind, key), None);
+                    }
+                }
+                None => {
+                    if let Some(p) = params.get(pos_idx) {
+                        if !bound.insert(p.name.as_str()) {
+                            self.err("E0312", line, format!("argument `{}` specified both positionally and by name on `{} {}`", p.name, kind, key), None);
+                        }
+                    }
+                    pos_idx += 1;
+                }
             }
         }
-        self.check_block(&self.prog.machine.init.body, None, None, false, init_live);
+        if args.len() != params.len() {
+            self.err(
+                "E0312",
+                line,
+                format!("`{} {}` expects {} argument(s), found {}", kind, key, params.len(), args.len()),
+                None,
+            );
+        }
+    }
 
-        // 2. Collect all timer events declared across state blocks
+    /// Collect which `External.op` sends can be in flight in each target state by tracing `send` statements
+    /// along every path to `enter <State>` / `stay <State>`.
+    fn collect_inflight_sends(&self) -> BTreeMap<String, BTreeSet<String>> {
+        let mut inflight: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let empty = BTreeSet::new();
+        collect_sends_in_block(&self.prog.machine.init.body, &empty, &mut inflight);
+        for sb in &self.prog.machine.handlers {
+            for on in &sb.ons {
+                collect_sends_in_block(&on.body, &empty, &mut inflight);
+            }
+        }
+        inflight
+    }
+
+    fn check_machine(&mut self) {
+        // 1. Check init block (purity + linear handle discharge)
+        let mut init_live: BTreeMap<String, String> = BTreeMap::new();
+        for p in &self.prog.machine.init.params {
+            if self.is_type_ref_linear(&p.ty) {
+                init_live.insert(p.name.clone(), p.ty.name.clone());
+            }
+        }
+        self.check_block(&self.prog.machine.init.body, None, None, None, init_live);
+
+        // 2. Build known event universe (for typo detection) and state-scoped inflight sends
+        let mut global_events: BTreeSet<String> = BTreeSet::new();
+        for ev in &self.prog.events {
+            global_events.insert(ev.tag.clone());
+        }
         let mut all_timer_events: BTreeSet<String> = BTreeSet::new();
         for sb in &self.prog.machine.handlers {
             if let Some(t) = &sb.timer {
                 all_timer_events.insert(t.event_name.clone());
             }
         }
+        let mut all_known_events: BTreeSet<String> = BTreeSet::new();
+        all_known_events.extend(global_events.iter().cloned());
+        all_known_events.extend(all_timer_events.iter().cloned());
+        all_known_events.extend(self.all_reply_keys.iter().cloned());
 
-        // Full closed event universe that every non-terminal state must cover
-        let mut closed_events: BTreeSet<String> = BTreeSet::new();
-        for ev in &self.prog.events {
-            closed_events.insert(ev.tag.clone());
-        }
-        for rk in &self.all_reply_keys {
-            closed_events.insert(rk.clone());
-        }
-        for te in &all_timer_events {
-            closed_events.insert(te.clone());
-        }
+        let inflight_sends = self.collect_inflight_sends();
 
-        // 3. Check every non-terminal state has a handler block & covers all events
+        // 3. Check every non-terminal state has a handler block
         let handler_tags: BTreeSet<String> = self.prog.machine.handlers.iter().map(|h| h.state_tag.clone()).collect();
         let cur_states_snapshot: Vec<(String, bool, usize)> = self
             .cur_states
@@ -445,6 +524,7 @@ impl<'a> Checker<'a> {
             }
         }
 
+        // 4. Check each state block with state-scoped timer + inflight send exhaustiveness
         for sb in &self.prog.machine.handlers {
             let Some(st_decl) = self.cur_states.get(&sb.state_tag).copied() else {
                 self.err("E0600", sb.line, format!("unknown state `{}` in machine", sb.state_tag), None);
@@ -456,19 +536,46 @@ impl<'a> Checker<'a> {
             }
 
             let mut covered: BTreeSet<String> = BTreeSet::new();
-            for (d, _) in &sb.defers {
+            for (d, dline) in &sb.defers {
+                if !all_known_events.contains(d) {
+                    self.err("E0607", *dline, format!("unknown event `{}` in `defer`", d), None);
+                }
                 covered.insert(d.clone());
             }
-            for (ig, _) in &sb.ignores {
+            for (ig, igline) in &sb.ignores {
+                if !all_known_events.contains(ig) {
+                    self.err("E0607", *igline, format!("unknown event `{}` in `ignore`", ig), None);
+                }
                 covered.insert(ig.clone());
             }
             for on in &sb.ons {
                 for pat in &on.patterns {
+                    if !all_known_events.contains(&pat.event_key) {
+                        self.err("E0607", pat.line, format!("unknown event `{}` in `on` handler", pat.event_key), None);
+                    }
                     covered.insert(pat.event_key.clone());
                 }
             }
 
-            for ev in &closed_events {
+            // Required events for THIS state:
+            //   1. Every global `event { ... }`
+            //   2. This state's own `after D => Timer` (if any)
+            //   3. Every reply of any `send` that can be in flight in this state
+            let mut required: BTreeSet<String> = global_events.clone();
+            if let Some(t) = &sb.timer {
+                required.insert(t.event_name.clone());
+            }
+            if let Some(ops) = inflight_sends.get(&sb.state_tag) {
+                for op_key in ops {
+                    if let Some(rkeys) = self.op_reply_keys.get(op_key) {
+                        for rk in rkeys {
+                            required.insert(rk.clone());
+                        }
+                    }
+                }
+            }
+
+            for ev in &required {
                 if !covered.contains(ev) {
                     self.err(
                         "E0602",
@@ -480,36 +587,58 @@ impl<'a> Checker<'a> {
             }
 
             // Compute initial linear obligations carried by entering this state
-            let mut base_live: BTreeSet<String> = BTreeSet::new();
+            let mut base_live: BTreeMap<String, String> = BTreeMap::new();
             if let (Some(bind), Some(ty)) = (&sb.binding, &st_decl.payload) {
                 let lfs = self.linear_fields_of_record(&ty.name);
                 if !lfs.is_empty() {
-                    for lf in lfs {
-                        base_live.insert(format!("{}.{}", bind, lf));
+                    for (lf, lty) in lfs {
+                        base_live.insert(format!("{}.{}", bind, lf), lty);
                     }
                 } else if self.is_type_ref_linear(ty) {
-                    base_live.insert(bind.clone());
+                    base_live.insert(bind.clone(), ty.name.clone());
                 }
             }
 
             for on in &sb.ons {
                 let mut live = base_live.clone();
-                // Handler is authorized to call `settle(...)` ONLY if every matched pattern is a `settles` reply!
-                let can_settle = !on.patterns.is_empty()
-                    && on.patterns.iter().all(|p| *self.reply_settles.get(&p.event_key).unwrap_or(&false));
+                // Handler is authorized to `settle` type `T` ONLY if every matched pattern declares `settles(T)`!
+                let allowed_settle_type = if on.patterns.is_empty() {
+                    None
+                } else {
+                    let first = self.reply_settles_type.get(&on.patterns[0].event_key).cloned().flatten();
+                    match first {
+                        Some(ref t)
+                            if on
+                                .patterns
+                                .iter()
+                                .all(|p| self.reply_settles_type.get(&p.event_key).and_then(|o| o.as_deref()) == Some(t.as_str())) =>
+                        {
+                            Some(t.clone())
+                        }
+                        _ => None,
+                    }
+                };
 
                 // If an event payload type is linear (directly or by propagation), add its binding to live obligations
                 for pat in &on.patterns {
                     if let Some(ev_decl) = self.prog.events.iter().find(|e| e.tag == pat.event_key) {
-                        if ev_decl.payload.as_ref().map(|t| self.is_type_ref_linear(t)).unwrap_or(false) {
-                            if let Some(b) = &pat.binding {
-                                live.insert(b.clone());
+                        if let Some(p_ty) = &ev_decl.payload {
+                            if self.is_type_ref_linear(p_ty) {
+                                if let Some(b) = &pat.binding {
+                                    live.insert(b.clone(), p_ty.name.clone());
+                                }
                             }
                         }
                     }
                 }
 
-                self.check_block(&on.body, Some(&sb.state_tag), sb.binding.as_deref(), can_settle, live);
+                self.check_block(
+                    &on.body,
+                    Some(&sb.state_tag),
+                    sb.binding.as_deref(),
+                    allowed_settle_type.as_deref(),
+                    live,
+                );
             }
         }
     }
@@ -519,23 +648,32 @@ impl<'a> Checker<'a> {
         block: &Block,
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
-        can_settle: bool,
-        mut live: BTreeSet<String>,
+        allowed_settle_type: Option<&str>,
+        mut live: BTreeMap<String, String>,
     ) {
-        let mut consumed: BTreeSet<String> = BTreeSet::new();
+        let mut consumed: BTreeMap<String, String> = BTreeMap::new();
 
         for stmt in &block.stmts {
             match stmt {
                 Stmt::Let { name, value, line } => {
-                    let live_before = live.len();
+                    let before_keys: BTreeMap<String, String> = live.clone();
                     self.check_expr_purity_and_linear(value, &mut live, &mut consumed, state_binding, *line);
-                    // Track newly minted linear values (any `linear type` record lit) or moved linear values
-                    let minted_linear = match value {
-                        Expr::RecordLit { type_name, .. } => self.is_named_type_linear(type_name),
-                        _ => false,
+                    let minted_type = match value {
+                        Expr::RecordLit { type_name, .. } if self.is_named_type_linear(type_name) => {
+                            Some(type_name.clone())
+                        }
+                        _ => None,
                     };
-                    if minted_linear || live.len() < live_before {
-                        live.insert(name.clone());
+                    if let Some(mty) = minted_type {
+                        live.insert(name.clone(), mty);
+                    } else {
+                        // If a linear value was moved out of `live` into `value`, transfer ownership to `name`
+                        for (k, vty) in before_keys {
+                            if !live.contains_key(&k) {
+                                live.insert(name.clone(), vty);
+                                break;
+                            }
+                        }
                     }
                 }
                 Stmt::Emit { external, op, args, line } => {
@@ -543,8 +681,13 @@ impl<'a> Checker<'a> {
                         self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
                     }
                     let key = format!("{}.{}", external, op);
-                    if !matches!(self.ext_ops.get(&key), Some(ExternalOp::Emit { .. })) {
-                        self.err("E0101", *line, format!("undeclared emit `{}`", key), None);
+                    match self.ext_ops.get(&key).copied() {
+                        Some(ExternalOp::Emit { params, .. }) => {
+                            self.check_call_args("emit", &key, params, args, *line);
+                        }
+                        _ => {
+                            self.err("E0101", *line, format!("undeclared emit `{}`", key), None);
+                        }
                     }
                     for (_, a) in args {
                         self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, *line);
@@ -555,8 +698,13 @@ impl<'a> Checker<'a> {
                         self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
                     }
                     let key = format!("{}.{}", external, op);
-                    if !matches!(self.ext_ops.get(&key), Some(ExternalOp::Send { .. })) {
-                        self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                    match self.ext_ops.get(&key).copied() {
+                        Some(ExternalOp::Send { params, .. }) => {
+                            self.check_call_args("send", &key, params, args, *line);
+                        }
+                        _ => {
+                            self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                        }
                     }
                     let has_timeout = args.iter().any(|(l, _)| l.as_deref() == Some("timeout"));
                     if !has_timeout {
@@ -566,32 +714,55 @@ impl<'a> Checker<'a> {
                         self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, *line);
                     }
                 }
-                Stmt::CancelAttempt { attempt_expr, line } => {
+                Stmt::Cancel { attempt_expr, line } => {
                     self.check_expr_purity_and_linear(attempt_expr, &mut live, &mut consumed, state_binding, *line);
                 }
                 Stmt::Settle { target, line } => {
                     let path = expr_path(target);
-                    if !can_settle {
-                        self.err(
-                            "E0207",
-                            *line,
-                            format!(
-                                "cannot call `settle({})` in this handler: only external `settles` replies (e.g. Done, Failed, Drained) may discharge a linear obligation",
-                                path.as_deref().unwrap_or("<expr>")
-                            ),
-                            Some("move the linear handle into a durable `Draining` state and wait for the drain reply".into()),
-                        );
+                    let target_ty = path
+                        .as_ref()
+                        .and_then(|p| live.get(p).or_else(|| consumed.get(p)).cloned());
+
+                    match (allowed_settle_type, &target_ty) {
+                        (None, _) => {
+                            let expected = target_ty.as_deref().unwrap_or("LinearType");
+                            self.err(
+                                "E0207",
+                                *line,
+                                format!(
+                                    "cannot `settle {}` in this handler: only external replies declaring `settles({})` may discharge it",
+                                    path.as_deref().unwrap_or("<expr>"),
+                                    expected
+                                ),
+                                Some("move the linear handle into a durable `Draining` state and wait for an authorized `settles(...)` reply".into()),
+                            );
+                        }
+                        (Some(allowed), Some(actual)) if allowed != actual => {
+                            self.err(
+                                "E0207",
+                                *line,
+                                format!(
+                                    "cannot `settle {}` (type `{}`) in a reply declaring `settles({})`",
+                                    path.as_deref().unwrap_or("<expr>"),
+                                    actual,
+                                    allowed
+                                ),
+                                Some(format!("only a reply declaring `settles({})` may discharge `{}`", actual, path.as_deref().unwrap_or("<expr>"))),
+                            );
+                        }
+                        _ => {}
                     }
+
                     if let Some(p) = path {
                         self.consume_linear(&p, *line, &mut live, &mut consumed);
                     } else {
-                        self.err("E0204", *line, "`settle(...)` requires a linear variable or field path", None);
+                        self.err("E0204", *line, "`settle` requires a linear variable or field path", None);
                     }
                 }
             }
         }
 
-        self.check_transition(&block.tail, enclosing_state, state_binding, can_settle, live, consumed);
+        self.check_transition(&block.tail, enclosing_state, state_binding, allowed_settle_type, live, consumed);
     }
 
     fn check_transition(
@@ -599,9 +770,9 @@ impl<'a> Checker<'a> {
         tr: &Transition,
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
-        can_settle: bool,
-        mut live: BTreeSet<String>,
-        mut consumed: BTreeSet<String>,
+        allowed_settle_type: Option<&str>,
+        mut live: BTreeMap<String, String>,
+        mut consumed: BTreeMap<String, String>,
     ) {
         match tr {
             Transition::Enter { state_tag, payload, line } => {
@@ -611,12 +782,12 @@ impl<'a> Checker<'a> {
                 if let Some(e) = payload {
                     self.check_expr_purity_and_linear(e, &mut live, &mut consumed, state_binding, *line);
                 }
-                for leaked in &live {
+                for (leaked, _) in &live {
                     self.err(
                         "E0204",
                         *line,
                         format!("linear obligation `{}` dropped without discharge before entering `{}`", leaked, state_tag),
-                        Some(format!("move `{}` into a durable non-terminal state (e.g. `Draining`) or discharge it in an authorized settlement reply", leaked)),
+                        Some(format!("move `{}` into a durable non-terminal state (e.g. `Draining`) or discharge it in an authorized `settles(...)` reply", leaked)),
                     );
                 }
             }
@@ -634,7 +805,7 @@ impl<'a> Checker<'a> {
                 if let Some(e) = payload {
                     self.check_expr_purity_and_linear(e, &mut live, &mut consumed, state_binding, *line);
                 }
-                for leaked in &live {
+                for (leaked, _) in &live {
                     self.err(
                         "E0204",
                         *line,
@@ -645,14 +816,14 @@ impl<'a> Checker<'a> {
             }
             Transition::If { cond, then_block, else_block, line } => {
                 self.check_expr_purity_and_linear(cond, &mut live, &mut consumed, state_binding, *line);
-                // Each branch independently starts from the exact same remaining `live` set
-                self.check_block(then_block, enclosing_state, state_binding, can_settle, live.clone());
-                self.check_block(else_block, enclosing_state, state_binding, can_settle, live);
+                // Each branch independently starts from the exact same remaining `live` map
+                self.check_block(then_block, enclosing_state, state_binding, allowed_settle_type, live.clone());
+                self.check_block(else_block, enclosing_state, state_binding, allowed_settle_type, live);
             }
             Transition::Match { scrutinee, arms, line } => {
                 self.check_expr_purity_and_linear(scrutinee, &mut live, &mut consumed, state_binding, *line);
                 for arm in arms {
-                    self.check_block(&arm.block, enclosing_state, state_binding, can_settle, live.clone());
+                    self.check_block(&arm.block, enclosing_state, state_binding, allowed_settle_type, live.clone());
                 }
             }
         }
@@ -662,12 +833,12 @@ impl<'a> Checker<'a> {
         &mut self,
         path: &str,
         line: usize,
-        live: &mut BTreeSet<String>,
-        consumed: &mut BTreeSet<String>,
+        live: &mut BTreeMap<String, String>,
+        consumed: &mut BTreeMap<String, String>,
     ) {
-        if live.remove(path) {
-            consumed.insert(path.to_string());
-        } else if consumed.contains(path) {
+        if let Some(ty) = live.remove(path) {
+            consumed.insert(path.to_string(), ty);
+        } else if consumed.contains_key(path) {
             self.err("E0205", line, format!("linear obligation `{}` used more than once", path), None);
         }
     }
@@ -675,8 +846,8 @@ impl<'a> Checker<'a> {
     fn check_expr_purity_and_linear(
         &mut self,
         expr: &Expr,
-        live: &mut BTreeSet<String>,
-        consumed: &mut BTreeSet<String>,
+        live: &mut BTreeMap<String, String>,
+        consumed: &mut BTreeMap<String, String>,
         state_binding: Option<&str>,
         _ctx_line: usize,
     ) {
@@ -694,7 +865,7 @@ impl<'a> Checker<'a> {
                 // Moving the whole state binding `r` moves all of its remaining linear fields `r.*`
                 if state_binding == Some(name.as_str()) {
                     let prefix = format!("{}.", name);
-                    let matching: Vec<String> = live.iter().filter(|k| k.starts_with(&prefix)).cloned().collect();
+                    let matching: Vec<String> = live.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
                     if !matching.is_empty() {
                         for m in matching {
                             self.consume_linear(&m, *line, live, consumed);
@@ -702,24 +873,24 @@ impl<'a> Checker<'a> {
                         return;
                     }
                 }
-                if live.contains(name) || consumed.contains(name) {
+                if live.contains_key(name) || consumed.contains_key(name) {
                     self.consume_linear(name, *line, live, consumed);
                 }
             }
             Expr::Field { base, field, line } => {
                 // Exact path match (e.g. `r.child`): moves the linear field itself!
                 if let Some(full) = expr_path(expr) {
-                    if live.contains(&full) || consumed.contains(&full) {
+                    if live.contains_key(&full) || consumed.contains_key(&full) {
                         self.consume_linear(&full, *line, live, consumed);
                         return;
                     }
                     // Reading a plain sub-field of a linear handle (e.g., `r.child.child_id`) borrows its ID without consuming the obligation!
                     if let Some(base_path) = expr_path(base) {
-                        if live.contains(&base_path) {
+                        if live.contains_key(&base_path) {
                             let _ = field;
                             return;
                         }
-                        if consumed.contains(&base_path) {
+                        if consumed.contains_key(&base_path) {
                             self.err("E0205", *line, format!("cannot read `{}` after linear `{}` was already consumed", full, base_path), None);
                             return;
                         }
@@ -786,14 +957,54 @@ impl<'a> Checker<'a> {
             }
             Expr::SendExpr { external, op, args, line } => {
                 let key = format!("{}.{}", external, op);
-                if !matches!(self.ext_ops.get(&key), Some(ExternalOp::Send { .. })) {
-                    self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                match self.ext_ops.get(&key).copied() {
+                    Some(ExternalOp::Send { params, .. }) => {
+                        self.check_call_args("send", &key, params, args, *line);
+                    }
+                    _ => {
+                        self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                    }
                 }
                 for (_, a) in args {
                     self.check_expr_purity_and_linear(a, live, consumed, state_binding, *line);
                 }
             }
             Expr::IntLit(_, _) | Expr::StrLit(_, _) => {}
+        }
+    }
+}
+
+fn collect_sends_in_block(
+    block: &Block,
+    inherited: &BTreeSet<String>,
+    inflight: &mut BTreeMap<String, BTreeSet<String>>,
+) {
+    let mut sends = inherited.clone();
+    for stmt in &block.stmts {
+        if let Stmt::Send { external, op, .. } = stmt {
+            sends.insert(format!("{}.{}", external, op));
+        }
+    }
+    collect_sends_in_transition(&block.tail, &sends, inflight);
+}
+
+fn collect_sends_in_transition(
+    tr: &Transition,
+    sends: &BTreeSet<String>,
+    inflight: &mut BTreeMap<String, BTreeSet<String>>,
+) {
+    match tr {
+        Transition::Enter { state_tag, .. } | Transition::Stay { state_tag, .. } => {
+            inflight.entry(state_tag.clone()).or_default().extend(sends.iter().cloned());
+        }
+        Transition::If { then_block, else_block, .. } => {
+            collect_sends_in_block(then_block, sends, inflight);
+            collect_sends_in_block(else_block, sends, inflight);
+        }
+        Transition::Match { arms, .. } => {
+            for arm in arms {
+                collect_sends_in_block(&arm.block, sends, inflight);
+            }
         }
     }
 }

@@ -6,7 +6,7 @@
 // line-by-line guide to the core language constructs.
 //
 // Mental model: a γ machine is a pure, deterministic state-transition function:
-//     (CurrentState, InboundEvent, now)  --->  (NextState, [Emit/Send Commands], [Timers])
+//     (CurrentState, InboundEvent, now)  --->  (NextState, [Emit/Send/Cancel], [Timers])
 // It never touches sockets, disks, clocks, or random numbers directly.
 // ============================================================================
 
@@ -26,7 +26,7 @@ version 2
 
 // `linear type` marks an OBLIGATION HANDLE (not ordinary data).
 // Compiler laws for `linear type`:
-//   1. Must be transferred to the next state or explicitly discharged via `settle(...)`
+//   1. Must be transferred to the next state or explicitly discharged via `settle <expr>`
 //      on EVERY code path — never silently dropped (E0204) and never used twice (E0205).
 //   2. Linearity propagates automatically to any record, enum, Option, List, or Map holding it
 //      (so RunDataV1, RunDataV2, and DrainData automatically carry a linear obligation).
@@ -48,7 +48,7 @@ type ChildError         { reason: String }
 type RunDataV1 {
   task_id:       String
   child:         ChildHandle
-  child_attempt: AttemptId    // monotonic ID returned by `send`, used to cancel or correlate replies
+  child_attempt: AttemptId    // monotonic ID returned by `send`, used by `cancel` or reply correlation
   retries:       Nat          // non-negative safe integer (53-bit exact in TS and Rust)
   safe_until_ms: Instant      // absolute ms timestamp; outbox refuses to send past this cutoff
 }
@@ -73,7 +73,7 @@ type DrainData {
 }
 
 // State payload once the child has settled cleanly and we are waiting for human approval.
-// Notice `child` is gone — it was discharged via `settle(r.child)` before entering WaitingApproval.
+// Notice `child` is gone — it was discharged via `settle r.child` before entering WaitingApproval.
 type ApprovalData {
   task_id: String
   result:  String
@@ -99,8 +99,9 @@ external Host {
 }
 
 // `send`: two-way async commands persisted in the transactional outbox atomically
-// with the state transition. Each `send` returns an `AttemptId`, and its reply arrives
-// later as a qualified event (`ChildRuntime.run_child::Done`, etc.).
+// with the state transition. Every argument (including `timeout` and `safe_until`)
+// must be declared explicitly here (E0312). Each `send` returns an `AttemptId`,
+// and its reply arrives later as a qualified event (`ChildRuntime.run_child::Done`, etc.).
 //
 // Compiler rules on `send`:
 // - MUST declare `timeout: Duration` (E0311) and a `TimedOut` reply (E0318).
@@ -109,30 +110,33 @@ external Host {
 // - `send readonly` may be safely retried by the outbox runner (with a higher `claimGen`),
 //   so it requires `TimedOut` but not `UncertainCrash`.
 //
-// What `settles` means on a reply variant:
-// - `settles` marks replies that PROVE the remote child actually finished or drained.
-// - Calling `settle(r.child)` inside a handler is ONLY allowed when handling a reply
-//   marked `settles` (E0207). That prevents "cheating" the linear checker by calling
-//   `settle(r.child)` inside `on Cancel`, `on RunTimeout`, or `TimedOut`!
+// What `settles(Type)` means on a reply variant:
+// - `settles(ChildHandle)` marks replies that PROVE the remote child actually finished or drained.
+// - Calling `settle r.child` is ONLY legal inside an `on` handler whose reply declares
+//   `settles(ChildHandle)` (E0207). That prevents "cheating" the linear checker by calling
+//   `settle r.child` inside `on Cancel`, `on RunTimeout`, or a reply for a different linear type!
 external ChildRuntime {
-  send run_child(task_id: String, child_id: String, timeout: Duration)
-    -> settles Done(ChildOutput) | settles Failed(ChildError) | TimedOut | Expired | UncertainCrash
+  send run_child(task_id: String, child_id: String, timeout: Duration, safe_until: Instant)
+    -> settles(ChildHandle) Done(ChildOutput)
+     | settles(ChildHandle) Failed(ChildError)
+     | TimedOut
+     | Expired
+     | UncertainCrash
 
   send readonly probe_child(task_id: String, child_id: String, timeout: Duration)
-    -> settles Found(ChildOutput) | NotFound | TimedOut
+    -> settles(ChildHandle) Found(ChildOutput) | NotFound | TimedOut
 
   send cancel_child(task_id: String, child_id: String, timeout: Duration)
-    -> settles Drained | TimedOut | UncertainCrash
+    -> settles(ChildHandle) Drained | TimedOut | UncertainCrash
 }
 
 // ----------------------------------------------------------------------------
 // 3. `event` — Closed set of caller-driven inbound events
 // ----------------------------------------------------------------------------
-// These are the messages external callers (HTTP routes, users, CLI) can push via
-// `runner.dispatch(id, event)`. Together with timer events (`after ... => Event`)
-// and `external` send replies, they form the COMPLETE input universe: every
-// non-terminal state MUST explicitly handle (`on`), buffer (`defer`), or drop
-// (`ignore`) every single one (E0602).
+// These are the global messages external callers (HTTP routes, users, CLI) can push
+// via `runner.dispatch(id, event)`. Every non-terminal state MUST explicitly handle (`on`),
+// buffer (`defer`), or drop (`ignore`) every declared `event` (E0602), plus its own `after`
+// timer and replies for `send` commands that can be in flight in that state.
 event {
   Cancel
   Approve(ApproveInput)
@@ -141,12 +145,13 @@ event {
 }
 
 // ----------------------------------------------------------------------------
-// 4. `state vN` & `migrate` — Versioned durable schemas + total live upgrades
+// 4. `states vN` & `migrate` — Versioned durable schemas + total live upgrades
 // ----------------------------------------------------------------------------
-// Top-level `state v1` and `state v2` declare the persisted state union saved in SQLite.
+// Top-level `states v1` and `states v2` declare the persisted state union saved in SQLite.
+// (Distinct from `state Running(r) { ... }` inside `machine`, which defines transitions.)
 // `terminal` states are final: they cannot hold `linear` types, cannot define handlers,
 // and automatically ignore all subsequent events.
-state v1 {
+states v1 {
   Running(RunDataV1)
   Draining(DrainData)
   WaitingApproval(ApprovalData)
@@ -155,7 +160,7 @@ state v1 {
   terminal TimedOut(TimeoutData)
 }
 
-state v2 {
+states v2 {
   Running(RunDataV2)
   Draining(DrainData)
   WaitingApproval(ApprovalData)
@@ -190,10 +195,11 @@ migrate v1 -> v2 {
 // 5. `machine` — Initialization and per-state transition handlers
 // ----------------------------------------------------------------------------
 // `uses Host, ChildRuntime` declares the exact external capabilities this machine may call (E0102).
+// Four uniform action keywords (all bare, no parens around operand): `emit`, `send`, `cancel`, `settle`.
 machine TaskScheduler uses Host, ChildRuntime {
 
   // `init(...)` runs exactly once when creating a new durable instance (`runner.create(...)`).
-  // `now` is injected deterministically by the runner (never ambient `Date.now()`).
+  // `now` is a built-in read-only `Instant` injected deterministically by the runner (never ambient `Date.now()`).
   init(task_id: String, child_id: String, safe_window_ms: Option<Duration>) => {
     // Mint a new `linear` ChildHandle — from this line on, `init` MUST move `child` into the state.
     let child = ChildHandle { child_id: child_id }
@@ -217,16 +223,14 @@ machine TaskScheduler uses Host, ChildRuntime {
     })
   }
 
-  // Handler block for state `Running` (binds the persisted `RunDataV2` record to `r`).
-  // `after 30s => RunTimeout` binds a durable 30-second timer to this state:
-  // - Started on `enter Running(...)`, preserved across `stay Running(...)`,
-  //   cancelled automatically on `enter` to another state.
+  // Handler block for state `Running` (binds persisted `RunDataV2` to `r`).
+  // `after 30s => RunTimeout` binds a durable 30-second timer scoped to `Running`:
+  // started on `enter Running`, preserved on `stay Running`, auto-cancelled on leaving `Running`.
+  // Required coverage here: global events + `RunTimeout` + `run_child::*` + `probe_child::*` (zero unrelated ignores!).
   state Running(r) after 30s => RunTimeout {
     // `defer`: if `Approve` arrives early while still Running, buffer it durably in `deferred_inbox`
     // and replay it FIFO automatically on the next `enter` transition.
     defer Approve
-    // `ignore`: explicitly drop events that cannot apply while in Running (required for exhaustiveness).
-    ignore ApprovalExpired, ChildRuntime.cancel_child::Drained, ChildRuntime.cancel_child::TimedOut, ChildRuntime.cancel_child::UncertainCrash
 
     // `stay Running(r)` remains in Running WITHOUT resetting the 30s timer or replaying deferred events.
     // Moving `r` carries `r.child` forward intact (0 linear leaks).
@@ -236,18 +240,18 @@ machine TaskScheduler uses Host, ChildRuntime {
     }
 
     // Same-state `enter Running(...)`: unlike `stay`, `enter` DOES reset the 30s timer and checks
-    // `deferred_inbox`. `r with { ... }` creates an updated copy of `r`, preserving `r.child`.
+    // `deferred_inbox`. `cancel` retires the obsolete outbox attempt atomically with the transition.
     on RetryChild => {
-      cancel_attempt(r.child_attempt)
+      cancel r.child_attempt
       let next_attempt = send ChildRuntime.run_child(r.task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
       emit Host.log("child_retried", r.task_id)
       enter Running(r with { child_attempt: next_attempt, retries: r.retries + 1 })
     }
 
-    // Because `Cancel` is NOT a `settles` reply, we CANNOT call `settle(r.child)` here (E0207)
+    // Because `Cancel` is NOT a `settles(ChildHandle)` reply, we CANNOT `settle r.child` here (E0207)
     // and CANNOT jump straight to `Cancelled` (E0204). We must move `r.child` into durable `Draining`.
     on Cancel => {
-      cancel_attempt(r.child_attempt)
+      cancel r.child_attempt
       let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
       emit Host.log("task_draining", r.task_id)
       enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })
@@ -255,24 +259,24 @@ machine TaskScheduler uses Host, ChildRuntime {
 
     // Same obligation discipline on the 30s state timeout: drain the child before entering TimedOut.
     on RunTimeout => {
-      cancel_attempt(r.child_attempt)
+      cancel r.child_attempt
       let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
       emit Host.log("task_timeout_draining", r.task_id)
       enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })
     }
 
-    // `run_child::Done` IS marked `settles`, so `settle(r.child)` is authorized here.
+    // `run_child::Done` declares `settles(ChildHandle)`, so `settle r.child` is authorized here.
     // Leaving `Running` cancels `RunTimeout`; entering `WaitingApproval` starts its 60s timer
     // and replays any early deferred `Approve` immediately!
     on ChildRuntime.run_child::Done(out) => {
-      settle(r.child)
+      settle r.child
       emit Host.log("child_done", r.task_id)
       enter WaitingApproval(ApprovalData { task_id: r.task_id, result: out.output, notes: r.notes })
     }
 
-    // `run_child::Failed` IS marked `settles`: child terminated cleanly, so entering terminal Cancelled is legal.
+    // `run_child::Failed` declares `settles(ChildHandle)`: child terminated cleanly, so terminal Cancelled is legal.
     on ChildRuntime.run_child::Failed(err) => {
-      settle(r.child)
+      settle r.child
       emit Host.log_reason("child_failed", err.reason)
       enter Cancelled(CancelData { task_id: r.task_id })
     }
@@ -292,14 +296,14 @@ machine TaskScheduler uses Host, ChildRuntime {
       stay Running(r with { child_attempt: probe_attempt })
     }
 
-    // Probe confirmed the child actually succeeded (`settles Found`), so reconcile into WaitingApproval.
+    // Probe confirmed the child actually succeeded (`settles(ChildHandle) Found`), so reconcile into WaitingApproval.
     on ChildRuntime.probe_child::Found(out) => {
-      settle(r.child)
+      settle r.child
       emit Host.log("child_reconciled", r.task_id)
       enter WaitingApproval(ApprovalData { task_id: r.task_id, result: out.output, notes: r.notes })
     }
 
-    // Probe returned NotFound or TimedOut: branch cleanly on `safe_until_ms`.
+    // Probe returned NotFound or TimedOut: branch cleanly on `now >= r.safe_until_ms`.
     // Compiler verifies BOTH branches discharge or preserve `r.child` independently!
     on ChildRuntime.probe_child::NotFound | ChildRuntime.probe_child::TimedOut =>
       if now >= r.safe_until_ms {
@@ -314,16 +318,13 @@ machine TaskScheduler uses Host, ChildRuntime {
   }
 
   // Durable draining state: holds `d.child` until `cancel_child::Drained` confirms teardown.
-  // (Notice how verbose `ignore` is in flat Bet 1 — a primary data point for whether `group` sugar earns its keep.)
+  // Only global events (`Cancel, Approve, RetryChild, Ping`) and in-flight `cancel_child::*` replies are required here!
   state Draining(d) {
-    ignore Cancel, Approve, RetryChild, Ping, RunTimeout, ApprovalExpired,
-           ChildRuntime.run_child::Done, ChildRuntime.run_child::Failed, ChildRuntime.run_child::TimedOut,
-           ChildRuntime.run_child::Expired, ChildRuntime.run_child::UncertainCrash,
-           ChildRuntime.probe_child::Found, ChildRuntime.probe_child::NotFound, ChildRuntime.probe_child::TimedOut
+    ignore Cancel, Approve, RetryChild, Ping
 
-    // `cancel_child::Drained` IS marked `settles`: discharge `d.child` and route to saved `d.target`.
+    // `cancel_child::Drained` declares `settles(ChildHandle)`: discharge `d.child` and route to saved `d.target`.
     on ChildRuntime.cancel_child::Drained => {
-      settle(d.child)
+      settle d.child
       match d.target {
         ToCancelled => {
           emit Host.log("task_cancelled", d.task_id)
@@ -345,13 +346,9 @@ machine TaskScheduler uses Host, ChildRuntime {
   }
 
   // Child is already settled (`ApprovalData` has no `linear` fields), so Cancel/Timeout can enter
-  // terminal states directly without draining.
+  // terminal states directly without draining. No `send` commands are in flight here!
   state WaitingApproval(w) after 60s => ApprovalExpired {
-    ignore RetryChild, Ping, RunTimeout,
-           ChildRuntime.run_child::Done, ChildRuntime.run_child::Failed, ChildRuntime.run_child::TimedOut,
-           ChildRuntime.run_child::Expired, ChildRuntime.run_child::UncertainCrash,
-           ChildRuntime.probe_child::Found, ChildRuntime.probe_child::NotFound, ChildRuntime.probe_child::TimedOut,
-           ChildRuntime.cancel_child::Drained, ChildRuntime.cancel_child::TimedOut, ChildRuntime.cancel_child::UncertainCrash
+    ignore RetryChild, Ping
 
     on Approve(a) => {
       emit Host.log("task_completed", w.task_id)

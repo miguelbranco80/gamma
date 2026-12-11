@@ -77,8 +77,8 @@ pub enum ExternalOp {
 pub struct ReplyVariant {
     pub tag: String,
     pub payload: Option<TypeRef>,
-    /// True when this external reply is authorized to settle a `linear` handle (e.g. Done, Failed, Drained).
-    pub settles_linear: bool,
+    /// Declared `linear` type this reply is authorized to settle (e.g. `settles(ChildHandle)`).
+    pub settles_type: Option<String>,
     pub line: usize,
 }
 
@@ -189,7 +189,7 @@ pub enum Stmt {
         args: Vec<(Option<String>, Expr)>,
         line: usize,
     },
-    CancelAttempt {
+    Cancel {
         attempt_expr: Expr,
         line: usize,
     },

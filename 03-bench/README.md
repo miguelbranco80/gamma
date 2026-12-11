@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 25/25 tests passing, 4 adapter mutants + 8 checker/type-system checks + JSON Option round-trip verified, `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 28/28 tests passing, 4 adapter mutants + 11 checker/type-system checks + JSON Option round-trip verified, `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*
