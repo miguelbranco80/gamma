@@ -1,0 +1,859 @@
+use crate::ast::*;
+
+#[derive(Debug, Clone, PartialEq)]
+enum TokKind {
+    Ident(String),
+    Int(i64),
+    Duration(u64),
+    Str(String),
+    AtLinear,
+    LBrace,
+    RBrace,
+    LParen,
+    RParen,
+    LAngle,
+    RAngle,
+    Colon,
+    ColonColon,
+    Comma,
+    Dot,
+    Pipe,
+    Eq,
+    EqEq,
+    BangEq,
+    Ge,
+    Le,
+    Plus,
+    Arrow,    // ->
+    FatArrow, // =>
+    Eof,
+}
+
+#[derive(Debug, Clone)]
+struct Tok {
+    kind: TokKind,
+    line: usize,
+}
+
+fn lex(src: &str) -> Result<Vec<Tok>, String> {
+    let bytes = src.as_bytes();
+    let mut i = 0;
+    let mut line = 1usize;
+    let mut out = Vec::new();
+
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if c == ' ' || c == '\t' || c == '\r' {
+            i += 1;
+            continue;
+        }
+        if c == '\n' {
+            line += 1;
+            i += 1;
+            continue;
+        }
+        if c == '/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if c == '@' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let word = &src[start..i];
+            if word == "@linear" {
+                out.push(Tok { kind: TokKind::AtLinear, line });
+                continue;
+            }
+            return Err(format!("line {}: unknown annotation '{}'", line, word));
+        }
+        if c == '"' {
+            i += 1;
+            let mut s = String::new();
+            while i < bytes.len() && bytes[i] != b'"' {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 1;
+                    s.push(bytes[i] as char);
+                } else {
+                    s.push(bytes[i] as char);
+                }
+                i += 1;
+            }
+            if i >= bytes.len() {
+                return Err(format!("line {}: unterminated string literal", line));
+            }
+            i += 1;
+            out.push(Tok { kind: TokKind::Str(s), line });
+            continue;
+        }
+        if c.is_ascii_digit() {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_digit() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let num_str: String = src[start..i].chars().filter(|ch| *ch != '_').collect();
+            let val: i64 = num_str.parse().map_err(|e| format!("line {}: bad int: {}", line, e))?;
+            // Optional duration suffix: ms, s, m, h, d
+            let suf_start = i;
+            while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
+                i += 1;
+            }
+            let suf = &src[suf_start..i];
+            if suf.is_empty() {
+                out.push(Tok { kind: TokKind::Int(val), line });
+            } else {
+                let mult: u64 = match suf {
+                    "ms" => 1,
+                    "s" => 1_000,
+                    "m" => 60_000,
+                    "h" => 3_600_000,
+                    "d" => 86_400_000,
+                    _ => return Err(format!("line {}: unknown duration unit '{}'", line, suf)),
+                };
+                out.push(Tok { kind: TokKind::Duration((val as u64) * mult), line });
+            }
+            continue;
+        }
+        if c.is_ascii_alphabetic() || c == '_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            out.push(Tok { kind: TokKind::Ident(src[start..i].to_string()), line });
+            continue;
+        }
+
+        let two = if i + 1 < bytes.len() { &src[i..i + 2] } else { "" };
+        match two {
+            "::" => { out.push(Tok { kind: TokKind::ColonColon, line }); i += 2; continue; }
+            "->" => { out.push(Tok { kind: TokKind::Arrow, line }); i += 2; continue; }
+            "=>" => { out.push(Tok { kind: TokKind::FatArrow, line }); i += 2; continue; }
+            "==" => { out.push(Tok { kind: TokKind::EqEq, line }); i += 2; continue; }
+            "!=" => { out.push(Tok { kind: TokKind::BangEq, line }); i += 2; continue; }
+            ">=" => { out.push(Tok { kind: TokKind::Ge, line }); i += 2; continue; }
+            "<=" => { out.push(Tok { kind: TokKind::Le, line }); i += 2; continue; }
+            _ => {}
+        }
+
+        let kind = match c {
+            '{' => TokKind::LBrace,
+            '}' => TokKind::RBrace,
+            '(' => TokKind::LParen,
+            ')' => TokKind::RParen,
+            '<' => TokKind::LAngle,
+            '>' => TokKind::RAngle,
+            ':' => TokKind::Colon,
+            ',' => TokKind::Comma,
+            '.' => TokKind::Dot,
+            '|' => TokKind::Pipe,
+            '=' => TokKind::Eq,
+            '+' => TokKind::Plus,
+            _ => return Err(format!("line {}: unexpected character '{}'", line, c)),
+        };
+        out.push(Tok { kind, line });
+        i += 1;
+    }
+
+    out.push(Tok { kind: TokKind::Eof, line });
+    Ok(out)
+}
+
+pub struct Parser {
+    toks: Vec<Tok>,
+    pos: usize,
+}
+
+impl Parser {
+    pub fn parse_source(src: &str) -> Result<Program, String> {
+        let toks = lex(src)?;
+        let mut p = Parser { toks, pos: 0 };
+        p.parse_program()
+    }
+
+    fn peek(&self) -> &Tok {
+        &self.toks[self.pos]
+    }
+
+    fn peek_n(&self, n: usize) -> &Tok {
+        self.toks.get(self.pos + n).unwrap_or(self.toks.last().unwrap())
+    }
+
+    fn bump(&mut self) -> Tok {
+        let t = self.toks[self.pos].clone();
+        if self.pos + 1 < self.toks.len() {
+            self.pos += 1;
+        }
+        t
+    }
+
+    fn is_kw(&self, kw: &str) -> bool {
+        matches!(&self.peek().kind, TokKind::Ident(s) if s == kw)
+    }
+
+    fn expect_kw(&mut self, kw: &str) -> Result<usize, String> {
+        let t = self.bump();
+        match t.kind {
+            TokKind::Ident(s) if s == kw => Ok(t.line),
+            other => Err(format!("line {}: expected '{}', found {:?}", t.line, kw, other)),
+        }
+    }
+
+    fn expect_ident(&mut self) -> Result<(String, usize), String> {
+        let t = self.bump();
+        match t.kind {
+            TokKind::Ident(s) => Ok((s, t.line)),
+            other => Err(format!("line {}: expected identifier, found {:?}", t.line, other)),
+        }
+    }
+
+    fn expect(&mut self, expected: TokKind) -> Result<usize, String> {
+        let t = self.bump();
+        if t.kind == expected {
+            Ok(t.line)
+        } else {
+            Err(format!("line {}: expected {:?}, found {:?}", t.line, expected, t.kind))
+        }
+    }
+
+    fn eat(&mut self, kind: TokKind) -> bool {
+        if self.peek().kind == kind {
+            self.bump();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse_program(&mut self) -> Result<Program, String> {
+        self.expect_kw("module")?;
+        let (module_name, _) = self.expect_ident()?;
+        self.expect_kw("version")?;
+        let ver_tok = self.bump();
+        let version = match ver_tok.kind {
+            TokKind::Int(v) if v >= 1 => v as u32,
+            other => return Err(format!("line {}: expected positive integer version, found {:?}", ver_tok.line, other)),
+        };
+
+        let mut types = Vec::new();
+        let mut externals = Vec::new();
+        let mut events = Vec::new();
+        let mut state_versions = Vec::new();
+        let mut migrations = Vec::new();
+        let mut machine = None;
+
+        while self.peek().kind != TokKind::Eof {
+            if self.is_kw("type") {
+                types.push(self.parse_type_decl()?);
+            } else if self.is_kw("external") {
+                externals.push(self.parse_external_decl()?);
+            } else if self.is_kw("event") {
+                events.extend(self.parse_event_block()?);
+            } else if self.is_kw("state") {
+                state_versions.push(self.parse_state_version_decl()?);
+            } else if self.is_kw("migrate") {
+                migrations.push(self.parse_migrate_decl()?);
+            } else if self.is_kw("machine") {
+                if machine.is_some() {
+                    return Err(format!("line {}: duplicate machine block", self.peek().line));
+                }
+                machine = Some(self.parse_machine_decl()?);
+            } else {
+                let t = self.peek();
+                return Err(format!("line {}: unexpected top-level token {:?}", t.line, t.kind));
+            }
+        }
+
+        let machine = machine.ok_or_else(|| "missing `machine` block".to_string())?;
+        Ok(Program {
+            module_name,
+            version,
+            types,
+            externals,
+            events,
+            state_versions,
+            migrations,
+            machine,
+        })
+    }
+
+    fn parse_type_ref(&mut self) -> Result<TypeRef, String> {
+        let (name, _) = self.expect_ident()?;
+        let arg = if self.eat(TokKind::LAngle) {
+            let inner = self.parse_type_ref()?;
+            self.expect(TokKind::RAngle)?;
+            Some(Box::new(inner))
+        } else {
+            None
+        };
+        Ok(TypeRef { name, arg })
+    }
+
+    fn parse_field_decl(&mut self) -> Result<FieldDecl, String> {
+        let (name, line) = self.expect_ident()?;
+        self.expect(TokKind::Colon)?;
+        let is_linear = self.eat(TokKind::AtLinear);
+        let ty = self.parse_type_ref()?;
+        Ok(FieldDecl { name, ty, is_linear, line })
+    }
+
+    fn parse_type_decl(&mut self) -> Result<TypeDecl, String> {
+        let line = self.expect_kw("type")?;
+        let (name, _) = self.expect_ident()?;
+        if self.eat(TokKind::LBrace) {
+            let mut fields = Vec::new();
+            while self.peek().kind != TokKind::RBrace {
+                fields.push(self.parse_field_decl()?);
+                self.eat(TokKind::Comma);
+            }
+            self.expect(TokKind::RBrace)?;
+            Ok(TypeDecl::Record { name, fields, line })
+        } else if self.eat(TokKind::Eq) {
+            self.eat(TokKind::Pipe);
+            let mut variants = Vec::new();
+            loop {
+                let (tag, vline) = self.expect_ident()?;
+                let (payload, is_linear_payload) = if self.eat(TokKind::LParen) {
+                    let is_lin = self.eat(TokKind::AtLinear);
+                    let ty = self.parse_type_ref()?;
+                    self.expect(TokKind::RParen)?;
+                    (Some(ty), is_lin)
+                } else {
+                    (None, false)
+                };
+                variants.push(VariantDecl { tag, payload, is_linear_payload, line: vline });
+                if !self.eat(TokKind::Pipe) {
+                    break;
+                }
+            }
+            Ok(TypeDecl::Enum { name, variants, line })
+        } else {
+            Err(format!("line {}: expected '{{' or '=' after type '{}'", self.peek().line, name))
+        }
+    }
+
+    fn parse_external_decl(&mut self) -> Result<ExternalDecl, String> {
+        let line = self.expect_kw("external")?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(TokKind::LBrace)?;
+        let mut ops = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            if self.is_kw("emit") {
+                let oline = self.expect_kw("emit")?;
+                let (op_name, _) = self.expect_ident()?;
+                let params = self.parse_param_list()?;
+                ops.push(ExternalOp::Emit { name: op_name, params, line: oline });
+            } else if self.is_kw("send") {
+                let oline = self.expect_kw("send")?;
+                let readonly = if self.is_kw("readonly") {
+                    self.bump();
+                    true
+                } else {
+                    false
+                };
+                let (op_name, _) = self.expect_ident()?;
+                let params = self.parse_param_list()?;
+                self.expect(TokKind::Arrow)?;
+                self.eat(TokKind::Pipe);
+                let mut replies = Vec::new();
+                loop {
+                    let settles_linear = if self.is_kw("settles") {
+                        self.bump();
+                        true
+                    } else {
+                        false
+                    };
+                    let (rtag, rline) = self.expect_ident()?;
+                    let payload = if self.eat(TokKind::LParen) {
+                        let ty = self.parse_type_ref()?;
+                        self.expect(TokKind::RParen)?;
+                        Some(ty)
+                    } else {
+                        None
+                    };
+                    replies.push(ReplyVariant { tag: rtag, payload, settles_linear, line: rline });
+                    if !self.eat(TokKind::Pipe) {
+                        break;
+                    }
+                }
+                ops.push(ExternalOp::Send { name: op_name, readonly, params, replies, line: oline });
+            } else {
+                return Err(format!("line {}: expected 'emit' or 'send' inside external '{}'", self.peek().line, name));
+            }
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(ExternalDecl { name, ops, line })
+    }
+
+    fn parse_param_list(&mut self) -> Result<Vec<FieldDecl>, String> {
+        self.expect(TokKind::LParen)?;
+        let mut params = Vec::new();
+        while self.peek().kind != TokKind::RParen {
+            params.push(self.parse_field_decl()?);
+            if !self.eat(TokKind::Comma) {
+                break;
+            }
+        }
+        self.expect(TokKind::RParen)?;
+        Ok(params)
+    }
+
+    fn parse_event_block(&mut self) -> Result<Vec<VariantDecl>, String> {
+        self.expect_kw("event")?;
+        self.expect(TokKind::LBrace)?;
+        let mut out = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            let (tag, line) = self.expect_ident()?;
+            let (payload, is_linear_payload) = if self.eat(TokKind::LParen) {
+                let is_lin = self.eat(TokKind::AtLinear);
+                let ty = self.parse_type_ref()?;
+                self.expect(TokKind::RParen)?;
+                (Some(ty), is_lin)
+            } else {
+                (None, false)
+            };
+            out.push(VariantDecl { tag, payload, is_linear_payload, line });
+            self.eat(TokKind::Comma);
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(out)
+    }
+
+    fn parse_state_version_decl(&mut self) -> Result<StateVersionDecl, String> {
+        let line = self.expect_kw("state")?;
+        let (vname, vline) = self.expect_ident()?;
+        let version: u32 = vname
+            .strip_prefix('v')
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("line {}: expected state version like 'v1', found '{}'", vline, vname))?;
+        self.expect(TokKind::LBrace)?;
+        let mut states = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            let is_terminal = if self.is_kw("terminal") {
+                self.bump();
+                true
+            } else {
+                false
+            };
+            let (tag, sline) = self.expect_ident()?;
+            let payload = if self.eat(TokKind::LParen) {
+                let ty = self.parse_type_ref()?;
+                self.expect(TokKind::RParen)?;
+                Some(ty)
+            } else {
+                None
+            };
+            states.push(StateVariantDecl { tag, payload, is_terminal, line: sline });
+            self.eat(TokKind::Comma);
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(StateVersionDecl { version, states, line })
+    }
+
+    fn parse_migrate_decl(&mut self) -> Result<MigrateDecl, String> {
+        let line = self.expect_kw("migrate")?;
+        let (from_s, fline) = self.expect_ident()?;
+        let from_ver: u32 = from_s
+            .strip_prefix('v')
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("line {}: expected 'vN', found '{}'", fline, from_s))?;
+        self.expect(TokKind::Arrow)?;
+        let (to_s, tline) = self.expect_ident()?;
+        let to_ver: u32 = to_s
+            .strip_prefix('v')
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| format!("line {}: expected 'vN', found '{}'", tline, to_s))?;
+        self.expect(TokKind::LBrace)?;
+        let mut arms = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            let (from_tag, aline) = self.expect_ident()?;
+            let binding = if self.eat(TokKind::LParen) {
+                let (b, _) = self.expect_ident()?;
+                self.expect(TokKind::RParen)?;
+                Some(b)
+            } else {
+                None
+            };
+            self.expect(TokKind::FatArrow)?;
+            let body = self.parse_expr()?;
+            arms.push(MigrateArm { from_tag, binding, body, line: aline });
+            self.eat(TokKind::Comma);
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(MigrateDecl { from_ver, to_ver, arms, line })
+    }
+
+    fn parse_machine_decl(&mut self) -> Result<MachineDecl, String> {
+        let line = self.expect_kw("machine")?;
+        let (name, _) = self.expect_ident()?;
+        let mut uses = Vec::new();
+        if self.is_kw("uses") {
+            self.bump();
+            loop {
+                let (u, _) = self.expect_ident()?;
+                uses.push(u);
+                if !self.eat(TokKind::Comma) {
+                    break;
+                }
+            }
+        }
+        self.expect(TokKind::LBrace)?;
+        let init = self.parse_init_decl()?;
+        let mut handlers = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            handlers.push(self.parse_state_block()?);
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(MachineDecl { name, uses, init, handlers, line })
+    }
+
+    fn parse_init_decl(&mut self) -> Result<InitDecl, String> {
+        let line = self.expect_kw("init")?;
+        let params = self.parse_param_list()?;
+        self.expect(TokKind::FatArrow)?;
+        let body = self.parse_block_or_transition()?;
+        Ok(InitDecl { params, body, line })
+    }
+
+    fn parse_state_block(&mut self) -> Result<StateBlock, String> {
+        let line = self.expect_kw("state")?;
+        let (state_tag, _) = self.expect_ident()?;
+        let binding = if self.eat(TokKind::LParen) {
+            let (b, _) = self.expect_ident()?;
+            self.expect(TokKind::RParen)?;
+            Some(b)
+        } else {
+            None
+        };
+        let timer = if self.is_kw("after") {
+            let tline = self.bump().line;
+            let dtok = self.bump();
+            let duration_ms = match dtok.kind {
+                TokKind::Duration(ms) => ms,
+                other => return Err(format!("line {}: expected duration after 'after', found {:?}", dtok.line, other)),
+            };
+            self.expect(TokKind::FatArrow)?;
+            let (event_name, _) = self.expect_ident()?;
+            Some(TimerDecl { duration_ms, event_name, line: tline })
+        } else {
+            None
+        };
+        self.expect(TokKind::LBrace)?;
+        let mut defers = Vec::new();
+        let mut ignores = Vec::new();
+        let mut ons = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            if self.is_kw("defer") {
+                self.bump();
+                loop {
+                    let (ev, eline) = self.expect_ident()?;
+                    defers.push((ev, eline));
+                    if !self.eat(TokKind::Comma) {
+                        break;
+                    }
+                }
+            } else if self.is_kw("ignore") {
+                self.bump();
+                loop {
+                    let (ev, eline) = self.parse_event_key()?;
+                    ignores.push((ev, eline));
+                    if !self.eat(TokKind::Comma) {
+                        break;
+                    }
+                }
+            } else if self.is_kw("on") {
+                let oline = self.bump().line;
+                let mut patterns = Vec::new();
+                loop {
+                    let (key, kline) = self.parse_event_key()?;
+                    let binding = if self.eat(TokKind::LParen) {
+                        let (b, _) = self.expect_ident()?;
+                        self.expect(TokKind::RParen)?;
+                        Some(b)
+                    } else {
+                        None
+                    };
+                    patterns.push(EventPattern { event_key: key, binding, line: kline });
+                    if !self.eat(TokKind::Pipe) {
+                        break;
+                    }
+                }
+                self.expect(TokKind::FatArrow)?;
+                let body = self.parse_block_or_transition()?;
+                ons.push(OnHandler { patterns, body, line: oline });
+            } else {
+                return Err(format!("line {}: expected 'on', 'defer', or 'ignore' in state '{}'", self.peek().line, state_tag));
+            }
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(StateBlock { state_tag, binding, timer, defers, ignores, ons, line })
+    }
+
+    fn parse_event_key(&mut self) -> Result<(String, usize), String> {
+        let (first, line) = self.expect_ident()?;
+        if self.eat(TokKind::Dot) {
+            let (op, _) = self.expect_ident()?;
+            self.expect(TokKind::ColonColon)?;
+            let (reply, _) = self.expect_ident()?;
+            Ok((format!("{}.{}::{}", first, op, reply), line))
+        } else {
+            Ok((first, line))
+        }
+    }
+
+    fn parse_block_or_transition(&mut self) -> Result<Block, String> {
+        if self.peek().kind == TokKind::LBrace {
+            self.parse_block()
+        } else {
+            let line = self.peek().line;
+            let tail = self.parse_transition()?;
+            Ok(Block { stmts: Vec::new(), tail, line })
+        }
+    }
+
+    fn parse_block(&mut self) -> Result<Block, String> {
+        let line = self.expect(TokKind::LBrace)?;
+        let mut stmts = Vec::new();
+        loop {
+            if self.is_kw("enter") || self.is_kw("stay") || self.is_kw("if") || self.is_kw("match") {
+                let tail = self.parse_transition()?;
+                self.expect(TokKind::RBrace)?;
+                return Ok(Block { stmts, tail, line });
+            } else if self.is_kw("let") {
+                let sline = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect(TokKind::Eq)?;
+                if self.is_kw("send") {
+                    self.bump();
+                    let (ext, op, args) = self.parse_qualified_call()?;
+                    stmts.push(Stmt::Send { bind: Some(name), external: ext, op, args, line: sline });
+                } else {
+                    let value = self.parse_expr()?;
+                    stmts.push(Stmt::Let { name, value, line: sline });
+                }
+            } else if self.is_kw("emit") {
+                let sline = self.bump().line;
+                let (ext, op, args) = self.parse_qualified_call()?;
+                stmts.push(Stmt::Emit { external: ext, op, args, line: sline });
+            } else if self.is_kw("send") {
+                let sline = self.bump().line;
+                let (ext, op, args) = self.parse_qualified_call()?;
+                stmts.push(Stmt::Send { bind: None, external: ext, op, args, line: sline });
+            } else if self.is_kw("cancel_attempt") {
+                let sline = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let attempt_expr = self.parse_expr()?;
+                self.expect(TokKind::RParen)?;
+                stmts.push(Stmt::CancelAttempt { attempt_expr, line: sline });
+            } else if self.is_kw("settle") {
+                let sline = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let target = self.parse_expr()?;
+                self.expect(TokKind::RParen)?;
+                stmts.push(Stmt::Settle { target, line: sline });
+            } else {
+                return Err(format!("line {}: expected statement or transition ('enter'/'stay'/'if'/'match'), found {:?}", self.peek().line, self.peek().kind));
+            }
+        }
+    }
+
+    fn parse_qualified_call(&mut self) -> Result<(String, String, Vec<(Option<String>, Expr)>), String> {
+        let (ext, _) = self.expect_ident()?;
+        self.expect(TokKind::Dot)?;
+        let (op, _) = self.expect_ident()?;
+        let args = self.parse_arg_list()?;
+        Ok((ext, op, args))
+    }
+
+    fn parse_arg_list(&mut self) -> Result<Vec<(Option<String>, Expr)>, String> {
+        self.expect(TokKind::LParen)?;
+        let mut args = Vec::new();
+        while self.peek().kind != TokKind::RParen {
+            let is_named = matches!(self.peek().kind, TokKind::Ident(_)) && self.peek_n(1).kind == TokKind::Colon;
+            if is_named {
+                let (label, _) = self.expect_ident()?;
+                self.expect(TokKind::Colon)?;
+                let val = self.parse_expr()?;
+                args.push((Some(label), val));
+            } else {
+                let val = self.parse_expr()?;
+                args.push((None, val));
+            }
+            if !self.eat(TokKind::Comma) {
+                break;
+            }
+        }
+        self.expect(TokKind::RParen)?;
+        Ok(args)
+    }
+
+    fn parse_transition(&mut self) -> Result<Transition, String> {
+        if self.is_kw("enter") {
+            let line = self.bump().line;
+            let (state_tag, _) = self.expect_ident()?;
+            let payload = if self.eat(TokKind::LParen) {
+                let e = self.parse_expr()?;
+                self.expect(TokKind::RParen)?;
+                Some(e)
+            } else {
+                None
+            };
+            Ok(Transition::Enter { state_tag, payload, line })
+        } else if self.is_kw("stay") {
+            let line = self.bump().line;
+            let (state_tag, _) = self.expect_ident()?;
+            let payload = if self.eat(TokKind::LParen) {
+                let e = self.parse_expr()?;
+                self.expect(TokKind::RParen)?;
+                Some(e)
+            } else {
+                None
+            };
+            Ok(Transition::Stay { state_tag, payload, line })
+        } else if self.is_kw("if") {
+            let line = self.bump().line;
+            let cond = self.parse_expr()?;
+            let then_block = Box::new(self.parse_block()?);
+            self.expect_kw("else")?;
+            let else_block = Box::new(self.parse_block()?);
+            Ok(Transition::If { cond, then_block, else_block, line })
+        } else if self.is_kw("match") {
+            let line = self.bump().line;
+            let scrutinee = self.parse_expr()?;
+            self.expect(TokKind::LBrace)?;
+            let mut arms = Vec::new();
+            while self.peek().kind != TokKind::RBrace {
+                let (tag, aline) = self.expect_ident()?;
+                let binding = if self.eat(TokKind::LParen) {
+                    let (b, _) = self.expect_ident()?;
+                    self.expect(TokKind::RParen)?;
+                    Some(b)
+                } else {
+                    None
+                };
+                self.expect(TokKind::FatArrow)?;
+                let block = self.parse_block_or_transition()?;
+                arms.push(MatchArm { tag, binding, block, line: aline });
+                self.eat(TokKind::Comma);
+            }
+            self.expect(TokKind::RBrace)?;
+            Ok(Transition::Match { scrutinee, arms, line })
+        } else {
+            Err(format!("line {}: expected transition ('enter', 'stay', 'if', 'match'), found {:?}", self.peek().line, self.peek().kind))
+        }
+    }
+
+    fn parse_expr(&mut self) -> Result<Expr, String> {
+        let lhs = self.parse_add()?;
+        let op = match self.peek().kind {
+            TokKind::EqEq => Some("=="),
+            TokKind::BangEq => Some("!="),
+            TokKind::Ge => Some(">="),
+            TokKind::Le => Some("<="),
+            _ => None,
+        };
+        if let Some(op_str) = op {
+            let line = self.bump().line;
+            let rhs = self.parse_add()?;
+            Ok(Expr::BinOp { op: op_str.to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line })
+        } else {
+            Ok(lhs)
+        }
+    }
+
+    fn parse_add(&mut self) -> Result<Expr, String> {
+        let mut lhs = self.parse_postfix()?;
+        while self.peek().kind == TokKind::Plus {
+            let line = self.bump().line;
+            let rhs = self.parse_postfix()?;
+            lhs = Expr::BinOp { op: "+".to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_postfix(&mut self) -> Result<Expr, String> {
+        let mut expr = self.parse_primary()?;
+        loop {
+            if self.eat(TokKind::Dot) {
+                let (field, line) = self.expect_ident()?;
+                expr = Expr::Field { base: Box::new(expr), field, line };
+            } else if self.is_kw("with") {
+                let line = self.bump().line;
+                let updates = self.parse_record_fields()?;
+                expr = Expr::RecordWith { base: Box::new(expr), updates, line };
+            } else {
+                break;
+            }
+        }
+        Ok(expr)
+    }
+
+    fn parse_record_fields(&mut self) -> Result<Vec<(String, Expr)>, String> {
+        self.expect(TokKind::LBrace)?;
+        let mut fields = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            let (fname, _) = self.expect_ident()?;
+            self.expect(TokKind::Colon)?;
+            let val = self.parse_expr()?;
+            fields.push((fname, val));
+            if !self.eat(TokKind::Comma) {
+                break;
+            }
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(fields)
+    }
+
+    fn parse_primary(&mut self) -> Result<Expr, String> {
+        let t = self.peek().clone();
+        match t.kind {
+            TokKind::Int(v) => { self.bump(); Ok(Expr::IntLit(v, t.line)) }
+            TokKind::Duration(ms) => { self.bump(); Ok(Expr::IntLit(ms as i64, t.line)) }
+            TokKind::Str(s) => { self.bump(); Ok(Expr::StrLit(s, t.line)) }
+            TokKind::Ident(ref s) if s == "None" => { self.bump(); Ok(Expr::NullLit(t.line)) }
+            TokKind::Ident(ref s) if s == "send" => {
+                self.bump();
+                let (ext, op, args) = self.parse_qualified_call()?;
+                Ok(Expr::SendExpr { external: ext, op, args, line: t.line })
+            }
+            TokKind::Ident(name) => {
+                self.bump();
+                let is_upper = name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
+                if is_upper && self.peek().kind == TokKind::LBrace {
+                    let fields = self.parse_record_fields()?;
+                    Ok(Expr::RecordLit { type_name: name, fields, line: t.line })
+                } else if is_upper && self.peek().kind == TokKind::LParen {
+                    self.bump();
+                    let payload = self.parse_expr()?;
+                    self.expect(TokKind::RParen)?;
+                    Ok(Expr::Variant { tag: name, payload: Some(Box::new(payload)), line: t.line })
+                } else if !is_upper && self.peek().kind == TokKind::LParen {
+                    self.bump();
+                    let mut args = Vec::new();
+                    while self.peek().kind != TokKind::RParen {
+                        args.push(self.parse_expr()?);
+                        if !self.eat(TokKind::Comma) {
+                            break;
+                        }
+                    }
+                    self.expect(TokKind::RParen)?;
+                    Ok(Expr::Call { callee: name, args, line: t.line })
+                } else if is_upper {
+                    Ok(Expr::Variant { tag: name, payload: None, line: t.line })
+                } else {
+                    Ok(Expr::Ident { name, line: t.line })
+                }
+            }
+            TokKind::LParen => {
+                self.bump();
+                let e = self.parse_expr()?;
+                self.expect(TokKind::RParen)?;
+                Ok(e)
+            }
+            _ => Err(format!("line {}: unexpected token in expression: {:?}", t.line, t.kind)),
+        }
+    }
+}

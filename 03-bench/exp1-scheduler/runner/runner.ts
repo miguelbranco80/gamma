@@ -1,0 +1,175 @@
+import type { SqliteGammaStore } from "./sqlite-store.ts";
+import type {
+  DurableAcceptance,
+  InboundEvent,
+  MachineDefinition,
+  OutboxClaim,
+  PumpStats,
+  RunnerEffects,
+  StateTag,
+  WakeStatus,
+} from "./types.ts";
+
+export interface GammaRunner<S extends StateTag, InitArgs> {
+  /**
+   * Durably accept creation of a new instance and return immediately.
+   * Decoupled from external transport execution (drive effects via `pump()`).
+   */
+  create(instanceId: string, args: InitArgs): DurableAcceptance<S>;
+
+  /**
+   * Durably accept an inbound event and return immediately.
+   * Never throws due to external transport failures; drive effects via `pump()`.
+   */
+  dispatch(instanceId: string, event: InboundEvent): DurableAcceptance<S>;
+
+  /**
+   * Independently drive all ready work for `instanceId`:
+   * 1. Recover abandoned `Dispatched` outbox claims (CAS on claimGen)
+   * 2. Fire due `Active` timers (exact-once via timerId)
+   * 3. Claim `Pending` outbox rows, re-check fresh `safe_until` right before send, execute `execSend`,
+   *    and feed replies back into `dispatch()` tagged with `(attemptId, claimGen)`
+   */
+  pump(instanceId: string): Promise<PumpStats>;
+
+  /** Run `pump()` repeatedly until `wake()` is no longer `"RunnableNow"` (bounded by `maxRounds`). */
+  pumpUntilQuiescent(instanceId: string, maxRounds?: number): Promise<PumpStats>;
+
+  /** Mechanically derived wakeup status (`RunnableNow | DueAt | Blocked`). */
+  wake(instanceId: string): WakeStatus;
+
+  /** Read current persisted state. */
+  getState(instanceId: string): { version: number; schemaVer: number; state: S } | null;
+
+  /** Expose raw store for tests & diagnostics. */
+  readonly store: SqliteGammaStore;
+}
+
+export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag = S>(
+  machine: MachineDefinition<S, InitArgs, OldS>,
+  store: SqliteGammaStore,
+  effects: RunnerEffects,
+): GammaRunner<S, InitArgs> {
+  function emitAll(acc: DurableAcceptance<S>): DurableAcceptance<S> {
+    for (const cmd of acc.emits) {
+      effects.execEmit(cmd);
+    }
+    return acc;
+  }
+
+  function create(instanceId: string, args: InitArgs): DurableAcceptance<S> {
+    return emitAll(store.createInstance(machine, instanceId, args));
+  }
+
+  function dispatch(instanceId: string, event: InboundEvent): DurableAcceptance<S> {
+    return emitAll(store.dispatchEvent(machine, instanceId, event));
+  }
+
+  async function executeClaim(claim: OutboxClaim): Promise<{ expired: boolean }> {
+    // Re-sample a FRESH clock immediately before external send to guard against paused workers.
+    const sendNow = store.nowMs();
+    if (claim.safeUntilMs !== null && sendNow >= claim.safeUntilMs) {
+      dispatch(claim.instanceId, {
+        kind: `${claim.kind}::Expired`,
+        payload: { at: sendNow },
+        attemptId: claim.attemptId,
+        claimGen: claim.claimGen,
+      });
+      return { expired: true };
+    }
+
+    const reply = await effects.execSend(claim);
+    dispatch(claim.instanceId, {
+      kind: `${claim.kind}::${reply.tag}`,
+      payload: reply.value,
+      attemptId: claim.attemptId,
+      claimGen: claim.claimGen,
+    });
+    return { expired: false };
+  }
+
+  async function pump(instanceId: string): Promise<PumpStats> {
+    let abandonedRecovered = 0;
+    let timersFired = 0;
+    let intentsDispatched = 0;
+    let intentsExpired = 0;
+
+    // 1. Recover abandoned Dispatched outbox rows (dead bootId or expired lease)
+    const recoverNow = store.nowMs();
+    for (const stale of store.findAbandonedDispatched(instanceId, recoverNow)) {
+      if (stale.readonly) {
+        const reset = store.resetAbandonedReadonlyToPending(
+          instanceId,
+          stale.attemptId,
+          stale.claimGen,
+          store.nowMs(),
+        );
+        if (reset) abandonedRecovered += 1;
+      } else {
+        const acc = dispatch(instanceId, {
+          kind: `${stale.kind}::UncertainCrash`,
+          payload: { attemptId: stale.attemptId },
+          attemptId: stale.attemptId,
+          claimGen: stale.claimGen,
+        });
+        if (acc.accepted) abandonedRecovered += 1;
+      }
+    }
+
+    // 2. Fire due Active timers (exact-once via timerId retirement inside dispatch)
+    for (const timer of store.findDueTimers(instanceId, store.nowMs())) {
+      const acc = dispatch(instanceId, {
+        kind: timer.name,
+        payload: { at: timer.dueAtMs },
+        timerId: timer.timerId,
+      });
+      if (acc.accepted && !acc.duplicate) timersFired += 1;
+    }
+
+    // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them
+    const claims = store.claimPendingOutbox(instanceId, store.nowMs());
+    for (const claim of claims) {
+      const { expired } = await executeClaim(claim);
+      if (expired) intentsExpired += 1;
+      else intentsDispatched += 1;
+    }
+
+    return { timersFired, abandonedRecovered, intentsDispatched, intentsExpired };
+  }
+
+  async function pumpUntilQuiescent(instanceId: string, maxRounds = 32): Promise<PumpStats> {
+    let timersFired = 0;
+    let abandonedRecovered = 0;
+    let intentsDispatched = 0;
+    let intentsExpired = 0;
+
+    for (let round = 0; round < maxRounds; round++) {
+      if (store.deriveWake(instanceId).kind !== "RunnableNow") break;
+      const s = await pump(instanceId);
+      timersFired += s.timersFired;
+      abandonedRecovered += s.abandonedRecovered;
+      intentsDispatched += s.intentsDispatched;
+      intentsExpired += s.intentsExpired;
+      if (
+        s.timersFired === 0 &&
+        s.abandonedRecovered === 0 &&
+        s.intentsDispatched === 0 &&
+        s.intentsExpired === 0
+      ) {
+        break;
+      }
+    }
+
+    return { timersFired, abandonedRecovered, intentsDispatched, intentsExpired };
+  }
+
+  return {
+    create,
+    dispatch,
+    pump,
+    pumpUntilQuiescent,
+    wake: (id) => store.deriveWake(id),
+    getState: (id) => store.getState(id),
+    store,
+  };
+}

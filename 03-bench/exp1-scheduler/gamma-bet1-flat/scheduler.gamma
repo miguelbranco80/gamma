@@ -1,0 +1,256 @@
+// Flat Bet 1 implementation of Pi's TaskScheduler ownership slice (5-rule zero-shortcut grammar).
+// Checked by `gamma-bet1 check` (< 5ms) and compiled to TypeScript running on the shared SQLite runner.
+
+module TaskScheduler
+version 2
+
+// ------------------------------------------------------------------
+// 1. Named records (AND types) and tagged enums (OR types)
+// ------------------------------------------------------------------
+type ChildHandle  { child_id: String }
+type DrainTarget  = ToCancelled | ToTimedOut
+type ApproveInput { approver: String }
+type ChildOutput  { output: String }
+type ChildError   { reason: String }
+
+type RunDataV1 {
+  task_id:       String
+  child:         @linear ChildHandle
+  child_attempt: AttemptId
+  retries:       Nat
+  safe_until_ms: Instant
+}
+
+type RunDataV2 {
+  task_id:       String
+  child:         @linear ChildHandle
+  child_attempt: AttemptId
+  retries:       Nat
+  safe_until_ms: Instant
+  notes:         Option<String>
+}
+
+type DrainData {
+  task_id:       String
+  child:         @linear ChildHandle
+  drain_attempt: AttemptId
+  target:        DrainTarget
+}
+
+type ApprovalData {
+  task_id: String
+  result:  String
+  notes:   Option<String>
+}
+
+type DoneData    { task_id: String, result: String, approver: String }
+type CancelData  { task_id: String }
+type TimeoutData { task_id: String, reason: String }
+
+// ------------------------------------------------------------------
+// 2. Explicit external boundaries (`emit` + `send` / `send readonly`)
+// ------------------------------------------------------------------
+external Host {
+  emit log(event: String, task_id: String)
+  emit log_reason(event: String, reason: String)
+}
+
+external ChildRuntime {
+  send run_child(task_id: String, child_id: String, timeout: Duration)
+    -> settles Done(ChildOutput) | settles Failed(ChildError) | TimedOut | Expired | UncertainCrash
+
+  send readonly probe_child(task_id: String, child_id: String, timeout: Duration)
+    -> settles Found(ChildOutput) | NotFound | TimedOut
+
+  send cancel_child(task_id: String, child_id: String, timeout: Duration)
+    -> settles Drained | TimedOut | UncertainCrash
+}
+
+// ------------------------------------------------------------------
+// 3. Closed external event set
+// ------------------------------------------------------------------
+event {
+  Cancel
+  Approve(ApproveInput)
+  RetryChild
+  Ping
+}
+
+// ------------------------------------------------------------------
+// 4. Versioned durable states + total v1 -> v2 migration
+// ------------------------------------------------------------------
+state v1 {
+  Running(RunDataV1)
+  Draining(DrainData)
+  WaitingApproval(ApprovalData)
+  terminal Completed(DoneData)
+  terminal Cancelled(CancelData)
+  terminal TimedOut(TimeoutData)
+}
+
+state v2 {
+  Running(RunDataV2)
+  Draining(DrainData)
+  WaitingApproval(ApprovalData)
+  terminal Completed(DoneData)
+  terminal Cancelled(CancelData)
+  terminal TimedOut(TimeoutData)
+}
+
+migrate v1 -> v2 {
+  Running(r)         => Running(RunDataV2 {
+    task_id:       r.task_id,
+    child:         r.child,
+    child_attempt: r.child_attempt,
+    retries:       r.retries,
+    safe_until_ms: r.safe_until_ms,
+    notes:         None
+  })
+  Draining(d)        => Draining(d)
+  WaitingApproval(w) => WaitingApproval(w)
+  Completed(x)       => Completed(x)
+  Cancelled(x)       => Cancelled(x)
+  TimedOut(x)        => TimedOut(x)
+}
+
+// ------------------------------------------------------------------
+// 5. Flat Bet 1 machine transitions (100% trace-matched to ts-baseline)
+// ------------------------------------------------------------------
+machine TaskScheduler uses Host, ChildRuntime {
+  init(task_id: String, child_id: String, safe_window_ms: Option<Duration>) => {
+    let child = ChildHandle { child_id: child_id }
+    let safe_until_ms = now + safe_window_ms
+    let child_attempt = send ChildRuntime.run_child(task_id, child.child_id, timeout: 10s, safe_until: safe_until_ms)
+    emit Host.log("task_started", task_id)
+    enter Running(RunDataV2 {
+      task_id:       task_id,
+      child:         child,
+      child_attempt: child_attempt,
+      retries:       0,
+      safe_until_ms: safe_until_ms,
+      notes:         None
+    })
+  }
+
+  state Running(r) after 30s => RunTimeout {
+    defer Approve
+    ignore ApprovalExpired, ChildRuntime.cancel_child::Drained, ChildRuntime.cancel_child::TimedOut, ChildRuntime.cancel_child::UncertainCrash
+
+    on Ping => {
+      emit Host.log("ping", r.task_id)
+      stay Running(r)
+    }
+
+    on RetryChild => {
+      cancel_attempt(r.child_attempt)
+      let next_attempt = send ChildRuntime.run_child(r.task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
+      emit Host.log("child_retried", r.task_id)
+      enter Running(r with { child_attempt: next_attempt, retries: r.retries + 1 })
+    }
+
+    on Cancel => {
+      cancel_attempt(r.child_attempt)
+      let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("task_draining", r.task_id)
+      enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })
+    }
+
+    on RunTimeout => {
+      cancel_attempt(r.child_attempt)
+      let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("task_timeout_draining", r.task_id)
+      enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })
+    }
+
+    on ChildRuntime.run_child::Done(out) => {
+      settle(r.child)
+      emit Host.log("child_done", r.task_id)
+      enter WaitingApproval(ApprovalData { task_id: r.task_id, result: out.output, notes: r.notes })
+    }
+
+    on ChildRuntime.run_child::Failed(err) => {
+      settle(r.child)
+      emit Host.log_reason("child_failed", err.reason)
+      enter Cancelled(CancelData { task_id: r.task_id })
+    }
+
+    on ChildRuntime.run_child::Expired => {
+      let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("child_expired", r.task_id)
+      enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })
+    }
+
+    on ChildRuntime.run_child::TimedOut | ChildRuntime.run_child::UncertainCrash => {
+      let probe_attempt = send ChildRuntime.probe_child(r.task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("child_probing", r.task_id)
+      stay Running(r with { child_attempt: probe_attempt })
+    }
+
+    on ChildRuntime.probe_child::Found(out) => {
+      settle(r.child)
+      emit Host.log("child_reconciled", r.task_id)
+      enter WaitingApproval(ApprovalData { task_id: r.task_id, result: out.output, notes: r.notes })
+    }
+
+    on ChildRuntime.probe_child::NotFound | ChildRuntime.probe_child::TimedOut =>
+      if now >= r.safe_until_ms {
+        let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)
+        emit Host.log("probe_past_safe_until", r.task_id)
+        enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })
+      } else {
+        let retry_attempt = send ChildRuntime.run_child(r.task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
+        emit Host.log("child_retry_after_probe", r.task_id)
+        stay Running(r with { child_attempt: retry_attempt, retries: r.retries + 1 })
+      }
+  }
+
+  state Draining(d) {
+    ignore Cancel, Approve, RetryChild, Ping, RunTimeout, ApprovalExpired,
+           ChildRuntime.run_child::Done, ChildRuntime.run_child::Failed, ChildRuntime.run_child::TimedOut,
+           ChildRuntime.run_child::Expired, ChildRuntime.run_child::UncertainCrash,
+           ChildRuntime.probe_child::Found, ChildRuntime.probe_child::NotFound, ChildRuntime.probe_child::TimedOut
+
+    on ChildRuntime.cancel_child::Drained => {
+      settle(d.child)
+      match d.target {
+        ToCancelled => {
+          emit Host.log("task_cancelled", d.task_id)
+          enter Cancelled(CancelData { task_id: d.task_id })
+        }
+        ToTimedOut => {
+          emit Host.log("task_timed_out", d.task_id)
+          enter TimedOut(TimeoutData { task_id: d.task_id, reason: "run_timeout" })
+        }
+      }
+    }
+
+    on ChildRuntime.cancel_child::TimedOut | ChildRuntime.cancel_child::UncertainCrash => {
+      let retry_drain = send ChildRuntime.cancel_child(d.task_id, d.child.child_id, timeout: 5s)
+      emit Host.log("drain_retry", d.task_id)
+      stay Draining(d with { drain_attempt: retry_drain })
+    }
+  }
+
+  state WaitingApproval(w) after 60s => ApprovalExpired {
+    ignore RetryChild, Ping, RunTimeout,
+           ChildRuntime.run_child::Done, ChildRuntime.run_child::Failed, ChildRuntime.run_child::TimedOut,
+           ChildRuntime.run_child::Expired, ChildRuntime.run_child::UncertainCrash,
+           ChildRuntime.probe_child::Found, ChildRuntime.probe_child::NotFound, ChildRuntime.probe_child::TimedOut,
+           ChildRuntime.cancel_child::Drained, ChildRuntime.cancel_child::TimedOut, ChildRuntime.cancel_child::UncertainCrash
+
+    on Approve(a) => {
+      emit Host.log("task_completed", w.task_id)
+      enter Completed(DoneData { task_id: w.task_id, result: w.result, approver: a.approver })
+    }
+
+    on Cancel => {
+      emit Host.log("task_cancelled", w.task_id)
+      enter Cancelled(CancelData { task_id: w.task_id })
+    }
+
+    on ApprovalExpired => {
+      emit Host.log("approval_expired", w.task_id)
+      enter TimedOut(TimeoutData { task_id: w.task_id, reason: "approval_expired" })
+    }
+  }
+}

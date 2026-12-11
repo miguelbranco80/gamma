@@ -1,0 +1,667 @@
+import { DatabaseSync } from "node:sqlite";
+import type {
+  AttemptId,
+  ClaimGen,
+  DurableAcceptance,
+  EmitCmd,
+  InboundEvent,
+  MachineDefinition,
+  OutboxClaim,
+  StateTag,
+  StepResult,
+  WakeStatus,
+} from "./types.ts";
+
+export interface SqliteStoreOptions {
+  /** Path to SQLite database file (or ":memory:" for in-memory tests). */
+  readonly dbPath: string;
+  /** Unique ID for the current worker process boot (changes on restart). */
+  readonly bootId: string;
+  /** Monotonic/wall clock function in milliseconds (injectable for deterministic tests). */
+  readonly nowMs?: () => number;
+  /** Default lease duration in ms for claimed Dispatched outbox rows. */
+  readonly leaseDurationMs?: number;
+}
+
+export interface AbandonedClaim {
+  readonly instanceId: string;
+  readonly attemptId: AttemptId;
+  readonly claimGen: ClaimGen;
+  readonly kind: string;
+  readonly readonly: boolean;
+}
+
+export interface DueTimer {
+  readonly timerId: number;
+  readonly instanceId: string;
+  readonly name: string;
+  readonly dueAtMs: number;
+}
+
+export class SqliteGammaStore {
+  readonly db: DatabaseSync;
+  readonly bootId: string;
+  readonly nowMs: () => number;
+  readonly leaseDurationMs: number;
+
+  constructor(opts: SqliteStoreOptions) {
+    this.bootId = opts.bootId;
+    this.nowMs = opts.nowMs ?? (() => Date.now());
+    this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
+    this.db = new DatabaseSync(opts.dbPath);
+    this.initPragmasAndSchema();
+  }
+
+  private initPragmasAndSchema(): void {
+    // Pinned durability settings: WAL + synchronous=FULL for real power-loss durability.
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = FULL;
+      PRAGMA busy_timeout = 5000;
+      PRAGMA foreign_keys = ON;
+
+      CREATE TABLE IF NOT EXISTS envelopes (
+        id              TEXT PRIMARY KEY,
+        schema_ver      INTEGER NOT NULL,
+        ver             INTEGER NOT NULL,
+        next_attempt_id INTEGER NOT NULL,
+        state_json      TEXT NOT NULL,
+        is_terminal     INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS consumed_events (
+        instance_id TEXT NOT NULL,
+        event_id    TEXT NOT NULL,
+        PRIMARY KEY (instance_id, event_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS outbox (
+        instance_id    TEXT NOT NULL,
+        attempt_id     INTEGER NOT NULL,
+        claim_gen      INTEGER NOT NULL DEFAULT 0,
+        status         TEXT NOT NULL CHECK (status IN ('Pending', 'Dispatched', 'Settled', 'Cancelled')),
+        kind           TEXT NOT NULL,
+        payload_json   TEXT NOT NULL,
+        readonly       INTEGER NOT NULL,
+        timeout_ms     INTEGER NOT NULL,
+        safe_until_ms  INTEGER,
+        boot_id        TEXT,
+        lease_until_ms INTEGER,
+        PRIMARY KEY (instance_id, attempt_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_outbox_status
+        ON outbox (instance_id, status);
+
+      CREATE TABLE IF NOT EXISTS timers (
+        timer_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+        instance_id TEXT NOT NULL,
+        name        TEXT NOT NULL,
+        due_at_ms   INTEGER NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('Active', 'Fired', 'Cancelled'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_timers_active
+        ON timers (instance_id, status, due_at_ms);
+
+      CREATE TABLE IF NOT EXISTS deferred_inbox (
+        seq         INTEGER PRIMARY KEY AUTOINCREMENT,
+        instance_id TEXT NOT NULL,
+        event_json  TEXT NOT NULL
+      );
+    `);
+  }
+
+  close(): void {
+    this.db.close();
+  }
+
+  /** Run `fn` inside a SQLite BEGIN IMMEDIATE transaction with automatic COMMIT/ROLLBACK. */
+  withTransaction<T>(fn: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn();
+      this.db.exec("COMMIT");
+      return result;
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
+
+  /**
+   * Shared persistence path used by BOTH create() and dispatch(),
+   * ensuring initial timers, outbox intents, and cancellations commit identically.
+   */
+  protected persistTransitionInTx<S extends StateTag>(
+    instanceId: string,
+    schemaVer: number,
+    expectedVer: number | null,
+    nextAttemptId: number,
+    res: StepResult<S>,
+    isTerminal: boolean,
+    now: number,
+  ): void {
+    // 1. Cancel obsolete outbox attempts
+    if (res.cancelledAttempts.length > 0) {
+      const cancelStmt = this.db.prepare(
+        `UPDATE outbox SET status = 'Cancelled'
+         WHERE instance_id = ? AND attempt_id = ? AND status IN ('Pending', 'Dispatched')`,
+      );
+      for (const aid of res.cancelledAttempts) {
+        cancelStmt.run(instanceId, aid);
+      }
+    }
+
+    // 2. Append new Pending outbox intents (claim_gen = 0)
+    if (res.outboxCmds.length > 0) {
+      const insertOutbox = this.db.prepare(
+        `INSERT INTO outbox
+           (instance_id, attempt_id, claim_gen, status, kind, payload_json, readonly, timeout_ms, safe_until_ms)
+         VALUES (?, ?, 0, 'Pending', ?, ?, ?, ?, ?)`,
+      );
+      for (const cmd of res.outboxCmds) {
+        insertOutbox.run(
+          instanceId,
+          cmd.attemptId,
+          cmd.kind,
+          JSON.stringify(cmd.payload ?? null),
+          cmd.readonly ? 1 : 0,
+          cmd.timeoutMs,
+          cmd.safeUntilMs ?? null,
+        );
+      }
+    }
+
+    // 3. Timers: on `enter` (res.entered === true), cancel prior Active timers and arm new ones;
+    //    on `stay` (res.entered === false), preserve existing Active timers intact.
+    if (res.entered) {
+      this.db
+        .prepare(`UPDATE timers SET status = 'Cancelled' WHERE instance_id = ? AND status = 'Active'`)
+        .run(instanceId);
+    }
+    if (res.timers.length > 0) {
+      const insertTimer = this.db.prepare(
+        `INSERT INTO timers (instance_id, name, due_at_ms, status) VALUES (?, ?, ?, 'Active')`,
+      );
+      for (const t of res.timers) {
+        const dueAt = t.absolute ? t.delayMs : now + t.delayMs;
+        insertTimer.run(instanceId, t.name, dueAt);
+      }
+    }
+
+    // 4. Insert or update envelope row
+    const stateJson = JSON.stringify(res.nextState);
+    if (expectedVer === null) {
+      this.db
+        .prepare(
+          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, state_json, is_terminal)
+           VALUES (?, ?, 1, ?, ?, ?)`,
+        )
+        .run(instanceId, schemaVer, nextAttemptId, stateJson, isTerminal ? 1 : 0);
+    } else {
+      const info = this.db
+        .prepare(
+          `UPDATE envelopes
+           SET schema_ver = ?, ver = ver + 1, next_attempt_id = ?, state_json = ?, is_terminal = ?
+           WHERE id = ? AND ver = ?`,
+        )
+        .run(schemaVer, nextAttemptId, stateJson, isTerminal ? 1 : 0, instanceId, expectedVer);
+      if (Number(info.changes) !== 1) {
+        throw new Error(`Optimistic concurrency conflict on envelope ${instanceId} (expected ver=${expectedVer})`);
+      }
+    }
+  }
+
+  protected retireAttemptInTx(instanceId: string, attemptId: AttemptId, claimGen: ClaimGen): boolean {
+    const info = this.db
+      .prepare(
+        `UPDATE outbox SET status = 'Settled'
+         WHERE instance_id = ? AND attempt_id = ? AND claim_gen = ? AND status = 'Dispatched'`,
+      )
+      .run(instanceId, attemptId, claimGen);
+    return Number(info.changes) === 1;
+  }
+
+  protected retireTimerInTx(instanceId: string, timerId: number): boolean {
+    const info = this.db
+      .prepare(
+        `UPDATE timers SET status = 'Fired'
+         WHERE timer_id = ? AND instance_id = ? AND status = 'Active'`,
+      )
+      .run(timerId, instanceId);
+    return Number(info.changes) === 1;
+  }
+
+  protected enqueueDeferredInTx(instanceId: string, event: InboundEvent): void {
+    // Strip already-deduplicated eventId before storing so replay doesn't re-check consumed_events.
+    const stored: InboundEvent = { kind: event.kind, payload: event.payload };
+    this.db
+      .prepare(`INSERT INTO deferred_inbox (instance_id, event_json) VALUES (?, ?)`)
+      .run(instanceId, JSON.stringify(stored));
+  }
+
+  protected takeDeferredInTx(instanceId: string): InboundEvent[] {
+    const rows = this.db
+      .prepare(`SELECT seq, event_json FROM deferred_inbox WHERE instance_id = ? ORDER BY seq ASC`)
+      .all(instanceId) as Array<{ seq: number; event_json: string }>;
+    if (rows.length === 0) return [];
+    this.db.prepare(`DELETE FROM deferred_inbox WHERE instance_id = ?`).run(instanceId);
+    return rows.map((r) => JSON.parse(r.event_json) as InboundEvent);
+  }
+
+  protected shouldReplayDeferred(res: StepResult<StateTag>, _prevTag: string): boolean {
+    // Explicit `entered` flag from `enter` vs `stay` (replays even on same-state `enter`).
+    return res.entered;
+  }
+
+  /** Atomically create a new machine instance (persisting initial state, timers, and outbox). */
+  createInstance<S extends StateTag, InitArgs, OldS extends StateTag>(
+    machine: MachineDefinition<S, InitArgs, OldS>,
+    instanceId: string,
+    args: InitArgs,
+  ): DurableAcceptance<S> {
+    const now = this.nowMs();
+    return this.withTransaction(() => {
+      let nextAttemptId = 1;
+      const alloc = () => nextAttemptId++;
+      const res = machine.init(args, alloc, now);
+      const isTerminal = machine.terminalTags.has(res.nextState.tag);
+      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now);
+      return {
+        accepted: true,
+        duplicate: false,
+        deferred: false,
+        version: 1,
+        state: res.nextState,
+        emits: res.emits,
+      };
+    });
+  }
+
+  /**
+   * Atomically accept one event:
+   * - upgrades v1 -> v2 envelope in-place (preserving active timers, outbox, deferred_inbox)
+   * - deduplicates eventId / retires (attemptId, claimGen) / retires timerId
+   * - runs step(), persists state + timers + outbox, or buffers deferred event
+   * - replays deferred_inbox FIFO on every `enter` (`entered === true`) until fixed point
+   */
+  dispatchEvent<S extends StateTag, InitArgs, OldS extends StateTag>(
+    machine: MachineDefinition<S, InitArgs, OldS>,
+    instanceId: string,
+    event: InboundEvent,
+  ): DurableAcceptance<S> {
+    const now = this.nowMs();
+    return this.withTransaction(() => {
+      const row = this.db
+        .prepare(
+          `SELECT schema_ver, ver, next_attempt_id, state_json, is_terminal
+           FROM envelopes WHERE id = ?`,
+        )
+        .get(instanceId) as
+        | { schema_ver: number; ver: number; next_attempt_id: number; state_json: string; is_terminal: number }
+        | undefined;
+
+      if (!row) {
+        throw new Error(`Machine instance not found: ${instanceId}`);
+      }
+
+      let curState = JSON.parse(row.state_json) as S;
+      let curVer = row.ver;
+      let nextAttemptId = row.next_attempt_id;
+      let isTerminal = row.is_terminal === 1;
+
+      // Live schema upgrade v1 -> v2 in-place, preserving active timers, outbox, and deferred_inbox
+      if (row.schema_ver < machine.version) {
+        if (!machine.migrate) {
+          throw new Error(`No migrate() defined on ${machine.name} for v${row.schema_ver} -> v${machine.version}`);
+        }
+        curState = machine.migrate(row.schema_ver, curState as unknown as OldS);
+        isTerminal = machine.terminalTags.has(curState.tag);
+        this.db
+          .prepare(`UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?`)
+          .run(machine.version, JSON.stringify(curState), isTerminal ? 1 : 0, instanceId);
+      }
+
+      // 1. Deduplicate external eventId
+      if (event.eventId !== undefined) {
+        const seen = this.db
+          .prepare(`SELECT 1 FROM consumed_events WHERE instance_id = ? AND event_id = ?`)
+          .get(instanceId, event.eventId);
+        if (seen) {
+          return {
+            accepted: false,
+            duplicate: true,
+            deferred: false,
+            version: curVer,
+            state: curState,
+            emits: [],
+          };
+        }
+      }
+
+      // 2. Retire (attemptId, claimGen) atomically — rejects duplicates & stale reclaimed workers
+      if (event.attemptId !== undefined) {
+        if (event.claimGen === undefined) {
+          throw new Error(`Reply event for attempt ${event.attemptId} is missing claimGen`);
+        }
+        const retired = this.retireAttemptInTx(instanceId, event.attemptId, event.claimGen);
+        if (!retired) {
+          return {
+            accepted: false,
+            duplicate: true,
+            deferred: false,
+            version: curVer,
+            state: curState,
+            emits: [],
+          };
+        }
+      }
+
+      // 3. Retire persisted timer atomically — guarantees exact-once firing
+      if (event.timerId !== undefined) {
+        const fired = this.retireTimerInTx(instanceId, event.timerId);
+        if (!fired) {
+          return {
+            accepted: false,
+            duplicate: true,
+            deferred: false,
+            version: curVer,
+            state: curState,
+            emits: [],
+          };
+        }
+      }
+
+      // 4. Terminal states ignore all further events (after marking eventId consumed)
+      if (isTerminal) {
+        if (event.eventId !== undefined) {
+          this.db
+            .prepare(`INSERT INTO consumed_events (instance_id, event_id) VALUES (?, ?)`)
+            .run(instanceId, event.eventId);
+        }
+        return {
+          accepted: true,
+          duplicate: false,
+          deferred: false,
+          version: curVer,
+          state: curState,
+          emits: [],
+        };
+      }
+
+      const alloc = () => nextAttemptId++;
+      const prevTag = curState.tag;
+      const res = machine.step(curState, event, alloc, now);
+
+      if (event.eventId !== undefined) {
+        this.db
+          .prepare(`INSERT INTO consumed_events (instance_id, event_id) VALUES (?, ?)`)
+          .run(instanceId, event.eventId);
+      }
+
+      if (res.deferred) {
+        this.enqueueDeferredInTx(instanceId, event);
+        return {
+          accepted: true,
+          duplicate: false,
+          deferred: true,
+          version: curVer,
+          state: curState,
+          emits: [],
+        };
+      }
+
+      const emits: EmitCmd[] = [...res.emits];
+      isTerminal = machine.terminalTags.has(res.nextState.tag);
+      this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now);
+      curState = res.nextState;
+      curVer += 1;
+
+      // 5. Replay deferred_inbox FIFO whenever `enter` ran (`entered === true`), until fixed point
+      let shouldReplay = this.shouldReplayDeferred(res, prevTag);
+      while (shouldReplay && !isTerminal) {
+        shouldReplay = false;
+        const pending = this.takeDeferredInTx(instanceId);
+        const stillDeferred: InboundEvent[] = [];
+        for (let i = 0; i < pending.length; i++) {
+          const dEv = pending[i]!;
+          const dPrevTag = curState.tag;
+          const dRes = machine.step(curState, dEv, alloc, now);
+          if (dRes.deferred) {
+            stillDeferred.push(dEv);
+          } else {
+            isTerminal = machine.terminalTags.has(dRes.nextState.tag);
+            this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, dRes, isTerminal, now);
+            curState = dRes.nextState;
+            curVer += 1;
+            emits.push(...dRes.emits);
+            if (this.shouldReplayDeferred(dRes, dPrevTag)) {
+              shouldReplay = true;
+              stillDeferred.push(...pending.slice(i + 1));
+              break;
+            }
+          }
+        }
+        for (const ev of stillDeferred) {
+          this.enqueueDeferredInTx(instanceId, ev);
+        }
+      }
+
+      return {
+        accepted: true,
+        duplicate: false,
+        deferred: false,
+        version: curVer,
+        state: curState,
+        emits,
+      };
+    });
+  }
+
+  /** Read current persisted state (useful for tests & queries). */
+  getState<S extends StateTag>(instanceId: string): { version: number; schemaVer: number; state: S } | null {
+    const row = this.db
+      .prepare(`SELECT schema_ver, ver, state_json FROM envelopes WHERE id = ?`)
+      .get(instanceId) as { schema_ver: number; ver: number; state_json: string } | undefined;
+    if (!row) return null;
+    return {
+      version: row.ver,
+      schemaVer: row.schema_ver,
+      state: JSON.parse(row.state_json) as S,
+    };
+  }
+
+  /** Find Dispatched rows abandoned by a prior bootId or whose lease expired. */
+  findAbandonedDispatched(instanceId: string, now: number): AbandonedClaim[] {
+    const rows = this.db
+      .prepare(
+        `SELECT instance_id, attempt_id, claim_gen, kind, readonly
+         FROM outbox
+         WHERE instance_id = ?
+           AND status = 'Dispatched'
+           AND (boot_id != ? OR lease_until_ms <= ?)
+         ORDER BY attempt_id ASC`,
+      )
+      .all(instanceId, this.bootId, now) as Array<{
+      instance_id: string;
+      attempt_id: number;
+      claim_gen: number;
+      kind: string;
+      readonly: number;
+    }>;
+    return rows.map((r) => ({
+      instanceId: r.instance_id,
+      attemptId: r.attempt_id,
+      claimGen: r.claim_gen,
+      kind: r.kind,
+      readonly: r.readonly === 1,
+    }));
+  }
+
+  /**
+   * Conditional CAS reset for abandoned readonly claims:
+   * requires BOTH exact `expectedClaimGen` AND still abandoned (dead bootId or expired lease),
+   * preventing two concurrent recovery sweeps from resetting a live replacement claim.
+   */
+  resetAbandonedReadonlyToPending(
+    instanceId: string,
+    attemptId: AttemptId,
+    expectedClaimGen: ClaimGen,
+    now: number,
+  ): boolean {
+    const info = this.db
+      .prepare(
+        `UPDATE outbox
+         SET status = 'Pending', boot_id = NULL, lease_until_ms = NULL
+         WHERE instance_id = ?
+           AND attempt_id = ?
+           AND claim_gen = ?
+           AND status = 'Dispatched'
+           AND readonly = 1
+           AND (boot_id != ? OR lease_until_ms <= ?)`,
+      )
+      .run(instanceId, attemptId, expectedClaimGen, this.bootId, now);
+    return Number(info.changes) === 1;
+  }
+
+  /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */
+  claimPendingOutbox(instanceId: string, now: number): OutboxClaim[] {
+    return this.withTransaction(() => {
+      const pending = this.db
+        .prepare(
+          `SELECT attempt_id, claim_gen, kind, payload_json, readonly, timeout_ms, safe_until_ms
+           FROM outbox
+           WHERE instance_id = ? AND status = 'Pending'
+           ORDER BY attempt_id ASC`,
+        )
+        .all(instanceId) as Array<{
+        attempt_id: number;
+        claim_gen: number;
+        kind: string;
+        payload_json: string;
+        readonly: number;
+        timeout_ms: number;
+        safe_until_ms: number | null;
+      }>;
+
+      const claims: OutboxClaim[] = [];
+      const leaseUntil = now + this.leaseDurationMs;
+      const updateStmt = this.db.prepare(
+        `UPDATE outbox
+         SET status = 'Dispatched', claim_gen = ?, boot_id = ?, lease_until_ms = ?
+         WHERE instance_id = ? AND attempt_id = ? AND status = 'Pending'`,
+      );
+
+      for (const row of pending) {
+        const nextGen = row.claim_gen + 1;
+        const info = updateStmt.run(nextGen, this.bootId, leaseUntil, instanceId, row.attempt_id);
+        if (Number(info.changes) === 1) {
+          claims.push({
+            instanceId,
+            attemptId: row.attempt_id,
+            claimGen: nextGen,
+            kind: row.kind,
+            payload: JSON.parse(row.payload_json),
+            readonly: row.readonly === 1,
+            timeoutMs: row.timeout_ms,
+            safeUntilMs: row.safe_until_ms,
+          });
+        }
+      }
+      return claims;
+    });
+  }
+
+  /** Query all Active timers whose deadline is due at `now`. */
+  findDueTimers(instanceId: string, now: number): DueTimer[] {
+    const rows = this.db
+      .prepare(
+        `SELECT timer_id, instance_id, name, due_at_ms
+         FROM timers
+         WHERE instance_id = ? AND status = 'Active' AND due_at_ms <= ?
+         ORDER BY due_at_ms ASC, timer_id ASC`,
+      )
+      .all(instanceId, now) as Array<{
+      timer_id: number;
+      instance_id: string;
+      name: string;
+      due_at_ms: number;
+    }>;
+    return rows.map((r) => ({
+      timerId: r.timer_id,
+      instanceId: r.instance_id,
+      name: r.name,
+      dueAtMs: r.due_at_ms,
+    }));
+  }
+
+  /**
+   * Mechanically derive host wakeup liveness from persisted state, outbox, and timers:
+   * - RunnableNow: Pending outbox row, abandoned Dispatched row (dead boot / expired lease), or due Active timer.
+   * - DueAt(ms):   Earliest future Active timer (or active Dispatched lease expiry).
+   * - Blocked:     Terminal or waiting purely for an external signal.
+   */
+  deriveWake(instanceId: string): WakeStatus {
+    const now = this.nowMs();
+    const env = this.db
+      .prepare(`SELECT is_terminal FROM envelopes WHERE id = ?`)
+      .get(instanceId) as { is_terminal: number } | undefined;
+    if (!env) return { kind: "Blocked" };
+
+    // 1. Any Pending outbox intent -> RunnableNow
+    const pending = this.db
+      .prepare(`SELECT 1 FROM outbox WHERE instance_id = ? AND status = 'Pending' LIMIT 1`)
+      .get(instanceId);
+    if (pending) return { kind: "RunnableNow", reason: "pending_outbox" };
+
+    // 2. Any abandoned Dispatched outbox intent -> RunnableNow
+    const abandoned = this.db
+      .prepare(
+        `SELECT 1 FROM outbox
+         WHERE instance_id = ? AND status = 'Dispatched' AND (boot_id != ? OR lease_until_ms <= ?)
+         LIMIT 1`,
+      )
+      .get(instanceId, this.bootId, now);
+    if (abandoned) return { kind: "RunnableNow", reason: "abandoned_dispatched" };
+
+    // 3. Any due Active timer -> RunnableNow
+    const dueTimer = this.db
+      .prepare(
+        `SELECT name FROM timers
+         WHERE instance_id = ? AND status = 'Active' AND due_at_ms <= ?
+         ORDER BY due_at_ms ASC LIMIT 1`,
+      )
+      .get(instanceId, now) as { name: string } | undefined;
+    if (dueTimer) return { kind: "RunnableNow", reason: `due_timer:${dueTimer.name}` };
+
+    if (env.is_terminal === 1) return { kind: "Blocked" };
+
+    // 4. Earliest future Active timer OR active Dispatched lease expiry -> DueAt
+    const nextTimer = this.db
+      .prepare(
+        `SELECT name, due_at_ms FROM timers
+         WHERE instance_id = ? AND status = 'Active'
+         ORDER BY due_at_ms ASC LIMIT 1`,
+      )
+      .get(instanceId) as { name: string; due_at_ms: number } | undefined;
+
+    const nextLease = this.db
+      .prepare(
+        `SELECT lease_until_ms FROM outbox
+         WHERE instance_id = ? AND status = 'Dispatched' AND lease_until_ms IS NOT NULL
+         ORDER BY lease_until_ms ASC LIMIT 1`,
+      )
+      .get(instanceId) as { lease_until_ms: number } | undefined;
+
+    if (nextTimer && nextLease) {
+      return nextTimer.due_at_ms <= nextLease.lease_until_ms
+        ? { kind: "DueAt", dueAtMs: nextTimer.due_at_ms, timerName: nextTimer.name }
+        : { kind: "DueAt", dueAtMs: nextLease.lease_until_ms, timerName: "outbox_lease" };
+    }
+    if (nextTimer) return { kind: "DueAt", dueAtMs: nextTimer.due_at_ms, timerName: nextTimer.name };
+    if (nextLease) return { kind: "DueAt", dueAtMs: nextLease.lease_until_ms, timerName: "outbox_lease" };
+
+    return { kind: "Blocked" };
+  }
+}

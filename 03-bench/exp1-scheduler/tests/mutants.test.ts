@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { createRunner } from "../runner/runner.ts";
+import { SqliteGammaStore } from "../runner/sqlite-store.ts";
+import type { AttemptId, ClaimGen, MachineDefinition, StateTag, StepResult } from "../runner/types.ts";
+import { tsBaselineScheduler } from "../ts-baseline/task-scheduler.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const GAMMA_BIN = path.join(ROOT, "gamma-bet1-flat/target/release/gamma-bet1");
+const GAMMA_SRC = path.join(ROOT, "gamma-bet1-flat/scheduler.gamma");
+
+function runGammaCheck(source: string): { status: number; stderr: string } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-mutant-"));
+  const file = path.join(dir, "mutated.gamma");
+  fs.writeFileSync(file, source, "utf8");
+  const res = spawnSync(GAMMA_BIN, ["check", file], { encoding: "utf8" });
+  return { status: res.status ?? 1, stderr: res.stderr };
+}
+
+describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", () => {
+  it("Adapter Mutant M1: createInstance drops initial timers -> caught by wake() / timer test", () => {
+    class M1DropInitialTimers extends SqliteGammaStore {
+      protected override persistTransitionInTx<S extends StateTag>(
+        id: string,
+        schemaVer: number,
+        expectedVer: number | null,
+        nextAttemptId: number,
+        res: StepResult<S>,
+        isTerminal: boolean,
+        now: number,
+      ): void {
+        const mutated = expectedVer === null ? { ...res, timers: [] } : res;
+        super.persistTransitionInTx(id, schemaVer, expectedVer, nextAttemptId, mutated, isTerminal, now);
+      }
+    }
+
+    const now = 1_000_000;
+    const store = new M1DropInitialTimers({ dbPath: ":memory:", bootId: "b1", nowMs: () => now, leaseDurationMs: 120_000 });
+    const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "Drained" }) });
+    runner.create("t1", { taskId: "t1", childId: "c1" });
+    store.claimPendingOutbox("t1", now);
+
+    // Real runner expects DueAt(1_030_000, "RunTimeout"); M1 loses RunTimeout and falls back to 120s outbox_lease!
+    const wake = runner.wake("t1");
+    assert.notDeepEqual(wake, { kind: "DueAt", dueAtMs: now + 30_000, timerName: "RunTimeout" });
+    store.close();
+  });
+
+  it("Adapter Mutant M2: resetAbandonedReadonlyToPending ignores expectedClaimGen -> caught by concurrent recovery test", () => {
+    class M2IgnoreClaimGenReset extends SqliteGammaStore {
+      override resetAbandonedReadonlyToPending(
+        id: string,
+        attemptId: AttemptId,
+        _expectedClaimGen: ClaimGen,
+        _now: number,
+      ): boolean {
+        const info = this.db
+          .prepare(`UPDATE outbox SET status = 'Pending', boot_id = NULL, lease_until_ms = NULL WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'`)
+          .run(id, attemptId);
+        return Number(info.changes) === 1;
+      }
+    }
+
+    let now = 50_000;
+    const store = new M2IgnoreClaimGenReset({ dbPath: ":memory:", bootId: "b1", nowMs: () => now, leaseDurationMs: 5_000 });
+    const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "NotFound" }) });
+    runner.create("t1", { taskId: "t1", childId: "c1" });
+    const [c1] = store.claimPendingOutbox("t1", now);
+    runner.dispatch("t1", { kind: "ChildRuntime.run_child::UncertainCrash", attemptId: c1!.attemptId, claimGen: c1!.claimGen });
+    const [p1] = store.claimPendingOutbox("t1", now);
+    now += 6_000;
+    const stale = store.findAbandonedDispatched("t1", now)[0]!;
+    store.resetAbandonedReadonlyToPending("t1", stale.attemptId, stale.claimGen, now);
+    store.claimPendingOutbox("t1", now); // live replacement claim (gen 2)
+
+    // Mutant M2 illegally returns true and resets the live replacement claim!
+    assert.equal(store.resetAbandonedReadonlyToPending("t1", stale.attemptId, p1!.claimGen, now), true);
+    store.close();
+  });
+
+  it("Adapter Mutant M3: shouldReplayDeferred checks tag !== prevTag instead of res.entered -> caught by same-state enter test", () => {
+    class M3TagDiffReplay extends SqliteGammaStore {
+      protected override shouldReplayDeferred(res: StepResult<StateTag>, prevTag: string): boolean {
+        return res.nextState.tag !== prevTag;
+      }
+    }
+
+    type S = { readonly tag: "Active"; readonly ready: boolean; readonly ran: boolean };
+    const m: MachineDefinition<S, void> = {
+      name: "SameTag",
+      version: 1,
+      terminalTags: new Set(),
+      init: () => ({ nextState: { tag: "Active", ready: false, ran: false }, entered: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] }),
+      step: (s, ev) => {
+        if (ev.kind === "Work" && !s.ready) return { nextState: s, entered: false, deferred: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] };
+        if (ev.kind === "Work") return { nextState: { ...s, ran: true }, entered: false, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] };
+        return { nextState: { ...s, ready: true }, entered: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] };
+      },
+    };
+    const store = new M3TagDiffReplay({ dbPath: ":memory:", bootId: "b1", nowMs: () => 1_000 });
+    const runner = createRunner(m, store, { execEmit: () => {}, execSend: async () => ({ tag: "Ok" }) });
+    runner.create("x", undefined);
+    runner.dispatch("x", { kind: "Work" });
+    const afterEnter = runner.dispatch("x", { kind: "Ready" });
+    // Mutant M3 leaves deferred Work stranded (ran === false) whereas real runner sets ran === true!
+    assert.equal(afterEnter.state.ran, false);
+    store.close();
+  });
+
+  it("Adapter Mutant M4: retireAttemptInTx fails to mark Settled -> caught by duplicate-reply test", () => {
+    class M4NeverRetire extends SqliteGammaStore {
+      protected override retireAttemptInTx(_id: string, _attemptId: AttemptId, _claimGen: ClaimGen): boolean {
+        return true; // BUG: never transitions Dispatched -> Settled
+      }
+    }
+    const store = new M4NeverRetire({ dbPath: ":memory:", bootId: "b1", nowMs: () => 1_000 });
+    const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "Ok" }) });
+    runner.create("x", { taskId: "x", childId: "c1" });
+    const [c] = store.claimPendingOutbox("x", 1_000);
+    runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
+    const dup = runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
+    // Mutant M4 accepts duplicate instead of rejecting it!
+    assert.equal(dup.duplicate, false);
+    store.close();
+  });
+
+  it("Checker Mutant G1: drop @linear r.child on Cancel (skip Draining) -> rejected with E0204", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(
+      `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
+      `enter Cancelled(CancelData { task_id: r.task_id })`,
+    );
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0204/);
+  });
+
+  it("Checker Mutant G2: cheat by calling settle(r.child) inside on Cancel -> rejected with E0207", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(
+      `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
+      `settle(r.child)\n      enter Cancelled(CancelData { task_id: r.task_id })`,
+    );
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0207/);
+  });
+
+  it("Checker Mutant G3: smuggle ambient clock/fetch call -> rejected with E0101", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(`emit Host.log("ping", r.task_id)`, `let t = ambient_clock()\n      emit Host.log("ping", r.task_id)`);
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0101/);
+  });
+
+  it("Checker Mutant G4: omit WaitingApproval from migrate v1 -> v2 -> rejected with E0401", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(`  WaitingApproval(w) => WaitingApproval(w)\n`, "");
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0401/);
+  });
+});

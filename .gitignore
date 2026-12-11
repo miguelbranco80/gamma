@@ -26,7 +26,10 @@ erl_crash.dump
 # Lean 4 / Lake
 .lake/
 
-# TLA+ / TLC / Dafny temporary artifacts
+# TLA+ / TLC / Dafny / SQLite temporary artifacts
 **/states/
 **/.*-mutants/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 tools/

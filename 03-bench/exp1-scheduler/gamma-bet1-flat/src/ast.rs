@@ -1,0 +1,298 @@
+// AST for the flat Bet 1 core language (Experiment 1).
+#![allow(dead_code)]
+
+#[derive(Debug, Clone)]
+pub struct Program {
+    pub module_name: String,
+    pub version: u32,
+    pub types: Vec<TypeDecl>,
+    pub externals: Vec<ExternalDecl>,
+    pub events: Vec<VariantDecl>,
+    pub state_versions: Vec<StateVersionDecl>,
+    pub migrations: Vec<MigrateDecl>,
+    pub machine: MachineDecl,
+}
+
+#[derive(Debug, Clone)]
+pub enum TypeDecl {
+    Record {
+        name: String,
+        fields: Vec<FieldDecl>,
+        line: usize,
+    },
+    Enum {
+        name: String,
+        variants: Vec<VariantDecl>,
+        line: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct FieldDecl {
+    pub name: String,
+    pub ty: TypeRef,
+    pub is_linear: bool,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct TypeRef {
+    pub name: String,
+    pub arg: Option<Box<TypeRef>>,
+}
+
+#[derive(Debug, Clone)]
+pub struct VariantDecl {
+    pub tag: String,
+    pub payload: Option<TypeRef>,
+    pub is_linear_payload: bool,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct ExternalDecl {
+    pub name: String,
+    pub ops: Vec<ExternalOp>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum ExternalOp {
+    Emit {
+        name: String,
+        params: Vec<FieldDecl>,
+        line: usize,
+    },
+    Send {
+        name: String,
+        readonly: bool,
+        params: Vec<FieldDecl>,
+        replies: Vec<ReplyVariant>,
+        line: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct ReplyVariant {
+    pub tag: String,
+    pub payload: Option<TypeRef>,
+    /// True when this external reply is authorized to settle a `@linear` handle (e.g. Done, Failed, Drained).
+    pub settles_linear: bool,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct StateVersionDecl {
+    pub version: u32,
+    pub states: Vec<StateVariantDecl>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct StateVariantDecl {
+    pub tag: String,
+    pub payload: Option<TypeRef>,
+    pub is_terminal: bool,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct MigrateDecl {
+    pub from_ver: u32,
+    pub to_ver: u32,
+    pub arms: Vec<MigrateArm>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct MigrateArm {
+    pub from_tag: String,
+    pub binding: Option<String>,
+    pub body: Expr,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct MachineDecl {
+    pub name: String,
+    pub uses: Vec<String>,
+    pub init: InitDecl,
+    pub handlers: Vec<StateBlock>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct InitDecl {
+    pub params: Vec<FieldDecl>,
+    pub body: Block,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct StateBlock {
+    pub state_tag: String,
+    pub binding: Option<String>,
+    pub timer: Option<TimerDecl>,
+    pub defers: Vec<(String, usize)>,
+    pub ignores: Vec<(String, usize)>,
+    pub ons: Vec<OnHandler>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct TimerDecl {
+    pub duration_ms: u64,
+    pub event_name: String,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct OnHandler {
+    pub patterns: Vec<EventPattern>,
+    pub body: Block,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct EventPattern {
+    /// Either "Cancel", "RunTimeout", or "ChildRuntime.run_child::Done"
+    pub event_key: String,
+    pub binding: Option<String>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Block {
+    pub stmts: Vec<Stmt>,
+    pub tail: Transition,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum Stmt {
+    Let {
+        name: String,
+        value: Expr,
+        line: usize,
+    },
+    Emit {
+        external: String,
+        op: String,
+        args: Vec<(Option<String>, Expr)>,
+        line: usize,
+    },
+    Send {
+        bind: Option<String>,
+        external: String,
+        op: String,
+        args: Vec<(Option<String>, Expr)>,
+        line: usize,
+    },
+    CancelAttempt {
+        attempt_expr: Expr,
+        line: usize,
+    },
+    Settle {
+        target: Expr,
+        line: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub enum Transition {
+    Enter {
+        state_tag: String,
+        payload: Option<Expr>,
+        line: usize,
+    },
+    Stay {
+        state_tag: String,
+        payload: Option<Expr>,
+        line: usize,
+    },
+    If {
+        cond: Expr,
+        then_block: Box<Block>,
+        else_block: Box<Block>,
+        line: usize,
+    },
+    Match {
+        scrutinee: Expr,
+        arms: Vec<MatchArm>,
+        line: usize,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct MatchArm {
+    pub tag: String,
+    pub binding: Option<String>,
+    pub block: Block,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum Expr {
+    Ident {
+        name: String,
+        line: usize,
+    },
+    Field {
+        base: Box<Expr>,
+        field: String,
+        line: usize,
+    },
+    IntLit(i64, usize),
+    StrLit(String, usize),
+    NullLit(usize),
+    RecordLit {
+        type_name: String,
+        fields: Vec<(String, Expr)>,
+        line: usize,
+    },
+    RecordWith {
+        base: Box<Expr>,
+        updates: Vec<(String, Expr)>,
+        line: usize,
+    },
+    Variant {
+        tag: String,
+        payload: Option<Box<Expr>>,
+        line: usize,
+    },
+    BinOp {
+        op: String,
+        lhs: Box<Expr>,
+        rhs: Box<Expr>,
+        line: usize,
+    },
+    Call {
+        callee: String,
+        args: Vec<Expr>,
+        line: usize,
+    },
+    SendExpr {
+        external: String,
+        op: String,
+        args: Vec<(Option<String>, Expr)>,
+        line: usize,
+    },
+}
+
+impl Expr {
+    pub fn line(&self) -> usize {
+        match self {
+            Expr::Ident { line, .. }
+            | Expr::Field { line, .. }
+            | Expr::IntLit(_, line)
+            | Expr::StrLit(_, line)
+            | Expr::NullLit(line)
+            | Expr::RecordLit { line, .. }
+            | Expr::RecordWith { line, .. }
+            | Expr::Variant { line, .. }
+            | Expr::BinOp { line, .. }
+            | Expr::Call { line, .. }
+            | Expr::SendExpr { line, .. } => *line,
+        }
+    }
+}

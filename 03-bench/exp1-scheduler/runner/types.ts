@@ -1,0 +1,112 @@
+// Core types for the shared transactional-outbox SQLite runner.
+// Used identically by `ts-baseline` and `gamma-bet1-flat` generated code.
+
+export type AttemptId = number;
+export type ClaimGen = number;
+
+export interface TimerSpec {
+  readonly name: string;
+  /** Relative duration in ms from the commit timestamp `nowMs`, OR absolute timestamp when `absolute` is true. */
+  readonly delayMs: number;
+  readonly absolute?: boolean;
+}
+
+export interface OutboxIntent {
+  /** Stable attempt ID allocated deterministically inside `step()` / `init()`. */
+  readonly attemptId: AttemptId;
+  readonly kind: string;
+  readonly payload: unknown;
+  readonly readonly: boolean;
+  readonly timeoutMs: number;
+  /** Optional absolute ms cutoff after which the outbox refuses to dispatch and returns `Expired`. */
+  readonly safeUntilMs?: number;
+}
+
+export interface EmitCmd {
+  readonly kind: string;
+  readonly payload: unknown;
+}
+
+export interface StateTag {
+  readonly tag: string;
+}
+
+export interface StepResult<S extends StateTag> {
+  readonly nextState: S;
+  /**
+   * Explicit transition marker:
+   * - `true`  (`enter`): resets timers, persists `timers`, replays `deferred_inbox` FIFO.
+   * - `false` (`stay`):  preserves existing timers, does NOT replay `deferred_inbox`.
+   */
+  readonly entered: boolean;
+  /** True when the current state deferred this event (`defer`) into `deferred_inbox`. */
+  readonly deferred?: boolean;
+  readonly emits: readonly EmitCmd[];
+  readonly outboxCmds: readonly OutboxIntent[];
+  readonly cancelledAttempts: readonly AttemptId[];
+  readonly timers: readonly TimerSpec[];
+}
+
+export interface InboundEvent {
+  readonly kind: string;
+  readonly payload?: unknown;
+  /** Optional idempotency ID for external caller deduplication. */
+  readonly eventId?: string;
+  /** Present when delivering a reply/expiry/crash for an outbox `send` command. */
+  readonly attemptId?: AttemptId;
+  /** Claim generation fencing token required to match the currently active `Dispatched` claim. */
+  readonly claimGen?: ClaimGen;
+  /** Present when delivering a persisted timer firing (ensures exact-once timer retirement). */
+  readonly timerId?: number;
+}
+
+export interface MachineDefinition<S extends StateTag, InitArgs, OldS extends StateTag = S> {
+  readonly name: string;
+  readonly version: number;
+  readonly terminalTags: ReadonlySet<string>;
+  init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number): StepResult<S>;
+  step(state: S, event: InboundEvent, allocAttemptId: () => AttemptId, nowMs: number): StepResult<S>;
+  migrate?(fromVersion: number, oldState: OldS): S;
+}
+
+export interface DurableAcceptance<S extends StateTag> {
+  readonly accepted: boolean;
+  readonly duplicate: boolean;
+  readonly deferred: boolean;
+  readonly version: number;
+  readonly state: S;
+  readonly emits: readonly EmitCmd[];
+}
+
+export type WakeStatus =
+  | { readonly kind: "RunnableNow"; readonly reason: string }
+  | { readonly kind: "DueAt"; readonly dueAtMs: number; readonly timerName: string }
+  | { readonly kind: "Blocked" };
+
+export interface OutboxClaim {
+  readonly instanceId: string;
+  readonly attemptId: AttemptId;
+  readonly claimGen: ClaimGen;
+  readonly kind: string;
+  readonly payload: unknown;
+  readonly readonly: boolean;
+  readonly timeoutMs: number;
+  readonly safeUntilMs: number | null;
+}
+
+export interface SendReply {
+  readonly tag: string;
+  readonly value?: unknown;
+}
+
+export interface RunnerEffects {
+  execEmit(cmd: EmitCmd): void;
+  execSend(claim: OutboxClaim): Promise<SendReply>;
+}
+
+export interface PumpStats {
+  readonly timersFired: number;
+  readonly abandonedRecovered: number;
+  readonly intentsDispatched: number;
+  readonly intentsExpired: number;
+}

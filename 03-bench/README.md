@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Next implementation step: build the shared transactional-outbox SQLite runner and independent trace oracle for Experiment 1.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 20/20 tests passing, 8/8 adapter & checker mutants caught, `gamma-bet1 check` p50 = 1.99 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*

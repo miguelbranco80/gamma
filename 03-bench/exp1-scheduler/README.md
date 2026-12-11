@@ -1,0 +1,49 @@
+# Experiment 1 — Transactional-Outbox SQLite Runner & Obligation Checker (`03-bench/exp1-scheduler/`)
+
+## Question tested
+
+On a realistic Pi `TaskScheduler` ownership/cancellation slice running over the **exact same transactional-outbox SQLite runner** (`WAL` + `synchronous=FULL`), what does a minimal flat Bet 1 static checker (`gamma-bet1`) actually catch beyond a strong, idiomatic exhaustive TypeScript baseline (`strict: true`, `assertNever`, exhaustive `v1 → v2` migration) — and at what edit-loop and runtime cost?
+
+## What is here
+
+- **`runner/`** (`types.ts`, `sqlite-store.ts`, `runner.ts`) — Real `node:sqlite` transactional-outbox runner implementing:
+  - Unified `create()` / `dispatch()` durable persistence (`envelopes`, `consumed_events`, `outbox`, `timers`, `deferred_inbox`).
+  - Atomic `(attemptId, claimGen)` retirement, conditional CAS recovery on `(attemptId, claimGen)`, exact-once `timerId` firing, explicit `entered` flag driving FIFO `deferred_inbox` replay (even on same-state `enter`), fresh pre-send `safe_until` cutoff, derived `wake()`, and decoupled `dispatch()` vs. `pump()`.
+- **`ts-baseline/task-scheduler.ts`** — Idiomatic exhaustive TypeScript reducer (`assertNever`, exhaustive `migrateV1ToV2`).
+- **`gamma-bet1-flat/`** — Zero-crate Rust compiler (`src/{ast,parser,checker,codegen_ts,main}.rs`) implementing flat Bet 1’s 5-rule grammar, `@linear` obligation flow checking (`E0204`/`E0205`/`E0206`/`E0207`), closed purity (`E0101`/`E0102`), send timeout/`UncertainCrash` rules (`E0311`/`E0318`), total `migrate` (`E0401`), exhaustive `(State, Event)` coverage (`E0602`), and readable TypeScript codegen (`generated/task-scheduler.ts`).
+- **`tests/`** — Independent trace oracle (`oracle.ts`), file-backed SQLite restart/concurrency/TOCTOU/upgrade tests (`runner.test.ts`), exact TS-vs-Gamma trace parity (`parity.test.ts`), 4 SQLite adapter mutants + 4 static checker mutants (`mutants.test.ts`), the deciding `ForceCancel` obligation-dropping edit experiment (`obligation-edit.test.ts`), and pinned latency benchmarks (`bench.ts`).
+
+## Prerequisites
+
+- **Node.js >= 24** (native `.ts` execution, `node:sqlite`, `node:test`)
+- **Rust / Cargo** (`rustc >= 1.80`; verified with `rustc 1.93.1`)
+- Dev dependencies installed once (`npm install` installs `typescript` + `@types/node` for real `tsc --noEmit` comparison)
+
+## Exact commands to re-run
+
+```bash
+cd 03-bench/exp1-scheduler
+npm install
+npm run build:checker
+npm run check:gamma
+npm run build:gamma
+npm run check:ts
+npm test
+npm run bench
+```
+
+## Observed results (verified locally, 11 December 2026)
+
+- **All 20 / 20 tests pass** (`runner.test.ts`: 6/6, `parity.test.ts`: 4/4 exact trace matches, `mutants.test.ts`: 8/8 caught — 4 SQLite adapter mutants + 4 checker mutants, `obligation-edit.test.ts`: 2/2).
+- **Deciding edit (`ForceCancel` stranding live child):**
+  - Strict `tsc --noEmit` on `ts-baseline`: **exits `0`** (silently compiles the orphaned-child bug).
+  - `gamma-bet1 check` on `scheduler.gamma`: **exits `1`** with `error[E0204]: linear obligation 'r.child' dropped without discharge before entering 'Cancelled'`.
+  - Attempting to cheat by calling `settle(r.child)` inside `on Cancel` is also rejected (`error[E0207]`: only `external` replies marked `settles` may discharge a `@linear` handle).
+  - Routing `ForceCancel` through durable `Draining` passes **both** `tsc` and `gamma-bet1 check`.
+- **Measured latencies (cold process spawn + file-backed SQLite `journal_mode=WAL`, `synchronous=FULL`):**
+  - `gamma-bet1 check`: **p50 = 1.99 ms, p95 = 3.12 ms** *(NFR < 100 ms)*
+  - `gamma-bet1 build`: **p50 = 1.97 ms, p95 = 2.80 ms** *(NFR < 200 ms)*
+  - `tsc --noEmit`: **p50 = 64.93 ms, p95 = 65.82 ms**
+  - SQLite `create()` durable acceptance (`N=100`): **p50 = 0.11 ms, p95 = 1.61 ms**
+  - SQLite `dispatch()` durable acceptance (`N=100`): **p50 = 0.05 ms, p95 = 0.09 ms**
+  - `pump()` incl. in-memory stub send (`N=100`): **p50 = 0.29 ms, p95 = 1.44 ms**

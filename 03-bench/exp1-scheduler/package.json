@@ -1,0 +1,18 @@
+{
+  "name": "gamma-exp1-scheduler",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:checker": "cargo build --release --manifest-path gamma-bet1-flat/Cargo.toml",
+    "check:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 check gamma-bet1-flat/scheduler.gamma",
+    "build:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 build gamma-bet1-flat/scheduler.gamma gamma-bet1-flat/generated/task-scheduler.ts",
+    "check:ts": "npx tsc --noEmit",
+    "test": "node --test tests/runner.test.ts tests/parity.test.ts tests/mutants.test.ts tests/obligation-edit.test.ts",
+    "bench": "node tests/bench.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2"
+  }
+}
