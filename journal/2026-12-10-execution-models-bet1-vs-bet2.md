@@ -1,6 +1,6 @@
 # 2026-12-10 — Execution Models: Bet 1 (Statecharts + P) vs. Bet 2 (Synchronous Direct Flow)
 
-Red-penning [04-designs/gamma-guide.md](../04-designs/gamma-guide.md) (Draft v0.1) surfaced two structural gaps:
+Red-penning the initial Draft v0.1 guide (since removed; preserved in git history) surfaced two structural gaps:
 1. **Execution-model clash:** Draft v0.1 mixed explicit state-machine handlers (`on WaitingApproval(w)`) with blocking calls (`await_signal`, `join_fail_fast`) inside the same handler.
 2. **External side-effect gap:** Earlier drafts only modeled non-recoverable remote APIs (`Bank.payout` with `UncertainCrash`), leaving ordinary side effects like `console.log`, structured metrics, and same-database SQL writes (`INSERT`/`UPDATE`) unclear — and risking keyword creep if patched one-by-one.
 
