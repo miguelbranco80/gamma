@@ -136,7 +136,7 @@ watching Signal::Cancel => return Cancelled(req) {
 }
 ```
 
-- **Strengths:** Arguably the cleanest concurrency and cancellation ergonomics ever invented. Timeouts, racing, parallel fan-out, and guaranteed resource teardown are lexical properties of the syntax — zero manual `@linear` slot-draining boilerplate — yet the compiler still flattens nested `par` trees into a **deterministic finite automaton (DFA)** with bounded reaction time and zero data races.
+- **Strengths:** Arguably the cleanest concurrency and cancellation ergonomics ever invented. Timeouts, racing, parallel fan-out, and guaranteed resource teardown are lexical properties of the syntax — zero manual linear slot-draining boilerplate — yet the compiler still flattens nested `par` trees into a **deterministic finite automaton (DFA)** with bounded reaction time and zero data races.
 - **Limitations:** Because `par` blocks can nest arbitrarily, a suspended durable program holds a *tree* of active trail program counters rather than a single flat state tag. Upgrading a live suspended `v1` tree to `v2` code is subtle unless durable persistence is restricted to explicitly named, versioned checkpoints.
 
 ---

@@ -8,6 +8,7 @@ import path from "node:path";
 import { gammaGeneratedScheduler } from "../gamma-bet1-flat/generated/task-scheduler.ts";
 import { createRunner } from "../runner/runner.ts";
 import { SqliteGammaStore } from "../runner/sqlite-store.ts";
+import { NONE } from "../runner/types.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const TSC_BIN = path.join(ROOT, "node_modules/.bin/tsc");
@@ -71,7 +72,7 @@ async function main() {
   for (let i = 0; i < N; i++) {
     const id = `task-${i}`;
     const t0 = performance.now();
-    runner.create(id, { taskId: id, childId: `child-${i}` });
+    runner.create(id, { taskId: id, childId: `child-${i}`, safeWindowMs: NONE });
     createTimes.push(performance.now() - t0);
 
     const t1 = performance.now();

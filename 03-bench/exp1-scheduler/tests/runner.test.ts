@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { createRunner } from "../runner/runner.ts";
 import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import type { MachineDefinition, OutboxClaim, SendReply, StepResult } from "../runner/types.ts";
+import { NONE, some, type MachineDefinition, type OutboxClaim, type SendReply, type StepResult } from "../runner/types.ts";
 import { tsBaselineScheduler } from "../ts-baseline/task-scheduler.ts";
 
 function tmpDbPath(name: string): string {
@@ -27,7 +27,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
         execSend: async () => ({ tag: "Done", value: { output: "ok" } }),
       });
 
-      const acc = runner1.create("t1", { taskId: "t1", childId: "c1" });
+      const acc = runner1.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
       assert.equal(acc.state.tag, "Running");
       assert.equal(runner1.wake("t1").kind, "RunnableNow"); // pending run_child outbox
 
@@ -71,7 +71,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
       },
       execSend: async () => ({ tag: "Drained" }),
     });
-    runnerA.create("t-timer", { taskId: "t-timer", childId: "c-timer" });
+    runnerA.create("t-timer", { taskId: "t-timer", childId: "c-timer", safeWindowMs: NONE });
     // Pretend run_child is already settled to Pending->Dispatched on same boot with 120s lease, then close & reopen with same bootId to isolate pure timer survival
     storeA.claimPendingOutbox("t-timer", now);
     storeA.close();
@@ -121,7 +121,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
     });
 
     // create() commits durably and returns immediately WITHOUT calling execSend!
-    const acc = runner.create("t-dec", { taskId: "t-dec", childId: "c-dec" });
+    const acc = runner.create("t-dec", { taskId: "t-dec", childId: "c-dec", safeWindowMs: NONE });
     assert.equal(acc.accepted, true);
     assert.equal(acc.state.tag, "Running");
 
@@ -145,7 +145,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
       execSend: async () => ({ tag: "NotFound" }),
     });
 
-    runner.create("t-aba", { taskId: "t-aba", childId: "c-aba" });
+    runner.create("t-aba", { taskId: "t-aba", childId: "c-aba", safeWindowMs: NONE });
     // Claim run_child (attempt 1, gen 1), then deliver UncertainCrash -> triggers readonly probe_child (attempt 2)
     const [runClaim] = store.claimPendingOutbox("t-aba", now);
     assert.ok(runClaim);
@@ -236,7 +236,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
     });
 
     // Safe window = 6 days
-    runner.create("t-exp", { taskId: "t-exp", childId: "c-exp", safeWindowMs: 6 * 86_400_000 });
+    runner.create("t-exp", { taskId: "t-exp", childId: "c-exp", safeWindowMs: some(6 * 86_400_000) });
     const stats = await runner.pump("t-exp");
     assert.equal(stats.intentsExpired, 1);
     assert.equal(sendCalls, 0); // execSend was NEVER invoked for run_child past safe_until!

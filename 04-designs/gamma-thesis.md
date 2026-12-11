@@ -37,10 +37,10 @@ Rather than verifying arbitrary general-purpose code — or leaving a hand-writt
   - *Effect polymorphism* allows generic helpers to remain reusable across effect rows (Koka style).
 
 ### Pillar 2 — Linear obligations, derived liveness & fault-isolation domains
-- **Strictly `@linear` protocol obligations (not ordinary values):** Ordinary data stays ergonomic; **obligations** are linear (must be explicitly consumed once, never silently dropped — Austral / Idris 2 / Nulang `lineariso` lesson):
-  - Spawning a foreground child returns `@linear Child<R>`.
-  - Starting an in-flight batch, holding a lock, or deferring recovery work creates a `@linear Obligation`.
-  - **Compiler law & durable draining:** No scope or parent task may enter a terminal state (`Done`, `Cancelled`, `Rejected`, `Idle`) while holding any unconsumed `@linear` obligation along *any* path. When cancellation fires with live children, the machine must persist an explicit durable **`Draining`** state until every child acks settlement — never persisting terminal state before asynchronous drain completes.
+- **Strictly `linear` protocol obligations (not ordinary values):** Ordinary data stays ergonomic; **obligation types** are declared `linear type` (must be explicitly consumed or transferred once, never silently dropped, propagating automatically to enclosing records and collections — Austral / Idris 2 / Nulang `lineariso` lesson):
+  - Spawning a foreground child yields a `linear type` handle (e.g. `ChildHandle`).
+  - Starting an in-flight batch, holding a lock, or deferring recovery work creates a `linear type` obligation.
+  - **Compiler law & durable draining:** No scope or parent task may enter a `terminal` state (`Done`, `Cancelled`, `Rejected`, `Idle`) while holding any unconsumed `linear` obligation along *any* path. When cancellation fires with live children, the machine must persist an explicit durable **`Draining`** state until every child acks settlement — never persisting terminal state before asynchronous drain completes.
 - **Transactional outbox, `attempt_id` correlation & derived `wake()`:**
   - Outgoing remote/child command intents and monotonic `attempt_id`s are persisted **atomically in the same transaction** as the state transition (Reliable State Machines inbox/outbox lesson), and late replies are correlated by `attempt_id` so stale completions cannot settle newer attempts.
   - Host liveness (`wake()`) is **derived mechanically** from persisted state, due timers, and durable pending obligations (`runnable now | due later | blocked`) — making `wake()` / `resume()` drift structurally impossible.
@@ -69,9 +69,9 @@ To avoid second-system bloat, start with the smallest core that can genuinely ru
 
 | Feature | `γ0` (First prototype) | `γ1+` (Only once `γ0` proves itself) |
 | --- | --- | --- |
-| **Data model** | Pure immutable ADTs/records + simple refinements (`> 0`) | Generic polymorphism, advanced liquid refinements, FBIP optimization |
+| **Data model** | Pure immutable ADTs/records + built-in `Option`/`List`/`Map`/`Set` (no `null`, no user generics) + simple refinements (`> 0`) | Advanced liquid refinements, FBIP optimization (user generics intentionally avoided unless benchmarks demand them) |
 | **Effects** | Closed core set: `Pure`, `Durable<S, V>`, `Timed`, `External`, `Fenced` | User-defined row-polymorphic effects & nested handlers |
-| **Linearity & lifetimes** | `@linear` child/obligation tokens + derived `wake()` | Full multi-party session types |
+| **Linearity & lifetimes** | `linear type` obligation handles + derived `wake()` | Full multi-party session types |
 | **Module security** | Sealed opaque tokens across modules + explicit capability parameters | Full ETAS temporal trace specs & automatic residual-check synthesis |
 | **Upgrades & isolation** | Explicit named suspension states + total `migrate : S@v1 -> S@v2` + restart limits | Multi-node rolling-upgrade orchestration & rich OTP supervision trees |
 | **Targets** | Clean TypeScript or Rust codegen + auto-simulator + TLA+/Lean model export | Dual Rust + TS backends, Veil refinement proofs, runtime trace-validation CI |
@@ -83,7 +83,7 @@ To avoid second-system bloat, start with the smallest core that can genuinely ru
 A control-plane language fails in real engineering teams if its build loop feels sluggish, its generated code looks alien, or its setup requires hand-writing plumbing. These are hard engineering constraints for `γ`, not afterthoughts:
 
 - **Instant edit-loop speed (`sqlc` class, zero JVM startup lag):**
-  - `gamma check` (parse, types, refinements, `@linear`, exhaustive events, `migrate`): **< 100 ms** on a typical 10-machine repo (imperceptible in save-hooks, LSP, and coding-agent loops).
+  - `gamma check` (parse, types, refinements, `linear`, exhaustive events, `migrate`): **< 100 ms** on a typical 10-machine repo (imperceptible in save-hooks, LSP, and coding-agent loops).
   - `gamma build` (TypeScript or Rust codegen): **< 200 ms** (friendly to watch mode, `vite`, and Cargo `build.rs`).
   - `gamma test` (scenarios + deterministic fault simulator + mutation gate): **< 5 s** locally; heavier `gamma verify` (TLA+ / Lean 4) stays in PR/CI without slowing edit-save.
 - **Zero-wrapper runtime & native boundary speed:**
@@ -105,7 +105,7 @@ A control-plane language fails in real engineering teams if its build loop feels
 | **Lean 4 (+ Veil)** | Operational semantics & soundness proof of `γ0`, unbounded invariants, `#print axioms` anti-cheat |
 | **Koka & Haskell** | Static effect tracking (zero ambient I/O/clocks), effect polymorphism, property-based fuzzing |
 | **Unison** | Versioned, unambiguous identity of suspended states across deployments |
-| **Austral & Idris 2** | Strict `@linear` obligations (no silent drops) & zero-ambient capability security |
+| **Austral & Idris 2** | Strict `linear` obligations (no silent drops) & zero-ambient capability security |
 | **F\* / Dafny** | SMT-checked executable cores + clean separation from unverified host adapters |
 | **TLA+ / Quint & P** | Global safety + temporal liveness (`P ~> Q`) + exhaustive `defer`/`ignore` + runtime trace validation (`B_impl ⊆ B_spec`) |
 | **Reliable State Machines (RSM / P#)** | Atomic transactional state + durable inbox/outbox command intents, failure-transparency framing, systematic fault testing |
@@ -119,10 +119,10 @@ A control-plane language fails in real engineering teams if its build loop feels
 ## 6. Falsification criteria & direct stress tests
 
 This thesis should be revised or rejected if any of four failure modes dominate in practice:
-1. **Linearity ergonomics cliff:** `@linear` obligations + cancellation/timeouts turn real schedulers or consensus code into unreadable ceremony.
+1. **Linearity ergonomics cliff:** `linear` obligations + cancellation/timeouts turn real schedulers or consensus code into unreadable ceremony.
 2. **Irreducible adapter gap:** Even with generated host wiring, the remaining OS/DB/network adapter still harbors most real bugs.
 3. **Proof wall (Vero):** Global inductive invariants over realistic data structures stall solver/proof automation beyond practical maintenance cost.
-4. **Language/checker vs. RSM-style library verdict:** Reliable State Machines (ECOOP 2019) already demonstrates transactional state + inbox/outbox failure transparency + systematic testing as a framework. `γ`’s sharper falsifiable claim is whether **typed `@linear` obligations, durable draining, derived `wake()`, and versioned `v1 → v2` recovery** catch additional real bugs during ordinary edits compared to a disciplined TypeScript/Rust library running on the exact same transactional-outbox SQLite runner. If both deliver comparable protection and maintenance cost, keep the runner as a library rather than inventing a language.
+4. **Language/checker vs. RSM-style library verdict:** Reliable State Machines (ECOOP 2019) already demonstrates transactional state + inbox/outbox failure transparency + systematic testing as a framework. `γ`’s sharper falsifiable claim is whether **typed `linear` obligations, durable draining, derived `wake()`, and versioned `v1 → v2` recovery** catch additional real bugs during ordinary edits compared to a disciplined TypeScript/Rust library running on the exact same transactional-outbox SQLite runner. If both deliver comparable protection and maintenance cost, keep the runner as a library rather than inventing a language.
 
 ### Direct benchmarks to test `γ0` against
 1. **First experiment — Pi Durable `wake()` regressions & `Writer` stale replies:** Run a handwritten typed TypeScript reducer and a minimal flat Bet 1 checker against the **same** transactional-outbox SQLite runner, independently authored trace expectations, held-out faults, and adapter mutants — checking whether Bet 1 makes known `wake()` (`S1`–`S3`), stale-reply, or `Writer` (`Bugs 1–4`, `SM1`–`SM4`) classes impossible or caught earlier without extra trusted glue.

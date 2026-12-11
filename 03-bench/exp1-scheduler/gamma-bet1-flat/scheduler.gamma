@@ -7,15 +7,15 @@ version 2
 // ------------------------------------------------------------------
 // 1. Named records (AND types) and tagged enums (OR types)
 // ------------------------------------------------------------------
-type ChildHandle  { child_id: String }
-type DrainTarget  = ToCancelled | ToTimedOut
-type ApproveInput { approver: String }
-type ChildOutput  { output: String }
-type ChildError   { reason: String }
+linear type ChildHandle { child_id: String }
+type DrainTarget        = ToCancelled | ToTimedOut
+type ApproveInput       { approver: String }
+type ChildOutput        { output: String }
+type ChildError         { reason: String }
 
 type RunDataV1 {
   task_id:       String
-  child:         @linear ChildHandle
+  child:         ChildHandle
   child_attempt: AttemptId
   retries:       Nat
   safe_until_ms: Instant
@@ -23,7 +23,7 @@ type RunDataV1 {
 
 type RunDataV2 {
   task_id:       String
-  child:         @linear ChildHandle
+  child:         ChildHandle
   child_attempt: AttemptId
   retries:       Nat
   safe_until_ms: Instant
@@ -32,7 +32,7 @@ type RunDataV2 {
 
 type DrainData {
   task_id:       String
-  child:         @linear ChildHandle
+  child:         ChildHandle
   drain_attempt: AttemptId
   target:        DrainTarget
 }
@@ -119,7 +119,11 @@ migrate v1 -> v2 {
 machine TaskScheduler uses Host, ChildRuntime {
   init(task_id: String, child_id: String, safe_window_ms: Option<Duration>) => {
     let child = ChildHandle { child_id: child_id }
-    let safe_until_ms = now + safe_window_ms
+    let window_ms = match safe_window_ms {
+      Some(w) => w
+      None    => 1h
+    }
+    let safe_until_ms = now + window_ms
     let child_attempt = send ChildRuntime.run_child(task_id, child.child_id, timeout: 10s, safe_until: safe_until_ms)
     emit Host.log("task_started", task_id)
     enter Running(RunDataV2 {

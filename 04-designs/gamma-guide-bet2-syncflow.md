@@ -44,8 +44,8 @@ Under the hood, the compiler lowers `Reminder` into the exact same two states (`
 
 Bet 2 shares the exact same four core rules as Bet 1:
 
-1. **`@linear` ("must be handled once, never silently dropped"):**
-   If a dynamic job or in-flight batch handle escapes a lexical `par`/`race` block, marking it `@linear` means **every path (success, error, timeout, cancel) must explicitly settle or cancel it once.** Inside `par`, `race`, and `watching`, fixed children are cleaned up automatically by lexical `finalize`.
+1. **`linear type` ("must be handled once, never silently dropped"):**
+   If a dynamic job or in-flight batch handle escapes a lexical `par`/`race` block, declaring its type `linear type AdmittedPart { ... }` (zero `@` annotations) means **every path (success, error, timeout, cancel) must explicitly settle or transfer it once**, and linearity propagates automatically to enclosing records and collections. Inside `par`, `race`, and `watching`, fixed children are cleaned up automatically by lexical `finalize`.
 2. **`sealed` ("only this file can create one"):**
    If module `Approval` defines `sealed type ApprovedToken`, **only functions inside `Approval` can create one**. No sibling module or host TS/Rust code can forge one to skip approval.
 3. **`UncertainCrash` ("maybe the external call happened before we died"):**
@@ -74,7 +74,7 @@ Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 | Keyword | Plain meaning |
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
-| `type`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `sealed` restricts construction to this module. |
+| `type`, `linear`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `linear` forbids copying or silently dropping values of the type; `sealed` restricts construction to this module. |
 | `external`, `emit`, `send`, `readonly` | Declares and invokes external operations: one-way `emit` or two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries). |
 | `flow`, `uses` | Declares a durable control-plane procedure (and its external interfaces), lowered into a flat state machine. |
 | `checkpoint`, `defer` | Names a durable pause region, its saved variables, and any early signals buffered (`defer`) for later stages. |
@@ -88,7 +88,7 @@ Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 
 | Keyword | Plain meaning |
 | --- | --- |
-| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where`, `with` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export, refinement predicate, record update (`r with { f: v }`). |
+| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where`, `with` | Local binding, branch, exhaustive match, deterministic loop (consumes `List`s of `linear` items), pure helper, export, refinement predicate, record update (`r with { f: v }`). |
 
 ### Contract block (human-owned — identical to Bet 1)
 
@@ -130,12 +130,13 @@ module Approval {
 | `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
 | Record (**AND** type) | named fields (`type R { ... }`) | `{ readonly a: T; ... }` | `struct R { ... }` | Zero |
 | Enum (**OR** type) | unit or single-payload (`Tag` / `Tag(T)`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
-| `Option<T>` | present or absent | `T \| undefined` | `Option<T>` | Zero |
+| `Option<T>` | built-in OR type (`None \| Some(T)`, zero `null`) | `{ readonly tag: "None" } \| { readonly tag: "Some"; readonly value: T }` | `Option<T>` | Zero (lossless JSON & nesting) |
 | `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
-| `Map<K, V>` / `Set<T>` | deterministic sorted order | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `Map<K, V>` / `Set<T>` | deterministic sorted order (`K` / `T` non-linear) | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `linear type` | must be consumed/transferred once (propagates to containers) | plain TS record/enum (checked statically) | non-`Copy` `struct`/`enum` | Zero (erased at runtime) |
 | `sealed type` | opaque capability token | branded TS type (`unique symbol`) | `struct` with private fields | Zero (erased at runtime) |
 
-Control-plane time is plain integer milliseconds (calendar/timezone math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions.
+Control-plane time is plain integer milliseconds (calendar/timezone math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions. Built-in parameterized types only (`Option<T>`, `List<T>`, `Map<K, V>`, `Set<T>`) — no user-defined generics and no `null`.
 
 ---
 
@@ -368,6 +369,8 @@ contract {
 module Writer
 version 1
 
+linear type AdmittedPart { idx: PartIdx, payload: Bytes }
+
 type BatchDone    { batch_id: AttemptId, outcome: CommitOutcome }
 type ReceiptEvent { batch_id: AttemptId, idx: PartIdx }
 
@@ -376,12 +379,12 @@ external Storage {
     -> Done(BatchDone) | TimedOut(AttemptId) | UncertainCrash(AttemptId)
 }
 
-flow Writer() uses Storage, Inbox<@linear AdmittedPart>, Signal<ReceiptEvent> {
+flow Writer() uses Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
   // Loop parameters carry immutable state + active batch_id — zero shared mutable variables
   loop (
     batch_id:  Option<AttemptId> = None,
-    in_flight: List<@linear AdmittedPart> = [],
-    queued:    List<@linear AdmittedPart> = [],
+    in_flight: List<AdmittedPart> = [],
+    queued:    List<AdmittedPart> = [],
     receipts:  Set<PartIdx> = {},
   ) {
     match batch_id {
@@ -469,7 +472,7 @@ Bet 2 lowers into the **exact same** pure `init()` / `step(state, event)` functi
 
 ## 11. What `gamma` catches before code runs (and the 4 CLI commands)
 
-- **`E0204` (`@linear` leak):** `Writer` loops back with an empty `in_flight` without settling every `@linear AdmittedPart`.
+- **`E0204` (`linear` leak):** `Writer` loops back with an empty `in_flight` without settling every `AdmittedPart`.
 - **`E0318` (missing `UncertainCrash`):** `await @send Host.bank_payout` omits `UncertainCrash` or omits `timeout`.
 - **`E0401` (incomplete upgrade):** `migrate v1 -> v2` omits `Paying@lookup`.
 - **`E0412` (unlabeled durable pause):** a `checkpoint` with two `await`s omits `@sublabel` (making `v1 → v2` migration ambiguous).

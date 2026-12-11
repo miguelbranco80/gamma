@@ -64,8 +64,8 @@ Every larger machine in Bet 1 is built from the exact same loop.
 
 ## 2. Four ideas in plain English (zero jargon)
 
-1. **`@linear` ("must be handled once, never silently dropped"):**
-   If you start a background job or admit a write into a batch, you get a handle marked `@linear`. In TypeScript or Python, you can return early on an error and forget the handle — leaking an orphaned job or hanging a caller forever. Marking a value `@linear` gives the compiler one rule: **every code path (success, error, timeout, cancel) must explicitly finish or cancel it exactly once.**
+1. **`linear type` ("must be handled once, never silently dropped"):**
+   If you represent a live background job or an admitted write handle, declare the type itself as `linear type ChildHandle { ... }` (zero `@` annotations). In TypeScript or Python, you can return early on an error and forget the handle — leaking an orphaned job or hanging a caller forever. Marking the **type** `linear` gives the compiler two rules: **every code path (success, error, timeout, cancel) must explicitly finish or transfer it exactly once**, and any record, enum, `Option<T>`, `List<T>`, or `Map<K, V>` containing a `linear` type automatically becomes linear too — so you can never forget to annotate a state struct.
 2. **`sealed` ("only this file can create one"):**
    Same idea as a class with a private constructor. If module `Approval` defines `sealed type ApprovedToken`, **only functions inside `Approval` can mint an `ApprovedToken`**. Other modules (and host TS/Rust code) can pass it around, but cannot forge one to skip approval.
 3. **`UncertainCrash` ("maybe the external call happened before we died"):**
@@ -94,7 +94,7 @@ Every line of `γ` obeys five uniform rules so code composes predictably and rea
 | Keyword | Plain meaning |
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
-| `type`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `sealed` restricts construction to this module. |
+| `type`, `linear`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `linear` forbids copying or silently dropping values of the type; `sealed` restricts construction to this module. |
 | `external`, `emit`, `send`, `readonly` | Declares and invokes external operations: one-way `emit` or two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries). |
 | `event` | Declares the closed set of external input events a machine can receive (used for exhaustiveness checks). |
 | `state`, `terminal` | Declares versioned durable states (`state v1 { ... }`), marks terminal states, and opens handler blocks inside `machine`. |
@@ -108,7 +108,7 @@ Every line of `γ` obeys five uniform rules so code composes predictably and rea
 
 | Keyword | Plain meaning |
 | --- | --- |
-| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where`, `with` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export, refinement predicate, record update (`r with { f: v }`). |
+| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where`, `with` | Local binding, branch, exhaustive match, deterministic loop (consumes `List`s of `linear` items), pure helper, export, refinement predicate, record update (`r with { f: v }`). |
 
 ### Contract block (human-owned, `CODEOWNERS`-protected)
 
@@ -167,14 +167,17 @@ To avoid slow runtime wrapper shims (like `BigNumber` or custom sequence classes
 | `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
 | Record (**AND** type) | named fields (`type R { ... }`) | `{ readonly a: T; ... }` | `struct R { ... }` | Zero |
 | Enum (**OR** type) | unit or single-payload (`Tag` / `Tag(T)`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
-| `Option<T>` | present or absent | `T \| undefined` | `Option<T>` | Zero |
+| `Option<T>` | built-in OR type (`None \| Some(T)`, zero `null`) | `{ readonly tag: "None" } \| { readonly tag: "Some"; readonly value: T }` | `Option<T>` | Zero (lossless JSON & nesting) |
 | `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
-| `Map<K, V>` / `Set<T>` | deterministic sorted order | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `Map<K, V>` / `Set<T>` | deterministic sorted order (`K` / `T` non-linear) | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
+| `linear type` | must be consumed/transferred once (propagates to containers) | plain TS record/enum (checked statically) | non-`Copy` `struct`/`enum` | Zero (erased at runtime) |
 | `sealed type` | opaque capability token | branded TS type (`unique symbol`) | `struct` with private fields | Zero (erased at runtime) |
 
 Control-plane time is plain integer milliseconds (never calendar dates or timezones; calendar math stays in host TS/Rust). Complex parsing, crypto, or regexes stay in pure host FFI functions.
 
-**Dynamic collections of `@linear` handles:** When a machine manages `0..N` dynamic tasks or in-flight writes, put them in `List<@linear T>` or `Map<Id, @linear T>`. The collection itself becomes `@linear`: you cannot leave the state or enter `Idle` until a `for` loop consumes every element inside.
+**Built-in parameterized types only (no user-defined generics, no `null`):** `γ` ships exactly four parameterized container types (`Option<T>`, `List<T>`, `Map<K, V>`, `Set<T>`) and deliberately omits user-defined generic types/functions (avoiding trait bounds, variance, linearity universes, and opaque JSON/TLA+ schemas). There is no `null` keyword anywhere: `Option<T>` is a normal tagged OR type (`None | Some(T)`), so `List<String>`, `Option<List<String>>`, `List<Option<String>>`, and `Option<Option<String>>` stay completely distinct and round-trip cleanly through SQLite JSON without JS `null`/`undefined` corruption.
+
+**Dynamic collections of `linear` handles:** When a machine manages `0..N` dynamic tasks or in-flight writes, declare the handle type itself `linear type AdmittedPart { ... }` and store it in `List<AdmittedPart>` or `Map<Id, AdmittedPart>`. Linearity propagates automatically to the collection: you cannot leave the state or enter a `terminal` state until a `for` loop consumes every element inside. `Set<T>` and `Map` keys `K` must be non-linear value types.
 
 ---
 
@@ -478,13 +481,15 @@ contract {
 module Writer
 version 1
 
+linear type AdmittedPart { idx: PartIdx, payload: Bytes }
+
 type BatchDone    { batch_id: AttemptId, outcome: CommitOutcome }
 type ReceiptEvent { batch_id: AttemptId, idx: PartIdx }
 
 type FlushData {
-  batch_id:  AttemptId                    // correlates Storage replies to THIS batch only
-  in_flight: List<@linear AdmittedPart>   // every item MUST be settled before leaving Flushing
-  queued:    List<@linear AdmittedPart>   // new arrivals queued while flush is in flight
+  batch_id:  AttemptId             // correlates Storage replies to THIS batch only
+  in_flight: List<AdmittedPart>    // linear by propagation: every item MUST be settled before leaving Flushing
+  queued:    List<AdmittedPart>    // new arrivals queued while flush is in flight
   receipts:  Set<PartIdx>
 }
 
@@ -494,7 +499,7 @@ external Storage {
 }
 
 event {
-  Enqueue(@linear AdmittedPart)
+  Enqueue(AdmittedPart)
   StorageReceipt(ReceiptEvent)            // incremental durability receipt streamed before Done
 }
 
@@ -558,7 +563,7 @@ machine Writer uses Storage {
 }
 ```
 
-> **Honest scope boundary of `@linear`:** `@linear` guarantees **every obligation handle is settled** on every path (preventing dropped children or hung callers), **not** that the settlement outcome value is right. Catching a bug like failing already-receipted parts on timeout still relies on `contract` invariants and independent trace tests.
+> **Honest scope boundary of `linear`:** `linear` types guarantee **every obligation handle is settled** on every path (preventing dropped children or hung callers), **not** that the settlement outcome value is right. Catching a bug like failing already-receipted parts on timeout still relies on `contract` invariants and independent trace tests.
 
 ### B. Brooker’s Distributed Fenced Lease Client (plain `send`, zero extra keywords)
 
@@ -674,14 +679,14 @@ Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC
 
 ## 11. What `gamma` catches before code runs (and the 4 CLI commands)
 
-- **`E0204` (`@linear` leak):** `Writer` returns to `Idle` without settling every `@linear AdmittedPart` in `f.in_flight`, or `Checking` transitions straight to terminal `Cancelled` without durable `Draining`.
+- **`E0204` (`linear` leak):** `Writer` returns to `Idle` without settling every `AdmittedPart` in `f.in_flight`, or `Checking` transitions straight to terminal `Cancelled` without durable `Draining`.
 - **`E0318` (missing `UncertainCrash`):** `Paying` omits `Host.bank_payout::UncertainCrash` or omits `timeout`.
 - **`E0401` (incomplete upgrade):** `migrate v1 -> v2` forgets `v1::Draining` or `v1::Reconciling`.
 - **`E0503` (forged `sealed` token):** `PayoutFlow` or host code tries to construct `ApprovedToken` directly.
 - **`E0602` (unhandled event):** `Checking` neither handles, `defer`s, nor `ignore`s `Approve`.
 
 Four commands plug into standard editor, `npm` / `cargo`, and CI workflows (designed around hard speed NFRs — `sqlc`-fast, zero JVM startup lag):
-- `gamma check` (**< 100 ms** NFR) — types, refinements, `@linear` discharge, exhaustive events, `sealed` tokens, total `migrate`.
+- `gamma check` (**< 100 ms** NFR) — types, refinements, `linear` discharge, exhaustive events, `sealed` tokens, total `migrate`.
 - `gamma build --target ts|rust` (**< 200 ms** NFR) — emits readable, breakpoint-friendly host code, opaque types, and transactional-outbox runner (paired with drop-in SQLite/Postgres store adapters).
 - `gamma test` (**< 5 s** local NFR) — runs `scenario`s + deterministic adversary simulator (crash-after-commit-before-dispatch, torn writes, stale/duplicate `AttemptId`s, `TimedOut`, `Expired`, `UncertainCrash`, `Cancel` draining, `v1 → v2`) + independent trace expectations + adapter & code mutants.
 - `gamma verify` *(PR / CI gate)* — exports & verifies TLA+ / Lean 4 safety + temporal liveness (`P ~> Q`), audits zero axioms/cheats, and validates real integration traces (`B_impl ⊆ B_spec`).
@@ -697,12 +702,12 @@ Because `γ` draws from several language and systems traditions in [02-studies/s
 | **Effects** *(Koka, Haskell, ETAS)* | Closed effects via one `external` block (`emit`, `send` / `send readonly`) + pure host FFI. Zero ambient `Date.now()`, RNG, or hidden I/O; never assumes a shared DB transaction with your app. | **No algebraic effect handlers or delimited continuations** (`perform`/`resume`, captured stacks). Capturing stacks complicates `v1 → v2` upgrades and proofs. |
 | **Erlang / OTP** *(processes, inbox, supervision, upgrades)* | Isolated durable state + sequential event inbox (`defer` = `postpone`, `after` = `state_timeout`), typed `v1 → v2` `migrate` (`code_change/3`), per-instance restart isolation, and durable child `Draining`. | **No BEAM VM, no green-thread runtime, no built-in Erlang cluster transport.** Machines compile to plain TS/Rust backed by your existing SQLite/Postgres DB; multi-node coordination uses the DB/outbox or `send` calls with `Epoch` fencing. |
 | **Reliable State Machines** *(ECOOP 2019 / P#)* | Atomic transactional state + durable outbox with monotonic `AttemptId`s and deterministic stale-reply dropping. | No heavy custom actor framework — just a ~50-line generated SQL outbox runner. |
-| **Rust / Austral / OCaml** *(ownership, linear, modules)* | Pure immutable values (no shared mutable state, no `null`), `@linear` only on obligation handles, `sealed` cross-module capability tokens, and simple `where` refinements. | **No Rust borrow checker / lifetimes (`'a`), no pointers, no Pony 6-level capabilities, no full dependent types.** Control-plane state is small, so value semantics stays simple. |
+| **Rust / Austral / OCaml** *(ownership, linear, modules)* | Pure immutable values (no shared mutable state, no `null`, tagged `Option<T>`), `linear type` on obligation handles (auto-propagating to containers), `sealed` cross-module capability tokens, built-in containers only, and simple `where` refinements. | **No Rust borrow checker / lifetimes (`'a`), no pointers, no user-defined generics/traits, no Pony 6-level capabilities, no full dependent types.** Control-plane state is small, so value semantics stays simple. |
 | **AWS P / Harel Statecharts** | Exhaustive `(State, Event)` discipline (`on` / `defer` / `ignore`); optional `group` and `parallel` sugar if earned by benchmarks. | **Not starting with nested statecharts in `γ0`.** Experiment 1 starts with a flat transition table first. |
 | **Céu / Esterel & `djs`** *(`await`, `par`, `race`, stack capture)* | **None of this.** Bet 1 is strictly non-blocking `(State, Event) → (NextState, Commands)` with plain saved state rows (no stack serialization). | Straight-line `await`/`par`/`race` stays parked in [Bet 2](gamma-guide-bet2-syncflow.md) as a future frontend candidate only if Bet 1 earns its keep first. |
 | **TLA+ / Lean 4 / Fault Simulation** | Small optional `contract` block (`invariant`, `liveness`, `assumes`, `scenario`), independent trace oracle, crash/timeout/duplicate-reply tests, and export to TLA+/Lean 4. | **No choreographies (Choral), no Datalog/Bloom, no automatic theorem proving over arbitrary host heap code.** |
 
-**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`send` commands, transactional outbox + `AttemptId`, `@linear` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
+**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`send` commands, transactional outbox + `AttemptId`, `linear type` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
 
 **Runtime & performance boundary:** The compiled `step()` function is a plain TS/Rust `switch` statement (~nanoseconds, zero VM). Durable workflows (`PayoutFlow`, `TaskScheduler`) pay one SQLite/Postgres transaction per state step (~0.2–2 ms — the same physical `fsync` cost any crash-safe engine pays, negligible next to bank/LLM/human waits). Tight inner loops stay in normal Rust/TS, and in-memory protocol machines (`Writer`, `LeaseClient`) can run the compiled pure `step()` directly in RAM without a local DB commit while keeping all static checks and fault tests.
 

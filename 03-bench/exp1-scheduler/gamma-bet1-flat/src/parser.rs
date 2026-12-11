@@ -6,7 +6,6 @@ enum TokKind {
     Int(i64),
     Duration(u64),
     Str(String),
-    AtLinear,
     LBrace,
     RBrace,
     LParen,
@@ -57,19 +56,6 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
                 i += 1;
             }
             continue;
-        }
-        if c == '@' {
-            let start = i;
-            i += 1;
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
-                i += 1;
-            }
-            let word = &src[start..i];
-            if word == "@linear" {
-                out.push(Tok { kind: TokKind::AtLinear, line });
-                continue;
-            }
-            return Err(format!("line {}: unknown annotation '{}'", line, word));
         }
         if c == '"' {
             i += 1;
@@ -246,7 +232,7 @@ impl Parser {
         let mut machine = None;
 
         while self.peek().kind != TokKind::Eof {
-            if self.is_kw("type") {
+            if self.is_kw("type") || self.is_kw("linear") {
                 types.push(self.parse_type_decl()?);
             } else if self.is_kw("external") {
                 externals.push(self.parse_external_decl()?);
@@ -281,28 +267,42 @@ impl Parser {
     }
 
     fn parse_type_ref(&mut self) -> Result<TypeRef, String> {
-        let (name, _) = self.expect_ident()?;
-        let arg = if self.eat(TokKind::LAngle) {
-            let inner = self.parse_type_ref()?;
+        let (name, line) = self.expect_ident()?;
+        let mut args = Vec::new();
+        if self.eat(TokKind::LAngle) {
+            loop {
+                args.push(self.parse_type_ref()?);
+                if !self.eat(TokKind::Comma) {
+                    break;
+                }
+            }
             self.expect(TokKind::RAngle)?;
-            Some(Box::new(inner))
-        } else {
-            None
-        };
-        Ok(TypeRef { name, arg })
+        }
+        Ok(TypeRef { name, args, line })
     }
 
     fn parse_field_decl(&mut self) -> Result<FieldDecl, String> {
         let (name, line) = self.expect_ident()?;
         self.expect(TokKind::Colon)?;
-        let is_linear = self.eat(TokKind::AtLinear);
         let ty = self.parse_type_ref()?;
-        Ok(FieldDecl { name, ty, is_linear, line })
+        Ok(FieldDecl { name, ty, line })
     }
 
     fn parse_type_decl(&mut self) -> Result<TypeDecl, String> {
+        let is_linear = if self.is_kw("linear") {
+            self.bump();
+            true
+        } else {
+            false
+        };
         let line = self.expect_kw("type")?;
-        let (name, _) = self.expect_ident()?;
+        let (name, nline) = self.expect_ident()?;
+        if self.peek().kind == TokKind::LAngle {
+            return Err(format!(
+                "line {}: user-defined generic type '{}<...>' is not supported; only built-in Option<T>, List<T>, Map<K, V>, Set<T> take type arguments",
+                nline, name
+            ));
+        }
         if self.eat(TokKind::LBrace) {
             let mut fields = Vec::new();
             while self.peek().kind != TokKind::RBrace {
@@ -310,26 +310,25 @@ impl Parser {
                 self.eat(TokKind::Comma);
             }
             self.expect(TokKind::RBrace)?;
-            Ok(TypeDecl::Record { name, fields, line })
+            Ok(TypeDecl::Record { name, is_linear, fields, line })
         } else if self.eat(TokKind::Eq) {
             self.eat(TokKind::Pipe);
             let mut variants = Vec::new();
             loop {
                 let (tag, vline) = self.expect_ident()?;
-                let (payload, is_linear_payload) = if self.eat(TokKind::LParen) {
-                    let is_lin = self.eat(TokKind::AtLinear);
+                let payload = if self.eat(TokKind::LParen) {
                     let ty = self.parse_type_ref()?;
                     self.expect(TokKind::RParen)?;
-                    (Some(ty), is_lin)
+                    Some(ty)
                 } else {
-                    (None, false)
+                    None
                 };
-                variants.push(VariantDecl { tag, payload, is_linear_payload, line: vline });
+                variants.push(VariantDecl { tag, payload, line: vline });
                 if !self.eat(TokKind::Pipe) {
                     break;
                 }
             }
-            Ok(TypeDecl::Enum { name, variants, line })
+            Ok(TypeDecl::Enum { name, is_linear, variants, line })
         } else {
             Err(format!("line {}: expected '{{' or '=' after type '{}'", self.peek().line, name))
         }
@@ -407,15 +406,14 @@ impl Parser {
         let mut out = Vec::new();
         while self.peek().kind != TokKind::RBrace {
             let (tag, line) = self.expect_ident()?;
-            let (payload, is_linear_payload) = if self.eat(TokKind::LParen) {
-                let is_lin = self.eat(TokKind::AtLinear);
+            let payload = if self.eat(TokKind::LParen) {
                 let ty = self.parse_type_ref()?;
                 self.expect(TokKind::RParen)?;
-                (Some(ty), is_lin)
+                Some(ty)
             } else {
-                (None, false)
+                None
             };
-            out.push(VariantDecl { tag, payload, is_linear_payload, line });
+            out.push(VariantDecl { tag, payload, line });
             self.eat(TokKind::Comma);
         }
         self.expect(TokKind::RBrace)?;
@@ -813,7 +811,28 @@ impl Parser {
             TokKind::Int(v) => { self.bump(); Ok(Expr::IntLit(v, t.line)) }
             TokKind::Duration(ms) => { self.bump(); Ok(Expr::IntLit(ms as i64, t.line)) }
             TokKind::Str(s) => { self.bump(); Ok(Expr::StrLit(s, t.line)) }
-            TokKind::Ident(ref s) if s == "None" => { self.bump(); Ok(Expr::NullLit(t.line)) }
+            TokKind::Ident(ref s) if s == "match" => {
+                let mline = self.bump().line;
+                let scrutinee = Box::new(self.parse_expr()?);
+                self.expect(TokKind::LBrace)?;
+                let mut arms = Vec::new();
+                while self.peek().kind != TokKind::RBrace {
+                    let (tag, aline) = self.expect_ident()?;
+                    let binding = if self.eat(TokKind::LParen) {
+                        let (b, _) = self.expect_ident()?;
+                        self.expect(TokKind::RParen)?;
+                        Some(b)
+                    } else {
+                        None
+                    };
+                    self.expect(TokKind::FatArrow)?;
+                    let body = self.parse_expr()?;
+                    arms.push(ExprMatchArm { tag, binding, body, line: aline });
+                    self.eat(TokKind::Comma);
+                }
+                self.expect(TokKind::RBrace)?;
+                Ok(Expr::Match { scrutinee, arms, line: mline })
+            }
             TokKind::Ident(ref s) if s == "send" => {
                 self.bump();
                 let (ext, op, args) = self.parse_qualified_call()?;

@@ -27,14 +27,14 @@ Rather than debating languages in prose, `03-bench/` tests concrete implementati
 *Attribution rule:* Because both stacks share the SQLite runner, passing durable timers, `wake()` classification, and stale/duplicate `AttemptId` filtering validates the **runner**, not a language checker. Experiment 1 specifically tests what a static checker adds **beyond** a strong exhaustive TypeScript library.
 
 **Maintainability stress edits applied to both stacks:**
-1. **Obligation-dropping cancellation edit (the sharpest deciding test):** Add a new cancellation or timeout branch that accidentally drops a live child task or unsettled in-flight write obligation — testing whether static `@linear` checking rejects that realistic mistake at edit time where exhaustive TypeScript compiles cleanly.
+1. **Obligation-dropping cancellation edit (the sharpest deciding test):** Add a new cancellation or timeout branch that accidentally drops a live child task or unsettled in-flight write obligation — testing whether static `linear type` checking rejects that realistic mistake at edit time where exhaustive TypeScript compiles cleanly.
 2. **Refactor:** Restructure internal state fields without changing external traces.
 3. **Live upgrade & crash:** Upgrade persisted `v1` state to `v2`, crash mid-recovery, and deliver duplicate/stale replies.
 4. **Sloppy-agent PR:** Have a coding agent add a small feature clumsily (skipping `Draining`, forgetting an obligation, mishandling already-recorded receipts on timeout, or smuggling `Date.now()`).
 
 **Explicit pass & decision criteria:**
 - Both stacks must pass **100%** of the independent trace oracle, held-out fault schedules, and **100%** of planted logic + SQLite-adapter mutants.
-- **Decision rule:** Flat Bet 1 earns its keep as a checker/language **only if** it rejects realistic obligation-dropping or lifecycle bugs earlier (at edit time) **without** adding trusted glue or noticeably raising ordinary edit cost compared to exhaustive TypeScript on the same SQLite runner. *(Note: `@linear` checks obligation completeness, not outcome values — wrong settlement values like failing receipted parts still require contracts/tests.)* If the typed TypeScript library delivers comparable protection and maintenance cost, keep the runner as a library.
+- **Decision rule:** Flat Bet 1 earns its keep as a checker/language **only if** it rejects realistic obligation-dropping or lifecycle bugs earlier (at edit time) **without** adding trusted glue or noticeably raising ordinary edit cost compared to exhaustive TypeScript on the same SQLite runner. *(Note: `linear` checks obligation completeness, not outcome values — wrong settlement values like failing receipted parts still require contracts/tests.)* If the typed TypeScript library delivers comparable protection and maintenance cost, keep the runner as a library.
 
 ---
 
@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 20/20 tests passing, 8/8 adapter & checker mutants caught, `gamma-bet1 check` p50 = 1.99 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) — 25/25 tests passing, 4 adapter mutants + 8 checker/type-system checks + JSON Option round-trip verified, `gamma-bet1 check` p50 ≈ 2.6 ms, and `ForceCancel` obligation-dropping edit caught by `gamma-bet1` with `E0204` where strict `tsc --noEmit` exits `0`.)*

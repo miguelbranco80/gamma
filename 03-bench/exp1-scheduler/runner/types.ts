@@ -4,6 +4,21 @@
 export type AttemptId = number;
 export type ClaimGen = number;
 
+/**
+ * Built-in tagged Option<T> matching γ's OR-type representation (`None | Some(T)`).
+ * Survives JSON serialization losslessly (including `List<Option<T>>` and `Option<Option<T>>`)
+ * without JS `null` vs `undefined` corruption.
+ */
+export type Option<T> =
+  | { readonly tag: "None" }
+  | { readonly tag: "Some"; readonly value: T };
+
+export const NONE: Option<never> = { tag: "None" };
+
+export function some<T>(value: T): Option<T> {
+  return { tag: "Some", value };
+}
+
 export interface TimerSpec {
   readonly name: string;
   /** Relative duration in ms from the commit timestamp `nowMs`, OR absolute timestamp when `absolute` is true. */

@@ -10,7 +10,7 @@ Concrete architectural hypotheses, core calculi, and compiler/verifier prototype
 
 ## Side-by-side summary: Bet 1 vs. Bet 2
 
-Both candidates share the **exact same** type system, 5-rule data grammar, `@linear` / `sealed` rules, `external` categories (`emit` / `send` + pure host FFI), `contract` block, crash-recovery semantics, derived `wake()`, and generated ~50-line transactional-outbox TypeScript/Rust host runner. They differ **only** in how you express control flow:
+Both candidates share the **exact same** type system (built-in `Option`/`List`/`Map`/`Set`, zero `null`, no user-defined generics), 5-rule data grammar, `linear type` / `sealed type` rules, `external` categories (`emit` / `send` + pure host FFI), `contract` block, crash-recovery semantics, derived `wake()`, and generated ~50-line transactional-outbox TypeScript/Rust host runner. They differ **only** in how you express control flow:
 
 | Dimension | Bet 1: Minimal Statecharts + P | Bet 2: Synchronous Direct Flow (Céu) |
 | --- | --- | --- |

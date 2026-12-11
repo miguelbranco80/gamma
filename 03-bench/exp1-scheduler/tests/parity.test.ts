@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { gammaGeneratedScheduler } from "../gamma-bet1-flat/generated/task-scheduler.ts";
 import { createRunner } from "../runner/runner.ts";
 import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import type { MachineDefinition, OutboxClaim, SendReply, StateTag } from "../runner/types.ts";
+import { NONE, some, type MachineDefinition, type OutboxClaim, type SendReply, type StateTag } from "../runner/types.ts";
 import { tsBaselineScheduler, type SchedulerInitArgs } from "../ts-baseline/task-scheduler.ts";
 import { assertExactTraceParity, verifySafetyInvariants, type ObservedStep } from "./oracle.ts";
 
@@ -68,7 +68,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
     const run = (m: any) =>
       runScenario(m, async ({ runner, record, setSendHandler, oracleTrace }) => {
         setSendHandler(async () => ({ tag: "Done", value: { output: "child-ok" } }));
-        const c = runner.create("t1", { taskId: "t1", childId: "c1" });
+        const c = runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
         oracleTrace.push({ eventKind: "Init", stateTag: c.state.tag, childSettledByEvent: false, approved: false });
         record("create");
 
@@ -96,7 +96,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
           if (claim.kind === "ChildRuntime.cancel_child") return { tag: "Drained" };
           return { tag: "Done", value: { output: "late" } };
         });
-        const c = runner.create("t1", { taskId: "t1", childId: "c1" });
+        const c = runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
         oracleTrace.push({ eventKind: "Init", stateTag: c.state.tag, childSettledByEvent: false, approved: false });
         record("create");
 
@@ -123,7 +123,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
           if (claim.kind === "ChildRuntime.probe_child") return { tag: "Found", value: { output: "recovered" } };
           return { tag: "Drained" };
         });
-        runner.create("t1", { taskId: "t1", childId: "c1" });
+        runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: some(3_600_000) });
         record("create");
 
         await runner.pumpUntilQuiescent("t1");
@@ -148,7 +148,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
           if (claim.kind === "ChildRuntime.cancel_child") return { tag: "Drained" };
           return { tag: "TimedOut" };
         });
-        runner.create("t1", { taskId: "t1", childId: "c1" });
+        runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: some(3_600_000) });
         record("create");
 
         advance(10_000);

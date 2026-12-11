@@ -17,11 +17,13 @@ pub struct Program {
 pub enum TypeDecl {
     Record {
         name: String,
+        is_linear: bool,
         fields: Vec<FieldDecl>,
         line: usize,
     },
     Enum {
         name: String,
+        is_linear: bool,
         variants: Vec<VariantDecl>,
         line: usize,
     },
@@ -31,21 +33,20 @@ pub enum TypeDecl {
 pub struct FieldDecl {
     pub name: String,
     pub ty: TypeRef,
-    pub is_linear: bool,
     pub line: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct TypeRef {
     pub name: String,
-    pub arg: Option<Box<TypeRef>>,
+    pub args: Vec<TypeRef>,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone)]
 pub struct VariantDecl {
     pub tag: String,
     pub payload: Option<TypeRef>,
-    pub is_linear_payload: bool,
     pub line: usize,
 }
 
@@ -76,7 +77,7 @@ pub enum ExternalOp {
 pub struct ReplyVariant {
     pub tag: String,
     pub payload: Option<TypeRef>,
-    /// True when this external reply is authorized to settle a `@linear` handle (e.g. Done, Failed, Drained).
+    /// True when this external reply is authorized to settle a `linear` handle (e.g. Done, Failed, Drained).
     pub settles_linear: bool,
     pub line: usize,
 }
@@ -232,6 +233,14 @@ pub struct MatchArm {
 }
 
 #[derive(Debug, Clone)]
+pub struct ExprMatchArm {
+    pub tag: String,
+    pub binding: Option<String>,
+    pub body: Expr,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
 pub enum Expr {
     Ident {
         name: String,
@@ -244,7 +253,6 @@ pub enum Expr {
     },
     IntLit(i64, usize),
     StrLit(String, usize),
-    NullLit(usize),
     RecordLit {
         type_name: String,
         fields: Vec<(String, Expr)>,
@@ -258,6 +266,11 @@ pub enum Expr {
     Variant {
         tag: String,
         payload: Option<Box<Expr>>,
+        line: usize,
+    },
+    Match {
+        scrutinee: Box<Expr>,
+        arms: Vec<ExprMatchArm>,
         line: usize,
     },
     BinOp {
@@ -286,10 +299,10 @@ impl Expr {
             | Expr::Field { line, .. }
             | Expr::IntLit(_, line)
             | Expr::StrLit(_, line)
-            | Expr::NullLit(line)
             | Expr::RecordLit { line, .. }
             | Expr::RecordWith { line, .. }
             | Expr::Variant { line, .. }
+            | Expr::Match { line, .. }
             | Expr::BinOp { line, .. }
             | Expr::Call { line, .. }
             | Expr::SendExpr { line, .. } => *line,

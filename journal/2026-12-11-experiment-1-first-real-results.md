@@ -16,5 +16,10 @@ We stopped polishing markdown runner snippets and built the first real executabl
   - Durable acceptance: `create()` **p50 = 0.11 ms**, `dispatch()` **p50 = 0.05 ms**.
 
 ### What’s still open
-- Our flat checker currently handles single `@linear` child fields cleanly, not yet dynamic `List<@linear T>` collections (needed for Pi `Writer` and dynamic multi-child schedulers).
-- Next real tests: multi-child `PayoutFlow` upgrade torture test (Experiment 2), TLA+ export from the flat Bet 1 IR (closing the single-source formal-verification gap), and checking whether `@linear` collections stay ergonomic without ugly ceremony.
+- Our flat checker currently handles single `linear` child fields cleanly, not yet dynamic `List<T>` collections of linear types (needed for Pi `Writer` and dynamic multi-child schedulers).
+- Next real tests: multi-child `PayoutFlow` upgrade torture test (Experiment 2), TLA+ export from the flat Bet 1 IR (closing the single-source formal-verification gap), and checking whether linear collections stay ergonomic without ugly ceremony.
+
+### Same-day type-system cleanup (25 / 25 tests)
+- Replaced field-level `@linear` annotations with type-level **`linear type Name { ... }`** (zero `@` annotations in the lexer; linearity automatically propagates to enclosing records, enums, `Option<T>`, `List<T>`, and `Map<K, V>`, and is forbidden in `Set<T>`, `Map` keys, and `terminal` states).
+- Locked **built-in parameterized containers only** (`Option<T>`, `List<T>`, `Map<K, V>`, `Set<T>`) with **no user-defined generics** and **no `null`** (`E0107`).
+- Fixed the spec/codegen `Option<T>` drift (`T | undefined` vs. `T | null`) by adopting uniform tagged `{ tag: "None" } | { tag: "Some", value: T }` everywhere in TS/JSON (matching Rust `Option<T>` and surviving `List<Option<T>>` / `Option<Option<T>>` JSON round-trips cleanly), added expression-level `match` so `scheduler.gamma` matches `Option<Duration>` explicitly with zero codegen hacks, and plugged a real gap in `migrate v1 -> v2` checking so migrations now also enforce purity, zero `null`, and linear obligation preservation.

@@ -2,7 +2,7 @@
 // Apply the EXACT SAME realistic obligation-dropping cancellation edit (`ForceCancel`)
 // to BOTH:
 //   1. `ts-baseline/task-scheduler.ts` (strict exhaustive TypeScript + assertNever)
-//   2. `gamma-bet1-flat/scheduler.gamma` (flat Bet 1 + Rust static @linear checker)
+//   2. `gamma-bet1-flat/scheduler.gamma` (flat Bet 1 + Rust static linear-type checker)
 //
 // Measure whether strict TypeScript catches a realistic edit that strands a live child,
 // vs. whether `gamma-bet1 check` rejects it at edit time — and verify both accept the fixed edit.
@@ -101,7 +101,7 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
     // Strict TypeScript with assertNever compiles the live-child leak cleanly (exit 0)!
     assert.equal(tsRes.status, 0, `Expected tsc to compile buggy edit silently, got:\n${tsRes.output}`);
 
-    // Flat Bet 1 checker catches the dropped @linear obligation at edit time (exit 1, E0204)!
+    // Flat Bet 1 checker catches the dropped linear obligation at edit time (exit 1, E0204)!
     assert.equal(gammaRes.status, 1, `Expected gamma-bet1 check to reject buggy edit`);
     assert.match(gammaRes.output, /E0204/);
     assert.match(gammaRes.output, /r\.child/);

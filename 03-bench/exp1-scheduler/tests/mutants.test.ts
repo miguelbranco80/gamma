@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { createRunner } from "../runner/runner.ts";
 import { SqliteGammaStore } from "../runner/sqlite-store.ts";
-import type { AttemptId, ClaimGen, MachineDefinition, StateTag, StepResult } from "../runner/types.ts";
+import { NONE, some, type AttemptId, type ClaimGen, type MachineDefinition, type Option, type StateTag, type StepResult } from "../runner/types.ts";
 import { tsBaselineScheduler } from "../ts-baseline/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -21,7 +21,7 @@ function runGammaCheck(source: string): { status: number; stderr: string } {
   return { status: res.status ?? 1, stderr: res.stderr };
 }
 
-describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", () => {
+describe("Mutation gate: 4 SQLite adapter mutants + 9 static checker & type-system checks", () => {
   it("Adapter Mutant M1: createInstance drops initial timers -> caught by wake() / timer test", () => {
     class M1DropInitialTimers extends SqliteGammaStore {
       protected override persistTransitionInTx<S extends StateTag>(
@@ -41,7 +41,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", (
     const now = 1_000_000;
     const store = new M1DropInitialTimers({ dbPath: ":memory:", bootId: "b1", nowMs: () => now, leaseDurationMs: 120_000 });
     const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "Drained" }) });
-    runner.create("t1", { taskId: "t1", childId: "c1" });
+    runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
     store.claimPendingOutbox("t1", now);
 
     // Real runner expects DueAt(1_030_000, "RunTimeout"); M1 loses RunTimeout and falls back to 120s outbox_lease!
@@ -68,7 +68,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", (
     let now = 50_000;
     const store = new M2IgnoreClaimGenReset({ dbPath: ":memory:", bootId: "b1", nowMs: () => now, leaseDurationMs: 5_000 });
     const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "NotFound" }) });
-    runner.create("t1", { taskId: "t1", childId: "c1" });
+    runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
     const [c1] = store.claimPendingOutbox("t1", now);
     runner.dispatch("t1", { kind: "ChildRuntime.run_child::UncertainCrash", attemptId: c1!.attemptId, claimGen: c1!.claimGen });
     const [p1] = store.claimPendingOutbox("t1", now);
@@ -119,7 +119,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", (
     }
     const store = new M4NeverRetire({ dbPath: ":memory:", bootId: "b1", nowMs: () => 1_000 });
     const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "Ok" }) });
-    runner.create("x", { taskId: "x", childId: "c1" });
+    runner.create("x", { taskId: "x", childId: "c1", safeWindowMs: NONE });
     const [c] = store.claimPendingOutbox("x", 1_000);
     runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
     const dup = runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
@@ -128,7 +128,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", (
     store.close();
   });
 
-  it("Checker Mutant G1: drop @linear r.child on Cancel (skip Draining) -> rejected with E0204", () => {
+  it("Checker Mutant G1: drop linear r.child on Cancel (skip Draining) -> rejected with E0204", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(
       `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
@@ -164,5 +164,51 @@ describe("Mutation gate: 4 SQLite adapter mutants + 4 static checker mutants", (
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0401/);
+  });
+
+  it("Checker Rule G5: legacy @linear annotation rejected by lexer (zero @ annotations)", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(`child:         ChildHandle`, `child:         @linear ChildHandle`);
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /unexpected character '@'/);
+  });
+
+  it("Checker Rule G6: literal `null` rejected with E0107 (use Option<T>)", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(`notes:         None`, `notes:         null`);
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /E0107/);
+  });
+
+  it("Checker Rule G7: user-defined generic type rejected (built-in containers only)", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const mutated = src.replace(`type CancelData  { task_id: String }`, `type Box<T> { value: T }\ntype CancelData  { task_id: String }`);
+    const res = runGammaCheck(mutated);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /user-defined generic type/);
+  });
+
+  it("Checker Rule G8: linear type propagation rejects terminal state holding ChildHandle (E0206) and Set<ChildHandle> (E0208)", () => {
+    const src = fs.readFileSync(GAMMA_SRC, "utf8");
+    const terminalBad = src.replace(`type CancelData  { task_id: String }`, `type CancelData  { task_id: String, leaked: ChildHandle }`);
+    const res1 = runGammaCheck(terminalBad);
+    assert.equal(res1.status, 1);
+    assert.match(res1.stderr, /E0206/);
+
+    const setBad = src.replace(`type CancelData  { task_id: String }`, `type CancelData  { task_id: String, bad_set: Set<ChildHandle> }`);
+    const res2 = runGammaCheck(setBad);
+    assert.equal(res2.status, 1);
+    assert.match(res2.stderr, /E0208/);
+  });
+
+  it("Tagged Option<T> survives JSON round-trip losslessly for List<Option<T>> and Option<Option<T>>", () => {
+    const listOfOpts: readonly Option<string>[] = [some("a"), NONE, some("b")];
+    const nested: readonly Option<Option<string>>[] = [NONE, some(NONE), some(some("x"))];
+    assert.deepEqual(JSON.parse(JSON.stringify(listOfOpts)), listOfOpts);
+    assert.deepEqual(JSON.parse(JSON.stringify(nested)), nested);
+    // Distinct representations: NONE !== some(NONE)
+    assert.notDeepEqual(JSON.stringify(NONE), JSON.stringify(some(NONE)));
   });
 });

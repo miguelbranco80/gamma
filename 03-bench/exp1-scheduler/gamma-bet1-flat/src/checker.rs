@@ -21,8 +21,8 @@ impl std::fmt::Display for Diagnostic {
 
 pub struct Checker<'a> {
     prog: &'a Program,
-    records: BTreeMap<String, Vec<FieldDecl>>,
-    enums: BTreeMap<String, Vec<VariantDecl>>,
+    records: BTreeMap<String, (bool, Vec<FieldDecl>)>,
+    enums: BTreeMap<String, (bool, Vec<VariantDecl>)>,
     /// External.op -> ExternalOp
     ext_ops: BTreeMap<String, &'a ExternalOp>,
     /// External.op::Reply -> settles_linear
@@ -47,6 +47,7 @@ impl<'a> Checker<'a> {
             errors: Vec::new(),
         };
         c.index();
+        c.check_type_rules();
         c.check_externals();
         c.check_terminal_linear_fields();
         c.check_migrations();
@@ -61,11 +62,11 @@ impl<'a> Checker<'a> {
     fn index(&mut self) {
         for t in &self.prog.types {
             match t {
-                TypeDecl::Record { name, fields, .. } => {
-                    self.records.insert(name.clone(), fields.clone());
+                TypeDecl::Record { name, is_linear, fields, .. } => {
+                    self.records.insert(name.clone(), (*is_linear, fields.clone()));
                 }
-                TypeDecl::Enum { name, variants, .. } => {
-                    self.enums.insert(name.clone(), variants.clone());
+                TypeDecl::Enum { name, is_linear, variants, .. } => {
+                    self.enums.insert(name.clone(), (*is_linear, variants.clone()));
                 }
             }
         }
@@ -95,10 +96,155 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn is_named_type_linear(&self, name: &str) -> bool {
+        let mut visiting = BTreeSet::new();
+        self.is_named_type_linear_rec(name, &mut visiting)
+    }
+
+    fn is_named_type_linear_rec(&self, name: &str, visiting: &mut BTreeSet<String>) -> bool {
+        if !visiting.insert(name.to_string()) {
+            return false;
+        }
+        let result = if let Some((is_lin, fields)) = self.records.get(name) {
+            *is_lin || fields.iter().any(|f| self.is_type_ref_linear_rec(&f.ty, visiting))
+        } else if let Some((is_lin, variants)) = self.enums.get(name) {
+            *is_lin
+                || variants
+                    .iter()
+                    .any(|v| v.payload.as_ref().map(|p| self.is_type_ref_linear_rec(p, visiting)).unwrap_or(false))
+        } else {
+            false
+        };
+        visiting.remove(name);
+        result
+    }
+
+    fn is_type_ref_linear(&self, ty: &TypeRef) -> bool {
+        let mut visiting = BTreeSet::new();
+        self.is_type_ref_linear_rec(ty, &mut visiting)
+    }
+
+    fn is_type_ref_linear_rec(&self, ty: &TypeRef, visiting: &mut BTreeSet<String>) -> bool {
+        match ty.name.as_str() {
+            "Option" | "List" => ty.args.first().map(|a| self.is_type_ref_linear_rec(a, visiting)).unwrap_or(false),
+            "Map" => ty.args.get(1).map(|v| self.is_type_ref_linear_rec(v, visiting)).unwrap_or(false),
+            "Set" => false,
+            other => self.is_named_type_linear_rec(other, visiting),
+        }
+    }
+
+    fn check_type_ref(&mut self, ty: &TypeRef) {
+        match ty.name.as_str() {
+            "Option" | "List" => {
+                if ty.args.len() != 1 {
+                    self.err("E0108", ty.line, format!("built-in `{}` requires exactly 1 type argument", ty.name), None);
+                }
+            }
+            "Set" => {
+                if ty.args.len() != 1 {
+                    self.err("E0108", ty.line, "built-in `Set` requires exactly 1 type argument", None);
+                } else if self.is_type_ref_linear(&ty.args[0]) {
+                    self.err(
+                        "E0208",
+                        ty.line,
+                        format!("`Set<{}>` cannot hold a `linear` element type", ty.args[0].name),
+                        Some("use `List<T>` or `Map<Id, T>` for collections of `linear` obligations".into()),
+                    );
+                }
+            }
+            "Map" => {
+                if ty.args.len() != 2 {
+                    self.err("E0108", ty.line, "built-in `Map` requires exactly 2 type arguments (`Map<K, V>`)", None);
+                } else if self.is_type_ref_linear(&ty.args[0]) {
+                    self.err(
+                        "E0208",
+                        ty.line,
+                        format!("`Map<{}, ...>` key type cannot be `linear`", ty.args[0].name),
+                        Some("use a non-linear value key such as `String`, `Nat`, or `AttemptId`".into()),
+                    );
+                }
+            }
+            other => {
+                if !ty.args.is_empty() {
+                    self.err(
+                        "E0108",
+                        ty.line,
+                        format!("user-defined generic type `{}<...>` is not supported", other),
+                        Some("only built-in `Option<T>`, `List<T>`, `Map<K, V>`, and `Set<T>` take type arguments".into()),
+                    );
+                }
+            }
+        }
+        for a in &ty.args {
+            self.check_type_ref(a);
+        }
+    }
+
+    fn check_type_rules(&mut self) {
+        for td in &self.prog.types {
+            match td {
+                TypeDecl::Record { fields, .. } => {
+                    for f in fields {
+                        self.check_type_ref(&f.ty);
+                    }
+                }
+                TypeDecl::Enum { variants, .. } => {
+                    for v in variants {
+                        if let Some(p) = &v.payload {
+                            self.check_type_ref(p);
+                        }
+                    }
+                }
+            }
+        }
+        for ext in &self.prog.externals {
+            for op in &ext.ops {
+                match op {
+                    ExternalOp::Emit { params, .. } => {
+                        for p in params {
+                            self.check_type_ref(&p.ty);
+                        }
+                    }
+                    ExternalOp::Send { params, replies, .. } => {
+                        for p in params {
+                            self.check_type_ref(&p.ty);
+                        }
+                        for r in replies {
+                            if let Some(p) = &r.payload {
+                                self.check_type_ref(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for ev in &self.prog.events {
+            if let Some(p) = &ev.payload {
+                self.check_type_ref(p);
+            }
+        }
+        for sv in &self.prog.state_versions {
+            for st in &sv.states {
+                if let Some(p) = &st.payload {
+                    self.check_type_ref(p);
+                }
+            }
+        }
+        for p in &self.prog.machine.init.params {
+            self.check_type_ref(&p.ty);
+        }
+    }
+
     fn linear_fields_of_record(&self, rec_name: &str) -> Vec<String> {
         self.records
             .get(rec_name)
-            .map(|fields| fields.iter().filter(|f| f.is_linear).map(|f| f.name.clone()).collect())
+            .map(|(_, fields)| {
+                fields
+                    .iter()
+                    .filter(|f| self.is_type_ref_linear(&f.ty))
+                    .map(|f| f.name.clone())
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -142,12 +288,17 @@ impl<'a> Checker<'a> {
             for st in &sv.states {
                 if st.is_terminal {
                     if let Some(ty) = &st.payload {
-                        let lins = self.linear_fields_of_record(&ty.name);
-                        if !lins.is_empty() {
+                        if self.is_type_ref_linear(ty) {
+                            let lins = self.linear_fields_of_record(&ty.name);
+                            let detail = if !lins.is_empty() {
+                                format!("field(s): {}", lins.join(", "))
+                            } else {
+                                format!("type `{}`", ty.name)
+                            };
                             self.err(
                                 "E0206",
                                 st.line,
-                                format!("terminal state `{}` (v{}) cannot hold @linear field(s): {}", st.tag, sv.version, lins.join(", ")),
+                                format!("terminal state `{}` (v{}) cannot hold linear {}", st.tag, sv.version, detail),
                                 Some("route through a non-terminal durable Draining state until obligations settle".into()),
                             );
                         }
@@ -175,6 +326,7 @@ impl<'a> Checker<'a> {
             return;
         };
 
+        let from_map: BTreeMap<&str, &StateVariantDecl> = from_sv.states.iter().map(|s| (s.tag.as_str(), s)).collect();
         let to_map: BTreeMap<&str, &StateVariantDecl> = to_sv.states.iter().map(|s| (s.tag.as_str(), s)).collect();
         let covered: BTreeSet<&str> = mig.arms.iter().map(|a| a.from_tag.as_str()).collect();
         for st in &from_sv.states {
@@ -209,11 +361,36 @@ impl<'a> Checker<'a> {
                     self.err("E0402", *line, format!("migration target `{}` does not exist in state v{}", tag, to_ver), None);
                 }
             }
+
+            // Enforce purity, zero `null`, and linear obligation preservation inside migrate arms too!
+            let mut live: BTreeSet<String> = BTreeSet::new();
+            if let (Some(from_st), Some(bind)) = (from_map.get(arm.from_tag.as_str()), &arm.binding) {
+                if let Some(ty) = &from_st.payload {
+                    let lfs = self.linear_fields_of_record(&ty.name);
+                    if !lfs.is_empty() {
+                        for lf in lfs {
+                            live.insert(format!("{}.{}", bind, lf));
+                        }
+                    } else if self.is_type_ref_linear(ty) {
+                        live.insert(bind.clone());
+                    }
+                }
+            }
+            let mut consumed: BTreeSet<String> = BTreeSet::new();
+            self.check_expr_purity_and_linear(&arm.body, &mut live, &mut consumed, arm.binding.as_deref(), arm.line);
+            for leaked in &live {
+                self.err(
+                    "E0204",
+                    arm.line,
+                    format!("linear obligation `{}` dropped during `migrate v{} -> v{}` for state `{}`", leaked, from_ver, to_ver, arm.from_tag),
+                    None,
+                );
+            }
         }
     }
 
     fn check_record_lit_fields(&mut self, type_name: &str, fields: &[(String, Expr)], line: usize) {
-        let Some(expected) = self.records.get(type_name).cloned() else {
+        let Some((_, expected)) = self.records.get(type_name).cloned() else {
             self.err("E0105", line, format!("unknown record type `{}`", type_name), None);
             return;
         };
@@ -226,10 +403,10 @@ impl<'a> Checker<'a> {
     }
 
     fn check_machine(&mut self) {
-        // 1. Check init block (check purity + @linear handle discharge)
+        // 1. Check init block (check purity + linear handle discharge)
         let mut init_live = BTreeSet::new();
         for p in &self.prog.machine.init.params {
-            if p.is_linear {
+            if self.is_type_ref_linear(&p.ty) {
                 init_live.insert(p.name.clone());
             }
         }
@@ -302,11 +479,16 @@ impl<'a> Checker<'a> {
                 }
             }
 
-            // Compute initial @linear obligations carried by entering this state
+            // Compute initial linear obligations carried by entering this state
             let mut base_live: BTreeSet<String> = BTreeSet::new();
             if let (Some(bind), Some(ty)) = (&sb.binding, &st_decl.payload) {
-                for lf in self.linear_fields_of_record(&ty.name) {
-                    base_live.insert(format!("{}.{}", bind, lf));
+                let lfs = self.linear_fields_of_record(&ty.name);
+                if !lfs.is_empty() {
+                    for lf in lfs {
+                        base_live.insert(format!("{}.{}", bind, lf));
+                    }
+                } else if self.is_type_ref_linear(ty) {
+                    base_live.insert(bind.clone());
                 }
             }
 
@@ -316,10 +498,10 @@ impl<'a> Checker<'a> {
                 let can_settle = !on.patterns.is_empty()
                     && on.patterns.iter().all(|p| *self.reply_settles.get(&p.event_key).unwrap_or(&false));
 
-                // If an event payload itself is @linear, add its binding to live obligations
+                // If an event payload type is linear (directly or by propagation), add its binding to live obligations
                 for pat in &on.patterns {
                     if let Some(ev_decl) = self.prog.events.iter().find(|e| e.tag == pat.event_key) {
-                        if ev_decl.is_linear_payload {
+                        if ev_decl.payload.as_ref().map(|t| self.is_type_ref_linear(t)).unwrap_or(false) {
                             if let Some(b) = &pat.binding {
                                 live.insert(b.clone());
                             }
@@ -345,12 +527,15 @@ impl<'a> Checker<'a> {
         for stmt in &block.stmts {
             match stmt {
                 Stmt::Let { name, value, line } => {
+                    let live_before = live.len();
                     self.check_expr_purity_and_linear(value, &mut live, &mut consumed, state_binding, *line);
-                    // Track newly minted @linear handles (e.g., `let child = ChildHandle { ... }`)
-                    if let Expr::RecordLit { type_name, .. } = value {
-                        if type_name == "ChildHandle" {
-                            live.insert(name.clone());
-                        }
+                    // Track newly minted linear values (any `linear type` record lit) or moved linear values
+                    let minted_linear = match value {
+                        Expr::RecordLit { type_name, .. } => self.is_named_type_linear(type_name),
+                        _ => false,
+                    };
+                    if minted_linear || live.len() < live_before {
+                        live.insert(name.clone());
                     }
                 }
                 Stmt::Emit { external, op, args, line } => {
@@ -391,16 +576,16 @@ impl<'a> Checker<'a> {
                             "E0207",
                             *line,
                             format!(
-                                "cannot call `settle({})` in this handler: only external `settles` replies (e.g. Done, Failed, Drained) may discharge a @linear obligation",
+                                "cannot call `settle({})` in this handler: only external `settles` replies (e.g. Done, Failed, Drained) may discharge a linear obligation",
                                 path.as_deref().unwrap_or("<expr>")
                             ),
-                            Some("move the @linear handle into a durable `Draining` state and wait for the drain reply".into()),
+                            Some("move the linear handle into a durable `Draining` state and wait for the drain reply".into()),
                         );
                     }
                     if let Some(p) = path {
                         self.consume_linear(&p, *line, &mut live, &mut consumed);
                     } else {
-                        self.err("E0204", *line, "`settle(...)` requires a @linear variable or field path", None);
+                        self.err("E0204", *line, "`settle(...)` requires a linear variable or field path", None);
                     }
                 }
             }
@@ -497,7 +682,16 @@ impl<'a> Checker<'a> {
     ) {
         match expr {
             Expr::Ident { name, line } => {
-                // Moving the whole state binding `r` moves all of its remaining `@linear` fields `r.*`
+                if name == "null" {
+                    self.err(
+                        "E0107",
+                        *line,
+                        "`null` does not exist in γ; use `Option<T>` (`Some(x)` | `None`)",
+                        None,
+                    );
+                    return;
+                }
+                // Moving the whole state binding `r` moves all of its remaining linear fields `r.*`
                 if state_binding == Some(name.as_str()) {
                     let prefix = format!("{}.", name);
                     let matching: Vec<String> = live.iter().filter(|k| k.starts_with(&prefix)).cloned().collect();
@@ -526,7 +720,7 @@ impl<'a> Checker<'a> {
                             return;
                         }
                         if consumed.contains(&base_path) {
-                            self.err("E0205", *line, format!("cannot read `{}` after @linear `{}` was already consumed", full, base_path), None);
+                            self.err("E0205", *line, format!("cannot read `{}` after linear `{}` was already consumed", full, base_path), None);
                             return;
                         }
                     }
@@ -546,7 +740,7 @@ impl<'a> Checker<'a> {
                 }
             }
             Expr::RecordWith { base, updates, line } => {
-                // Moving `r with { field: val }` preserves any un-overwritten @linear fields on `r`
+                // Moving `r with { field: val }` preserves any un-overwritten linear fields on `r`
                 self.check_expr_purity_and_linear(base, live, consumed, state_binding, *line);
                 for (_, v) in updates {
                     self.check_expr_purity_and_linear(v, live, consumed, state_binding, *line);
@@ -555,6 +749,23 @@ impl<'a> Checker<'a> {
             Expr::Variant { payload, line, .. } => {
                 if let Some(p) = payload {
                     self.check_expr_purity_and_linear(p, live, consumed, state_binding, *line);
+                }
+            }
+            Expr::Match { scrutinee, arms, line } => {
+                self.check_expr_purity_and_linear(scrutinee, live, consumed, state_binding, *line);
+                let tags: BTreeSet<&str> = arms.iter().map(|a| a.tag.as_str()).collect();
+                if (tags.contains("Some") || tags.contains("None")) && !(tags.contains("Some") && tags.contains("None")) {
+                    self.err(
+                        "E0606",
+                        *line,
+                        "non-exhaustive `match` on `Option<T>`: must cover both `Some(...)` and `None`",
+                        None,
+                    );
+                }
+                for arm in arms {
+                    let mut arm_live = live.clone();
+                    let mut arm_consumed = consumed.clone();
+                    self.check_expr_purity_and_linear(&arm.body, &mut arm_live, &mut arm_consumed, state_binding, arm.line);
                 }
             }
             Expr::BinOp { lhs, rhs, line, .. } => {
@@ -582,7 +793,7 @@ impl<'a> Checker<'a> {
                     self.check_expr_purity_and_linear(a, live, consumed, state_binding, *line);
                 }
             }
-            Expr::IntLit(_, _) | Expr::StrLit(_, _) | Expr::NullLit(_) => {}
+            Expr::IntLit(_, _) | Expr::StrLit(_, _) => {}
         }
     }
 }

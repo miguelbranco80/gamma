@@ -12,6 +12,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     let _ = writeln!(out, "  EmitCmd,");
     let _ = writeln!(out, "  InboundEvent,");
     let _ = writeln!(out, "  MachineDefinition,");
+    let _ = writeln!(out, "  Option,");
     let _ = writeln!(out, "  OutboxIntent,");
     let _ = writeln!(out, "  StepResult,");
     let _ = writeln!(out, "  TimerSpec,");
@@ -44,7 +45,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     // Emit records & enums
     for td in &prog.types {
         match td {
-            TypeDecl::Record { name, fields, line } => {
+            TypeDecl::Record { name, fields, line, .. } => {
                 let _ = writeln!(out, "// {}:{}", source_filename, line);
                 let _ = writeln!(out, "export interface {} {{", name);
                 for f in fields {
@@ -52,7 +53,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
                 }
                 let _ = writeln!(out, "}}\n");
             }
-            TypeDecl::Enum { name, variants, line } => {
+            TypeDecl::Enum { name, variants, line, .. } => {
                 let _ = writeln!(out, "// {}:{}", source_filename, line);
                 let parts: Vec<String> = variants
                     .iter()
@@ -82,8 +83,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     // Init args interface
     let _ = writeln!(out, "export interface {}InitArgs {{", prog.machine.name);
     for p in &prog.machine.init.params {
-        let opt = if p.ty.name == "Option" { "?" } else { "" };
-        let _ = writeln!(out, "  readonly {}{}: {};", to_camel(&p.name), opt, ts_type(&p.ty));
+        let _ = writeln!(out, "  readonly {}: {};", to_camel(&p.name), ts_type(&p.ty));
     }
     let _ = writeln!(out, "}}\n");
 
@@ -133,11 +133,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     let _ = writeln!(out, "  init(args, allocAttemptId, nowMs): StepResult<{}> {{", cur_state_ty);
     for p in &prog.machine.init.params {
         let camel = to_camel(&p.name);
-        if p.name == "safe_window_ms" {
-            let _ = writeln!(out, "    const {} = args.{} ?? 3_600_000;", camel, camel);
-        } else {
-            let _ = writeln!(out, "    const {} = args.{};", camel, camel);
-        }
+        let _ = writeln!(out, "    const {} = args.{};", camel, camel);
     }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
@@ -282,7 +278,7 @@ fn emit_block(
                 let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt_expr, None));
             }
             Stmt::Settle { target, line } => {
-                let _ = writeln!(out, "{}// {}:{} settled @linear obligation ({})", pad, src, line, emit_expr(target, None));
+                let _ = writeln!(out, "{}// {}:{} settled linear obligation ({})", pad, src, line, emit_expr(target, None));
             }
         }
     }
@@ -360,7 +356,6 @@ fn emit_expr(expr: &Expr, _ctx: Option<&str>) -> String {
         }
         Expr::IntLit(v, _) => v.to_string(),
         Expr::StrLit(s, _) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
-        Expr::NullLit(_) => "null".to_string(),
         Expr::RecordLit { fields, .. } => {
             let fs: Vec<String> = fields
                 .iter()
@@ -379,6 +374,17 @@ fn emit_expr(expr: &Expr, _ctx: Option<&str>) -> String {
             None => format!("{{ tag: \"{}\" }}", tag),
             Some(p) => format!("{{ tag: \"{}\", value: {} }}", tag, emit_expr(p, None)),
         },
+        Expr::Match { scrutinee, arms, .. } => {
+            let mut cases = Vec::new();
+            for arm in arms {
+                let bind = match &arm.binding {
+                    Some(b) => format!("const {} = _m.value; ", to_camel(b)),
+                    None => String::new(),
+                };
+                cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit_expr(&arm.body, None)));
+            }
+            format!("(() => {{ const _m = {}; switch (_m.tag) {{ {} }} }})()", emit_expr(scrutinee, None), cases.join(" "))
+        }
         Expr::BinOp { op, lhs, rhs, .. } => {
             let ts_op = match op.as_str() {
                 "==" => "===",
@@ -401,12 +407,17 @@ fn ts_type(ty: &TypeRef) -> String {
         "Int" | "Nat" | "Instant" | "Duration" | "AttemptId" => "number".into(),
         "Bool" => "boolean".into(),
         "Option" => {
-            let inner = ty.arg.as_deref().map(ts_type).unwrap_or_else(|| "unknown".into());
-            format!("{} | null", inner)
+            let inner = ty.args.first().map(ts_type).unwrap_or_else(|| "unknown".into());
+            format!("Option<{}>", inner)
         }
-        "List" => {
-            let inner = ty.arg.as_deref().map(ts_type).unwrap_or_else(|| "unknown".into());
+        "List" | "Set" => {
+            let inner = ty.args.first().map(ts_type).unwrap_or_else(|| "unknown".into());
             format!("readonly {}[]", inner)
+        }
+        "Map" => {
+            let k = ty.args.first().map(ts_type).unwrap_or_else(|| "unknown".into());
+            let v = ty.args.get(1).map(ts_type).unwrap_or_else(|| "unknown".into());
+            format!("readonly (readonly [{}, {}])[]", k, v)
         }
         other => other.to_string(),
     }

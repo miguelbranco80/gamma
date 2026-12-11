@@ -3,13 +3,15 @@
 // Note what TypeScript CANNOT enforce statically: `child` obligations are ordinary JS objects
 // that any branch can silently drop without a compile error.
 
-import type {
-  AttemptId,
-  EmitCmd,
-  InboundEvent,
-  MachineDefinition,
-  OutboxIntent,
-  StepResult,
+import {
+  NONE,
+  type AttemptId,
+  type EmitCmd,
+  type InboundEvent,
+  type MachineDefinition,
+  type Option,
+  type OutboxIntent,
+  type StepResult,
 } from "../runner/types.ts";
 
 export interface ChildHandle {
@@ -27,7 +29,7 @@ export interface RunDataV1 {
 }
 
 export interface RunDataV2 extends RunDataV1 {
-  readonly notes: string | null;
+  readonly notes: Option<string>;
 }
 
 export interface DrainData {
@@ -40,7 +42,7 @@ export interface DrainData {
 export interface ApprovalData {
   readonly taskId: string;
   readonly result: string;
-  readonly notes: string | null;
+  readonly notes: Option<string>;
 }
 
 export interface DoneData {
@@ -77,7 +79,7 @@ export type SchedulerStateV2 =
 export interface SchedulerInitArgs {
   readonly taskId: string;
   readonly childId: string;
-  readonly safeWindowMs?: number;
+  readonly safeWindowMs: Option<number>;
 }
 
 export type SchedulerEvent =
@@ -109,7 +111,7 @@ const APPROVAL_TIMEOUT_MS = 60_000;
 export function migrateV1ToV2(old: SchedulerStateV1): SchedulerStateV2 {
   switch (old.tag) {
     case "Running":
-      return { tag: "Running", value: { ...old.value, notes: null } };
+      return { tag: "Running", value: { ...old.value, notes: NONE } };
     case "Draining":
       return { tag: "Draining", value: old.value };
     case "WaitingApproval":
@@ -137,7 +139,8 @@ export const tsBaselineScheduler: MachineDefinition<
   init(args, allocAttemptId, nowMs): StepResult<SchedulerStateV2> {
     const child: ChildHandle = { childId: args.childId };
     const childAttempt = allocAttemptId();
-    const safeUntilMs = nowMs + (args.safeWindowMs ?? 3_600_000);
+    const windowMs = args.safeWindowMs.tag === "Some" ? args.safeWindowMs.value : 3_600_000;
+    const safeUntilMs = nowMs + windowMs;
     const outboxCmds: OutboxIntent[] = [
       {
         attemptId: childAttempt,
@@ -157,7 +160,7 @@ export const tsBaselineScheduler: MachineDefinition<
           childAttempt,
           retries: 0,
           safeUntilMs,
-          notes: null,
+          notes: NONE,
         },
       },
       entered: true,
