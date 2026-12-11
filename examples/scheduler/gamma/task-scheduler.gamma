@@ -1,0 +1,217 @@
+// ============================================================================
+// TaskScheduler — Durable Control Plane for `examples/scheduler`
+// ============================================================================
+// This single `.gamma` file is the source of truth for:
+//   1. Static checks (`npm run check:gamma`): linear child obligations, exhaustiveness, purity
+//   2. Generated TypeScript (`npm run build:gamma` -> `src/generated/task-scheduler.ts`)
+//   3. Generated TLA+ spec + TLC verification (`npm run tla:gamma && npm run verify:tla`)
+//
+// Host code in `src/` owns HTTP, SQLite, logging, and worker RPCs; this file owns
+// only the durable state transitions, timeouts, obligations, and safety/liveness contract.
+// ============================================================================
+
+module TaskScheduler
+version 2
+
+linear type ChildHandle { child_id: String }
+
+type DrainTarget = ToCancelled | ToTimedOut
+
+external Host {
+  emit log(event: String, task_id: String)
+  emit log_reason(event: String, reason: String)
+}
+
+external ChildRuntime {
+  send run_child(task_id: String, child_id: String, timeout: Duration, safe_until: Instant)
+    -> Done(String)   closes ChildHandle
+     | Failed(String) closes ChildHandle
+     | TimedOut | Expired | UncertainCrash
+
+  send readonly probe_child(task_id: String, child_id: String, timeout: Duration)
+    -> Found(String)  closes ChildHandle | NotFound | TimedOut
+
+  send cancel_child(task_id: String, child_id: String, timeout: Duration)
+    -> Drained        closes ChildHandle | TimedOut | UncertainCrash
+}
+
+event {
+  Cancel
+  Approve(String)
+  RetryChild
+  Ping
+}
+
+states v1 {
+  Running            { child: ChildHandle, retries: Nat, safe_until_ms: Instant }
+  Draining           { child: ChildHandle, target: DrainTarget }
+  WaitingApproval    { result: String, notes: Option<String> }
+  terminal Completed { result: String, approver: String }
+  terminal Cancelled
+  terminal TimedOut(String)
+}
+
+states v2 {
+  Running            { child: ChildHandle, retries: Nat, safe_until_ms: Instant, notes: Option<String> }
+  Draining           { child: ChildHandle, target: DrainTarget }
+  WaitingApproval    { result: String, notes: Option<String> }
+  terminal Completed { result: String, approver: String }
+  terminal Cancelled
+  terminal TimedOut(String)
+}
+
+migrate v1 -> v2 {
+  Running(r)         => Running { child: r.child, retries: r.retries, safe_until_ms: r.safe_until_ms, notes: None }
+  Draining(d)        => Draining(d)
+  WaitingApproval(w) => WaitingApproval(w)
+  Completed(x)       => Completed(x)
+  Cancelled          => Cancelled
+  TimedOut(reason)   => TimedOut(reason)
+}
+
+machine TaskScheduler(task_id: String) uses Host, ChildRuntime {
+
+  init(child_id: String, safe_window_ms: Option<Duration>) => {
+    let child = ChildHandle { child_id: child_id }
+    let window_ms = match safe_window_ms {
+      Some(w) => w
+      None    => 1h
+    }
+    let safe_until_ms = now + window_ms
+    send ChildRuntime.run_child(task_id, child.child_id, timeout: 10s, safe_until: safe_until_ms)
+    emit Host.log("task_started", task_id)
+    enter Running { child: child, retries: 0, safe_until_ms: safe_until_ms, notes: None }
+  }
+
+  state Running(r) after 30s => RunTimeout {
+    defer Approve
+
+    on Ping => {
+      emit Host.log("ping", task_id)
+      stay Running(r)
+    }
+
+    on RetryChild => {
+      send ChildRuntime.run_child(task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
+      emit Host.log("child_retried", task_id)
+      enter Running(r with { retries: r.retries + 1 })
+    }
+
+    on Cancel => {
+      send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("task_draining", task_id)
+      enter Draining { child: r.child, target: ToCancelled }
+    }
+
+    on RunTimeout => {
+      send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("task_timeout_draining", task_id)
+      enter Draining { child: r.child, target: ToTimedOut }
+    }
+
+    on ChildRuntime.run_child::Done(output) => {
+      close r.child
+      emit Host.log("child_done", task_id)
+      enter WaitingApproval { result: output, notes: r.notes }
+    }
+
+    on ChildRuntime.run_child::Failed(reason) => {
+      close r.child
+      emit Host.log_reason("child_failed", reason)
+      enter Cancelled
+    }
+
+    on ChildRuntime.run_child::Expired => {
+      send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("child_expired", task_id)
+      enter Draining { child: r.child, target: ToTimedOut }
+    }
+
+    on ChildRuntime.run_child::{TimedOut | UncertainCrash} => {
+      send ChildRuntime.probe_child(task_id, r.child.child_id, timeout: 5s)
+      emit Host.log("child_probing", task_id)
+      stay Running(r)
+    }
+
+    on ChildRuntime.probe_child::Found(output) => {
+      close r.child
+      emit Host.log("child_reconciled", task_id)
+      enter WaitingApproval { result: output, notes: r.notes }
+    }
+
+    on ChildRuntime.probe_child::{NotFound | TimedOut} =>
+      if now >= r.safe_until_ms {
+        send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)
+        emit Host.log("probe_past_safe_until", task_id)
+        enter Draining { child: r.child, target: ToTimedOut }
+      } else {
+        send ChildRuntime.run_child(task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
+        emit Host.log("child_retry_after_probe", task_id)
+        stay Running(r with { retries: r.retries + 1 })
+      }
+  }
+
+  state Draining(d) {
+    ignore Cancel, Approve, RetryChild, Ping
+
+    on ChildRuntime.cancel_child::Drained => {
+      close d.child
+      match d.target {
+        ToCancelled => {
+          emit Host.log("task_cancelled", task_id)
+          enter Cancelled
+        }
+        ToTimedOut => {
+          emit Host.log("task_timed_out", task_id)
+          enter TimedOut("run_timeout")
+        }
+      }
+    }
+
+    on ChildRuntime.cancel_child::{TimedOut | UncertainCrash} => {
+      send ChildRuntime.cancel_child(task_id, d.child.child_id, timeout: 5s)
+      emit Host.log("drain_retry", task_id)
+      stay Draining(d)
+    }
+  }
+
+  state WaitingApproval(w) after 60s => ApprovalExpired {
+    ignore RetryChild, Ping
+
+    on Approve(approver) => {
+      emit Host.log("task_completed", task_id)
+      enter Completed { result: w.result, approver: approver }
+    }
+
+    on Cancel => {
+      emit Host.log("task_cancelled", task_id)
+      enter Cancelled
+    }
+
+    on ApprovalExpired => {
+      emit Host.log("approval_expired", task_id)
+      enter TimedOut("approval_expired")
+    }
+  }
+}
+
+contract {
+  invariant no_terminal_with_live_child:
+    always (is_terminal ==> !linear_live)
+
+  invariant completed_requires_approval:
+    always (in Completed ==> seen(Approve) && !linear_live)
+
+  liveness running_eventually_progresses:
+    always (in Running ~> (in WaitingApproval || in Cancelled || in TimedOut))
+
+  liveness draining_eventually_finishes:
+    always (in Draining ~> (in Cancelled || in TimedOut))
+
+  liveness approval_eventually_finishes:
+    always (in WaitingApproval ~> (in Completed || in Cancelled || in TimedOut))
+
+  assumes A1_atomic_db:      "Host SQLite store commits state, timers, deferred inbox, and outbox atomically."
+  assumes A2_timer_progress: "Host timers and external send timeouts eventually fire."
+  assumes A3_drain_progress: "External cancel_child eventually confirms Drained under retry."
+}
