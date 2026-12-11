@@ -19,7 +19,7 @@ async function runScenario<S extends StateTag>(
 ): Promise<ObservedStep[]> {
   let now = 1_000_000;
   const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot-1", nowMs: () => now });
-  let sendHandler: (c: OutboxClaim) => Promise<SendReply> = async () => ({ tag: "Done", value: { output: "ok" } });
+  let sendHandler: (c: OutboxClaim) => Promise<SendReply> = async () => ({ tag: "Done", value: "ok" });
   let stepEmits: string[] = [];
   let stepSends: string[] = [];
   const observed: ObservedStep[] = [];
@@ -67,13 +67,13 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
   it("matches identically on happy path with early deferred Approve", async () => {
     const run = (m: any) =>
       runScenario(m, async ({ runner, record, setSendHandler, oracleTrace }) => {
-        setSendHandler(async () => ({ tag: "Done", value: { output: "child-ok" } }));
+        setSendHandler(async () => ({ tag: "Done", value: "child-ok" }));
         const c = runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
         oracleTrace.push({ eventKind: "Init", stateTag: c.state.tag, childSettledByEvent: false, approved: false });
         record("create");
 
         // Early Approve arrives during Running -> buffered in deferred_inbox
-        const d = runner.dispatch("t1", { kind: "Approve", payload: { approver: "alice" }, eventId: "ev-1" });
+        const d = runner.dispatch("t1", { kind: "Approve", payload: "alice", eventId: "ev-1" });
         assert.equal(d.deferred, true);
         oracleTrace.push({ eventKind: "Approve", stateTag: d.state.tag, childSettledByEvent: false, approved: true });
         record("early-approve");
@@ -94,7 +94,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
       runScenario(m, async ({ runner, record, setSendHandler, oracleTrace }) => {
         setSendHandler(async (claim) => {
           if (claim.kind === "ChildRuntime.cancel_child") return { tag: "Drained" };
-          return { tag: "Done", value: { output: "late" } };
+          return { tag: "Done", value: "late" };
         });
         const c = runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
         oracleTrace.push({ eventKind: "Init", stateTag: c.state.tag, childSettledByEvent: false, approved: false });
@@ -120,7 +120,7 @@ describe("Behavioral parity: ts-baseline vs gamma-bet1-flat on shared SQLite run
       runScenario(m, async ({ runner, advance, record, setSendHandler, oracleTrace }) => {
         setSendHandler(async (claim) => {
           if (claim.kind === "ChildRuntime.run_child") return { tag: "UncertainCrash" };
-          if (claim.kind === "ChildRuntime.probe_child") return { tag: "Found", value: { output: "recovered" } };
+          if (claim.kind === "ChildRuntime.probe_child") return { tag: "Found", value: "recovered" };
           return { tag: "Drained" };
         });
         runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: some(3_600_000) });

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
 
@@ -68,10 +68,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
                 let _ = writeln!(out, "// {}:{}", source_filename, line);
                 let parts: Vec<String> = variants
                     .iter()
-                    .map(|v| match &v.payload {
-                        None => format!("{{ readonly tag: \"{}\" }}", v.tag),
-                        Some(ty) => format!("{{ readonly tag: \"{}\"; readonly value: {} }}", v.tag, ts_type(ty)),
-                    })
+                    .map(|v| ts_variant(&v.tag, &v.payload))
                     .collect();
                 let _ = writeln!(out, "export type {} = {};\n", name, parts.join(" | "));
             }
@@ -83,16 +80,24 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
         let parts: Vec<String> = sv
             .states
             .iter()
-            .map(|s| match &s.payload {
-                None => format!("{{ readonly tag: \"{}\" }}", s.tag),
-                Some(ty) => format!("{{ readonly tag: \"{}\"; readonly value: {} }}", s.tag, ts_type(ty)),
-            })
+            .map(|s| ts_variant(&s.tag, &s.payload))
             .collect();
         let _ = writeln!(out, "export type {}StateV{} =\n  | {};\n", prog.machine.name, sv.version, parts.join("\n  | "));
     }
 
-    // Init args interface
+    // Immutable instance context interface (from `machine Name(params...)`)
+    let ctx_ty = format!("{}Context", prog.machine.name);
+    let _ = writeln!(out, "export interface {} {{", ctx_ty);
+    for p in &prog.machine.params {
+        let _ = writeln!(out, "  readonly {}: {};", to_camel(&p.name), ts_type(&p.ty));
+    }
+    let _ = writeln!(out, "}}\n");
+
+    // Flat InitArgs interface (machine params + init params)
     let _ = writeln!(out, "export interface {}InitArgs {{", prog.machine.name);
+    for p in &prog.machine.params {
+        let _ = writeln!(out, "  readonly {}: {};", to_camel(&p.name), ts_type(&p.ty));
+    }
     for p in &prog.machine.init.params {
         let _ = writeln!(out, "  readonly {}: {};", to_camel(&p.name), ts_type(&p.ty));
     }
@@ -108,14 +113,19 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     // Emit migration function if present
     if let Some(mig) = prog.migrations.iter().find(|m| m.to_ver == prog.version) {
         let _ = writeln!(out, "// {}:{}", source_filename, mig.line);
-        let _ = writeln!(out, "export function migrateV{}ToV{}(old: {}): {} {{", mig.from_ver, mig.to_ver, old_state_ty, cur_state_ty);
+        let _ = writeln!(out, "export function migrateV{}ToV{}(old: {}, ctx: {}): {} {{", mig.from_ver, mig.to_ver, old_state_ty, ctx_ty, cur_state_ty);
+        for p in &prog.machine.params {
+            let camel = to_camel(&p.name);
+            let _ = writeln!(out, "  const {} = ctx.{};", camel, camel);
+        }
+        let _ = writeln!(out, "  void ctx;");
         let _ = writeln!(out, "  switch (old.tag) {{");
         for arm in &mig.arms {
             let _ = writeln!(out, "    case \"{}\": {{", arm.from_tag);
             if let Some(b) = &arm.binding {
                 let _ = writeln!(out, "      const {} = old.value;", b);
             }
-            let _ = writeln!(out, "      return {};", emit_expr(&arm.body, None));
+            let _ = writeln!(out, "      return {};", emit_expr(&arm.body));
             let _ = writeln!(out, "    }}");
         }
         let _ = writeln!(out, "  }}");
@@ -132,16 +142,34 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
 
     let _ = writeln!(
         out,
-        "export const gammaGeneratedScheduler: MachineDefinition<{}, {}InitArgs, {}> = {{",
-        cur_state_ty, prog.machine.name, old_state_ty
+        "export const gammaGeneratedScheduler: MachineDefinition<{}, {}InitArgs, {}, {}> = {{",
+        cur_state_ty, prog.machine.name, old_state_ty, ctx_ty
     );
     let _ = writeln!(out, "  name: \"{}\",", prog.machine.name);
     let _ = writeln!(out, "  version: {},", prog.version);
     let _ = writeln!(out, "  terminalTags: new Set([{}]),\n", terminal_tags.join(", "));
 
+    // extractContext()
+    let ctx_fields: Vec<String> = prog
+        .machine
+        .params
+        .iter()
+        .map(|p| {
+            let camel = to_camel(&p.name);
+            format!("{}: args.{}", camel, camel)
+        })
+        .collect();
+    let _ = writeln!(out, "  extractContext(args): {} {{", ctx_ty);
+    let _ = writeln!(out, "    return {{ {} }};", ctx_fields.join(", "));
+    let _ = writeln!(out, "  }},\n");
+
     // init()
     let _ = writeln!(out, "  // {}:{}", source_filename, prog.machine.init.line);
-    let _ = writeln!(out, "  init(args, allocAttemptId, nowMs): StepResult<{}> {{", cur_state_ty);
+    let _ = writeln!(out, "  init(args, allocAttemptId, nowMs, ctx): StepResult<{}> {{", cur_state_ty);
+    for p in &prog.machine.params {
+        let camel = to_camel(&p.name);
+        let _ = writeln!(out, "    const {} = ctx.{};", camel, camel);
+    }
     for p in &prog.machine.init.params {
         let camel = to_camel(&p.name);
         let _ = writeln!(out, "    const {} = args.{};", camel, camel);
@@ -154,14 +182,18 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
 
     // migrate()
     if prog.version > 1 {
-        let _ = writeln!(out, "  migrate(fromVersion, oldState) {{");
-        let _ = writeln!(out, "    if (fromVersion === {}) return migrateV{}ToV{}(oldState);", prog.version - 1, prog.version - 1, prog.version);
+        let _ = writeln!(out, "  migrate(fromVersion, oldState, ctx) {{");
+        let _ = writeln!(out, "    if (fromVersion === {}) return migrateV{}ToV{}(oldState, ctx);", prog.version - 1, prog.version - 1, prog.version);
         let _ = writeln!(out, "    throw new Error(`Unsupported migration version: ${{fromVersion}}`);");
         let _ = writeln!(out, "  }},\n");
     }
 
     // step()
-    let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs): StepResult<{}> {{", cur_state_ty);
+    let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx): StepResult<{}> {{", cur_state_ty);
+    for p in &prog.machine.params {
+        let camel = to_camel(&p.name);
+        let _ = writeln!(out, "    const {} = ctx.{};", camel, camel);
+    }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
@@ -175,7 +207,7 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
         }
         let _ = writeln!(out, "        switch (event.kind) {{");
 
-        let mut explicit_cases: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut explicit_cases: BTreeSet<String> = BTreeSet::new();
         for (def, _) in &sb.defers {
             explicit_cases.insert(def.clone());
             let _ = writeln!(out, "          case \"{}\":", def);
@@ -232,6 +264,34 @@ pub fn emit_typescript(prog: &Program, source_filename: &str) -> String {
     out
 }
 
+fn ts_variant(tag: &str, payload: &VariantPayload) -> String {
+    match payload {
+        VariantPayload::Unit => format!("{{ readonly tag: \"{}\" }}", tag),
+        VariantPayload::Single(ty) => format!("{{ readonly tag: \"{}\"; readonly value: {} }}", tag, ts_type(ty)),
+        VariantPayload::Fields(fs) => {
+            let body: Vec<String> = fs
+                .iter()
+                .map(|f| format!("readonly {}: {}", to_camel(&f.name), ts_type(&f.ty)))
+                .collect();
+            format!("{{ readonly tag: \"{}\"; readonly value: {{ {} }} }}", tag, body.join("; "))
+        }
+    }
+}
+
+fn emit_variant_value(tag: &str, payload: &TransitionPayload) -> String {
+    match payload {
+        TransitionPayload::Unit => format!("{{ tag: \"{}\" }}", tag),
+        TransitionPayload::Expr(e) => format!("{{ tag: \"{}\", value: {} }}", tag, emit_expr(e)),
+        TransitionPayload::Fields(fs) => {
+            let body: Vec<String> = fs
+                .iter()
+                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v)))
+                .collect();
+            format!("{{ tag: \"{}\", value: {{ {} }} }}", tag, body.join(", "))
+        }
+    }
+}
+
 fn emit_block(
     out: &mut String,
     block: &Block,
@@ -245,7 +305,7 @@ fn emit_block(
     for stmt in &block.stmts {
         match stmt {
             Stmt::Let { name, value, .. } => {
-                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), emit_expr(value, None));
+                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), emit_expr(value));
             }
             Stmt::Emit { external, op, args, .. } => {
                 let key = format!("{}.{}", external, op);
@@ -256,31 +316,37 @@ fn emit_block(
                 let mut fields = Vec::new();
                 for (idx, (label, val)) in args.iter().enumerate() {
                     let fname = label.as_ref().map(|l| to_camel(l)).or_else(|| param_names.get(idx).cloned()).unwrap_or_else(|| format!("arg{}", idx));
-                    fields.push(format!("{}: {}", fname, emit_expr(val, None)));
+                    fields.push(format!("{}: {}", fname, emit_expr(val)));
                 }
                 let _ = writeln!(out, "{}emits.push({{ kind: \"{}\", payload: {{ {} }} }});", pad, key, fields.join(", "));
             }
             Stmt::Send { bind, external, op, args, .. } => {
                 let key = format!("{}.{}", external, op);
                 let (readonly, params) = send_meta.get(&key).cloned().unwrap_or((false, Vec::new()));
-                let id_var = bind.as_ref().map(|b| to_camel(b)).unwrap_or_else(|| "_attemptId".to_string());
                 let mut timeout_expr = "10000".to_string();
                 let mut safe_until_expr: Option<String> = None;
                 let mut payload_fields = Vec::new();
                 let mut pos_idx = 0usize;
                 for (label, val) in args {
                     match label.as_deref() {
-                        Some("timeout") => timeout_expr = emit_expr(val, None),
-                        Some("safe_until") => safe_until_expr = Some(emit_expr(val, None)),
-                        Some(l) => payload_fields.push(format!("{}: {}", to_camel(l), emit_expr(val, None))),
+                        Some("timeout") => timeout_expr = emit_expr(val),
+                        Some("safe_until") => safe_until_expr = Some(emit_expr(val)),
+                        Some(l) => payload_fields.push(format!("{}: {}", to_camel(l), emit_expr(val))),
                         None => {
                             let fname = params.get(pos_idx).map(|p| to_camel(&p.name)).unwrap_or_else(|| format!("arg{}", pos_idx));
                             pos_idx += 1;
-                            payload_fields.push(format!("{}: {}", fname, emit_expr(val, None)));
+                            payload_fields.push(format!("{}: {}", fname, emit_expr(val)));
                         }
                     }
                 }
-                let _ = writeln!(out, "{}const {} = allocAttemptId();", pad, id_var);
+                let id_expr = match bind {
+                    Some(b) => {
+                        let v = to_camel(b);
+                        let _ = writeln!(out, "{}const {} = allocAttemptId();", pad, v);
+                        v
+                    }
+                    None => "allocAttemptId()".to_string(),
+                };
                 let safe_part = match safe_until_expr {
                     Some(se) => format!(", safeUntilMs: {}", se),
                     None => String::new(),
@@ -289,7 +355,7 @@ fn emit_block(
                     out,
                     "{}outboxCmds.push({{ attemptId: {}, kind: \"{}\", payload: {{ {} }}, readonly: {}, timeoutMs: {}{} }});",
                     pad,
-                    id_var,
+                    id_expr,
                     key,
                     payload_fields.join(", "),
                     if readonly { "true" } else { "false" },
@@ -298,10 +364,10 @@ fn emit_block(
                 );
             }
             Stmt::Cancel { attempt_expr, .. } => {
-                let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt_expr, None));
+                let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt_expr));
             }
-            Stmt::Settle { target, line } => {
-                let _ = writeln!(out, "{}// {}:{} settled linear obligation ({})", pad, src, line, emit_expr(target, None));
+            Stmt::Close { target, line } => {
+                let _ = writeln!(out, "{}// {}:{} closed linear obligation ({})", pad, src, line, emit_expr(target));
             }
         }
     }
@@ -320,10 +386,7 @@ fn emit_transition(
     let pad = " ".repeat(indent);
     match tr {
         Transition::Enter { state_tag, payload, line } => {
-            let next_expr = match payload {
-                None => format!("{{ tag: \"{}\" }}", state_tag),
-                Some(e) => format!("{{ tag: \"{}\", value: {} }}", state_tag, emit_expr(e, None)),
-            };
+            let next_expr = emit_variant_value(state_tag, payload);
             let timers_expr = match state_timers.get(state_tag) {
                 Some(t) => format!("[{{ name: \"{}\", delayMs: {} }}]", t.event_name, t.duration_ms),
                 None => "[]".to_string(),
@@ -336,10 +399,7 @@ fn emit_transition(
             );
         }
         Transition::Stay { state_tag, payload, line } => {
-            let next_expr = match payload {
-                None => format!("{{ tag: \"{}\" }}", state_tag),
-                Some(e) => format!("{{ tag: \"{}\", value: {} }}", state_tag, emit_expr(e, None)),
-            };
+            let next_expr = emit_variant_value(state_tag, payload);
             let _ = writeln!(out, "{}// {}:{}", pad, src, line);
             let _ = writeln!(
                 out,
@@ -348,18 +408,18 @@ fn emit_transition(
             );
         }
         Transition::If { cond, then_block, else_block, .. } => {
-            let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, None));
+            let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond));
             emit_block(out, then_block, indent + 2, emit_meta, send_meta, state_timers, src);
             let _ = writeln!(out, "{}}} else {{", pad);
             emit_block(out, else_block, indent + 2, emit_meta, send_meta, state_timers, src);
             let _ = writeln!(out, "{}}}", pad);
         }
         Transition::Match { scrutinee, arms, .. } => {
-            let _ = writeln!(out, "{}switch (({}).tag) {{", pad, emit_expr(scrutinee, None));
+            let _ = writeln!(out, "{}switch (({}).tag) {{", pad, emit_expr(scrutinee));
             for arm in arms {
                 let _ = writeln!(out, "{}  case \"{}\": {{", pad, arm.tag);
                 if let Some(b) = &arm.binding {
-                    let _ = writeln!(out, "{}    const {} = ({} as any).value;", pad, to_camel(b), emit_expr(scrutinee, None));
+                    let _ = writeln!(out, "{}    const {} = ({} as any).value;", pad, to_camel(b), emit_expr(scrutinee));
                 }
                 emit_block(out, &arm.block, indent + 4, emit_meta, send_meta, state_timers, src);
                 let _ = writeln!(out, "{}  }}", pad);
@@ -369,34 +429,31 @@ fn emit_transition(
     }
 }
 
-fn emit_expr(expr: &Expr, _ctx: Option<&str>) -> String {
+fn emit_expr(expr: &Expr) -> String {
     match expr {
         Expr::Ident { name, .. } => {
             if name == "now" { "nowMs".to_string() } else { to_camel(name) }
         }
         Expr::Field { base, field, .. } => {
-            format!("{}.{}", emit_expr(base, None), to_camel(field))
+            format!("{}.{}", emit_expr(base), to_camel(field))
         }
         Expr::IntLit(v, _) => v.to_string(),
         Expr::StrLit(s, _) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
         Expr::RecordLit { fields, .. } => {
             let fs: Vec<String> = fields
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v, None)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v)))
                 .collect();
             format!("{{ {} }}", fs.join(", "))
         }
         Expr::RecordWith { base, updates, .. } => {
             let fs: Vec<String> = updates
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v, None)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v)))
                 .collect();
-            format!("{{ ...{}, {} }}", emit_expr(base, None), fs.join(", "))
+            format!("{{ ...{}, {} }}", emit_expr(base), fs.join(", "))
         }
-        Expr::Variant { tag, payload, .. } => match payload {
-            None => format!("{{ tag: \"{}\" }}", tag),
-            Some(p) => format!("{{ tag: \"{}\", value: {} }}", tag, emit_expr(p, None)),
-        },
+        Expr::Variant { tag, payload, .. } => emit_variant_value(tag, payload),
         Expr::Match { scrutinee, arms, .. } => {
             let mut cases = Vec::new();
             for arm in arms {
@@ -404,9 +461,9 @@ fn emit_expr(expr: &Expr, _ctx: Option<&str>) -> String {
                     Some(b) => format!("const {} = _m.value; ", to_camel(b)),
                     None => String::new(),
                 };
-                cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit_expr(&arm.body, None)));
+                cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit_expr(&arm.body)));
             }
-            format!("(() => {{ const _m = {}; switch (_m.tag) {{ {} }} }})()", emit_expr(scrutinee, None), cases.join(" "))
+            format!("(() => {{ const _m = {}; switch (_m.tag) {{ {} }} }})()", emit_expr(scrutinee), cases.join(" "))
         }
         Expr::BinOp { op, lhs, rhs, .. } => {
             let ts_op = match op.as_str() {
@@ -414,10 +471,10 @@ fn emit_expr(expr: &Expr, _ctx: Option<&str>) -> String {
                 "!=" => "!==",
                 other => other,
             };
-            format!("({} {} {})", emit_expr(lhs, None), ts_op, emit_expr(rhs, None))
+            format!("({} {} {})", emit_expr(lhs), ts_op, emit_expr(rhs))
         }
         Expr::Call { callee, args, .. } => {
-            let as_s: Vec<String> = args.iter().map(|a| emit_expr(a, None)).collect();
+            let as_s: Vec<String> = args.iter().map(emit_expr).collect();
             format!("{}({})", to_camel(callee), as_s.join(", "))
         }
         Expr::SendExpr { .. } => "allocAttemptId()".to_string(),

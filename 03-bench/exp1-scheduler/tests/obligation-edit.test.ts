@@ -73,8 +73,8 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
     const buggyTs = origTs
       .replace(`  | { readonly kind: "Cancel" }`, `  | { readonly kind: "Cancel" }\n  | { readonly kind: "ForceCancel" }`)
       .replace(
-        `          case "Cancel": {`,
-        `          case "ForceCancel":\n            // BUG: developer forgets to drain live r.child and jumps straight to terminal Cancelled!\n            return {\n              nextState: { tag: "Cancelled", value: { taskId: r.taskId } },\n              entered: true,\n              emits: [{ kind: "Host.log", payload: { event: "force_cancelled", taskId: r.taskId } }],\n              outboxCmds: [],\n              cancelledAttempts: [r.childAttempt],\n              timers: [],\n            };\n\n          case "Cancel": {`,
+        `          case "Cancel":`,
+        `          case "ForceCancel":\n            // BUG: developer forgets to drain live r.child and jumps straight to terminal Cancelled!\n            return {\n              nextState: { tag: "Cancelled" },\n              entered: true,\n              emits: [{ kind: "Host.log", payload: { event: "force_cancelled", taskId } }],\n              outboxCmds: [],\n              cancelledAttempts: [],\n              timers: [],\n            };\n\n          case "Cancel":`,
       )
       .replace(
         `          case "Cancel":\n          case "Approve":`,
@@ -90,7 +90,7 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
       .replace(`  Cancel\n`, `  Cancel\n  ForceCancel\n`)
       .replace(
         `    on Cancel => {`,
-        `    on ForceCancel => {\n      cancel r.child_attempt\n      emit Host.log("force_cancelled", r.task_id)\n      enter Cancelled(CancelData { task_id: r.task_id })\n    }\n\n    on Cancel => {`,
+        `    on ForceCancel => {\n      emit Host.log("force_cancelled", task_id)\n      enter Cancelled\n    }\n\n    on Cancel => {`,
       )
       .replace(`    ignore Cancel, Approve,`, `    ignore Cancel, ForceCancel, Approve,`)
       .replace(`    ignore RetryChild, Ping`, `    ignore ForceCancel, RetryChild, Ping`);
@@ -110,7 +110,7 @@ describe("Deciding edit experiment: adding `ForceCancel` that accidentally stran
   it("FIXED edit (routes ForceCancel through durable Draining): BOTH tsc and gamma-bet1 check pass cleanly", () => {
     const fixedTs = origTs
       .replace(`  | { readonly kind: "Cancel" }`, `  | { readonly kind: "Cancel" }\n  | { readonly kind: "ForceCancel" }`)
-      .replace(`          case "Cancel": {`, `          case "ForceCancel":\n          case "Cancel": {`)
+      .replace(`          case "Cancel":`, `          case "ForceCancel":\n          case "Cancel":`)
       .replace(
         `          case "Cancel":\n          case "Approve":`,
         `          case "Cancel":\n          case "ForceCancel":\n          case "Approve":`,

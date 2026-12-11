@@ -75,13 +75,20 @@ export interface InboundEvent {
   readonly timerId?: number;
 }
 
-export interface MachineDefinition<S extends StateTag, InitArgs, OldS extends StateTag = S> {
+export interface MachineDefinition<
+  S extends StateTag,
+  InitArgs,
+  OldS extends StateTag = S,
+  Ctx = unknown,
+> {
   readonly name: string;
   readonly version: number;
   readonly terminalTags: ReadonlySet<string>;
-  init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number): StepResult<S>;
-  step(state: S, event: InboundEvent, allocAttemptId: () => AttemptId, nowMs: number): StepResult<S>;
-  migrate?(fromVersion: number, oldState: OldS): S;
+  /** Extract immutable instance context (from `machine Name(params...)`) persisted once on create(). */
+  extractContext?(args: InitArgs): Ctx;
+  init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;
+  step(state: S, event: InboundEvent, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;
+  migrate?(fromVersion: number, oldState: OldS, ctx: Ctx): S;
 }
 
 export interface DurableAcceptance<S extends StateTag> {

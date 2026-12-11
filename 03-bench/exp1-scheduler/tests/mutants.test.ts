@@ -121,8 +121,8 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
     const runner = createRunner(tsBaselineScheduler, store, { execEmit: () => {}, execSend: async () => ({ tag: "Ok" }) });
     runner.create("x", { taskId: "x", childId: "c1", safeWindowMs: NONE });
     const [c] = store.claimPendingOutbox("x", 1_000);
-    runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
-    const dup = runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: { output: "ok" }, attemptId: c!.attemptId, claimGen: c!.claimGen });
+    runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: "ok", attemptId: c!.attemptId, claimGen: c!.claimGen });
+    const dup = runner.dispatch("x", { kind: "ChildRuntime.run_child::Done", payload: "ok", attemptId: c!.attemptId, claimGen: c!.claimGen });
     // Mutant M4 accepts duplicate instead of rejecting it!
     assert.equal(dup.duplicate, false);
     store.close();
@@ -131,19 +131,19 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
   it("Checker Mutant G1: drop linear r.child on Cancel (skip Draining) -> rejected with E0204", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(
-      `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
-      `enter Cancelled(CancelData { task_id: r.task_id })`,
+      `enter Draining { child: r.child, target: ToCancelled }`,
+      `enter Cancelled`,
     );
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0204/);
   });
 
-  it("Checker Mutant G2: cheat by calling `settle r.child` inside on Cancel -> rejected with E0207", () => {
+  it("Checker Mutant G2: cheat by calling `close r.child` inside on Cancel -> rejected with E0207", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(
-      `enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToCancelled })`,
-      `settle r.child\n      enter Cancelled(CancelData { task_id: r.task_id })`,
+      `enter Draining { child: r.child, target: ToCancelled }`,
+      `close r.child\n      enter Cancelled`,
     );
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
@@ -152,23 +152,31 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
 
   it("Checker Mutant G3: smuggle ambient clock/fetch call -> rejected with E0101", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
-    const mutated = src.replace(`emit Host.log("ping", r.task_id)`, `let t = ambient_clock()\n      emit Host.log("ping", r.task_id)`);
+    const mutated = src.replace(`emit Host.log("ping", task_id)`, `let t = ambient_clock()\n      emit Host.log("ping", task_id)`);
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0101/);
   });
 
-  it("Checker Mutant G4: omit WaitingApproval from migrate v1 -> v2 -> rejected with E0401", () => {
+  it("Checker Mutant G4: omit WaitingApproval from migrate v1 -> v2 -> rejected with E0401; forward changed inline fields -> E0402", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(`  WaitingApproval(w) => WaitingApproval(w)\n`, "");
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0401/);
+
+    const badForward = src.replace(
+      `Running(r)         => Running { child: r.child, retries: r.retries, safe_until_ms: r.safe_until_ms, notes: None }`,
+      `Running(r)         => Running(r)`,
+    );
+    const res2 = runGammaCheck(badForward);
+    assert.equal(res2.status, 1);
+    assert.match(res2.stderr, /E0402/);
   });
 
   it("Checker Rule G5: legacy @linear annotation rejected by lexer (zero @ annotations)", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
-    const mutated = src.replace(`child:         ChildHandle`, `child:         @linear ChildHandle`);
+    const mutated = src.replace(`child: ChildHandle`, `child: @linear ChildHandle`);
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /unexpected character '@'/);
@@ -176,7 +184,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
 
   it("Checker Rule G6: literal `null` rejected with E0107 (use Option<T>)", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
-    const mutated = src.replace(`notes:         None`, `notes:         null`);
+    const mutated = src.replace(`notes: None`, `notes: null`);
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0107/);
@@ -184,23 +192,28 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
 
   it("Checker Rule G7: user-defined generic type rejected (built-in containers only)", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
-    const mutated = src.replace(`type CancelData  { task_id: String }`, `type Box<T> { value: T }\ntype CancelData  { task_id: String }`);
+    const mutated = src.replace(`type DrainTarget = ToCancelled | ToTimedOut`, `type Box<T> { value: T }\ntype DrainTarget = ToCancelled | ToTimedOut`);
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /user-defined generic type/);
   });
 
-  it("Checker Rule G8: linear type propagation rejects terminal state holding ChildHandle (E0206) and Set<ChildHandle> (E0208)", () => {
+  it("Checker Rule G8: linear propagation rejects terminal state (E0206), linear machine param (E0206), and Set<ChildHandle> (E0208)", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
-    const terminalBad = src.replace(`type CancelData  { task_id: String }`, `type CancelData  { task_id: String, leaked: ChildHandle }`);
+    const terminalBad = src.replace(`terminal Cancelled`, `terminal Cancelled { leaked: ChildHandle }`);
     const res1 = runGammaCheck(terminalBad);
     assert.equal(res1.status, 1);
     assert.match(res1.stderr, /E0206/);
 
-    const setBad = src.replace(`type CancelData  { task_id: String }`, `type CancelData  { task_id: String, bad_set: Set<ChildHandle> }`);
-    const res2 = runGammaCheck(setBad);
+    const paramBad = src.replace(`machine TaskScheduler(task_id: String) uses`, `machine TaskScheduler(task_id: String, leaked: ChildHandle) uses`);
+    const res2 = runGammaCheck(paramBad);
     assert.equal(res2.status, 1);
-    assert.match(res2.stderr, /E0208/);
+    assert.match(res2.stderr, /E0206/);
+
+    const setBad = src.replace(`terminal Cancelled`, `terminal Cancelled { bad_set: Set<ChildHandle> }`);
+    const res3 = runGammaCheck(setBad);
+    assert.equal(res3.status, 1);
+    assert.match(res3.stderr, /E0208/);
   });
 
   it("Tagged Option<T> survives JSON round-trip losslessly for List<Option<T>> and Option<Option<T>>", () => {
@@ -212,11 +225,11 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
     assert.notDeepEqual(JSON.stringify(NONE), JSON.stringify(some(NONE)));
   });
 
-  it("Checker Rule G9: typed `settles(WrongType)` rejects settling `r.child` (ChildHandle) with E0207", () => {
+  it("Checker Rule G9: typed `closes WrongType` rejects closing `r.child` (ChildHandle) with E0207", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src
       .replace(`linear type ChildHandle { child_id: String }`, `linear type ChildHandle { child_id: String }\nlinear type OtherHandle { id: String }`)
-      .replace(`-> settles(ChildHandle) Done(ChildOutput)`, `-> settles(OtherHandle) Done(ChildOutput)`);
+      .replace(`-> Done(String)   closes ChildHandle`, `-> Done(String)   closes OtherHandle`);
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
     assert.match(res.stderr, /E0207/);
@@ -226,8 +239,8 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
   it("Checker Rule G10: undeclared named argument on `send` rejected with E0312", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const mutated = src.replace(
-      `send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)`,
-      `send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s, magic_flag: 1)`,
+      `send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)`,
+      `send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s, magic_flag: 1)`,
     );
     const res = runGammaCheck(mutated);
     assert.equal(res.status, 1);
@@ -237,7 +250,7 @@ describe("Mutation gate: 4 SQLite adapter mutants + 12 static checker & type-sys
   it("Checker Rule G11: state-scoped reply exhaustiveness catches missing in-flight reply (E0602) and unknown ignore typo (E0607)", () => {
     const src = fs.readFileSync(GAMMA_SRC, "utf8");
     const missingReply = src.replace(
-      `    on ChildRuntime.run_child::Expired => {\n      let drain_attempt = send ChildRuntime.cancel_child(r.task_id, r.child.child_id, timeout: 5s)\n      emit Host.log("child_expired", r.task_id)\n      enter Draining(DrainData { task_id: r.task_id, child: r.child, drain_attempt: drain_attempt, target: ToTimedOut })\n    }`,
+      `    on ChildRuntime.run_child::Expired => {\n      send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)\n      emit Host.log("child_expired", task_id)\n      enter Draining { child: r.child, target: ToTimedOut }\n    }`,
       ``,
     );
     const res1 = runGammaCheck(missingReply);

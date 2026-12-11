@@ -29,11 +29,6 @@ Here is a complete one-shot reminder machine:
 module Reminder
 version 1
 
-type ReminderData {
-  user: String
-  msg:  String
-}
-
 external Host {
   emit notify(user: String, msg: String)   // fire-and-forget (e.g. console.log or push)
 }
@@ -43,16 +38,15 @@ event {
 }
 
 states v1 {
-  Waiting(ReminderData)
+  Waiting
   terminal Done
 }
 
-machine Reminder uses Host {
-  init(user: String, msg: String) =>
-    enter Waiting(ReminderData { user: user, msg: msg })
+machine Reminder(user: String, msg: String) uses Host {
+  init() => enter Waiting
 
-  state Waiting(w) after 5s => Ring {
-    on Ring   => { emit Host.notify(w.user, w.msg); enter Done }
+  state Waiting after 5s => Ring {
+    on Ring   => { emit Host.notify(user, msg); enter Done }
     on Cancel => enter Done                // leaving Waiting auto-cancels the 5s timer
   }
 }
@@ -65,7 +59,7 @@ Every larger machine in Bet 1 is built from the exact same loop.
 ## 2. Four ideas in plain English (zero jargon)
 
 1. **`linear type` ("must be handled once, never silently dropped"):**
-   If you represent a live background job or an admitted write handle, declare the type itself as `linear type ChildHandle { ... }` (zero `@` annotations). In TypeScript or Python, you can return early on an error and forget the handle — leaking an orphaned job or hanging a caller forever. Marking the **type** `linear` gives the compiler two rules: **every code path (success, error, timeout, cancel) must explicitly finish or transfer it exactly once**, and any record, enum, `Option<T>`, `List<T>`, or `Map<K, V>` containing a `linear` type automatically becomes linear too — so you can never forget to annotate a state struct.
+   If you represent a live background job or an admitted write handle, declare the type itself as `linear type ChildHandle { ... }` (zero `@` annotations). In TypeScript or Python, you can return early on an error and forget the handle — leaking an orphaned job or hanging a caller forever. Marking the **type** `linear` gives the compiler two rules: **every code path (success, error, timeout, cancel) must explicitly transfer it to the next state, pass it to a consuming `emit`, or close it via `close` inside an authorized `closes` reply**, and any record, enum, state, `Option<T>`, `List<T>`, or `Map<K, V>` containing a `linear` type automatically becomes linear too.
 2. **`sealed` ("only this file can create one"):**
    Same idea as a class with a private constructor. If module `Approval` defines `sealed type ApprovedToken`, **only functions inside `Approval` can mint an `ApprovedToken`**. Other modules (and host TS/Rust code) can pass it around, but cannot forge one to skip approval.
 3. **`UncertainCrash` ("maybe the external call happened before we died"):**
@@ -79,11 +73,11 @@ Every larger machine in Bet 1 is built from the exact same loop.
 
 Every line of `γ` obeys five uniform rules so code composes predictably and reads the same everywhere:
 
-1. **Records (AND types) are always named `type Name { ... }`:** Constructed only with explicit fields (`CheckData { req: req, amount: amount }`). Updated (same type only) with one general expression operator: **`expr with { field: value }`**. No `..` spread syntax and no inline `{ ... }` inside `state`, `event`, or `enum`.
-2. **Variants (OR types — enums, `event`, `state`) have only two forms:** unit (`Idle`, `Cancel`, `Pass`) or single payload (`Checking(CheckData)`, `Paying(PaymentV2)`, `Fail(String)`). Always constructed and matched as `Tag` or `Tag(x)`.
-3. **`enter` and `stay` take the exact same thing — a full `State` value:** `enter <StateExpr>` transitions state (cancelling old timers and replaying deferred events); `stay <StateExpr>` stays in the current state variant (preserving timers, not replaying deferred events). No bare `stay` shortcut.
-4. **External & obligation actions use four bare keywords:** `emit` (one-way fire-and-forget), `send` (two-way async outbox command returning `AttemptId`; optional `readonly`; every argument declared explicitly in `external`), `cancel` (retires an obsolete `AttemptId`), and `settle` (discharges a `linear` handle inside a reply declaring `settles(Type)`).
-5. **Parentheses `(...)` have one job:** calls and variant payloads (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `enter`, `stay`, `emit`, `send`, `cancel`, `settle`) never wrap their operand in parentheses.
+1. **Named records (`type Name { ... }`) for shared data; immutable instance fields live on `machine Name(params...)`:** Records are constructed with explicit fields (`PaymentV2 { ... }`) and updated with one general operator: **`expr with { field: value }`** (no `..` spread syntax). Constant instance identity/config (`task_id`, `req`, `amount`) is declared once on `machine Name(...)` and persisted once in the envelope rather than copied across every state.
+2. **Variants everywhere (`states`, `event`, enums, `send` replies) have three uniform forms:** unit (`Cancelled`), single payload (`TimedOut(String)`, `Paying(PaymentV2)`), or inline struct (`Draining { child: ChildHandle, target: DrainTarget }`). Use inline structs for one-off states and named records when multiple states share one payload.
+3. **`enter` and `stay` take a full `State` value with clean lifecycle symmetry:** `enter <State>` auto-cancels the prior state’s timers **and** prior state’s active outbox attempts, persists the new state’s timers/sends, and replays `deferred_inbox` FIFO. `stay <State>` preserves active timers and outbox attempts and does not replay `deferred_inbox`. No bare `stay` shortcut.
+4. **Four bare action keywords (plus postfix `closes`):** `emit` (one-way fire-and-forget), `send` (two-way outbox returning `AttemptId`; optional `readonly`; every parameter declared explicitly in `external`), `cancel` (retires a specific `AttemptId` mid-`stay`), and `close` (discharges a `linear` handle inside a reply declaring `closes LinearType`). Multiple replies of one operation can be grouped as `Ext.op::{A | B}`.
+5. **Parentheses `(...)` have one job:** calls and single-payload variants (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `enter`, `stay`, `emit`, `send`, `cancel`, `close`, `closes`) never wrap their operand in parentheses.
 
 ---
 
@@ -95,12 +89,12 @@ Every line of `γ` obeys five uniform rules so code composes predictably and rea
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
 | `type`, `linear`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `linear` forbids copying or silently dropping values of the type; `sealed` restricts construction to this module. |
-| `external`, `emit`, `send`, `readonly`, `cancel` | Declares and invokes external operations: one-way `emit`, two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries; all parameters declared explicitly), and `cancel <attempt_id>` to retire an obsolete outbox attempt. |
-| `settles`, `settle` | `settles(LinearType)` on an `external` reply authorizes `settle <expr>` inside that reply’s `on` handler to discharge a matching `linear` handle (preventing unauthorized drops). |
+| `external`, `emit`, `send`, `readonly`, `cancel` | Declares and invokes external operations: one-way `emit`, two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries; all parameters declared explicitly), and `cancel <attempt_id>` (needed only for explicit mid-`stay` cancellation; `enter` auto-cancels prior-state attempts). |
+| `closes`, `close` | Postfix `Done(...) closes ChildHandle` on an `external` reply authorizes `close r.child` inside that reply’s `on` handler to discharge a matching `linear` handle. |
 | `event` | Declares the closed set of global external input events a machine can receive (must be covered by every non-terminal state). |
 | `states`, `terminal` | Declares versioned persisted state unions (`states v1 { ... }`) and marks final `terminal` states (which cannot hold `linear` types or define handlers). |
 | `migrate` | Total, pure, linear-preserving function converting every suspended `v1` state into a `v2` state. |
-| `machine`, `uses`, `init`, `state` | Declares the machine, its `external` interfaces, its one-time creation entry point (`init(...)`), and per-state handler blocks (`state Running(r) { ... }`). |
+| `machine`, `uses`, `init`, `state` | Declares the machine, its immutable instance parameters (`machine Name(id: String)` — non-linear, persisted once), its `external` interfaces, its one-time `init(...)`, and per-state handler blocks (`state Running(r) { ... }`). |
 | `group`, `parallel` | Optional sugar: `group` shares `on`/`ignore`/`defer` rules across states; `parallel` attaches fixed child tasks. |
 | `on`, `defer`, `ignore` | Handles an event (`on`), buffers it until the next `enter` (`defer`), or drops it explicitly (`ignore`). |
 | `enter`, `stay`, `after`, `now` | Transitions state (`enter <State>`), remains in current state (`stay <State>`), binds a state-scoped timer (`after 24h => Event`), or reads the deterministic runner-injected timestamp (`now: Instant`). |
@@ -167,7 +161,7 @@ To avoid slow runtime wrapper shims (like `BigNumber` or custom sequence classes
 | `Instant` / `Duration` | unsigned ms (`Nat`, ~285k years) | `number` | `u64` | Zero |
 | `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
 | Record (**AND** type) | named fields (`type R { ... }`) | `{ readonly a: T; ... }` | `struct R { ... }` | Zero |
-| Enum (**OR** type) | unit or single-payload (`Tag` / `Tag(T)`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
+| Enum (**OR** type) | unit, single-payload, or inline struct (`Tag` / `Tag(T)` / `Tag { ... }`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
 | `Option<T>` | built-in OR type (`None \| Some(T)`, zero `null`) | `{ readonly tag: "None" } \| { readonly tag: "Some"; readonly value: T }` | `Option<T>` | Zero (lossless JSON & nesting) |
 | `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
 | `Map<K, V>` / `Set<T>` | deterministic sorted order (`K` / `T` non-linear) | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
@@ -235,21 +229,14 @@ version 2
 use Approval::{ApprovedToken}
 
 // ------------------------------------------------------------------
-// 1. Named records (AND types) + closed event enum (OR type)
+// 1. Shared types + closed event enum
 // ------------------------------------------------------------------
-type DrainTarget    = ToCancelled | ToRejected(String)
-type ApproveInput   { who: String, sig: Bytes, epoch: Epoch }
+type DrainTarget  = ToCancelled | ToRejected(String)
+type ApproveInput { who: String, sig: Bytes, epoch: Epoch }
 
-type CheckData      { req: RequestId, amount: Amount }
-type DrainData      { req: RequestId, target: DrainTarget }
-type ApprovalDataV1 { req: RequestId, amount: Amount }
-type ApprovalDataV2 { req: RequestId, amount: Amount, notes: Option<String> }
-type PaymentV1      { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat, safe_until: Instant }
-type PaymentV2      { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat, safe_until: Instant }
-type PaidData       { req: RequestId, receipt: ReceiptId }
-type RejectedData   { req: RequestId, reason: String }
-type CancelData     { req: RequestId }
-type ReconcileData  { req: RequestId, key: String }
+// Shared named records reused across Paying, Reconciling, and RetryWait
+type PaymentV1 { token: ApprovedToken, attempts: Nat, safe_until: Instant }
+type PaymentV2 { token: ApprovedToken, key: String, attempts: Nat, safe_until: Instant }
 
 event {
   Cancel
@@ -258,88 +245,87 @@ event {
 
 // ------------------------------------------------------------------
 // 2. Durable states + total v1 -> v2 live migration (zero `..` spread!)
+//    Immutable `req` & `amount` live once on `machine PayoutFlow(req, amount)`.
 // ------------------------------------------------------------------
 states v1 {
-  Checking(CheckData)
-  Draining(DrainData)
-  WaitingApproval(ApprovalDataV1)
+  Checking
+  Draining { target: DrainTarget }
+  WaitingApproval
   Paying(PaymentV1)
   Reconciling(PaymentV1)
   RetryWait(PaymentV1)
-  terminal Paid(PaidData)
-  terminal Rejected(RejectedData)
-  terminal Cancelled(CancelData)
-  terminal NeedsReconciliation(CancelData)
+  terminal Paid(ReceiptId)
+  terminal Rejected(String)
+  terminal Cancelled
+  terminal NeedsReconciliation
 }
 
 states v2 {
-  Checking(CheckData)
-  Draining(DrainData)
-  WaitingApproval(ApprovalDataV2)
+  Checking
+  Draining { target: DrainTarget }
+  WaitingApproval { notes: Option<String> }
   Paying(PaymentV2)
   Reconciling(PaymentV2)
   RetryWait(PaymentV2)
-  terminal Paid(PaidData)
-  terminal Rejected(RejectedData)
-  terminal Cancelled(CancelData)
-  terminal NeedsReconciliation(ReconcileData)
+  terminal Paid(ReceiptId)
+  terminal Rejected(String)
+  terminal Cancelled
+  terminal NeedsReconciliation(String)
 }
 
-fn upgrade_payment(p: PaymentV1) -> PaymentV2 {
+fn upgrade_payment(req: RequestId, p: PaymentV1) -> PaymentV2 {
   PaymentV2 {
-    req:        p.req,
-    amount:     p.amount,
     token:      p.token,
-    key:        "payout:" + p.req,
+    key:        "payout:" + req,
     attempts:   p.attempts,
     safe_until: p.safe_until,
   }
 }
 
 migrate v1 -> v2 {
-  Checking(c)            => Checking(c)                                // unchanged CheckData type
-  Draining(d)            => Draining(d)                                // unchanged DrainData type
-  WaitingApproval(w)     => WaitingApproval(ApprovalDataV2 { req: w.req, amount: w.amount, notes: None })
-  Paying(p)              => Paying(upgrade_payment(p))
-  Reconciling(p)         => Reconciling(upgrade_payment(p))
-  RetryWait(p)           => RetryWait(upgrade_payment(p))
-  Paid(x)                => Paid(x)
-  Rejected(x)            => Rejected(x)
-  Cancelled(x)           => Cancelled(x)
-  NeedsReconciliation(x) => NeedsReconciliation(ReconcileData { req: x.req, key: "payout:" + x.req })
+  Checking            => Checking
+  Draining(d)         => Draining(d)
+  WaitingApproval     => WaitingApproval { notes: None }
+  Paying(p)           => Paying(upgrade_payment(req, p))
+  Reconciling(p)      => Reconciling(upgrade_payment(req, p))
+  RetryWait(p)        => RetryWait(upgrade_payment(req, p))
+  Paid(receipt)       => Paid(receipt)
+  Rejected(reason)    => Rejected(reason)
+  Cancelled           => Cancelled
+  NeedsReconciliation => NeedsReconciliation("payout:" + req)
 }
 
 // ------------------------------------------------------------------
 // 3. Machine transitions (pure, atomic, zero blocking)
 // ------------------------------------------------------------------
-machine PayoutFlow uses Host {
-  init(req: RequestId, amount: Amount) => {
+machine PayoutFlow(req: RequestId, amount: Amount) uses Host {
+  init() => {
     emit Host.log("payout_started", req)
-    enter Checking(CheckData { req: req, amount: amount })
+    enter Checking
   }
 
-  state Checking(c)
+  state Checking
     parallel {
-      budget:     Child(BudgetCheck, c.req)
-      compliance: Child(ComplianceCheck, c.req)
+      budget:     Child(BudgetCheck, req)
+      compliance: Child(ComplianceCheck, req)
     }
     after 30s => CheckTimedOut
   {
     defer Approve // early approval buffers in durable inbox until WaitingApproval
 
     on parallel_done(Pass, Pass) =>
-      enter WaitingApproval(ApprovalDataV2 { req: c.req, amount: c.amount, notes: None })
+      enter WaitingApproval { notes: None }
 
     // Fail-fast, timeout, and Cancel ALL enter durable Draining while any sibling is live
     on parallel_any(Fail(why)) =>
-      enter Draining(DrainData { req: c.req, target: ToRejected(why) })
+      enter Draining { target: ToRejected(why) }
 
     on CheckTimedOut =>
-      enter Draining(DrainData { req: c.req, target: ToRejected("checks_timed_out") })
+      enter Draining { target: ToRejected("checks_timed_out") }
 
     on Cancel => {
-      emit Host.log("payout_cancelling", c.req)
-      enter Draining(DrainData { req: c.req, target: ToCancelled })
+      emit Host.log("payout_cancelling", req)
+      enter Draining { target: ToCancelled }
     }
   }
 
@@ -348,36 +334,36 @@ machine PayoutFlow uses Host {
     ignore Cancel, Approve
     on all_children_drained =>
       match d.target {
-        ToCancelled     => enter Cancelled(CancelData { req: d.req })
-        ToRejected(why) => enter Rejected(RejectedData { req: d.req, reason: why })
+        ToCancelled     => enter Cancelled
+        ToRejected(why) => enter Rejected(why)
       }
   }
 
   state WaitingApproval(w) after 24h => ApprovalExpired {
     on Approve(a) =>
-      match Approval::verify(w.req, a.who, a.sig, a.epoch) {
+      match Approval::verify(req, a.who, a.sig, a.epoch) {
         Ok(token) => {
-          let key        = "payout:" + w.req
+          let key        = "payout:" + req
           let safe_until = now + 6d                                    // built-in deterministic `now`; strictly inside bank's 7d window (A2)
-          emit Host.log("approval_accepted", w.req)
-          send Host.bank_payout(token, w.amount, key, timeout: 10s, safe_until: safe_until)
+          emit Host.log("approval_accepted", req)
+          send Host.bank_payout(token, amount, key, timeout: 10s, safe_until: safe_until)
           enter Paying(PaymentV2 {
-            req: w.req, amount: w.amount, token: token, key: key, attempts: 1, safe_until: safe_until,
+            token: token, key: key, attempts: 1, safe_until: safe_until,
           })
         }
         Err(_) => {
-          emit Host.log("approval_invalid", w.req)
+          emit Host.log("approval_invalid", req)
           stay WaitingApproval(w)
         }
       }
 
     on Cancel => {
-      emit Host.log("payout_cancelled", w.req)
-      enter Cancelled(CancelData { req: w.req })                       // safe: 0 live children here
+      emit Host.log("payout_cancelled", req)
+      enter Cancelled                                                  // safe: 0 live children here
     }
 
     on ApprovalExpired =>
-      enter Rejected(RejectedData { req: w.req, reason: "approval_expired" })
+      enter Rejected("approval_expired")
   }
 
   // Shared group: once external payout begins, Cancel and Approve are ignored across all three states
@@ -386,17 +372,17 @@ machine PayoutFlow uses Host {
 
     state Paying(p) {
       on Host.bank_payout::Ok(receipt) => {
-        emit Host.log("payout_paid", p.req)
-        enter Paid(PaidData { req: p.req, receipt: receipt })
+        emit Host.log("payout_paid", req)
+        enter Paid(receipt)
       }
       on Host.bank_payout::Fatal(why) =>
-        enter Rejected(RejectedData { req: p.req, reason: why })
+        enter Rejected(why)
       on Host.bank_payout::Expired =>
-        enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key })
+        enter NeedsReconciliation(p.key)
       on Host.bank_payout::Retryable(_) =>
-        if p.attempts >= 5 { enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key }) }
+        if p.attempts >= 5 { enter NeedsReconciliation(p.key) }
         else               { enter RetryWait(p) }
-      on Host.bank_payout::TimedOut | Host.bank_payout::UncertainCrash => {
+      on Host.bank_payout::{TimedOut | UncertainCrash} => {
         send Host.bank_lookup(p.key, timeout: 10s)
         enter Reconciling(p)
       }
@@ -404,11 +390,11 @@ machine PayoutFlow uses Host {
 
     state Reconciling(p) {
       on Host.bank_lookup::Found(receipt) => {
-        emit Host.log("payout_paid", p.req)
-        enter Paid(PaidData { req: p.req, receipt: receipt })
+        emit Host.log("payout_paid", req)
+        enter Paid(receipt)
       }
-      on Host.bank_lookup::NotFound | Host.bank_lookup::Retryable(_) | Host.bank_lookup::TimedOut =>
-        if p.attempts >= 5 { enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key }) }
+      on Host.bank_lookup::{NotFound | Retryable(_) | TimedOut} =>
+        if p.attempts >= 5 { enter NeedsReconciliation(p.key) }
         else               { enter RetryWait(p) }
     }
 
@@ -416,9 +402,9 @@ machine PayoutFlow uses Host {
       on RetryNow =>
         // Never dispatch a retry after safe_until (< 7-day key retention), preventing post-outage double payouts
         if now >= p.safe_until {
-          enter NeedsReconciliation(ReconcileData { req: p.req, key: p.key })
+          enter NeedsReconciliation(p.key)
         } else {
-          send Host.bank_payout(p.token, p.amount, p.key, timeout: 10s, safe_until: p.safe_until)
+          send Host.bank_payout(p.token, amount, p.key, timeout: 10s, safe_until: p.safe_until)
           enter Paying(p with { attempts: p.attempts + 1 })
         }
     }
@@ -431,7 +417,7 @@ machine PayoutFlow uses Host {
 contract {
   // ApprovedToken is `sealed` to Approval, so every bank_payout call proves valid approval for this req
   invariant payout_matches_approved_request:
-    always (in Paying ==> state.token.req == state.req)
+    always (in Paying ==> state.token.req == req)
 
   invariant no_terminal_with_live_children:
     always (is_terminal() ==> live_children() == 0)
@@ -484,36 +470,32 @@ version 1
 
 linear type AdmittedPart { idx: PartIdx, payload: Bytes }
 
-type BatchDone    { batch_id: AttemptId, outcome: CommitOutcome }
-type ReceiptEvent { batch_id: AttemptId, idx: PartIdx }
-
-type FlushData {
-  batch_id:  AttemptId             // correlates Storage replies to THIS batch only
-  in_flight: List<AdmittedPart>    // linear by propagation: every item MUST be settled before leaving Flushing
-  queued:    List<AdmittedPart>    // new arrivals queued while flush is in flight
-  receipts:  Set<PartIdx>
-}
-
+// Outbound obligation: passing `part` into `emit Host.resolve_*` consumes the linear handle directly!
 external Host {
-  emit resolve_part(id: PartIdx, outcome: CommitOutcome)
-  emit resolve_uncertain(id: PartIdx, confirmed: Bool)
+  emit resolve_part(part: AdmittedPart, outcome: CommitOutcome)
+  emit resolve_uncertain(part: AdmittedPart, confirmed: Bool)
 }
 
 external Storage {
   send write_batch(payloads: List<Bytes>, timeout: Timeout)
-    -> settles(AdmittedPart) Done(BatchDone)
-     | settles(AdmittedPart) TimedOut(AttemptId)
-     | settles(AdmittedPart) UncertainCrash(AttemptId)
+    -> Done { batch_id: AttemptId, outcome: CommitOutcome }
+     | TimedOut(AttemptId)
+     | UncertainCrash(AttemptId)
 }
 
 event {
   Enqueue(AdmittedPart)
-  StorageReceipt(ReceiptEvent)            // incremental durability receipt streamed before Done
+  StorageReceipt { batch_id: AttemptId, idx: PartIdx }  // incremental durability receipt streamed before Done
 }
 
 states v1 {
   Idle
-  Flushing(FlushData)
+  Flushing {
+    batch_id:  AttemptId             // correlates Storage replies to THIS batch only
+    in_flight: List<AdmittedPart>    // linear by propagation: every item MUST be consumed before leaving Flushing
+    queued:    List<AdmittedPart>    // new arrivals queued while flush is in flight
+    receipts:  Set<PartIdx>
+  }
 }
 
 machine Writer uses Host, Storage {
@@ -523,7 +505,7 @@ machine Writer uses Host, Storage {
     ignore StorageReceipt
     on Enqueue(part) => {
       let id = send Storage.write_batch([part.payload], timeout: 10s)
-      enter Flushing(FlushData { batch_id: id, in_flight: [part], queued: [], receipts: {} })
+      enter Flushing { batch_id: id, in_flight: [part], queued: [], receipts: {} }
     }
   }
 
@@ -543,27 +525,27 @@ machine Writer uses Host, Storage {
       if d.batch_id != f.batch_id {
         stay Flushing(f)
       } else {
-        for part in f.in_flight { emit Host.resolve_part(part.idx, d.outcome); settle part }
+        for part in f.in_flight { emit Host.resolve_part(part, d.outcome) }
         match f.queued {
           []   => enter Idle
           next => {
             let id = send Storage.write_batch(payloads(next), timeout: 10s)
-            enter Flushing(FlushData { batch_id: id, in_flight: next, queued: [], receipts: {} })
+            enter Flushing { batch_id: id, in_flight: next, queued: [], receipts: {} }
           }
         }
       }
 
-    on Storage.write_batch::TimedOut(id) | Storage.write_batch::UncertainCrash(id) =>
+    on Storage.write_batch::{TimedOut(id) | UncertainCrash(id)} =>
       if id != f.batch_id {
         stay Flushing(f)
       } else {
         // Parts already confirmed in `f.receipts` resolve as stored; only unreceipted parts fail as uncertain
-        for part in f.in_flight { emit Host.resolve_uncertain(part.idx, f.receipts.contains(part.idx)); settle part }
+        for part in f.in_flight { emit Host.resolve_uncertain(part, f.receipts.contains(part.idx)) }
         match f.queued {
           []   => enter Idle
           next => {
             let next_id = send Storage.write_batch(payloads(next), timeout: 10s)
-            enter Flushing(FlushData { batch_id: next_id, in_flight: next, queued: [], receipts: {} })
+            enter Flushing { batch_id: next_id, in_flight: next, queued: [], receipts: {} }
           }
         }
       }
@@ -579,9 +561,6 @@ machine Writer uses Host, Storage {
 module LeaseClient
 version 1
 
-type RenewData   { epoch: Epoch, sent_at: Instant }
-type ActiveLease { epoch: Epoch, valid_until: Instant }
-
 external LeaseStore {
   send cas(epoch: Epoch, holder: NodeId, timeout: Timeout)
     -> Ok(Epoch) | StaleEpoch(Epoch) | TimedOut | UncertainCrash | Fatal(String)
@@ -593,8 +572,8 @@ event {
 
 states v1 {
   Idle(Epoch)
-  Renewing(RenewData)
-  Active(ActiveLease)
+  Renewing { epoch: Epoch, sent_at: Instant }
+  Active   { epoch: Epoch, valid_until: Instant }
   terminal Uncertain(Epoch)
   terminal Expired(Epoch)
 }
@@ -605,17 +584,17 @@ machine LeaseClient(holder: NodeId, ttl: Duration, cas_timeout: Timeout) uses Le
   state Idle(epoch) {
     on Acquire => {
       send LeaseStore.cas(epoch, holder, timeout: cas_timeout)
-      enter Renewing(RenewData { epoch: epoch, sent_at: now })
+      enter Renewing { epoch: epoch, sent_at: now }
     }
   }
 
   state Renewing(r) {
     ignore Acquire
     on LeaseStore.cas::Ok(next) =>
-      enter Active(ActiveLease { epoch: next, valid_until: r.sent_at + ttl })
+      enter Active { epoch: next, valid_until: r.sent_at + ttl }
     on LeaseStore.cas::StaleEpoch(seen) =>
       enter Expired(seen)
-    on LeaseStore.cas::TimedOut | LeaseStore.cas::UncertainCrash =>
+    on LeaseStore.cas::{TimedOut | UncertainCrash} =>
       enter Uncertain(r.epoch)
     on LeaseStore.cas::Fatal(_) =>
       enter Expired(r.epoch)
@@ -625,7 +604,7 @@ machine LeaseClient(holder: NodeId, ttl: Duration, cas_timeout: Timeout) uses Le
     ignore Acquire
     on RenewDue => {
       send LeaseStore.cas(a.epoch, holder, timeout: cas_timeout)
-      enter Renewing(RenewData { epoch: a.epoch, sent_at: now })
+      enter Renewing { epoch: a.epoch, sent_at: now }
     }
   }
 }
@@ -688,7 +667,7 @@ Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC
 ## 11. What `gamma` catches before code runs (and the 4 CLI commands)
 
 - **`E01xx` (purity & types):** `E0101` ambient call, `E0102` undeclared `uses`, `E0105`/`E0106` unknown/missing record field, `E0107` forbidden `null`, `E0108` built-in container arity / no user generics.
-- **`E02xx` (`linear` obligations):** `E0204` dropped obligation (in handler or `migrate`), `E0205` duplicate use, `E0206` `linear` in `terminal` state, `E0207` `settle` outside a matching `settles(Type)` reply, `E0208` `linear` in `Set` or `Map` key.
+- **`E02xx` (`linear` obligations):** `E0204` dropped obligation (in handler or `migrate`), `E0205` duplicate use, `E0206` `linear` in `terminal` state or `machine(...)` context param, `E0207` `close` outside a matching `closes LinearType` reply, `E0208` `linear` in `Set` or `Map` key.
 - **`E03xx` (`external` `send` contracts):** `E0311` missing `timeout`, `E0312` undeclared or mismatched `send`/`emit` arguments, `E0318` missing `TimedOut` or `UncertainCrash`.
 - **`E04xx` (schemas & upgrades):** `E0400` missing current `states vN`, `E0401` incomplete `migrate v1 -> v2`, `E0402` wrong migration target state or record.
 - **`E05xx` (module firewalls, planned):** `E0503` forged `sealed` token.

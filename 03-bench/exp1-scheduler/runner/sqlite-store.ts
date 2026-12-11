@@ -65,6 +65,7 @@ export class SqliteGammaStore {
         schema_ver      INTEGER NOT NULL,
         ver             INTEGER NOT NULL,
         next_attempt_id INTEGER NOT NULL,
+        context_json    TEXT NOT NULL DEFAULT '{}',
         state_json      TEXT NOT NULL,
         is_terminal     INTEGER NOT NULL
       );
@@ -141,8 +142,20 @@ export class SqliteGammaStore {
     res: StepResult<S>,
     isTerminal: boolean,
     now: number,
+    contextJson?: string,
   ): void {
-    // 1. Cancel obsolete outbox attempts
+    // 1. Cancel obsolete outbox attempts:
+    //    - On `enter` (res.entered === true), auto-cancel prior-state Pending/Dispatched attempts
+    //      (matching how `enter` auto-cancels prior-state Active timers) before inserting new intents.
+    //    - Also honor any explicit `res.cancelledAttempts` (e.g. during `stay`).
+    if (res.entered && expectedVer !== null) {
+      this.db
+        .prepare(
+          `UPDATE outbox SET status = 'Cancelled'
+           WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`,
+        )
+        .run(instanceId);
+    }
     if (res.cancelledAttempts.length > 0) {
       const cancelStmt = this.db.prepare(
         `UPDATE outbox SET status = 'Cancelled'
@@ -195,10 +208,10 @@ export class SqliteGammaStore {
     if (expectedVer === null) {
       this.db
         .prepare(
-          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, state_json, is_terminal)
-           VALUES (?, ?, 1, ?, ?, ?)`,
+          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal)
+           VALUES (?, ?, 1, ?, ?, ?, ?)`,
         )
-        .run(instanceId, schemaVer, nextAttemptId, stateJson, isTerminal ? 1 : 0);
+        .run(instanceId, schemaVer, nextAttemptId, contextJson ?? "{}", stateJson, isTerminal ? 1 : 0);
     } else {
       const info = this.db
         .prepare(
@@ -255,9 +268,9 @@ export class SqliteGammaStore {
     return res.entered;
   }
 
-  /** Atomically create a new machine instance (persisting initial state, timers, and outbox). */
-  createInstance<S extends StateTag, InitArgs, OldS extends StateTag>(
-    machine: MachineDefinition<S, InitArgs, OldS>,
+  /** Atomically create a new machine instance (persisting immutable context, initial state, timers, and outbox). */
+  createInstance<S extends StateTag, InitArgs, OldS extends StateTag, Ctx = unknown>(
+    machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
     instanceId: string,
     args: InitArgs,
   ): DurableAcceptance<S> {
@@ -265,9 +278,10 @@ export class SqliteGammaStore {
     return this.withTransaction(() => {
       let nextAttemptId = 1;
       const alloc = () => nextAttemptId++;
-      const res = machine.init(args, alloc, now);
+      const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
+      const res = machine.init(args, alloc, now, ctx);
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
-      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now);
+      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
       return {
         accepted: true,
         duplicate: false,
@@ -286,8 +300,8 @@ export class SqliteGammaStore {
    * - runs step(), persists state + timers + outbox, or buffers deferred event
    * - replays deferred_inbox FIFO on every `enter` (`entered === true`) until fixed point
    */
-  dispatchEvent<S extends StateTag, InitArgs, OldS extends StateTag>(
-    machine: MachineDefinition<S, InitArgs, OldS>,
+  dispatchEvent<S extends StateTag, InitArgs, OldS extends StateTag, Ctx = unknown>(
+    machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
     instanceId: string,
     event: InboundEvent,
   ): DurableAcceptance<S> {
@@ -295,17 +309,18 @@ export class SqliteGammaStore {
     return this.withTransaction(() => {
       const row = this.db
         .prepare(
-          `SELECT schema_ver, ver, next_attempt_id, state_json, is_terminal
+          `SELECT schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal
            FROM envelopes WHERE id = ?`,
         )
         .get(instanceId) as
-        | { schema_ver: number; ver: number; next_attempt_id: number; state_json: string; is_terminal: number }
+        | { schema_ver: number; ver: number; next_attempt_id: number; context_json: string; state_json: string; is_terminal: number }
         | undefined;
 
       if (!row) {
         throw new Error(`Machine instance not found: ${instanceId}`);
       }
 
+      const ctx = JSON.parse(row.context_json) as Ctx;
       let curState = JSON.parse(row.state_json) as S;
       let curVer = row.ver;
       let nextAttemptId = row.next_attempt_id;
@@ -316,7 +331,7 @@ export class SqliteGammaStore {
         if (!machine.migrate) {
           throw new Error(`No migrate() defined on ${machine.name} for v${row.schema_ver} -> v${machine.version}`);
         }
-        curState = machine.migrate(row.schema_ver, curState as unknown as OldS);
+        curState = machine.migrate(row.schema_ver, curState as unknown as OldS, ctx);
         isTerminal = machine.terminalTags.has(curState.tag);
         this.db
           .prepare(`UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?`)
@@ -392,7 +407,7 @@ export class SqliteGammaStore {
 
       const alloc = () => nextAttemptId++;
       const prevTag = curState.tag;
-      const res = machine.step(curState, event, alloc, now);
+      const res = machine.step(curState, event, alloc, now, ctx);
 
       if (event.eventId !== undefined) {
         this.db
@@ -427,7 +442,7 @@ export class SqliteGammaStore {
         for (let i = 0; i < pending.length; i++) {
           const dEv = pending[i]!;
           const dPrevTag = curState.tag;
-          const dRes = machine.step(curState, dEv, alloc, now);
+          const dRes = machine.step(curState, dEv, alloc, now, ctx);
           if (dRes.deferred) {
             stillDeferred.push(dEv);
           } else {

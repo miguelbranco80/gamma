@@ -59,11 +59,11 @@ Bet 2 shares the exact same four core rules as Bet 1:
 
 Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 
-1. **Records (AND types) are always named `type Name { ... }`:** Constructed only with explicit fields (`PaidData { req: req, receipt: receipt }`). Updated (same type only) via **`expr with { field: value }`**. No `..` spread syntax and no inline `{ ... }` inside enums or checkpoints.
-2. **Variants (OR types — enums, signals, outcomes) have only two forms:** unit (`Pass`, `Cancel`) or single payload (`Paid(PaidData)`, `Fail(String)`). Always constructed and matched as `Tag` or `Tag(x)`.
-3. **External & obligation actions use four bare keywords:** `emit` (one-way fire-and-forget), `send` (two-way async outbox command returning `AttemptId`; optional `readonly`; all parameters declared explicitly in `external`), `cancel` (retires an obsolete `AttemptId`), and `settle` (discharges a `linear` handle inside a reply declaring `settles(Type)`).
+1. **Named records (`type Name { ... }`) for shared data; updated via `expr with { field: value }`:** No `..` spread syntax.
+2. **Variants everywhere (enums, signals, outcomes, replies) have three uniform forms:** unit (`Cancelled`), single payload (`Paid(ReceiptId)`), or inline struct (`Done { batch_id: AttemptId, outcome: CommitOutcome }`).
+3. **Four bare action keywords (plus postfix `closes`):** `emit` (one-way fire-and-forget), `send` (two-way outbox returning `AttemptId`; optional `readonly`; all parameters declared explicitly in `external`), `cancel` (retires a specific `AttemptId`), and `close` (discharges a `linear` handle inside a reply declaring `closes LinearType`).
 4. **Durable pauses live inside named `checkpoint`s:** Every durable `await`/`select` carries an explicit `@label` inside multi-pause checkpoints so `migrate v1 -> v2` maps named records explicitly (zero `..` spread).
-5. **Parentheses `(...)` have one job:** calls and variant payloads (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `await`, `return`, `emit`, `send`, `cancel`, `settle`) never wrap their operand in parentheses.
+5. **Parentheses `(...)` have one job:** calls and single-payload variants (`fn(a, b)`, `Tag(x)`), plus arithmetic grouping. Keywords (`if`, `match`, `for`, `await`, `return`, `emit`, `send`, `cancel`, `close`, `closes`) never wrap their operand in parentheses.
 
 ---
 
@@ -76,7 +76,7 @@ Bet 2 follows the exact same uniform data and expression grammar as Bet 1:
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
 | `type`, `linear`, `sealed` | Declares a record (AND), tagged enum (OR), or narrow `where` type; `linear` forbids copying or silently dropping values of the type; `sealed` restricts construction to this module. |
 | `external`, `emit`, `send`, `readonly`, `cancel` | Declares and invokes external operations: one-way `emit`, two-way outbox `send` (returning `AttemptId`; `readonly` for safe retries; all parameters declared explicitly), and `cancel <attempt_id>`. |
-| `settles`, `settle` | `settles(LinearType)` on an `external` reply authorizes `settle <expr>` to discharge a matching `linear` handle. |
+| `closes`, `close` | Postfix `Done(...) closes ChildHandle` on an `external` reply authorizes `close <expr>` to discharge a matching `linear` handle. |
 | `flow`, `uses`, `now` | Declares a durable control-plane procedure, its external interfaces, and reads the deterministic runner-injected timestamp (`now: Instant`). |
 | `checkpoint`, `defer` | Names a durable pause region, its saved variables, and any early signals buffered (`defer`) for later stages. |
 | `migrate` | Total function mapping every suspended `v1` checkpoint frame into a valid `v2` frame. |
@@ -130,7 +130,7 @@ module Approval {
 | `Instant` / `Duration` | unsigned ms (`Nat`, ~285k years) | `number` | `u64` | Zero |
 | `String` / `Bytes` | UTF-8 / raw bytes | `string` / `Uint8Array` | `String` / `Vec<u8>` | Zero |
 | Record (**AND** type) | named fields (`type R { ... }`) | `{ readonly a: T; ... }` | `struct R { ... }` | Zero |
-| Enum (**OR** type) | unit or single-payload (`Tag` / `Tag(T)`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
+| Enum (**OR** type) | unit, single-payload, or inline struct (`Tag` / `Tag(T)` / `Tag { ... }`) | `{ tag: "Pass" } \| { tag: "Fail", value: string }` | `enum E { Pass, Fail(String) }` | Zero |
 | `Option<T>` | built-in OR type (`None \| Some(T)`, zero `null`) | `{ readonly tag: "None" } \| { readonly tag: "Some"; readonly value: T }` | `Option<T>` | Zero (lossless JSON & nesting) |
 | `List<T>` | ordered array | `readonly T[]` | `Vec<T>` | Zero |
 | `Map<K, V>` / `Set<T>` | deterministic sorted order (`K` / `T` non-linear) | sorted entries helper | `BTreeMap` / `BTreeSet` | Tiny (control-plane maps hold ~2–50 items) |
@@ -185,17 +185,13 @@ version 2
 
 use Approval::{ApprovedToken}
 
-type ApproveInput  { who: String, sig: Bytes, epoch: Epoch }
-type PaidData      { req: RequestId, receipt: ReceiptId }
-type RejectedData  { req: RequestId, reason: String }
-type CancelData    { req: RequestId }
-type ReconcileData { req: RequestId, key: String }
+type ApproveInput { who: String, sig: Bytes, epoch: Epoch }
 
 type Outcome =
-  | Paid(PaidData)
-  | Rejected(RejectedData)
-  | Cancelled(CancelData)
-  | NeedsReconciliation(ReconcileData)
+  | Paid(ReceiptId)
+  | Rejected(String)
+  | Cancelled
+  | NeedsReconciliation(String)
 
 // ------------------------------------------------------------------
 // 1. Straight-line flow with lexical cancellation & named checkpoints
@@ -210,7 +206,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
   // before persisting Cancelled.
   let token = watching Signal::Cancel => {
     emit Host.log("payout_cancelled", req)
-    return Cancelled(CancelData { req: req })
+    return Cancelled
   } {
     // Stage 1: parallel checks + 30s timeout + explicit early-approval deferral (matches Bet 1!)
     // Either branch returning Rejected immediately aborts & durably drains the hanging sibling.
@@ -219,17 +215,17 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
         par {
           match await @budget child(BudgetCheck, req) {
             Pass      => {}
-            Fail(why) => return Rejected(RejectedData { req: req, reason: why })
+            Fail(why) => return Rejected(why)
           }
         } with {
           match await @compliance child(ComplianceCheck, req) {
             Pass      => {}
-            Fail(why) => return Rejected(RejectedData { req: req, reason: why })
+            Fail(why) => return Rejected(why)
           }
         }
       } with {
         await @checks_timeout after(30s)
-        return Rejected(RejectedData { req: req, reason: "checks_timed_out" })
+        return Rejected("checks_timed_out")
       }
     }
 
@@ -245,7 +241,7 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
           }
         }
       } with {
-        await after(24h) => return Rejected(RejectedData { req: req, reason: "approval_expired" })
+        await after(24h) => return Rejected("approval_expired")
       }
     }
   }
@@ -261,26 +257,26 @@ flow PayoutFlow(req: RequestId, amount: Amount) -> Outcome
       match await @send Host.bank_payout(token, amount, key, timeout: 10s, safe_until: safe_until) {
         Ok(receipt) => {
           emit Host.log("payout_paid", req)
-          return Paid(PaidData { req: req, receipt: receipt })
+          return Paid(receipt)
         }
-        Fatal(why) => return Rejected(RejectedData { req: req, reason: why })
-        Expired    => return NeedsReconciliation(ReconcileData { req: req, key: key })
+        Fatal(why) => return Rejected(why)
+        Expired    => return NeedsReconciliation(key)
         Retryable(_) => {
-          if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
+          if attempts >= 5 { return NeedsReconciliation(key) }
           await @backoff after(1s)
-          if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
+          if now >= safe_until { return NeedsReconciliation(key) }
           continue (attempts + 1)
         }
         TimedOut | UncertainCrash => {
           match await @lookup Host.bank_lookup(key, timeout: 10s) {
             Found(receipt) => {
               emit Host.log("payout_paid", req)
-              return Paid(PaidData { req: req, receipt: receipt })
+              return Paid(receipt)
             }
             NotFound | Retryable(_) | TimedOut => {
-              if attempts >= 5 { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
+              if attempts >= 5 { return NeedsReconciliation(key) }
               await @backoff after(1s)
-              if now >= safe_until { return NeedsReconciliation(ReconcileData { req: req, key: key }) }
+              if now >= safe_until { return NeedsReconciliation(key) }
               continue (attempts + 1)
             }
           }
@@ -370,19 +366,18 @@ version 1
 
 linear type AdmittedPart { idx: PartIdx, payload: Bytes }
 
-type BatchDone    { batch_id: AttemptId, outcome: CommitOutcome }
 type ReceiptEvent { batch_id: AttemptId, idx: PartIdx }
 
 external Host {
-  emit resolve_part(id: PartIdx, outcome: CommitOutcome)
-  emit resolve_uncertain(id: PartIdx, confirmed: Bool)
+  emit resolve_part(part: AdmittedPart, outcome: CommitOutcome)
+  emit resolve_uncertain(part: AdmittedPart, confirmed: Bool)
 }
 
 external Storage {
   send write_batch(payloads: List<Bytes>, timeout: Timeout)
-    -> settles(AdmittedPart) Done(BatchDone)
-     | settles(AdmittedPart) TimedOut(AttemptId)
-     | settles(AdmittedPart) UncertainCrash(AttemptId)
+    -> Done { batch_id: AttemptId, outcome: CommitOutcome }
+     | TimedOut(AttemptId)
+     | UncertainCrash(AttemptId)
 }
 
 flow Writer() uses Host, Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
@@ -417,15 +412,15 @@ flow Writer() uses Host, Storage, Inbox<AdmittedPart>, Signal<ReceiptEvent> {
               if d.batch_id != active_id {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
-                for part in in_flight { emit Host.resolve_part(part.idx, d.outcome); settle part }
+                for part in in_flight { emit Host.resolve_part(part, d.outcome) }
                 continue (None, [], queued, {})
               }
-            Storage.write_batch::TimedOut(id) | Storage.write_batch::UncertainCrash(id) =>
+            Storage.write_batch::{TimedOut(id) | UncertainCrash(id)} =>
               if id != active_id {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
                 // Parts already confirmed in `receipts` resolve as stored; only unreceipted parts fail as uncertain
-                for part in in_flight { emit Host.resolve_uncertain(part.idx, receipts.contains(part.idx)); settle part }
+                for part in in_flight { emit Host.resolve_uncertain(part, receipts.contains(part.idx)) }
                 continue (None, [], queued, {})
               }
           }

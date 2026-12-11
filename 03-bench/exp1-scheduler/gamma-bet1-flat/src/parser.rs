@@ -293,6 +293,37 @@ impl Parser {
         Ok(FieldDecl { name, ty, line })
     }
 
+    fn parse_variant_payload(&mut self) -> Result<VariantPayload, String> {
+        if self.eat(TokKind::LParen) {
+            let ty = self.parse_type_ref()?;
+            self.expect(TokKind::RParen)?;
+            Ok(VariantPayload::Single(ty))
+        } else if self.eat(TokKind::LBrace) {
+            let mut fields = Vec::new();
+            while self.peek().kind != TokKind::RBrace {
+                fields.push(self.parse_field_decl()?);
+                self.eat(TokKind::Comma);
+            }
+            self.expect(TokKind::RBrace)?;
+            Ok(VariantPayload::Fields(fields))
+        } else {
+            Ok(VariantPayload::Unit)
+        }
+    }
+
+    fn parse_transition_payload(&mut self) -> Result<TransitionPayload, String> {
+        if self.eat(TokKind::LParen) {
+            let e = self.parse_expr()?;
+            self.expect(TokKind::RParen)?;
+            Ok(TransitionPayload::Expr(Box::new(e)))
+        } else if self.peek().kind == TokKind::LBrace {
+            let fields = self.parse_record_fields()?;
+            Ok(TransitionPayload::Fields(fields))
+        } else {
+            Ok(TransitionPayload::Unit)
+        }
+    }
+
     fn parse_type_decl(&mut self) -> Result<TypeDecl, String> {
         let is_linear = if self.is_kw("linear") {
             self.bump();
@@ -321,13 +352,7 @@ impl Parser {
             let mut variants = Vec::new();
             loop {
                 let (tag, vline) = self.expect_ident()?;
-                let payload = if self.eat(TokKind::LParen) {
-                    let ty = self.parse_type_ref()?;
-                    self.expect(TokKind::RParen)?;
-                    Some(ty)
-                } else {
-                    None
-                };
+                let payload = self.parse_variant_payload()?;
                 variants.push(VariantDecl { tag, payload, line: vline });
                 if !self.eat(TokKind::Pipe) {
                     break;
@@ -364,24 +389,16 @@ impl Parser {
                 self.eat(TokKind::Pipe);
                 let mut replies = Vec::new();
                 loop {
-                    let settles_type = if self.is_kw("settles") {
+                    let (rtag, rline) = self.expect_ident()?;
+                    let payload = self.parse_variant_payload()?;
+                    let closes_type = if self.is_kw("closes") {
                         self.bump();
-                        self.expect(TokKind::LParen)?;
                         let (ty_name, _) = self.expect_ident()?;
-                        self.expect(TokKind::RParen)?;
                         Some(ty_name)
                     } else {
                         None
                     };
-                    let (rtag, rline) = self.expect_ident()?;
-                    let payload = if self.eat(TokKind::LParen) {
-                        let ty = self.parse_type_ref()?;
-                        self.expect(TokKind::RParen)?;
-                        Some(ty)
-                    } else {
-                        None
-                    };
-                    replies.push(ReplyVariant { tag: rtag, payload, settles_type, line: rline });
+                    replies.push(ReplyVariant { tag: rtag, payload, closes_type, line: rline });
                     if !self.eat(TokKind::Pipe) {
                         break;
                     }
@@ -414,13 +431,7 @@ impl Parser {
         let mut out = Vec::new();
         while self.peek().kind != TokKind::RBrace {
             let (tag, line) = self.expect_ident()?;
-            let payload = if self.eat(TokKind::LParen) {
-                let ty = self.parse_type_ref()?;
-                self.expect(TokKind::RParen)?;
-                Some(ty)
-            } else {
-                None
-            };
+            let payload = self.parse_variant_payload()?;
             out.push(VariantDecl { tag, payload, line });
             self.eat(TokKind::Comma);
         }
@@ -445,13 +456,7 @@ impl Parser {
                 false
             };
             let (tag, sline) = self.expect_ident()?;
-            let payload = if self.eat(TokKind::LParen) {
-                let ty = self.parse_type_ref()?;
-                self.expect(TokKind::RParen)?;
-                Some(ty)
-            } else {
-                None
-            };
+            let payload = self.parse_variant_payload()?;
             states.push(StateVariantDecl { tag, payload, is_terminal, line: sline });
             self.eat(TokKind::Comma);
         }
@@ -484,7 +489,9 @@ impl Parser {
                 None
             };
             self.expect(TokKind::FatArrow)?;
-            let body = self.parse_expr()?;
+            let (target_tag, tline) = self.expect_ident()?;
+            let payload = self.parse_transition_payload()?;
+            let body = Expr::Variant { tag: target_tag, payload, line: tline };
             arms.push(MigrateArm { from_tag, binding, body, line: aline });
             self.eat(TokKind::Comma);
         }
@@ -495,6 +502,11 @@ impl Parser {
     fn parse_machine_decl(&mut self) -> Result<MachineDecl, String> {
         let line = self.expect_kw("machine")?;
         let (name, _) = self.expect_ident()?;
+        let params = if self.peek().kind == TokKind::LParen {
+            self.parse_param_list()?
+        } else {
+            Vec::new()
+        };
         let mut uses = Vec::new();
         if self.is_kw("uses") {
             self.bump();
@@ -513,7 +525,7 @@ impl Parser {
             handlers.push(self.parse_state_block()?);
         }
         self.expect(TokKind::RBrace)?;
-        Ok(MachineDecl { name, uses, init, handlers, line })
+        Ok(MachineDecl { name, params, uses, init, handlers, line })
     }
 
     fn parse_init_decl(&mut self) -> Result<InitDecl, String> {
@@ -574,15 +586,7 @@ impl Parser {
                 let oline = self.bump().line;
                 let mut patterns = Vec::new();
                 loop {
-                    let (key, kline) = self.parse_event_key()?;
-                    let binding = if self.eat(TokKind::LParen) {
-                        let (b, _) = self.expect_ident()?;
-                        self.expect(TokKind::RParen)?;
-                        Some(b)
-                    } else {
-                        None
-                    };
-                    patterns.push(EventPattern { event_key: key, binding, line: kline });
+                    patterns.extend(self.parse_event_patterns()?);
                     if !self.eat(TokKind::Pipe) {
                         break;
                     }
@@ -596,6 +600,60 @@ impl Parser {
         }
         self.expect(TokKind::RBrace)?;
         Ok(StateBlock { state_tag, binding, timer, defers, ignores, ons, line })
+    }
+
+    fn parse_event_patterns(&mut self) -> Result<Vec<EventPattern>, String> {
+        let (first, line) = self.expect_ident()?;
+        if self.eat(TokKind::Dot) {
+            let (op, _) = self.expect_ident()?;
+            self.expect(TokKind::ColonColon)?;
+            if self.eat(TokKind::LBrace) {
+                let mut pats = Vec::new();
+                loop {
+                    let (reply, rline) = self.expect_ident()?;
+                    let binding = if self.eat(TokKind::LParen) {
+                        let (b, _) = self.expect_ident()?;
+                        self.expect(TokKind::RParen)?;
+                        Some(b)
+                    } else {
+                        None
+                    };
+                    pats.push(EventPattern {
+                        event_key: format!("{}.{}::{}", first, op, reply),
+                        binding,
+                        line: rline,
+                    });
+                    if !self.eat(TokKind::Pipe) && !self.eat(TokKind::Comma) {
+                        break;
+                    }
+                }
+                self.expect(TokKind::RBrace)?;
+                Ok(pats)
+            } else {
+                let (reply, _) = self.expect_ident()?;
+                let binding = if self.eat(TokKind::LParen) {
+                    let (b, _) = self.expect_ident()?;
+                    self.expect(TokKind::RParen)?;
+                    Some(b)
+                } else {
+                    None
+                };
+                Ok(vec![EventPattern {
+                    event_key: format!("{}.{}::{}", first, op, reply),
+                    binding,
+                    line,
+                }])
+            }
+        } else {
+            let binding = if self.eat(TokKind::LParen) {
+                let (b, _) = self.expect_ident()?;
+                self.expect(TokKind::RParen)?;
+                Some(b)
+            } else {
+                None
+            };
+            Ok(vec![EventPattern { event_key: first, binding, line }])
+        }
     }
 
     fn parse_event_key(&mut self) -> Result<(String, usize), String> {
@@ -652,10 +710,10 @@ impl Parser {
                 let sline = self.bump().line;
                 let attempt_expr = self.parse_expr()?;
                 stmts.push(Stmt::Cancel { attempt_expr, line: sline });
-            } else if self.is_kw("settle") {
+            } else if self.is_kw("close") {
                 let sline = self.bump().line;
                 let target = self.parse_expr()?;
-                stmts.push(Stmt::Settle { target, line: sline });
+                stmts.push(Stmt::Close { target, line: sline });
             } else {
                 return Err(format!("line {}: expected statement or transition ('enter'/'stay'/'if'/'match'), found {:?}", self.peek().line, self.peek().kind));
             }
@@ -696,24 +754,12 @@ impl Parser {
         if self.is_kw("enter") {
             let line = self.bump().line;
             let (state_tag, _) = self.expect_ident()?;
-            let payload = if self.eat(TokKind::LParen) {
-                let e = self.parse_expr()?;
-                self.expect(TokKind::RParen)?;
-                Some(e)
-            } else {
-                None
-            };
+            let payload = self.parse_transition_payload()?;
             Ok(Transition::Enter { state_tag, payload, line })
         } else if self.is_kw("stay") {
             let line = self.bump().line;
             let (state_tag, _) = self.expect_ident()?;
-            let payload = if self.eat(TokKind::LParen) {
-                let e = self.parse_expr()?;
-                self.expect(TokKind::RParen)?;
-                Some(e)
-            } else {
-                None
-            };
+            let payload = self.parse_transition_payload()?;
             Ok(Transition::Stay { state_tag, payload, line })
         } else if self.is_kw("if") {
             let line = self.bump().line;
@@ -852,7 +898,7 @@ impl Parser {
                     self.bump();
                     let payload = self.parse_expr()?;
                     self.expect(TokKind::RParen)?;
-                    Ok(Expr::Variant { tag: name, payload: Some(Box::new(payload)), line: t.line })
+                    Ok(Expr::Variant { tag: name, payload: TransitionPayload::Expr(Box::new(payload)), line: t.line })
                 } else if !is_upper && self.peek().kind == TokKind::LParen {
                     self.bump();
                     let mut args = Vec::new();
@@ -865,7 +911,7 @@ impl Parser {
                     self.expect(TokKind::RParen)?;
                     Ok(Expr::Call { callee: name, args, line: t.line })
                 } else if is_upper {
-                    Ok(Expr::Variant { tag: name, payload: None, line: t.line })
+                    Ok(Expr::Variant { tag: name, payload: TransitionPayload::Unit, line: t.line })
                 } else {
                     Ok(Expr::Ident { name, line: t.line })
                 }

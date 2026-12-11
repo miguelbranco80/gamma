@@ -43,10 +43,21 @@ pub struct TypeRef {
     pub line: usize,
 }
 
+/// Three uniform variant payload shapes across `states`, `event`, enums, and `send` replies:
+/// - `Unit`: `Cancelled`
+/// - `Single(TypeRef)`: `TimedOut(String)`, `Paying(PaymentV2)`
+/// - `Fields(Vec<FieldDecl>)`: `Draining { child: ChildHandle, target: DrainTarget }`
+#[derive(Debug, Clone)]
+pub enum VariantPayload {
+    Unit,
+    Single(TypeRef),
+    Fields(Vec<FieldDecl>),
+}
+
 #[derive(Debug, Clone)]
 pub struct VariantDecl {
     pub tag: String,
-    pub payload: Option<TypeRef>,
+    pub payload: VariantPayload,
     pub line: usize,
 }
 
@@ -76,9 +87,9 @@ pub enum ExternalOp {
 #[derive(Debug, Clone)]
 pub struct ReplyVariant {
     pub tag: String,
-    pub payload: Option<TypeRef>,
-    /// Declared `linear` type this reply is authorized to settle (e.g. `settles(ChildHandle)`).
-    pub settles_type: Option<String>,
+    pub payload: VariantPayload,
+    /// Declared `linear` type this reply closes (`Done(String) closes ChildHandle`).
+    pub closes_type: Option<String>,
     pub line: usize,
 }
 
@@ -92,7 +103,7 @@ pub struct StateVersionDecl {
 #[derive(Debug, Clone)]
 pub struct StateVariantDecl {
     pub tag: String,
-    pub payload: Option<TypeRef>,
+    pub payload: VariantPayload,
     pub is_terminal: bool,
     pub line: usize,
 }
@@ -116,6 +127,8 @@ pub struct MigrateArm {
 #[derive(Debug, Clone)]
 pub struct MachineDecl {
     pub name: String,
+    /// Immutable instance parameters (`machine TaskScheduler(task_id: String)`), persisted once.
+    pub params: Vec<FieldDecl>,
     pub uses: Vec<String>,
     pub init: InitDecl,
     pub handlers: Vec<StateBlock>,
@@ -193,22 +206,29 @@ pub enum Stmt {
         attempt_expr: Expr,
         line: usize,
     },
-    Settle {
+    Close {
         target: Expr,
         line: usize,
     },
 }
 
 #[derive(Debug, Clone)]
+pub enum TransitionPayload {
+    Unit,
+    Expr(Box<Expr>),
+    Fields(Vec<(String, Expr)>),
+}
+
+#[derive(Debug, Clone)]
 pub enum Transition {
     Enter {
         state_tag: String,
-        payload: Option<Expr>,
+        payload: TransitionPayload,
         line: usize,
     },
     Stay {
         state_tag: String,
-        payload: Option<Expr>,
+        payload: TransitionPayload,
         line: usize,
     },
     If {
@@ -265,7 +285,7 @@ pub enum Expr {
     },
     Variant {
         tag: String,
-        payload: Option<Box<Expr>>,
+        payload: TransitionPayload,
         line: usize,
     },
     Match {

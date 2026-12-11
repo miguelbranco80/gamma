@@ -45,8 +45,8 @@ export interface GammaRunner<S extends StateTag, InitArgs> {
   readonly store: SqliteGammaStore;
 }
 
-export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag = S>(
-  machine: MachineDefinition<S, InitArgs, OldS>,
+export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag = S, Ctx = unknown>(
+  machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
   store: SqliteGammaStore,
   effects: RunnerEffects,
 ): GammaRunner<S, InitArgs> {

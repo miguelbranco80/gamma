@@ -24,7 +24,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
       const store1 = new SqliteGammaStore({ dbPath, bootId: "boot-1", nowMs: () => now });
       const runner1 = createRunner(tsBaselineScheduler, store1, {
         execEmit: () => {},
-        execSend: async () => ({ tag: "Done", value: { output: "ok" } }),
+        execSend: async () => ({ tag: "Done", value: "ok" }),
       });
 
       const acc = runner1.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: NONE });
@@ -196,7 +196,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
     // Worker 2 finishes with real Found(claimGen=2) -> MUST be accepted and advance to WaitingApproval!
     const freshAcc = runner.dispatch("t-aba", {
       kind: "ChildRuntime.probe_child::Found",
-      payload: { output: "real-result" },
+      payload: "real-result",
       attemptId: probeClaim2.attemptId,
       claimGen: probeClaim2.claimGen,
     });
@@ -231,7 +231,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
       execSend: async (claim): Promise<SendReply> => {
         if (claim.kind === "ChildRuntime.run_child") sendCalls += 1;
         if (claim.kind === "ChildRuntime.cancel_child") return { tag: "Drained" };
-        return { tag: "Done", value: { output: "should-never-run" } };
+        return { tag: "Done", value: "should-never-run" };
       },
     });
 
@@ -335,19 +335,17 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
         const v1State = {
           tag: "Running",
           value: {
-            taskId: "t-up",
             child: { childId: "c-up" },
-            childAttempt: 1,
             retries: 0,
             safeUntilMs: now + 3_600_000,
           },
         };
         storeV1.db
           .prepare(
-            `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, state_json, is_terminal)
-             VALUES ('t-up', 1, 1, 2, ?, 0)`,
+            `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal)
+             VALUES ('t-up', 1, 1, 2, ?, ?, 0)`,
           )
-          .run(JSON.stringify(v1State));
+          .run(JSON.stringify({ taskId: "t-up" }), JSON.stringify(v1State));
         storeV1.db
           .prepare(
             `INSERT INTO outbox (instance_id, attempt_id, claim_gen, status, kind, payload_json, readonly, timeout_ms, safe_until_ms, boot_id, lease_until_ms)
@@ -361,7 +359,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
           .run(now + 30_000);
         storeV1.db
           .prepare(
-            `INSERT INTO deferred_inbox (instance_id, event_json) VALUES ('t-up', '{"kind":"Approve","payload":{"approver":"alice"}}')`,
+            `INSERT INTO deferred_inbox (instance_id, event_json) VALUES ('t-up', '{"kind":"Approve","payload":"alice"}')`,
           )
           .run();
       });
@@ -382,7 +380,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
     // Deliver the child's v1 reply TWICE right before the original deadline!
     const first = runnerV2.dispatch("t-up", {
       kind: "ChildRuntime.run_child::Done",
-      payload: { output: "migrated-ok" },
+      payload: "migrated-ok",
       attemptId: 1,
       claimGen: 1,
     });
@@ -395,7 +393,7 @@ describe("Shared transactional-outbox SQLite runner (real file-backed WAL + sync
     // Duplicate delivery of the exact same reply MUST be rejected cleanly
     const dup = runnerV2.dispatch("t-up", {
       kind: "ChildRuntime.run_child::Done",
-      payload: { output: "migrated-ok" },
+      payload: "migrated-ok",
       attemptId: 1,
       claimGen: 1,
     });

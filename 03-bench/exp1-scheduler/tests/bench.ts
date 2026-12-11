@@ -61,7 +61,7 @@ async function main() {
 
   const runner = createRunner(gammaGeneratedScheduler, store, {
     execEmit: () => {},
-    execSend: async () => ({ tag: "Done", value: { output: "ok" } }),
+    execSend: async () => ({ tag: "Done", value: "ok" }),
   });
 
   const createTimes: number[] = [];

@@ -25,8 +25,8 @@ pub struct Checker<'a> {
     enums: BTreeMap<String, (bool, Vec<VariantDecl>)>,
     /// External.op -> ExternalOp
     ext_ops: BTreeMap<String, &'a ExternalOp>,
-    /// External.op::Reply -> declared `settles(LinearType)`
-    reply_settles_type: BTreeMap<String, Option<String>>,
+    /// External.op::Reply -> declared `closes LinearType`
+    reply_closes_type: BTreeMap<String, Option<String>>,
     /// External.op -> list of its `External.op::Reply` keys
     op_reply_keys: BTreeMap<String, Vec<String>>,
     /// All known send reply keys (External.op::Reply)
@@ -43,7 +43,7 @@ impl<'a> Checker<'a> {
             records: BTreeMap::new(),
             enums: BTreeMap::new(),
             ext_ops: BTreeMap::new(),
-            reply_settles_type: BTreeMap::new(),
+            reply_closes_type: BTreeMap::new(),
             op_reply_keys: BTreeMap::new(),
             all_reply_keys: BTreeSet::new(),
             cur_states: BTreeMap::new(),
@@ -52,7 +52,7 @@ impl<'a> Checker<'a> {
         c.index();
         c.check_type_rules();
         c.check_externals();
-        c.check_terminal_linear_fields();
+        c.check_terminal_and_context_linearity();
         c.check_migrations();
         c.check_machine();
         c.errors
@@ -86,7 +86,7 @@ impl<'a> Checker<'a> {
                         for r in replies {
                             let key = format!("{}::{}", op_key, r.tag);
                             self.all_reply_keys.insert(key.clone());
-                            self.reply_settles_type.insert(key.clone(), r.settles_type.clone());
+                            self.reply_closes_type.insert(key.clone(), r.closes_type.clone());
                             rkeys.push(key);
                         }
                         self.op_reply_keys.insert(op_key, rkeys);
@@ -115,15 +115,25 @@ impl<'a> Checker<'a> {
         let result = if let Some((is_lin, fields)) = self.records.get(name) {
             *is_lin || fields.iter().any(|f| self.is_type_ref_linear_rec(&f.ty, visiting))
         } else if let Some((is_lin, variants)) = self.enums.get(name) {
-            *is_lin
-                || variants
-                    .iter()
-                    .any(|v| v.payload.as_ref().map(|p| self.is_type_ref_linear_rec(p, visiting)).unwrap_or(false))
+            *is_lin || variants.iter().any(|v| self.is_variant_payload_linear_rec(&v.payload, visiting))
         } else {
             false
         };
         visiting.remove(name);
         result
+    }
+
+    fn is_variant_payload_linear(&self, vp: &VariantPayload) -> bool {
+        let mut visiting = BTreeSet::new();
+        self.is_variant_payload_linear_rec(vp, &mut visiting)
+    }
+
+    fn is_variant_payload_linear_rec(&self, vp: &VariantPayload, visiting: &mut BTreeSet<String>) -> bool {
+        match vp {
+            VariantPayload::Unit => false,
+            VariantPayload::Single(ty) => self.is_type_ref_linear_rec(ty, visiting),
+            VariantPayload::Fields(fs) => fs.iter().any(|f| self.is_type_ref_linear_rec(&f.ty, visiting)),
+        }
     }
 
     fn is_type_ref_linear(&self, ty: &TypeRef) -> bool {
@@ -187,6 +197,18 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn check_variant_payload_types(&mut self, vp: &VariantPayload) {
+        match vp {
+            VariantPayload::Unit => {}
+            VariantPayload::Single(ty) => self.check_type_ref(ty),
+            VariantPayload::Fields(fs) => {
+                for f in fs {
+                    self.check_type_ref(&f.ty);
+                }
+            }
+        }
+    }
+
     fn check_type_rules(&mut self) {
         for td in &self.prog.types {
             match td {
@@ -197,9 +219,7 @@ impl<'a> Checker<'a> {
                 }
                 TypeDecl::Enum { variants, .. } => {
                     for v in variants {
-                        if let Some(p) = &v.payload {
-                            self.check_type_ref(p);
-                        }
+                        self.check_variant_payload_types(&v.payload);
                     }
                 }
             }
@@ -217,32 +237,41 @@ impl<'a> Checker<'a> {
                             self.check_type_ref(&p.ty);
                         }
                         for r in replies {
-                            if let Some(p) = &r.payload {
-                                self.check_type_ref(p);
-                            }
+                            self.check_variant_payload_types(&r.payload);
                         }
                     }
                 }
             }
         }
         for ev in &self.prog.events {
-            if let Some(p) = &ev.payload {
-                self.check_type_ref(p);
-            }
+            self.check_variant_payload_types(&ev.payload);
         }
         for sv in &self.prog.state_versions {
             for st in &sv.states {
-                if let Some(p) = &st.payload {
-                    self.check_type_ref(p);
-                }
+                self.check_variant_payload_types(&st.payload);
             }
+        }
+        for p in &self.prog.machine.params {
+            self.check_type_ref(&p.ty);
         }
         for p in &self.prog.machine.init.params {
             self.check_type_ref(&p.ty);
         }
     }
 
-    /// Returns `(field_name, field_type_name)` for every field of `rec_name` whose type is linear.
+    /// Returns `(field_name, field_type_name)` for every linear field of a record or inline struct variant.
+    fn linear_fields_of_payload(&self, vp: &VariantPayload) -> Vec<(String, String)> {
+        match vp {
+            VariantPayload::Unit => Vec::new(),
+            VariantPayload::Single(ty) => self.linear_fields_of_record(&ty.name),
+            VariantPayload::Fields(fs) => fs
+                .iter()
+                .filter(|f| self.is_type_ref_linear(&f.ty))
+                .map(|f| (f.name.clone(), f.ty.name.clone()))
+                .collect(),
+        }
+    }
+
     fn linear_fields_of_record(&self, rec_name: &str) -> Vec<(String, String)> {
         self.records
             .get(rec_name)
@@ -254,6 +283,27 @@ impl<'a> Checker<'a> {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    fn fields_of_payload(&self, vp: &VariantPayload) -> Option<Vec<FieldDecl>> {
+        match vp {
+            VariantPayload::Unit => None,
+            VariantPayload::Fields(fs) => Some(fs.clone()),
+            VariantPayload::Single(ty) => self.records.get(&ty.name).map(|(_, fs)| fs.clone()),
+        }
+    }
+
+    fn populate_live_from_payload(&self, bind: &str, vp: &VariantPayload, out: &mut BTreeMap<String, String>) {
+        let lfs = self.linear_fields_of_payload(vp);
+        if !lfs.is_empty() {
+            for (lf, lty) in lfs {
+                out.insert(format!("{}.{}", bind, lf), lty);
+            }
+        } else if let VariantPayload::Single(ty) = vp {
+            if self.is_type_ref_linear(ty) {
+                out.insert(bind.to_string(), ty.name.clone());
+            }
+        }
     }
 
     fn check_externals(&mut self) {
@@ -287,12 +337,12 @@ impl<'a> Checker<'a> {
                         );
                     }
                     for r in replies {
-                        if let Some(ty_name) = &r.settles_type {
+                        if let Some(ty_name) = &r.closes_type {
                             if !self.is_named_type_linear(ty_name) {
                                 self.err(
                                     "E0207",
                                     r.line,
-                                    format!("`settles({})` on `{}.{}::{}` must reference a declared `linear` type", ty_name, ext.name, name, r.tag),
+                                    format!("`closes {}` on `{}.{}::{}` must reference a declared `linear` type", ty_name, ext.name, name, r.tag),
                                     None,
                                 );
                             }
@@ -303,30 +353,126 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn check_terminal_linear_fields(&mut self) {
+    fn check_terminal_and_context_linearity(&mut self) {
+        for p in &self.prog.machine.params {
+            if self.is_type_ref_linear(&p.ty) {
+                self.err(
+                    "E0206",
+                    p.line,
+                    format!("machine parameter `{}` cannot have linear type `{}`", p.name, p.ty.name),
+                    Some("machine parameters persist into terminal states; store linear handles in non-terminal state variants".into()),
+                );
+            }
+        }
         for sv in &self.prog.state_versions {
             for st in &sv.states {
-                if st.is_terminal {
-                    if let Some(ty) = &st.payload {
-                        if self.is_type_ref_linear(ty) {
-                            let lins = self.linear_fields_of_record(&ty.name);
-                            let detail = if !lins.is_empty() {
-                                let names: Vec<&str> = lins.iter().map(|(n, _)| n.as_str()).collect();
-                                format!("field(s): {}", names.join(", "))
-                            } else {
-                                format!("type `{}`", ty.name)
-                            };
+                if st.is_terminal && self.is_variant_payload_linear(&st.payload) {
+                    let lins = self.linear_fields_of_payload(&st.payload);
+                    let detail = if !lins.is_empty() {
+                        let names: Vec<&str> = lins.iter().map(|(n, _)| n.as_str()).collect();
+                        format!("field(s): {}", names.join(", "))
+                    } else if let VariantPayload::Single(ty) = &st.payload {
+                        format!("type `{}`", ty.name)
+                    } else {
+                        "linear payload".into()
+                    };
+                    self.err(
+                        "E0206",
+                        st.line,
+                        format!("terminal state `{}` (v{}) cannot hold linear {}", st.tag, sv.version, detail),
+                        Some("route through a non-terminal durable Draining state until obligations close".into()),
+                    );
+                }
+            }
+        }
+    }
+
+    fn check_target_state_payload(
+        &mut self,
+        state_decl: &StateVariantDecl,
+        provided: &TransitionPayload,
+        line: usize,
+        from_state_if_ident: Option<&StateVariantDecl>,
+    ) {
+        match (&state_decl.payload, provided) {
+            (VariantPayload::Unit, TransitionPayload::Unit) => {}
+            (VariantPayload::Unit, _) => {
+                self.err("E0106", line, format!("unit state `{}` takes no payload", state_decl.tag), None);
+            }
+            (VariantPayload::Fields(expected_fs), TransitionPayload::Fields(prov_fs)) => {
+                self.check_field_list(&state_decl.tag, expected_fs, prov_fs, line);
+            }
+            (VariantPayload::Fields(expected_fs), TransitionPayload::Expr(expr)) => {
+                // Forwarding `r` or `r with { ... }` into an inline-struct state:
+                // check field compatibility if migrating from a different schema version!
+                if let Some(from_st) = from_state_if_ident {
+                    if let Expr::Ident { .. } = expr.as_ref() {
+                        let same_fields = match &from_st.payload {
+                            VariantPayload::Fields(from_fs) => {
+                                let a: BTreeSet<&str> = from_fs.iter().map(|f| f.name.as_str()).collect();
+                                let b: BTreeSet<&str> = expected_fs.iter().map(|f| f.name.as_str()).collect();
+                                a == b
+                            }
+                            _ => false,
+                        };
+                        if !same_fields {
                             self.err(
-                                "E0206",
-                                st.line,
-                                format!("terminal state `{}` (v{}) cannot hold linear {}", st.tag, sv.version, detail),
-                                Some("route through a non-terminal durable Draining state until obligations settle".into()),
+                                "E0402",
+                                line,
+                                format!(
+                                    "cannot forward `{}` unchanged into `{}`: state fields changed across versions",
+                                    from_st.tag, state_decl.tag
+                                ),
+                                Some(format!("construct `{} {{ ... }}` explicitly with all new fields", state_decl.tag)),
                             );
                         }
                     }
                 }
             }
+            (VariantPayload::Fields(_), TransitionPayload::Unit) => {
+                self.err("E0106", line, format!("state `{}` requires inline fields `{} {{ ... }}`", state_decl.tag, state_decl.tag), None);
+            }
+            (VariantPayload::Single(expected_ty), TransitionPayload::Expr(expr)) => {
+                if let Expr::RecordLit { type_name, fields, line: rline } = expr.as_ref() {
+                    if type_name != &expected_ty.name {
+                        self.err(
+                            "E0402",
+                            *rline,
+                            format!("state `{}` expects payload `{}`, found `{}`", state_decl.tag, expected_ty.name, type_name),
+                            None,
+                        );
+                    } else {
+                        self.check_record_lit_fields(type_name, fields, *rline);
+                    }
+                }
+            }
+            (VariantPayload::Single(expected_ty), _) => {
+                self.err("E0106", line, format!("state `{}` expects a single `{}` payload `{} (...)`", state_decl.tag, expected_ty.name, state_decl.tag), None);
+            }
         }
+    }
+
+    fn check_field_list(&mut self, type_name: &str, expected: &[FieldDecl], provided: &[(String, Expr)], line: usize) {
+        let exp_names: BTreeSet<&str> = expected.iter().map(|f| f.name.as_str()).collect();
+        let prov_names: BTreeSet<&str> = provided.iter().map(|(k, _)| k.as_str()).collect();
+        for f in expected {
+            if !prov_names.contains(f.name.as_str()) {
+                self.err("E0106", line, format!("missing field `{}` in `{}`", f.name, type_name), None);
+            }
+        }
+        for (k, _) in provided {
+            if !exp_names.contains(k.as_str()) {
+                self.err("E0106", line, format!("unknown field `{}` in `{}`", k, type_name), None);
+            }
+        }
+    }
+
+    fn check_record_lit_fields(&mut self, type_name: &str, fields: &[(String, Expr)], line: usize) {
+        let Some((_, expected)) = self.records.get(type_name).cloned() else {
+            self.err("E0105", line, format!("unknown record type `{}`", type_name), None);
+            return;
+        };
+        self.check_field_list(type_name, &expected, fields, line);
     }
 
     fn check_migrations(&mut self) {
@@ -362,22 +508,10 @@ impl<'a> Checker<'a> {
         }
 
         for arm in &mig.arms {
+            let from_st = from_map.get(arm.from_tag.as_str()).copied();
             if let Expr::Variant { tag, payload, line } = &arm.body {
-                if let Some(target_st) = to_map.get(tag.as_str()) {
-                    if let (Some(Expr::RecordLit { type_name, fields, line: rline }), Some(expected_ty)) =
-                        (payload.as_deref(), &target_st.payload)
-                    {
-                        if type_name != &expected_ty.name {
-                            self.err(
-                                "E0402",
-                                *rline,
-                                format!("migration target `{}` expects payload record `{}`, found `{}`", tag, expected_ty.name, type_name),
-                                None,
-                            );
-                        } else {
-                            self.check_record_lit_fields(type_name, fields, *rline);
-                        }
-                    }
+                if let Some(target_st) = to_map.get(tag.as_str()).copied() {
+                    self.check_target_state_payload(target_st, payload, *line, from_st);
                 } else {
                     self.err("E0402", *line, format!("migration target `{}` does not exist in states v{}", tag, to_ver), None);
                 }
@@ -385,20 +519,19 @@ impl<'a> Checker<'a> {
 
             // Enforce purity, zero `null`, and linear obligation preservation inside migrate arms
             let mut live: BTreeMap<String, String> = BTreeMap::new();
-            if let (Some(from_st), Some(bind)) = (from_map.get(arm.from_tag.as_str()), &arm.binding) {
-                if let Some(ty) = &from_st.payload {
-                    let lfs = self.linear_fields_of_record(&ty.name);
-                    if !lfs.is_empty() {
-                        for (lf, lty) in lfs {
-                            live.insert(format!("{}.{}", bind, lf), lty);
-                        }
-                    } else if self.is_type_ref_linear(ty) {
-                        live.insert(bind.clone(), ty.name.clone());
-                    }
-                }
+            if let (Some(fst), Some(bind)) = (from_st, &arm.binding) {
+                self.populate_live_from_payload(bind, &fst.payload, &mut live);
             }
             let mut consumed: BTreeMap<String, String> = BTreeMap::new();
-            self.check_expr_purity_and_linear(&arm.body, &mut live, &mut consumed, arm.binding.as_deref(), arm.line);
+            let from_fields = from_st.and_then(|s| self.fields_of_payload(&s.payload));
+            self.check_expr_purity_and_linear(
+                &arm.body,
+                &mut live,
+                &mut consumed,
+                arm.binding.as_deref(),
+                from_fields.as_deref(),
+                arm.line,
+            );
             for (leaked, _) in &live {
                 self.err(
                     "E0204",
@@ -406,19 +539,6 @@ impl<'a> Checker<'a> {
                     format!("linear obligation `{}` dropped during `migrate v{} -> v{}` for state `{}`", leaked, from_ver, to_ver, arm.from_tag),
                     None,
                 );
-            }
-        }
-    }
-
-    fn check_record_lit_fields(&mut self, type_name: &str, fields: &[(String, Expr)], line: usize) {
-        let Some((_, expected)) = self.records.get(type_name).cloned() else {
-            self.err("E0105", line, format!("unknown record type `{}`", type_name), None);
-            return;
-        };
-        let provided: BTreeSet<&str> = fields.iter().map(|(k, _)| k.as_str()).collect();
-        for f in &expected {
-            if !provided.contains(f.name.as_str()) {
-                self.err("E0106", line, format!("missing field `{}` in `{}` record literal", f.name, type_name), None);
             }
         }
     }
@@ -469,8 +589,6 @@ impl<'a> Checker<'a> {
         }
     }
 
-    /// Collect which `External.op` sends can be in flight in each target state by tracing `send` statements
-    /// along every path to `enter <State>` / `stay <State>`.
     fn collect_inflight_sends(&self) -> BTreeMap<String, BTreeSet<String>> {
         let mut inflight: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let empty = BTreeSet::new();
@@ -491,9 +609,9 @@ impl<'a> Checker<'a> {
                 init_live.insert(p.name.clone(), p.ty.name.clone());
             }
         }
-        self.check_block(&self.prog.machine.init.body, None, None, None, init_live);
+        self.check_block(&self.prog.machine.init.body, None, None, None, None, init_live);
 
-        // 2. Build known event universe (for typo detection) and state-scoped inflight sends
+        // 2. Build known event universe + state-scoped inflight sends
         let mut global_events: BTreeSet<String> = BTreeSet::new();
         for ev in &self.prog.events {
             global_events.insert(ev.tag.clone());
@@ -557,10 +675,6 @@ impl<'a> Checker<'a> {
                 }
             }
 
-            // Required events for THIS state:
-            //   1. Every global `event { ... }`
-            //   2. This state's own `after D => Timer` (if any)
-            //   3. Every reply of any `send` that can be in flight in this state
             let mut required: BTreeSet<String> = global_events.clone();
             if let Some(t) = &sb.timer {
                 required.insert(t.event_name.clone());
@@ -588,30 +702,24 @@ impl<'a> Checker<'a> {
 
             // Compute initial linear obligations carried by entering this state
             let mut base_live: BTreeMap<String, String> = BTreeMap::new();
-            if let (Some(bind), Some(ty)) = (&sb.binding, &st_decl.payload) {
-                let lfs = self.linear_fields_of_record(&ty.name);
-                if !lfs.is_empty() {
-                    for (lf, lty) in lfs {
-                        base_live.insert(format!("{}.{}", bind, lf), lty);
-                    }
-                } else if self.is_type_ref_linear(ty) {
-                    base_live.insert(bind.clone(), ty.name.clone());
-                }
+            if let Some(bind) = &sb.binding {
+                self.populate_live_from_payload(bind, &st_decl.payload, &mut base_live);
             }
+            let state_fields = self.fields_of_payload(&st_decl.payload);
 
             for on in &sb.ons {
                 let mut live = base_live.clone();
-                // Handler is authorized to `settle` type `T` ONLY if every matched pattern declares `settles(T)`!
-                let allowed_settle_type = if on.patterns.is_empty() {
+                // Handler is authorized to `close` type `T` ONLY if every matched pattern declares `closes T`!
+                let allowed_close_type = if on.patterns.is_empty() {
                     None
                 } else {
-                    let first = self.reply_settles_type.get(&on.patterns[0].event_key).cloned().flatten();
+                    let first = self.reply_closes_type.get(&on.patterns[0].event_key).cloned().flatten();
                     match first {
                         Some(ref t)
                             if on
                                 .patterns
                                 .iter()
-                                .all(|p| self.reply_settles_type.get(&p.event_key).and_then(|o| o.as_deref()) == Some(t.as_str())) =>
+                                .all(|p| self.reply_closes_type.get(&p.event_key).and_then(|o| o.as_deref()) == Some(t.as_str())) =>
                         {
                             Some(t.clone())
                         }
@@ -619,15 +727,11 @@ impl<'a> Checker<'a> {
                     }
                 };
 
-                // If an event payload type is linear (directly or by propagation), add its binding to live obligations
+                // If an event payload type is linear, add its binding to live obligations
                 for pat in &on.patterns {
                     if let Some(ev_decl) = self.prog.events.iter().find(|e| e.tag == pat.event_key) {
-                        if let Some(p_ty) = &ev_decl.payload {
-                            if self.is_type_ref_linear(p_ty) {
-                                if let Some(b) = &pat.binding {
-                                    live.insert(b.clone(), p_ty.name.clone());
-                                }
-                            }
+                        if let Some(b) = &pat.binding {
+                            self.populate_live_from_payload(b, &ev_decl.payload, &mut live);
                         }
                     }
                 }
@@ -636,7 +740,8 @@ impl<'a> Checker<'a> {
                     &on.body,
                     Some(&sb.state_tag),
                     sb.binding.as_deref(),
-                    allowed_settle_type.as_deref(),
+                    state_fields.as_deref(),
+                    allowed_close_type.as_deref(),
                     live,
                 );
             }
@@ -648,7 +753,8 @@ impl<'a> Checker<'a> {
         block: &Block,
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
-        allowed_settle_type: Option<&str>,
+        state_fields: Option<&[FieldDecl]>,
+        allowed_close_type: Option<&str>,
         mut live: BTreeMap<String, String>,
     ) {
         let mut consumed: BTreeMap<String, String> = BTreeMap::new();
@@ -657,7 +763,7 @@ impl<'a> Checker<'a> {
             match stmt {
                 Stmt::Let { name, value, line } => {
                     let before_keys: BTreeMap<String, String> = live.clone();
-                    self.check_expr_purity_and_linear(value, &mut live, &mut consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(value, &mut live, &mut consumed, state_binding, state_fields, *line);
                     let minted_type = match value {
                         Expr::RecordLit { type_name, .. } if self.is_named_type_linear(type_name) => {
                             Some(type_name.clone())
@@ -667,7 +773,6 @@ impl<'a> Checker<'a> {
                     if let Some(mty) = minted_type {
                         live.insert(name.clone(), mty);
                     } else {
-                        // If a linear value was moved out of `live` into `value`, transfer ownership to `name`
                         for (k, vty) in before_keys {
                             if !live.contains_key(&k) {
                                 live.insert(name.clone(), vty);
@@ -690,7 +795,7 @@ impl<'a> Checker<'a> {
                         }
                     }
                     for (_, a) in args {
-                        self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, *line);
+                        self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, state_fields, *line);
                     }
                 }
                 Stmt::Send { external, op, args, line, .. } => {
@@ -711,30 +816,30 @@ impl<'a> Checker<'a> {
                         self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
                     }
                     for (_, a) in args {
-                        self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, *line);
+                        self.check_expr_purity_and_linear(a, &mut live, &mut consumed, state_binding, state_fields, *line);
                     }
                 }
                 Stmt::Cancel { attempt_expr, line } => {
-                    self.check_expr_purity_and_linear(attempt_expr, &mut live, &mut consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(attempt_expr, &mut live, &mut consumed, state_binding, state_fields, *line);
                 }
-                Stmt::Settle { target, line } => {
+                Stmt::Close { target, line } => {
                     let path = expr_path(target);
                     let target_ty = path
                         .as_ref()
                         .and_then(|p| live.get(p).or_else(|| consumed.get(p)).cloned());
 
-                    match (allowed_settle_type, &target_ty) {
+                    match (allowed_close_type, &target_ty) {
                         (None, _) => {
                             let expected = target_ty.as_deref().unwrap_or("LinearType");
                             self.err(
                                 "E0207",
                                 *line,
                                 format!(
-                                    "cannot `settle {}` in this handler: only external replies declaring `settles({})` may discharge it",
+                                    "cannot `close {}` in this handler: only external replies declaring `closes {}` may close it",
                                     path.as_deref().unwrap_or("<expr>"),
                                     expected
                                 ),
-                                Some("move the linear handle into a durable `Draining` state and wait for an authorized `settles(...)` reply".into()),
+                                Some("move the linear handle into a durable `Draining` state and wait for an authorized `closes ...` reply".into()),
                             );
                         }
                         (Some(allowed), Some(actual)) if allowed != actual => {
@@ -742,12 +847,12 @@ impl<'a> Checker<'a> {
                                 "E0207",
                                 *line,
                                 format!(
-                                    "cannot `settle {}` (type `{}`) in a reply declaring `settles({})`",
+                                    "cannot `close {}` (type `{}`) in a reply declaring `closes {}`",
                                     path.as_deref().unwrap_or("<expr>"),
                                     actual,
                                     allowed
                                 ),
-                                Some(format!("only a reply declaring `settles({})` may discharge `{}`", actual, path.as_deref().unwrap_or("<expr>"))),
+                                Some(format!("only a reply declaring `closes {}` may close `{}`", actual, path.as_deref().unwrap_or("<expr>"))),
                             );
                         }
                         _ => {}
@@ -756,13 +861,35 @@ impl<'a> Checker<'a> {
                     if let Some(p) = path {
                         self.consume_linear(&p, *line, &mut live, &mut consumed);
                     } else {
-                        self.err("E0204", *line, "`settle` requires a linear variable or field path", None);
+                        self.err("E0204", *line, "`close` requires a linear variable or field path", None);
                     }
                 }
             }
         }
 
-        self.check_transition(&block.tail, enclosing_state, state_binding, allowed_settle_type, live, consumed);
+        self.check_transition(&block.tail, enclosing_state, state_binding, state_fields, allowed_close_type, live, consumed);
+    }
+
+    fn check_transition_payload_exprs(
+        &mut self,
+        payload: &TransitionPayload,
+        live: &mut BTreeMap<String, String>,
+        consumed: &mut BTreeMap<String, String>,
+        state_binding: Option<&str>,
+        state_fields: Option<&[FieldDecl]>,
+        line: usize,
+    ) {
+        match payload {
+            TransitionPayload::Unit => {}
+            TransitionPayload::Expr(e) => {
+                self.check_expr_purity_and_linear(e, live, consumed, state_binding, state_fields, line);
+            }
+            TransitionPayload::Fields(fs) => {
+                for (_, v) in fs {
+                    self.check_expr_purity_and_linear(v, live, consumed, state_binding, state_fields, line);
+                }
+            }
+        }
     }
 
     fn check_transition(
@@ -770,24 +897,25 @@ impl<'a> Checker<'a> {
         tr: &Transition,
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
-        allowed_settle_type: Option<&str>,
+        state_fields: Option<&[FieldDecl]>,
+        allowed_close_type: Option<&str>,
         mut live: BTreeMap<String, String>,
         mut consumed: BTreeMap<String, String>,
     ) {
         match tr {
             Transition::Enter { state_tag, payload, line } => {
-                if !self.cur_states.contains_key(state_tag) {
+                if let Some(target_st) = self.cur_states.get(state_tag).copied() {
+                    self.check_target_state_payload(target_st, payload, *line, None);
+                } else {
                     self.err("E0604", *line, format!("unknown target state `{}` in `enter`", state_tag), None);
                 }
-                if let Some(e) = payload {
-                    self.check_expr_purity_and_linear(e, &mut live, &mut consumed, state_binding, *line);
-                }
+                self.check_transition_payload_exprs(payload, &mut live, &mut consumed, state_binding, state_fields, *line);
                 for (leaked, _) in &live {
                     self.err(
                         "E0204",
                         *line,
-                        format!("linear obligation `{}` dropped without discharge before entering `{}`", leaked, state_tag),
-                        Some(format!("move `{}` into a durable non-terminal state (e.g. `Draining`) or discharge it in an authorized `settles(...)` reply", leaked)),
+                        format!("linear obligation `{}` dropped without closing before entering `{}`", leaked, state_tag),
+                        Some(format!("move `{}` into a durable non-terminal state (e.g. `Draining`) or close it in an authorized `closes ...` reply", leaked)),
                     );
                 }
             }
@@ -802,28 +930,28 @@ impl<'a> Checker<'a> {
                         );
                     }
                 }
-                if let Some(e) = payload {
-                    self.check_expr_purity_and_linear(e, &mut live, &mut consumed, state_binding, *line);
+                if let Some(target_st) = self.cur_states.get(state_tag).copied() {
+                    self.check_target_state_payload(target_st, payload, *line, None);
                 }
+                self.check_transition_payload_exprs(payload, &mut live, &mut consumed, state_binding, state_fields, *line);
                 for (leaked, _) in &live {
                     self.err(
                         "E0204",
                         *line,
-                        format!("linear obligation `{}` dropped without discharge in `stay {}`", leaked, state_tag),
+                        format!("linear obligation `{}` dropped without closing in `stay {}`", leaked, state_tag),
                         None,
                     );
                 }
             }
             Transition::If { cond, then_block, else_block, line } => {
-                self.check_expr_purity_and_linear(cond, &mut live, &mut consumed, state_binding, *line);
-                // Each branch independently starts from the exact same remaining `live` map
-                self.check_block(then_block, enclosing_state, state_binding, allowed_settle_type, live.clone());
-                self.check_block(else_block, enclosing_state, state_binding, allowed_settle_type, live);
+                self.check_expr_purity_and_linear(cond, &mut live, &mut consumed, state_binding, state_fields, *line);
+                self.check_block(then_block, enclosing_state, state_binding, state_fields, allowed_close_type, live.clone());
+                self.check_block(else_block, enclosing_state, state_binding, state_fields, allowed_close_type, live);
             }
             Transition::Match { scrutinee, arms, line } => {
-                self.check_expr_purity_and_linear(scrutinee, &mut live, &mut consumed, state_binding, *line);
+                self.check_expr_purity_and_linear(scrutinee, &mut live, &mut consumed, state_binding, state_fields, *line);
                 for arm in arms {
-                    self.check_block(&arm.block, enclosing_state, state_binding, allowed_settle_type, live.clone());
+                    self.check_block(&arm.block, enclosing_state, state_binding, state_fields, allowed_close_type, live.clone());
                 }
             }
         }
@@ -849,6 +977,7 @@ impl<'a> Checker<'a> {
         live: &mut BTreeMap<String, String>,
         consumed: &mut BTreeMap<String, String>,
         state_binding: Option<&str>,
+        state_fields: Option<&[FieldDecl]>,
         _ctx_line: usize,
     ) {
         match expr {
@@ -862,7 +991,6 @@ impl<'a> Checker<'a> {
                     );
                     return;
                 }
-                // Moving the whole state binding `r` moves all of its remaining linear fields `r.*`
                 if state_binding == Some(name.as_str()) {
                     let prefix = format!("{}.", name);
                     let matching: Vec<String> = live.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
@@ -878,13 +1006,11 @@ impl<'a> Checker<'a> {
                 }
             }
             Expr::Field { base, field, line } => {
-                // Exact path match (e.g. `r.child`): moves the linear field itself!
                 if let Some(full) = expr_path(expr) {
                     if live.contains_key(&full) || consumed.contains_key(&full) {
                         self.consume_linear(&full, *line, live, consumed);
                         return;
                     }
-                    // Reading a plain sub-field of a linear handle (e.g., `r.child.child_id`) borrows its ID without consuming the obligation!
                     if let Some(base_path) = expr_path(base) {
                         if live.contains_key(&base_path) {
                             let _ = field;
@@ -896,34 +1022,41 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                // Ordinary field read on `r` (e.g. `r.task_id`) does NOT consume `r.child`!
                 if let Expr::Ident { name, .. } = base.as_ref() {
                     if state_binding == Some(name.as_str()) {
                         return;
                     }
                 }
-                self.check_expr_purity_and_linear(base, live, consumed, state_binding, *line);
+                self.check_expr_purity_and_linear(base, live, consumed, state_binding, state_fields, *line);
             }
             Expr::RecordLit { type_name, fields, line } => {
                 self.check_record_lit_fields(type_name, fields, *line);
                 for (_, v) in fields {
-                    self.check_expr_purity_and_linear(v, live, consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(v, live, consumed, state_binding, state_fields, *line);
                 }
             }
             Expr::RecordWith { base, updates, line } => {
-                // Moving `r with { field: val }` preserves any un-overwritten linear fields on `r`
-                self.check_expr_purity_and_linear(base, live, consumed, state_binding, *line);
+                // Validate updated field names exist on the state record when updating state binding `r`
+                if let (Expr::Ident { name, .. }, Some(sfs)) = (base.as_ref(), state_fields) {
+                    if state_binding == Some(name.as_str()) {
+                        let known: BTreeSet<&str> = sfs.iter().map(|f| f.name.as_str()).collect();
+                        for (k, _) in updates {
+                            if !known.contains(k.as_str()) {
+                                self.err("E0106", *line, format!("unknown field `{}` in `{} with {{ ... }}`", k, name), None);
+                            }
+                        }
+                    }
+                }
+                self.check_expr_purity_and_linear(base, live, consumed, state_binding, state_fields, *line);
                 for (_, v) in updates {
-                    self.check_expr_purity_and_linear(v, live, consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(v, live, consumed, state_binding, state_fields, *line);
                 }
             }
             Expr::Variant { payload, line, .. } => {
-                if let Some(p) = payload {
-                    self.check_expr_purity_and_linear(p, live, consumed, state_binding, *line);
-                }
+                self.check_transition_payload_exprs(payload, live, consumed, state_binding, state_fields, *line);
             }
             Expr::Match { scrutinee, arms, line } => {
-                self.check_expr_purity_and_linear(scrutinee, live, consumed, state_binding, *line);
+                self.check_expr_purity_and_linear(scrutinee, live, consumed, state_binding, state_fields, *line);
                 let tags: BTreeSet<&str> = arms.iter().map(|a| a.tag.as_str()).collect();
                 if (tags.contains("Some") || tags.contains("None")) && !(tags.contains("Some") && tags.contains("None")) {
                     self.err(
@@ -936,15 +1069,14 @@ impl<'a> Checker<'a> {
                 for arm in arms {
                     let mut arm_live = live.clone();
                     let mut arm_consumed = consumed.clone();
-                    self.check_expr_purity_and_linear(&arm.body, &mut arm_live, &mut arm_consumed, state_binding, arm.line);
+                    self.check_expr_purity_and_linear(&arm.body, &mut arm_live, &mut arm_consumed, state_binding, state_fields, arm.line);
                 }
             }
             Expr::BinOp { lhs, rhs, line, .. } => {
-                self.check_expr_purity_and_linear(lhs, live, consumed, state_binding, *line);
-                self.check_expr_purity_and_linear(rhs, live, consumed, state_binding, *line);
+                self.check_expr_purity_and_linear(lhs, live, consumed, state_binding, state_fields, *line);
+                self.check_expr_purity_and_linear(rhs, live, consumed, state_binding, state_fields, *line);
             }
             Expr::Call { callee, args, line } => {
-                // Closed purity: reject undeclared ambient calls like Date.now(), fetch(), console.log()
                 self.err(
                     "E0101",
                     *line,
@@ -952,7 +1084,7 @@ impl<'a> Checker<'a> {
                     Some("declare external effects in an `external` block (`emit`/`send`) or pass deterministic values via event/init inputs".into()),
                 );
                 for a in args {
-                    self.check_expr_purity_and_linear(a, live, consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(a, live, consumed, state_binding, state_fields, *line);
                 }
             }
             Expr::SendExpr { external, op, args, line } => {
@@ -966,7 +1098,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 for (_, a) in args {
-                    self.check_expr_purity_and_linear(a, live, consumed, state_binding, *line);
+                    self.check_expr_purity_and_linear(a, live, consumed, state_binding, state_fields, *line);
                 }
             }
             Expr::IntLit(_, _) | Expr::StrLit(_, _) => {}
