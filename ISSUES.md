@@ -17,7 +17,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Single-source TLA+ export (`contract` + `gamma-bet1 tla` + TLC + SQLite trace validation `B_impl ⊆ B_spec`):** Active next milestone (Option A).
+- [x] **Single-source TLA+ export (`contract` + `gamma-bet1 tla` + TLC + SQLite trace validation `B_impl ⊆ B_spec`):** Completed in `03-bench/exp1-scheduler/` (`codegen_tla.rs`, `verify-tla.test.ts`, `trace-validate.test.ts` — clean passes 0 deadlocks + safety + 3 liveness properties; mutants `T1`–`T3` and SQLite adapter divergence `TV1`–`TV2` caught by TLC).
 - [ ] **Second backend (`--target rust`):** Deferred until TypeScript + TLA+ vertical slice and Experiment 2 complete.
 - [ ] **Generated deterministic fault simulator:** Currently hand-authored in `tests/`; planned to derive automatically from typed `external` boundaries alongside an independent oracle.
 - [ ] **Lean 4 operational semantics & soundness proof:** Future foundations/verification milestone (`01-foundations/`).

@@ -12,6 +12,16 @@ import type {
   WakeStatus,
 } from "./types.ts";
 
+export interface TraceStep {
+  readonly phase: "Init" | "Step" | "Replay";
+  readonly eventKind: string;
+  readonly stateTag: string;
+  readonly deferred: boolean;
+  readonly activeOutboxKind: string;
+  readonly slotTarget: string;
+  readonly pastSafeUntil: boolean;
+}
+
 export interface SqliteStoreOptions {
   /** Path to SQLite database file (or ":memory:" for in-memory tests). */
   readonly dbPath: string;
@@ -21,6 +31,8 @@ export interface SqliteStoreOptions {
   readonly nowMs?: () => number;
   /** Default lease duration in ms for claimed Dispatched outbox rows. */
   readonly leaseDurationMs?: number;
+  /** Optional observer receiving every committed SQLite transition for TLA+ trace validation (B_impl <= B_spec). */
+  readonly onTrace?: (step: TraceStep) => void;
 }
 
 export interface AbandonedClaim {
@@ -43,13 +55,45 @@ export class SqliteGammaStore {
   readonly bootId: string;
   readonly nowMs: () => number;
   readonly leaseDurationMs: number;
+  private readonly onTrace?: (step: TraceStep) => void;
 
   constructor(opts: SqliteStoreOptions) {
     this.bootId = opts.bootId;
     this.nowMs = opts.nowMs ?? (() => Date.now());
     this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
+    this.onTrace = opts.onTrace;
     this.db = new DatabaseSync(opts.dbPath);
     this.initPragmasAndSchema();
+  }
+
+  private emitTraceInTx(
+    phase: "Init" | "Step" | "Replay",
+    instanceId: string,
+    eventKind: string,
+    state: StateTag,
+    deferred: boolean,
+    now: number,
+  ): void {
+    if (!this.onTrace) return;
+    const active = this.db
+      .prepare(
+        `SELECT kind FROM outbox
+         WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')
+         ORDER BY attempt_id DESC LIMIT 1`,
+      )
+      .get(instanceId) as { kind: string } | undefined;
+    const val = (state as { value?: { target?: { tag?: string }; safeUntilMs?: number } }).value;
+    const slotTarget = val?.target?.tag ?? "NONE";
+    const pastSafeUntil = typeof val?.safeUntilMs === "number" ? now >= val.safeUntilMs : false;
+    this.onTrace({
+      phase,
+      eventKind,
+      stateTag: state.tag,
+      deferred,
+      activeOutboxKind: active?.kind ?? "NONE",
+      slotTarget,
+      pastSafeUntil,
+    });
   }
 
   private initPragmasAndSchema(): void {
@@ -282,6 +326,7 @@ export class SqliteGammaStore {
       const res = machine.init(args, alloc, now, ctx);
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
+      this.emitTraceInTx("Init", instanceId, "Init", res.nextState, false, now);
       return {
         accepted: true,
         duplicate: false,
@@ -417,6 +462,7 @@ export class SqliteGammaStore {
 
       if (res.deferred) {
         this.enqueueDeferredInTx(instanceId, event);
+        this.emitTraceInTx("Step", instanceId, event.kind, curState, true, now);
         return {
           accepted: true,
           duplicate: false,
@@ -432,6 +478,7 @@ export class SqliteGammaStore {
       this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now);
       curState = res.nextState;
       curVer += 1;
+      this.emitTraceInTx("Step", instanceId, event.kind, curState, false, now);
 
       // 5. Replay deferred_inbox FIFO whenever `enter` ran (`entered === true`), until fixed point
       let shouldReplay = this.shouldReplayDeferred(res, prevTag);
@@ -451,6 +498,7 @@ export class SqliteGammaStore {
             curState = dRes.nextState;
             curVer += 1;
             emits.push(...dRes.emits);
+            this.emitTraceInTx("Replay", instanceId, dEv.kind, curState, false, now);
             if (this.shouldReplayDeferred(dRes, dPrevTag)) {
               shouldReplay = true;
               stillDeferred.push(...pending.slice(i + 1));

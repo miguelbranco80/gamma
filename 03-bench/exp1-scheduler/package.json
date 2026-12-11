@@ -10,7 +10,7 @@
     "tla:gamma": "./gamma-bet1-flat/target/release/gamma-bet1 tla gamma-bet1-flat/scheduler.gamma gamma-bet1-flat/generated/tla",
     "check:ts": "npx tsc --noEmit",
     "test": "node --test tests/runner.test.ts tests/parity.test.ts tests/mutants.test.ts tests/obligation-edit.test.ts",
-    "verify:tla": "node --test tests/verify-tla.test.ts",
+    "verify:tla": "node --test tests/verify-tla.test.ts tests/trace-validate.test.ts",
     "bench": "node tests/bench.ts"
   },
   "devDependencies": {
