@@ -474,7 +474,7 @@ Bet 2 lowers into the **exact same** pure `init()` / `step(state, event)` functi
 - **`E0412` (unlabeled durable pause):** a `checkpoint` with two `await`s omits `@sublabel` (making `v1 → v2` migration ambiguous).
 - **`E0503` (forged `sealed` token):** `PayoutFlow` or host code tries to construct `ApprovedToken` directly.
 
-Same four CLI commands: `gamma check`, `gamma build --target ts|rust`, `gamma test`, `gamma verify`.
+Same four CLI commands and speed NFRs: `gamma check` (< 100 ms), `gamma build --target ts|rust` (< 200 ms), `gamma test` (< 5 s local), `gamma verify` (PR/CI).
 
 ---
 

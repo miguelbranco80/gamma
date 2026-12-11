@@ -78,7 +78,24 @@ To avoid second-system bloat, start with the smallest core that can genuinely ru
 
 ---
 
-## 4. Lineage check against [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md)
+## 4. Non-functional & developer-experience requirements (NFRs)
+
+A control-plane language fails in real engineering teams if its build loop feels sluggish, its generated code looks alien, or its setup requires hand-writing plumbing. These are hard engineering constraints for `γ`, not afterthoughts:
+
+- **Instant edit-loop speed (`sqlc` class, zero JVM startup lag):**
+  - `gamma check` (parse, types, refinements, `@linear`, exhaustive events, `migrate`): **< 100 ms** on a typical 10-machine repo (imperceptible in save-hooks, LSP, and coding-agent loops).
+  - `gamma build` (TypeScript or Rust codegen): **< 200 ms** (friendly to watch mode, `vite`, and Cargo `build.rs`).
+  - `gamma test` (scenarios + deterministic fault simulator + mutation gate): **< 5 s** locally; heavier `gamma verify` (TLA+ / Lean 4) stays in PR/CI without slowing edit-save.
+- **Zero-wrapper runtime & native boundary speed:**
+  - Compiled `step()` is a plain TS/Rust `switch`/`match` (~nanoseconds, zero VM, zero `BigNumber`/`Seq` shims).
+  - Durable machines pay only one SQLite/Postgres transaction per transition (~0.2–2 ms); in-memory protocol machines (`Writer`, `LeaseClient`) pay zero DB overhead.
+- **Readable, breakpoint-friendly codegen:** Emitted TS/Rust looks hand-written with source-line comments so standard IDE breakpoints and stack traces work cleanly.
+- **Drop-in store adapters:** Ship ready-made SQLite/Postgres outbox, timer, and `wake()` store adapters so integrating a machine takes ~5 lines rather than hand-rolling outbox SQL.
+- **One-page grammar & ruthless scope boundary:** Entire surface grammar fits on one cheat-sheet page (so humans and coding agents nail it immediately); messy business logic (calendar dates, regexes, ORMs) stays in host TS/Rust.
+
+---
+
+## 5. Lineage check against [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md)
 
 | System / Lineage | Concept incorporated in `γ` |
 | --- | --- |
@@ -99,7 +116,7 @@ To avoid second-system bloat, start with the smallest core that can genuinely ru
 
 ---
 
-## 5. Falsification criteria & direct stress tests
+## 6. Falsification criteria & direct stress tests
 
 This thesis should be revised or rejected if any of four failure modes dominate in practice:
 1. **Linearity ergonomics cliff:** `@linear` obligations + cancellation/timeouts turn real schedulers or consensus code into unreadable ceremony.

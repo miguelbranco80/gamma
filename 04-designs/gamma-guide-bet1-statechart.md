@@ -769,11 +769,11 @@ Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC
 - **`E0503` (forged `sealed` token):** `PayoutFlow` or host code tries to construct `ApprovedToken` directly.
 - **`E0602` (unhandled event):** `Checking` neither handles, `defer`s, nor `ignore`s `Approve`.
 
-Four commands plug into standard editor, `npm` / `cargo`, and CI workflows:
-- `gamma check` (< 1s) — types, refinements, `@linear` discharge, exhaustive events, `sealed` tokens, total `migrate`.
-- `gamma build --target ts|rust` — emits clean host module, opaque types, host adapter interface, and transactional-outbox runner.
-- `gamma test` — runs `scenario`s + deterministic adversary simulator (crash-after-commit-before-dispatch, torn writes, stale/duplicate `AttemptId`s, `TimedOut`, `UncertainCrash`, `Cancel` draining, `v1 → v2`) + independent trace expectations + adapter & code mutants.
-- `gamma verify` — exports & verifies TLA+ / Lean 4 safety + temporal liveness (`P ~> Q`), audits zero axioms/cheats, and validates real integration traces (`B_impl ⊆ B_spec`).
+Four commands plug into standard editor, `npm` / `cargo`, and CI workflows (designed around hard speed NFRs — `sqlc`-fast, zero JVM startup lag):
+- `gamma check` (**< 100 ms** NFR) — types, refinements, `@linear` discharge, exhaustive events, `sealed` tokens, total `migrate`.
+- `gamma build --target ts|rust` (**< 200 ms** NFR) — emits readable, breakpoint-friendly host code, opaque types, and transactional-outbox runner (paired with drop-in SQLite/Postgres store adapters).
+- `gamma test` (**< 5 s** local NFR) — runs `scenario`s + deterministic adversary simulator (crash-after-commit-before-dispatch, torn writes, stale/duplicate `AttemptId`s, `TimedOut`, `Expired`, `UncertainCrash`, `Cancel` draining, `v1 → v2`) + independent trace expectations + adapter & code mutants.
+- `gamma verify` *(PR / CI gate)* — exports & verifies TLA+ / Lean 4 safety + temporal liveness (`P ~> Q`), audits zero axioms/cheats, and validates real integration traces (`B_impl ⊆ B_spec`).
 
 ---
 
