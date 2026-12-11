@@ -3,14 +3,14 @@
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
 - **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), validated against all 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
-- **[gamma-guide-bet1-statechart.md](gamma-guide-bet1-statechart.md)** — **Candidate Guide — Bet 1 (Minimal Statecharts + P Discipline):** Complete Go-style guide using explicit non-blocking states, `group` superstates, `parallel` child regions, state-bound `after` timers, `defer`/`ignore`, exact TS ↔ Rust type mapping, and `emit`/`remote` external boundaries.
-- **[gamma-guide-bet2-syncflow.md](gamma-guide-bet2-syncflow.md)** — **Candidate Guide — Bet 2 (Synchronous Direct Flow — Céu/Esterel Style):** Complete 1-to-1 mirror guide using straight-line `await`, lexical `par`/`race`/`watching`, immutable `loop`/`select`, explicitly named `checkpoint` frames, and the exact same type mapping, `emit`/`remote` boundaries, and generated runner.
+- **[gamma-guide-bet1-statechart.md](gamma-guide-bet1-statechart.md)** — **Candidate Guide — Bet 1 (Minimal Statecharts + P Discipline):** Complete Go-style guide using explicit non-blocking states, strict 5-rule zero-shortcut grammar (named AND records, unit/single-payload OR variants, `with` record updates, full-state `enter`/`stay`), exact TS ↔ Rust type mapping, and `emit`/`send` external boundaries.
+- **[gamma-guide-bet2-syncflow.md](gamma-guide-bet2-syncflow.md)** — **Candidate Guide — Bet 2 (Synchronous Direct Flow — Céu/Esterel Style):** Complete 1-to-1 mirror guide using straight-line `await`, lexical `par`/`race`/`watching`, immutable `loop`/`select`, explicitly named `checkpoint` frames, and the exact same 5-rule data grammar, type mapping, `emit`/`send` boundaries, and generated runner.
 
 ---
 
 ## Side-by-side summary: Bet 1 vs. Bet 2
 
-Both candidates share the **exact same** type system, `@linear` / `sealed` rules, `external` categories (`emit` / `remote` + pure host FFI), `contract` block, crash-recovery semantics, derived `wake()`, and generated ~50-line transactional-outbox TypeScript/Rust host runner. They differ **only** in how you express control flow:
+Both candidates share the **exact same** type system, 5-rule data grammar, `@linear` / `sealed` rules, `external` categories (`emit` / `send` + pure host FFI), `contract` block, crash-recovery semantics, derived `wake()`, and generated ~50-line transactional-outbox TypeScript/Rust host runner. They differ **only** in how you express control flow:
 
 | Dimension | Bet 1: Minimal Statecharts + P | Bet 2: Synchronous Direct Flow (Céu) |
 | --- | --- | --- |
