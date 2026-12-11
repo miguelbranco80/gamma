@@ -4,8 +4,8 @@
 
 `γ` is a small language for the **5–15% of a system that coordinates state, concurrency, crashes, timeouts, and live upgrades**.
 
-You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in ordinary TypeScript or Rust. In Bet 2, you write straight-line `.gamma` flows using `await`, `par`, `race`, and `watching`. The compiler flattens your flow into the **exact same pure state machine (`step(state, event)`)** as Bet 1, emitting:
-1. Plain TypeScript or Rust (a flat DFA `step()` function plus the same ~40-line runner — no VM, no big runtime).
+You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in ordinary TypeScript or Rust. In Bet 2, you write straight-line `.gamma` flows using `await`, `par`, `race`, and `watching`. The compiler flattens your flow into the **exact same pure state machine (`init()` / `step(state, event)`)** as Bet 1, emitting:
+1. Plain TypeScript or Rust (a flat DFA `step()` function plus the same ~50-line transactional-outbox runner — no VM, no big runtime).
 2. An auto-generated deterministic fault simulator (crashes, torn writes, timeouts, cancels, live upgrades).
 3. A formal TLA+ / Lean 4 model for unbounded safety and liveness checks.
 
@@ -16,10 +16,10 @@ You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in o
 Instead of splitting a workflow into separate `on State + Event` handlers, you write straight-line code that pauses at `await` (or `select`) points.
 
 - Between any two `await` points, code runs **synchronously to completion** as one atomic reaction — zero OS threads, zero locks, zero preemptive races (the Esterel / Céu execution model).
-- Every `local` DB write and checkpoint change in that reaction commits together in **one SQL transaction**.
-- Every `emit` (log/metric) and `remote` call (Stripe, HTTP, timer) runs **after** commit.
+- Every `local` DB write, outbox intent, and checkpoint change in that reaction commits together in **one SQL transaction**.
+- Every `emit` (log/metric) and `remote` call (bank API, HTTP, timer) runs **after** commit.
 
-Here is the exact same 12-line `Reminder` example from Bet 1, written in Bet 2:
+Here is the exact same `Reminder` example from Bet 1, written in Bet 2:
 
 ```gamma
 module Reminder
@@ -49,7 +49,7 @@ Bet 2 shares the exact same four core rules as Bet 1:
 2. **`sealed` ("only this file can create one"):**
    If module `Approval` defines `sealed type ApprovedToken`, **only functions inside `Approval` can create one**. No sibling module or host TS/Rust code can forge one to skip approval.
 3. **`UncertainCrash` ("maybe the remote call happened before we died"):**
-   If your server loses power after calling `stripe.payout()` and before committing the reply, the runner resumes with `UncertainCrash` so the compiler forces you to check (`bank_lookup`) before retrying.
+   If your server loses power after calling `bank.payout()` and before committing the reply, the runner resumes with `UncertainCrash` so the compiler forces you to check (`bank_lookup`) before retrying.
 4. **Pure immutable values ("no sneaky shared mutation"):**
    Ordinary records, lists, and maps are immutable values — zero `mut`, zero shared mutable references, zero `null`, no floats, deterministic sorted `Set`/`Map` iteration. Loops carry updated state explicitly (`loop (state = init) { ... continue (next) }`), eliminating concurrent-write races across `race` trails.
 
@@ -57,31 +57,29 @@ Bet 2 shares the exact same four core rules as Bet 1:
 
 ## 3. Keyword reference
 
-### Core language (19 keywords)
+### Control-plane keywords (specific to `γ`)
 
 | Keyword | Plain meaning |
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
-| `type` | Declares a data type: record (AND), tagged enum (OR), or narrow `where` type. |
-| `sealed` | Marks a `type` constructible only inside its own module. |
-| `external` | Declares the outside world (`emit`, `local`, `remote` operations). |
-| `flow` | Declares a durable control-plane procedure lowered into a flat state machine. |
-| `checkpoint` | Names a durable pause region, its versioned saved variables, and any `defer`red early signals. |
-| `defer` | Buffers an early signal in the durable inbox during a `checkpoint` so later stages receive it. |
+| `type`, `sealed` | Declares a data type (record, enum, or `where` refinement); `sealed` restricts construction to this module. |
+| `external` (`emit`, `local`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget, same-DB tx, or async remote). |
+| `flow`, `uses` | Declares a durable control-plane procedure (and its external interfaces), lowered into a flat state machine. |
+| `checkpoint`, `defer` | Names a durable pause region, its saved variables, and any early signals buffered (`defer`) for later stages. |
 | `migrate` | Total function mapping every suspended `v1` checkpoint frame into a valid `v2` frame. |
-| `await` | Pauses the current trail for a timer, signal, child, or `remote` call (must carry `@label` inside multi-await checkpoints). |
-| `select` | Pauses until **whichever** listed event arrives first (Go-style event multiplexing). |
-| `par` | Runs two or more trails concurrently until **all** finish (`par/and`). |
-| `race` | Runs two or more trails concurrently; the first to finish **aborts** the rest (`par/or`). |
-| `watching` | Aborts the enclosed block (unwinding all `finalize` cleanup) if the watched event fires. |
-| `after` | Deterministic duration timer (`await after(24h)`), auto-cancelled if aborted. |
-| `finalize` | Guaranteed unwind cleanup attached to a resource when its `race`/`watching` aborts. |
-| `loop` / `continue` / `break` | Structured immutable state loop (`loop (x = 0) { ... continue (x + 1) }`); must pause or be bounded. |
-| `return` | Terminates the `flow` with a result (running all active `finalize` handlers first). |
-| `emit` / `local` / `issue` | Emits a fire-and-forget log (`emit`), same-DB SQL write (`local`), or non-blocking remote command (`issue`). |
-| `let`, `if`, `match`, `for`, `fn`, `pub` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export. |
+| `await`, `select` | Pauses for one timer/signal/child/`remote` call (`await`, with `@label`), or whichever listed event arrives first (`select`). |
+| `par`, `race`, `watching` | Scoped concurrency: wait for all (`par`), first wins & aborts rest (`race`), or abort block on event (`watching`). |
+| `after`, `finalize` | Deterministic duration timer (`after(24h)`) and guaranteed unwind cleanup when aborted. |
+| `loop`, `continue`, `break`, `return` | Structured immutable state loop (must pause or be bounded), loop exit, and flow termination (unwinding `finalize`). |
+| `emit`, `local`, `issue` | Emits a log/metric (`emit`), same-DB SQL write (`local`), or non-blocking outbox command (`issue`, returning `AttemptId`). |
 
-### Contract block (5 keywords — identical to Bet 1)
+### Standard expression keywords (familiar from Rust / TypeScript)
+
+| Keyword | Plain meaning |
+| --- | --- |
+| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export, refinement predicate. |
+
+### Contract block (human-owned — identical to Bet 1)
 
 | Keyword | Plain meaning |
 | --- | --- |
@@ -96,7 +94,7 @@ Bet 2 shares the exact same four core rules as Bet 1:
 ## 4. Types (identical to Bet 1)
 
 ```gamma
-// Primitives: Bool, Int, Nat (>= 0), String, Bytes, Duration (500ms, 10s, 24h), Instant
+// Primitives: Bool, Int, Nat (>= 0), String, Bytes, Duration (500ms, 10s, 24h), Instant, AttemptId
 // Deterministic collections: List<T>, Set<T>, Map<K, V>, Option<T>
 
 type RequestId   = String   where self.len > 0
@@ -123,7 +121,7 @@ Identical to Bet 1 — **all** outside interactions live in one `external` block
 | --- | --- | --- | --- |
 | **`emit`** | `console.log`, `pino`, metrics, traces | Fire-and-forget after commit. Never returns a value. | `emit Host.log(...)` — non-blocking, zero `timeout` or `UncertainCrash`. |
 | **`local`** | `INSERT INTO invoices`, `UPDATE orders` in the **same** Postgres/SQLite DB | Atomic with the checkpoint commit at the end of the current reaction. | `local Host.mark_invoice_paying(...)` — non-blocking, zero `UncertainCrash`. |
-| **`remote`** | Stripe API, LLM call, email, S3, separate DB/service | Runs *after* DB commit; reply resumes the flow. | `await @send Host.bank_payout(...)` — enforces `timeout` + `TimedOut` + `UncertainCrash` (unless `readonly`). |
+| **`remote`** | Bank/payment API, LLM call, email, S3, separate DB/service | Runs *after* DB commit via durable outbox; reply resumes the flow. | `await @send Host.bank_payout(...)` — enforces `timeout` + `TimedOut` + `UncertainCrash` (unless `readonly`). |
 
 ```gamma
 external Host {
@@ -277,8 +275,9 @@ migrate v1 -> v2 {
 // 3. Human-owned contract (identical semantics & scenarios to Bet 1)
 // ------------------------------------------------------------------
 contract {
-  invariant no_payout_without_approval:
-    always (at Paying || returned Paid ==> frame.token.is_some())
+  // ApprovedToken is `sealed` to Approval, so every bank_payout call proves valid approval for this req
+  invariant payout_matches_approved_request:
+    always (at Paying ==> frame.token.req == req)
 
   invariant no_terminal_with_live_children:
     always (is_terminal() ==> live_children() == 0)
@@ -294,7 +293,7 @@ contract {
   assumes A3_timer_progress:  "Host timers and remote call timeouts eventually fire."
 
   scenario cancel_mid_checks_drains_first {
-    given  Start("r1", 500)
+    given  Init("r1", 500)
     when   ChildDone(budget, Pass), Signal::Cancel
     expect at Checking@draining("r1"), ChildCancelIssued(compliance)
     when   ChildSettled(compliance, Cancelled)
@@ -320,10 +319,18 @@ contract {
 
 ## 8. Two real reactive protocols (comparing Bet 2 against Bet 1)
 
-### A. Pi Durable `Writer` (pure immutable `loop` + `select` + `attempt_id` correlation)
+### A. Pi Durable `Writer` (pure immutable `loop` + `select` + `AttemptId` correlation)
 
 ```gamma
-flow Writer() uses Storage, Inbox<@linear AdmittedPart> {
+module Writer
+version 1
+
+external Storage {
+  remote write_batch(payloads: List<Bytes>, timeout: Timeout)
+    -> Done(CommitOutcome) | TimedOut | UncertainCrash
+}
+
+flow Writer() uses Storage, Inbox<@linear AdmittedPart>, Signal<StorageReceipt> {
   // Loop parameters carry immutable state + active batch_id — zero shared mutable variables
   loop (
     batch_id:  Option<AttemptId> = None,
@@ -339,8 +346,7 @@ flow Writer() uses Storage, Inbox<@linear AdmittedPart> {
             continue (None, [], [part], {})
           }
           batch => {
-            let id = next_attempt_id()
-            issue Storage.write_batch(id, payloads(batch))
+            let id = issue Storage.write_batch(payloads(batch), timeout: 10s)
             continue (Some(id), batch, [], {})
           }
         }
@@ -349,15 +355,23 @@ flow Writer() uses Storage, Inbox<@linear AdmittedPart> {
           select @wait {
             part = Inbox.recv() =>
               continue (Some(active_id), in_flight, queued.push(part), receipts)
-            (id, idx) = Storage.next_receipt() =>
+            StorageReceipt(id, idx) = Signal::StorageReceipt =>
               if id == active_id { continue (Some(active_id), in_flight, queued, receipts.insert(idx)) }
               else               { continue (Some(active_id), in_flight, queued, receipts) }
-            (id, outcome) = Storage.batch_done() =>
+            Storage.write_batch::Done(id, outcome) =>
               if id != active_id {
                 continue (Some(active_id), in_flight, queued, receipts)
               } else {
                 for part in in_flight { settle_part(part, receipts, outcome) }
                 continue (None, [], queued, {})
+              }
+            Storage.write_batch::TimedOut(id) | Storage.write_batch::UncertainCrash(id) =>
+              if id != active_id {
+                continue (Some(active_id), in_flight, queued, receipts)
+              } else {
+                for part in in_flight { fail_part(part, "storage_uncertain") }
+                for part in queued    { fail_part(part, "storage_uncertain") }
+                continue (None, [], [], {})
               }
           }
         }
@@ -369,10 +383,17 @@ flow Writer() uses Storage, Inbox<@linear AdmittedPart> {
 ### B. Brooker’s Distributed Fenced Lease Client
 
 ```gamma
+module LeaseClient
+version 1
+
 external LeaseStore {
   remote cas(epoch: Epoch, holder: NodeId, timeout: Timeout)
     -> Ok(Epoch) | StaleEpoch(Epoch) | TimedOut | UncertainCrash | Fatal(String)
 }
+
+type LeaseOutcome =
+  | Expired   { last_seen: Epoch }
+  | Uncertain { suspect_epoch: Epoch }
 
 flow LeaseClient(holder: NodeId, init_epoch: Epoch, cas_timeout: Timeout, renew_interval: Duration)
   -> LeaseOutcome uses LeaseStore

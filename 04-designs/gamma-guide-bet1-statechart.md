@@ -5,7 +5,7 @@
 `γ` is a small language for the **5–15% of a system that coordinates state, concurrency, crashes, timeouts, and live upgrades**.
 
 You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in ordinary TypeScript or Rust. You write your core state machines in `.gamma` files. `gamma build` compiles each machine into:
-1. Plain TypeScript or Rust (a pure `step()` function plus a ~40-line runner — no VM, no big runtime).
+1. Plain TypeScript or Rust (a pure `step()` function plus a ~50-line transactional-outbox runner — no VM, no big runtime).
 2. An auto-generated deterministic fault simulator (crashes, torn writes, timeouts, cancels, live upgrades).
 3. A formal TLA+ / Lean 4 model for unbounded safety and liveness checks.
 
@@ -13,17 +13,17 @@ You keep your HTTP server, UI, SQL queries, logging library, and cloud SDKs in o
 
 ## 1. The whole mental model in 30 seconds
 
-A `γ` machine never calls `console.log`, Postgres, or Stripe directly. It is a pure function with **three parts**:
+A `γ` machine never calls `console.log`, Postgres, or a bank API directly. It is a pure function with **three parts**:
 
 1. **States** — plain data saved in your database while the machine is waiting.
-2. **Events (inputs)** — things that happen outside (`UserClicked`, `TimerFired`, `StripeReplied`).
-3. **Commands (outputs)** — plain descriptions of side effects for your TypeScript/Rust app to run (`Log`, `SaveInvoice`, `CallStripe`).
+2. **Events (inputs)** — things that happen outside (`Approve`, `Cancel`, `TimerFired`, `BankReplied`).
+3. **Commands (outputs)** — plain descriptions of side effects for your TypeScript/Rust app to run (`emit`, `local`, `issue`).
 
 ```text
 (CurrentState, Event)  --->  (NextState, [Commands])
 ```
 
-Here is a complete 12-line machine — a one-shot reminder timer:
+Here is a complete one-shot reminder machine:
 
 ```gamma
 module Reminder
@@ -33,13 +33,17 @@ external Host {
   emit notify(user: String, msg: String)   // fire-and-forget (e.g. console.log or push)
 }
 
+event {
+  Cancel
+}
+
 state v1 {
   Waiting { user: String, msg: String }
-  Done
+  terminal Done
 }
 
 machine Reminder uses Host {
-  on Start(user: String, msg: String) =>
+  init(user: String, msg: String) =>
     enter Waiting { user, msg }
 
   state Waiting(w) after 5s => Ring {
@@ -62,7 +66,7 @@ Before the reference table, here are the only four non-obvious concepts in `γ`,
 2. **`sealed` ("only this file can create one"):**
    Same idea as a class with a private constructor. If module `Approval` defines `sealed type ApprovedToken`, **only functions inside `Approval` can mint an `ApprovedToken`**. Other modules (and host TS/Rust code) can pass it around, but cannot forge one to skip approval.
 3. **`UncertainCrash` ("maybe the remote call happened before we died"):**
-   You call `stripe.payout()`. Five milliseconds later your server loses power before the HTTP reply arrives. On reboot, did Stripe pay out or not? You don't know. Naming that outcome `UncertainCrash` makes the compiler force you to check (`lookup`) before retrying.
+   You call `bank.payout()`. Five milliseconds later your server loses power before the HTTP reply arrives. On reboot, did the bank pay out or not? You don't know. Naming that outcome `UncertainCrash` makes the compiler force you to check (`bank_lookup`) before retrying.
 4. **Pure immutable values ("no sneaky shared mutation"):**
    Ordinary records, lists, and maps are immutable values — passing `order` to a helper function can never silently mutate the caller’s `order`. No `null`, no floats (which can diverge across runtimes), and deterministic sorted `Set`/`Map` iteration so replay never varies.
 
@@ -70,36 +74,38 @@ Before the reference table, here are the only four non-obvious concepts in `γ`,
 
 ## 3. Keyword reference
 
-Every keyword used in this guide fits in two small tables.
+Every keyword used in this guide fits in three small tables.
 
-### Core language (17 keywords)
+### Control-plane keywords (specific to `γ`)
 
 | Keyword | Plain meaning |
 | --- | --- |
 | `module`, `version`, `use` | Names a file, its durable schema version (`version 2`), and imports. |
-| `type` | Declares a data type: record (AND), tagged enum (OR), or narrow `where` type. |
-| `sealed` | Marks a `type` constructible only inside its own module. |
-| `external` | Declares the outside world (`emit`, `local`, `remote` operations). |
-| `state` | Declares all durable states for one version (`state v1 { ... }`). |
+| `type`, `sealed` | Declares a data type (record, enum, or `where` refinement); `sealed` restricts construction to this module. |
+| `external` (`emit`, `local`, `remote`, `readonly`) | Declares external operations by failure physics (fire-and-forget, same-DB tx, or async remote). |
+| `event` | Declares the closed set of external input events a machine can receive (used for exhaustiveness checks). |
+| `state`, `terminal` | Declares versioned durable states at top level (`state v1 { ... }`), marks terminal states, and opens handler blocks inside `machine`. |
 | `migrate` | Total function converting every suspended `v1` state into a `v2` state. |
-| `machine` | Declares the transition logic for a module. |
-| `group` | Wraps related states that share a transition (e.g. `on Cancel`) and exit cleanup. |
-| `parallel` | Attaches fixed concurrent child tasks to a state; exiting drains any live child. |
-| `on` | Handles an incoming event in the current state or group. |
-| `enter` / `stay` | Saves the next durable state (`enter` changes state and resets timers; `stay` keeps state). |
-| `after` | State-bound timer (`after 24h => Expired`), auto-cancelled on `enter` to another state. |
-| `defer` / `ignore` | Explicitly postpones an event until the next state change (`defer`), or drops it (`ignore`). |
-| `emit` / `local` / `issue` | Emits a fire-and-forget log (`emit`), same-DB SQL write (`local`), or async remote call (`issue`). |
-| `let`, `if`, `match`, `for`, `fn`, `pub` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export. |
+| `machine`, `uses`, `init` | Declares the machine, the `external` interfaces it uses, and its one-time creation entry point (`init(...)`). |
+| `group`, `parallel` | Optional sugar: `group` shares `on`/`ignore`/`defer` rules across states; `parallel` attaches fixed child tasks. |
+| `on`, `defer`, `ignore` | Handles an event (`on`), buffers it until state change (`defer`), or drops it explicitly (`ignore`). |
+| `enter`, `stay`, `after` | Transitions to a new durable state (`enter`), updates current state (`stay`), or binds a state timer (`after 24h => Event`, delivering fire `Instant`). |
+| `emit`, `local`, `issue` | Emits a log/metric (`emit`), same-DB SQL write (`local`), or durable outbox remote command (`issue`, returning an `AttemptId`). |
 
-### Contract block (5 keywords — human-owned, `CODEOWNERS`-protected)
+### Standard expression keywords (familiar from Rust / TypeScript)
+
+| Keyword | Plain meaning |
+| --- | --- |
+| `let`, `if`, `else`, `match`, `for`, `fn`, `pub`, `where` | Local binding, branch, exhaustive match, deterministic loop (consumes `@linear` lists), pure helper, export, refinement predicate. |
+
+### Contract block (human-owned, `CODEOWNERS`-protected)
 
 | Keyword | Plain meaning |
 | --- | --- |
 | `contract` | Small top-level specification block checked against the machine. |
 | `invariant` | Safety rule that must hold in **every** reachable state (`always (...)`). |
 | `liveness` | Progress rule checked under fairness (`A ~> B`: if `A` happens, `B` eventually happens). |
-| `assumes` | Explicit environmental assumption (what the proof trusts about Postgres, clocks, or Stripe). |
+| `assumes` | Explicit environmental assumption (what the proof trusts about the DB, clocks, or external APIs). |
 | `scenario` | Concrete `given / when / expect` test guarding against misaligned specs. |
 
 ---
@@ -109,7 +115,7 @@ Every keyword used in this guide fits in two small tables.
 `γ` has a small, strict value type system:
 
 ```gamma
-// Primitives: Bool, Int, Nat (>= 0), String, Bytes, Duration (500ms, 10s, 24h), Instant
+// Primitives: Bool, Int, Nat (>= 0), String, Bytes, Duration (500ms, 10s, 24h), Instant, AttemptId
 // Deterministic collections: List<T>, Set<T>, Map<K, V>, Option<T>
 
 // Narrow types (refinements) — checked statically or validated once at the host boundary
@@ -152,7 +158,7 @@ A `.gamma` file has zero ambient I/O, clock, or randomness. **Every** external i
 | --- | --- | --- | --- |
 | **`emit`** | `console.log`, `pino`, Prometheus metrics, OpenTelemetry spans | Best-effort, fire-and-forget. Runs *after* commit. Never returns data into `.gamma`. | Zero `timeout`, zero `UncertainCrash`. |
 | **`local`** | `INSERT INTO invoices`, `UPDATE orders` in the **same** Postgres/SQLite DB as the machine | Runs inside the **same SQL transaction** as the machine’s state commit. Atomic: both commit or both roll back. | Zero `UncertainCrash`, zero network timeout. |
-| **`remote`** | Stripe API, LLM call, email, S3, another microservice or separate DB | Runs **after** DB commit; result arrives later as an `Event`. Can time out or crash ambiguously. | Forces `timeout: Timeout` + `TimedOut` + `UncertainCrash` (unless marked `readonly`, which only forces `TimedOut`). |
+| **`remote`** | Bank/payment API, LLM call, email, S3, another microservice or separate DB | Runs **after** DB commit via durable outbox; result arrives later as an event tagged with its `AttemptId`. | Forces `timeout: Timeout` + `TimedOut` + `UncertainCrash` (unless marked `readonly`, which only forces `TimedOut`). |
 
 ```gamma
 external Host {
@@ -175,21 +181,21 @@ external Host {
 
 **What about `SELECT` (reading from your own DB)?**
 Two simple rules — neither lets `.gamma` secretly run SQL mid-transition:
-1. **Before dispatching:** Your HTTP handler runs `SELECT` in normal TS/Rust and passes the fetched values in on the `Event` (e.g., `Start(req, amount, customer_tier)`). Now it is part of the durable state and deterministic forever.
-2. **Mid-workflow:** Declare a `remote readonly` query in `external`, `issue` it, and handle its reply as an `Event`.
+1. **Before creating or dispatching:** Your HTTP handler runs `SELECT` in normal TS/Rust and passes the fetched values into `init(...)` or an `event` (e.g., `init(req, amount, customer_tier)`). Now it is part of the durable state and deterministic forever.
+2. **Mid-workflow:** Declare a `remote readonly` query in `external`, `issue` it, and handle its reply as an event.
 
 ---
 
 ## 6. How Bet 1 executes (and survives crashes)
 
-1. **Exhaustive events (AWS P rule):** Every event that can arrive in a state must be handled (`on`), postponed until the next state change (`defer`), or explicitly dropped (`ignore`). Unhandled events are a compile error.
-2. **Shared `group` transitions & durable `Draining`:** States inside `group Active { on Cancel => ... }` inherit `Cancel`. Crucially, if live children exist when `Cancel`, `CheckTimedOut`, or fail-fast `Fail` fires, the machine **does not** persist terminal `Cancelled`/`Rejected` yet — it persists an explicit durable **`Draining`** state (with cancel intents in the durable outbox) and enters the terminal state only once every live child settles.
-3. **Transactional outbox & `attempt_id` correlation:** Every `issue` command and `after` timer is written to a durable outbox table with a monotonic `attempt_id` **inside the same SQL transaction** as `enter`/`stay` (Reliable State Machines pattern). Replies carry `attempt_id`; stale or duplicate replies from superseded attempts are dropped deterministically.
-4. **Upgrade envelope preservation (`v1 → v2`):** An exhaustive `migrate` covers state variants, while the durable envelope around the state preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and pending outbox `attempt_id`s**.
+1. **One-time creation (`init`) & exhaustive events (AWS P rule):** A machine instance is created once via `init(...)`. Thereafter, every non-`terminal` state must explicitly handle (`on`), postpone (`defer`), or drop (`ignore`) every declared `event` (plus any timer or `remote` reply active in that state). States marked `terminal` automatically ignore all further events and cannot hold live children or timers.
+2. **Shared `group` transitions & durable `Draining`:** A `group` lets multiple states share common `on`/`ignore`/`defer` rules without copy-pasting. Crucially, if live children exist when `Cancel`, `CheckTimedOut`, or fail-fast `Fail` fires, the machine **does not** persist terminal `Cancelled`/`Rejected` yet — it persists an explicit durable **`Draining`** state (with cancel intents in the durable outbox) and enters the terminal state only once every live child settles.
+3. **Transactional outbox & `AttemptId` correlation:** Every `issue` command returns a monotonic `AttemptId` and writes a `Pending` intent into a durable outbox table **inside the same SQL transaction** as `enter`/`stay` (Reliable State Machines pattern). Replies carry their `AttemptId`; stale or duplicate replies from superseded attempts are dropped deterministically.
+4. **Upgrade envelope preservation (`v1 → v2`):** An exhaustive `migrate` covers state variants, while the durable envelope around the state preserves **partial child results, original absolute `deadline_at` timestamps (never reset on upgrade), deferred inbox events, and pending outbox `AttemptId`s**.
 5. **Crash recovery & derived `wake()`:**
    - *Crash before SQL `COMMIT`:* nothing changed; caller or outbox retries cleanly.
    - *Crash after SQL `COMMIT`, before `remote` call ran:* the durable outbox still holds the `Pending` intent (`wake()` returns `RunnableNow`).
-   - *Crash after a non-`readonly` `remote` call was dispatched, before reply committed:* on reboot, the outbox drainer sees status `Dispatched` and delivers `UncertainCrash` tagged with that `attempt_id`, forcing reconciliation (`bank_lookup`).
+   - *Crash after a non-`readonly` `remote` call was dispatched, before reply committed:* on reboot, the outbox drainer sees status `Dispatched` and delivers `UncertainCrash` tagged with that `AttemptId`, forcing reconciliation (`bank_lookup`).
    - *Derived `wake()`:* returns `RunnableNow | DueAt(Instant) | Blocked` mechanically from persisted state, pending/crashed outbox rows, deferred inbox events, and earliest absolute timer deadline.
 
 ---
@@ -204,113 +210,91 @@ use Approval::{ApprovedToken}
 
 type DrainTarget = ToCancelled | ToRejected(String)
 
+// Closed set of external input events (compiler checks every non-terminal state covers all of them)
+event {
+  Cancel
+  Approve(who: String, sig: Bytes, epoch: Epoch)
+}
+
 // ------------------------------------------------------------------
 // 1. Durable states + total v1 -> v2 live migration
 // ------------------------------------------------------------------
 state v1 {
-  Checking            { req: RequestId, amount: Amount }
-  Draining            { req: RequestId, target: DrainTarget } // durable wait until live children ack cancel
-  WaitingApproval     { req: RequestId, amount: Amount }
-  Paying              { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
-  Reconciling         { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
-  RetryWait           { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
-  Paid                { req: RequestId, receipt: ReceiptId }
-  Rejected            { req: RequestId, reason: String }
-  Cancelled           { req: RequestId }
-  NeedsReconciliation { req: RequestId, key: String }         // durable terminal handoff after retry budget
+  Checking                     { req: RequestId, amount: Amount }
+  Draining                     { req: RequestId, target: DrainTarget } // durable wait until live children ack cancel
+  WaitingApproval              { req: RequestId, amount: Amount }
+  Paying                       { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
+  Reconciling                  { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
+  RetryWait                    { req: RequestId, amount: Amount, token: ApprovedToken, attempts: Nat }
+  terminal Paid                { req: RequestId, receipt: ReceiptId }
+  terminal Rejected            { req: RequestId, reason: String }
+  terminal Cancelled           { req: RequestId }
+  terminal NeedsReconciliation { req: RequestId }                      // durable terminal handoff after retry budget
 }
 
 state v2 {
-  Checking            { req: RequestId, amount: Amount }
-  Draining            { req: RequestId, target: DrainTarget }
-  WaitingApproval     { req: RequestId, amount: Amount, notes: Option<String> }
-  Paying              { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
-  Reconciling         { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
-  RetryWait           { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
-  Paid                { req: RequestId, receipt: ReceiptId }
-  Rejected            { req: RequestId, reason: String }
-  Cancelled           { req: RequestId }
-  NeedsReconciliation { req: RequestId, key: String }
+  Checking                     { req: RequestId, amount: Amount }
+  Draining                     { req: RequestId, target: DrainTarget }
+  WaitingApproval              { req: RequestId, amount: Amount, notes: Option<String> }
+  Paying                       { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
+  Reconciling                  { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
+  RetryWait                    { req: RequestId, amount: Amount, token: ApprovedToken, key: String, attempts: Nat }
+  terminal Paid                { req: RequestId, receipt: ReceiptId }
+  terminal Rejected            { req: RequestId, reason: String }
+  terminal Cancelled           { req: RequestId }
+  terminal NeedsReconciliation { req: RequestId, key: String }
 }
 
 migrate v1 -> v2 {
-  Checking(c)            => Checking(c)                       // envelope preserves partial child results & original 30s deadline
-  Draining(d)            => Draining(d)                       // envelope preserves live child drain outbox intents
-  WaitingApproval(w)     => WaitingApproval { ..w, notes: None }
-  Paying(p)              => Paying      { ..p, key: "payout:" + p.req }
-  Reconciling(p)         => Reconciling { ..p, key: "payout:" + p.req }
-  RetryWait(p)           => RetryWait   { ..p, key: "payout:" + p.req }
+  Checking(c)            => Checking(c)                                // envelope preserves partial child results & original 30s deadline
+  Draining(d)            => Draining(d)                                // envelope preserves live child drain outbox intents
+  WaitingApproval(w)     => WaitingApproval     { ..w, notes: None }
+  Paying(p)              => Paying              { ..p, key: "payout:" + p.req }
+  Reconciling(p)         => Reconciling         { ..p, key: "payout:" + p.req }
+  RetryWait(p)           => RetryWait           { ..p, key: "payout:" + p.req }
   Paid(x)                => Paid(x)
   Rejected(x)            => Rejected(x)
   Cancelled(x)           => Cancelled(x)
-  NeedsReconciliation(x) => NeedsReconciliation(x)
+  NeedsReconciliation(x) => NeedsReconciliation { ..x, key: "payout:" + x.req }
 }
 
 // ------------------------------------------------------------------
 // 2. Machine transitions (pure, atomic, zero blocking)
 // ------------------------------------------------------------------
 machine PayoutFlow uses Host {
-  on Start(req: RequestId, amount: Amount) => {
+  init(req: RequestId, amount: Amount) => {
     emit Host.log("payout_started", req)
     enter Checking { req, amount }
   }
 
-  group Active {
-    state Checking(c)
-      parallel {
-        budget:     Child(BudgetCheck, c.req)
-        compliance: Child(ComplianceCheck, c.req)
-      }
-      after 30s => CheckTimedOut
-    {
-      defer Approve // early approval buffers in durable inbox until WaitingApproval
-
-      on parallel_done(Pass, Pass) =>
-        enter WaitingApproval { req: c.req, amount: c.amount, notes: None }
-
-      // Fail-fast, timeout, and Cancel ALL enter durable Draining while any sibling is live
-      on parallel_any(Fail(why)) =>
-        enter Draining { req: c.req, target: ToRejected(why) }
-
-      on CheckTimedOut =>
-        enter Draining { req: c.req, target: ToRejected("checks_timed_out") }
-
-      on Cancel => {
-        emit Host.log("payout_cancelling", c.req)
-        enter Draining { req: c.req, target: ToCancelled }
-      }
+  state Checking(c)
+    parallel {
+      budget:     Child(BudgetCheck, c.req)
+      compliance: Child(ComplianceCheck, c.req)
     }
+    after 30s => CheckTimedOut
+  {
+    defer Approve // early approval buffers in durable inbox until WaitingApproval
 
-    state WaitingApproval(w) after 24h => ApprovalExpired {
-      on Approve(who: String, sig: Bytes, epoch: Epoch) =>
-        match Approval::verify(w.req, who, sig, epoch) {
-          Ok(token) => {
-            let key = "payout:" + w.req
-            emit  Host.log("approval_accepted", w.req)
-            local Host.mark_invoice_paying(w.req, w.amount)          // atomic with `enter Paying`
-            issue Host.bank_payout(token, w.amount, key, timeout: 10s)
-            enter Paying { req: w.req, amount: w.amount, token, key, attempts: 1 }
-          }
-          Err(_) => {
-            emit Host.log("approval_invalid", w.req)
-            stay w
-          }
-        }
+    on parallel_done(Pass, Pass) =>
+      enter WaitingApproval { req: c.req, amount: c.amount, notes: None }
 
-      on Cancel => {
-        emit Host.log("payout_cancelled", w.req)
-        enter Cancelled { req: w.req }                               // safe: 0 live children here
-      }
+    // Fail-fast, timeout, and Cancel ALL enter durable Draining while any sibling is live
+    on parallel_any(Fail(why)) =>
+      enter Draining { req: c.req, target: ToRejected(why) }
 
-      on ApprovalExpired =>
-        enter Rejected { req: w.req, reason: "approval_expired" }
+    on CheckTimedOut =>
+      enter Draining { req: c.req, target: ToRejected("checks_timed_out") }
+
+    on Cancel => {
+      emit Host.log("payout_cancelling", c.req)
+      enter Draining { req: c.req, target: ToCancelled }
     }
   }
 
   // Persisted while live children cancel & settle; terminal state only entered once all ack
   state Draining(d) {
-    ignore Cancel
-    ignore Approve
+    ignore Cancel, Approve
     on all_children_drained =>
       match d.target {
         ToCancelled     => enter Cancelled { req: d.req }
@@ -318,40 +302,66 @@ machine PayoutFlow uses Host {
       }
   }
 
-  state Paying(p) {
-    ignore Cancel // external payout is already in flight
+  state WaitingApproval(w) after 24h => ApprovalExpired {
+    on Approve(who, sig, epoch) =>
+      match Approval::verify(w.req, who, sig, epoch) {
+        Ok(token) => {
+          let key = "payout:" + w.req
+          emit  Host.log("approval_accepted", w.req)
+          local Host.mark_invoice_paying(w.req, w.amount)              // atomic with `enter Paying`
+          issue Host.bank_payout(token, w.amount, key, timeout: 10s)
+          enter Paying { req: w.req, amount: w.amount, token, key, attempts: 1 }
+        }
+        Err(_) => {
+          emit Host.log("approval_invalid", w.req)
+          stay w
+        }
+      }
 
-    on Host.bank_payout::Ok(receipt) => {
-      local Host.mark_invoice_paid(p.req, receipt)                   // atomic with `enter Paid`
-      emit  Host.log("payout_paid", p.req)
-      enter Paid { req: p.req, receipt }
+    on Cancel => {
+      emit Host.log("payout_cancelled", w.req)
+      enter Cancelled { req: w.req }                                   // safe: 0 live children here
     }
-    on Host.bank_payout::Fatal(why)   => enter Rejected { req: p.req, reason: why }
-    on Host.bank_payout::Retryable(_) =>
-      if p.attempts >= 5 { enter NeedsReconciliation { req: p.req, key: p.key } }
-      else               { enter RetryWait(p) }
-    on Host.bank_payout::TimedOut | Host.bank_payout::UncertainCrash => {
-      issue Host.bank_lookup(p.key, timeout: 10s)
-      enter Reconciling(p)
-    }
+
+    on ApprovalExpired =>
+      enter Rejected { req: w.req, reason: "approval_expired" }
   }
 
-  state Reconciling(p) {
-    ignore Cancel
-    on Host.bank_lookup::Found(receipt) => {
-      local Host.mark_invoice_paid(p.req, receipt)
-      enter Paid { req: p.req, receipt }
-    }
-    on Host.bank_lookup::NotFound | Host.bank_lookup::Retryable(_) | Host.bank_lookup::TimedOut =>
-      if p.attempts >= 5 { enter NeedsReconciliation { req: p.req, key: p.key } }
-      else               { enter RetryWait(p) }
-  }
+  // Shared group: once external payout begins, Cancel and Approve are ignored across all three states
+  group Settling {
+    ignore Cancel, Approve
 
-  state RetryWait(p) after 1s => RetryNow {
-    ignore Cancel
-    on RetryNow => {
-      issue Host.bank_payout(p.token, p.amount, p.key, timeout: 10s)
-      enter Paying { ..p, attempts: p.attempts + 1 }
+    state Paying(p) {
+      on Host.bank_payout::Ok(receipt) => {
+        local Host.mark_invoice_paid(p.req, receipt)                   // atomic with `enter Paid`
+        emit  Host.log("payout_paid", p.req)
+        enter Paid { req: p.req, receipt }
+      }
+      on Host.bank_payout::Fatal(why)   => enter Rejected { req: p.req, reason: why }
+      on Host.bank_payout::Retryable(_) =>
+        if p.attempts >= 5 { enter NeedsReconciliation { req: p.req, key: p.key } }
+        else               { enter RetryWait(p) }
+      on Host.bank_payout::TimedOut | Host.bank_payout::UncertainCrash => {
+        issue Host.bank_lookup(p.key, timeout: 10s)
+        enter Reconciling(p)
+      }
+    }
+
+    state Reconciling(p) {
+      on Host.bank_lookup::Found(receipt) => {
+        local Host.mark_invoice_paid(p.req, receipt)
+        enter Paid { req: p.req, receipt }
+      }
+      on Host.bank_lookup::NotFound | Host.bank_lookup::Retryable(_) | Host.bank_lookup::TimedOut =>
+        if p.attempts >= 5 { enter NeedsReconciliation { req: p.req, key: p.key } }
+        else               { enter RetryWait(p) }
+    }
+
+    state RetryWait(p) after 1s => RetryNow {
+      on RetryNow => {
+        issue Host.bank_payout(p.token, p.amount, p.key, timeout: 10s)
+        enter Paying { ..p, attempts: p.attempts + 1 }
+      }
     }
   }
 }
@@ -360,8 +370,9 @@ machine PayoutFlow uses Host {
 // 3. Human-owned contract
 // ------------------------------------------------------------------
 contract {
-  invariant no_payout_without_approval:
-    always (in Paying || in Paid ==> state.token.is_some())
+  // ApprovedToken is `sealed` to Approval, so every bank_payout call proves valid approval for this req
+  invariant payout_matches_approved_request:
+    always (in Paying ==> state.token.req == state.req)
 
   invariant no_terminal_with_live_children:
     always (is_terminal() ==> live_children() == 0)
@@ -379,7 +390,7 @@ contract {
   assumes A3_timer_progress:  "Host timers and remote call timeouts eventually fire."
 
   scenario cancel_mid_checks_drains_first {
-    given  Start("r1", 500)
+    given  Init("r1", 500)
     when   ChildDone(budget, Pass), Cancel
     expect in Draining("r1"), ChildCancelIssued(compliance)
     when   ChildSettled(compliance, Cancelled)
@@ -405,10 +416,23 @@ contract {
 
 ## 8. Two real reactive protocols (where Bet 1 shines brightest)
 
-### A. Pi Durable `Writer` (overlapping `Enqueue` + `Receipt` + `attempt_id` correlation)
+### A. Pi Durable `Writer` (overlapping `Enqueue` + `Receipt` + `AttemptId` correlation)
 
 ```gamma
-state WriterV1 {
+module Writer
+version 1
+
+external Storage {
+  remote write_batch(payloads: List<Bytes>, timeout: Timeout)
+    -> Done(CommitOutcome) | TimedOut | UncertainCrash
+}
+
+event {
+  Enqueue(part: @linear AdmittedPart)
+  StorageReceipt(batch_id: AttemptId, idx: PartIdx) // incremental durability receipt streamed before Done
+}
+
+state v1 {
   Idle
   Flushing {
     batch_id:  AttemptId                    // correlates Storage replies to THIS batch only
@@ -419,22 +443,26 @@ state WriterV1 {
 }
 
 machine Writer uses Storage {
-  on Idle + Enqueue(part: @linear AdmittedPart) => {
-    let id = next_attempt_id()
-    issue Storage.write_batch(id, [part.payload])
-    enter Flushing { batch_id: id, in_flight: [part], queued: [], receipts: {} }
+  init() => enter Idle
+
+  state Idle {
+    ignore StorageReceipt
+    on Enqueue(part) => {
+      let id = issue Storage.write_batch([part.payload], timeout: 10s)
+      enter Flushing { batch_id: id, in_flight: [part], queued: [], receipts: {} }
+    }
   }
 
   state Flushing(f) {
-    on Enqueue(part: @linear AdmittedPart) =>
+    on Enqueue(part) =>
       stay { ..f, queued: f.queued.push(part) }
 
-    // Stale receipts or completions from an older batch_id are ignored deterministically
-    on Storage.Receipt(batch_id, idx) =>
+    // Stale receipts or completions from an older AttemptId are ignored deterministically
+    on StorageReceipt(batch_id, idx) =>
       if batch_id == f.batch_id { stay { ..f, receipts: f.receipts.insert(idx) } }
       else                      { stay f }
 
-    on Storage.Done(batch_id, outcome) =>
+    on Storage.write_batch::Done(batch_id, outcome) =>
       if batch_id != f.batch_id {
         stay f
       } else {
@@ -442,11 +470,19 @@ machine Writer uses Storage {
         match f.queued {
           []   => enter Idle
           next => {
-            let id = next_attempt_id()
-            issue Storage.write_batch(id, payloads(next))
+            let id = issue Storage.write_batch(payloads(next), timeout: 10s)
             enter Flushing { batch_id: id, in_flight: next, queued: [], receipts: {} }
           }
         }
+      }
+
+    on Storage.write_batch::TimedOut(batch_id) | Storage.write_batch::UncertainCrash(batch_id) =>
+      if batch_id != f.batch_id {
+        stay f
+      } else {
+        for part in f.in_flight { fail_part(part, "storage_uncertain") }
+        for part in f.queued    { fail_part(part, "storage_uncertain") }
+        enter Idle
       }
   }
 }
@@ -455,25 +491,54 @@ machine Writer uses Storage {
 ### B. Brooker’s Distributed Fenced Lease Client (plain `remote`, zero extra keywords)
 
 ```gamma
+module LeaseClient
+version 1
+
 external LeaseStore {
   remote cas(epoch: Epoch, holder: NodeId, timeout: Timeout)
     -> Ok(Epoch) | StaleEpoch(Epoch) | TimedOut | UncertainCrash | Fatal(String)
 }
 
-state LeaseV1 {
-  Idle
-  Renewing  { epoch: Epoch, sent_at: Instant }
-  Active    { epoch: Epoch, valid_until: Instant }
-  Uncertain { suspect_epoch: Epoch }
-  Expired   { last_seen: Epoch }
+event {
+  Acquire(now: Instant)
 }
 
-machine LeaseClient(ttl: Duration) uses LeaseStore {
+state v1 {
+  Idle               { epoch: Epoch }
+  Renewing           { epoch: Epoch, sent_at: Instant }
+  Active             { epoch: Epoch, valid_until: Instant }
+  terminal Uncertain { suspect_epoch: Epoch }
+  terminal Expired   { last_seen: Epoch }
+}
+
+machine LeaseClient(holder: NodeId, ttl: Duration, cas_timeout: Timeout) uses LeaseStore {
+  init(initial_epoch: Epoch) => enter Idle { epoch: initial_epoch }
+
+  state Idle(s) {
+    on Acquire(now) => {
+      issue LeaseStore.cas(s.epoch, holder, timeout: cas_timeout)
+      enter Renewing { epoch: s.epoch, sent_at: now }
+    }
+  }
+
   state Renewing(r) {
-    on LeaseStore.cas::Ok(next)                  => enter Active    { epoch: next, valid_until: r.sent_at + ttl }
-    on LeaseStore.cas::StaleEpoch(seen)          => enter Expired   { last_seen: seen }
-    on LeaseStore.cas::TimedOut | UncertainCrash => enter Uncertain { suspect_epoch: r.epoch }
-    on LeaseStore.cas::Fatal(_)                  => enter Expired   { last_seen: r.epoch }
+    ignore Acquire
+    on LeaseStore.cas::Ok(next) =>
+      enter Active { epoch: next, valid_until: r.sent_at + ttl }
+    on LeaseStore.cas::StaleEpoch(seen) =>
+      enter Expired { last_seen: seen }
+    on LeaseStore.cas::TimedOut | LeaseStore.cas::UncertainCrash =>
+      enter Uncertain { suspect_epoch: r.epoch }
+    on LeaseStore.cas::Fatal(_) =>
+      enter Expired { last_seen: r.epoch }
+  }
+
+  state Active(a) after ttl => RenewDue {
+    ignore Acquire
+    on RenewDue(now) => {
+      issue LeaseStore.cas(a.epoch, holder, timeout: cas_timeout)
+      enter Renewing { epoch: a.epoch, sent_at: now }
+    }
   }
 }
 ```
@@ -485,16 +550,32 @@ machine LeaseClient(ttl: Duration) uses LeaseStore {
 `gamma build --target ts` emits **two plain things** into `src/generated/payout_flow.ts` — no VM, no hidden framework, and **no in-memory-only command arrays**:
 
 ```ts
-// 1. GENERATED pure transition function (zero I/O, exact mirror of the TLA+/Lean model)
-export function step(state: State, event: Event): {
+// 1. GENERATED pure functions (zero I/O, exact mirror of the TLA+/Lean model)
+export function init(req: RequestId, amount: Amount): StepResult;
+export function step(state: State, event: Event): StepResult;
+
+type StepResult = {
   nextState:   State;
-  localWrites: LocalCmd[];    // `local` calls: run inside SAME SQL tx as commitState
+  localWrites: LocalCmd[];    // `local` calls: run inside SAME SQL tx as commitEnvelope
   emits:       EmitCmd[];     // `emit` calls:  run after commit (console.log, metrics)
-  outboxCmds:  OutboxIntent[];// `issue`/timer/cancel intents: PERSISTED in SAME SQL tx with attempt_id
+  outboxCmds:  OutboxIntent[];// `issue`/timer/cancel intents: PERSISTED in SAME SQL tx with attemptId
 };
 
 // 2. GENERATED transactional-outbox runner (RSM pattern — survives crash right after COMMIT)
 export function createPayoutFlow(host: PayoutFlowHost) {
+  async function create(id: string, req: RequestId, amount: Amount): Promise<State> {
+    const out = await host.withTransaction(async (tx) => {
+      const res = init(req, amount);
+      for (const w of res.localWrites) await host.execLocal(tx, w);
+      await host.appendOutbox(tx, id, res.outboxCmds);
+      await host.insertEnvelope(tx, id, res.nextState);
+      return res;
+    });
+    for (const e of out.emits) host.execEmit(e);
+    await pumpOutbox(id);
+    return out.nextState;
+  }
+
   async function dispatch(id: string, event: Event): Promise<State> {
     // A. Machine state + local SQL writes + durable outbox intents commit ATOMICALLY
     const out = await host.withTransaction(async (tx) => {
@@ -504,7 +585,7 @@ export function createPayoutFlow(host: PayoutFlowHost) {
       }
       const res = step(row.state, event);               // pure compiled γ code
       for (const w of res.localWrites) await host.execLocal(tx, w);
-      await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows with monotonic attempt_id
+      await host.appendOutbox(tx, id, res.outboxCmds);  // durable Pending rows with monotonic attemptId
       await host.commitEnvelope(tx, id, row.ver, res.nextState);
       return res;
     });
@@ -530,7 +611,7 @@ export function createPayoutFlow(host: PayoutFlowHost) {
   async function wake(id: string): Promise<"RunnableNow" | { dueAt: number } | "Blocked"> {
     return host.deriveWake(id);
   }
-  return { dispatch, pumpOutbox, wake };
+  return { create, dispatch, pumpOutbox, wake };
 }
 ```
 
@@ -540,6 +621,7 @@ Your ordinary TypeScript app implements **only dumb leaves** — `console.log`, 
 // src/adapters/postgres_host.ts
 export const payoutFlow = createPayoutFlow({
   withTransaction:    (fn) => pgPool.transaction(fn),
+  insertEnvelope:     (tx, id, state) => tx.none("INSERT INTO gamma_flows(id, ver, state) VALUES ($1, 1, $2)", [id, state]),
   loadEnvelope:       (tx, id) => tx.one("SELECT * FROM gamma_flows WHERE id=$1 FOR UPDATE", [id]),
   appendOutbox:       (tx, id, cmds) => insertOutboxRows(tx, id, cmds),
   commitEnvelope:     (tx, id, ver, state) => tx.none("UPDATE gamma_flows SET ver=ver+1, state=$3 WHERE id=$1 AND ver=$2", [id, ver, state]),
@@ -564,7 +646,12 @@ export const payoutFlow = createPayoutFlow({
   },
 });
 
-// src/server.ts — ordinary HTTP handler, zero γ syntax
+// src/server.ts — ordinary HTTP handlers, zero γ syntax
+app.post("/payouts", async (req, res) => {
+  const state = await payoutFlow.create(req.body.id, req.body.id, req.body.amount);
+  res.json({ status: state.tag });
+});
+
 app.post("/payouts/:id/approve", async (req, res) => {
   const state = await payoutFlow.dispatch(req.params.id, {
     kind: "Approve", who: req.user.id, sig: req.body.sig, epoch: req.body.epoch,
@@ -573,7 +660,7 @@ app.post("/payouts/:id/approve", async (req, res) => {
 });
 ```
 
-Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC: a `PayoutFlowHost` trait, a private-field newtype `ApprovedToken` that host Rust cannot forge, and `flow.dispatch(...)` / `flow.pump_outbox(...)` / `flow.wake(...)`.
+Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC: a `PayoutFlowHost` trait, a private-field newtype `ApprovedToken` that host Rust cannot forge, and `flow.create(...)` / `flow.dispatch(...)` / `flow.pump_outbox(...)` / `flow.wake(...)`.
 
 ---
 
@@ -588,7 +675,7 @@ Targeting Rust (`gamma build --target rust`) emits the same pattern with zero GC
 Four commands plug into standard editor, `npm` / `cargo`, and CI workflows:
 - `gamma check` (< 1s) — types, refinements, `@linear` discharge, exhaustive events, `sealed` tokens, total `migrate`.
 - `gamma build --target ts|rust` — emits clean host module, opaque types, host adapter interface, and transactional-outbox runner.
-- `gamma test` — runs `scenario`s + deterministic adversary simulator (crash-after-commit-before-dispatch, torn writes, stale/duplicate `attempt_id`s, `TimedOut`, `UncertainCrash`, `Cancel` draining, `v1 → v2`) + independent trace expectations + adapter & code mutants.
+- `gamma test` — runs `scenario`s + deterministic adversary simulator (crash-after-commit-before-dispatch, torn writes, stale/duplicate `AttemptId`s, `TimedOut`, `UncertainCrash`, `Cancel` draining, `v1 → v2`) + independent trace expectations + adapter & code mutants.
 - `gamma verify` — exports & verifies TLA+ / Lean 4 safety + temporal liveness (`P ~> Q`), audits zero axioms/cheats, and validates real integration traces (`B_impl ⊆ B_spec`).
 
 ---
@@ -601,15 +688,15 @@ Because `γ` draws from several language and systems traditions in [02-studies/s
 | --- | --- | --- |
 | **Effects** *(Koka, Haskell, ETAS)* | Closed effects via one `external` block (`emit`, `local`, `remote` / `remote readonly`). Zero ambient `Date.now()`, RNG, or hidden I/O. | **No algebraic effect handlers or delimited continuations** (`perform`/`resume`, captured stacks). Capturing stacks complicates `v1 → v2` upgrades and proofs. |
 | **Erlang / OTP** *(processes, inbox, supervision, upgrades)* | Isolated durable state + sequential event inbox (`defer` = `postpone`, `after` = `state_timeout`), typed `v1 → v2` `migrate` (`code_change/3`), per-instance restart isolation, and durable child `Draining`. | **No BEAM VM, no green-thread runtime, no built-in Erlang cluster transport.** Machines compile to plain TS/Rust backed by your existing SQLite/Postgres DB; multi-node coordination uses the DB/outbox or `remote` calls with `Epoch` fencing. |
-| **Reliable State Machines** *(ECOOP 2019 / P#)* | Atomic transactional state + durable outbox with monotonic `attempt_id`s and deterministic stale-reply dropping. | No heavy custom actor framework — just a ~50-line generated SQL outbox runner. |
+| **Reliable State Machines** *(ECOOP 2019 / P#)* | Atomic transactional state + durable outbox with monotonic `AttemptId`s and deterministic stale-reply dropping. | No heavy custom actor framework — just a ~50-line generated SQL outbox runner. |
 | **Rust / Austral / OCaml** *(ownership, linear, modules)* | Pure immutable values (no shared mutable state, no `null`), `@linear` only on obligation handles, `sealed` cross-module capability tokens, and simple `where` refinements. | **No Rust borrow checker / lifetimes (`'a`), no pointers, no Pony 6-level capabilities, no full dependent types.** Control-plane state is small, so value semantics stays simple. |
 | **AWS P / Harel Statecharts** | Exhaustive `(State, Event)` discipline (`on` / `defer` / `ignore`); optional `group` and `parallel` sugar if earned by benchmarks. | **Not starting with nested statecharts in `γ0`.** Experiment 1 starts with a flat transition table first. |
 | **Céu / Esterel & `djs`** *(`await`, `par`, `race`, stack capture)* | **None of this.** Bet 1 is strictly non-blocking `(State, Event) → (NextState, Commands)` with plain saved state rows (no stack serialization). | Straight-line `await`/`par`/`race` stays parked in [Bet 2](gamma-guide-bet2-syncflow.md) as a future frontend candidate only if Bet 1 earns its keep first. |
 | **TLA+ / Lean 4 / Fault Simulation** | Small optional `contract` block (`invariant`, `liveness`, `assumes`, `scenario`), independent trace oracle, crash/timeout/duplicate-reply tests, and export to TLA+/Lean 4. | **No choreographies (Choral), no Datalog/Bloom, no automatic theorem proving over arbitrary host heap code.** |
 
-**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`local`/`remote` commands, transactional outbox + `attempt_id`, `@linear` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
+**What Experiment 1 tests first (6 pieces only):** flat states + `migrate v1 -> v2`, `emit`/`local`/`remote` commands, transactional outbox + `AttemptId`, `@linear` obligations + durable `Draining`, derived `wake()`, and exhaustive event handling. Everything else waits until those six pieces prove themselves against a handwritten TypeScript baseline ([03-bench/README.md](../03-bench/README.md)).
 
-**Runtime & performance boundary:** The compiled `step()` function is a plain TS/Rust `switch` statement (~nanoseconds, zero VM). Durable workflows (`PayoutFlow`, `TaskScheduler`) pay one SQLite/Postgres transaction per state step (~0.2–2 ms — the same physical `fsync` cost any crash-safe engine pays, negligible next to Stripe/LLM/human waits). Tight inner loops stay in normal Rust/TS, and in-memory protocol machines (`Writer`, `LeaseClient`) can run the compiled pure `step()` directly in RAM without a local DB commit while keeping all static checks and fault tests.
+**Runtime & performance boundary:** The compiled `step()` function is a plain TS/Rust `switch` statement (~nanoseconds, zero VM). Durable workflows (`PayoutFlow`, `TaskScheduler`) pay one SQLite/Postgres transaction per state step (~0.2–2 ms — the same physical `fsync` cost any crash-safe engine pays, negligible next to bank/LLM/human waits). Tight inner loops stay in normal Rust/TS, and in-memory protocol machines (`Writer`, `LeaseClient`) can run the compiled pure `step()` directly in RAM without a local DB commit while keeping all static checks and fault tests.
 
 ---
 
