@@ -260,8 +260,8 @@ Step_Checking_Checks_run_budget__TimedOut_0 ==
   /\ "Checks.run_budget" \in outbox
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -275,8 +275,8 @@ Step_Checking_Checks_run_budget__TimedOut_1 ==
   /\ "Checks.run_budget" \in outbox
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -290,8 +290,8 @@ Step_Checking_Checks_run_budget__TimedOut_2 ==
   /\ "Checks.run_budget" \in outbox
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -304,15 +304,15 @@ Step_Checking_Checks_run_budget__TimedOut_3 ==
   /\ ~replay_pending
   /\ "Checks.run_budget" \in outbox
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToRejected"
 
 Step_Checking_Checks_run_budget__UncertainCrash_0 ==
   /\ state = "Checking"
@@ -320,8 +320,8 @@ Step_Checking_Checks_run_budget__UncertainCrash_0 ==
   /\ "Checks.run_budget" \in outbox
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -335,8 +335,8 @@ Step_Checking_Checks_run_budget__UncertainCrash_1 ==
   /\ "Checks.run_budget" \in outbox
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -350,8 +350,8 @@ Step_Checking_Checks_run_budget__UncertainCrash_2 ==
   /\ "Checks.run_budget" \in outbox
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -364,15 +364,15 @@ Step_Checking_Checks_run_budget__UncertainCrash_3 ==
   /\ ~replay_pending
   /\ "Checks.run_budget" \in outbox
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToRejected"
 
 Step_Checking_Checks_run_compliance__TimedOut_0 ==
   /\ state = "Checking"
@@ -380,8 +380,8 @@ Step_Checking_Checks_run_compliance__TimedOut_0 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -395,8 +395,8 @@ Step_Checking_Checks_run_compliance__TimedOut_1 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -410,8 +410,8 @@ Step_Checking_Checks_run_compliance__TimedOut_2 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -424,15 +424,15 @@ Step_Checking_Checks_run_compliance__TimedOut_3 ==
   /\ ~replay_pending
   /\ "Checks.run_compliance" \in outbox
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToRejected"
 
 Step_Checking_Checks_run_compliance__UncertainCrash_0 ==
   /\ state = "Checking"
@@ -440,8 +440,8 @@ Step_Checking_Checks_run_compliance__UncertainCrash_0 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -455,8 +455,8 @@ Step_Checking_Checks_run_compliance__UncertainCrash_1 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -470,8 +470,8 @@ Step_Checking_Checks_run_compliance__UncertainCrash_2 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -484,23 +484,23 @@ Step_Checking_Checks_run_compliance__UncertainCrash_3 ==
   /\ ~replay_pending
   /\ "Checks.run_compliance" \in outbox
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToRejected"
 
 Step_Checking_CheckTimedOut_0 ==
   /\ state = "Checking"
   /\ ~replay_pending
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -513,8 +513,8 @@ Step_Checking_CheckTimedOut_1 ==
   /\ ~replay_pending
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -527,8 +527,8 @@ Step_Checking_CheckTimedOut_2 ==
   /\ ~replay_pending
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -540,23 +540,23 @@ Step_Checking_CheckTimedOut_3 ==
   /\ state = "Checking"
   /\ ~replay_pending
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToRejected"
 
 Step_Checking_Cancel_0 ==
   /\ state = "Checking"
   /\ ~replay_pending
   /\ (lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -569,8 +569,8 @@ Step_Checking_Cancel_1 ==
   /\ ~replay_pending
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -583,8 +583,8 @@ Step_Checking_Cancel_2 ==
   /\ ~replay_pending
   /\ (~lin_budget /\ lin_compliance)
   /\ state' = "Draining"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
@@ -596,15 +596,15 @@ Step_Checking_Cancel_3 ==
   /\ state = "Checking"
   /\ ~replay_pending
   /\ (~lin_budget /\ ~lin_compliance)
-  /\ state' = "Cancelled"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ state' = "Draining"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
-  /\ replay_pending' = ((deferred \cap ReplayableIn_Cancelled) /= {})
+  /\ replay_pending' = ((deferred \cap ReplayableIn_Draining) /= {})
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
-  /\ slot_target' = "NONE"
+  /\ slot_target' = "ToCancelled"
 
 Step_Draining_Checks_cancel_budget__Drained_0 ==
   /\ state = "Draining"
@@ -732,7 +732,7 @@ Step_Draining_Checks_cancel_budget__TimedOut_0 ==
   /\ "Checks.cancel_budget" \in outbox
   /\ lin_budget
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
+  /\ UNCHANGED lin_budget
   /\ UNCHANGED lin_compliance
   /\ outbox' = (outbox \ {"Checks.cancel_budget"}) \cup {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
@@ -762,7 +762,7 @@ Step_Draining_Checks_cancel_budget__UncertainCrash_0 ==
   /\ "Checks.cancel_budget" \in outbox
   /\ lin_budget
   /\ state' = "Draining"
-  /\ lin_budget' = TRUE
+  /\ UNCHANGED lin_budget
   /\ UNCHANGED lin_compliance
   /\ outbox' = (outbox \ {"Checks.cancel_budget"}) \cup {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
@@ -793,7 +793,7 @@ Step_Draining_Checks_cancel_compliance__TimedOut_0 ==
   /\ lin_compliance
   /\ state' = "Draining"
   /\ UNCHANGED lin_budget
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = (outbox \ {"Checks.cancel_compliance"}) \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
@@ -823,7 +823,7 @@ Step_Draining_Checks_cancel_compliance__UncertainCrash_0 ==
   /\ lin_compliance
   /\ state' = "Draining"
   /\ UNCHANGED lin_budget
-  /\ lin_compliance' = TRUE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = (outbox \ {"Checks.cancel_compliance"}) \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE

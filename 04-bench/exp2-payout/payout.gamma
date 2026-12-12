@@ -196,59 +196,27 @@ machine PayoutFlow(req: RequestId, amount: Amount) uses Host, Checks, Bank {
         None => stay Checking(s)
       }
 
-    on Checks.run_budget::{TimedOut | UncertainCrash} | Checks.run_compliance::{TimedOut | UncertainCrash} | CheckTimedOut =>
-      match s.budget {
-        Some(bh) =>
-          match s.compliance {
-            Some(ch) => {
-              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
-              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
-              emit Host.log("checks_timed_out_draining", req)
-              enter Draining { budget: Some(bh), compliance: Some(ch), target: ToRejected("checks_timed_out") }
-            }
-            None => {
-              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
-              emit Host.log("checks_timed_out_draining", req)
-              enter Draining { budget: Some(bh), compliance: None, target: ToRejected("checks_timed_out") }
-            }
-          }
-        None =>
-          match s.compliance {
-            Some(ch) => {
-              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
-              emit Host.log("checks_timed_out_draining", req)
-              enter Draining { budget: None, compliance: Some(ch), target: ToRejected("checks_timed_out") }
-            }
-            None => enter Rejected("checks_timed_out")
-          }
+    on Checks.run_budget::{TimedOut | UncertainCrash} | Checks.run_compliance::{TimedOut | UncertainCrash} | CheckTimedOut => {
+      if let Some(bh) = s.budget {
+        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
       }
+      if let Some(ch) = s.compliance {
+        send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+      }
+      emit Host.log("checks_timed_out_draining", req)
+      enter Draining { budget: s.budget, compliance: s.compliance, target: ToRejected("checks_timed_out") }
+    }
 
-    on Cancel =>
-      match s.budget {
-        Some(bh) =>
-          match s.compliance {
-            Some(ch) => {
-              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
-              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
-              emit Host.log("payout_cancelling", req)
-              enter Draining { budget: Some(bh), compliance: Some(ch), target: ToCancelled }
-            }
-            None => {
-              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
-              emit Host.log("payout_cancelling", req)
-              enter Draining { budget: Some(bh), compliance: None, target: ToCancelled }
-            }
-          }
-        None =>
-          match s.compliance {
-            Some(ch) => {
-              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
-              emit Host.log("payout_cancelling", req)
-              enter Draining { budget: None, compliance: Some(ch), target: ToCancelled }
-            }
-            None => enter Cancelled
-          }
+    on Cancel => {
+      if let Some(bh) = s.budget {
+        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
       }
+      if let Some(ch) = s.compliance {
+        send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+      }
+      emit Host.log("payout_cancelling", req)
+      enter Draining { budget: s.budget, compliance: s.compliance, target: ToCancelled }
+    }
   }
 
   state Draining(d) {
@@ -298,25 +266,21 @@ machine PayoutFlow(req: RequestId, amount: Amount) uses Host, Checks, Bank {
         None => stay Draining(d)
       }
 
-    on Checks.cancel_budget::{TimedOut | UncertainCrash} =>
-      match d.budget {
-        Some(bh) => {
-          send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
-          emit Host.log("drain_budget_retry", req)
-          stay Draining { budget: Some(bh), compliance: d.compliance, target: d.target }
-        }
-        None => stay Draining(d)
+    on Checks.cancel_budget::{TimedOut | UncertainCrash} => {
+      if let Some(bh) = d.budget {
+        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+        emit Host.log("drain_budget_retry", req)
       }
+      stay Draining(d)
+    }
 
-    on Checks.cancel_compliance::{TimedOut | UncertainCrash} =>
-      match d.compliance {
-        Some(ch) => {
-          send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
-          emit Host.log("drain_compliance_retry", req)
-          stay Draining { budget: d.budget, compliance: Some(ch), target: d.target }
-        }
-        None => stay Draining(d)
+    on Checks.cancel_compliance::{TimedOut | UncertainCrash} => {
+      if let Some(ch) = d.compliance {
+        send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+        emit Host.log("drain_compliance_retry", req)
       }
+      stay Draining(d)
+    }
   }
 
   state WaitingApproval(w) after 24h => ApprovalExpired {

@@ -407,88 +407,36 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           case "Checks.run_compliance::UncertainCrash":
           case "CheckTimedOut":
           {
-            const _m200 = s.budget;
-            switch (_m200.tag) {
-              case "Some": {
-                const bh = _m200.value;
-                const _m202 = s.compliance;
-                switch (_m202.tag) {
-                  case "Some": {
-                    const ch = _m202.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
-                    // payout.gamma:207
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "Some", value: ch }, target: { tag: "ToRejected", value: "checks_timed_out" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                  case "None": {
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
-                    // payout.gamma:212
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" }, target: { tag: "ToRejected", value: "checks_timed_out" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                }
-              }
-              case "None": {
-                const _m216 = s.compliance;
-                switch (_m216.tag) {
-                  case "Some": {
-                    const ch = _m216.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
-                    // payout.gamma:220
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch }, target: { tag: "ToRejected", value: "checks_timed_out" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                  case "None": {
-                    // payout.gamma:222
-                    return { nextState: { tag: "Rejected", value: "checks_timed_out" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                }
-              }
+            const _if200_0 = s.budget;
+            if (_if200_0.tag === "Some") {
+              const bh = _if200_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
             }
+            const _if203_1 = s.compliance;
+            if (_if203_1.tag === "Some") {
+              const ch = _if203_1.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+            }
+            emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
+            // payout.gamma:207
+            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: { tag: "ToRejected", value: "checks_timed_out" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:226
+          // payout.gamma:210
           case "Cancel":
           {
-            const _m227 = s.budget;
-            switch (_m227.tag) {
-              case "Some": {
-                const bh = _m227.value;
-                const _m229 = s.compliance;
-                switch (_m229.tag) {
-                  case "Some": {
-                    const ch = _m229.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
-                    // payout.gamma:234
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "Some", value: ch }, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                  case "None": {
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
-                    // payout.gamma:239
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" }, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                }
-              }
-              case "None": {
-                const _m243 = s.compliance;
-                switch (_m243.tag) {
-                  case "Some": {
-                    const ch = _m243.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-                    emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
-                    // payout.gamma:247
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch }, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                  case "None": {
-                    // payout.gamma:249
-                    return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
-                  }
-                }
-              }
+            const _if211_0 = s.budget;
+            if (_if211_0.tag === "Some") {
+              const bh = _if211_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
             }
+            const _if214_1 = s.compliance;
+            if (_if214_1.tag === "Some") {
+              const ch = _if214_1.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+            }
+            emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
+            // payout.gamma:218
+            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "ApprovalExpired":
           case "RetryNow":
@@ -511,37 +459,37 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Checking`);
         }
       }
-      // payout.gamma:254
+      // payout.gamma:222
       case "Draining": {
         const d = state.value;
         switch (event.kind) {
-          // payout.gamma:257
+          // payout.gamma:225
           case "Checks.cancel_budget::Drained":
           {
-            const _m258 = d.budget;
-            switch (_m258.tag) {
+            const _m226 = d.budget;
+            switch (_m226.tag) {
               case "Some": {
-                const bh = _m258.value;
-                // payout.gamma:260 closed linear obligation (bh)
-                const _m261 = d.compliance;
-                switch (_m261.tag) {
+                const bh = _m226.value;
+                // payout.gamma:228 closed linear obligation (bh)
+                const _m229 = d.compliance;
+                switch (_m229.tag) {
                   case "Some": {
-                    const ch = _m261.value;
-                    // payout.gamma:262
+                    const ch = _m229.value;
+                    // payout.gamma:230
                     return { nextState: { tag: "Draining", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch }, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
-                    const _m264 = d.target;
-                    switch (_m264.tag) {
+                    const _m232 = d.target;
+                    switch (_m232.tag) {
                       case "ToCancelled": {
                         emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
-                        // payout.gamma:267
+                        // payout.gamma:235
                         return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                       case "ToRejected": {
-                        const why = _m264.value;
+                        const why = _m232.value;
                         emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: why } });
-                        // payout.gamma:271
+                        // payout.gamma:239
                         return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                     }
@@ -549,38 +497,38 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                 }
               }
               case "None": {
-                // payout.gamma:276
+                // payout.gamma:244
                 return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
-          // payout.gamma:279
+          // payout.gamma:247
           case "Checks.cancel_compliance::Drained":
           {
-            const _m280 = d.compliance;
-            switch (_m280.tag) {
+            const _m248 = d.compliance;
+            switch (_m248.tag) {
               case "Some": {
-                const ch = _m280.value;
-                // payout.gamma:282 closed linear obligation (ch)
-                const _m283 = d.budget;
-                switch (_m283.tag) {
+                const ch = _m248.value;
+                // payout.gamma:250 closed linear obligation (ch)
+                const _m251 = d.budget;
+                switch (_m251.tag) {
                   case "Some": {
-                    const bh = _m283.value;
-                    // payout.gamma:284
+                    const bh = _m251.value;
+                    // payout.gamma:252
                     return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" }, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
-                    const _m286 = d.target;
-                    switch (_m286.tag) {
+                    const _m254 = d.target;
+                    switch (_m254.tag) {
                       case "ToCancelled": {
                         emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
-                        // payout.gamma:289
+                        // payout.gamma:257
                         return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                       case "ToRejected": {
-                        const why = _m286.value;
+                        const why = _m254.value;
                         emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: why } });
-                        // payout.gamma:293
+                        // payout.gamma:261
                         return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                     }
@@ -588,48 +536,36 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                 }
               }
               case "None": {
-                // payout.gamma:298
+                // payout.gamma:266
                 return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
-          // payout.gamma:301
+          // payout.gamma:269
           case "Checks.cancel_budget::TimedOut":
           case "Checks.cancel_budget::UncertainCrash":
           {
-            const _m302 = d.budget;
-            switch (_m302.tag) {
-              case "Some": {
-                const bh = _m302.value;
-                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-                emits.push({ kind: "Host.log", payload: { event: "drain_budget_retry", req: req } });
-                // payout.gamma:306
-                return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: d.compliance, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
-              }
-              case "None": {
-                // payout.gamma:308
-                return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
-              }
+            const _if270_0 = d.budget;
+            if (_if270_0.tag === "Some") {
+              const bh = _if270_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
+              emits.push({ kind: "Host.log", payload: { event: "drain_budget_retry", req: req } });
             }
+            // payout.gamma:274
+            return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
-          // payout.gamma:311
+          // payout.gamma:277
           case "Checks.cancel_compliance::TimedOut":
           case "Checks.cancel_compliance::UncertainCrash":
           {
-            const _m312 = d.compliance;
-            switch (_m312.tag) {
-              case "Some": {
-                const ch = _m312.value;
-                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-                emits.push({ kind: "Host.log", payload: { event: "drain_compliance_retry", req: req } });
-                // payout.gamma:316
-                return { nextState: { tag: "Draining", value: { budget: d.budget, compliance: { tag: "Some", value: ch }, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
-              }
-              case "None": {
-                // payout.gamma:318
-                return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
-              }
+            const _if278_0 = d.compliance;
+            if (_if278_0.tag === "Some") {
+              const ch = _if278_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+              emits.push({ kind: "Host.log", payload: { event: "drain_compliance_retry", req: req } });
             }
+            // payout.gamma:282
+            return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
           case "Cancel":
           case "Approve":
@@ -657,45 +593,45 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Draining`);
         }
       }
-      // payout.gamma:322
+      // payout.gamma:286
       case "WaitingApproval": {
         const w = state.value;
         switch (event.kind) {
-          // payout.gamma:323
+          // payout.gamma:287
           case "Approve":
           {
             const a = event.payload as { readonly who: string; readonly sig: string; readonly epoch: number };
-            const _m324 = Approval.verify(req, a.who, a.sig, a.epoch);
-            switch (_m324.tag) {
+            const _m288 = Approval.verify(req, a.who, a.sig, a.epoch);
+            switch (_m288.tag) {
               case "Ok": {
-                const token = _m324.value;
+                const token = _m288.value;
                 const key = ("payout:" + req);
                 const safeUntil = (nowMs + 518400000);
                 emits.push({ kind: "Host.log", payload: { event: "approval_accepted", req: req } });
                 outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: token, amount: amount, key: key }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntil });
-                // payout.gamma:330
+                // payout.gamma:294
                 return { nextState: { tag: "Paying", value: { token: token, key: key, attempts: 1, safeUntil: safeUntil } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               }
               case "Err": {
-                const why = _m324.value;
+                const why = _m288.value;
                 emits.push({ kind: "Host.log_reason", payload: { event: "approval_invalid", reason: why } });
-                // payout.gamma:334
+                // payout.gamma:298
                 return { nextState: { tag: "WaitingApproval", value: w }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
-          // payout.gamma:338
+          // payout.gamma:302
           case "Cancel":
           {
             emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
-            // payout.gamma:340
+            // payout.gamma:304
             return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:343
+          // payout.gamma:307
           case "ApprovalExpired":
           {
             emits.push({ kind: "Host.log", payload: { event: "approval_expired", req: req } });
-            // payout.gamma:345
+            // payout.gamma:309
             return { nextState: { tag: "Rejected", value: "approval_expired" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "CheckTimedOut":
@@ -727,40 +663,40 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state WaitingApproval`);
         }
       }
-      // payout.gamma:349
+      // payout.gamma:313
       case "Paying": {
         const p = state.value;
         switch (event.kind) {
-          // payout.gamma:352
+          // payout.gamma:316
           case "Bank.bank_payout::Paid":
           {
             const receipt = event.payload as ReceiptId;
             emits.push({ kind: "Host.log", payload: { event: "payout_paid", req: req } });
-            // payout.gamma:354
+            // payout.gamma:318
             return { nextState: { tag: "Paid", value: receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:357
+          // payout.gamma:321
           case "Bank.bank_payout::Fatal":
           {
             const why = event.payload as string;
             emits.push({ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: why } });
-            // payout.gamma:359
+            // payout.gamma:323
             return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:362
+          // payout.gamma:326
           case "Bank.bank_payout::Expired":
           {
             emits.push({ kind: "Host.log", payload: { event: "payout_expired_reconcile", req: req } });
-            // payout.gamma:364
+            // payout.gamma:328
             return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:367
+          // payout.gamma:331
           case "Bank.bank_payout::TimedOut":
           case "Bank.bank_payout::UncertainCrash":
           {
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_lookup", payload: { key: p.key }, readonly: true, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "payout_reconciling", req: req } });
-            // payout.gamma:370
+            // payout.gamma:334
             return { nextState: { tag: "Reconciling", value: p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "Cancel":
@@ -790,34 +726,34 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Paying`);
         }
       }
-      // payout.gamma:374
+      // payout.gamma:338
       case "Reconciling": {
         const p = state.value;
         switch (event.kind) {
-          // payout.gamma:377
+          // payout.gamma:341
           case "Bank.bank_lookup::Found":
           {
             const receipt = event.payload as ReceiptId;
             emits.push({ kind: "Host.log", payload: { event: "payout_reconciled_paid", req: req } });
-            // payout.gamma:379
+            // payout.gamma:343
             return { nextState: { tag: "Paid", value: receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:382
+          // payout.gamma:346
           case "Bank.bank_lookup::NotFound":
           case "Bank.bank_lookup::TimedOut":
           {
             if ((nowMs >= p.safeUntil)) {
               emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: req } });
-              // payout.gamma:385
+              // payout.gamma:349
               return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               if ((p.attempts >= 5)) {
                 emits.push({ kind: "Host.log", payload: { event: "payout_max_attempts", req: req } });
-                // payout.gamma:388
+                // payout.gamma:352
                 return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               } else {
                 emits.push({ kind: "Host.log", payload: { event: "payout_retry_scheduled", req: req } });
-                // payout.gamma:391
+                // payout.gamma:355
                 return { nextState: { tag: "RetryWait", value: p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RetryNow", delayMs: 5000 }] as TimerSpec[] };
               }
             }
@@ -851,21 +787,21 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Reconciling`);
         }
       }
-      // payout.gamma:395
+      // payout.gamma:359
       case "RetryWait": {
         const p = state.value;
         switch (event.kind) {
-          // payout.gamma:398
+          // payout.gamma:362
           case "RetryNow":
           {
             if ((nowMs >= p.safeUntil)) {
               emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: req } });
-              // payout.gamma:401
+              // payout.gamma:365
               return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: p.token, amount: amount, key: p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: p.safeUntil });
               emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: req } });
-              // payout.gamma:405
+              // payout.gamma:369
               return { nextState: { tag: "Paying", value: { ...p, attempts: (p.attempts + 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             }
           }

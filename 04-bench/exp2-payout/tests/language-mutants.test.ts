@@ -5,6 +5,7 @@
 //   P3 (E0109 + RefinementError): `where` refinements checked statically on constants AND at runtime
 //   P4 (E0204 vs strict tsc): Parallel obligation leak — dropping hanging `compliance` on `Budget::Fail`
 //   P5 (E0207): Cross-type linear close cheating (`close ch` inside `run_budget::Pass`)
+//   P6 (E0209 + E0606): Borrowing `if let` blocks closing, moving, invalid tags, and mid-block transitions
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -72,7 +73,7 @@ function checkTsBaseline(mutatedTs: string): { status: number; output: string; e
   }
 }
 
-describe("Experiment 2: Language feature & mutant gate (P1-P5)", () => {
+describe("Experiment 2: Language feature & mutant gate (P1-P6)", () => {
   const origGamma = fs.readFileSync(PAYOUT_SRC, "utf8");
   const origTs = fs.readFileSync(TS_BASELINE_SRC, "utf8");
 
@@ -213,5 +214,54 @@ describe("Experiment 2: Language feature & mutant gate (P1-P5)", () => {
     assert.equal(res.status, 1);
     assert.match(res.output, /E0207/);
     assert.match(res.output, /ComplianceCheckHandle/);
+  });
+
+  it("P6 (E0209 + E0606): borrowing `if let` blocks closing, moving, invalid tags, and mid-block transitions", () => {
+    // P6a: Attempting `close bh` inside `if let Some(bh) = s.budget` -> rejected with E0209!
+    const closeBorrowed = origGamma.replace(
+      `      if let Some(bh) = s.budget {\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+      `      if let Some(bh) = s.budget {\n        close bh\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+    );
+    assert.notEqual(closeBorrowed, origGamma, "P6a mutation must change source");
+    const resA = runGammaCheckWithApproval(closeBorrowed);
+    assert.equal(resA.status, 1);
+    assert.match(resA.output, /E0209/);
+
+    // P6b: Attempting to move/duplicate borrowed `bh` via `let stolen = bh` -> rejected with E0209!
+    const moveBorrowed = origGamma.replace(
+      `      if let Some(bh) = s.budget {\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+      `      if let Some(bh) = s.budget {\n        let stolen = bh\n        send Checks.cancel_budget(req, stolen.check_id, timeout: 5s)\n      }`,
+    );
+    assert.notEqual(moveBorrowed, origGamma, "P6b mutation must change source");
+    const resB = runGammaCheckWithApproval(moveBorrowed);
+    assert.equal(resB.status, 1);
+    assert.match(resB.output, /E0209/);
+
+    // P6c: Attempting to move outer linear `s.compliance` inside `if let Some(bh) = s.budget` -> rejected with E0209!
+    const moveOuter = origGamma.replace(
+      `      if let Some(bh) = s.budget {\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+      `      if let Some(bh) = s.budget {\n        let stolen = s.compliance\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+    );
+    assert.notEqual(moveOuter, origGamma, "P6c mutation must change source");
+    const resC = runGammaCheckWithApproval(moveOuter);
+    assert.equal(resC.status, 1);
+    assert.match(resC.output, /E0209/);
+
+    // P6d: Unknown variant tag in `if let` -> rejected with E0606!
+    const badTag = origGamma.replace(`if let Some(bh) = s.budget`, `if let Bogus(bh) = s.budget`);
+    assert.notEqual(badTag, origGamma, "P6d mutation must change source");
+    const resD = runGammaCheckWithApproval(badTag);
+    assert.equal(resD.status, 1);
+    assert.match(resD.output, /E0606/);
+
+    // P6e: `enter` inside non-terminating `if let` -> rejected cleanly by parser!
+    const badTransition = origGamma.replace(
+      `      if let Some(bh) = s.budget {\n        send Checks.cancel_budget(req, bh.check_id, timeout: 5s)\n      }`,
+      `      if let Some(bh) = s.budget {\n        enter Cancelled\n      }`,
+    );
+    assert.notEqual(badTransition, origGamma, "P6e mutation must change source");
+    const resE = runGammaCheckWithApproval(badTransition);
+    assert.equal(resE.status, 1);
+    assert.match(resE.output, /not allowed inside non-terminating `if let`/);
   });
 });
