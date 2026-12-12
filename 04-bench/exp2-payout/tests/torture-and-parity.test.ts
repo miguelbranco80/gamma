@@ -33,6 +33,7 @@ import {
 } from "../src/generated/payout-flow.ts";
 import { tsBaselinePayoutFlow } from "../ts-baseline/payout-flow.ts";
 
+const SCENARIO_START = 1_000_000;
 const DAY_MS = 86_400_000;
 
 function tmpDb(prefix: string): { dir: string; dbPath: string } {
@@ -56,7 +57,7 @@ async function runParityScenario<S extends StateTag>(
     record: (label: string) => void;
   }) => Promise<void>,
 ): Promise<ObservedStep[]> {
-  let now = 1_000_000;
+  let now = SCENARIO_START;
   const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "parity-boot", nowMs: () => now });
   let sendHandler: (c: OutboxClaim) => Promise<SendReply> = async () => ({ tag: "TimedOut" });
   let emits: string[] = [];
@@ -380,6 +381,86 @@ describe("Experiment 2: PayoutFlow torture tests & TS-vs-Gamma parity", () => {
       assert.ok(sent.includes("Checks.run_budget"));
       assert.ok(sent.includes("Checks.run_compliance"));
       assert.ok(sent.includes("Checks.cancel_compliance"));
+    } finally {
+      store.close();
+    }
+  });
+
+  it("Stops after five payout attempts even when every lookup returns NotFound", async () => {
+    const calls: string[] = [];
+    await runParityScenario(payoutFlowMachine, async ({ runner, setSendHandler, advance }) => {
+      setSendHandler(async ({ kind }) => {
+        if (kind === "Checks.run_budget" || kind === "Checks.run_compliance") return { tag: "Pass" };
+        calls.push(kind);
+        if (kind === "Bank.bank_payout") return { tag: "TimedOut" };
+        if (kind === "Bank.bank_lookup") return { tag: "NotFound" };
+        throw new Error(`Unexpected send: ${kind}`);
+      });
+      runner.create("p1", { req: "p1", amount: 100 });
+      runner.dispatch("p1", { kind: "Approve", payload: { who: "bob", sig: "sig:p1:bob", epoch: 1 } });
+      // Allow time for a sixth attempt. Count actual bank calls independently of the stored counter.
+      for (let i = 0; i < 6; i++) {
+        await runner.pumpUntilQuiescent("p1");
+        advance(5_000);
+      }
+      assert.deepEqual(calls, Array(5).fill(["Bank.bank_payout", "Bank.bank_lookup"]).flat());
+      assert.deepEqual(runner.getState("p1")?.state, { tag: "NeedsReconciliation", value: "payout:p1" });
+    });
+  });
+
+  it("Reuses the original payout key, amount and deadline across lookup and retry", async () => {
+    const calls: Array<[string, unknown, number | null]> = [];
+    await runParityScenario(payoutFlowMachine, async ({ runner, setSendHandler, advance }) => {
+      let payouts = 0;
+      setSendHandler(async ({ kind, payload, safeUntilMs }) => {
+        if (kind === "Checks.run_budget" || kind === "Checks.run_compliance") return { tag: "Pass" };
+        const { key, amount } = payload as { key: string; amount?: number };
+        calls.push([kind, { key, amount }, safeUntilMs]);
+        if (kind === "Bank.bank_lookup") return { tag: "NotFound" };
+        if (kind !== "Bank.bank_payout") throw new Error(`Unexpected send: ${kind}`);
+        return ++payouts === 1 ? { tag: "TimedOut" } : { tag: "Paid", value: "receipt" };
+      });
+      runner.create("p1", { req: "p1", amount: 310 });
+      runner.dispatch("p1", { kind: "Approve", payload: { who: "bob", sig: "sig:p1:bob", epoch: 1 } });
+      await runner.pumpUntilQuiescent("p1");
+      advance(5_000);
+      await runner.pumpUntilQuiescent("p1");
+      const deadline = SCENARIO_START + 6 * DAY_MS;
+      assert.deepEqual(calls, [
+        ["Bank.bank_payout", { key: "payout:p1", amount: 310 }, deadline],
+        ["Bank.bank_lookup", { key: "payout:p1", amount: undefined }, null],
+        ["Bank.bank_payout", { key: "payout:p1", amount: 310 }, deadline],
+      ]);
+      assert.deepEqual(runner.getState("p1")?.state, { tag: "Paid", value: "receipt" });
+    });
+  });
+
+  it("Replays invalid then valid early approvals in FIFO order and pays once", async () => {
+    const approvals: string[] = [];
+    const payouts: unknown[] = [];
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "fifo", nowMs: () => 1_000_000 });
+    const runner = createRunner(payoutFlowMachine, store, {
+      execEmit({ payload }) {
+        const { event } = payload as { event: string };
+        if (event.startsWith("approval_")) approvals.push(event);
+      },
+      async execSend({ kind, payload }) {
+        if (kind === "Checks.run_budget" || kind === "Checks.run_compliance") return { tag: "Pass" };
+        if (kind !== "Bank.bank_payout") throw new Error(`Unexpected send: ${kind}`);
+        payouts.push(payload);
+        return { tag: "Paid", value: "receipt" };
+      },
+    });
+    try {
+      runner.create("p1", { req: "p1", amount: 120 });
+      for (const [who, sig] of [["alice", "invalid"], ["bob", "sig:p1:bob"]] as const) {
+        const result = runner.dispatch("p1", { kind: "Approve", eventId: who, payload: { who, sig, epoch: 1 } });
+        assert.equal(result.deferred, true);
+      }
+      await runner.pumpUntilQuiescent("p1");
+      assert.deepEqual(approvals, ["approval_invalid", "approval_accepted"]);
+      assert.deepEqual(payouts, [{ token: { req: "p1", approver: "bob", epoch: 1 }, amount: 120, key: "payout:p1" }]);
+      assert.deepEqual(runner.getState("p1")?.state, { tag: "Paid", value: "receipt" });
     } finally {
       store.close();
     }

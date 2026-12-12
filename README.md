@@ -33,7 +33,7 @@ gamma/
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # 44/44 tests (33 exp1-scheduler + 11 exp2-payout torture/parity/language-mutant tests)
+npm test                  # 47/47 tests (33 exp1-scheduler + 14 exp2-payout torture/parity/language-mutant tests)
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
 npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation (7 exp1 + 6 exp2; requires JDK + tools/tla2tools.jar)
 ```
@@ -43,7 +43,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 - **Language quickstart (read first):** [QUICKSTART.md](QUICKSTART.md) — all 10 implemented `γ` language concepts & syntax in isolation (no big examples mixed in).
 - **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
 - **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, `sqlc`-style generated `createTaskScheduler(...)` client, live HTTP service + worker (`src/`), exhaustive TS baseline, and **43/43 passing tests** (incl. boundary-drift `tsc` tests, TLC + SQLite trace validation, and real `kill -9` recovery).
-- **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation (verified):** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), borrowing `if let` (`E0209`) on parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), and TLC + SQLite trace validation (**17/17 passing tests**).
+- **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation (verified):** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), borrowing `if let` (`E0209`) on parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), and TLC + SQLite trace validation (**20/20 passing tests**).
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
 - **Design thesis & candidate guides:** [03-designs/gamma-thesis.md](03-designs/gamma-thesis.md) · [Bet 1: Statecharts + P](03-designs/gamma-guide-bet1-statechart.md) · [Bet 2: Synchronous Direct Flow](03-designs/gamma-guide-bet2-syncflow.md) — our falsifiable four-pillar hypothesis plus two trace-matched Go-style execution-model candidates.
 - **Studies & references:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) (13 active systems incl. Reliable State Machines + 5 historical pillars) · [02-studies/execution-models.md](02-studies/execution-models.md) (7 control-flow models from Statecharts and Céu to algebraic effects and choreographies).
