@@ -33,7 +33,7 @@ gamma/
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # 47/47 tests (33 exp1-scheduler + 14 exp2-payout torture/parity/language-mutant tests)
+npm test                  # 54/54 tests (7 compiler + 33 exp1-scheduler + 14 exp2-payout)
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
 npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation (7 exp1 + 6 exp2; requires JDK + tools/tla2tools.jar)
 ```
