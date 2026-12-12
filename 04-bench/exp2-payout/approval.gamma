@@ -1,0 +1,23 @@
+// Pure verified library module (`approval.gamma`) — NO `machine` block required.
+// Owns the `sealed type ApprovalToken` capability firewall:
+// any other module importing this file (`use "./approval.gamma"`) can hold and pass
+// `ApprovalToken`, but attempting to construct `ApprovalToken { ... }` directly
+// outside `module Approval` is rejected statically with `E0503`.
+
+module Approval
+version 1
+
+sealed type ApprovalToken {
+  req: String,
+  approver: String,
+  epoch: Nat,
+}
+
+fn verify(req: String, who: String, sig: String, epoch: Nat) -> Result<ApprovalToken, String> {
+  let expected = "sig:" + req + ":" + who
+  if sig == expected && who != "" && epoch > 0 {
+    Ok(ApprovalToken { req: req, approver: who, epoch: epoch })
+  } else {
+    Err("invalid_approval_signature")
+  }
+}

@@ -1,0 +1,445 @@
+// Experiment 2 Single-Source TLA+ / TLC Verification + Runtime Trace Validation (B_impl <= B_spec):
+//   1. Clean `payout.gamma` passes TLC (0 deadlocks, TypeOK, 2 safety invariants, 4 temporal liveness properties).
+//   2. 3 TLC Mutants (PT1–PT3) pass `gamma check` statically, then are CAUGHT by TLC from the same `.gamma` AST:
+//        - PT1: Removing `now >= p.safe_until` cutoff in `Reconciling` -> `Live_settling_eventually_finishes` fails
+//        - PT2: Approval bypass (`Checking` jumps directly to `Paid` after second `Pass`) -> `Inv_paid_requires_approval` fails
+//        - PT3: `Draining` livelock (re-sends cancel and stays in `Draining` on `Drained`) -> `Live_draining_eventually_finishes` fails
+//   3. Runtime Trace Validation (`B_impl <= B_spec`): 4 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
+//      in TLC, verifying `state`, `lin_budget`, `lin_compliance`, `outbox` (set), and `slot_target` at every transition.
+//   4. Real `SqliteGammaStore` adapter mutant dropping outbox insert on `Budget::Fail` -> REJECTED by TLC (`Deadlock reached`).
+
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+
+import {
+  createRunner,
+  SqliteGammaStore,
+  type OutboxClaim,
+  type SendReply,
+  type TraceStep,
+} from "@gamma/runtime";
+import { payoutFlowMachine } from "../src/generated/payout-flow.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "..");
+const REPO_ROOT = path.resolve(ROOT, "../..");
+const GAMMA_BIN = path.join(REPO_ROOT, "node_modules/.bin/gamma");
+const APPROVAL_SRC = path.join(ROOT, "approval.gamma");
+const PAYOUT_SRC = path.join(ROOT, "payout.gamma");
+const TLA_DIR = path.join(ROOT, "src/generated/tla");
+const TLC_JAR = process.env.TLC_JAR ?? path.join(REPO_ROOT, "tools/tla2tools.jar");
+const DAY_MS = 86_400_000;
+
+function compileAndRunTlc(payoutSource: string): {
+  checkStatus: number;
+  checkOutput: string;
+  tlcStatus: number;
+  tlcOutput: string;
+} {
+  assert.ok(fs.existsSync(TLC_JAR), `tla2tools.jar not found at ${TLC_JAR} (set TLC_JAR env var)`);
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-exp2-tlc-"));
+  fs.copyFileSync(APPROVAL_SRC, path.join(workDir, "approval.gamma"));
+  const srcFile = path.join(workDir, "payout.gamma");
+  const tlaDir = path.join(workDir, "tla");
+  fs.writeFileSync(srcFile, payoutSource, "utf8");
+
+  try {
+    const chk = spawnSync(GAMMA_BIN, ["check", srcFile], { encoding: "utf8" });
+    const checkOutput = `${chk.stdout}${chk.stderr}`;
+    if ((chk.status ?? 1) !== 0) {
+      return { checkStatus: chk.status ?? 1, checkOutput, tlcStatus: -1, tlcOutput: "" };
+    }
+
+    const gen = spawnSync(GAMMA_BIN, ["tla", srcFile, tlaDir], { encoding: "utf8" });
+    assert.equal(gen.status, 0, `gamma tla failed:\n${gen.stderr}`);
+
+    const tlc = spawnSync(
+      "java",
+      [
+        "-XX:+UseParallelGC",
+        "-cp",
+        TLC_JAR,
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-cleanup",
+        "-config",
+        path.join(tlaDir, "PayoutFlow.cfg"),
+        path.join(tlaDir, "PayoutFlow.tla"),
+      ],
+      { encoding: "utf8", cwd: tlaDir },
+    );
+
+    return {
+      checkStatus: 0,
+      checkOutput,
+      tlcStatus: tlc.status ?? 1,
+      tlcOutput: `${tlc.stdout}${tlc.stderr}`,
+    };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+interface PayoutTlaTraceEntry {
+  readonly ev: string;
+  readonly state: string;
+  readonly linBudget: boolean;
+  readonly linCompliance: boolean;
+  readonly outbox: readonly string[];
+  readonly slotTarget: string;
+}
+
+function extractLinearFlags(val: unknown): { linBudget: boolean; linCompliance: boolean } {
+  const obj = val as { budget?: { tag?: string }; compliance?: { tag?: string } } | undefined;
+  return {
+    linBudget: obj?.budget?.tag === "Some",
+    linCompliance: obj?.compliance?.tag === "Some",
+  };
+}
+
+function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] {
+  const out: PayoutTlaTraceEntry[] = [];
+  let crossedSafe = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const s = raw[i]!;
+    const outbox = s.activeOutboxKinds ?? (s.activeOutboxKind === "NONE" ? [] : [s.activeOutboxKind]);
+    const { linBudget, linCompliance } = extractLinearFlags(s.stateValue);
+
+    if (i === 0) {
+      out.push({
+        ev: "Init",
+        state: s.stateTag,
+        linBudget,
+        linCompliance,
+        outbox,
+        slotTarget: s.slotTarget,
+      });
+      continue;
+    }
+
+    const needsClockAdvance = !crossedSafe && (s.pastSafeUntil || s.eventKind.endsWith("::Expired"));
+    if (needsClockAdvance) {
+      const prev = out[out.length - 1]!;
+      out.push({
+        ev: "__clock_past_safe",
+        state: prev.state,
+        linBudget: prev.linBudget,
+        linCompliance: prev.linCompliance,
+        outbox: prev.outbox,
+        slotTarget: prev.slotTarget,
+      });
+      crossedSafe = true;
+    }
+
+    out.push({
+      ev: s.eventKind,
+      state: s.stateTag,
+      linBudget,
+      linCompliance,
+      outbox,
+      slotTarget: s.slotTarget,
+    });
+  }
+  return out;
+}
+
+function validatePayoutTraceInTlc(label: string, rawTrace: readonly TraceStep[]): { ok: boolean; output: string } {
+  assert.ok(fs.existsSync(TLC_JAR), `tla2tools.jar not found at ${TLC_JAR}`);
+  const entries = normalizePayoutTrace(rawTrace);
+  assert.ok(entries.length >= 2, `trace ${label} must have at least 2 states`);
+
+  const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-exp2-trace-"));
+  fs.copyFileSync(path.join(TLA_DIR, "PayoutFlow.tla"), path.join(workDir, "PayoutFlow.tla"));
+
+  try {
+    const tlaRecords = entries
+      .map((e) => {
+        const outboxSet = `{${e.outbox.map((k) => `"${k}"`).join(", ")}}`;
+        return `  [ev |-> "${e.ev}", state |-> "${e.state}", lin_budget |-> ${e.linBudget ? "TRUE" : "FALSE"}, lin_compliance |-> ${e.linCompliance ? "TRUE" : "FALSE"}, outbox |-> ${outboxSet}, slot_target |-> "${e.slotTarget}"]`;
+      })
+      .join(",\n");
+
+    const traceTla = `---- MODULE PayoutFlowTrace ----
+EXTENDS PayoutFlow, Naturals, Sequences
+
+VARIABLE idx
+
+Trace == <<
+${tlaRecords}
+>>
+
+TraceInit ==
+  /\\ idx = 1
+  /\\ Init
+  /\\ state = Trace[1].state
+  /\\ lin_budget = Trace[1].lin_budget
+  /\\ lin_compliance = Trace[1].lin_compliance
+  /\\ outbox = Trace[1].outbox
+  /\\ slot_target = Trace[1].slot_target
+
+TraceNext ==
+  \\/ /\\ idx < Len(Trace)
+     /\\ StepForEvent(Trace[idx + 1].ev)
+     /\\ state' = Trace[idx + 1].state
+     /\\ lin_budget' = Trace[idx + 1].lin_budget
+     /\\ lin_compliance' = Trace[idx + 1].lin_compliance
+     /\\ outbox' = Trace[idx + 1].outbox
+     /\\ slot_target' = Trace[idx + 1].slot_target
+     /\\ idx' = idx + 1
+  \\/ /\\ idx = Len(Trace)
+     /\\ UNCHANGED <<vars, idx>>
+
+TraceSpec == TraceInit /\\ [][TraceNext]_<<vars, idx>>
+====
+`;
+
+    const traceCfg = `SPECIFICATION TraceSpec
+CHECK_DEADLOCK TRUE
+INVARIANT TypeOK
+INVARIANT Inv_no_terminal_with_live_check
+INVARIANT Inv_paid_requires_approval
+`;
+
+    fs.writeFileSync(path.join(workDir, "PayoutFlowTrace.tla"), traceTla, "utf8");
+    fs.writeFileSync(path.join(workDir, "PayoutFlowTrace.cfg"), traceCfg, "utf8");
+
+    const res = spawnSync(
+      "java",
+      [
+        "-XX:+UseParallelGC",
+        "-cp",
+        TLC_JAR,
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-cleanup",
+        "-config",
+        path.join(workDir, "PayoutFlowTrace.cfg"),
+        path.join(workDir, "PayoutFlowTrace.tla"),
+      ],
+      { encoding: "utf8", cwd: workDir },
+    );
+
+    const output = `${res.stdout}${res.stderr}`;
+    return { ok: res.status === 0 && /Model checking completed\. No error has been found\./.test(output), output };
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace validation", () => {
+  const origGamma = fs.readFileSync(PAYOUT_SRC, "utf8");
+
+  it("clean payout.gamma passes TLC: 0 deadlocks, TypeOK, 2 safety invariants, and 4 temporal liveness properties", () => {
+    const res = compileAndRunTlc(origGamma);
+    assert.equal(res.checkStatus, 0, res.checkOutput);
+    assert.equal(res.tlcStatus, 0, `Expected TLC to pass cleanly, got:\n${res.tlcOutput}`);
+    assert.match(res.tlcOutput, /Model checking completed\. No error has been found\./);
+  });
+
+  it("TLC Liveness Mutant PT1 (remove `now >= p.safe_until` cutoff in Reconciling): PASSES gamma check, CAUGHT by TLC", () => {
+    // Realistic bug: developer forgets the absolute `safe_until` check in Reconciling and always loops to RetryWait
+    // (or only checks attempts without a clock-based cutoff in the abstract model -> infinite retry cycle in Reconciling/RetryWait!).
+    const mutated = origGamma.replace(
+      `    on Bank.bank_lookup::{NotFound | TimedOut} =>\n      if now >= p.safe_until {\n        emit Host.log("payout_past_safe_until", req)\n        enter NeedsReconciliation(p.key)\n      } else if p.attempts >= 5 {\n        emit Host.log("payout_max_attempts", req)\n        enter NeedsReconciliation(p.key)\n      } else {\n        emit Host.log("payout_retry_scheduled", req)\n        enter RetryWait(p)\n      }`,
+      `    on Bank.bank_lookup::{NotFound | TimedOut} => {\n      emit Host.log("payout_retry_scheduled", req)\n      enter RetryWait(p)\n    }`,
+    );
+    assert.notEqual(mutated, origGamma, "PT1 mutation must change source");
+
+    const res = compileAndRunTlc(mutated);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass PT1, got:\n${res.checkOutput}`);
+    assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject infinite Reconciling->RetryWait loop PT1!");
+    assert.match(res.tlcOutput, /Live_settling_eventually_finishes/);
+  });
+
+  it("TLC Safety Mutant PT2 (approval bypass from Checking straight to Paid): PASSES gamma check, CAUGHT by TLC", () => {
+    // Realistic business-logic bug: when both checks pass, close both linear handles validly then enter Paid("auto-bypass")
+    // without ever receiving `Approve`. Linear types & type-checking are happy — TLC catches `Inv_paid_requires_approval`!
+    const mutated = origGamma.replace(
+      `            None     => enter WaitingApproval { notes: None }`,
+      `            None     => enter Paid("auto-bypass")`,
+    );
+    assert.notEqual(mutated, origGamma, "PT2 mutation must change source");
+
+    const res = compileAndRunTlc(mutated);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass PT2, got:\n${res.checkOutput}`);
+    assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject unapproved Paid PT2!");
+    assert.match(res.tlcOutput, /Invariant Inv_paid_requires_approval is violated/);
+  });
+
+  it("TLC Liveness Mutant PT3 (Draining livelock on cancel_compliance::Drained): PASSES gamma check, CAUGHT by TLC", () => {
+    // Realistic bug: `cancel_compliance::Drained` accidentally re-sends `cancel_compliance` and stays in Draining
+    // (preserving `Some(ch)` so linear checking passes!). TLC catches `Live_draining_eventually_finishes`!
+    const mutated = origGamma.replace(
+      `    on Checks.cancel_compliance::Drained =>\n      match d.compliance {\n        Some(ch) => {\n          close ch\n          match d.budget {\n            Some(bh) => stay Draining { budget: Some(bh), compliance: None, target: d.target }\n            None =>\n              match d.target {\n                ToCancelled => {\n                  emit Host.log("payout_cancelled", req)\n                  enter Cancelled\n                }\n                ToRejected(why) => {\n                  emit Host.log_reason("payout_rejected", why)\n                  enter Rejected(why)\n                }\n              }\n          }\n        }\n        None => stay Draining(d)\n      }`,
+      `    on Checks.cancel_compliance::Drained =>\n      match d.compliance {\n        Some(ch) => {\n          send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)\n          emit Host.log("bug_drain_loop", req)\n          stay Draining { budget: d.budget, compliance: Some(ch), target: d.target }\n        }\n        None => stay Draining(d)\n      }`,
+    );
+    assert.notEqual(mutated, origGamma, "PT3 mutation must change source");
+
+    const res = compileAndRunTlc(mutated);
+    assert.equal(res.checkStatus, 0, `Expected gamma check to pass PT3, got:\n${res.checkOutput}`);
+    assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject Draining livelock PT3!");
+    assert.match(res.tlcOutput, /Live_draining_eventually_finishes/);
+  });
+
+  it("Runtime trace validation (B_impl <= B_spec): 4 real SQLite PayoutFlow runs verified against PayoutFlow.tla", async () => {
+    const scenarios: Array<{
+      name: string;
+      run: (ctx: {
+        advance: (ms: number) => void;
+        store: SqliteGammaStore;
+        runner: ReturnType<typeof createRunner<any, any, any, any>>;
+        setSend: (fn: (c: OutboxClaim) => Promise<SendReply>) => void;
+      }) => Promise<void>;
+    }> = [
+      {
+        name: "happy-path-with-deferred-approve",
+        run: async ({ runner, setSend }) => {
+          setSend(async (c) => {
+            if (c.kind === "Checks.run_budget" || c.kind === "Checks.run_compliance") return { tag: "Pass" };
+            if (c.kind === "Bank.bank_payout") return { tag: "Paid", value: "rcpt-1" };
+            return { tag: "TimedOut" };
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          runner.dispatch("p1", { kind: "Approve", payload: { who: "miguel", sig: "sig:p1:miguel", epoch: 1 }, eventId: "ev-a" });
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "Paid", value: "rcpt-1" });
+        },
+      },
+      {
+        name: "fail-fast-budget-fail-drains-compliance",
+        run: async ({ runner, setSend }) => {
+          setSend(async (c) => {
+            if (c.kind === "Checks.run_budget") return { tag: "Fail", value: "over_budget" };
+            if (c.kind === "Checks.run_compliance") return { tag: "Pass" };
+            if (c.kind === "Checks.cancel_compliance") return { tag: "Drained" };
+            return { tag: "TimedOut" };
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "Rejected", value: "over_budget" });
+        },
+      },
+      {
+        name: "cancel-both-live-drains-both",
+        run: async ({ runner, setSend }) => {
+          setSend(async (c) => {
+            if (c.kind === "Checks.cancel_budget" || c.kind === "Checks.cancel_compliance") return { tag: "Drained" };
+            return { tag: "TimedOut" };
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          runner.dispatch("p1", { kind: "Cancel", eventId: "ev-c" });
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "Cancelled" });
+        },
+      },
+      {
+        name: "8-day-outage-reconciling-needs-reconciliation",
+        run: async ({ runner, advance, setSend }) => {
+          setSend(async (c) => {
+            if (c.kind === "Checks.run_budget" || c.kind === "Checks.run_compliance") return { tag: "Pass" };
+            if (c.kind === "Bank.bank_payout") {
+              // Simulate crash/timeout then 8 days elapsing before bank_lookup completes
+              advance(8 * DAY_MS);
+              return { tag: "UncertainCrash" };
+            }
+            if (c.kind === "Bank.bank_lookup") return { tag: "NotFound" };
+            return { tag: "TimedOut" };
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          await runner.pumpUntilQuiescent("p1");
+          runner.dispatch("p1", { kind: "Approve", payload: { who: "miguel", sig: "sig:p1:miguel", epoch: 1 }, eventId: "ev-a" });
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "NeedsReconciliation", value: "payout:p1" });
+        },
+      },
+    ];
+
+    for (const sc of scenarios) {
+      let now = 1_000_000;
+      const trace: TraceStep[] = [];
+      let sendFn: (c: OutboxClaim) => Promise<SendReply> = async () => ({ tag: "TimedOut" });
+      const store = new SqliteGammaStore({
+        dbPath: ":memory:",
+        bootId: "trace-boot",
+        nowMs: () => now,
+        onTrace: (step) => trace.push(step),
+      });
+      const runner = createRunner(payoutFlowMachine, store, {
+        execEmit: () => {},
+        execSend: (c) => sendFn(c),
+      });
+
+      try {
+        await sc.run({
+          advance: (ms) => {
+            now += ms;
+          },
+          store,
+          runner,
+          setSend: (fn) => {
+            sendFn = fn;
+          },
+        });
+      } finally {
+        store.close();
+      }
+
+      const res = validatePayoutTraceInTlc(sc.name, trace);
+      assert.equal(res.ok, true, `Trace validation failed for scenario "${sc.name}":\n${res.output}`);
+    }
+  });
+
+  it("Trace-validation Adapter Mutant PTV1: real SqliteGammaStore dropping cancel_compliance on Draining is REJECTED by TLC", () => {
+    class M_DropCancelOutbox extends SqliteGammaStore {
+      protected override persistTransitionInTx<S extends { readonly tag: string }>(
+        id: string,
+        schemaVer: number,
+        expectedVer: number | null,
+        nextAttemptId: number,
+        res: any,
+        isTerminal: boolean,
+        now: number,
+        contextJson?: string,
+      ): void {
+        const broken = res.nextState.tag === "Draining" ? { ...res, outboxCmds: [] } : res;
+        super.persistTransitionInTx(id, schemaVer, expectedVer, nextAttemptId, broken, isTerminal, now, contextJson);
+      }
+    }
+
+    const trace: TraceStep[] = [];
+    const store = new M_DropCancelOutbox({
+      dbPath: ":memory:",
+      bootId: "bad-boot",
+      nowMs: () => 1_000_000,
+      onTrace: (s) => trace.push(s),
+    });
+    const runner = createRunner(payoutFlowMachine, store, {
+      execEmit: () => {},
+      execSend: async () => ({ tag: "Drained" }),
+    });
+    try {
+      runner.create("p-bad", { req: "p-bad", amount: 100 });
+      const claims = store.claimPendingOutbox("p-bad", 1_000_000);
+      const budgetClaim = claims.find((c) => c.kind === "Checks.run_budget")!;
+      runner.dispatch("p-bad", {
+        kind: "Checks.run_budget::Fail",
+        payload: "over_limit",
+        attemptId: budgetClaim.attemptId,
+        claimGen: budgetClaim.claimGen,
+      });
+    } finally {
+      store.close();
+    }
+
+    // Real SQLite entered Draining with outbox = {} instead of {"Checks.cancel_compliance"} -> TLC rejects it!
+    const res = validatePayoutTraceInTlc("mutant-ptv1-drop-cancel-outbox", trace);
+    assert.equal(res.ok, false, "Expected TLC trace validation to reject real SQLite adapter dropping cancel_compliance!");
+    assert.match(res.output, /Deadlock reached/);
+  });
+});

@@ -1,0 +1,433 @@
+// ============================================================================
+// PayoutFlow — Experiment 2 (Flat Bet 1 Stress Test)
+// ============================================================================
+// Exercises the missing core language features beyond Experiment 1:
+//   1. Multi-module capability firewall: `use "./approval.gamma"` (`sealed type ApprovalToken`)
+//   2. Type aliases + `where` refinements: `type Amount = Int where self > 0`
+//   3. Pure helper functions (`fn upgrade_payment`) + full expression type-checking
+//   4. Multiple concurrent sends & multiple `Option<linear>` handles inside one state (`Checking`)
+//   5. Live `v1 -> v2` upgrade preserving partial parallel results + original 30s deadline
+//   6. Bounded retries (<= 5) + absolute 6d `safe_until` cutoff inside 7d bank key window
+// ============================================================================
+
+module PayoutFlow
+version 2
+
+use "./approval.gamma"
+
+type RequestId = String
+type ReceiptId = String
+type Amount    = Int where self > 0
+
+linear type BudgetCheckHandle     { check_id: String }
+linear type ComplianceCheckHandle { check_id: String }
+
+type DrainTarget = ToCancelled | ToRejected(String)
+
+type PaymentV1 {
+  token:      ApprovalToken,
+  attempts:   Nat,
+  safe_until: Instant,
+}
+
+type PaymentV2 {
+  token:      ApprovalToken,
+  key:        String,
+  attempts:   Nat,
+  safe_until: Instant,
+}
+
+fn upgrade_payment(req: RequestId, p: PaymentV1) -> PaymentV2 {
+  PaymentV2 {
+    token:      p.token,
+    key:        "payout:" + req,
+    attempts:   p.attempts,
+    safe_until: p.safe_until,
+  }
+}
+
+external Host {
+  emit log(event: String, req: RequestId)
+  emit log_reason(event: String, reason: String)
+}
+
+external Checks {
+  send run_budget(req: RequestId, amount: Amount, timeout: Duration)
+    -> Pass           closes BudgetCheckHandle
+     | Fail(String)   closes BudgetCheckHandle
+     | TimedOut | UncertainCrash
+
+  send cancel_budget(req: RequestId, check_id: String, timeout: Duration)
+    -> Drained        closes BudgetCheckHandle
+     | TimedOut | UncertainCrash
+
+  send run_compliance(req: RequestId, amount: Amount, timeout: Duration)
+    -> Pass           closes ComplianceCheckHandle
+     | Fail(String)   closes ComplianceCheckHandle
+     | TimedOut | UncertainCrash
+
+  send cancel_compliance(req: RequestId, check_id: String, timeout: Duration)
+    -> Drained        closes ComplianceCheckHandle
+     | TimedOut | UncertainCrash
+}
+
+external Bank {
+  send bank_payout(token: ApprovalToken, amount: Amount, key: String, timeout: Duration, safe_until: Instant)
+    -> Paid(ReceiptId) | Fatal(String) | TimedOut | Expired | UncertainCrash
+
+  send readonly bank_lookup(key: String, timeout: Duration)
+    -> Found(ReceiptId) | NotFound | TimedOut
+}
+
+event {
+  Approve { who: String, sig: String, epoch: Nat }
+  Cancel
+}
+
+states v1 {
+  Checking { budget: Option<BudgetCheckHandle>, compliance: Option<ComplianceCheckHandle> }
+  Draining { budget: Option<BudgetCheckHandle>, compliance: Option<ComplianceCheckHandle>, target: DrainTarget }
+  WaitingApproval
+  Paying(PaymentV1)
+  Reconciling(PaymentV1)
+  RetryWait(PaymentV1)
+  terminal Paid(ReceiptId)
+  terminal Rejected(String)
+  terminal Cancelled
+  terminal NeedsReconciliation
+}
+
+states v2 {
+  Checking { budget: Option<BudgetCheckHandle>, compliance: Option<ComplianceCheckHandle> }
+  Draining { budget: Option<BudgetCheckHandle>, compliance: Option<ComplianceCheckHandle>, target: DrainTarget }
+  WaitingApproval { notes: Option<String> }
+  Paying(PaymentV2)
+  Reconciling(PaymentV2)
+  RetryWait(PaymentV2)
+  terminal Paid(ReceiptId)
+  terminal Rejected(String)
+  terminal Cancelled
+  terminal NeedsReconciliation(String)
+}
+
+migrate v1 -> v2 {
+  Checking(c)         => Checking(c)
+  Draining(d)         => Draining(d)
+  WaitingApproval     => WaitingApproval { notes: None }
+  Paying(p)           => Paying(upgrade_payment(req, p))
+  Reconciling(p)      => Reconciling(upgrade_payment(req, p))
+  RetryWait(p)        => RetryWait(upgrade_payment(req, p))
+  Paid(receipt)       => Paid(receipt)
+  Rejected(reason)    => Rejected(reason)
+  Cancelled           => Cancelled
+  NeedsReconciliation => NeedsReconciliation("payout:" + req)
+}
+
+machine PayoutFlow(req: RequestId, amount: Amount) uses Host, Checks, Bank {
+
+  init() => {
+    let bh = BudgetCheckHandle { check_id: req + ":budget" }
+    let ch = ComplianceCheckHandle { check_id: req + ":compliance" }
+    send Checks.run_budget(req, amount, timeout: 10s)
+    send Checks.run_compliance(req, amount, timeout: 10s)
+    emit Host.log("payout_started", req)
+    enter Checking { budget: Some(bh), compliance: Some(ch) }
+  }
+
+  state Checking(s) after 30s => CheckTimedOut {
+    defer Approve
+
+    on Checks.run_budget::Pass =>
+      match s.budget {
+        Some(bh) => {
+          close bh
+          emit Host.log("budget_passed", req)
+          match s.compliance {
+            Some(ch) => stay Checking { budget: None, compliance: Some(ch) }
+            None     => enter WaitingApproval { notes: None }
+          }
+        }
+        None => stay Checking(s)
+      }
+
+    on Checks.run_compliance::Pass =>
+      match s.compliance {
+        Some(ch) => {
+          close ch
+          emit Host.log("compliance_passed", req)
+          match s.budget {
+            Some(bh) => stay Checking { budget: Some(bh), compliance: None }
+            None     => enter WaitingApproval { notes: None }
+          }
+        }
+        None => stay Checking(s)
+      }
+
+    // Fail-fast: if Budget fails while Compliance is hanging, cancel Compliance in durable Draining!
+    on Checks.run_budget::Fail(why) =>
+      match s.budget {
+        Some(bh) => {
+          close bh
+          emit Host.log_reason("budget_failed", why)
+          match s.compliance {
+            Some(ch) => {
+              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+              enter Draining { budget: None, compliance: Some(ch), target: ToRejected(why) }
+            }
+            None => enter Rejected(why)
+          }
+        }
+        None => stay Checking(s)
+      }
+
+    on Checks.run_compliance::Fail(why) =>
+      match s.compliance {
+        Some(ch) => {
+          close ch
+          emit Host.log_reason("compliance_failed", why)
+          match s.budget {
+            Some(bh) => {
+              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+              enter Draining { budget: Some(bh), compliance: None, target: ToRejected(why) }
+            }
+            None => enter Rejected(why)
+          }
+        }
+        None => stay Checking(s)
+      }
+
+    on Checks.run_budget::{TimedOut | UncertainCrash} | Checks.run_compliance::{TimedOut | UncertainCrash} | CheckTimedOut =>
+      match s.budget {
+        Some(bh) =>
+          match s.compliance {
+            Some(ch) => {
+              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+              emit Host.log("checks_timed_out_draining", req)
+              enter Draining { budget: Some(bh), compliance: Some(ch), target: ToRejected("checks_timed_out") }
+            }
+            None => {
+              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+              emit Host.log("checks_timed_out_draining", req)
+              enter Draining { budget: Some(bh), compliance: None, target: ToRejected("checks_timed_out") }
+            }
+          }
+        None =>
+          match s.compliance {
+            Some(ch) => {
+              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+              emit Host.log("checks_timed_out_draining", req)
+              enter Draining { budget: None, compliance: Some(ch), target: ToRejected("checks_timed_out") }
+            }
+            None => enter Rejected("checks_timed_out")
+          }
+      }
+
+    on Cancel =>
+      match s.budget {
+        Some(bh) =>
+          match s.compliance {
+            Some(ch) => {
+              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+              emit Host.log("payout_cancelling", req)
+              enter Draining { budget: Some(bh), compliance: Some(ch), target: ToCancelled }
+            }
+            None => {
+              send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+              emit Host.log("payout_cancelling", req)
+              enter Draining { budget: Some(bh), compliance: None, target: ToCancelled }
+            }
+          }
+        None =>
+          match s.compliance {
+            Some(ch) => {
+              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+              emit Host.log("payout_cancelling", req)
+              enter Draining { budget: None, compliance: Some(ch), target: ToCancelled }
+            }
+            None => enter Cancelled
+          }
+      }
+  }
+
+  state Draining(d) {
+    ignore Cancel, Approve
+
+    on Checks.cancel_budget::Drained =>
+      match d.budget {
+        Some(bh) => {
+          close bh
+          match d.compliance {
+            Some(ch) => stay Draining { budget: None, compliance: Some(ch), target: d.target }
+            None =>
+              match d.target {
+                ToCancelled => {
+                  emit Host.log("payout_cancelled", req)
+                  enter Cancelled
+                }
+                ToRejected(why) => {
+                  emit Host.log_reason("payout_rejected", why)
+                  enter Rejected(why)
+                }
+              }
+          }
+        }
+        None => stay Draining(d)
+      }
+
+    on Checks.cancel_compliance::Drained =>
+      match d.compliance {
+        Some(ch) => {
+          close ch
+          match d.budget {
+            Some(bh) => stay Draining { budget: Some(bh), compliance: None, target: d.target }
+            None =>
+              match d.target {
+                ToCancelled => {
+                  emit Host.log("payout_cancelled", req)
+                  enter Cancelled
+                }
+                ToRejected(why) => {
+                  emit Host.log_reason("payout_rejected", why)
+                  enter Rejected(why)
+                }
+              }
+          }
+        }
+        None => stay Draining(d)
+      }
+
+    on Checks.cancel_budget::{TimedOut | UncertainCrash} =>
+      match d.budget {
+        Some(bh) => {
+          send Checks.cancel_budget(req, bh.check_id, timeout: 5s)
+          emit Host.log("drain_budget_retry", req)
+          stay Draining { budget: Some(bh), compliance: d.compliance, target: d.target }
+        }
+        None => stay Draining(d)
+      }
+
+    on Checks.cancel_compliance::{TimedOut | UncertainCrash} =>
+      match d.compliance {
+        Some(ch) => {
+          send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)
+          emit Host.log("drain_compliance_retry", req)
+          stay Draining { budget: d.budget, compliance: Some(ch), target: d.target }
+        }
+        None => stay Draining(d)
+      }
+  }
+
+  state WaitingApproval(w) after 24h => ApprovalExpired {
+    on Approve(a) =>
+      match Approval.verify(req, a.who, a.sig, a.epoch) {
+        Ok(token) => {
+          let key = "payout:" + req
+          let safe_until = now + 6d
+          emit Host.log("approval_accepted", req)
+          send Bank.bank_payout(token, amount, key, timeout: 10s, safe_until: safe_until)
+          enter Paying(PaymentV2 { token: token, key: key, attempts: 1, safe_until: safe_until })
+        }
+        Err(why) => {
+          emit Host.log_reason("approval_invalid", why)
+          stay WaitingApproval(w)
+        }
+      }
+
+    on Cancel => {
+      emit Host.log("payout_cancelled", req)
+      enter Cancelled
+    }
+
+    on ApprovalExpired => {
+      emit Host.log("approval_expired", req)
+      enter Rejected("approval_expired")
+    }
+  }
+
+  state Paying(p) {
+    ignore Cancel, Approve
+
+    on Bank.bank_payout::Paid(receipt) => {
+      emit Host.log("payout_paid", req)
+      enter Paid(receipt)
+    }
+
+    on Bank.bank_payout::Fatal(why) => {
+      emit Host.log_reason("payout_fatal", why)
+      enter Rejected(why)
+    }
+
+    on Bank.bank_payout::Expired => {
+      emit Host.log("payout_expired_reconcile", req)
+      enter NeedsReconciliation(p.key)
+    }
+
+    on Bank.bank_payout::{TimedOut | UncertainCrash} => {
+      send Bank.bank_lookup(p.key, timeout: 5s)
+      emit Host.log("payout_reconciling", req)
+      enter Reconciling(p)
+    }
+  }
+
+  state Reconciling(p) {
+    ignore Cancel, Approve
+
+    on Bank.bank_lookup::Found(receipt) => {
+      emit Host.log("payout_reconciled_paid", req)
+      enter Paid(receipt)
+    }
+
+    on Bank.bank_lookup::{NotFound | TimedOut} =>
+      if now >= p.safe_until {
+        emit Host.log("payout_past_safe_until", req)
+        enter NeedsReconciliation(p.key)
+      } else if p.attempts >= 5 {
+        emit Host.log("payout_max_attempts", req)
+        enter NeedsReconciliation(p.key)
+      } else {
+        emit Host.log("payout_retry_scheduled", req)
+        enter RetryWait(p)
+      }
+  }
+
+  state RetryWait(p) after 5s => RetryNow {
+    ignore Cancel, Approve
+
+    on RetryNow =>
+      if now >= p.safe_until {
+        emit Host.log("payout_past_safe_until", req)
+        enter NeedsReconciliation(p.key)
+      } else {
+        send Bank.bank_payout(p.token, amount, p.key, timeout: 10s, safe_until: p.safe_until)
+        emit Host.log("payout_retrying", req)
+        enter Paying(p with { attempts: p.attempts + 1 })
+      }
+  }
+}
+
+contract {
+  invariant no_terminal_with_live_check:
+    always (is_terminal ==> !linear_live)
+
+  invariant paid_requires_approval:
+    always (in Paid ==> seen(Approve) && !linear_live)
+
+  liveness checking_eventually_progresses:
+    always (in Checking ~> (in WaitingApproval || in Rejected || in Cancelled))
+
+  liveness draining_eventually_finishes:
+    always (in Draining ~> (in Rejected || in Cancelled))
+
+  liveness approval_eventually_finishes:
+    always (in WaitingApproval ~> (in Paying || in Rejected || in Cancelled))
+
+  liveness settling_eventually_finishes:
+    always ((in Paying || in Reconciling || in RetryWait) ~> (in Paid || in Rejected || in NeedsReconciliation))
+
+  assumes A1_atomic_db:       "SQLite store commits state, timers, deferred inbox, and outbox atomically."
+  assumes A2_timer_progress:  "Host timers and external send timeouts/expiries eventually fire."
+  assumes A3_drain_progress:  "External cancel_budget/cancel_compliance eventually confirm Drained under retry."
+  assumes A4_bank_retention:  "Bank retains idempotency keys >= 7d; safe_until = now + 6d stays strictly inside retention."
+}
