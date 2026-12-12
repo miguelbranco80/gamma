@@ -174,3 +174,6 @@ fn main() {
         }
     }
 }
+
+#[cfg(test)]
+mod ownership_tests;

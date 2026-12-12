@@ -1,0 +1,114 @@
+use crate::{checker::Checker, parser::Parser};
+
+fn check(body: &str, expected: Option<&str>) {
+    let source = format!(
+        "module Probe
+         version 1
+         linear type Handle {{ id: String }}
+         type Pair {{ a: Handle, b: Handle }}
+         type Maybe = Option<Handle>
+         type Work = Held(Handle) | Empty
+         {body}"
+    );
+    let program = Parser::parse_source(&source).expect("probe must parse");
+    let errors = Checker::check(&program);
+    match expected {
+        Some(code) => assert!(errors.iter().any(|e| e.code == code), "{body}: {errors:?}"),
+        None => assert!(errors.is_empty(), "{body}: {errors:?}"),
+    }
+}
+
+#[test]
+fn match_requires_ownership_of_each_linear_payload() {
+    check(
+        "fn drop(h: Work) -> Bool { match h { Some => true None => false } }",
+        Some("E0606"),
+    );
+    check(
+        "fn drop(h: Handle) -> Bool { match h { Some => true None => false } }",
+        Some("E0606"),
+    );
+    for expr in [
+        "match h { Some => true None => false }",
+        "match h { Some(x) => true None => false }",
+        "match h { Some(x) => x.id == \"\" None => false }",
+    ] {
+        check(
+            &format!("fn drop(h: Maybe) -> Bool {{ {expr} }}"),
+            Some("E0204"),
+        );
+    }
+    check(
+        "fn drop(h: Result<String, Handle>) -> Bool { match h { Ok => true Err => false } }",
+        Some("E0204"),
+    );
+    check(
+        "fn drop(h: Work) -> Bool { match h { Held => true Empty => false } }",
+        Some("E0204"),
+    );
+    check(
+        "fn drop(h: Handle) -> Bool { match Some(h) { Some(x) => true None => false } }",
+        Some("E0204"),
+    );
+    check(
+        "fn keep(h: Maybe) -> Maybe { match h { Some(x) => Some(x) None => None } }",
+        None,
+    );
+    check(
+        "fn plain(h: Option<String>) -> Bool { match h { Some => true None => false } }",
+        None,
+    );
+}
+
+#[test]
+fn expression_branches_must_agree_on_ownership() {
+    for expr in [
+        "if flag { h } else { Handle { id: \"new\" } }",
+        "match m { Some => h None => Handle { id: \"new\" } }",
+    ] {
+        check(&format!("fn dup(h: Handle, flag: Bool, m: Option<String>) -> Pair {{ Pair {{ a: {expr}, b: h }} }}"), Some("E0205"));
+    }
+    check(
+        "fn dup(h: Handle, flag: Bool) -> Pair { Pair { a: if flag { h } else { h }, b: h } }",
+        Some("E0205"),
+    );
+    check(
+        "fn keep(h: Handle, m: Option<String>) -> Handle { match m { Some => h None => h } }",
+        None,
+    );
+    check(
+        "fn keep(h: Handle, flag: Bool) -> Handle { if flag { let a = h a } else { h } }",
+        None,
+    );
+}
+
+#[test]
+fn branch_results_and_locals_remain_linear() {
+    check("fn drop(flag: Bool) -> Bool { let a = if flag { None } else { Some(Handle { id: \"x\" }) } true }", Some("E0204"));
+    check("fn drop(flag: Bool) -> Bool { if flag { let a = Handle { id: \"x\" } true } else { false } }", Some("E0204"));
+    check(
+        "fn drop(h: Handle, m: Maybe) -> Maybe { match m { Some(h) => Some(h) None => Some(h) } }",
+        Some("E0204"),
+    );
+}
+
+#[test]
+fn transition_match_keeps_moves_across_nested_blocks() {
+    let machine = |arm: &str| {
+        format!(
+            "
+        event {{ Stop }}
+        states v1 {{ Running {{ item: Maybe }} terminal Done }}
+        machine Example(id: String) {{
+          init() => enter Running {{ item: Some(Handle {{ id: id }}) }}
+          state Running(s) {{
+            on Stop => match s.item {{ {arm} None => enter Done }}
+          }}
+        }}"
+        )
+    };
+    check(&machine("Some => enter Done"), Some("E0204"));
+    check(&machine("Some(x) => stay Running(s)"), Some("E0204"));
+    check(&machine("Some(x) => stay Running { item: Some(x) }"), None);
+    check(&machine("Some(x) => { let moved = x if true { stay Running { item: Some(x) } } else { stay Running { item: Some(moved) } } }"), Some("E0205"));
+}

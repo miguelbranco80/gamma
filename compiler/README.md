@@ -13,6 +13,7 @@ Zero-crate Rust compiler for flat Bet 1 `.gamma` state machines.
 From the repository root:
 
 ```bash
+cargo test --manifest-path compiler/Cargo.toml  # branch ownership regressions
 npm run build:compiler    # runs `cargo build --release` in compiler/
 npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`)
 ```

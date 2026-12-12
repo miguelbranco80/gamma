@@ -116,7 +116,7 @@ machine Billing(id: String) uses Bank {
   - **`defer Event`** — queue it durably and replay it automatically when the machine `enter`s a state.
   - **`ignore Event`** — explicitly drop it in this state.
 - **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
-  - **`enter State(...)`** — switch state: auto-cancels old timers & old pending `send`s, arms the new state's timer, and replays `defer`red events.
+  - **`enter State(...)`** — switch state: cancels old timers and marks previous outbox attempts cancelled locally (an external effect may still finish), arms the new state's timer, and replays `defer`red events.
   - **`stay State(...)`** — stay in the same state: keeps the current timer and pending `send`s alive, and does **not** replay `defer`red events.
 - **Branching (`if`, `match`, `if let`):**
   - **`if cond { ... } else { ... }`** — boolean branch (`E0110` enforces `Bool`).
@@ -124,7 +124,7 @@ machine Billing(id: String) uses Bank {
     ```gamma
     // match: exhaustive (E0606) — handle EVERY case and finish the transition
     match note {
-      Some(text) => { emit Host.log(text); enter Done }
+      Some(text) => { emit Host.log(text) enter Done }
       None       => { enter Done }
     }
 
@@ -147,15 +147,16 @@ machine Billing(id: String) uses Bank {
 ```gamma
 linear type JobHandle { job_id: String }
 ```
-- Once created, **every code path** must either pass a linear value into the next state (`enter`/`stay`) or explicitly `close` it — dropping it on any branch (`E0204`) or using it twice (`E0205`) is a compile error.
-- **`terminal` states cannot hold linear values** (`E0206`) — so you can never finish with unsettled external work.
+- Bind linear payloads in every consuming `match` arm. For example, `Some(h)` must move or close `h`. Omitting the binding or leaving it unused is an error (`E0204`). Use fresh names for linear bindings.
+- In an `if` or `match` **expression**, all paths must agree on which outer handles they move (`E0205`). A transition can do something different on each path because each path ends independently in `enter` or `stay`.
+- **`terminal` states cannot hold linear values** (`E0206`). This check tracks local handles. It cannot establish which external job actually finished.
 - You can **only** `close` a handle inside an `external` reply that authorizes it (`E0207`):
   ```gamma
   send run_job(id: String, timeout: Duration) -> Done closes JobHandle | TimedOut
   ```
-- Inside **`if let`**, linear values are **borrowed read-only** (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
+- Inside **`if let`**, linear values are **borrowed read-only** from a variable or field (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
 
-### 10. `contract` (model-checked across all interleavings by TLA+)
+### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {
   invariant safe: always (is_terminal ==> !linear_live)
@@ -166,7 +167,7 @@ contract {
 - **`invariant`** — must hold in every reachable state.
 - **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, it must eventually reach `B`.
 - **`assumes`** — documents what the outside world must uphold for the proof to apply.
-- `gamma tla` compiles the exact same `.gamma` file into TLA+ so TLC verifies these properties directly against the machine (and replays real SQLite traces against the spec).
+- `gamma tla` exports a TLA+ abstraction. TLC checks the model under its encoded fairness assumptions. The benchmark separately replays selected SQLite traces. See [known differences](ISSUES.md#verification--backends) before interpreting a pass.
 
 ---
 

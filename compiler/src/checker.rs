@@ -34,7 +34,23 @@ enum Ty {
     Any,
 }
 
+// Paths refer to resolved types, even for aliases and computed pattern inputs.
+type Obligations = BTreeMap<String, Ty>;
+
 impl Ty {
+    // None and the absent side of Ok/Err carry Any until a sibling arm supplies the type.
+    fn fill_unknowns(&mut self, other: &Ty) {
+        match (self, other) {
+            (slot @ Ty::Any, ty) => *slot = ty.clone(),
+            (Ty::Option(a), Ty::Option(b)) => a.fill_unknowns(b),
+            (Ty::Result(a, b), Ty::Result(c, d)) => {
+                a.fill_unknowns(c);
+                b.fill_unknowns(d);
+            }
+            _ => {}
+        }
+    }
+
     fn display(&self) -> String {
         match self {
             Ty::Int => "Int".into(),
@@ -489,12 +505,12 @@ impl<'a> Checker<'a> {
     fn check_functions(&mut self) {
         for f in &self.prog.functions {
             let mut env: BTreeMap<String, Ty> = BTreeMap::new();
-            let mut live: BTreeMap<String, TypeRef> = BTreeMap::new();
-            let mut consumed: BTreeMap<String, TypeRef> = BTreeMap::new();
+            let mut live: Obligations = BTreeMap::new();
+            let mut consumed: Obligations = BTreeMap::new();
             for p in &f.params {
                 env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
                 if self.is_type_ref_linear(&p.ty) {
-                    live.insert(p.name.clone(), p.ty.clone());
+                    live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
                 }
             }
             let body_ty = self.check_expr(&f.body, &env, &mut live, &mut consumed, None, None, f.line);
@@ -574,15 +590,15 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn populate_live_from_payload(&self, bind: &str, vp: &VariantPayload, out: &mut BTreeMap<String, TypeRef>) {
+    fn populate_live_from_payload(&self, bind: &str, vp: &VariantPayload, out: &mut Obligations) {
         let lfs = self.linear_fields_of_payload(vp);
         if !lfs.is_empty() {
             for (lf, lty) in lfs {
-                out.insert(format!("{}.{}", bind, lf), lty);
+                out.insert(format!("{}.{}", bind, lf), self.resolve_type_ref(&lty));
             }
         } else if let VariantPayload::Single(ty) = vp {
             if self.is_type_ref_linear(ty) {
-                out.insert(bind.to_string(), ty.clone());
+                out.insert(bind.to_string(), self.resolve_type_ref(ty));
             }
         }
     }
@@ -674,8 +690,8 @@ impl<'a> Checker<'a> {
         state_decl: &StateVariantDecl,
         provided: &TransitionPayload,
         env: &BTreeMap<String, Ty>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
         line: usize,
@@ -758,8 +774,8 @@ impl<'a> Checker<'a> {
         expected: &[FieldDecl],
         provided: &[(String, Expr)],
         env: &BTreeMap<String, Ty>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
         line: usize,
@@ -843,8 +859,8 @@ impl<'a> Checker<'a> {
         for arm in &mig.arms {
             let from_st = from_map.get(arm.from_tag.as_str()).copied();
             let mut env = base_env.clone();
-            let mut live: BTreeMap<String, TypeRef> = BTreeMap::new();
-            let mut consumed: BTreeMap<String, TypeRef> = BTreeMap::new();
+            let mut live: Obligations = BTreeMap::new();
+            let mut consumed: Obligations = BTreeMap::new();
             if let (Some(fst), Some(bind)) = (from_st, &arm.binding) {
                 env.insert(bind.clone(), self.resolve_variant_payload_ty(&fst.payload));
                 self.populate_live_from_payload(bind, &fst.payload, &mut live);
@@ -887,8 +903,8 @@ impl<'a> Checker<'a> {
         params: &[FieldDecl],
         args: &[(Option<String>, Expr)],
         env: &BTreeMap<String, Ty>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
         line: usize,
@@ -974,14 +990,14 @@ impl<'a> Checker<'a> {
 
         // 1. Check init block (types + purity + linear handle discharge)
         let mut init_env = self.base_machine_env();
-        let mut init_live: BTreeMap<String, TypeRef> = BTreeMap::new();
+        let mut init_live: Obligations = BTreeMap::new();
         for p in &machine.init.params {
             init_env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
             if self.is_type_ref_linear(&p.ty) {
-                init_live.insert(p.name.clone(), p.ty.clone());
+                init_live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
             }
         }
-        self.check_block(&machine.init.body, None, None, None, None, init_env, init_live);
+        self.check_block(&machine.init.body, None, None, None, None, init_env, init_live, Obligations::new());
 
         // 2. Build known event universe + state-scoped inflight sends
         let mut global_events: BTreeSet<String> = BTreeSet::new();
@@ -1074,7 +1090,7 @@ impl<'a> Checker<'a> {
             }
 
             let mut state_env = base_env.clone();
-            let mut base_live: BTreeMap<String, TypeRef> = BTreeMap::new();
+            let mut base_live: Obligations = BTreeMap::new();
             if let Some(bind) = &sb.binding {
                 state_env.insert(bind.clone(), self.resolve_variant_payload_ty(&st_decl.payload));
                 self.populate_live_from_payload(bind, &st_decl.payload, &mut base_live);
@@ -1118,6 +1134,7 @@ impl<'a> Checker<'a> {
                     allowed_close_type.as_deref(),
                     env,
                     live,
+                    Obligations::new(),
                 );
             }
         }
@@ -1131,9 +1148,9 @@ impl<'a> Checker<'a> {
         state_fields: Option<&[FieldDecl]>,
         allowed_close_type: Option<&str>,
         mut env: BTreeMap<String, Ty>,
-        mut live: BTreeMap<String, TypeRef>,
+        mut live: Obligations,
+        mut consumed: Obligations,
     ) {
-        let mut consumed: BTreeMap<String, TypeRef> = BTreeMap::new();
         let uses = self.prog.machine.as_ref().map(|m| m.uses.clone()).unwrap_or_default();
 
         for stmt in &block.stmts {
@@ -1222,29 +1239,14 @@ impl<'a> Checker<'a> {
         state_fields: Option<&[FieldDecl]>,
         allowed_close_type: Option<&str>,
         env: &mut BTreeMap<String, Ty>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
-        protected_linear: Option<&BTreeMap<String, TypeRef>>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
+        protected_linear: Option<&Obligations>,
     ) {
         match stmt {
             Stmt::Let { name, value, line } => {
-                let before_keys: BTreeMap<String, TypeRef> = live.clone();
-                let val_ty = self.check_expr(value, env, live, consumed, state_binding, state_fields, *line);
-                env.insert(name.clone(), val_ty.clone());
-                let minted_tr = self.minted_linear_type_ref(value);
-                if let Some(mtr) = minted_tr {
-                    live.insert(name.clone(), mtr);
-                } else {
-                    for (k, vty) in before_keys {
-                        if !live.contains_key(&k) {
-                            // Only transfer ownership into `name` if not protected (borrowing check below handles E0209)
-                            if protected_linear.map(|p| !p.contains_key(&k)).unwrap_or(true) {
-                                live.insert(name.clone(), vty);
-                            }
-                            break;
-                        }
-                    }
-                }
+                let ty = self.check_expr(value, env, live, consumed, state_binding, state_fields, *line);
+                self.bind_local(name, ty, *line, env, live);
                 if let Some(prot) = protected_linear {
                     self.enforce_borrowed_linear(prot, live, consumed, *line);
                 }
@@ -1329,7 +1331,7 @@ impl<'a> Checker<'a> {
 
                 match (allowed_close_type, &target_tr) {
                     (None, _) => {
-                        let expected = target_tr.as_ref().map(|t| t.name.as_str()).unwrap_or("LinearType");
+                        let expected = target_tr.as_ref().map(Ty::display).unwrap_or_else(|| "LinearType".into());
                         self.err(
                             "E0207",
                             *line,
@@ -1341,17 +1343,17 @@ impl<'a> Checker<'a> {
                             Some("move the linear handle into a durable `Draining` state and wait for an authorized `closes ...` reply".into()),
                         );
                     }
-                    (Some(allowed), Some(actual)) if allowed != actual.name => {
+                    (Some(allowed), Some(actual)) if allowed != actual.display() => {
                         self.err(
                             "E0207",
                             *line,
                             format!(
                                 "cannot `close {}` (type `{}`) in a reply declaring `closes {}`",
                                 path.as_deref().unwrap_or("<expr>"),
-                                actual.name,
+                                actual.display(),
                                 allowed
                             ),
-                            Some(format!("only a reply declaring `closes {}` may close `{}`", actual.name, path.as_deref().unwrap_or("<expr>"))),
+                            Some(format!("only a reply declaring `closes {}` may close `{}`", actual.display(), path.as_deref().unwrap_or("<expr>"))),
                         );
                     }
                     _ => {}
@@ -1371,14 +1373,16 @@ impl<'a> Checker<'a> {
                         self.err("E0205", *line, format!("cannot inspect linear obligation `{}` after it was already consumed", sp), None);
                     }
                 }
-                let scrut_live_tr = scrut_path.as_ref().and_then(|p| live.get(p).cloned());
                 let mut peek_live = live.clone();
                 let mut peek_consumed = consumed.clone();
                 let scrut_ty = self.check_expr(scrutinee, env, &mut peek_live, &mut peek_consumed, state_binding, state_fields, *line);
                 self.check_if_let_tag(&scrut_ty, tag, binding.is_some(), *line);
+                if self.is_ty_linear(&scrut_ty) && scrut_path.is_none() {
+                    self.err("E0209", *line, "cannot borrow a temporary linear value in `if let`", Some("bind it with `let` before inspecting it".into()));
+                }
 
                 // Every currently live linear obligation (plus any linear pattern binding) is borrowed read-only inside `if let`
-                let mut base_protected: BTreeMap<String, TypeRef> = protected_linear.cloned().unwrap_or_default();
+                let mut base_protected: Obligations = protected_linear.cloned().unwrap_or_default();
                 for (k, tr) in live.iter() {
                     base_protected.entry(k.clone()).or_insert_with(|| tr.clone());
                 }
@@ -1389,17 +1393,10 @@ impl<'a> Checker<'a> {
                 let mut then_live = live.clone();
                 let mut then_consumed = consumed.clone();
                 if let Some(b) = binding {
-                    let (bind_ty, bind_lin_tr) = self.match_arm_binding_info(&scrut_ty, scrut_live_tr.as_ref(), tag);
-                    then_env.insert(b.clone(), bind_ty.clone());
-                    if let Some(ltr) = bind_lin_tr {
-                        if self.is_type_ref_linear(&ltr) {
-                            then_protected.insert(b.clone(), ltr.clone());
-                            then_live.insert(b.clone(), ltr);
-                        }
-                    } else if self.is_ty_linear(&bind_ty) {
-                        let synth = TypeRef { name: bind_ty.display(), args: Vec::new(), line: *line };
-                        then_protected.insert(b.clone(), synth.clone());
-                        then_live.insert(b.clone(), synth);
+                    let ty = self.match_payload_type(&scrut_ty, tag);
+                    self.bind_local(b, ty, *line, &mut then_env, &mut then_live);
+                    if let Some(ty) = then_live.get(b) {
+                        then_protected.insert(b.clone(), ty.clone());
                     }
                 }
                 for s in then_stmts {
@@ -1451,9 +1448,9 @@ impl<'a> Checker<'a> {
 
     fn enforce_borrowed_linear(
         &mut self,
-        protected: &BTreeMap<String, TypeRef>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        protected: &Obligations,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
         line: usize,
     ) {
         for (k, tr) in protected {
@@ -1470,26 +1467,14 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn minted_linear_type_ref(&self, value: &Expr) -> Option<TypeRef> {
-        match value {
-            Expr::RecordLit { type_name, line, .. } if self.is_named_type_linear(type_name) => {
-                Some(TypeRef { name: type_name.clone(), args: Vec::new(), line: *line })
-            }
-            Expr::Call { module, callee, line, .. } => {
-                let f = match module {
-                    None => self.local_fns.get(callee).copied(),
-                    Some(m) => self.imported_fns.get(&(m.clone(), callee.clone())).copied(),
-                }?;
-                if self.is_type_ref_linear(&f.ret_ty) {
-                    let mut tr = f.ret_ty.clone();
-                    tr.line = *line;
-                    Some(tr)
-                } else {
-                    None
-                }
-            }
-            _ => None,
+    fn bind_local(&mut self, name: &str, ty: Ty, line: usize, env: &mut BTreeMap<String, Ty>, live: &mut Obligations) {
+        if env.get(name).is_some_and(|old| self.is_ty_linear(old) || self.is_ty_linear(&ty)) {
+            self.err("E0204", line, format!("cannot shadow linear binding `{}`", name), None);
         }
+        if self.is_ty_linear(&ty) {
+            live.insert(name.to_string(), ty.clone());
+        }
+        env.insert(name.to_string(), ty);
     }
 
     fn check_transition(
@@ -1500,8 +1485,8 @@ impl<'a> Checker<'a> {
         state_fields: Option<&[FieldDecl]>,
         allowed_close_type: Option<&str>,
         env: &BTreeMap<String, Ty>,
-        mut live: BTreeMap<String, TypeRef>,
-        mut consumed: BTreeMap<String, TypeRef>,
+        mut live: Obligations,
+        mut consumed: Obligations,
     ) {
         match tr {
             Transition::Enter { state_tag, payload, line } => {
@@ -1567,12 +1552,11 @@ impl<'a> Checker<'a> {
                 if !types_compatible(&Ty::Bool, &cty) {
                     self.err("E0110", cond.line(), format!("`if` condition must have type `Bool`, found `{}`", cty.display()), None);
                 }
-                self.check_block(then_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live.clone());
-                self.check_block(else_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live);
+                self.check_block(then_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live.clone(), consumed.clone());
+                self.check_block(else_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live, consumed);
             }
             Transition::Match { scrutinee, arms, line } => {
                 let scrut_path = expr_path(scrutinee);
-                let scrut_live_tr = scrut_path.as_ref().and_then(|p| live.get(p).cloned());
                 let scrut_ty = self.check_expr(scrutinee, env, &mut live, &mut consumed, state_binding, state_fields, *line);
                 self.check_match_exhaustiveness(
                     &scrut_ty,
@@ -1582,13 +1566,12 @@ impl<'a> Checker<'a> {
                 for arm in arms {
                     let mut arm_env = env.clone();
                     let mut arm_live = live.clone();
-                    if let Some(b) = &arm.binding {
-                        let (bind_ty, bind_lin_tr) = self.match_arm_binding_info(&scrut_ty, scrut_live_tr.as_ref(), &arm.tag);
-                        arm_env.insert(b.clone(), bind_ty);
-                        if let Some(ltr) = bind_lin_tr {
-                            if self.is_type_ref_linear(&ltr) {
-                                arm_live.insert(b.clone(), ltr);
-                            }
+                    self.bind_match_arm(&scrut_ty, &arm.tag, arm.binding.as_deref(), arm.line, &mut arm_env, &mut arm_live);
+                    let mut arm_consumed = consumed.clone();
+                    // A known-empty variant can still be forwarded as part of the entire state.
+                    if !self.is_ty_linear(&self.match_payload_type(&scrut_ty, &arm.tag)) {
+                        if let Some(path) = &scrut_path {
+                            arm_consumed.remove(path);
                         }
                     }
                     self.check_block(
@@ -1599,51 +1582,58 @@ impl<'a> Checker<'a> {
                         allowed_close_type,
                         arm_env,
                         arm_live,
+                        arm_consumed,
                     );
                 }
             }
         }
     }
 
-    fn match_arm_binding_info(
-        &self,
-        scrut_ty: &Ty,
-        scrut_live_tr: Option<&TypeRef>,
-        arm_tag: &str,
-    ) -> (Ty, Option<TypeRef>) {
-        match (scrut_ty, arm_tag) {
-            (Ty::Option(inner), "Some") => {
-                let lin_tr = scrut_live_tr
-                    .filter(|tr| tr.name == "Option")
-                    .and_then(|tr| tr.args.first().cloned());
-                ((**inner).clone(), lin_tr)
-            }
-            (Ty::Result(ok_t, _), "Ok") => {
-                let lin_tr = scrut_live_tr
-                    .filter(|tr| tr.name == "Result")
-                    .and_then(|tr| tr.args.first().cloned());
-                ((**ok_t).clone(), lin_tr)
-            }
-            (Ty::Result(_, err_t), "Err") => {
-                let lin_tr = scrut_live_tr
-                    .filter(|tr| tr.name == "Result")
-                    .and_then(|tr| tr.args.get(1).cloned());
-                ((**err_t).clone(), lin_tr)
-            }
-            (Ty::Named(enum_name), tag) => {
-                if let Some((_, _, _, variants)) = self.enums.get(enum_name) {
-                    if let Some(v) = variants.iter().find(|v| v.tag == tag) {
-                        let ty = self.resolve_variant_payload_ty(&v.payload);
-                        let lin_tr = match &v.payload {
-                            VariantPayload::Single(tr) if self.is_type_ref_linear(tr) => Some(tr.clone()),
-                            _ => None,
-                        };
-                        return (ty, lin_tr);
-                    }
+    fn match_payload_type(&self, ty: &Ty, tag: &str) -> Ty {
+        match (ty, tag) {
+            (Ty::Option(t), "Some") | (Ty::Result(t, _), "Ok") | (Ty::Result(_, t), "Err") => (**t).clone(),
+            (Ty::Named(name), _) => self.enums.get(name)
+                .and_then(|(_, _, _, variants)| variants.iter().find(|v| v.tag == tag))
+                .map(|v| self.resolve_variant_payload_ty(&v.payload))
+                .unwrap_or(Ty::Any),
+            _ => Ty::Any,
+        }
+    }
+
+    fn bind_match_arm(
+        &mut self, input: &Ty, tag: &str, binding: Option<&str>, line: usize,
+        env: &mut BTreeMap<String, Ty>, live: &mut Obligations,
+    ) {
+        let ty = self.match_payload_type(input, tag);
+        if let Some(name) = binding {
+            self.bind_local(name, ty, line, env, live);
+        } else if self.is_ty_linear(&ty) {
+            self.err("E0204", line, format!("match arm `{}` drops its linear payload", tag),
+                Some(format!("bind it with `{}(value)` and move or close it", tag)));
+        }
+    }
+
+    // Expression arms rejoin at a common continuation. Locals cannot escape except
+    // through the result, and each incoming obligation must have the same owner there.
+    fn join_ownership(&mut self, before: &Obligations, after: &Obligations, joined: &mut Option<Obligations>, line: usize) {
+        for name in after.keys().filter(|k| !before.contains_key(*k)) {
+            self.err("E0204", line, format!("linear binding `{}` dropped at end of branch", name), None);
+        }
+        if let Some(previous) = joined {
+            for name in before.keys() {
+                if after.contains_key(name) != previous.contains_key(name) {
+                    self.err("E0205", line, format!("linear obligation `{}` moved on only some branches", name), None);
                 }
-                (Ty::Any, None)
             }
-            _ => (Ty::Any, None),
+        } else {
+            *joined = Some(after.clone());
+        }
+    }
+
+    fn apply_moves(&mut self, remaining: &Obligations, live: &mut Obligations, consumed: &mut Obligations, line: usize) {
+        let moved: Vec<_> = live.keys().filter(|k| !remaining.contains_key(*k)).cloned().collect();
+        for name in moved {
+            self.consume_linear(&name, line, live, consumed);
         }
     }
 
@@ -1651,8 +1641,8 @@ impl<'a> Checker<'a> {
         &mut self,
         path: &str,
         line: usize,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
     ) {
         if let Some(ty) = live.remove(path) {
             consumed.insert(path.to_string(), ty);
@@ -1665,8 +1655,8 @@ impl<'a> Checker<'a> {
         &mut self,
         expr: &Expr,
         env: &BTreeMap<String, Ty>,
-        live: &mut BTreeMap<String, TypeRef>,
-        consumed: &mut BTreeMap<String, TypeRef>,
+        live: &mut Obligations,
+        consumed: &mut Obligations,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
         _ctx_line: usize,
@@ -1687,7 +1677,7 @@ impl<'a> Checker<'a> {
                 }
                 if state_binding == Some(name.as_str()) {
                     let prefix = format!("{}.", name);
-                    let matching: Vec<String> = live.keys().filter(|k| k.starts_with(&prefix)).cloned().collect();
+                    let matching: Vec<String> = live.keys().chain(consumed.keys()).filter(|k| k.starts_with(&prefix) || *k == name).cloned().collect();
                     for m in matching {
                         self.consume_linear(&m, *line, live, consumed);
                     }
@@ -1784,7 +1774,7 @@ impl<'a> Checker<'a> {
                         // Consume only non-overridden linear fields of the state binding
                         let prefix = format!("{}.", name);
                         let to_consume: Vec<String> = live
-                            .keys()
+                            .keys().chain(consumed.keys())
                             .filter(|k| {
                                 k.strip_prefix(&prefix)
                                     .map(|f| !updated_names.contains(f))
@@ -1929,8 +1919,6 @@ impl<'a> Checker<'a> {
                 }
             }
             Expr::Match { scrutinee, arms, line } => {
-                let scrut_path = expr_path(scrutinee);
-                let scrut_live_tr = scrut_path.as_ref().and_then(|p| live.get(p).cloned());
                 let scrut_ty = self.check_expr(scrutinee, env, live, consumed, state_binding, state_fields, *line);
                 self.check_match_exhaustiveness(
                     &scrut_ty,
@@ -1938,23 +1926,17 @@ impl<'a> Checker<'a> {
                     *line,
                 );
                 let mut result_ty = Ty::Any;
+                let mut joined = None;
                 for arm in arms {
                     let mut arm_env = env.clone();
                     let mut arm_live = live.clone();
                     let mut arm_consumed = consumed.clone();
-                    if let Some(b) = &arm.binding {
-                        let (bind_ty, bind_lin_tr) = self.match_arm_binding_info(&scrut_ty, scrut_live_tr.as_ref(), &arm.tag);
-                        arm_env.insert(b.clone(), bind_ty);
-                        if let Some(ltr) = bind_lin_tr {
-                            if self.is_type_ref_linear(&ltr) {
-                                arm_live.insert(b.clone(), ltr);
-                            }
-                        }
-                    }
+                    self.bind_match_arm(&scrut_ty, &arm.tag, arm.binding.as_deref(), arm.line, &mut arm_env, &mut arm_live);
                     let aty = self.check_expr(&arm.body, &arm_env, &mut arm_live, &mut arm_consumed, state_binding, state_fields, arm.line);
-                    if result_ty == Ty::Any {
-                        result_ty = aty;
-                    } else if !types_compatible(&result_ty, &aty) {
+                    self.join_ownership(live, &arm_live, &mut joined, arm.line);
+                    if types_compatible(&result_ty, &aty) {
+                        result_ty.fill_unknowns(&aty);
+                    } else {
                         self.err(
                             "E0110",
                             arm.line,
@@ -1962,6 +1944,9 @@ impl<'a> Checker<'a> {
                             None,
                         );
                     }
+                }
+                if let Some(remaining) = joined {
+                    self.apply_moves(&remaining, live, consumed, *line);
                 }
                 result_ty
             }
@@ -1972,12 +1957,14 @@ impl<'a> Checker<'a> {
                 }
                 let mut then_live = live.clone();
                 let mut then_cons = consumed.clone();
-                let tty = self.check_expr(then_expr, env, &mut then_live, &mut then_cons, state_binding, state_fields, then_expr.line());
+                let mut tty = self.check_expr(then_expr, env, &mut then_live, &mut then_cons, state_binding, state_fields, then_expr.line());
                 let mut else_live = live.clone();
                 let mut else_cons = consumed.clone();
                 let ety = self.check_expr(else_expr, env, &mut else_live, &mut else_cons, state_binding, state_fields, else_expr.line());
-                // Intersect remaining live obligations (conservative: anything still live in either branch stays live)
-                live.retain(|k, _| then_live.contains_key(k) || else_live.contains_key(k));
+                let mut joined = None;
+                self.join_ownership(live, &then_live, &mut joined, then_expr.line());
+                self.join_ownership(live, &else_live, &mut joined, else_expr.line());
+                self.apply_moves(&then_live, live, consumed, *line);
                 if !types_compatible(&tty, &ety) {
                     self.err(
                         "E0110",
@@ -1986,24 +1973,14 @@ impl<'a> Checker<'a> {
                         None,
                     );
                 }
-                if tty == Ty::Any { ety } else { tty }
+                tty.fill_unknowns(&ety);
+                tty
             }
             Expr::Block { lets, tail, line } => {
                 let mut block_env = env.clone();
                 for l in lets {
-                    let before_keys = live.clone();
                     let lty = self.check_expr(&l.value, &block_env, live, consumed, state_binding, state_fields, l.line);
-                    block_env.insert(l.name.clone(), lty);
-                    if let Some(mtr) = self.minted_linear_type_ref(&l.value) {
-                        live.insert(l.name.clone(), mtr);
-                    } else {
-                        for (k, vty) in before_keys {
-                            if !live.contains_key(&k) {
-                                live.insert(l.name.clone(), vty);
-                                break;
-                            }
-                        }
-                    }
+                    self.bind_local(&l.name, lty, l.line, &mut block_env, live);
                 }
                 self.check_expr(tail, &block_env, live, consumed, state_binding, state_fields, *line)
             }
@@ -2172,61 +2149,26 @@ impl<'a> Checker<'a> {
     }
 
     fn check_match_exhaustiveness(&mut self, scrut_ty: &Ty, arm_tags: &[&str], line: usize) {
-        let tags: BTreeSet<&str> = arm_tags.iter().copied().collect();
-        if matches!(scrut_ty, Ty::Option(_)) || tags.contains("Some") || tags.contains("None") {
-            if !(tags.contains("Some") && tags.contains("None")) {
-                self.err(
-                    "E0606",
-                    line,
-                    "non-exhaustive `match` on `Option<T>`: must cover both `Some(...)` and `None`",
-                    None,
-                );
-            }
-            return;
-        }
-        if matches!(scrut_ty, Ty::Result(_, _)) || tags.contains("Ok") || tags.contains("Err") {
-            if !(tags.contains("Ok") && tags.contains("Err")) {
-                self.err(
-                    "E0606",
-                    line,
-                    "non-exhaustive `match` on `Result<T, E>`: must cover both `Ok(...)` and `Err(...)`",
-                    None,
-                );
-            }
-            return;
-        }
-        if let Ty::Named(enum_name) = scrut_ty {
-            if let Some((_, _, _, variants)) = self.enums.get(enum_name).cloned() {
-                for v in variants {
-                    if !tags.contains(v.tag.as_str()) {
-                        self.err(
-                            "E0606",
-                            line,
-                            format!("non-exhaustive `match` on enum `{}`: missing variant `{}`", enum_name, v.tag),
-                            None,
-                        );
-                    }
-                }
+        let expected: Vec<String> = match scrut_ty {
+            Ty::Option(_) => vec!["Some".into(), "None".into()],
+            Ty::Result(_, _) => vec!["Ok".into(), "Err".into()],
+            Ty::Named(name) if self.enums.contains_key(name) =>
+                self.enums[name].3.iter().map(|v| v.tag.clone()).collect(),
+            Ty::Any => return, // avoid cascading diagnostics after an earlier error
+            _ => {
+                self.err("E0606", line, format!("cannot match non-variant type `{}`", scrut_ty.display()), None);
                 return;
             }
+        };
+        let mut seen = BTreeSet::new();
+        for &tag in arm_tags {
+            if !expected.iter().any(|t| t == tag) || !seen.insert(tag) {
+                self.err("E0606", line, format!("unexpected or duplicate variant `{}` in match on `{}`", tag, scrut_ty.display()), None);
+            }
         }
-        // Fallback: intersect arm tags with any declared user enum
-        let enum_matches: Vec<(String, Vec<String>)> = self
-            .enums
-            .iter()
-            .filter(|(_, (_, _, _, vs))| vs.iter().any(|v| tags.contains(v.tag.as_str())))
-            .map(|(name, (_, _, _, vs))| (name.clone(), vs.iter().map(|v| v.tag.clone()).collect()))
-            .collect();
-        for (enum_name, variants) in enum_matches {
-            for v in variants {
-                if !tags.contains(v.as_str()) {
-                    self.err(
-                        "E0606",
-                        line,
-                        format!("non-exhaustive `match` on enum `{}`: missing variant `{}`", enum_name, v),
-                        None,
-                    );
-                }
+        for tag in expected {
+            if !seen.contains(tag.as_str()) {
+                self.err("E0606", line, format!("non-exhaustive match on `{}`: missing variant `{}`", scrut_ty.display(), tag), None);
             }
         }
     }
