@@ -284,6 +284,14 @@ pub enum Stmt {
         target: Expr,
         line: usize,
     },
+    IfLet {
+        tag: String,
+        binding: Option<String>,
+        scrutinee: Expr,
+        then_stmts: Vec<Stmt>,
+        else_stmts: Vec<Stmt>,
+        line: usize,
+    },
 }
 
 #[derive(Debug, Clone)]

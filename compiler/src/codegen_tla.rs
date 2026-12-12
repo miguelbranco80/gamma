@@ -637,6 +637,69 @@ fn block_mints_linear(block: &Block, linear_types: &BTreeSet<String>) -> bool {
     false
 }
 
+fn collect_stmt_paths(
+    stmts: &[Stmt],
+    enum_slots: &BTreeMap<String, Vec<String>>,
+    opt_lin_slots: &BTreeSet<String>,
+    mut paths: Vec<(Option<String>, bool, Vec<String>)>,
+) -> Vec<(Option<String>, bool, Vec<String>)> {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Close { .. } => {
+                for (_, closes, _) in &mut paths {
+                    *closes = true;
+                }
+            }
+            Stmt::Send { external, op, .. } => {
+                let key = format!("{}.{}", external, op);
+                for (_, _, sends) in &mut paths {
+                    sends.push(key.clone());
+                }
+            }
+            Stmt::IfLet { tag, scrutinee, then_stmts, else_stmts, .. } => {
+                let opt_lin_field = match scrutinee {
+                    Expr::Field { field, .. } if opt_lin_slots.contains(field) => Some(field.clone()),
+                    _ => None,
+                };
+                let enum_field = match scrutinee {
+                    Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
+                    _ => None,
+                };
+                let mut next_paths = Vec::new();
+                for (guard, closes, sends) in paths {
+                    let (then_g, else_g) = if let Some(lf) = &opt_lin_field {
+                        match tag.as_str() {
+                            "Some" => (
+                                combine_guard(guard.clone(), &format!("lin_{}", lf)),
+                                combine_guard(guard, &format!("~lin_{}", lf)),
+                            ),
+                            "None" => (
+                                combine_guard(guard.clone(), &format!("~lin_{}", lf)),
+                                combine_guard(guard, &format!("lin_{}", lf)),
+                            ),
+                            _ => (guard.clone(), guard),
+                        }
+                    } else if let Some(sf) = &enum_field {
+                        (
+                            combine_guard(guard.clone(), &format!("slot_{} = \"{}\"", sf, tag)),
+                            combine_guard(guard, &format!("slot_{} /= \"{}\"", sf, tag)),
+                        )
+                    } else {
+                        (guard.clone(), guard)
+                    };
+                    let then_out = collect_stmt_paths(then_stmts, enum_slots, opt_lin_slots, vec![(then_g, closes, sends.clone())]);
+                    let else_out = collect_stmt_paths(else_stmts, enum_slots, opt_lin_slots, vec![(else_g, closes, sends)]);
+                    next_paths.extend(then_out);
+                    next_paths.extend(else_out);
+                }
+                paths = next_paths;
+            }
+            _ => {}
+        }
+    }
+    paths
+}
+
 fn collect_leaf_transitions(
     block: &Block,
     enum_slots: &BTreeMap<String, Vec<String>>,
@@ -645,83 +708,81 @@ fn collect_leaf_transitions(
     inherited_closes: bool,
     inherited_sends: Vec<String>,
 ) -> Vec<LeafTransition> {
-    let mut closes = inherited_closes;
-    let mut sends = inherited_sends;
-    for stmt in &block.stmts {
-        match stmt {
-            Stmt::Close { .. } => closes = true,
-            Stmt::Send { external, op, .. } => sends.push(format!("{}.{}", external, op)),
-            _ => {}
-        }
-    }
+    let paths = collect_stmt_paths(
+        &block.stmts,
+        enum_slots,
+        opt_lin_slots,
+        vec![(inherited_guard, inherited_closes, inherited_sends)],
+    );
 
-    match &block.tail {
-        Transition::Enter { state_tag, payload, .. } => {
-            let enum_updates = extract_enum_updates(payload, enum_slots);
-            let opt_lin_updates = extract_opt_lin_updates(payload, opt_lin_slots);
-            vec![LeafTransition {
-                guard: inherited_guard,
-                next_state: state_tag.clone(),
-                entered: true,
-                closes_linear: closes,
-                sent_ops: sends,
-                enum_updates,
-                opt_lin_updates,
-            }]
-        }
-        Transition::Stay { state_tag, payload, .. } => {
-            let enum_updates = extract_enum_updates(payload, enum_slots);
-            let opt_lin_updates = extract_opt_lin_updates(payload, opt_lin_slots);
-            vec![LeafTransition {
-                guard: inherited_guard,
-                next_state: state_tag.clone(),
-                entered: false,
-                closes_linear: closes,
-                sent_ops: sends,
-                enum_updates,
-                opt_lin_updates,
-            }]
-        }
-        Transition::If { cond, then_block, else_block, .. } => {
-            let (then_g, else_g) = if expr_mentions_now(cond) {
-                (
-                    combine_guard(inherited_guard.clone(), "past_safe_until"),
-                    combine_guard(inherited_guard, "~past_safe_until"),
-                )
-            } else {
-                (inherited_guard.clone(), inherited_guard)
-            };
-            let mut out = collect_leaf_transitions(then_block, enum_slots, opt_lin_slots, then_g, closes, sends.clone());
-            out.extend(collect_leaf_transitions(else_block, enum_slots, opt_lin_slots, else_g, closes, sends));
-            out
-        }
-        Transition::Match { scrutinee, arms, .. } => {
-            let enum_field = match scrutinee {
-                Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
-                _ => None,
-            };
-            let opt_lin_field = match scrutinee {
-                Expr::Field { field, .. } if opt_lin_slots.contains(field) => Some(field.clone()),
-                _ => None,
-            };
-            let mut out = Vec::new();
-            for arm in arms {
-                let arm_guard = if let Some(sf) = &enum_field {
-                    combine_guard(inherited_guard.clone(), &format!("slot_{} = \"{}\"", sf, arm.tag))
-                } else if let Some(lf) = &opt_lin_field {
-                    match arm.tag.as_str() {
-                        "Some" => combine_guard(inherited_guard.clone(), &format!("lin_{}", lf)),
-                        "None" => combine_guard(inherited_guard.clone(), &format!("~lin_{}", lf)),
-                        _ => inherited_guard.clone(),
-                    }
-                } else {
-                    inherited_guard.clone()
-                };
-                out.extend(collect_leaf_transitions(&arm.block, enum_slots, opt_lin_slots, arm_guard, closes, sends.clone()));
+    let mut out = Vec::new();
+    for (path_guard, closes, sends) in paths {
+        match &block.tail {
+            Transition::Enter { state_tag, payload, .. } => {
+                let enum_updates = extract_enum_updates(payload, enum_slots);
+                let opt_lin_updates = extract_opt_lin_updates(payload, opt_lin_slots);
+                out.push(LeafTransition {
+                    guard: path_guard,
+                    next_state: state_tag.clone(),
+                    entered: true,
+                    closes_linear: closes,
+                    sent_ops: sends,
+                    enum_updates,
+                    opt_lin_updates,
+                });
             }
-            out
+            Transition::Stay { state_tag, payload, .. } => {
+                let enum_updates = extract_enum_updates(payload, enum_slots);
+                let opt_lin_updates = extract_opt_lin_updates(payload, opt_lin_slots);
+                out.push(LeafTransition {
+                    guard: path_guard,
+                    next_state: state_tag.clone(),
+                    entered: false,
+                    closes_linear: closes,
+                    sent_ops: sends,
+                    enum_updates,
+                    opt_lin_updates,
+                });
+            }
+            Transition::If { cond, then_block, else_block, .. } => {
+                let (then_g, else_g) = if expr_mentions_now(cond) {
+                    (
+                        combine_guard(path_guard.clone(), "past_safe_until"),
+                        combine_guard(path_guard, "~past_safe_until"),
+                    )
+                } else {
+                    (path_guard.clone(), path_guard)
+                };
+                out.extend(collect_leaf_transitions(then_block, enum_slots, opt_lin_slots, then_g, closes, sends.clone()));
+                out.extend(collect_leaf_transitions(else_block, enum_slots, opt_lin_slots, else_g, closes, sends));
+            }
+            Transition::Match { scrutinee, arms, .. } => {
+                let enum_field = match scrutinee {
+                    Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
+                    _ => None,
+                };
+                let opt_lin_field = match scrutinee {
+                    Expr::Field { field, .. } if opt_lin_slots.contains(field) => Some(field.clone()),
+                    _ => None,
+                };
+                for arm in arms {
+                    let arm_guard = if let Some(sf) = &enum_field {
+                        combine_guard(path_guard.clone(), &format!("slot_{} = \"{}\"", sf, arm.tag))
+                    } else if let Some(lf) = &opt_lin_field {
+                        match arm.tag.as_str() {
+                            "Some" => combine_guard(path_guard.clone(), &format!("lin_{}", lf)),
+                            "None" => combine_guard(path_guard.clone(), &format!("~lin_{}", lf)),
+                            _ => path_guard.clone(),
+                        }
+                    } else {
+                        path_guard.clone()
+                    };
+                    out.extend(collect_leaf_transitions(&arm.block, enum_slots, opt_lin_slots, arm_guard, closes, sends.clone()));
+                }
+            }
         }
     }
+    out
 }
 
 fn extract_enum_updates(payload: &TransitionPayload, enum_slots: &BTreeMap<String, Vec<String>>) -> BTreeMap<String, String> {

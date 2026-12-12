@@ -712,18 +712,17 @@ fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &B
     }
 }
 
-fn emit_block(
+fn emit_stmts(
     out: &mut String,
-    block: &Block,
+    stmts: &[Stmt],
     indent: usize,
     emit_meta: &BTreeMap<String, Vec<FieldDecl>>,
     send_meta: &BTreeMap<String, (bool, Vec<FieldDecl>)>,
-    state_timers: &BTreeMap<String, &TimerDecl>,
     src: &str,
     sealed_records: &BTreeSet<String>,
 ) {
     let pad = " ".repeat(indent);
-    for stmt in &block.stmts {
+    for (idx, stmt) in stmts.iter().enumerate() {
         match stmt {
             Stmt::Let { name, value, .. } => {
                 let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), emit_expr(value, sealed_records));
@@ -735,8 +734,8 @@ fn emit_block(
                     .map(|ps| ps.iter().map(|p| to_camel(&p.name)).collect())
                     .unwrap_or_default();
                 let mut fields = Vec::new();
-                for (idx, (label, val)) in args.iter().enumerate() {
-                    let fname = label.as_ref().map(|l| to_camel(l)).or_else(|| param_names.get(idx).cloned()).unwrap_or_else(|| format!("arg{}", idx));
+                for (aidx, (label, val)) in args.iter().enumerate() {
+                    let fname = label.as_ref().map(|l| to_camel(l)).or_else(|| param_names.get(aidx).cloned()).unwrap_or_else(|| format!("arg{}", aidx));
                     fields.push(format!("{}: {}", fname, emit_expr(val, sealed_records)));
                 }
                 let _ = writeln!(out, "{}emits.push({{ kind: \"{}\", payload: {{ {} }} }});", pad, key, fields.join(", "));
@@ -790,8 +789,35 @@ fn emit_block(
             Stmt::Close { target, line } => {
                 let _ = writeln!(out, "{}// {}:{} closed linear obligation ({})", pad, src, line, emit_expr(target, sealed_records));
             }
+            Stmt::IfLet { tag, binding, scrutinee, then_stmts, else_stmts, line } => {
+                let ivar = format!("_if{}_{}", line, idx);
+                let _ = writeln!(out, "{}const {} = {};", pad, ivar, emit_expr(scrutinee, sealed_records));
+                let _ = writeln!(out, "{}if ({}.tag === \"{}\") {{", pad, ivar, tag);
+                if let Some(b) = binding {
+                    let _ = writeln!(out, "{}  const {} = {}.value;", pad, to_camel(b), ivar);
+                }
+                emit_stmts(out, then_stmts, indent + 2, emit_meta, send_meta, src, sealed_records);
+                if !else_stmts.is_empty() {
+                    let _ = writeln!(out, "{}}} else {{", pad);
+                    emit_stmts(out, else_stmts, indent + 2, emit_meta, send_meta, src, sealed_records);
+                }
+                let _ = writeln!(out, "{}}}", pad);
+            }
         }
     }
+}
+
+fn emit_block(
+    out: &mut String,
+    block: &Block,
+    indent: usize,
+    emit_meta: &BTreeMap<String, Vec<FieldDecl>>,
+    send_meta: &BTreeMap<String, (bool, Vec<FieldDecl>)>,
+    state_timers: &BTreeMap<String, &TimerDecl>,
+    src: &str,
+    sealed_records: &BTreeSet<String>,
+) {
+    emit_stmts(out, &block.stmts, indent, emit_meta, send_meta, src, sealed_records);
     emit_transition(out, &block.tail, indent, emit_meta, send_meta, state_timers, src, sealed_records);
 }
 

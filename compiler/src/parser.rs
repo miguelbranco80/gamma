@@ -202,6 +202,10 @@ impl Parser {
         matches!(&self.peek().kind, TokKind::Ident(s) if s == kw)
     }
 
+    fn is_kw_n(&self, n: usize, kw: &str) -> bool {
+        matches!(&self.peek_n(n).kind, TokKind::Ident(s) if s == kw)
+    }
+
     fn expect_kw(&mut self, kw: &str) -> Result<usize, String> {
         let t = self.bump();
         match t.kind {
@@ -902,42 +906,92 @@ impl Parser {
         let line = self.expect(TokKind::LBrace)?;
         let mut stmts = Vec::new();
         loop {
-            if self.is_kw("enter") || self.is_kw("stay") || self.is_kw("if") || self.is_kw("match") {
+            if self.is_kw("if") && self.is_kw_n(1, "let") {
+                stmts.push(self.parse_if_let_stmt()?);
+            } else if self.is_kw("enter") || self.is_kw("stay") || self.is_kw("if") || self.is_kw("match") {
                 let tail = self.parse_transition()?;
                 self.expect(TokKind::RBrace)?;
                 return Ok(Block { stmts, tail, line });
-            } else if self.is_kw("let") {
-                let sline = self.bump().line;
-                let (name, _) = self.expect_ident()?;
-                self.expect(TokKind::Eq)?;
-                if self.is_kw("send") {
-                    self.bump();
-                    let (ext, op, args) = self.parse_qualified_call()?;
-                    stmts.push(Stmt::Send { bind: Some(name), external: ext, op, args, line: sline });
-                } else {
-                    let value = self.parse_expr()?;
-                    stmts.push(Stmt::Let { name, value, line: sline });
-                }
-            } else if self.is_kw("emit") {
-                let sline = self.bump().line;
-                let (ext, op, args) = self.parse_qualified_call()?;
-                stmts.push(Stmt::Emit { external: ext, op, args, line: sline });
-            } else if self.is_kw("send") {
-                let sline = self.bump().line;
-                let (ext, op, args) = self.parse_qualified_call()?;
-                stmts.push(Stmt::Send { bind: None, external: ext, op, args, line: sline });
-            } else if self.is_kw("cancel") {
-                let sline = self.bump().line;
-                let attempt_expr = self.parse_expr()?;
-                stmts.push(Stmt::Cancel { attempt_expr, line: sline });
-            } else if self.is_kw("close") {
-                let sline = self.bump().line;
-                let target = self.parse_expr()?;
-                stmts.push(Stmt::Close { target, line: sline });
             } else {
-                return Err(format!("line {}: expected statement or transition ('enter'/'stay'/'if'/'match'), found {:?}", self.peek().line, self.peek().kind));
+                stmts.push(self.parse_stmt()?);
             }
         }
+    }
+
+    fn parse_stmt(&mut self) -> Result<Stmt, String> {
+        if self.is_kw("if") && self.is_kw_n(1, "let") {
+            self.parse_if_let_stmt()
+        } else if self.is_kw("let") {
+            let sline = self.bump().line;
+            let (name, _) = self.expect_ident()?;
+            self.expect(TokKind::Eq)?;
+            if self.is_kw("send") {
+                self.bump();
+                let (ext, op, args) = self.parse_qualified_call()?;
+                Ok(Stmt::Send { bind: Some(name), external: ext, op, args, line: sline })
+            } else {
+                let value = self.parse_expr()?;
+                Ok(Stmt::Let { name, value, line: sline })
+            }
+        } else if self.is_kw("emit") {
+            let sline = self.bump().line;
+            let (ext, op, args) = self.parse_qualified_call()?;
+            Ok(Stmt::Emit { external: ext, op, args, line: sline })
+        } else if self.is_kw("send") {
+            let sline = self.bump().line;
+            let (ext, op, args) = self.parse_qualified_call()?;
+            Ok(Stmt::Send { bind: None, external: ext, op, args, line: sline })
+        } else if self.is_kw("cancel") {
+            let sline = self.bump().line;
+            let attempt_expr = self.parse_expr()?;
+            Ok(Stmt::Cancel { attempt_expr, line: sline })
+        } else if self.is_kw("close") {
+            let sline = self.bump().line;
+            let target = self.parse_expr()?;
+            Ok(Stmt::Close { target, line: sline })
+        } else {
+            Err(format!("line {}: expected statement or transition ('enter'/'stay'/'if'/'match'), found {:?}", self.peek().line, self.peek().kind))
+        }
+    }
+
+    fn parse_if_let_stmt(&mut self) -> Result<Stmt, String> {
+        let line = self.expect_kw("if")?;
+        self.expect_kw("let")?;
+        let (tag, _) = self.expect_ident()?;
+        let binding = if self.eat(TokKind::LParen) {
+            let (b, _) = self.expect_ident()?;
+            self.expect(TokKind::RParen)?;
+            Some(b)
+        } else {
+            None
+        };
+        self.expect(TokKind::Eq)?;
+        let scrutinee = self.parse_expr()?;
+        let then_stmts = self.parse_stmt_block()?;
+        let else_stmts = if self.is_kw("else") {
+            self.bump();
+            self.parse_stmt_block()?
+        } else {
+            Vec::new()
+        };
+        Ok(Stmt::IfLet { tag, binding, scrutinee, then_stmts, else_stmts, line })
+    }
+
+    fn parse_stmt_block(&mut self) -> Result<Vec<Stmt>, String> {
+        self.expect(TokKind::LBrace)?;
+        let mut stmts = Vec::new();
+        while self.peek().kind != TokKind::RBrace {
+            if self.is_kw("enter") || self.is_kw("stay") {
+                return Err(format!(
+                    "line {}: '{}' is not allowed inside non-terminating `if let`; use exhaustive `match` for transitions",
+                    self.peek().line,
+                    if self.is_kw("enter") { "enter" } else { "stay" }
+                ));
+            }
+            stmts.push(self.parse_stmt()?);
+        }
+        self.expect(TokKind::RBrace)?;
+        Ok(stmts)
     }
 
     fn parse_qualified_call(&mut self) -> Result<(String, String, Vec<(Option<String>, Expr)>), String> {

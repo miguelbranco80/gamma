@@ -1137,118 +1137,337 @@ impl<'a> Checker<'a> {
         let uses = self.prog.machine.as_ref().map(|m| m.uses.clone()).unwrap_or_default();
 
         for stmt in &block.stmts {
-            match stmt {
-                Stmt::Let { name, value, line } => {
-                    let before_keys: BTreeMap<String, TypeRef> = live.clone();
-                    let val_ty = self.check_expr(value, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
-                    env.insert(name.clone(), val_ty.clone());
-                    let minted_tr = self.minted_linear_type_ref(value);
-                    if let Some(mtr) = minted_tr {
-                        live.insert(name.clone(), mtr);
+            self.check_stmt(
+                stmt,
+                &uses,
+                state_binding,
+                state_fields,
+                allowed_close_type,
+                &mut env,
+                &mut live,
+                &mut consumed,
+                None,
+            );
+        }
+
+        self.check_transition(&block.tail, enclosing_state, state_binding, state_fields, allowed_close_type, &env, live, consumed);
+    }
+
+    fn is_ty_linear(&self, ty: &Ty) -> bool {
+        match ty {
+            Ty::Named(n) => self.is_named_type_linear(n),
+            Ty::Option(inner) | Ty::List(inner) | Ty::Set(inner) => self.is_ty_linear(inner),
+            Ty::Result(ok, err) => self.is_ty_linear(ok) || self.is_ty_linear(err),
+            Ty::Map(k, v) => self.is_ty_linear(k) || self.is_ty_linear(v),
+            Ty::InlineStruct(fs) => fs.iter().any(|(_, t)| self.is_ty_linear(t)),
+            _ => false,
+        }
+    }
+
+    fn check_if_let_tag(&mut self, scrut_ty: &Ty, tag: &str, has_binding: bool, line: usize) {
+        match scrut_ty {
+            Ty::Any => {}
+            Ty::Option(_) => match tag {
+                "Some" => {
+                    if !has_binding {
+                        self.err("E0606", line, "`Some(...)` pattern in `if let` requires a binding", None);
+                    }
+                }
+                "None" => {
+                    if has_binding {
+                        self.err("E0606", line, "`None` pattern in `if let` takes no binding", None);
+                    }
+                }
+                other => {
+                    self.err("E0606", line, format!("unknown variant `{}` for `Option` in `if let` (expected `Some` or `None`)", other), None);
+                }
+            },
+            Ty::Result(_, _) => match tag {
+                "Ok" | "Err" => {
+                    if !has_binding {
+                        self.err("E0606", line, format!("`{}(...)` pattern in `if let` requires a binding", tag), None);
+                    }
+                }
+                other => {
+                    self.err("E0606", line, format!("unknown variant `{}` for `Result` in `if let` (expected `Ok` or `Err`)", other), None);
+                }
+            },
+            Ty::Named(enum_name) => {
+                if let Some((_, _, _, variants)) = self.enums.get(enum_name).cloned() {
+                    if let Some(v) = variants.iter().find(|v| v.tag == tag) {
+                        let expects_binding = !matches!(v.payload, VariantPayload::Unit);
+                        if expects_binding && !has_binding {
+                            self.err("E0606", line, format!("variant `{}` carries a payload and requires a binding in `if let`", tag), None);
+                        } else if !expects_binding && has_binding {
+                            self.err("E0606", line, format!("unit variant `{}` takes no binding in `if let`", tag), None);
+                        }
                     } else {
-                        for (k, vty) in before_keys {
-                            if !live.contains_key(&k) {
+                        self.err("E0606", line, format!("unknown variant `{}` for enum `{}` in `if let`", tag, enum_name), None);
+                    }
+                } else {
+                    self.err("E0606", line, format!("cannot use `if let {}` on non-enum type `{}`", tag, scrut_ty.display()), None);
+                }
+            }
+            other => {
+                self.err("E0606", line, format!("cannot use `if let {}` on type `{}`", tag, other.display()), None);
+            }
+        }
+    }
+
+    fn check_stmt(
+        &mut self,
+        stmt: &Stmt,
+        uses: &[String],
+        state_binding: Option<&str>,
+        state_fields: Option<&[FieldDecl]>,
+        allowed_close_type: Option<&str>,
+        env: &mut BTreeMap<String, Ty>,
+        live: &mut BTreeMap<String, TypeRef>,
+        consumed: &mut BTreeMap<String, TypeRef>,
+        protected_linear: Option<&BTreeMap<String, TypeRef>>,
+    ) {
+        match stmt {
+            Stmt::Let { name, value, line } => {
+                let before_keys: BTreeMap<String, TypeRef> = live.clone();
+                let val_ty = self.check_expr(value, env, live, consumed, state_binding, state_fields, *line);
+                env.insert(name.clone(), val_ty.clone());
+                let minted_tr = self.minted_linear_type_ref(value);
+                if let Some(mtr) = minted_tr {
+                    live.insert(name.clone(), mtr);
+                } else {
+                    for (k, vty) in before_keys {
+                        if !live.contains_key(&k) {
+                            // Only transfer ownership into `name` if not protected (borrowing check below handles E0209)
+                            if protected_linear.map(|p| !p.contains_key(&k)).unwrap_or(true) {
                                 live.insert(name.clone(), vty);
-                                break;
                             }
+                            break;
                         }
                     }
                 }
-                Stmt::Emit { external, op, args, line } => {
-                    if !uses.contains(external) {
-                        self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
+                if let Some(prot) = protected_linear {
+                    self.enforce_borrowed_linear(prot, live, consumed, *line);
+                }
+            }
+            Stmt::Emit { external, op, args, line } => {
+                if !uses.contains(external) {
+                    self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
+                }
+                let key = format!("{}.{}", external, op);
+                match self.ext_ops.get(&key).copied() {
+                    Some(ExternalOp::Emit { params, .. }) => {
+                        let ps = params.clone();
+                        self.check_call_args("emit", &key, &ps, args, env, live, consumed, state_binding, state_fields, *line);
                     }
-                    let key = format!("{}.{}", external, op);
-                    match self.ext_ops.get(&key).copied() {
-                        Some(ExternalOp::Emit { params, .. }) => {
-                            let ps = params.clone();
-                            self.check_call_args("emit", &key, &ps, args, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
-                        }
-                        _ => {
-                            self.err("E0101", *line, format!("undeclared emit `{}`", key), None);
-                            for (_, a) in args {
-                                self.check_expr(a, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
-                            }
+                    _ => {
+                        self.err("E0101", *line, format!("undeclared emit `{}`", key), None);
+                        for (_, a) in args {
+                            self.check_expr(a, env, live, consumed, state_binding, state_fields, *line);
                         }
                     }
                 }
-                Stmt::Send { bind, external, op, args, line } => {
-                    if !uses.contains(external) {
-                        self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
+                if let Some(prot) = protected_linear {
+                    self.enforce_borrowed_linear(prot, live, consumed, *line);
+                }
+            }
+            Stmt::Send { bind, external, op, args, line } => {
+                if !uses.contains(external) {
+                    self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
+                }
+                let key = format!("{}.{}", external, op);
+                match self.ext_ops.get(&key).copied() {
+                    Some(ExternalOp::Send { params, .. }) => {
+                        let ps = params.clone();
+                        self.check_call_args("send", &key, &ps, args, env, live, consumed, state_binding, state_fields, *line);
                     }
-                    let key = format!("{}.{}", external, op);
-                    match self.ext_ops.get(&key).copied() {
-                        Some(ExternalOp::Send { params, .. }) => {
-                            let ps = params.clone();
-                            self.check_call_args("send", &key, &ps, args, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
+                    _ => {
+                        self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                        for (_, a) in args {
+                            self.check_expr(a, env, live, consumed, state_binding, state_fields, *line);
                         }
-                        _ => {
-                            self.err("E0101", *line, format!("undeclared send `{}`", key), None);
-                            for (_, a) in args {
-                                self.check_expr(a, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
-                            }
-                        }
-                    }
-                    let has_timeout = args.iter().any(|(l, _)| l.as_deref() == Some("timeout"));
-                    if !has_timeout {
-                        self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
-                    }
-                    if let Some(b) = bind {
-                        env.insert(b.clone(), Ty::Int);
                     }
                 }
-                Stmt::Cancel { attempt_expr, line } => {
-                    let ty = self.check_expr(attempt_expr, &env, &mut live, &mut consumed, state_binding, state_fields, *line);
-                    if !types_compatible(&Ty::Int, &ty) {
-                        self.err("E0110", *line, format!("`cancel` expects an `AttemptId`, found `{}`", ty.display()), None);
+                let has_timeout = args.iter().any(|(l, _)| l.as_deref() == Some("timeout"));
+                if !has_timeout {
+                    self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
+                }
+                if let Some(b) = bind {
+                    env.insert(b.clone(), Ty::Int);
+                }
+                if let Some(prot) = protected_linear {
+                    self.enforce_borrowed_linear(prot, live, consumed, *line);
+                }
+            }
+            Stmt::Cancel { attempt_expr, line } => {
+                let ty = self.check_expr(attempt_expr, env, live, consumed, state_binding, state_fields, *line);
+                if !types_compatible(&Ty::Int, &ty) {
+                    self.err("E0110", *line, format!("`cancel` expects an `AttemptId`, found `{}`", ty.display()), None);
+                }
+                if let Some(prot) = protected_linear {
+                    self.enforce_borrowed_linear(prot, live, consumed, *line);
+                }
+            }
+            Stmt::Close { target, line } => {
+                let path = expr_path(target);
+                if let Some(prot) = protected_linear {
+                    if path.as_ref().map(|p| prot.contains_key(p)).unwrap_or(true) {
+                        self.err(
+                            "E0209",
+                            *line,
+                            format!(
+                                "cannot `close {}` inside non-terminating `if let`: linear obligations are borrowed read-only",
+                                path.as_deref().unwrap_or("<expr>")
+                            ),
+                            Some("use exhaustive `match` when closing or transferring a linear handle".into()),
+                        );
+                        return;
                     }
                 }
-                Stmt::Close { target, line } => {
-                    let path = expr_path(target);
-                    let target_tr = path
-                        .as_ref()
-                        .and_then(|p| live.get(p).or_else(|| consumed.get(p)).cloned());
+                let target_tr = path
+                    .as_ref()
+                    .and_then(|p| live.get(p).or_else(|| consumed.get(p)).cloned());
 
-                    match (allowed_close_type, &target_tr) {
-                        (None, _) => {
-                            let expected = target_tr.as_ref().map(|t| t.name.as_str()).unwrap_or("LinearType");
-                            self.err(
-                                "E0207",
-                                *line,
-                                format!(
-                                    "cannot `close {}` in this handler: only external replies declaring `closes {}` may close it",
-                                    path.as_deref().unwrap_or("<expr>"),
-                                    expected
-                                ),
-                                Some("move the linear handle into a durable `Draining` state and wait for an authorized `closes ...` reply".into()),
-                            );
-                        }
-                        (Some(allowed), Some(actual)) if allowed != actual.name => {
-                            self.err(
-                                "E0207",
-                                *line,
-                                format!(
-                                    "cannot `close {}` (type `{}`) in a reply declaring `closes {}`",
-                                    path.as_deref().unwrap_or("<expr>"),
-                                    actual.name,
-                                    allowed
-                                ),
-                                Some(format!("only a reply declaring `closes {}` may close `{}`", actual.name, path.as_deref().unwrap_or("<expr>"))),
-                            );
-                        }
-                        _ => {}
+                match (allowed_close_type, &target_tr) {
+                    (None, _) => {
+                        let expected = target_tr.as_ref().map(|t| t.name.as_str()).unwrap_or("LinearType");
+                        self.err(
+                            "E0207",
+                            *line,
+                            format!(
+                                "cannot `close {}` in this handler: only external replies declaring `closes {}` may close it",
+                                path.as_deref().unwrap_or("<expr>"),
+                                expected
+                            ),
+                            Some("move the linear handle into a durable `Draining` state and wait for an authorized `closes ...` reply".into()),
+                        );
                     }
+                    (Some(allowed), Some(actual)) if allowed != actual.name => {
+                        self.err(
+                            "E0207",
+                            *line,
+                            format!(
+                                "cannot `close {}` (type `{}`) in a reply declaring `closes {}`",
+                                path.as_deref().unwrap_or("<expr>"),
+                                actual.name,
+                                allowed
+                            ),
+                            Some(format!("only a reply declaring `closes {}` may close `{}`", actual.name, path.as_deref().unwrap_or("<expr>"))),
+                        );
+                    }
+                    _ => {}
+                }
 
-                    if let Some(p) = path {
-                        self.consume_linear(&p, *line, &mut live, &mut consumed);
-                    } else {
-                        self.err("E0204", *line, "`close` requires a linear variable or field path", None);
+                if let Some(p) = path {
+                    self.consume_linear(&p, *line, live, consumed);
+                } else {
+                    self.err("E0204", *line, "`close` requires a linear variable or field path", None);
+                }
+            }
+            Stmt::IfLet { tag, binding, scrutinee, then_stmts, else_stmts, line } => {
+                // Inspect scrutinee read-only without moving it out of `live`
+                let scrut_path = expr_path(scrutinee);
+                if let Some(sp) = &scrut_path {
+                    if consumed.contains_key(sp) {
+                        self.err("E0205", *line, format!("cannot inspect linear obligation `{}` after it was already consumed", sp), None);
+                    }
+                }
+                let scrut_live_tr = scrut_path.as_ref().and_then(|p| live.get(p).cloned());
+                let mut peek_live = live.clone();
+                let mut peek_consumed = consumed.clone();
+                let scrut_ty = self.check_expr(scrutinee, env, &mut peek_live, &mut peek_consumed, state_binding, state_fields, *line);
+                self.check_if_let_tag(&scrut_ty, tag, binding.is_some(), *line);
+
+                // Every currently live linear obligation (plus any linear pattern binding) is borrowed read-only inside `if let`
+                let mut base_protected: BTreeMap<String, TypeRef> = protected_linear.cloned().unwrap_or_default();
+                for (k, tr) in live.iter() {
+                    base_protected.entry(k.clone()).or_insert_with(|| tr.clone());
+                }
+
+                // Check `then_stmts`
+                let mut then_env = env.clone();
+                let mut then_protected = base_protected.clone();
+                let mut then_live = live.clone();
+                let mut then_consumed = consumed.clone();
+                if let Some(b) = binding {
+                    let (bind_ty, bind_lin_tr) = self.match_arm_binding_info(&scrut_ty, scrut_live_tr.as_ref(), tag);
+                    then_env.insert(b.clone(), bind_ty.clone());
+                    if let Some(ltr) = bind_lin_tr {
+                        if self.is_type_ref_linear(&ltr) {
+                            then_protected.insert(b.clone(), ltr.clone());
+                            then_live.insert(b.clone(), ltr);
+                        }
+                    } else if self.is_ty_linear(&bind_ty) {
+                        let synth = TypeRef { name: bind_ty.display(), args: Vec::new(), line: *line };
+                        then_protected.insert(b.clone(), synth.clone());
+                        then_live.insert(b.clone(), synth);
+                    }
+                }
+                for s in then_stmts {
+                    self.check_stmt(
+                        s,
+                        uses,
+                        state_binding,
+                        state_fields,
+                        allowed_close_type,
+                        &mut then_env,
+                        &mut then_live,
+                        &mut then_consumed,
+                        Some(&then_protected),
+                    );
+                }
+                for (leaked, _) in &then_live {
+                    if !then_protected.contains_key(leaked) {
+                        self.err("E0204", *line, format!("linear obligation `{}` minted inside `if let` dropped at end of block", leaked), None);
+                    }
+                }
+
+                // Check `else_stmts`
+                if !else_stmts.is_empty() {
+                    let mut else_env = env.clone();
+                    let mut else_live = live.clone();
+                    let mut else_consumed = consumed.clone();
+                    for s in else_stmts {
+                        self.check_stmt(
+                            s,
+                            uses,
+                            state_binding,
+                            state_fields,
+                            allowed_close_type,
+                            &mut else_env,
+                            &mut else_live,
+                            &mut else_consumed,
+                            Some(&base_protected),
+                        );
+                    }
+                    for (leaked, _) in &else_live {
+                        if !base_protected.contains_key(leaked) {
+                            self.err("E0204", *line, format!("linear obligation `{}` minted inside `if let ... else` dropped at end of block", leaked), None);
+                        }
                     }
                 }
             }
         }
+    }
 
-        self.check_transition(&block.tail, enclosing_state, state_binding, state_fields, allowed_close_type, &env, live, consumed);
+    fn enforce_borrowed_linear(
+        &mut self,
+        protected: &BTreeMap<String, TypeRef>,
+        live: &mut BTreeMap<String, TypeRef>,
+        consumed: &mut BTreeMap<String, TypeRef>,
+        line: usize,
+    ) {
+        for (k, tr) in protected {
+            if !live.contains_key(k) {
+                self.err(
+                    "E0209",
+                    line,
+                    format!("cannot move borrowed linear obligation `{}` inside non-terminating `if let`", k),
+                    Some("only read-only field access (e.g. `h.id`) is allowed inside `if let`; use exhaustive `match` to move or close linear values".into()),
+                );
+                live.insert(k.clone(), tr.clone());
+                consumed.remove(k);
+            }
+        }
     }
 
     fn minted_linear_type_ref(&self, value: &Expr) -> Option<TypeRef> {
@@ -2124,17 +2343,28 @@ fn eval_const_bool_with_self(expr: &Expr, self_val: i64) -> Option<bool> {
     }
 }
 
+fn collect_sends_in_stmts(stmts: &[Stmt], sends: &mut BTreeSet<String>) {
+    for stmt in stmts {
+        match stmt {
+            Stmt::Send { external, op, .. } => {
+                sends.insert(format!("{}.{}", external, op));
+            }
+            Stmt::IfLet { then_stmts, else_stmts, .. } => {
+                collect_sends_in_stmts(then_stmts, sends);
+                collect_sends_in_stmts(else_stmts, sends);
+            }
+            _ => {}
+        }
+    }
+}
+
 fn collect_sends_in_block(
     block: &Block,
     inherited: &BTreeSet<String>,
     inflight: &mut BTreeMap<String, BTreeSet<String>>,
 ) {
     let mut sends = inherited.clone();
-    for stmt in &block.stmts {
-        if let Stmt::Send { external, op, .. } = stmt {
-            sends.insert(format!("{}.{}", external, op));
-        }
-    }
+    collect_sends_in_stmts(&block.stmts, &mut sends);
     collect_sends_in_transition(&block.tail, &sends, inflight);
 }
 
