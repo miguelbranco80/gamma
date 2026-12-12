@@ -96,7 +96,7 @@ Step_Checking_Checks_run_budget__Pass_1 ==
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "WaitingApproval"
   /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_WaitingApproval) /= {})
@@ -140,7 +140,7 @@ Step_Checking_Checks_run_compliance__Pass_1 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_compliance /\ ~lin_budget)
   /\ state' = "WaitingApproval"
-  /\ lin_budget' = FALSE
+  /\ UNCHANGED lin_budget
   /\ lin_compliance' = FALSE
   /\ outbox' = {}
   /\ UNCHANGED deferred
@@ -186,7 +186,7 @@ Step_Checking_Checks_run_budget__Fail_1 ==
   /\ (lin_budget /\ ~lin_compliance)
   /\ state' = "Rejected"
   /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
@@ -230,7 +230,7 @@ Step_Checking_Checks_run_compliance__Fail_1 ==
   /\ "Checks.run_compliance" \in outbox
   /\ (lin_compliance /\ ~lin_budget)
   /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
+  /\ UNCHANGED lin_budget
   /\ lin_compliance' = FALSE
   /\ outbox' = {}
   /\ UNCHANGED deferred
@@ -628,7 +628,7 @@ Step_Draining_Checks_cancel_budget__Drained_1 ==
   /\ ((lin_budget /\ ~lin_compliance) /\ slot_target = "ToCancelled")
   /\ state' = "Cancelled"
   /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Cancelled) /= {})
@@ -643,7 +643,7 @@ Step_Draining_Checks_cancel_budget__Drained_2 ==
   /\ ((lin_budget /\ ~lin_compliance) /\ slot_target = "ToRejected")
   /\ state' = "Rejected"
   /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
@@ -687,7 +687,7 @@ Step_Draining_Checks_cancel_compliance__Drained_1 ==
   /\ "Checks.cancel_compliance" \in outbox
   /\ ((lin_compliance /\ ~lin_budget) /\ slot_target = "ToCancelled")
   /\ state' = "Cancelled"
-  /\ lin_budget' = FALSE
+  /\ UNCHANGED lin_budget
   /\ lin_compliance' = FALSE
   /\ outbox' = {}
   /\ UNCHANGED deferred
@@ -702,7 +702,7 @@ Step_Draining_Checks_cancel_compliance__Drained_2 ==
   /\ "Checks.cancel_compliance" \in outbox
   /\ ((lin_compliance /\ ~lin_budget) /\ slot_target = "ToRejected")
   /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
+  /\ UNCHANGED lin_budget
   /\ lin_compliance' = FALSE
   /\ outbox' = {}
   /\ UNCHANGED deferred
@@ -850,8 +850,8 @@ Step_WaitingApproval_Approve_0 ==
   /\ state = "WaitingApproval"
   /\ ~replay_pending
   /\ state' = "Paying"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Bank.bank_payout"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Paying) /= {})
@@ -864,8 +864,8 @@ Replay_WaitingApproval_Approve_0 ==
   /\ replay_pending
   /\ "Approve" \in deferred
   /\ state' = "Paying"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Bank.bank_payout"}
   /\ deferred' = deferred \ {"Approve"}
   /\ replay_pending' = (((deferred \ {"Approve"}) \cap ReplayableIn_Paying) /= {})
@@ -904,8 +904,8 @@ Step_WaitingApproval_Cancel ==
   /\ state = "WaitingApproval"
   /\ ~replay_pending
   /\ state' = "Cancelled"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Cancelled) /= {})
@@ -917,8 +917,8 @@ Step_WaitingApproval_ApprovalExpired ==
   /\ state = "WaitingApproval"
   /\ ~replay_pending
   /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
@@ -931,8 +931,8 @@ Step_Paying_Bank_bank_payout__Paid ==
   /\ ~replay_pending
   /\ "Bank.bank_payout" \in outbox
   /\ state' = "Paid"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Paid) /= {})
@@ -945,8 +945,8 @@ Step_Paying_Bank_bank_payout__Fatal ==
   /\ ~replay_pending
   /\ "Bank.bank_payout" \in outbox
   /\ state' = "Rejected"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Rejected) /= {})
@@ -960,8 +960,8 @@ Step_Paying_Bank_bank_payout__Expired ==
   /\ "Bank.bank_payout" \in outbox
   /\ past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -974,8 +974,8 @@ Step_Paying_Bank_bank_payout__TimedOut ==
   /\ ~replay_pending
   /\ "Bank.bank_payout" \in outbox
   /\ state' = "Reconciling"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Bank.bank_lookup"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Reconciling) /= {})
@@ -988,8 +988,8 @@ Step_Paying_Bank_bank_payout__UncertainCrash ==
   /\ ~replay_pending
   /\ "Bank.bank_payout" \in outbox
   /\ state' = "Reconciling"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Bank.bank_lookup"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Reconciling) /= {})
@@ -1002,8 +1002,8 @@ Step_Reconciling_Bank_bank_lookup__Found ==
   /\ ~replay_pending
   /\ "Bank.bank_lookup" \in outbox
   /\ state' = "Paid"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Paid) /= {})
@@ -1017,8 +1017,8 @@ Step_Reconciling_Bank_bank_lookup__NotFound_0 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -1032,8 +1032,8 @@ Step_Reconciling_Bank_bank_lookup__NotFound_1 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ ~past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -1047,8 +1047,8 @@ Step_Reconciling_Bank_bank_lookup__NotFound_2 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ ~past_safe_until
   /\ state' = "RetryWait"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_RetryWait) /= {})
@@ -1062,8 +1062,8 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_0 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -1077,8 +1077,8 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_1 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ ~past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -1092,8 +1092,8 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_2 ==
   /\ "Bank.bank_lookup" \in outbox
   /\ ~past_safe_until
   /\ state' = "RetryWait"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_RetryWait) /= {})
@@ -1106,8 +1106,8 @@ Step_RetryWait_RetryNow_0 ==
   /\ ~replay_pending
   /\ past_safe_until
   /\ state' = "NeedsReconciliation"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_NeedsReconciliation) /= {})
@@ -1120,8 +1120,8 @@ Step_RetryWait_RetryNow_1 ==
   /\ ~replay_pending
   /\ ~past_safe_until
   /\ state' = "Paying"
-  /\ lin_budget' = FALSE
-  /\ lin_compliance' = FALSE
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
   /\ outbox' = {"Bank.bank_payout"}
   /\ UNCHANGED deferred
   /\ replay_pending' = ((deferred \cap ReplayableIn_Paying) /= {})

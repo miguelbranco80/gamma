@@ -112,3 +112,40 @@ fn transition_match_keeps_moves_across_nested_blocks() {
     check(&machine("Some(x) => stay Running { item: Some(x) }"), None);
     check(&machine("Some(x) => { let moved = x if true { stay Running { item: Some(x) } } else { stay Running { item: Some(moved) } } }"), Some("E0205"));
 }
+
+#[test]
+fn tla_only_clears_the_slot_that_was_closed() {
+    // Deliberately bypass the checker. A checker regression must remain visible
+    // to the terminal-state invariant even if two fields have the same type.
+    for tail in ["enter Done", "stay Running { left: None, right: None }"] {
+        let source = format!(
+            r#"
+            module Probe
+            version 1
+            linear type Handle {{ id: String }}
+            event {{ Stop }}
+            states v1 {{ Running {{ left: Option<Handle>, right: Option<Handle> }} terminal Done }}
+            machine Example(id: String) {{
+              init() => enter Running {{ left: Some(Handle {{ id: id }}), right: Some(Handle {{ id: id }}) }}
+              state Running(s) {{
+                on Stop => match s.left {{
+                  Some(x) => {{ let alias = x close alias {tail} }}
+                  None => enter Done
+                }}
+              }}
+            }}"#
+        );
+        let program = Parser::parse_source(&source).unwrap();
+        let tla = crate::codegen_tla::emit_tla(&program, "probe.gamma").tla;
+        let action = tla
+            .split_once("Step_Running_Stop_0 ==")
+            .unwrap()
+            .1
+            .split("\n\n")
+            .next()
+            .unwrap();
+        assert!(action.contains("lin_left' = FALSE"), "{action}");
+        assert!(action.contains("UNCHANGED lin_right"), "{action}");
+        assert!(!tla.contains("lin_right' = FALSE"));
+    }
+}

@@ -12,7 +12,7 @@ struct LeafTransition {
     guard: Option<String>,
     next_state: String,
     entered: bool,
-    closes_linear: bool,
+    linear: LinearFlow,
     sent_ops: Vec<String>,
     enum_updates: BTreeMap<String, String>,
     /// For `Option<Linear>` fields: field_name -> Some(true) for Some(...), Some(false) for None.
@@ -20,7 +20,7 @@ struct LeafTransition {
 }
 
 /// Compiles a checked flat Bet 1 `Program` directly into a runnable TLA+ specification and `.cfg`
-/// from the exact same AST that emits TypeScript — guaranteeing zero spec drift.
+/// from the same AST as the TypeScript backend. Only modeled effects reach TLC.
 ///
 /// Automatically selects:
 /// - Single-op mode (`outbox \in OutboxOps`, scalar `linear_live`) for single-send / single-linear machines.
@@ -83,7 +83,6 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     let mut enum_slots: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut state_enum_fields: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut opt_lin_slots: BTreeSet<String> = BTreeSet::new();
-    let mut state_opt_lin_fields: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
 
     for st in &cur_sv.states {
         if let VariantPayload::Fields(fs) = &st.payload {
@@ -96,7 +95,6 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
                     if let Some(inner) = f.ty.args.first() {
                         if linear_types.contains(&inner.name) {
                             opt_lin_slots.insert(f.name.clone());
-                            state_opt_lin_fields.entry(st.tag.clone()).or_default().insert(f.name.clone());
                         }
                     }
                 }
@@ -105,11 +103,11 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     }
 
     let opt_lin_list: Vec<String> = opt_lin_slots.iter().cloned().collect();
-    let init_leaves = collect_leaf_transitions(&machine.init.body, &enum_slots, &opt_lin_slots, None, false, Vec::new());
+    let init_leaves = collect_leaf_transitions(&machine.init.body, &enum_slots, &opt_lin_slots, None, LinearFlow::default(), Vec::new());
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for sb in &machine.handlers {
         for on in &sb.ons {
-            let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, false, Vec::new());
+            let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, LinearFlow::new(&sb.binding), Vec::new());
             for l in &ls {
                 if l.sent_ops.len() > max_sends_per_leaf {
                     max_sends_per_leaf = l.sent_ops.len();
@@ -247,7 +245,7 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
         let _ = writeln!(
             tla,
             "  /\\ linear_live = {}",
-            if init_mints_linear && !init_leaf.closes_linear { "TRUE" } else { "FALSE" }
+            if init_mints_linear && !init_leaf.linear.any_close { "TRUE" } else { "FALSE" }
         );
     }
     if multi_outbox {
@@ -306,7 +304,7 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for on in &sb.ons {
-            let leaves = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, false, Vec::new());
+            let leaves = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, LinearFlow::new(&sb.binding), Vec::new());
             for pat in &on.patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
@@ -338,7 +336,6 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
                         multi_linear,
                         leaf,
                         &opt_lin_list,
-                        &state_opt_lin_fields,
                         &slot_fields,
                         &state_enum_fields,
                     );
@@ -374,7 +371,6 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
                             multi_linear,
                             leaf,
                             &opt_lin_list,
-                            &state_opt_lin_fields,
                             &slot_fields,
                             &state_enum_fields,
                         );
@@ -484,7 +480,6 @@ fn emit_action(
     multi_linear: bool,
     leaf: &LeafTransition,
     opt_lin_list: &[String],
-    state_opt_lin_fields: &BTreeMap<String, BTreeSet<String>>,
     slot_fields: &[String],
     state_enum_fields: &BTreeMap<String, BTreeSet<String>>,
 ) {
@@ -513,23 +508,17 @@ fn emit_action(
     let _ = writeln!(out, "  /\\ state' = \"{}\"", leaf.next_state);
     if multi_linear {
         for lf in opt_lin_list {
-            if let Some(val) = leaf.opt_lin_updates.get(lf) {
-                let _ = writeln!(out, "  /\\ lin_{}' = {}", lf, if *val { "TRUE" } else { "FALSE" });
-            } else if leaf.entered {
-                let kept = state_opt_lin_fields
-                    .get(&leaf.next_state)
-                    .map(|fs| fs.contains(lf))
-                    .unwrap_or(false);
-                if kept {
-                    let _ = writeln!(out, "  /\\ UNCHANGED lin_{}", lf);
-                } else {
-                    let _ = writeln!(out, "  /\\ lin_{}' = FALSE", lf);
-                }
+            // A new Some installs an obligation. Neither writing None nor leaving
+            // the state is evidence that the old obligation was discharged.
+            if leaf.opt_lin_updates.get(lf) == Some(&true) {
+                let _ = writeln!(out, "  /\\ lin_{}' = TRUE", lf);
+            } else if leaf.linear.closed.contains(lf) {
+                let _ = writeln!(out, "  /\\ lin_{}' = FALSE", lf);
             } else {
                 let _ = writeln!(out, "  /\\ UNCHANGED lin_{}", lf);
             }
         }
-    } else if leaf.closes_linear {
+    } else if leaf.linear.any_close {
         let _ = writeln!(out, "  /\\ linear_live' = FALSE");
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED linear_live");
@@ -637,17 +626,55 @@ fn block_mints_linear(block: &Block, linear_types: &BTreeSet<String>) -> bool {
     false
 }
 
+// Follow the origin of a handle through a state field, Some(binding) and
+// local moves. A close on one parallel branch must never clear its sibling.
+#[derive(Clone, Debug, Default)]
+struct LinearFlow {
+    state: Option<String>,
+    origins: BTreeMap<String, String>,
+    closed: BTreeSet<String>,
+    any_close: bool,
+}
+
+impl LinearFlow {
+    fn new(state: &Option<String>) -> Self {
+        Self { state: state.clone(), ..Self::default() }
+    }
+
+    fn origin(&self, expr: &Expr, slots: &BTreeSet<String>) -> Option<String> {
+        match expr {
+            Expr::Ident { name, .. } => self.origins.get(name).cloned(),
+            Expr::Field { base, field, .. } if slots.contains(field)
+                && matches!(base.as_ref(), Expr::Ident { name, .. } if self.state.as_ref() == Some(name)) =>
+                Some(field.clone()),
+            _ => None,
+        }
+    }
+}
+
 fn collect_stmt_paths(
     stmts: &[Stmt],
     enum_slots: &BTreeMap<String, Vec<String>>,
     opt_lin_slots: &BTreeSet<String>,
-    mut paths: Vec<(Option<String>, bool, Vec<String>)>,
-) -> Vec<(Option<String>, bool, Vec<String>)> {
+    mut paths: Vec<(Option<String>, LinearFlow, Vec<String>)>,
+) -> Vec<(Option<String>, LinearFlow, Vec<String>)> {
     for stmt in stmts {
         match stmt {
-            Stmt::Close { .. } => {
-                for (_, closes, _) in &mut paths {
-                    *closes = true;
+            Stmt::Let { name, value, .. } => {
+                for (_, flow, _) in &mut paths {
+                    if let Some(slot) = flow.origin(value, opt_lin_slots) {
+                        flow.origins.insert(name.clone(), slot);
+                    } else {
+                        flow.origins.remove(name);
+                    }
+                }
+            }
+            Stmt::Close { target, .. } => {
+                for (_, flow, _) in &mut paths {
+                    flow.any_close = true;
+                    if let Some(slot) = flow.origin(target, opt_lin_slots) {
+                        flow.closed.insert(slot);
+                    }
                 }
             }
             Stmt::Send { external, op, .. } => {
@@ -657,16 +684,14 @@ fn collect_stmt_paths(
                 }
             }
             Stmt::IfLet { tag, scrutinee, then_stmts, else_stmts, .. } => {
-                let opt_lin_field = match scrutinee {
-                    Expr::Field { field, .. } if opt_lin_slots.contains(field) => Some(field.clone()),
-                    _ => None,
-                };
+
                 let enum_field = match scrutinee {
                     Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
                     _ => None,
                 };
                 let mut next_paths = Vec::new();
-                for (guard, closes, sends) in paths {
+                for (guard, flow, sends) in paths {
+                    let opt_lin_field = flow.origin(scrutinee, opt_lin_slots);
                     let (then_g, else_g) = if let Some(lf) = &opt_lin_field {
                         match tag.as_str() {
                             "Some" => (
@@ -687,8 +712,8 @@ fn collect_stmt_paths(
                     } else {
                         (guard.clone(), guard)
                     };
-                    let then_out = collect_stmt_paths(then_stmts, enum_slots, opt_lin_slots, vec![(then_g, closes, sends.clone())]);
-                    let else_out = collect_stmt_paths(else_stmts, enum_slots, opt_lin_slots, vec![(else_g, closes, sends)]);
+                    let then_out = collect_stmt_paths(then_stmts, enum_slots, opt_lin_slots, vec![(then_g, flow.clone(), sends.clone())]);
+                    let else_out = collect_stmt_paths(else_stmts, enum_slots, opt_lin_slots, vec![(else_g, flow, sends)]);
                     next_paths.extend(then_out);
                     next_paths.extend(else_out);
                 }
@@ -705,18 +730,18 @@ fn collect_leaf_transitions(
     enum_slots: &BTreeMap<String, Vec<String>>,
     opt_lin_slots: &BTreeSet<String>,
     inherited_guard: Option<String>,
-    inherited_closes: bool,
+    inherited_flow: LinearFlow,
     inherited_sends: Vec<String>,
 ) -> Vec<LeafTransition> {
     let paths = collect_stmt_paths(
         &block.stmts,
         enum_slots,
         opt_lin_slots,
-        vec![(inherited_guard, inherited_closes, inherited_sends)],
+        vec![(inherited_guard, inherited_flow, inherited_sends)],
     );
 
     let mut out = Vec::new();
-    for (path_guard, closes, sends) in paths {
+    for (path_guard, flow, sends) in paths {
         match &block.tail {
             Transition::Enter { state_tag, payload, .. } => {
                 let enum_updates = extract_enum_updates(payload, enum_slots);
@@ -725,7 +750,7 @@ fn collect_leaf_transitions(
                     guard: path_guard,
                     next_state: state_tag.clone(),
                     entered: true,
-                    closes_linear: closes,
+                    linear: flow,
                     sent_ops: sends,
                     enum_updates,
                     opt_lin_updates,
@@ -738,7 +763,7 @@ fn collect_leaf_transitions(
                     guard: path_guard,
                     next_state: state_tag.clone(),
                     entered: false,
-                    closes_linear: closes,
+                    linear: flow,
                     sent_ops: sends,
                     enum_updates,
                     opt_lin_updates,
@@ -753,18 +778,15 @@ fn collect_leaf_transitions(
                 } else {
                     (path_guard.clone(), path_guard)
                 };
-                out.extend(collect_leaf_transitions(then_block, enum_slots, opt_lin_slots, then_g, closes, sends.clone()));
-                out.extend(collect_leaf_transitions(else_block, enum_slots, opt_lin_slots, else_g, closes, sends));
+                out.extend(collect_leaf_transitions(then_block, enum_slots, opt_lin_slots, then_g, flow.clone(), sends.clone()));
+                out.extend(collect_leaf_transitions(else_block, enum_slots, opt_lin_slots, else_g, flow, sends));
             }
             Transition::Match { scrutinee, arms, .. } => {
                 let enum_field = match scrutinee {
                     Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
                     _ => None,
                 };
-                let opt_lin_field = match scrutinee {
-                    Expr::Field { field, .. } if opt_lin_slots.contains(field) => Some(field.clone()),
-                    _ => None,
-                };
+                let opt_lin_field = flow.origin(scrutinee, opt_lin_slots);
                 for arm in arms {
                     let arm_guard = if let Some(sf) = &enum_field {
                         combine_guard(path_guard.clone(), &format!("slot_{} = \"{}\"", sf, arm.tag))
@@ -777,7 +799,11 @@ fn collect_leaf_transitions(
                     } else {
                         path_guard.clone()
                     };
-                    out.extend(collect_leaf_transitions(&arm.block, enum_slots, opt_lin_slots, arm_guard, closes, sends.clone()));
+                    let mut arm_flow = flow.clone();
+                    if let ("Some", Some(binding), Some(slot)) = (arm.tag.as_str(), &arm.binding, &opt_lin_field) {
+                        arm_flow.origins.insert(binding.clone(), slot.clone());
+                    }
+                    out.extend(collect_leaf_transitions(&arm.block, enum_slots, opt_lin_slots, arm_guard, arm_flow, sends.clone()));
                 }
             }
         }
