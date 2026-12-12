@@ -1,0 +1,161 @@
+# `γ` Language Quickstart (Concepts & Syntax in Isolation)
+
+> **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | build | tla`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
+
+**One-sentence mental model:** Nothing runs continuously inside a `γ` state machine. It is passive data paused in a database that wakes up when an event or external reply arrives, computes the next state + outbound requests, commits them atomically, and goes back to sleep.
+
+---
+
+## Layer 1 — Plain data & pure logic
+*(Normal typed code; no state machine yet.)*
+
+### 1. Module & imports
+```gamma
+module Billing
+version 1
+use "./auth.gamma"
+```
+Names the file, its durable schema version, and imports types and `fn` helpers from another `.gamma` file. A file with no `machine` block is a pure library module.
+
+### 2. Types
+- **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now`), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
+- **Record (AND type):**
+  ```gamma
+  type Payment { key: String, attempts: Nat }
+  ```
+  Construct with `Payment { key: "a", attempts: 1 }`; copy-with-update via `p with { attempts: 2 }`.
+- **Enum (OR type):**
+  ```gamma
+  type Outcome = Paid | Failed(String)
+  ```
+- **Alias & narrow type (`where`):**
+  ```gamma
+  type Amount = Int where self > 0
+  ```
+  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and host inputs are checked at the boundary (`RefinementError`) before anything commits.
+- **`sealed type` (module firewall):**
+  ```gamma
+  sealed type ApprovalToken { who: String }
+  ```
+  Only functions inside *this defining file* can construct or modify an `ApprovalToken` (`E0503`). Other files can hold and pass it, never forge it.
+
+### 3. Pure functions (`fn`)
+```gamma
+fn double(x: Int) -> Int { x * 2 }
+```
+Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Cannot do I/O, read the wall clock, or touch randomness.
+
+---
+
+## Layer 2 — Wall to the outside world
+*(A `γ` machine cannot call `fetch`, `Date.now()`, or `console.log`. Every input and output crosses an explicit declaration.)*
+
+### 4. `event` (inputs coming IN)
+```gamma
+event {
+  Approve { who: String }
+  Cancel
+}
+```
+Messages callers can dispatch into the machine.
+
+### 5. `external` (calls going OUT)
+```gamma
+external Bank {
+  emit log(msg: String)
+  send charge(key: String, timeout: Duration) -> Paid | Failed | TimedOut | UncertainCrash
+  send readonly lookup(key: String, timeout: Duration) -> Found | NotFound | TimedOut
+}
+```
+- **`emit`** — one-way fire-and-forget (no reply).
+- **`send`** — two-way outbox request. Requires an explicit `timeout:` argument (`E0311`) and lists every possible reply (including `TimedOut` and `UncertainCrash`).
+- **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
+
+---
+
+## Layer 3 — The state machine
+
+### 6. `states` (everything persisted in the database)
+```gamma
+states v1 {
+  Idle
+  Paying(Payment)
+  Waiting { note: Option<String> }
+  terminal Paid
+  terminal Cancelled
+}
+```
+Every place the machine can sit paused at rest. Variants can be unit (`Idle`), single-payload (`Paying(Payment)`), or inline struct (`Waiting { ... }`). Once the machine enters a **`terminal`** state, it is finished forever.
+
+### 7. `migrate` (live schema upgrades)
+```gamma
+migrate v1 -> v2 {
+  Idle => Idle
+  ...
+}
+```
+When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error.
+
+### 8. `machine` (the transition rules)
+```gamma
+machine Billing(id: String) uses Bank {
+  init() => { enter Idle }
+
+  state Waiting(w) after 24h => Expired {
+    defer Approve
+    ignore Cancel
+    on Expired => { enter Cancelled }
+  }
+}
+```
+- **Immutable config:** parameters on `machine Name(id: String)` are saved once and readable in every handler.
+- **`init() => { ... }`** runs once on creation and enters the starting state.
+- **`state Name(binding)`** handles events while paused in `Name`; optional `after <duration> => <TimerEvent>` arms a durable timer.
+- **Total event coverage:** inside every non-terminal `state`, every global event, state timer, and in-flight `send` reply must be accounted for (`E0602`) using one of three keywords:
+  - **`on Event => ...`** — handle it now (replies match as `Bank.charge::Paid` or grouped `Bank.charge::{TimedOut | UncertainCrash}`).
+  - **`defer Event`** — queue it durably and replay it automatically when the machine `enter`s a state.
+  - **`ignore Event`** — explicitly drop it in this state.
+- **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
+  - **`enter State(...)`** — switch state: auto-cancels old timers & old pending `send`s, arms the new state's timer, and replays `defer`red events.
+  - **`stay State(...)`** — stay in the same state: keeps the current timer and pending `send`s alive, and does **not** replay `defer`red events.
+- **Branching:**
+  - **`match x { Some(v) => ... None => ... }`** — exhaustive (`E0606`); must handle every variant.
+  - **`if cond { ... } else { ... }`** — boolean branch (`E0110` enforces `Bool`).
+  - **`if let Some(v) = x { ... } [else { ... }]`** — mid-block peek; runs statements if the variant matches, then continues in the same handler.
+
+---
+
+## Layer 4 — Safety & verification
+
+### 9. `linear type` + `closes` / `close` ("cannot forget open work")
+```gamma
+linear type JobHandle { job_id: String }
+```
+- Once created, **every code path** must either pass a linear value into the next state (`enter`/`stay`) or explicitly `close` it — dropping it on any branch (`E0204`) or using it twice (`E0205`) is a compile error.
+- **`terminal` states cannot hold linear values** (`E0206`) — so you can never finish with unsettled external work.
+- You can **only** `close` a handle inside an `external` reply that authorizes it (`E0207`):
+  ```gamma
+  send run_job(id: String, timeout: Duration) -> Done closes JobHandle | TimedOut
+  ```
+- Inside **`if let`**, linear values are **borrowed read-only** (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
+
+### 10. `contract` (model-checked across all interleavings by TLA+)
+```gamma
+contract {
+  invariant safe: always (is_terminal ==> !linear_live)
+  liveness finishes: always (in Waiting ~> (in Paid || in Cancelled))
+  assumes timer_works: "Host timers eventually fire."
+}
+```
+- **`invariant`** — must hold in every reachable state.
+- **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, it must eventually reach `B`.
+- **`assumes`** — documents what the outside world must uphold for the proof to apply.
+- `gamma tla` compiles the exact same `.gamma` file into TLA+ so TLC verifies these properties directly against the machine (and replays real SQLite traces against the spec).
+
+---
+
+## Next steps once these 10 pieces feel familiar
+
+- **Small single-job example:** [04-bench/exp1-scheduler/scheduler.gamma](04-bench/exp1-scheduler/scheduler.gamma)
+- **Multi-module + parallel-checks example:** [04-bench/exp2-payout/approval.gamma](04-bench/exp2-payout/approval.gamma) and [04-bench/exp2-payout/payout.gamma](04-bench/exp2-payout/payout.gamma)
+- **Full design guide & rationale:** [03-designs/gamma-guide-bet1-statechart.md](03-designs/gamma-guide-bet1-statechart.md)

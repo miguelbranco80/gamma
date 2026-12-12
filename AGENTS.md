@@ -9,6 +9,7 @@ This repository is a long-lived CS, programming-languages, and systems-verificat
 | Directory | Put here | Do NOT put here |
 | --- | --- | --- |
 | `README.md` | Short front door, guiding question, directory map, quickstart, pointers to active docs. | Detailed logs, long essays, stale links. |
+| `QUICKSTART.md` | Isolated concept-by-concept syntax & semantics guide for **implemented** `.gamma` features only. | Unimplemented wishes, runtime internals, or giant end-to-end examples. |
 | `ISSUES.md` | Living checklist of open compiler, language, verification, and runtime gaps as discovered. | Closed brainstorming or completed task transcripts. |
 | `compiler/` | Standalone Rust crate & `@gamma/cli` (`gamma check \| build \| tla`). | Benchmark fixtures, apps, or runtime DB code. |
 | `runtime/` | Standalone `@gamma/runtime` transactional-outbox SQLite runner package. | Compiler internals or benchmark apps. |
@@ -25,6 +26,7 @@ This repository is a long-lived CS, programming-languages, and systems-verificat
 ### Repo hygiene & zero leftovers
 - [ ] **No superseded drafts or leftover files:** Delete old drafts, replaced specs, scratch outputs, and dead files instead of leaving them around "for history" — git history preserves them.
 - [ ] **Review active files for staleness:** Check whether this change makes any sibling doc, section count, table row, or `README.md` bullet outdated, and update or remove it in the same commit.
+- [ ] **`QUICKSTART.md` in sync with the compiler:** Whenever adding, changing, or removing `.gamma` syntax, keywords, types, or static checks in `compiler/`, update `QUICKSTART.md` in the same commit — keeping it strictly implemented features only, short isolated concepts, and zero giant examples.
 - [ ] **Open issues tracked:** Log newly discovered compiler, language, verification, or runtime gaps in `ISSUES.md` as you find them, and check them off (with commit hash) when fixed.
 - [ ] **Indexes updated:** Keep root `README.md` and relevant subfolder `README.md` indexes accurate whenever adding, renaming, or deleting a doc or runnable folder.
 - [ ] **Runnable folders documented:** Every runnable package or experiment (`compiler/`, `runtime/`, `02-studies/`, `04-bench/`) has a clear `README.md` stating what it does, prerequisites, and exact copy-paste commands to build, test, and run.
