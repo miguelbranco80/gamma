@@ -10,9 +10,12 @@ export type {
   TraceStep,
 } from "./sqlite-store.ts";
 export {
+  err,
   InstanceAlreadyExistsError,
   InstanceNotFoundError,
   NONE,
+  ok,
+  RefinementError,
   ShutdownAbortError,
   some,
 } from "./types.ts";
@@ -29,6 +32,7 @@ export type {
   OutboxClaim,
   OutboxIntent,
   PumpStats,
+  Result,
   RunnerEffects,
   SendContext,
   SendReply,

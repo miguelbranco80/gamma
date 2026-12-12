@@ -19,6 +19,21 @@ export function some<T>(value: T): Option<T> {
   return { tag: "Some", value };
 }
 
+/**
+ * Built-in tagged Result<T, E> matching γ's OR-type representation (`Ok(T) | Err(E)`).
+ */
+export type Result<T, E> =
+  | { readonly tag: "Ok"; readonly value: T }
+  | { readonly tag: "Err"; readonly value: E };
+
+export function ok<T>(value: T): Result<T, never> {
+  return { tag: "Ok", value };
+}
+
+export function err<E>(value: E): Result<never, E> {
+  return { tag: "Err", value };
+}
+
 export interface TimerSpec {
   readonly name: string;
   /** Relative duration in ms from the commit timestamp `nowMs`, OR absolute timestamp when `absolute` is true. */
@@ -181,5 +196,18 @@ export class ShutdownAbortError extends Error {
   constructor() {
     super("External send aborted during graceful shutdown");
     this.name = "ShutdownAbortError";
+  }
+}
+
+export class RefinementError extends Error {
+  readonly typeName: string;
+  readonly predicate: string;
+  readonly value: unknown;
+  constructor(typeName: string, predicate: string, value: unknown) {
+    super(`Refinement check failed for ${typeName} (where ${predicate}): received ${JSON.stringify(value)}`);
+    this.name = "RefinementError";
+    this.typeName = typeName;
+    this.predicate = predicate;
+    this.value = value;
   }
 }

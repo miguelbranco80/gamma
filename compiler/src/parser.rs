@@ -28,6 +28,9 @@ enum TokKind {
     Ge,
     Le,
     Plus,
+    Minus,
+    Star,
+    Slash,
     Arrow,    // ->
     FatArrow, // =>
     Eof,
@@ -153,6 +156,9 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             '|' => TokKind::Pipe,
             '=' => TokKind::Eq,
             '+' => TokKind::Plus,
+            '-' => TokKind::Minus,
+            '*' => TokKind::Star,
+            '/' => TokKind::Slash,
             '!' => TokKind::Bang,
             _ => return Err(format!("line {}: unexpected character '{}'", line, c)),
         };
@@ -240,7 +246,9 @@ impl Parser {
             other => return Err(format!("line {}: expected positive integer version, found {:?}", ver_tok.line, other)),
         };
 
+        let mut imports = Vec::new();
         let mut types = Vec::new();
+        let mut functions = Vec::new();
         let mut externals = Vec::new();
         let mut events = Vec::new();
         let mut state_versions = Vec::new();
@@ -249,8 +257,18 @@ impl Parser {
         let mut contract = None;
 
         while self.peek().kind != TokKind::Eof {
-            if self.is_kw("type") || self.is_kw("linear") {
+            if self.is_kw("use") {
+                let uline = self.bump().line;
+                let tok = self.bump();
+                let path = match tok.kind {
+                    TokKind::Str(s) => s,
+                    other => return Err(format!("line {}: expected quoted module path after `use`, found {:?}", tok.line, other)),
+                };
+                imports.push(ImportDecl { path, line: uline });
+            } else if self.is_kw("type") || self.is_kw("linear") || self.is_kw("sealed") {
                 types.push(self.parse_type_decl()?);
+            } else if self.is_kw("fn") {
+                functions.push(self.parse_fn_decl()?);
             } else if self.is_kw("external") {
                 externals.push(self.parse_external_decl()?);
             } else if self.is_kw("event") {
@@ -280,11 +298,13 @@ impl Parser {
             }
         }
 
-        let machine = machine.ok_or_else(|| "missing `machine` block".to_string())?;
         Ok(Program {
             module_name,
             version,
+            imports,
+            imported_modules: Vec::new(),
             types,
+            functions,
             externals,
             events,
             state_versions,
@@ -292,6 +312,35 @@ impl Parser {
             machine,
             contract,
         })
+    }
+
+    fn parse_fn_decl(&mut self) -> Result<FnDecl, String> {
+        let line = self.expect_kw("fn")?;
+        let (name, _) = self.expect_ident()?;
+        let params = self.parse_param_list()?;
+        self.expect(TokKind::Arrow)?;
+        let ret_ty = self.parse_type_ref()?;
+        let body = self.parse_expr_block()?;
+        Ok(FnDecl { name, params, ret_ty, body, line })
+    }
+
+    fn parse_expr_block(&mut self) -> Result<Expr, String> {
+        let line = self.expect(TokKind::LBrace)?;
+        let mut lets = Vec::new();
+        while self.is_kw("let") {
+            let lline = self.bump().line;
+            let (name, _) = self.expect_ident()?;
+            self.expect(TokKind::Eq)?;
+            let value = self.parse_expr()?;
+            lets.push(FnLet { name, value, line: lline });
+        }
+        let tail = self.parse_expr()?;
+        self.expect(TokKind::RBrace)?;
+        if lets.is_empty() {
+            Ok(tail)
+        } else {
+            Ok(Expr::Block { lets, tail: Box::new(tail), line })
+        }
     }
 
     fn parse_type_ref(&mut self) -> Result<TypeRef, String> {
@@ -348,17 +397,24 @@ impl Parser {
     }
 
     fn parse_type_decl(&mut self) -> Result<TypeDecl, String> {
-        let is_linear = if self.is_kw("linear") {
-            self.bump();
-            true
-        } else {
-            false
-        };
+        let mut is_linear = false;
+        let mut is_sealed = false;
+        loop {
+            if self.is_kw("linear") {
+                self.bump();
+                is_linear = true;
+            } else if self.is_kw("sealed") {
+                self.bump();
+                is_sealed = true;
+            } else {
+                break;
+            }
+        }
         let line = self.expect_kw("type")?;
         let (name, nline) = self.expect_ident()?;
         if self.peek().kind == TokKind::LAngle {
             return Err(format!(
-                "line {}: user-defined generic type '{}<...>' is not supported; only built-in Option<T>, List<T>, Map<K, V>, Set<T> take type arguments",
+                "line {}: user-defined generic type '{}<...>' is not supported; only built-in Option<T>, Result<T, E>, List<T>, Map<K, V>, Set<T> take type arguments",
                 nline, name
             ));
         }
@@ -369,9 +425,28 @@ impl Parser {
                 self.eat(TokKind::Comma);
             }
             self.expect(TokKind::RBrace)?;
-            Ok(TypeDecl::Record { name, is_linear, fields, line })
+            Ok(TypeDecl::Record { name, is_linear, is_sealed, fields, line })
         } else if self.eat(TokKind::Eq) {
-            self.eat(TokKind::Pipe);
+            // Distinguish type alias / refinement (`type Amount = Int where self > 0`, `type RequestId = String`)
+            // from tagged enum (`type DrainTarget = ToCancelled | ToTimedOut`).
+            if !self.eat(TokKind::Pipe) {
+                let saved = self.pos;
+                if let Ok(base) = self.parse_type_ref() {
+                    if self.is_kw("where") {
+                        self.bump();
+                        let pred = self.parse_expr()?;
+                        return Ok(TypeDecl::Alias { name, base, refinement: Some(pred), line });
+                    }
+                    if self.peek().kind != TokKind::Pipe
+                        && self.peek().kind != TokKind::LParen
+                        && self.peek().kind != TokKind::LBrace
+                    {
+                        return Ok(TypeDecl::Alias { name, base, refinement: None, line });
+                    }
+                }
+                self.pos = saved;
+            }
+
             let mut variants = Vec::new();
             loop {
                 let (tag, vline) = self.expect_ident()?;
@@ -381,7 +456,7 @@ impl Parser {
                     break;
                 }
             }
-            Ok(TypeDecl::Enum { name, is_linear, variants, line })
+            Ok(TypeDecl::Enum { name, is_linear, is_sealed, variants, line })
         } else {
             Err(format!("line {}: expected '{{' or '=' after type '{}'", self.peek().line, name))
         }
@@ -911,7 +986,13 @@ impl Parser {
             let cond = self.parse_expr()?;
             let then_block = Box::new(self.parse_block()?);
             self.expect_kw("else")?;
-            let else_block = Box::new(self.parse_block()?);
+            let else_block = if self.is_kw("if") {
+                let eline = self.peek().line;
+                let nested = self.parse_transition()?;
+                Box::new(Block { stmts: Vec::new(), tail: nested, line: eline })
+            } else {
+                Box::new(self.parse_block()?)
+            };
             Ok(Transition::If { cond, then_block, else_block, line })
         } else if self.is_kw("match") {
             let line = self.bump().line;
@@ -940,12 +1021,38 @@ impl Parser {
     }
 
     fn parse_expr(&mut self) -> Result<Expr, String> {
+        self.parse_or()
+    }
+
+    fn parse_or(&mut self) -> Result<Expr, String> {
+        let mut lhs = self.parse_and()?;
+        while self.peek().kind == TokKind::PipePipe {
+            let line = self.bump().line;
+            let rhs = self.parse_and()?;
+            lhs = Expr::BinOp { op: "||".to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_and(&mut self) -> Result<Expr, String> {
+        let mut lhs = self.parse_cmp()?;
+        while self.peek().kind == TokKind::AmpAmp {
+            let line = self.bump().line;
+            let rhs = self.parse_cmp()?;
+            lhs = Expr::BinOp { op: "&&".to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+        }
+        Ok(lhs)
+    }
+
+    fn parse_cmp(&mut self) -> Result<Expr, String> {
         let lhs = self.parse_add()?;
         let op = match self.peek().kind {
             TokKind::EqEq => Some("=="),
             TokKind::BangEq => Some("!="),
             TokKind::Ge => Some(">="),
             TokKind::Le => Some("<="),
+            TokKind::LAngle => Some("<"),
+            TokKind::RAngle => Some(">"),
             _ => None,
         };
         if let Some(op_str) = op {
@@ -958,13 +1065,57 @@ impl Parser {
     }
 
     fn parse_add(&mut self) -> Result<Expr, String> {
-        let mut lhs = self.parse_postfix()?;
-        while self.peek().kind == TokKind::Plus {
-            let line = self.bump().line;
-            let rhs = self.parse_postfix()?;
-            lhs = Expr::BinOp { op: "+".to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+        let mut lhs = self.parse_mul()?;
+        loop {
+            let op = match self.peek().kind {
+                TokKind::Plus => Some("+"),
+                TokKind::Minus => Some("-"),
+                _ => None,
+            };
+            if let Some(op_str) = op {
+                let line = self.bump().line;
+                let rhs = self.parse_mul()?;
+                lhs = Expr::BinOp { op: op_str.to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+            } else {
+                break;
+            }
         }
         Ok(lhs)
+    }
+
+    fn parse_mul(&mut self) -> Result<Expr, String> {
+        let mut lhs = self.parse_unary()?;
+        loop {
+            let op = match self.peek().kind {
+                TokKind::Star => Some("*"),
+                TokKind::Slash => Some("/"),
+                _ => None,
+            };
+            if let Some(op_str) = op {
+                let line = self.bump().line;
+                let rhs = self.parse_unary()?;
+                lhs = Expr::BinOp { op: op_str.to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line };
+            } else {
+                break;
+            }
+        }
+        Ok(lhs)
+    }
+
+    fn parse_unary(&mut self) -> Result<Expr, String> {
+        match self.peek().kind {
+            TokKind::Bang => {
+                let line = self.bump().line;
+                let inner = self.parse_unary()?;
+                Ok(Expr::UnaryOp { op: "!".to_string(), expr: Box::new(inner), line })
+            }
+            TokKind::Minus => {
+                let line = self.bump().line;
+                let inner = self.parse_unary()?;
+                Ok(Expr::UnaryOp { op: "-".to_string(), expr: Box::new(inner), line })
+            }
+            _ => self.parse_postfix(),
+        }
     }
 
     fn parse_postfix(&mut self) -> Result<Expr, String> {
@@ -1000,12 +1151,39 @@ impl Parser {
         Ok(fields)
     }
 
+    fn parse_call_args_positional(&mut self) -> Result<Vec<Expr>, String> {
+        self.expect(TokKind::LParen)?;
+        let mut args = Vec::new();
+        while self.peek().kind != TokKind::RParen {
+            args.push(self.parse_expr()?);
+            if !self.eat(TokKind::Comma) {
+                break;
+            }
+        }
+        self.expect(TokKind::RParen)?;
+        Ok(args)
+    }
+
     fn parse_primary(&mut self) -> Result<Expr, String> {
         let t = self.peek().clone();
         match t.kind {
             TokKind::Int(v) => { self.bump(); Ok(Expr::IntLit(v, t.line)) }
             TokKind::Duration(ms) => { self.bump(); Ok(Expr::IntLit(ms as i64, t.line)) }
             TokKind::Str(s) => { self.bump(); Ok(Expr::StrLit(s, t.line)) }
+            TokKind::Ident(ref s) if s == "true" => { self.bump(); Ok(Expr::BoolLit(true, t.line)) }
+            TokKind::Ident(ref s) if s == "false" => { self.bump(); Ok(Expr::BoolLit(false, t.line)) }
+            TokKind::Ident(ref s) if s == "if" => {
+                let iline = self.bump().line;
+                let cond = Box::new(self.parse_expr()?);
+                let then_expr = Box::new(self.parse_expr_block()?);
+                self.expect_kw("else")?;
+                let else_expr = if self.is_kw("if") {
+                    Box::new(self.parse_primary()?)
+                } else {
+                    Box::new(self.parse_expr_block()?)
+                };
+                Ok(Expr::If { cond, then_expr, else_expr, line: iline })
+            }
             TokKind::Ident(ref s) if s == "match" => {
                 let mline = self.bump().line;
                 let scrutinee = Box::new(self.parse_expr()?);
@@ -1036,7 +1214,16 @@ impl Parser {
             TokKind::Ident(name) => {
                 self.bump();
                 let is_upper = name.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
-                if is_upper && self.peek().kind == TokKind::LBrace {
+                if is_upper
+                    && self.peek().kind == TokKind::Dot
+                    && matches!(self.peek_n(1).kind, TokKind::Ident(_))
+                    && self.peek_n(2).kind == TokKind::LParen
+                {
+                    self.bump(); // consume '.'
+                    let (callee, _) = self.expect_ident()?;
+                    let args = self.parse_call_args_positional()?;
+                    Ok(Expr::Call { module: Some(name), callee, args, line: t.line })
+                } else if is_upper && self.peek().kind == TokKind::LBrace {
                     let fields = self.parse_record_fields()?;
                     Ok(Expr::RecordLit { type_name: name, fields, line: t.line })
                 } else if is_upper && self.peek().kind == TokKind::LParen {
@@ -1045,16 +1232,8 @@ impl Parser {
                     self.expect(TokKind::RParen)?;
                     Ok(Expr::Variant { tag: name, payload: TransitionPayload::Expr(Box::new(payload)), line: t.line })
                 } else if !is_upper && self.peek().kind == TokKind::LParen {
-                    self.bump();
-                    let mut args = Vec::new();
-                    while self.peek().kind != TokKind::RParen {
-                        args.push(self.parse_expr()?);
-                        if !self.eat(TokKind::Comma) {
-                            break;
-                        }
-                    }
-                    self.expect(TokKind::RParen)?;
-                    Ok(Expr::Call { callee: name, args, line: t.line })
+                    let args = self.parse_call_args_positional()?;
+                    Ok(Expr::Call { module: None, callee: name, args, line: t.line })
                 } else if is_upper {
                     Ok(Expr::Variant { tag: name, payload: TransitionPayload::Unit, line: t.line })
                 } else {

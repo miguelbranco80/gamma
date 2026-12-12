@@ -126,10 +126,11 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
       if (acc.accepted && !acc.duplicate) timersFired += 1;
     }
 
-    // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them
+    // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them concurrently
+    //    so multi-send states (e.g. parallel Budget + Compliance) never head-of-line block each other.
     const claims = store.claimPendingOutbox(instanceId, store.nowMs());
-    for (const claim of claims) {
-      const { expired } = await executeClaim(claim);
+    const results = await Promise.all(claims.map((claim) => executeClaim(claim)));
+    for (const { expired } of results) {
       if (expired) intentsExpired += 1;
       else intentsDispatched += 1;
     }

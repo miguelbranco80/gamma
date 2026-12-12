@@ -1,17 +1,44 @@
-// AST for the flat Bet 1 core language (Experiment 1).
+// AST for the flat Bet 1 core language.
 #![allow(dead_code)]
+
+#[derive(Debug, Clone)]
+pub struct ImportDecl {
+    pub path: String,
+    pub line: usize,
+}
 
 #[derive(Debug, Clone)]
 pub struct Program {
     pub module_name: String,
     pub version: u32,
+    pub imports: Vec<ImportDecl>,
+    /// Resolved & parsed modules referenced by `use "..."` (populated by the driver).
+    pub imported_modules: Vec<Program>,
     pub types: Vec<TypeDecl>,
+    pub functions: Vec<FnDecl>,
     pub externals: Vec<ExternalDecl>,
     pub events: Vec<VariantDecl>,
     pub state_versions: Vec<StateVersionDecl>,
     pub migrations: Vec<MigrateDecl>,
-    pub machine: MachineDecl,
+    /// Optional so pure verified library modules (e.g. `sealed type` + `fn`) need no `machine`.
+    pub machine: Option<MachineDecl>,
     pub contract: Option<ContractDecl>,
+}
+
+#[derive(Debug, Clone)]
+pub struct FnDecl {
+    pub name: String,
+    pub params: Vec<FieldDecl>,
+    pub ret_ty: TypeRef,
+    pub body: Expr,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct FnLet {
+    pub name: String,
+    pub value: Expr,
+    pub line: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -57,13 +84,21 @@ pub enum TypeDecl {
     Record {
         name: String,
         is_linear: bool,
+        is_sealed: bool,
         fields: Vec<FieldDecl>,
         line: usize,
     },
     Enum {
         name: String,
         is_linear: bool,
+        is_sealed: bool,
         variants: Vec<VariantDecl>,
+        line: usize,
+    },
+    Alias {
+        name: String,
+        base: TypeRef,
+        refinement: Option<Expr>,
         line: usize,
     },
 }
@@ -311,6 +346,7 @@ pub enum Expr {
         line: usize,
     },
     IntLit(i64, usize),
+    BoolLit(bool, usize),
     StrLit(String, usize),
     RecordLit {
         type_name: String,
@@ -332,6 +368,22 @@ pub enum Expr {
         arms: Vec<ExprMatchArm>,
         line: usize,
     },
+    If {
+        cond: Box<Expr>,
+        then_expr: Box<Expr>,
+        else_expr: Box<Expr>,
+        line: usize,
+    },
+    Block {
+        lets: Vec<FnLet>,
+        tail: Box<Expr>,
+        line: usize,
+    },
+    UnaryOp {
+        op: String,
+        expr: Box<Expr>,
+        line: usize,
+    },
     BinOp {
         op: String,
         lhs: Box<Expr>,
@@ -339,6 +391,7 @@ pub enum Expr {
         line: usize,
     },
     Call {
+        module: Option<String>,
         callee: String,
         args: Vec<Expr>,
         line: usize,
@@ -357,11 +410,15 @@ impl Expr {
             Expr::Ident { line, .. }
             | Expr::Field { line, .. }
             | Expr::IntLit(_, line)
+            | Expr::BoolLit(_, line)
             | Expr::StrLit(_, line)
             | Expr::RecordLit { line, .. }
             | Expr::RecordWith { line, .. }
             | Expr::Variant { line, .. }
             | Expr::Match { line, .. }
+            | Expr::If { line, .. }
+            | Expr::Block { line, .. }
+            | Expr::UnaryOp { line, .. }
             | Expr::BinOp { line, .. }
             | Expr::Call { line, .. }
             | Expr::SendExpr { line, .. } => *line,

@@ -93,6 +93,7 @@ export interface TaskSchedulerExternals {
 // scheduler.gamma:101
 export function migrateV1ToV2(old: TaskSchedulerStateV1, ctx: TaskSchedulerContext): TaskSchedulerStateV2 {
   const taskId = ctx.taskId;
+  void taskId;
   void ctx;
   switch (old.tag) {
     case "Running": {
@@ -133,8 +134,13 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   // scheduler.gamma:120
   init(args, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
     const taskId = ctx.taskId;
+    void taskId;
     const childId = args.childId;
+    void childId;
     const safeWindowMs = args.safeWindowMs;
+    void safeWindowMs;
+    void args;
+    void nowMs;
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
@@ -154,6 +160,8 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
     const taskId = ctx.taskId;
+    void taskId;
+    void nowMs;
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
@@ -272,8 +280,8 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
           case "ChildRuntime.cancel_child::Drained":
           {
             // scheduler.gamma:209 closed linear obligation (d.child)
-            const _m = d.target;
-            switch (_m.tag) {
+            const _m210 = d.target;
+            switch (_m210.tag) {
               case "ToCancelled": {
                 emits.push({ kind: "Host.log", payload: { event: "task_cancelled", taskId: taskId } });
                 // scheduler.gamma:213

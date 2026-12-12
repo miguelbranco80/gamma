@@ -4,20 +4,42 @@ mod codegen_tla;
 mod codegen_ts;
 mod parser;
 
+use std::collections::BTreeSet;
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
 
 fn print_usage() {
     eprintln!(
-        "gamma 0.1.0 — flat Bet 1 static checker, TypeScript compiler, and TLA+ exporter\n\n\
+        "gamma {} — flat Bet 1 static checker, TypeScript compiler, and TLA+ exporter\n\n\
          usage:\n  \
            gamma check <file.gamma>\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
-           gamma tla   <file.gamma> <out_dir>"
+           gamma tla   <file.gamma> <out_dir>",
+        env!("CARGO_PKG_VERSION")
     );
+}
+
+fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Result<ast::Program, String> {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if !visiting.insert(canonical.clone()) {
+        return Err(format!("cyclic `use` import involving {}", path.display()));
+    }
+    let src = fs::read_to_string(path).map_err(|e| format!("could not read {}: {}", path.display(), e))?;
+    let mut prog = parser::Parser::parse_source(&src).map_err(|e| format!("parse error in {}: {}", path.display(), e))?;
+
+    let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
+    let mut loaded_mods = Vec::new();
+    for imp in &prog.imports {
+        let imp_path = base_dir.join(&imp.path);
+        let imp_prog = load_program_recursive(&imp_path, visiting)?;
+        loaded_mods.push(imp_prog);
+    }
+    prog.imported_modules = loaded_mods;
+    visiting.remove(&canonical);
+    Ok(prog)
 }
 
 fn main() {
@@ -39,18 +61,11 @@ fn main() {
     let input_path = &args[2];
     let started = Instant::now();
 
-    let src = match fs::read_to_string(input_path) {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("error: could not read {}: {}", input_path, e);
-            process::exit(1);
-        }
-    };
-
-    let prog = match parser::Parser::parse_source(&src) {
+    let mut visiting = BTreeSet::new();
+    let prog = match load_program_recursive(Path::new(input_path), &mut visiting) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("parse error in {}: {}", input_path, e);
+            eprintln!("error: {}", e);
             process::exit(1);
         }
     };
@@ -60,19 +75,34 @@ fn main() {
         for d in &diags {
             eprintln!("{}: {}", input_path, d);
         }
-        eprintln!("Failed with {} error(s) in {:.2}ms.", diags.len(), started.elapsed().as_secs_f64() * 1000.0);
+        eprintln!(
+            "Failed with {} error(s) in {:.2}ms.",
+            diags.len(),
+            started.elapsed().as_secs_f64() * 1000.0
+        );
         process::exit(1);
     }
 
     match cmd {
         "check" => {
-            println!(
-                "OK {} (module {} v{}; 0 linear leaks, exhaustive events & migration) in {:.2}ms.",
-                input_path,
-                prog.module_name,
-                prog.version,
-                started.elapsed().as_secs_f64() * 1000.0
-            );
+            if prog.machine.is_some() {
+                println!(
+                    "OK {} (module {} v{}; 0 linear leaks, typed expressions, exhaustive events & migration) in {:.2}ms.",
+                    input_path,
+                    prog.module_name,
+                    prog.version,
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+            } else {
+                println!(
+                    "OK {} (library module {} v{}; {} fn(s), 0 errors) in {:.2}ms.",
+                    input_path,
+                    prog.module_name,
+                    prog.version,
+                    prog.functions.len(),
+                    started.elapsed().as_secs_f64() * 1000.0
+                );
+            }
         }
         "build" => {
             if args.len() < 4 {
@@ -108,6 +138,10 @@ fn main() {
             if args.len() < 4 {
                 eprintln!("usage: gamma tla <file.gamma> <out_dir>");
                 process::exit(2);
+            }
+            if prog.machine.is_none() {
+                eprintln!("error: `gamma tla` requires a `machine` block in {}", input_path);
+                process::exit(1);
             }
             let out_dir = Path::new(&args[3]);
             let _ = fs::create_dir_all(out_dir);

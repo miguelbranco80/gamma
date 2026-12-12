@@ -20,6 +20,7 @@ struct LeafTransition {
 /// Compiles a checked flat Bet 1 `Program` directly into a runnable TLA+ specification and `.cfg`
 /// from the exact same AST that emits TypeScript — guaranteeing zero spec drift.
 pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
+    let machine = prog.machine.as_ref().expect("tla codegen requires a machine block");
     let cur_sv = prog
         .state_versions
         .iter()
@@ -96,7 +97,7 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
     let mut state_handled_global: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut timer_events_by_state: BTreeMap<String, String> = BTreeMap::new();
-    for sb in &prog.machine.handlers {
+    for sb in &machine.handlers {
         for (d, _) in &sb.defers {
             deferrable_events.insert(d.clone());
         }
@@ -182,8 +183,8 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     let _ = writeln!(tla);
 
     // Init derived directly from `machine.init.body`
-    let init_mints_linear = block_mints_linear(&prog.machine.init.body, &linear_types);
-    let init_leaves = collect_leaf_transitions(&prog.machine.init.body, &enum_slots, None, false, None);
+    let init_mints_linear = block_mints_linear(&machine.init.body, &linear_types);
+    let init_leaves = collect_leaf_transitions(&machine.init.body, &enum_slots, None, false, None);
     let init_leaf = init_leaves.first().expect("init block must have a transition");
     let _ = writeln!(tla, "Init ==");
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
@@ -226,7 +227,7 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     unch_clock.clear();
 
     // Emit transitions for every non-terminal state block directly from AST
-    for sb in &prog.machine.handlers {
+    for sb in &machine.handlers {
         let s_tag = &sb.state_tag;
         let has_timer = sb.timer.is_some();
 

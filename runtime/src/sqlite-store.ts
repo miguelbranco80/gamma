@@ -20,8 +20,10 @@ export interface TraceStep {
   readonly stateTag: string;
   readonly deferred: boolean;
   readonly activeOutboxKind: string;
+  readonly activeOutboxKinds?: readonly string[];
   readonly slotTarget: string;
   readonly pastSafeUntil: boolean;
+  readonly stateValue?: unknown;
 }
 
 export interface SqliteStoreOptions {
@@ -77,24 +79,33 @@ export class SqliteGammaStore {
     now: number,
   ): void {
     if (!this.onTrace) return;
-    const active = this.db
+    const activeRows = this.db
       .prepare(
         `SELECT kind FROM outbox
          WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')
-         ORDER BY attempt_id DESC LIMIT 1`,
+         ORDER BY attempt_id DESC`,
       )
-      .get(instanceId) as { kind: string } | undefined;
-    const val = (state as { value?: { target?: { tag?: string }; safeUntilMs?: number } }).value;
+      .all(instanceId) as Array<{ kind: string }>;
+    const activeOutboxKinds = [...new Set(activeRows.map((r) => r.kind))].sort();
+    const val = (state as { value?: { target?: { tag?: string }; safeUntilMs?: number; safeUntil?: number } }).value;
     const slotTarget = val?.target?.tag ?? "NONE";
-    const pastSafeUntil = typeof val?.safeUntilMs === "number" ? now >= val.safeUntilMs : false;
+    const safeCutoff =
+      typeof val?.safeUntilMs === "number"
+        ? val.safeUntilMs
+        : typeof val?.safeUntil === "number"
+          ? val.safeUntil
+          : null;
+    const pastSafeUntil = safeCutoff !== null ? now >= safeCutoff : false;
     this.onTrace({
       phase,
       eventKind,
       stateTag: state.tag,
       deferred,
-      activeOutboxKind: active?.kind ?? "NONE",
+      activeOutboxKind: activeRows[0]?.kind ?? "NONE",
+      activeOutboxKinds,
       slotTarget,
       pastSafeUntil,
+      stateValue: val,
     });
   }
 
