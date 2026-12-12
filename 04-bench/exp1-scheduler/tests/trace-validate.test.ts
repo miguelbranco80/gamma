@@ -19,7 +19,7 @@ import {
   type SendReply,
   type TraceStep,
 } from "@gamma/runtime";
-import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
+import { taskSchedulerMachine } from "../src/generated/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(ROOT, "../..");
@@ -223,7 +223,7 @@ describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified
         nowMs: () => now,
         onTrace: (step) => trace.push(step),
       });
-      const runner = createRunner(gammaGeneratedScheduler, store, {
+      const runner = createRunner(taskSchedulerMachine, store, {
         execEmit: () => {},
         execSend: (c) => sendFn(c),
       });
@@ -296,7 +296,7 @@ describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified
       nowMs: () => 1_000_000,
       onTrace: (s) => trace.push(s),
     });
-    const runner = createRunner(gammaGeneratedScheduler, store, {
+    const runner = createRunner(taskSchedulerMachine, store, {
       execEmit: () => {},
       execSend: async () => ({ tag: "Drained" }),
     });

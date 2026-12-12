@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createRunner, NONE, SqliteGammaStore } from "@gamma/runtime";
-import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
+import { taskSchedulerMachine } from "../src/generated/task-scheduler.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const REPO_ROOT = path.resolve(ROOT, "../..");
@@ -58,7 +58,7 @@ async function main() {
   const sync = store.db.prepare("PRAGMA synchronous").get();
   console.log("Pinned SQLite settings:", JSON.stringify({ mode, sync }));
 
-  const runner = createRunner(gammaGeneratedScheduler, store, {
+  const runner = createRunner(taskSchedulerMachine, store, {
     execEmit: () => {},
     execSend: async () => ({ tag: "Done", value: "ok" }),
   });

@@ -132,3 +132,54 @@ export interface PumpStats {
   readonly intentsDispatched: number;
   readonly intentsExpired: number;
 }
+
+export interface DispatchOptions {
+  /** Optional caller idempotency key (`consumed_events`). */
+  readonly eventId?: string;
+}
+
+export interface MachineSnapshot<S extends StateTag> {
+  readonly version: number;
+  readonly schemaVer: number;
+  readonly state: S;
+  readonly wake: WakeStatus;
+}
+
+/**
+ * Execution context passed to generated typed `external` `send` handlers.
+ * `signal` fires automatically on EITHER the `.gamma` per-send `timeout` OR graceful `client.close()`.
+ */
+export interface SendContext {
+  readonly instanceId: string;
+  readonly attemptId: AttemptId;
+  readonly claimGen: ClaimGen;
+  readonly timeoutMs: number;
+  readonly safeUntilMs: number | null;
+  readonly signal: AbortSignal;
+  readonly isShuttingDown: () => boolean;
+}
+
+export class InstanceAlreadyExistsError extends Error {
+  readonly instanceId: string;
+  constructor(instanceId: string) {
+    super(`Machine instance already exists: ${instanceId}`);
+    this.name = "InstanceAlreadyExistsError";
+    this.instanceId = instanceId;
+  }
+}
+
+export class InstanceNotFoundError extends Error {
+  readonly instanceId: string;
+  constructor(instanceId: string) {
+    super(`Machine instance not found: ${instanceId}`);
+    this.name = "InstanceNotFoundError";
+    this.instanceId = instanceId;
+  }
+}
+
+export class ShutdownAbortError extends Error {
+  constructor() {
+    super("External send aborted during graceful shutdown");
+    this.name = "ShutdownAbortError";
+  }
+}

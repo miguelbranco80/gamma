@@ -53,4 +53,4 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) using the packaged `gamma` CLI + `@gamma/runtime` — 39/39 tests passing: 29 core + 7 TLC & SQLite trace validation + 3 real HTTP & OS `SIGKILL` app integration tests; `ForceCancel` obligation-dropping edit caught by `gamma check` with `E0204` where strict `tsc --noEmit` exits `0`.)*
+*(Implemented and verified in [exp1-scheduler/](exp1-scheduler/README.md) using the packaged `gamma` CLI + `@gamma/runtime` — 43/43 tests passing: 33 core/boundary-drift + 7 TLC & SQLite trace validation + 3 real HTTP & OS `SIGKILL` app integration tests; `ForceCancel` obligation-dropping edit caught by `gamma check` with `E0204` where strict `tsc --noEmit` exits `0`.)*

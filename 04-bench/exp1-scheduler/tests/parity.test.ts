@@ -10,7 +10,7 @@ import {
   type SendReply,
   type StateTag,
 } from "@gamma/runtime";
-import { gammaGeneratedScheduler } from "../src/generated/task-scheduler.ts";
+import { taskSchedulerMachine } from "../src/generated/task-scheduler.ts";
 import { tsBaselineScheduler, type SchedulerInitArgs } from "../ts-baseline/task-scheduler.ts";
 import { assertExactTraceParity, verifySafetyInvariants, type ObservedStep } from "./oracle.ts";
 
@@ -93,7 +93,7 @@ describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/ru
         record("pump-done");
       });
 
-    assertExactTraceParity("happy-path-early-approve", await run(tsBaselineScheduler), await run(gammaGeneratedScheduler));
+    assertExactTraceParity("happy-path-early-approve", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
   });
 
   it("matches identically on Cancel -> durable Draining -> Drained -> Cancelled", async () => {
@@ -119,7 +119,7 @@ describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/ru
         record("drained");
       });
 
-    assertExactTraceParity("cancel-draining", await run(tsBaselineScheduler), await run(gammaGeneratedScheduler));
+    assertExactTraceParity("cancel-draining", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
   });
 
   it("matches identically on UncertainCrash -> readonly probe_child::Found reconciliation -> ApprovalExpired", async () => {
@@ -145,7 +145,7 @@ describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/ru
         record("approval-expired");
       });
 
-    assertExactTraceParity("uncertain-reconcile-expire", await run(tsBaselineScheduler), await run(gammaGeneratedScheduler));
+    assertExactTraceParity("uncertain-reconcile-expire", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
   });
 
   it("matches identically on Ping (stay) + RetryChild (same-state enter) + RunTimeout drain", async () => {
@@ -173,6 +173,6 @@ describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/ru
         record("timeout-drained");
       });
 
-    assertExactTraceParity("ping-retry-timeout", await run(tsBaselineScheduler), await run(gammaGeneratedScheduler));
+    assertExactTraceParity("ping-retry-timeout", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
   });
 });

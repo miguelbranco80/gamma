@@ -32,7 +32,7 @@ gamma/
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # 29/29 core, parity, mutant, and ForceCancel tests
+npm test                  # 33/33 core, parity, mutant, ForceCancel, and typed host-boundary tests
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests
 npm run verify:tla        #  7/7 TLC safety/liveness + SQLite trace validation (requires JDK + tools/tla2tools.jar)
 ```
@@ -40,7 +40,7 @@ npm run verify:tla        #  7/7 TLC safety/liveness + SQLite trace validation (
 ## Where to start
 
 - **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`).
-- **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, live HTTP service + worker (`src/`), exhaustive TS baseline, and **39/39 passing tests** (incl. TLC + real `kill -9` recovery).
+- **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, `sqlc`-style generated `createTaskScheduler(...)` client, live HTTP service + worker (`src/`), exhaustive TS baseline, and **43/43 passing tests** (incl. boundary-drift `tsc` tests, TLC + SQLite trace validation, and real `kill -9` recovery).
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
 - **Design thesis & candidate guides:** [03-designs/gamma-thesis.md](03-designs/gamma-thesis.md) · [Bet 1: Statecharts + P](03-designs/gamma-guide-bet1-statechart.md) · [Bet 2: Synchronous Direct Flow](03-designs/gamma-guide-bet2-syncflow.md) — our falsifiable four-pillar hypothesis plus two trace-matched Go-style execution-model candidates.
 - **Studies & references:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) (13 active systems incl. Reliable State Machines + 5 historical pillars) · [02-studies/execution-models.md](02-studies/execution-models.md) (7 control-flow models from Statecharts and Céu to algebraic effects and choreographies).

@@ -14,7 +14,7 @@
     "build:gamma": "gamma build scheduler.gamma src/generated/task-scheduler.ts",
     "tla:gamma": "gamma tla scheduler.gamma src/generated/tla",
     "check:ts": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test tests/runner.test.ts tests/parity.test.ts tests/mutants.test.ts tests/obligation-edit.test.ts",
+    "test": "node --test tests/runner.test.ts tests/parity.test.ts tests/mutants.test.ts tests/obligation-edit.test.ts tests/boundary-drift.test.ts",
     "test:app": "node --test tests/app-integration.test.ts",
     "verify:tla": "node --test tests/verify-tla.test.ts tests/trace-validate.test.ts",
     "start:worker": "node src/child-worker.ts",

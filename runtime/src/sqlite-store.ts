@@ -1,15 +1,17 @@
 import { DatabaseSync } from "node:sqlite";
-import type {
-  AttemptId,
-  ClaimGen,
-  DurableAcceptance,
-  EmitCmd,
-  InboundEvent,
-  MachineDefinition,
-  OutboxClaim,
-  StateTag,
-  StepResult,
-  WakeStatus,
+import {
+  InstanceAlreadyExistsError,
+  InstanceNotFoundError,
+  type AttemptId,
+  type ClaimGen,
+  type DurableAcceptance,
+  type EmitCmd,
+  type InboundEvent,
+  type MachineDefinition,
+  type OutboxClaim,
+  type StateTag,
+  type StepResult,
+  type WakeStatus,
 } from "./types.ts";
 
 export interface TraceStep {
@@ -320,6 +322,10 @@ export class SqliteGammaStore {
   ): DurableAcceptance<S> {
     const now = this.nowMs();
     return this.withTransaction(() => {
+      const existing = this.db.prepare(`SELECT 1 FROM envelopes WHERE id = ?`).get(instanceId);
+      if (existing) {
+        throw new InstanceAlreadyExistsError(instanceId);
+      }
       let nextAttemptId = 1;
       const alloc = () => nextAttemptId++;
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
@@ -362,7 +368,7 @@ export class SqliteGammaStore {
         | undefined;
 
       if (!row) {
-        throw new Error(`Machine instance not found: ${instanceId}`);
+        throw new InstanceNotFoundError(instanceId);
       }
 
       const ctx = JSON.parse(row.context_json) as Ctx;
