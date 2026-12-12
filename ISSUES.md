@@ -6,7 +6,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
-- [ ] **Linear payloads outside matches:** Unbound state, event and migration payloads, comparisons, temporary field projections, unknown variants and overwrites could silently consume handles. See [compiler probes](compiler/src/ownership_tests.rs).
+- [x] **Linear payloads outside matches (`0915996`):** Unbound state, event and migration payloads, comparisons, temporary field projections, unknown variants and overwrites could silently consume handles. See [compiler probes](compiler/src/ownership_tests.rs).
 - [x] **Branch ownership (`8b54207`):** A bound but unused `Some(x)` in a pure expression could lose a handle. An `if` moving a handle on only one side could duplicate it later. Check both through the parser and checker, including nested branches and aliases.
 - [x] **Missing linear payloads in `match` (`8b54207`):** Both transition and expression arms require a binding for linear payloads, including computed scrutinees.
 - [x] **TLA+ optional handle tracking (`6e3bf08`):** Only an explicit close clears a tracked optional slot. See the independent model regression in [branch ownership](journal/2026-12-12-branch-ownership.md).
@@ -26,8 +26,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **[BUG / Formal Soundness] Brittle TLA+ AST heuristics & SQLite divergence (`codegen_tla.rs`):**
   1. `expr_mentions_now(cond)` maps *both* `now >= p.safe_until` and inverted `now < p.safe_until` to byte-identical TLA+ (false pass!), while extracting `let expired = now >= p.safe_until` breaks `expr_mentions_now` and triggers a false TLC liveness failure.
-  2. `PayoutFlow.tla` models `deferred` as a Set (`"Approve" \notin deferred`), whereas `SqliteGammaStore` uses a FIFO queue — TLC trace validation rejects a valid real SQLite run (invalid early `Approve` followed by valid early `Approve`).
-  3. Replace ad-hoc AST heuristics with a small, explicit **IR + shared operational semantics** (declaring exact abstractions, fairness independent of handler syntax, and verification coverage).
+  2. Replace ad-hoc AST heuristics with a small, explicit **IR + shared operational semantics** (declaring exact abstractions, fairness independent of handler syntax, and verification coverage).
+- [ ] **Deferred FIFO regression:** Check invalid then valid early approval, ignored replay during cancellation and a missing replay in a bounded model. The SQLite queue itself has no two-event limit.
 - [ ] **Observable human-owned contracts (decoupled from internal state names):** `contract` currently references internal state tags (`in Checking ~> ...`), so an agent mutating both `Pass` branches to `Rejected` still passes TLC, while legitimate internal state refactors break the human contract. Express contracts over external inputs, outbound effects, terminal resolutions, value preservation (e.g. paid amount == approved amount, retry key stability, bounded retry count), and upgrade promise preservation.
 - [x] **Payout regression coverage (`03ae2d2`):** Observed the five-attempt cap, retry key, amount, deadline and FIFO approval replay. Disposable counter, key, amount and SQLite ordering mutations each failed the relevant test.
 - [ ] **Multi-release agent evolution benchmark:**

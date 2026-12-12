@@ -4,7 +4,7 @@
 //        - PT1: Removing `now >= p.safe_until` cutoff in `Reconciling` -> `Live_settling_eventually_finishes` fails
 //        - PT2: Approval bypass (`Checking` jumps directly to `Paid` after second `Pass`) -> `Inv_paid_requires_approval` fails
 //        - PT3: `Draining` livelock (re-sends cancel and stays in `Draining` on `Drained`) -> `Live_draining_eventually_finishes` fails
-//   3. Runtime Trace Validation (`B_impl <= B_spec`): 4 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
+//   3. Runtime Trace Validation (`B_impl <= B_spec`): 5 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
 //      in TLC, verifying `state`, `lin_budget`, `lin_compliance`, `outbox` (set), and `slot_target` at every transition.
 //   4. Real `SqliteGammaStore` adapter mutant dropping outbox insert on `Budget::Fail` -> REJECTED by TLC (`Deadlock reached`).
 
@@ -86,6 +86,7 @@ function compileAndRunTlc(payoutSource: string): {
 
 interface PayoutTlaTraceEntry {
   readonly ev: string;
+  readonly replay: boolean;
   readonly state: string;
   readonly linBudget: boolean;
   readonly linCompliance: boolean;
@@ -113,6 +114,7 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
     if (i === 0) {
       out.push({
         ev: "Init",
+        replay: false,
         state: s.stateTag,
         linBudget,
         linCompliance,
@@ -127,6 +129,7 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
       const prev = out[out.length - 1]!;
       out.push({
         ev: "__clock_past_safe",
+        replay: false,
         state: prev.state,
         linBudget: prev.linBudget,
         linCompliance: prev.linCompliance,
@@ -138,6 +141,7 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
 
     out.push({
       ev: s.eventKind,
+      replay: s.phase === "Replay",
       state: s.stateTag,
       linBudget,
       linCompliance,
@@ -160,7 +164,7 @@ function validatePayoutTraceInTlc(label: string, rawTrace: readonly TraceStep[])
     const tlaRecords = entries
       .map((e) => {
         const outboxSet = `{${e.outbox.map((k) => `"${k}"`).join(", ")}}`;
-        return `  [ev |-> "${e.ev}", state |-> "${e.state}", lin_budget |-> ${e.linBudget ? "TRUE" : "FALSE"}, lin_compliance |-> ${e.linCompliance ? "TRUE" : "FALSE"}, outbox |-> ${outboxSet}, slot_target |-> "${e.slotTarget}"]`;
+        return `  [ev |-> "${e.ev}", replay |-> ${e.replay ? "TRUE" : "FALSE"}, state |-> "${e.state}", lin_budget |-> ${e.linBudget ? "TRUE" : "FALSE"}, lin_compliance |-> ${e.linCompliance ? "TRUE" : "FALSE"}, outbox |-> ${outboxSet}, slot_target |-> "${e.slotTarget}"]`;
       })
       .join(",\n");
 
@@ -184,6 +188,7 @@ TraceInit ==
 
 TraceNext ==
   \\/ /\\ idx < Len(Trace)
+     /\\ replay_pending = Trace[idx + 1].replay
      /\\ StepForEvent(Trace[idx + 1].ev)
      /\\ state' = Trace[idx + 1].state
      /\\ lin_budget' = Trace[idx + 1].lin_budget
@@ -192,6 +197,7 @@ TraceNext ==
      /\\ slot_target' = Trace[idx + 1].slot_target
      /\\ idx' = idx + 1
   \\/ /\\ idx = Len(Trace)
+     /\\ ~replay_pending
      /\\ UNCHANGED <<vars, idx>>
 
 TraceSpec == TraceInit /\\ [][TraceNext]_<<vars, idx>>
@@ -287,7 +293,7 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
     assert.match(res.tlcOutput, /Live_draining_eventually_finishes/);
   });
 
-  it("Runtime trace validation (B_impl <= B_spec): 4 real SQLite PayoutFlow runs verified against PayoutFlow.tla", async () => {
+  it("Runtime trace validation (B_impl <= B_spec): 5 real SQLite PayoutFlow runs verified against PayoutFlow.tla", async () => {
     const scenarios: Array<{
       name: string;
       run: (ctx: {
@@ -312,6 +318,23 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
         },
       },
       {
+        name: "two-early-approvals",
+        run: async ({ runner, setSend }) => {
+          setSend(async ({ kind }) => {
+            if (kind === "Checks.run_budget" || kind === "Checks.run_compliance") return { tag: "Pass" };
+            if (kind === "Bank.bank_payout") return { tag: "Paid", value: "receipt" };
+            throw new Error(kind);
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          for (const sig of ["invalid", "sig:p1:bob"]) {
+            const result = runner.dispatch("p1", { kind: "Approve", payload: { who: "bob", sig, epoch: 1 }, eventId: sig });
+            assert.equal(result.deferred, true);
+          }
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "Paid", value: "receipt" });
+        },
+      },
+      {
         name: "fail-fast-budget-fail-drains-compliance",
         run: async ({ runner, setSend }) => {
           setSend(async (c) => {
@@ -333,6 +356,8 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
             return { tag: "TimedOut" };
           });
           runner.create("p1", { req: "p1", amount: 500 });
+          // Draining ignores Approve. Its replay must still consume the queued item.
+          runner.dispatch("p1", { kind: "Approve", payload: { who: "bob", sig: "sig:p1:bob", epoch: 1 }, eventId: "ev-a" });
           runner.dispatch("p1", { kind: "Cancel", eventId: "ev-c" });
           await runner.pumpUntilQuiescent("p1");
           assert.deepEqual(runner.getState("p1")?.state, { tag: "Cancelled" });
@@ -392,6 +417,14 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
 
       const res = validatePayoutTraceInTlc(sc.name, trace);
       assert.equal(res.ok, true, `Trace validation failed for scenario "${sc.name}":\n${res.output}`);
+      if (sc.name === "two-early-approvals") {
+        const replays = trace.filter((step) => step.phase === "Replay");
+        assert.deepEqual(replays.map((step) => step.stateTag), ["WaitingApproval", "Paying"]);
+        // A lost replay must not be explained away as a fresh incoming approval.
+        const missing = validatePayoutTraceInTlc("lost-replay", trace.filter((step) => step !== replays[0]));
+        assert.equal(missing.ok, false);
+        assert.match(missing.output, /Deadlock reached/);
+      }
     }
   });
 
