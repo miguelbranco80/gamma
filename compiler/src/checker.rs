@@ -603,6 +603,12 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn require_payload_binding(&mut self, tag: &str, payload: &VariantPayload, line: usize) {
+        if self.is_variant_payload_linear(payload) {
+            self.err("E0204", line, format!("`{}` drops a linear payload without binding it", tag), None);
+        }
+    }
+
     fn check_externals(&mut self) {
         for ext in &self.prog.externals {
             for op in &ext.ops {
@@ -782,6 +788,9 @@ impl<'a> Checker<'a> {
     ) {
         let exp_map: BTreeMap<&str, &FieldDecl> = expected.iter().map(|f| (f.name.as_str(), f)).collect();
         let prov_names: BTreeSet<&str> = provided.iter().map(|(k, _)| k.as_str()).collect();
+        if prov_names.len() != provided.len() {
+            self.err("E0106", line, format!("duplicate field in `{}`", type_name), None);
+        }
         for f in expected {
             if !prov_names.contains(f.name.as_str()) {
                 self.err("E0106", line, format!("missing field `{}` in `{}`", f.name, type_name), None);
@@ -864,6 +873,8 @@ impl<'a> Checker<'a> {
             if let (Some(fst), Some(bind)) = (from_st, &arm.binding) {
                 env.insert(bind.clone(), self.resolve_variant_payload_ty(&fst.payload));
                 self.populate_live_from_payload(bind, &fst.payload, &mut live);
+            } else if let Some(fst) = from_st {
+                self.require_payload_binding(&arm.from_tag, &fst.payload, arm.line);
             }
             let from_fields = from_st.and_then(|s| self.fields_of_payload(&s.payload));
 
@@ -1053,6 +1064,9 @@ impl<'a> Checker<'a> {
                 if !all_known_events.contains(ig) {
                     self.err("E0607", *igline, format!("unknown event `{}` in `ignore`", ig), None);
                 }
+                if let Some(vp) = self.event_payloads.get(ig).cloned() {
+                    self.require_payload_binding(ig, &vp, *igline);
+                }
                 covered.insert(ig.clone());
             }
             for on in &sb.ons {
@@ -1094,6 +1108,8 @@ impl<'a> Checker<'a> {
             if let Some(bind) = &sb.binding {
                 state_env.insert(bind.clone(), self.resolve_variant_payload_ty(&st_decl.payload));
                 self.populate_live_from_payload(bind, &st_decl.payload, &mut base_live);
+            } else {
+                self.require_payload_binding(&sb.state_tag, &st_decl.payload, sb.line);
             }
             let state_fields = self.fields_of_payload(&st_decl.payload);
 
@@ -1122,6 +1138,8 @@ impl<'a> Checker<'a> {
                         if let Some(b) = &pat.binding {
                             env.insert(b.clone(), self.resolve_variant_payload_ty(&vp));
                             self.populate_live_from_payload(b, &vp, &mut live);
+                        } else {
+                            self.require_payload_binding(&pat.event_key, &vp, pat.line);
                         }
                     }
                 }
@@ -1723,6 +1741,10 @@ impl<'a> Checker<'a> {
                     self.check_expr(base, env, live, consumed, state_binding, state_fields, *line)
                 };
 
+                if self.is_ty_linear(&base_ty) && expr_path(base).is_none() {
+                    self.err("E0204", *line, "field access would discard a temporary linear value",
+                        Some("bind the result first, then read its plain fields and move or close it".into()));
+                }
                 match &base_ty {
                     Ty::Named(rname) => {
                         if let Some((_, _, _, fs)) = self.records.get(rname) {
@@ -1769,6 +1791,10 @@ impl<'a> Checker<'a> {
             }
             Expr::RecordWith { base, updates, line } => {
                 let updated_names: BTreeSet<&str> = updates.iter().map(|(k, _)| k.as_str()).collect();
+                if updated_names.len() != updates.len() {
+                    self.err("E0106", *line, "duplicate field in record update", None);
+                }
+                let updating_state = matches!(base.as_ref(), Expr::Ident { name, .. } if state_binding == Some(name.as_str()));
                 let base_ty = if let Expr::Ident { name, .. } = base.as_ref() {
                     if state_binding == Some(name.as_str()) {
                         // Consume only non-overridden linear fields of the state binding
@@ -1778,7 +1804,7 @@ impl<'a> Checker<'a> {
                             .filter(|k| {
                                 k.strip_prefix(&prefix)
                                     .map(|f| !updated_names.contains(f))
-                                    .unwrap_or(false)
+                                    .unwrap_or(k.as_str() == name)
                             })
                             .cloned()
                             .collect();
@@ -1816,6 +1842,9 @@ impl<'a> Checker<'a> {
                     if let Some(ref kfs) = known_fields {
                         if let Some(ef) = kfs.iter().find(|f| f.name == *k) {
                             let exp_ty = self.resolve_type_ref(&ef.ty);
+                            if !updating_state && self.is_ty_linear(&exp_ty) {
+                                self.err("E0204", *line, format!("record update would overwrite linear field `{}`", k), None);
+                            }
                             if !types_compatible(&exp_ty, &vty) {
                                 self.err(
                                     "E0110",
@@ -1901,18 +1930,7 @@ impl<'a> Checker<'a> {
                             }
                             Ty::Named(enum_name)
                         } else {
-                            // Could be state variant in migrate (handled by check_migrations) or unknown
-                            match payload {
-                                TransitionPayload::Unit => {}
-                                TransitionPayload::Expr(e) => {
-                                    self.check_expr(e, env, live, consumed, state_binding, state_fields, *line);
-                                }
-                                TransitionPayload::Fields(fs) => {
-                                    for (_, v) in fs {
-                                        self.check_expr(v, env, live, consumed, state_binding, state_fields, v.line());
-                                    }
-                                }
-                            }
+                            self.err("E0105", *line, format!("unknown variant `{}`", other), None);
                             Ty::Any
                         }
                     }
@@ -2044,6 +2062,10 @@ impl<'a> Checker<'a> {
                         Ty::Bool
                     }
                     "==" | "!=" => {
+                        if self.is_ty_linear(&lty) || self.is_ty_linear(&rty) {
+                            self.err("E0204", *line, "comparing linear values would discard their obligations",
+                                Some("compare plain fields instead".into()));
+                        }
                         if !types_compatible(&lty, &rty) {
                             self.err(
                                 "E0110",

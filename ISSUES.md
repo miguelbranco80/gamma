@@ -6,6 +6,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Linear payloads outside matches:** Unbound state, event and migration payloads, comparisons, temporary field projections, unknown variants and overwrites could silently consume handles. See [compiler probes](compiler/src/ownership_tests.rs).
 - [x] **Branch ownership (`8b54207`):** A bound but unused `Some(x)` in a pure expression could lose a handle. An `if` moving a handle on only one side could duplicate it later. Check both through the parser and checker, including nested branches and aliases.
 - [x] **Missing linear payloads in `match` (`8b54207`):** Both transition and expression arms require a binding for linear payloads, including computed scrutinees.
 - [x] **TLA+ optional handle tracking (`6e3bf08`):** Only an explicit close clears a tracked optional slot. See the independent model regression in [branch ownership](journal/2026-12-12-branch-ownership.md).

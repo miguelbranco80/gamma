@@ -149,3 +149,58 @@ fn tla_only_clears_the_slot_that_was_closed() {
         assert!(!tla.contains("lin_right' = FALSE"));
     }
 }
+
+#[test]
+fn suspensions_and_inbound_events_cannot_discard_linear_payloads() {
+    let machine = "
+        event { Stop }
+        states v1 { Running(Handle) terminal Done }
+        machine Example(id: String) {
+          init() => enter Running(Handle { id: id })
+          state Running(h) { on Stop => stay Running(h) }
+        }";
+    check(machine, None);
+    check(
+        &machine.replace(
+            "Running(h) { on Stop => stay Running(h)",
+            "Running { on Stop => enter Done",
+        ),
+        Some("E0204"),
+    );
+    check(
+        &machine.replace("event { Stop }", "event { Stop(Handle) }"),
+        Some("E0204"),
+    );
+    let upgrade = machine.replace(
+        "states v1",
+        "states v1 { Old(Handle) } migrate v1 -> v2 { Old => Done } states v2",
+    );
+    let source =
+        format!("module Upgraded\nversion 2\nlinear type Handle {{ id: String }}\n{upgrade}");
+    let program = Parser::parse_source(&source).unwrap();
+    assert!(Checker::check(&program).iter().any(|d| d.code == "E0204"));
+}
+
+#[test]
+fn expressions_cannot_disguise_a_drop_as_a_read() {
+    check(
+        "fn drop(a: Handle, b: Handle) -> Bool { a == b }",
+        Some("E0204"),
+    );
+    check(
+        "fn drop(h: Handle) -> String { (if true { h } else { h }).id }",
+        Some("E0204"),
+    );
+    check(
+        "fn drop(h: Handle) -> Bool { let bogus = Bogus(h) true }",
+        Some("E0105"),
+    );
+    check(
+        "fn drop(p: Pair) -> Pair { p with { a: Handle { id: \"new\" } } }",
+        Some("E0204"),
+    );
+    check(
+        "fn keep(a: Handle) -> Handle { let ok = a.id == \"x\" a }",
+        None,
+    );
+}
