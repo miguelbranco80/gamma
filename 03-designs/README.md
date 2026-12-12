@@ -2,7 +2,8 @@
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
-- **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), validated against all 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
+- [Which parts of evolution belong in Gamma?](evolution-decisions.md) connects the literature and paired observations to decisions for the next experiment.
+- **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), compared with 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
 - **[gamma-guide-bet1-statechart.md](gamma-guide-bet1-statechart.md)** — **Candidate Guide — Bet 1 (Minimal Statecharts + P Discipline):** Complete Go-style guide using explicit non-blocking states, strict 5-rule zero-shortcut grammar (named AND records, unit/single-payload OR variants, `with` record updates, full-state `enter`/`stay`), exact TS ↔ Rust type mapping, and `emit`/`send` external boundaries.
 - **[gamma-guide-bet2-syncflow.md](gamma-guide-bet2-syncflow.md)** — **Candidate Guide — Bet 2 (Synchronous Direct Flow — Céu/Esterel Style):** Complete 1-to-1 mirror guide using straight-line `await`, lexical `par`/`race`/`watching`, immutable `loop`/`select`, explicitly named `checkpoint` frames, and the exact same 5-rule data grammar, type mapping, `emit`/`send` boundaries, and generated runner.
 
@@ -10,14 +11,14 @@ Concrete architectural hypotheses, core calculi, and compiler/verifier prototype
 
 ## Side-by-side summary: Bet 1 vs. Bet 2
 
-Both candidates share the **exact same** type system (built-in `Option`/`List`/`Map`/`Set`, zero `null`, no user-defined generics), 5-rule data grammar, `linear type` / `sealed type` rules, `external` categories (`emit` / `send` + pure host FFI), `contract` block, crash-recovery semantics, derived `wake()`, and generated ~50-line transactional-outbox TypeScript/Rust host runner. They differ **only** in how you express control flow:
+The two designs aim to share data, effects and recovery semantics. Flat Bet 1 has a working subset in the [quickstart](../QUICKSTART.md). Bet 2 remains a proposal. The comparisons below are hypotheses.
 
 | Dimension | Bet 1: Minimal Statecharts + P | Bet 2: Synchronous Direct Flow (Céu) |
 | --- | --- | --- |
 | **Mental model** | Pure `(State, Event) → (NextState, Commands)` | Straight-line reactions between `await` / `select` |
 | **Linear workflows (`Reminder`, `PayoutFlow`)** | Clear, slightly more boilerplate carrying fields across states | **Shortest & cleanest** (`watching` + `race` + `par`) |
 | **Reactive multiplexers (Pi `Writer`, Raft)** | **Cleanest** — overlapping events are first-class states | Requires `loop` + `select` (turns back into a state loop) |
-| **Live `v1 → v2` upgrades** | **Trivial & transparent** — `match` over flat state enum | Harder — requires named `checkpoint`s + `@sublabel`s |
-| **Compiler & Lean 4 soundness proof** | **Exact 1-to-1** (zero hidden control-flow lowering) | Harder (trail flattening + nested `par`/`race` proofs) |
-| **Novelty profile** | Practical engineering synthesis (Go/Rust style) | Adds a genuinely open PL research problem (migrating live nested trail trees) |
+| **Live `v1 → v2` upgrades** | Named states expose suspension points. Timers, replies, queued inputs and client compatibility need separate checks | Checkpoint identifiers must also account for partially completed parallel branches |
+| **Compiler & Lean 4 soundness proof** | Explicit control flow reduces lowering, though model fidelity remains unproved | Harder (trail flattening + nested `par`/`race` proofs) |
+| **Novelty profile** | Practical engineering synthesis (Go/Rust style) | Needs an evaluation of live nested trail migration against prior workflow research |
 | **Evolution path** | Build Bet 1 as `γ0` IR; add Bet 2 `flow` as `γ1` sugar later | Start directly with lowering compiler in `γ0` |

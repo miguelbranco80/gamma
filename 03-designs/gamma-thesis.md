@@ -4,6 +4,8 @@
 
 ---
 
+> **Follow-up, 12 December 2026.** [Evolution decisions](evolution-decisions.md) revisits the upgrade and contract hypotheses in light of workflow research and two local probes.
+
 ## 1. Diagnosis: Why software rots over time (especially with coding agents)
 
 When coding agents make writing code cheap, software does not fail because individual functions are hard to write. It rots because **five semantic contracts are invisible to mainstream compilers and decoupled from each other**:

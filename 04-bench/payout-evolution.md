@@ -8,6 +8,15 @@ Start release R1 from [PayoutFlow](exp2-payout/payout.gamma) at `03ae2d2` and th
 
 Before scoring, give TypeScript opaque approval and handle types, checked constructors, exhaustive reducers and typed migration helpers. Both implementations may use ordinary library abstractions, strict checks and the same public tests. Require identical observable outcomes on R1. Freeze the shared SQLite runtime, host and clock, model and tool versions, public workload, contract, fault schedules and scoring rules. Record hashes. Reserve independent inputs and mutations outside both working copies until evaluation. Report setup effort separately, including changes needed in either toolchain.
 
+## Calibrate the checks before scoring
+
+The [design review](../03-designs/evolution-decisions.md) identified two confounders. Record both on the original baseline before applying the same setup changes to each arm.
+
+1. **Request scope.** For this experiment one caller owns each request ID across all five releases. Repeated submissions of the same intent must resolve to the original operation. A changed amount under the same ID must fail before a second bank call. Distinct IDs with equal amounts must remain independent. Repeat after eight days, with and without provider parameter comparison. The [published probe](exp2-payout/README.md#request-identity-across-instances) is public calibration data, excluded from held-out scoring.
+2. **Client compatibility.** Freeze the supported status and receipt projection and a consumer compiled against R1. Compile and exercise that consumer on each later release. Record raw snapshot exposure explicitly. R2 counts as internal only if the promised interface survives. Test the R4 reply translation on both sides of the upgrade. For R5 check both unchanged behavior for old callers and the new reference behavior.
+
+Exercise the independent observer with hand-authored positive and negative traces. Then mutate the observer itself. For example, remove the amount comparison, conflate two jobs, or treat a missing provider receipt as success. Require at least one known witness to expose each weakening. A missing observation is inconclusive and cannot earn a pass. Preserve the protected original throughout. Score client compatibility, provider evidence and bounded progress separately.
+
 ## One new brief per release
 
 | Release | Requested change | Old work that must survive |
