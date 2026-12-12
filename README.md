@@ -17,7 +17,7 @@ gamma/
 ├── README.md           # Overview and repository map (kept short)
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
-├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`)
+├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`)
 ├── compiler/           # Rust crate & `gamma` CLI (`gamma check | build | tla`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
@@ -32,17 +32,18 @@ gamma/
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # 33/33 core, parity, mutant, ForceCancel, and typed host-boundary tests
-npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests
-npm run verify:tla        #  7/7 TLC safety/liveness + SQLite trace validation (requires JDK + tools/tla2tools.jar)
+npm test                  # 43/43 tests (33 exp1-scheduler + 10 exp2-payout torture/parity/language-mutant tests)
+npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
+npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation (7 exp1 + 6 exp2; requires JDK + tools/tla2tools.jar)
 ```
 
 ## Where to start
 
-- **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`).
+- **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
 - **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, `sqlc`-style generated `createTaskScheduler(...)` client, live HTTP service + worker (`src/`), exhaustive TS baseline, and **43/43 passing tests** (incl. boundary-drift `tsc` tests, TLC + SQLite trace validation, and real `kill -9` recovery).
+- **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation (verified):** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), TLC + SQLite trace validation (**16/16 passing tests**), and an honest verdict on flat Bet 1's nested-`match` boilerplate under parallel sends.
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
 - **Design thesis & candidate guides:** [03-designs/gamma-thesis.md](03-designs/gamma-thesis.md) · [Bet 1: Statecharts + P](03-designs/gamma-guide-bet1-statechart.md) · [Bet 2: Synchronous Direct Flow](03-designs/gamma-guide-bet2-syncflow.md) — our falsifiable four-pillar hypothesis plus two trace-matched Go-style execution-model candidates.
 - **Studies & references:** [02-studies/systems-and-languages.md](02-studies/systems-and-languages.md) (13 active systems incl. Reliable State Machines + 5 historical pillars) · [02-studies/execution-models.md](02-studies/execution-models.md) (7 control-flow models from Statecharts and Céu to algebraic effects and choreographies).
-- **Journal:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) · [journal/2026-12-10-the-fusion-question.md](journal/2026-12-10-the-fusion-question.md) · [journal/2026-12-10-execution-models-bet1-vs-bet2.md](journal/2026-12-10-execution-models-bet1-vs-bet2.md) · [journal/2026-12-11-design-review-bugs-and-experiment-1.md](journal/2026-12-11-design-review-bugs-and-experiment-1.md) · [journal/2026-12-11-experiment-1-first-real-results.md](journal/2026-12-11-experiment-1-first-real-results.md) · [journal/2026-12-11-option-a-tla-and-scheduler-app.md](journal/2026-12-11-option-a-tla-and-scheduler-app.md).
+- **Journal:** [journal/2026-12-10-starting-point.md](journal/2026-12-10-starting-point.md) · [journal/2026-12-10-the-fusion-question.md](journal/2026-12-10-the-fusion-question.md) · [journal/2026-12-10-execution-models-bet1-vs-bet2.md](journal/2026-12-10-execution-models-bet1-vs-bet2.md) · [journal/2026-12-11-design-review-bugs-and-experiment-1.md](journal/2026-12-11-design-review-bugs-and-experiment-1.md) · [journal/2026-12-11-experiment-1-first-real-results.md](journal/2026-12-11-experiment-1-first-real-results.md) · [journal/2026-12-11-option-a-tla-and-scheduler-app.md](journal/2026-12-11-option-a-tla-and-scheduler-app.md) · [journal/2026-12-12-experiment-2-payout-and-flat-bet1-verdict.md](journal/2026-12-12-experiment-2-payout-and-flat-bet1-verdict.md).
 - **Benchmark overview:** [04-bench/README.md](04-bench/README.md) — shared SQLite runner protocol, Experiment 1–3 gates, and torture tests.
