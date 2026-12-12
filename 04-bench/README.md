@@ -49,6 +49,10 @@ Run once Experiment 1 settles the library-vs-checker verdict — testing whether
 
 ---
 
+## Next experiment — Five releases of PayoutFlow
+
+The [evolution protocol](payout-evolution.md) defines the release briefs, independent observations, comparison costs and decision rule before scoring begins. The distributed lease experiment stays deferred.
+
 ## Experiment 3 — Distributed Fenced Lease Client (Brooker Part I + Part II)
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
