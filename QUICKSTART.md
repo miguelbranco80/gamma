@@ -168,6 +168,7 @@ contract {
 - **`invariant`** — must hold in every reachable state.
 - **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, it must eventually reach `B`.
 - **`assumes`** — documents what the outside world must uphold for the proof to apply.
+- The clock model recognizes one persisted field passed as `safe_until:`. It distinguishes `now >= p.safe_until` from `now < p.safe_until`, including local aliases. Other data guards may take either branch. Fairness applies to delivery of a modeled event across its handler branches.
 - The model bounds the deferred FIFO at two queued events and tracks their tags, so identical tags can occur twice. SQLite has no such bound. Payload validation still requires separate tests.
 - For direct `Option<linear>` state fields, the model tracks a live bit per field. A `close` of its matched handle clears the bit. Renaming fields and tracking individual job identities go beyond this model.
 - `gamma tla` exports a TLA+ abstraction. TLC checks the model under its encoded fairness assumptions. The benchmark separately replays selected SQLite traces. See [known differences](ISSUES.md#verification--backends) before interpreting a pass.

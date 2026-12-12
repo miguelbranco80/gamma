@@ -13,7 +13,7 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
    - **Fail-fast cancellation:** if `Budget` fails while `Compliance` hangs, `Checking` enters `Draining`, cancels only `Compliance`, and fences off late replies.
    - **Torture Test A / A2 (`v1 -> v2` live upgrade):** upgrades a real SQLite row mid-`Checking` (after `Budget` finished, while `Compliance` is still in flight), preserves the original 30s `CheckTimedOut` deadline and buffered early `Approve`, and fences duplicate old `v1` replies.
    - **Torture Test B (8-day outage > 7-day bank key window):** crashes after bank payout #1, restarts 8 days later when the bank returns `NotFound` for the pruned key, checks `now >= p.safe_until`, and routes to `NeedsReconciliation` with **zero second payout**.
-   - **Single-source TLA+ / TLC + SQLite Trace Validation (`B_impl <= B_spec`):** generates `PayoutFlow.tla` (multi-send set outbox + per-slot `lin_budget`/`lin_compliance` tracking), checks 2 safety invariants + 4 temporal liveness properties, kills 3 TLC mutants (`PT1`–`PT3`), and replays 5 real SQLite runs plus an adapter mutant (`PTV1`) against `PayoutFlow.tla` in TLC.
+   - **Single-source TLA+ / TLC + SQLite Trace Validation (`B_impl <= B_spec`):** generates `PayoutFlow.tla` (multi-send set outbox + per-slot `lin_budget`/`lin_compliance` tracking), checks 2 safety invariants + 4 temporal liveness properties, kills 3 TLC mutant groups (`PT1`–`PT3`), and replays 5 real SQLite runs plus an adapter mutant (`PTV1`) against `PayoutFlow.tla` in TLC.
 
 ## Layout
 
@@ -26,7 +26,7 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
 | `ts-baseline/payout-flow.ts` | Fair exhaustive TypeScript baseline (590 lines) with `assertNever` and `migrateBaselineV1ToV2` on the exact same `@gamma/runtime` runner |
 | `tests/torture-and-parity.test.ts` | Torture Tests A, A2, B, fail-fast parallel cancel, bank retries, FIFO replay and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | Mutants `P1`–`P6`: `sealed type` (`E0503`), expression type-checker (`E0110`), `where` refinements (`E0109` + `RefinementError`), deciding parallel leak (`E0204` vs `tsc`), cross-type close (`E0207`), borrowing `if let` soundness (`E0209` + `E0606`) |
-| `tests/verify-tla.test.ts` | Clean TLC run, 3 TLC mutants (`PT1`–`PT3`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
+| `tests/verify-tla.test.ts` | Clean TLC run, 3 TLC mutant groups (`PT1`–`PT3`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
 
 ## How to Run
 
@@ -44,7 +44,7 @@ npm --workspace gamma-exp2-payout run tla:gamma
 npm --workspace gamma-exp2-payout run check:ts
 npm --workspace gamma-exp2-payout test
 
-# 4. Real TLC model checking + 3 TLC mutants + SQLite trace validation (6 tests; requires Java + tools/tla2tools.jar)
+# 4. Real TLC model checking + 3 TLC mutant groups + SQLite trace validation (6 tests; requires Java + tools/tla2tools.jar)
 npm --workspace gamma-exp2-payout run verify:tla
 ```
 
@@ -54,7 +54,7 @@ npm --workspace gamma-exp2-payout run verify:tla
 |---|---:|---|
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 6 / 6 | `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
-| `tests/verify-tla.test.ts` | 6 / 6 | Clean TLC (no deadlocks, 2 invariants + 4 liveness pass); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
+| `tests/verify-tla.test.ts` | 6 / 6 | Clean TLC (no deadlocks, 2 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
 
 - Compiler latencies on `payout.gamma`: `gamma check` `~1.0ms`, `gamma build` `~1.3ms`, `gamma tla` `~1.3ms`.
 
@@ -64,7 +64,7 @@ npm --workspace gamma-exp2-payout run verify:tla
   - `P4` (parallel obligation leak): forgetting to drain still-running `Compliance` when `Budget` fails compiles silently under strict `tsc` + `assertNever`, and is caught in `~1ms` by `gamma check` (`E0204`).
   - `P1` (`sealed type ApprovalToken`): structurally forging an approval token compiles silently in plain TypeScript interfaces unless manually branded; `gamma check` rejects it across module boundaries with `E0503`.
   - `P2` / `P3` (`E0110`, `E0109` + `RefinementError`): invalid expressions and non-positive `Amount` constants fail directly at `gamma check` time, and invalid host inputs fail at `create()` before SQLite commits.
-  - `PT1`–`PT3` + `PTV1`: single-source TLC catches retry-loop livelock, approval bypass, draining livelock, and real SQLite outbox divergence with zero separate hand-maintained TLA+ file.
+  - `PT1`–`PT3` + `PTV1`: TLC catches lookup livelock, approval bypass, draining livelock and real SQLite outbox divergence. The benchmark extends the generated model with the independent `NoLateRetry` action property. It rejects a removed lookup cutoff or an inverted cutoff in either handler. The generated contract alone does not express this policy.
 - **Fixing the $O(2^N)$ blowup without new concurrency syntax:**
   - Initially, `Cancel` and `CheckTimedOut` in `Checking` required nested 2×2 `match` trees (~183 lines across `Checking` and `Draining`) because `match` only appeared at block tails and always moved `Option<linear>` values.
   - Adding one small, general statement — read-only borrowing `if let Some(bh) = s.budget { ... }` (`E0209` forbids closing or moving borrowed linear handles) — eliminated the $O(2^N)$ blowup (`Checking` + `Draining` dropped from 183 → 147 lines; `Cancel`/`CheckTimedOut` now scale $O(N)$) while keeping every durable state explicit for `migrate v1 -> v2`.

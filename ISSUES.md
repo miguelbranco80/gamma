@@ -24,10 +24,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **[BUG / Formal Soundness] Brittle TLA+ AST heuristics & SQLite divergence (`codegen_tla.rs`):**
-  1. `expr_mentions_now(cond)` maps *both* `now >= p.safe_until` and inverted `now < p.safe_until` to byte-identical TLA+ (false pass!), while extracting `let expired = now >= p.safe_until` breaks `expr_mentions_now` and triggers a false TLC liveness failure.
-  2. Replace ad-hoc AST heuristics with a small, explicit **IR + shared operational semantics** (declaring exact abstractions, fairness independent of handler syntax, and verification coverage).
-- [ ] **Deferred FIFO regression:** Check invalid then valid early approval, ignored replay during cancellation and a missing replay in a bounded model. The SQLite queue itself has no two-event limit.
+- [x] **Deferred FIFO (`3af76f4`):** Validated two early approvals and ignored replay during cancellation. A missing replay fails trace validation. The model bounds the queue at two event tags.
+- [ ] **Cutoff polarity and fairness regression:** Confirm `let expired` preserves the model and each inverted guard violates the independent retry policy. See [what the counterexample proved](journal/2026-12-12-payout-model.md).
+- [ ] **Verification coverage and shared semantics:** The exporter models a single persisted cutoff, a bounded queue and selected handle fields. Unmodeled guards can take either branch. Make the abstraction explicit per program and share operational semantics with the executable backend. Multiple deadlines, payload identity and arbitrary expressions remain open.
 - [ ] **Observable human-owned contracts (decoupled from internal state names):** `contract` currently references internal state tags (`in Checking ~> ...`), so an agent mutating both `Pass` branches to `Rejected` still passes TLC, while legitimate internal state refactors break the human contract. Express contracts over external inputs, outbound effects, terminal resolutions, value preservation (e.g. paid amount == approved amount, retry key stability, bounded retry count), and upgrade promise preservation.
 - [x] **Payout regression coverage (`03ae2d2`):** Observed the five-attempt cap, retry key, amount, deadline and FIFO approval replay. Disposable counter, key, amount and SQLite ordering mutations each failed the relevant test.
 - [ ] **Multi-release agent evolution benchmark:**

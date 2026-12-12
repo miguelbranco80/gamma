@@ -62,6 +62,7 @@ ClockAdvancePastSafe ==
   /\ ~replay_pending
   /\ ~past_safe_until
   /\ state \notin TerminalStates
+  /\ state \in {"Running"}
   /\ past_safe_until' = TRUE
   /\ UNCHANGED <<state, linear_live, outbox, deferred, replay_pending, seen, slot_target>>
 
@@ -425,8 +426,7 @@ Fairness ==
   /\ WF_vars(ClockAdvancePastSafe)
   /\ WF_vars(Step_Running_RunTimeout)
   /\ WF_vars(ReplayIgnore_Draining_Approve)
-  /\ WF_vars(Step_Draining_ChildRuntime_cancel_child__Drained_0)
-  /\ WF_vars(Step_Draining_ChildRuntime_cancel_child__Drained_1)
+  /\ WF_vars(Step_Draining_ChildRuntime_cancel_child__Drained_0 \/ Step_Draining_ChildRuntime_cancel_child__Drained_1)
   /\ WF_vars(Replay_WaitingApproval_Approve)
   /\ WF_vars(Step_WaitingApproval_ApprovalExpired)
 

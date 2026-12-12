@@ -71,6 +71,7 @@ ClockAdvancePastSafe ==
   /\ ~replay_pending
   /\ ~past_safe_until
   /\ state \notin TerminalStates
+  /\ state \in {"Paying", "Reconciling", "RetryWait"}
   /\ past_safe_until' = TRUE
   /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, deferred, replay_pending, seen, slot_target>>
 
@@ -1288,29 +1289,18 @@ StepForEvent(ev) ==
 
 Fairness ==
   /\ WF_vars(ClockAdvancePastSafe)
-  /\ WF_vars(Step_Checking_CheckTimedOut_0)
-  /\ WF_vars(Step_Checking_CheckTimedOut_1)
-  /\ WF_vars(Step_Checking_CheckTimedOut_2)
-  /\ WF_vars(Step_Checking_CheckTimedOut_3)
+  /\ WF_vars(Step_Checking_CheckTimedOut_0 \/ Step_Checking_CheckTimedOut_1 \/ Step_Checking_CheckTimedOut_2 \/ Step_Checking_CheckTimedOut_3)
   /\ WF_vars(ReplayIgnore_Draining_Approve)
-  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_0)
-  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_1)
-  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_2)
-  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_3)
-  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_0)
-  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_1)
-  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_2)
-  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_3)
-  /\ WF_vars(Replay_WaitingApproval_Approve_0)
-  /\ WF_vars(Replay_WaitingApproval_Approve_1)
+  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_0 \/ Step_Draining_Checks_cancel_budget__Drained_1 \/ Step_Draining_Checks_cancel_budget__Drained_2 \/ Step_Draining_Checks_cancel_budget__Drained_3)
+  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_0 \/ Step_Draining_Checks_cancel_compliance__Drained_1 \/ Step_Draining_Checks_cancel_compliance__Drained_2 \/ Step_Draining_Checks_cancel_compliance__Drained_3)
+  /\ WF_vars(Replay_WaitingApproval_Approve_0 \/ Replay_WaitingApproval_Approve_1)
   /\ WF_vars(Step_WaitingApproval_ApprovalExpired)
   /\ WF_vars(ReplayIgnore_Paying_Approve)
   /\ WF_vars(Step_Paying_Bank_bank_payout__Expired)
   /\ WF_vars(ReplayIgnore_Reconciling_Approve)
-  /\ WF_vars(Step_Reconciling_Bank_bank_lookup__TimedOut_0)
+  /\ WF_vars(past_safe_until /\ (Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2))
   /\ WF_vars(ReplayIgnore_RetryWait_Approve)
-  /\ WF_vars(Step_RetryWait_RetryNow_0)
-  /\ WF_vars(Step_RetryWait_RetryNow_1)
+  /\ WF_vars(Step_RetryWait_RetryNow_0 \/ Step_RetryWait_RetryNow_1)
 
 Spec == Init /\ [][Next]_vars /\ Fairness
 

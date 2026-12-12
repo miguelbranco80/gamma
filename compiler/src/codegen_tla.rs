@@ -12,7 +12,7 @@ struct LeafTransition {
     guard: Option<String>,
     next_state: String,
     entered: bool,
-    linear: LinearFlow,
+    facts: PathFacts,
     sent_ops: Vec<String>,
     enum_updates: BTreeMap<String, String>,
     /// For `Option<Linear>` fields: field_name -> Some(true) for Some(...), Some(false) for None.
@@ -103,18 +103,38 @@ pub fn emit_tla(prog: &Program, source_filename: &str) -> TlaOutput {
     }
 
     let opt_lin_list: Vec<String> = opt_lin_slots.iter().cloned().collect();
-    let init_leaves = collect_leaf_transitions(&machine.init.body, &enum_slots, &opt_lin_slots, None, LinearFlow::default(), Vec::new());
+    let init_leaves = collect_leaf_transitions(&machine.init.body, &enum_slots, &opt_lin_slots, None, PathFacts::default(), Vec::new());
+    // Learn the cutoff from actual safe_until arguments, keyed by the persisted
+    // payload type. Reconciling and RetryWait can share one payment record.
+    let payload_key = |tag: &str| {
+        let st = cur_sv.states.iter().find(|s| s.tag == tag);
+        match st.map(|s| &s.payload) {
+            Some(VariantPayload::Single(ty)) => format!("type:{}", ty.name),
+            _ => format!("state:{}", tag),
+        }
+    };
+    let mut deadlines = BTreeSet::new();
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for sb in &machine.handlers {
         for on in &sb.ons {
-            let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, LinearFlow::new(&sb.binding), Vec::new());
+            let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
+                for field in &l.facts.sent_deadlines {
+                    deadlines.insert((payload_key(&sb.state_tag), field.clone()));
+                }
                 if l.sent_ops.len() > max_sends_per_leaf {
                     max_sends_per_leaf = l.sent_ops.len();
                 }
             }
         }
     }
+    // One clock bit cannot distinguish independent deadlines. Leave unrelated
+    // comparisons nondeterministic instead of conflating them.
+    let cutoff_for = |state: &str| {
+        deadlines.iter().next()
+            .filter(|(key, _)| deadlines.len() == 1 && key == &payload_key(state))
+            .map(|(_, field)| field.clone())
+    };
     let multi_outbox = max_sends_per_leaf > 1 || !opt_lin_list.is_empty();
     let multi_linear = !opt_lin_list.is_empty();
 
@@ -253,7 +273,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(
             tla,
             "  /\\ linear_live = {}",
-            if init_mints_linear && !init_leaf.linear.any_close { "TRUE" } else { "FALSE" }
+            if init_mints_linear && !init_leaf.facts.any_close { "TRUE" } else { "FALSE" }
         );
     }
     if multi_outbox {
@@ -285,6 +305,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ ~replay_pending");
     let _ = writeln!(tla, "  /\\ ~past_safe_until");
     let _ = writeln!(tla, "  /\\ state \\notin TerminalStates");
+    if deadlines.len() == 1 {
+        let active: Vec<_> = all_states.iter().filter(|tag| cutoff_for(tag).is_some()).cloned().collect();
+        let _ = writeln!(tla, "  /\\ state \\in {{{}}}", quote_set(&active));
+    }
     let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
     let unch_clock: Vec<String> = var_names.iter().filter(|v| v.as_str() != "past_safe_until").cloned().collect();
     let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch_clock.join(", "));
@@ -329,7 +353,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for on in &sb.ons {
-            let leaves = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, LinearFlow::new(&sb.binding), Vec::new());
+            let mut facts = PathFacts::new(&sb.binding);
+            facts.cutoff = cutoff_for(s_tag);
+            let leaves = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, facts, Vec::new());
             for pat in &on.patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
@@ -344,6 +370,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 let is_timeout_reply = ev_key.ends_with("::TimedOut");
                 let is_closing_reply = reply_closes.contains(ev_key);
 
+                let mut steps = Vec::new();
+                let mut replays = Vec::new();
                 for (li, leaf) in leaves.iter().enumerate() {
                     let suffix = if leaves.len() > 1 { format!("_{}", li) } else { String::new() };
                     let act = format!("Step_{}_{}{}", s_tag, sanitize(ev_key), suffix);
@@ -367,19 +395,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     all_actions.push(act.clone());
                     actions_by_event.entry(ev_key.clone()).or_default().push(act.clone());
 
-                    // Fairness assumptions matching contract:
-                    // - State timers eventually fire (`A2_timer_progress`)
-                    // - In timer-less states:
-                    //   * closing replies eventually succeed under retry (`A3_drain_progress`)
-                    //   * `Expired` (when `past_safe_until`) and post-safe `TimedOut` replies eventually fire (`A2_timer_progress`)
-                    let leaf_requires_past_safe = leaf.guard.as_deref().map(|g| g.contains("past_safe_until") && !g.contains("~past_safe_until")).unwrap_or(false);
-                    if is_timer
-                        || (!has_timer && is_closing_reply)
-                        || (!has_timer && is_expired_reply)
-                        || (!has_timer && is_timeout_reply && leaf_requires_past_safe)
-                    {
-                        fair_actions.push(act.clone());
-                    }
+                    steps.push(act);
 
                     if is_global && deferrable_events.contains(ev_key) {
                         let ract = format!("Replay_{}_{}{}", s_tag, sanitize(ev_key), suffix);
@@ -400,9 +416,25 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             &state_enum_fields,
                         );
                         all_actions.push(ract.clone());
-                        fair_actions.push(ract.clone());
+                        replays.push(ract.clone());
                         actions_by_event.entry(ev_key.clone()).or_default().push(ract);
                     }
+                }
+                // Fairness is about delivery of an event, never the choice of a
+                // handler branch. Keep post-cutoff timeout progress independent
+                // of whether the source inspects the clock.
+                if is_timer || (!has_timer && (is_closing_reply || is_expired_reply)) {
+                    fair_actions.push(steps.join(" \\/ "));
+                } else if !has_timer && is_timeout_reply && reply_op.as_ref().is_some_and(|op| {
+                    // Operations with a fair closing or expiry reply already have
+                    // progress. Do not impose a competing timeout on those sends.
+                    !all_reply_keys.contains(&format!("{}::Expired", op))
+                        && !reply_closes.iter().any(|key| key.starts_with(&format!("{}::", op)))
+                }) {
+                    fair_actions.push(format!("past_safe_until /\\ ({})", steps.join(" \\/ ")));
+                }
+                if !replays.is_empty() {
+                    fair_actions.push(replays.join(" \\/ "));
                 }
             }
         }
@@ -547,13 +579,13 @@ fn emit_action(
             // the state is evidence that the old obligation was discharged.
             if leaf.opt_lin_updates.get(lf) == Some(&true) {
                 let _ = writeln!(out, "  /\\ lin_{}' = TRUE", lf);
-            } else if leaf.linear.closed.contains(lf) {
+            } else if leaf.facts.closed.contains(lf) {
                 let _ = writeln!(out, "  /\\ lin_{}' = FALSE", lf);
             } else {
                 let _ = writeln!(out, "  /\\ UNCHANGED lin_{}", lf);
             }
         }
-    } else if leaf.linear.any_close {
+    } else if leaf.facts.any_close {
         let _ = writeln!(out, "  /\\ linear_live' = FALSE");
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED linear_live");
@@ -655,19 +687,53 @@ fn block_mints_linear(block: &Block, linear_types: &BTreeSet<String>) -> bool {
     false
 }
 
+// Values relevant to the one-clock abstraction. Anything outside this fragment
+// leaves both branches possible, including strict > and inclusive <= on now.
+#[derive(Clone, Debug, PartialEq)]
+enum ClockValue {
+    Now,
+    Field(String),
+    Expired(bool),
+    Unknown,
+}
+
 // Follow the origin of a handle through a state field, Some(binding) and
 // local moves. A close on one parallel branch must never clear its sibling.
 #[derive(Clone, Debug, Default)]
-struct LinearFlow {
+struct PathFacts {
     state: Option<String>,
     origins: BTreeMap<String, String>,
+    aliases: BTreeMap<String, ClockValue>,
+    sent_deadlines: BTreeSet<String>,
+    cutoff: Option<String>,
     closed: BTreeSet<String>,
     any_close: bool,
 }
 
-impl LinearFlow {
+impl PathFacts {
     fn new(state: &Option<String>) -> Self {
         Self { state: state.clone(), ..Self::default() }
+    }
+
+    fn clock(&self, expr: &Expr) -> ClockValue {
+        use ClockValue::*;
+        match expr {
+            Expr::Ident { name, .. } if name == "now" => Now,
+            Expr::Ident { name, .. } => self.aliases.get(name).cloned().unwrap_or(Unknown),
+            Expr::Field { base, field, .. }
+                if matches!(base.as_ref(), Expr::Ident { name, .. } if self.state.as_ref() == Some(name)) =>
+                Field(field.clone()),
+            Expr::UnaryOp { op, expr, .. } if op == "!" => match self.clock(expr) {
+                Expired(polarity) => Expired(!polarity),
+                _ => Unknown,
+            },
+            Expr::BinOp { op, lhs, rhs, .. } => match (self.clock(lhs), op.as_str(), self.clock(rhs)) {
+                (Now, ">=", Field(f)) | (Field(f), "<=", Now) if Some(&f) == self.cutoff.as_ref() => Expired(true),
+                (Now, "<", Field(f)) | (Field(f), ">", Now) if Some(&f) == self.cutoff.as_ref() => Expired(false),
+                _ => Unknown,
+            },
+            _ => Unknown,
+        }
     }
 
     fn origin(&self, expr: &Expr, slots: &BTreeSet<String>) -> Option<String> {
@@ -685,12 +751,13 @@ fn collect_stmt_paths(
     stmts: &[Stmt],
     enum_slots: &BTreeMap<String, Vec<String>>,
     opt_lin_slots: &BTreeSet<String>,
-    mut paths: Vec<(Option<String>, LinearFlow, Vec<String>)>,
-) -> Vec<(Option<String>, LinearFlow, Vec<String>)> {
+    mut paths: Vec<(Option<String>, PathFacts, Vec<String>)>,
+) -> Vec<(Option<String>, PathFacts, Vec<String>)> {
     for stmt in stmts {
         match stmt {
             Stmt::Let { name, value, .. } => {
                 for (_, flow, _) in &mut paths {
+                    flow.aliases.insert(name.clone(), flow.clock(value));
                     if let Some(slot) = flow.origin(value, opt_lin_slots) {
                         flow.origins.insert(name.clone(), slot);
                     } else {
@@ -706,9 +773,16 @@ fn collect_stmt_paths(
                     }
                 }
             }
-            Stmt::Send { external, op, .. } => {
+            Stmt::Send { external, op, args, .. } => {
                 let key = format!("{}.{}", external, op);
-                for (_, _, sends) in &mut paths {
+                for (_, flow, sends) in &mut paths {
+                    for (label, arg) in args {
+                        if label.as_deref() == Some("safe_until") {
+                            if let ClockValue::Field(field) = flow.clock(arg) {
+                                flow.sent_deadlines.insert(field);
+                            }
+                        }
+                    }
                     sends.push(key.clone());
                 }
             }
@@ -759,7 +833,7 @@ fn collect_leaf_transitions(
     enum_slots: &BTreeMap<String, Vec<String>>,
     opt_lin_slots: &BTreeSet<String>,
     inherited_guard: Option<String>,
-    inherited_flow: LinearFlow,
+    inherited_flow: PathFacts,
     inherited_sends: Vec<String>,
 ) -> Vec<LeafTransition> {
     let paths = collect_stmt_paths(
@@ -779,7 +853,7 @@ fn collect_leaf_transitions(
                     guard: path_guard,
                     next_state: state_tag.clone(),
                     entered: true,
-                    linear: flow,
+                    facts: flow,
                     sent_ops: sends,
                     enum_updates,
                     opt_lin_updates,
@@ -792,18 +866,17 @@ fn collect_leaf_transitions(
                     guard: path_guard,
                     next_state: state_tag.clone(),
                     entered: false,
-                    linear: flow,
+                    facts: flow,
                     sent_ops: sends,
                     enum_updates,
                     opt_lin_updates,
                 });
             }
             Transition::If { cond, then_block, else_block, .. } => {
-                let (then_g, else_g) = if expr_mentions_now(cond) {
-                    (
-                        combine_guard(path_guard.clone(), "past_safe_until"),
-                        combine_guard(path_guard, "~past_safe_until"),
-                    )
+                let (then_g, else_g) = if let ClockValue::Expired(polarity) = flow.clock(cond) {
+                    let past = combine_guard(path_guard.clone(), "past_safe_until");
+                    let future = combine_guard(path_guard, "~past_safe_until");
+                    if polarity { (past, future) } else { (future, past) }
                 } else {
                     (path_guard.clone(), path_guard)
                 };
@@ -829,6 +902,9 @@ fn collect_leaf_transitions(
                         path_guard.clone()
                     };
                     let mut arm_flow = flow.clone();
+                    if let Some(binding) = &arm.binding {
+                        arm_flow.aliases.remove(binding);
+                    }
                     if let ("Some", Some(binding), Some(slot)) = (arm.tag.as_str(), &arm.binding, &opt_lin_field) {
                         arm_flow.origins.insert(binding.clone(), slot.clone());
                     }
@@ -890,16 +966,6 @@ fn extract_opt_lin_updates(payload: &TransitionPayload, opt_lin_slots: &BTreeSet
         TransitionPayload::Unit => {}
     }
     updates
-}
-
-fn expr_mentions_now(expr: &Expr) -> bool {
-    match expr {
-        Expr::Ident { name, .. } => name == "now",
-        Expr::BinOp { lhs, rhs, .. } => expr_mentions_now(lhs) || expr_mentions_now(rhs),
-        Expr::UnaryOp { expr, .. } => expr_mentions_now(expr),
-        Expr::Field { base, .. } => expr_mentions_now(base),
-        _ => false,
-    }
 }
 
 fn combine_guard(existing: Option<String>, added: &str) -> Option<String> {

@@ -1,7 +1,7 @@
 // Experiment 2 Single-Source TLA+ / TLC Verification + Runtime Trace Validation (B_impl <= B_spec):
 //   1. Clean `payout.gamma` passes TLC (0 deadlocks, TypeOK, 2 safety invariants, 4 temporal liveness properties).
-//   2. 3 TLC Mutants (PT1–PT3) pass `gamma check` statically, then are CAUGHT by TLC from the same `.gamma` AST:
-//        - PT1: Removing `now >= p.safe_until` cutoff in `Reconciling` -> `Live_settling_eventually_finishes` fails
+//   2. 3 TLC mutant groups (PT1–PT3) pass `gamma check` statically, then are CAUGHT by TLC from the same `.gamma` AST:
+//        - PT1: Deadline polarity and removal -> `NoLateRetry`. Repeated lookup -> `Live_settling_eventually_finishes`.
 //        - PT2: Approval bypass (`Checking` jumps directly to `Paid` after second `Pass`) -> `Inv_paid_requires_approval` fails
 //        - PT3: `Draining` livelock (re-sends cancel and stays in `Draining` on `Drained`) -> `Live_draining_eventually_finishes` fails
 //   3. Runtime Trace Validation (`B_impl <= B_spec`): 5 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
@@ -38,6 +38,7 @@ function compileAndRunTlc(payoutSource: string): {
   checkOutput: string;
   tlcStatus: number;
   tlcOutput: string;
+  model: string;
 } {
   assert.ok(fs.existsSync(TLC_JAR), `tla2tools.jar not found at ${TLC_JAR} (set TLC_JAR env var)`);
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-exp2-tlc-"));
@@ -50,11 +51,25 @@ function compileAndRunTlc(payoutSource: string): {
     const chk = spawnSync(GAMMA_BIN, ["check", srcFile], { encoding: "utf8" });
     const checkOutput = `${chk.stdout}${chk.stderr}`;
     if ((chk.status ?? 1) !== 0) {
-      return { checkStatus: chk.status ?? 1, checkOutput, tlcStatus: -1, tlcOutput: "" };
+      return { checkStatus: chk.status ?? 1, checkOutput, tlcStatus: -1, tlcOutput: "", model: "" };
     }
 
     const gen = spawnSync(GAMMA_BIN, ["tla", srcFile, tlaDir], { encoding: "utf8" });
     assert.equal(gen.status, 0, `gamma tla failed:\n${gen.stderr}`);
+
+    // Independent transition policy. Keep the generated contract and every
+    // original invariant/liveness check enabled in the extended model.
+    const model = fs.readFileSync(path.join(tlaDir, "PayoutFlow.tla"), "utf8");
+    const cfg = path.join(tlaDir, "PayoutFlow.cfg");
+    fs.writeFileSync(path.join(tlaDir, "PayoutPolicy.tla"), String.raw`---- MODULE PayoutPolicy ----
+EXTENDS PayoutFlow
+
+NoLateRetry == [][past_safe_until =>
+  ~((state = "Reconciling" /\ state' = "RetryWait") \/
+    (state = "RetryWait" /\ state' = "Paying"))]_vars
+====
+`);
+    fs.appendFileSync(cfg, "\nPROPERTY NoLateRetry\n");
 
     const tlc = spawnSync(
       "java",
@@ -67,8 +82,8 @@ function compileAndRunTlc(payoutSource: string): {
         "1",
         "-cleanup",
         "-config",
-        path.join(tlaDir, "PayoutFlow.cfg"),
-        path.join(tlaDir, "PayoutFlow.tla"),
+        cfg,
+        path.join(tlaDir, "PayoutPolicy.tla"),
       ],
       { encoding: "utf8", cwd: tlaDir },
     );
@@ -76,6 +91,7 @@ function compileAndRunTlc(payoutSource: string): {
     return {
       checkStatus: 0,
       checkOutput,
+      model,
       tlcStatus: tlc.status ?? 1,
       tlcOutput: `${tlc.stdout}${tlc.stderr}`,
     };
@@ -248,19 +264,50 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
     assert.match(res.tlcOutput, /Model checking completed\. No error has been found\./);
   });
 
-  it("TLC Liveness Mutant PT1 (remove `now >= p.safe_until` cutoff in Reconciling): PASSES gamma check, CAUGHT by TLC", () => {
-    // Realistic bug: developer forgets the absolute `safe_until` check in Reconciling and always loops to RetryWait
-    // (or only checks attempts without a clock-based cutoff in the abstract model -> infinite retry cycle in Reconciling/RetryWait!).
+  it("PT1: deadline aliases preserve the model, removed or reversed cutoffs fail the retry policy", () => {
+    const guard = "if now >= p.safe_until {";
+    // Extract the lookup guard (the old lowering lost timeout progress here).
+    // Reverse operands and negate the timer guard without changing its meaning.
+    const alias = origGamma
+      .replace("on Bank.bank_lookup::{NotFound | TimedOut} =>\n      " + guard,
+        "on Bank.bank_lookup::{NotFound | TimedOut} => {\n      let expired = now >= p.safe_until\n      if expired {")
+      .replace("      }\n  }\n\n  state RetryWait", "      }\n    }\n  }\n\n  state RetryWait")
+      .replace("on RetryNow =>\n      " + guard, "on RetryNow =>\n      if !(p.safe_until > now) {");
+    assert.ok(alias.includes("let expired") && alias.includes("!(p.safe_until > now)"));
+    const aliased = compileAndRunTlc(alias);
+    assert.equal(aliased.checkStatus, 0, aliased.checkOutput);
+    assert.equal(aliased.tlcStatus, 0, aliased.tlcOutput);
+    assert.equal(aliased.model, fs.readFileSync(path.join(TLA_DIR, "PayoutFlow.tla"), "utf8"));
+
     const mutated = origGamma.replace(
       `    on Bank.bank_lookup::{NotFound | TimedOut} =>\n      if now >= p.safe_until {\n        emit Host.log("payout_past_safe_until", req)\n        enter NeedsReconciliation(p.key)\n      } else if p.attempts >= 5 {\n        emit Host.log("payout_max_attempts", req)\n        enter NeedsReconciliation(p.key)\n      } else {\n        emit Host.log("payout_retry_scheduled", req)\n        enter RetryWait(p)\n      }`,
       `    on Bank.bank_lookup::{NotFound | TimedOut} => {\n      emit Host.log("payout_retry_scheduled", req)\n      enter RetryWait(p)\n    }`,
     );
     assert.notEqual(mutated, origGamma, "PT1 mutation must change source");
 
-    const res = compileAndRunTlc(mutated);
-    assert.equal(res.checkStatus, 0, `Expected gamma check to pass PT1, got:\n${res.checkOutput}`);
-    assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject infinite Reconciling->RetryWait loop PT1!");
-    assert.match(res.tlcOutput, /Live_settling_eventually_finishes/);
+    const reversed = "if now < p.safe_until {";
+    for (const source of [
+      mutated,
+      origGamma.replace(guard, reversed),
+      origGamma.replace("on RetryNow =>\n      " + guard, "on RetryNow =>\n      " + reversed),
+    ]) {
+      assert.notEqual(source, origGamma);
+      const res = compileAndRunTlc(source);
+      assert.equal(res.checkStatus, 0, res.checkOutput);
+      assert.notEqual(res.tlcStatus, 0, "Expected TLC to reject a post-cutoff retry");
+      assert.match(res.tlcOutput, /Action property NoLateRetry is violated/, res.tlcOutput);
+    }
+    // Removing just the first guard can still terminate at the timer. Separately
+    // exercise the existing liveness property with an actual lookup loop.
+    const loop = mutated.replace(
+      "enter RetryWait(p)",
+      "send Bank.bank_lookup(p.key, timeout: 5s)\n      enter Reconciling(p)",
+    );
+    assert.notEqual(loop, mutated);
+    const stuck = compileAndRunTlc(loop);
+    assert.equal(stuck.checkStatus, 0, stuck.checkOutput);
+    assert.notEqual(stuck.tlcStatus, 0);
+    assert.match(stuck.tlcOutput, /Live_settling_eventually_finishes/, stuck.tlcOutput);
   });
 
   it("TLC Safety Mutant PT2 (approval bypass from Checking straight to Paid): PASSES gamma check, CAUGHT by TLC", () => {
