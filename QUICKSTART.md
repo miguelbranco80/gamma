@@ -118,10 +118,26 @@ machine Billing(id: String) uses Bank {
 - **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
   - **`enter State(...)`** — switch state: auto-cancels old timers & old pending `send`s, arms the new state's timer, and replays `defer`red events.
   - **`stay State(...)`** — stay in the same state: keeps the current timer and pending `send`s alive, and does **not** replay `defer`red events.
-- **Branching:**
-  - **`match x { Some(v) => ... None => ... }`** — exhaustive (`E0606`); must handle every variant.
+- **Branching (`if`, `match`, `if let`):**
   - **`if cond { ... } else { ... }`** — boolean branch (`E0110` enforces `Bool`).
-  - **`if let Some(v) = x { ... } [else { ... }]`** — mid-block peek; runs statements if the variant matches, then continues in the same handler.
+  - **`match` vs. `if let`:**
+    ```gamma
+    // match: exhaustive (E0606) — handle EVERY case and finish the transition
+    match note {
+      Some(text) => { emit Host.log(text); enter Done }
+      None       => { enter Done }
+    }
+
+    // if let: peek at ONE case ("if note is Some(text), run { ... }"), then keep going
+    if let Some(text) = note {
+      emit Host.log(text)
+    }
+    enter Done
+    ```
+    Three rules for `if let`:
+    1. `=` is pattern matching, not assignment ("does `note` match `Some(text)`?").
+    2. Works on any tagged variant (`Some(x)`, `Ok(x)`, `Err(e)`, enum variants), with an optional `else { ... }`.
+    3. Cannot `enter`/`stay` inside `if let`, and any `linear` value inside is read-only (`E0209`) — you can read plain fields (`h.job_id`), but use `match` to `close` or move it.
 
 ---
 
