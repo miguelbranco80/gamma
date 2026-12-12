@@ -226,7 +226,7 @@ These seven paradigms are not isolated islands; several compile cleanly into one
 
 - David Harel (1987), *Statecharts: A Visual Formalism for Complex Systems*, Science of Computer Programming 8(3).
 - Ankush Desai, Vivek Gupta, Ethan Jackson, Shaz Qadeer, Sriram Rajamani, Damien Zufferey (2013), *P: Safe Asynchronous Event-Driven Programming*, PLDI 2013.
-- Suvam Mukherjee, Sebastian Burckhardt et al. (2019), *Reliable State Machines: A Framework for Programming Reliable Cloud Services*, ECOOP 2019 (LIPIcs).
+- Suvam Mukherjee et al. (2019), *Reliable State Machines: A Framework for Programming Reliable Cloud Services*, ECOOP 2019 (LIPIcs).
 - Erlang/OTP Documentation, *`gen_statem` Behavior* (state functions, `state_enter`, `postpone`, `state_timeout`, `code_change`).
 - Gérard Berry & Georges Gonthier (1992), *The Esterel Synchronous Programming Language: Design, Semantics, Implementation*, Science of Computer Programming.
 - Francisco Sant'Anna et al. (2013–2017), *The Design and Implementation of the Synchronous Language Céu*, ACM TECS / MODULARITY.

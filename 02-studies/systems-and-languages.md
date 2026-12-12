@@ -331,7 +331,7 @@ public flow implement<R ~ Region>(var self, task: string, path: WorkspacePath<R>
 
 **What it gives you:**
 - **Transactional state + inbox/outbox:** Each transition atomically commits the machine’s next state together with durable inbox consumption and durable **outbox** message intents — eliminating the classic crash window where a state change commits in the database while outgoing commands sit only in memory.
-- **Formal failure-transparency proof:** Proves that executions under crash/failover are observationally equivalent to an ideal always-alive execution (each message processed once across RSM boundaries).
+- **Formal failure-transparency proof:** Under the paper’s noninterference condition, observable executions with failures refine the failure-free semantics. Volatile state must not influence persistent results.
 - **Systematic testing via P#:** Integrates with Microsoft’s P# systematic concurrency/interleaving tester to explore crash and message-reordering schedules deterministically.
 
 ```text
@@ -347,7 +347,7 @@ COMMIT TX
 
 **Where it still leaks:** Failure transparency holds *inside* the closed RSM-to-RSM universe; calls to external non-transactional APIs (banks, third-party HTTP services) still require explicit reconciliation semantics. RSM also leaves linear obligation discharge (such as durable draining of cancelled children), compiler-derived host `wake()` liveness, and typed `v1 → v2` live schema/in-flight-obligation upgrades outside its static type system.
 
-**Start reading:** Suvam Mukherjee, Sebastian Burckhardt et al., [*Reliable State Machines: A Framework for Programming Reliable Cloud Services*](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2019.18) (ECOOP 2019).
+**Start reading:** Suvam Mukherjee et al., [*Reliable State Machines: A Framework for Programming Reliable Cloud Services*](https://drops.dagstuhl.de/entities/document/10.4230/LIPIcs.ECOOP.2019.18) (ECOOP 2019).
 
 ---
 
@@ -363,7 +363,9 @@ Several foundational languages and verification landmarks shaped the ideas above
 
 ---
 
-## What none of them unifies cleanly yet
+## Scope of the comparison
+
+This map covers the selected systems. The [companion study](evolution-and-identity.md) covers workflow migration, update correctness and request identity. Neither establishes that combining the mechanisms is novel.
 
 Every single system above excels at **one or more** axes of long-term maintainability — and leaves key gaps open:
 

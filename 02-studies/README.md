@@ -2,6 +2,7 @@
 
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
+- [What survives a software update?](evolution-and-identity.md) compares workflow migration, client-oriented update specifications, resource and request identity, and ways to test specifications.
 - **[systems-and-languages.md](systems-and-languages.md)** — single comparative map of what each language or system contributes (and where it leaks), with concrete illustrative examples.
 - **[execution-models.md](execution-models.md)** — descriptive comparison of seven control-flow and execution models for stateful, concurrent, and durable systems (flat FSM, direct `await`, Harel Statecharts + P/`gen_statem`, Esterel/Céu synchronous concurrency, algebraic effects/continuations, choreographies/MPST, and guarded relational rules).
 
