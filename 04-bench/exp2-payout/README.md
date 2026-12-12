@@ -58,6 +58,27 @@ npm --workspace gamma-exp2-payout run verify:tla
 
 - Compiler latencies on `payout.gamma`: `gamma check` `~1.0ms`, `gamma build` `~1.3ms`, `gamma tla` `~1.3ms`.
 
+## Request identity across instances
+
+Run the diagnostic from the repository root after the setup above.
+
+```bash
+node 04-bench/exp2-payout/tests/request-identity.probe.ts
+```
+
+[The probe](tests/request-identity.probe.ts) runs both reducers through the same in-memory SQLite runner and a simulated bank. Each case submits request `a` for 100, then creates a second instance. The bank ledger persists while its key cache expires after seven days. The two policies either replay by key alone or compare the request and amount before replay. The fixture uses synthetic signatures. It makes no external calls.
+
+| Second submission | Key alone | Key and parameter comparison |
+|---|---|---|
+| Same request, same amount | One settlement, same receipt | One settlement, same receipt |
+| Same request, amount 250 | Reports Paid with the receipt for 100 | Rejects the mismatch |
+| New request, same amount | Two distinct settlements | Two distinct settlements |
+| Same request and amount eight days later | Two settlements for `a` | Two settlements for `a` |
+
+The probe produced these results for both implementations from `b78d6c7`. Each row assumes one caller and a new instance ID. The reported violations assume `req` names one logical payout throughout the experiment. The probe reports observations and deliberately stays outside the passing test count. A future fix should change these results. The existing eight-day outage test resumes the original instance, which retains its cutoff. A second instance computes a fresh one.
+
+The parameter comparison follows the distinction in [Amazon’s idempotent API design](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/). Seven days is the benchmark's assumption. These results describe simulated policies only.
+
 ## Honest Empirical Verdict on Flat Bet 1
 
 - **Where Gamma clearly beat strict TypeScript:**
