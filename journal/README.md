@@ -1,0 +1,31 @@
+# Gamma research journal
+
+Read down the page for the evolution of the work. The dated notes preserve what we believed at each stage. Later counterexamples qualify some early claims. For the current view, start with the [design recommendation](../03-designs/protocol-core-decision.md) and [open issues](../ISSUES.md).
+
+## 10 December 2026 — The original question
+
+1. [Starting point](2026-12-10-starting-point.md) carries forward the questions left by the Pi experiments.
+2. [The fusion question](2026-12-10-the-fusion-question.md) asks where the desired guarantees pull in different directions.
+3. [Two execution models](2026-12-10-execution-models-bet1-vs-bet2.md) separates explicit statecharts from synchronous direct flow.
+
+## 11 December — The first working slice
+
+1. [Reviewing the scheduler design](2026-12-11-design-review-bugs-and-experiment-1.md) turns flaws in the drafts into tests.
+2. [First results](2026-12-11-experiment-1-first-real-results.md) distinguishes what the checker catches from what the SQLite runner supplies.
+3. [TLA+ and the host app](2026-12-11-option-a-tla-and-scheduler-app.md) records model checking and process recovery.
+
+## 12 December — Payout changes the question
+
+1. [Flat Bet 1 under load](2026-12-12-experiment-2-payout-and-flat-bet1-verdict.md) asks how far two parallel checks stretch the language.
+2. [Falsification review](2026-12-12-falsification-review-and-evolution-pivot.md) shifts the focus to promises that survive edits.
+3. [Two ways to lose a handle](2026-12-12-branch-ownership.md) follows the ownership failures through branches.
+4. [What the payout counterexample proved](2026-12-12-payout-model.md) explains misleading results from queue abstraction and fairness.
+5. [Where the promise lives](2026-12-12-evolution-prior-art.md) compares an existing client with a renamed state and one request with two instances.
+
+## 13 December — How far should the types go?
+
+1. [What does one approval buy?](2026-12-13-what-an-approval-buys.md) separates one logical operation from its attempts. [Study of dependent and linear types](../02-studies/authorization-and-linear-types.md).
+2. [What would a human have to read?](2026-12-13-what-the-proof-covers.md) revisits the small TLA+ example and the scope of a proof. [Study of protocols, recovery and progress](../02-studies/protocols-recovery-and-progress.md).
+3. [Which clock did we check?](2026-12-13-three-deadlines.md) separates a worker decision, a local send and bank acceptance. [Proposed public contract](../03-designs/payout-contract.md).
+4. [One owner, several attempts](2026-12-13-one-owner-many-attempts.md) records where an ordinary library suffices and where two independent values must agree. [Payout language sketch](../03-designs/gamma-payout-protocol.md).
+5. [Which part deserves a rebuild?](2026-12-13-rebuild-decision.md) compares the value of stronger checking with the cost of reading it. [Decision and proof plan](../03-designs/protocol-core-decision.md).
