@@ -1,6 +1,10 @@
 # Maintainability Benchmark (`04-bench/`)
 
-The current experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.
+The original experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.
+
+## Controlled experiments
+
+- [Ordinary functions and module boundaries](writer-module.md) tests Writer attribution, effect restrictions and SQLite receipt decoding. Includes the runnable experiment.
 
 ---
 
