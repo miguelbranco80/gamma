@@ -57,7 +57,9 @@ The model may replace amounts with a small set of representative values. It must
 
 Each required claim declares the fields and events it needs. The exporter reports how they are represented. Unknown predicates, a missing branch, an effect outside the representation or a changed adapter with no observation must produce **unverified** for affected claims. A sound overapproximation may support a safety result if its coverage argument is checked. Progress and fairness need their own argument. Sampling a few values is bounded evidence.
 
-Two regressions become mandatory controls. [Extracting a helper](../journal/2026-12-13-extracting-a-helper.md) must preserve the drain destination. [Adding a caller reference](../journal/2026-12-13-the-feature-moved.md) must extend the observable data or explicitly fail coverage. Sharing an intermediate representation reduces drift, but a shared lowering mistake can fool both outputs. Independent traces are still necessary.
+Use refactors as controls. [Extracting a helper](../journal/2026-12-13-extracting-a-helper.md) must preserve the drain destination. [Adding a caller reference](../journal/2026-12-13-the-feature-moved.md) must extend the observable data or explicitly fail coverage. Sharing an intermediate representation reduces drift, but a shared lowering mistake can fool both outputs. Independent traces are still necessary.
+
+The [payout translation experiment](../04-bench/payout-translation.md#the-retry-that-broke-translation) adds three requirements. Compare the source with the lowered program on a refusal after a previous timeout. Check that a live sibling still has its own pending request when one check passes. Change a deadline or attempt limit and require the relevant model or policy check to distinguish the two programs. The first failure happened before the backends, the second needed another invariant and the third needed information the model had erased.
 
 ## Proposed pull request and release gates
 

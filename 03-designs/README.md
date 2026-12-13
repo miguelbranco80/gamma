@@ -2,6 +2,8 @@
 
 Start with [Gamma from scratch](gamma-from-scratch.md) for the proposed programming model and [what a green build would mean](gamma-verification.md) for the verification and security plan. [What helps people write safe code?](safe-changes.md) explains the [experimental evidence](../04-bench/README.md#controlled-experiments) and the conditions for choosing a smaller library instead.
 
+[Could the old machines be syntax sugar?](machines-and-tasks.md) explains which parts of the current language can carry over to the new design and [what the translations preserved and lost](../04-bench/payout-translation.md).
+
 - [One payout, three ways to write it](payout-languages/README.md) compares handlers, declarative rules and readable dependent types under one public policy. [Compare each decision side by side](payout-languages/side-by-side.md) or read [A · Handlers](payout-languages/handlers.md), [B · Rules](payout-languages/rules.md) and [C · Types](payout-languages/types.md).
 - [Should Gamma be rebuilt around dependent types?](protocol-core-decision.md) compares a strong library, a restricted protocol core and a proof-oriented rebuild. It includes proof obligations and criteria for reversing the recommendation.
 - [Gamma designed around a payout obligation](gamma-payout-protocol.md) sketches a dependent, linear protocol and a temporal promise. The sketch uses explicit states and could underlie either frontend.
@@ -25,4 +27,4 @@ The two designs aim to share data, effects and recovery semantics. Flat Bet 1 ha
 | **Live `v1 → v2` upgrades** | Named states expose suspension points. Timers, replies, queued inputs and client compatibility need separate checks | Checkpoint identifiers must also account for partially completed parallel branches |
 | **Compiler & Lean 4 soundness proof** | Explicit control flow reduces lowering, though model fidelity remains unproved | Harder (trail flattening + nested `par`/`race` proofs) |
 | **Novelty profile** | Practical engineering synthesis (Go/Rust style) | Needs an evaluation of live nested trail migration against prior workflow research |
-| **Evolution path** | Build Bet 1 as `γ0` IR; add Bet 2 `flow` as `γ1` sugar later | Start directly with lowering compiler in `γ0` |
+| **Evolution path** | Reuse the explicit syntax over [typed decisions](machines-and-tasks.md#what-i-would-build) and keep today’s compiler as a control | Add structured waits over the same decisions after checking what survives suspension |

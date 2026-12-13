@@ -137,7 +137,7 @@ An opaque constructor stops ordinary code manufacturing evidence. It cannot auth
 
 ## What happens to state machines?
 
-I would keep explicit transitions in the compiler and make them inspectable. Sequential code can use `await`. A long-lived component such as Writer can use a loop over incoming events and a map of outstanding jobs. It must account for every owned entry on removal, cancellation, restart and handoff. I would avoid introducing a second language for handlers while both forms can use the same typed operations.
+I would keep the [existing machine notation over the new checked operations](machines-and-tasks.md). The [translation experiment](../04-bench/payout-translation.md) changed how I would stage the work. Start with the existing parser, make each durable decision inspectable, then add `await` for sequential code. Both forms must account for the same jobs, deadlines and queued inputs. Writer can keep explicit handlers and a map of outstanding jobs. Removal, cancellation, restart and handoff must account for every owned entry.
 
 For a suspended payout I want a review tool to show something like this.
 
@@ -159,4 +159,4 @@ The [matched experiments](../04-bench/handlers-and-replay.md) justify exposing t
 
 Keep the current compiler and SQLite runner as controls. Build the smallest version that can represent a calculation, a pair of concurrent checks and one payment with a lost acknowledgment. Interpret a typed representation of each committed step before adding a second production backend. Require an independent check of what the recipient observes. Then try the same mechanisms on overlapping Writer batches, where two equally plausible receipts can belong to different callers.
 
-I would defer unrestricted dependent types, a bespoke theorem prover, distributed execution and a second frontend. The [agent trial](../04-bench/agent-maintenance.md) makes the decision conditional. If a library and focused checker can enforce these boundaries with comparable coverage and less human work, use them.
+I would defer unrestricted dependent types, a bespoke theorem prover and distributed execution. Machines and tasks would use one runtime. The [agent trial](../04-bench/agent-maintenance.md) makes the decision conditional. If a library and focused checker can enforce these boundaries with comparable coverage and less human work, use them.
