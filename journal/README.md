@@ -34,3 +34,7 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 
 1. [Can we read a retry?](2026-12-13-reading-a-retry.md) records why a precise signature failed as an explanation and why the alternative guards also needed work.
 2. [Which line would have stopped the sixth call?](2026-12-13-reviewing-the-same-payout.md) compares the same retry, receipt and policy edits across all three proposals.
+
+## 13 December — What keeps a change safe?
+
+1. [Why did we pick state machines?](2026-12-13-why-state-machines.md) traces the choice to the original problem with waiting inside a handler and narrows two claims about migration and verification.

@@ -22,11 +22,13 @@ Different language traditions resolve this tension in seven distinct ways.
 
 ## 2. Comparative overview
 
+These are qualitative judgments about the sketches below. The [evidence review](what-the-evidence-covers.md) separates measured results from properties that require additional runtime and proof assumptions. An explicit state can simplify inspection. Migrating pending work and establishing agreement with a model are separate tasks.
+
 | # | Model | Key systems / lineage | Sequential workflows | Reactive multiplexers | Cancellation & cleanup | Live `v1 → v2` upgrades | Formal model correspondence |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| **A** | **Flat Event-Driven FSM** | Mealy/Moore machines, classic protocol code | Verbose (manual slot tracking) | Strong | Manual on every branch | Trivial (explicit `match` on enum) | Exact 1-to-1 transition relation |
+| **A** | **Flat Event-Driven FSM** | Mealy/Moore machines, classic protocol code | Verbose (manual slot tracking) | Strong | Manual on every branch | Visible state schema, pending messages need separate handling | Direct control graph, data and runtime correspondence require checks |
 | **B** | **Direct `await` + Named Checkpoints** | Rust `async` MIR lowering, Restate, DBOS, Temporal | Strong | Clumsy (`loop + select`) | Good with scoped `race`/`all` | Tricky (captured locals & hidden sub-PCs) | Medium (lowering gap) |
-| **1** | **Hierarchical Statecharts + P / `gen_statem` / RSM** | Harel (1987), Erlang `gen_statem`, AWS **P**, Microsoft **RSM / P#**, XState | Good | **Strongest** | Clean (superstate `exit` + durable draining) | Explicit & clean | Exact 1-to-1 flattened DFA |
+| **1** | **Hierarchical Statecharts + P / `gen_statem` / RSM** | Harel (1987), Erlang `gen_statem`, AWS **P**, Microsoft **RSM / P#**, XState | Good | **Strongest** | Shared exits, remote draining needs acknowledgments | Active regions and pending work must migrate | Flattening needs a defined event order and exit semantics |
 | **2** | **Structured Synchronous Concurrency** | **Esterel** (Berry), **Céu** (Sant'Anna), Lustre | **Strongest** | Good | **Strongest** (lexical `par/or`, `watching`, `finalize`) | Hard (nested active PC trees) | Clean deterministic finite automaton |
 | **3** | **Algebraic Effects + Delimited Continuations** | **Koka**, **OCaml 5**, **Unison**, Effekt, JS `djs` | **Strongest** (composable functions) | Weak | Handler-defined | Hardest (opaque closures or replay patching) | Hard (higher-order stacks unless defunctionalized) |
 | **4** | **Choreographic Programming & MPST** | **Choral**, HasChor, Scribble, Honda et al. | Protocol-specific | Multi-node happy path | Weak under async crashes | Hard | Deadlock-free by construction (under reliable links) |
@@ -44,12 +46,14 @@ Every transition is a pure atomic function `(CurrentState, Event) → (NextState
 state Checking { req, budget: Running(Child) | Done(Check), compliance: Running(Child) | Done(Check) }
 
 on (Checking(s), ChildDone(slot, res)) =>
-  update slot; if both Pass -> enter WaitingApproval; if either Fail -> cancel other, enter Rejected
-on (Checking(s), TimedOut) => cancel any Running slots, enter Rejected
-on (Checking(s), Cancel)   => cancel any Running slots, enter Cancelled
+  record result
+  if both Pass -> enter WaitingApproval
+  if either Fail -> cancel outstanding work and wait for confirmation before Rejected
+on (Checking(s), TimedOut) => drain outstanding work before Rejected
+on (Checking(s), Cancel)   => drain outstanding work before Cancelled
 ```
 
-- **What it buys:** Complete transparency of crash points, trivial `v1 → v2` state migration (`match old_state`), direct 1-to-1 correspondence with TLA+ and Lean transition relations, and natural expression of overlapping events.
+- **What it buys.** The named state shows where processing resumes after commit. A migration can enumerate stored variants. A timer, pending command or deferred event may still refer to a name removed by the new program. A model of those variants may also omit the command arguments.
 - **Where it hurts:** "Stack ripping" — sequential logic splinters into many small state variants, parallel joins require manual `Running | Done` cross-product bookkeeping, and shared transitions like `Cancel` must be duplicated across every active state.
 
 ### Baseline B — Direct-Style `await` with Compiler Lowering
@@ -77,7 +81,7 @@ flow PayoutFlow(req, amount):
 Hierarchical statecharts extend flat FSMs with **four targeted mechanisms** that eliminate boilerplate without hiding state behind a compiler-generated stack:
 
 1. **Superstates (XOR hierarchy):** Related substates (`Checking`, `WaitingApproval`) sit inside an enclosing group (`Active`). Shared transitions (such as `on Cancel => Cancelled`) are written **once** on `Active` rather than duplicated in every leaf state.
-2. **Deterministic entry/exit actions:** Leaving a nested state executes `exit` cleanup bottom-up (innermost substate first, then parent superstate), ensuring timers, locks, or children are torn down consistently along every exit edge.
+2. **Entry and exit actions.** A specified exit order can centralize cleanup. A remote cancellation request can outlive the exit action. The example below assumes an additional runtime protocol that waits for confirmation.
 3. **Orthogonal regions (AND-states):** Instead of manually building product states (`BudgetRunning_ComplianceDone`, `BudgetDone_ComplianceRunning`, …), a composite state contains independent parallel regions (`budget || compliance`) whose combined state is simply the typed product of the active region states.
 4. **Explicit event discipline (`defer`, `ignore`, `state_timeout`) — P & `gen_statem`:**
    - **Responsiveness rule (P):** Every `(State, Event)` pair must be explicitly handled, `defer`red, or `ignore`d. An unexpected event arriving out of order is flagged as a bug rather than silently dropped.
@@ -104,7 +108,7 @@ group Active {
 }
 ```
 
-- **Strengths:** Retains 1-to-1 flattening to a deterministic finite automaton and formal transition relation; keeps every crash point and `v1 → v2` migration schema completely visible; excels equally on reactive protocol engines and stateful workflows.
+- **Strengths.** Shared handlers reduce duplicated transitions. Explicit parallel regions show which activities may be live together. Queue contents and in-flight effects still matter for recovery.
 - **Limitations:** Still more explicit (and slightly longer) than straight-line code for long sequential pipelines with many intermediate local values.
 
 ---
@@ -205,7 +209,7 @@ action BothPassed =
 
 In Bloom / Hydro, state transitions are expressed as **temporal Datalog rules** over sets. By the CALM theorem, any program expressible purely with monotonic relational rules is guaranteed to converge without distributed coordination (locks, consensus, or fencing); only *non-monotonic* points (negation, aggregation, deletion) require coordination barriers.
 
-- **Strengths:** Zero semantic gap between code and formal specification (TLA+/Quint); uniquely powerful for distributed consensus protocols and pinpointing exactly where distributed coordination is mathematically necessary (CALM).
+- **Strengths.** Guards describe allowed steps directly. An executable scheduler, its fairness assumptions and its external actions still require a separate correspondence argument.
 - **Limitations:** Poor readability for sequential multi-step business workflows ("what happens next?" is scattered across unordered guards), and compiling nondeterministically enabled rules to deterministic production code requires an explicit scheduling policy.
 
 ---
@@ -214,7 +218,7 @@ In Bloom / Hydro, state transitions are expressed as **temporal Datalog rules** 
 
 These seven paradigms are not isolated islands; several compile cleanly into one another:
 
-- **Hierarchy (1) → Flat FSM (A):** Every Harel statechart with XOR superstates, `exit` cleanup, and finite orthogonal regions flattens mechanically into an equivalent flat transition table (with exact TLA+/Lean semantics).
+- **Hierarchy (1) → Flat FSM (A).** A finite set of control configurations can be enumerated after fixing event priority, region ordering and exit behavior. Unbounded data or queues may still make the system infinite. Any proposed translation needs to preserve the observations in question.
 - **Synchronous `par/or` (2) → Flat DFA (A):** Esterel and Céu compile nested `par/and`, `par/or`, and `watching` blocks into a single deterministic finite automaton with run-to-completion reactions.
 - **One-shot defunctionalized Effects (3) → Direct `await` (B) → Flat FSM (A):** Once delimited continuations are restricted to first-order, one-shot frames (defunctionalization / Reynolds 1972), algebraic effects lower into the exact same explicit-state machine representation.
 - **Session Types / Choreographies (4) ↔ Statecharts (1):** The projection of a choreography onto one role *is* a local state machine whose legal sends/receives are typed by the session protocol.
