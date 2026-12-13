@@ -6,6 +6,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Starting work without a tracked obligation.** Both checks can be sent with no compliance handle. Budget success then looks sufficient to advance. [Paired edits](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught) distinguish this from dropping an already created handle. Require evidence of both successes for the same intent even if a check is omitted entirely.
+- [ ] **Computed refinements at sends.** A literal zero fails with `E0109`. A retry with `amount - amount` sends zero to the adapter despite the positive `Amount` parameter. Prove the predicate or validate before committing the command. Keep `amount + 0` as a passing control.
+
 - [x] **Linear payloads outside matches (`0915996`):** Unbound state, event and migration payloads, comparisons, temporary field projections, unknown variants and overwrites could silently consume handles. See [compiler probes](compiler/src/ownership_tests.rs).
 - [x] **Branch ownership (`8b54207`):** A bound but unused `Some(x)` in a pure expression could lose a handle. An `if` moving a handle on only one side could duplicate it later. Check both through the parser and checker, including nested branches and aliases.
 - [x] **Missing linear payloads in `match` (`8b54207`):** Both transition and expression arms require a binding for linear payloads, including computed scrutinees.
@@ -24,6 +27,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Check inputs can drift unnoticed.** Sending 1 to compliance for an intent of 100 passes all 20 payout tests. Changing only the SQLite serializer produces the same result. [Reproduce both](04-bench/safety-attribution.md). Compare the original intent with what each service received, including the request ID, and associate its actual response with that input.
+- [ ] **Repeated sends collapse in the model.** Duplicating the retry send yields nine calls to the fake bank against a bound of five. TLC still passes because the outbox set records distinct operation names. The independent attempt-count regression fails. Track multiplicity and attempt identity or flag this limitation explicitly.
+
 - [x] **Deferred FIFO (`3af76f4`):** Validated two early approvals and ignored replay during cancellation. A missing replay fails trace validation. The model bounds the queue at two event tags.
 - [x] **Cutoff polarity and fairness (`44f0e0c`):** `let expired` preserves the model and each inverted guard violates the independent retry policy. See [what the counterexample proved](journal/2026-12-12-payout-model.md).
 - [ ] **Verification coverage and shared semantics:** The exporter models a single persisted cutoff, a bounded queue and selected handle fields. Unmodeled guards can take either branch. Make the abstraction explicit per program and share operational semantics with the executable backend. Multiple deadlines, payload identity and arbitrary expressions remain open.
@@ -39,6 +45,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [ ] **Lean 4 operational semantics & soundness proof:** Future foundations/verification milestone (`01-foundations/`).
 
 ## Host Integration & Runtime (`runtime/`)
+
+- [ ] **Integer representation at admission.** In the [host probe](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught), `Amount = Int where self > 0` admitted 1.5 and positive infinity. JSON converted infinity to null. Define the supported integer range, validate before storage and test round trips through the actual adapter.
 
 - [ ] **Payout deadlines at different boundaries.** The [runner](runtime/src/runner.ts) checks a fresh clock before calling the adapter. A pause before transport issuance or a delayed copy arriving after key pruning can defeat stronger guarantees. Distinguish decision, issue and provider acceptance. Specify what the provider enforces. The [day-eight counterexample](03-designs/payout-contract.md#three-ways-a-locally-sensible-decision-can-fail) differs from restarting the original instance.
 - [ ] **Final evidence and unresolved payments.** [PayoutFlow](04-bench/exp2-payout/payout.gamma) rejects on `Fatal(String)` even after an uncertain first attempt. Define whether the provider rules out an earlier or later settlement of that operation. Distinguish a terminal `NeedsReconciliation(key)` from a durable transfer to an identified case owner. Require a final cancellation acknowledgment to cover a delayed start of the same job.

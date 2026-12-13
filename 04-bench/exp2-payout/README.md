@@ -79,12 +79,14 @@ The probe produced these results for both implementations from `b78d6c7`. Each r
 
 The parameter comparison follows the distinction in [Amazon’s idempotent API design](https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/). Seven days is the benchmark's assumption. These results describe simulated policies only.
 
-## Honest Empirical Verdict on Flat Bet 1
+## What the comparison measures
 
-- **Where Gamma clearly beat strict TypeScript:**
+Both implementations use explicit states. The [follow-up experiments](../safety-attribution.md) include a stronger TypeScript comparison and two one-line edits that passed all 20 tests while checking the wrong amount. The existing counts refer to the named tests.
+
+- **Results for the tested edits**
   - `P4` (parallel obligation leak): forgetting to drain still-running `Compliance` when `Budget` fails compiles silently under strict `tsc` + `assertNever`, and is caught in `~1ms` by `gamma check` (`E0204`).
   - `P1` (`sealed type ApprovalToken`): structurally forging an approval token compiles silently in plain TypeScript interfaces unless manually branded; `gamma check` rejects it across module boundaries with `E0503`.
-  - `P2` / `P3` (`E0110`, `E0109` + `RefinementError`): invalid expressions and non-positive `Amount` constants fail directly at `gamma check` time, and invalid host inputs fail at `create()` before SQLite commits.
+  - `P2` and `P3` reject the tested expression errors and non-positive constants. Creation rejects zero. A [computed zero and non-integer host values](../safety-attribution.md#which-nearby-mistakes-did-get-caught) expose the limits of those checks.
   - `PT1`–`PT3` + `PTV1`: TLC catches lookup livelock, approval bypass, draining livelock and real SQLite outbox divergence. The benchmark extends the generated model with the independent `NoLateRetry` action property. It rejects a removed lookup cutoff or an inverted cutoff in either handler. The generated contract alone does not express this policy.
 - **Fixing the $O(2^N)$ blowup without new concurrency syntax:**
   - Initially, `Cancel` and `CheckTimedOut` in `Checking` required nested 2×2 `match` trees (~183 lines across `Checking` and `Draining`) because `match` only appeared at block tails and always moved `Option<linear>` values.

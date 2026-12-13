@@ -1,6 +1,6 @@
 # Maintainability Benchmark (`04-bench/`)
 
-Rather than debating languages in prose, `04-bench/` tests concrete implementations on a **shared transactional-outbox SQLite runner** against **independently written trace expectations, held-out faults, and adapter mutants** — letting empirical evidence isolate what a static checker adds beyond a strong library.
+The current experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.
 
 ---
 
@@ -18,9 +18,9 @@ Rather than debating languages in prose, `04-bench/` tests concrete implementati
 
 ## Experiment 1 — Library vs. Checker Gate (Start Here)
 
-**Target slice:** One Pi `TaskScheduler` ownership/cancellation slice covering Pi Durable’s three `wake()` regressions (`S1`–`S3`), durable `Draining` before terminal cancellation, and `Writer` stale-batch reply correlation ([existing Pi experiments](https://github.com/miguelbranco80/sloppy-pi-proofs#3-experiments--03-experiments)).
+**Scope.** The scheduler exercises cancellation, recovery, timers and stale replies. The [Pi incidents](https://github.com/miguelbranco80/sloppy-pi-proofs/blob/68a654d/03-experiments/04-scheduler-ownership-recovery/report.md) involved abandoned parked tasks, restart limits with missing definitions and missing migrations before resume. The [runner tests](exp1-scheduler/tests/runner.test.ts) use some of the same labels for related scenarios. They do not reproduce those three incidents. Writer batch attribution is a separate problem.
 
-**Two stacks compared head-to-head on the identical SQLite runner (no strawman baseline):**
+**Both implementations share one SQLite runner.**
 1. **`ts-baseline/task-scheduler.ts`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** on `@gamma/runtime` (zero new language).
 2. **`scheduler.gamma` -> `src/generated/task-scheduler.ts`** — minimal **flat** Bet 1 machine checked and compiled by the packaged `gamma` CLI (`compiler/`) targeting the exact same `@gamma/runtime`, wired into a real HTTP service in `src/`.
 
@@ -38,9 +38,9 @@ Rather than debating languages in prose, `04-bench/` tests concrete implementati
 
 ---
 
-## Experiment 2 — Matched `PayoutFlow` & Upgrade Torture Tests (Evaluating Sugar & Bet 2)
+## Experiment 2 — Payout checks and live upgrades
 
-Run once Experiment 1 settles the library-vs-checker verdict — testing whether Bet 1’s `group`/`parallel` sugar or [Bet 2 (SyncFlow)](../03-designs/gamma-guide-bet2-syncflow.md) improves workflow maintainability on **identical observable traces**:
+The implemented comparison uses flat states in both arms. [Direct flow](../03-designs/gamma-guide-bet2-syncflow.md) and hierarchical states remain proposals. The tests below exercise specific behavior and give no estimate of the cost of those alternatives.
 
 - **Matched trace contract:** Fail-fast cancellation when `Budget` fails while `Compliance` hangs; durable `Draining` before terminal `Cancelled`/`Rejected`; explicit `defer Approve` buffering during `Checking`; explicit benchmark bank key-retention (`>= 7d`) + `lookup(key)` contract; bounded retries (`<= 5`) **and** absolute `safe_until` (`< 7d`) expiry into durable `NeedsReconciliation`.
 - **Mandatory torture tests:**
