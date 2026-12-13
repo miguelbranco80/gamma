@@ -1,6 +1,16 @@
 # What helps people write safe code?
 
-**Research conclusion, 13 December 2026.** Keep Gamma as an experiment in checking changes. Keep explicit states where a program can be interrupted with work outstanding. Give ordinary functions and modules the first chance to enforce everything else. I would pause the choice of a new language, including a full dependent-type rebuild.
+**After three experiments, 13 December 2026.** I would keep the existing compiler as a research instrument. For a new application today I would start with ordinary modules, a restricted interface for external operations and independent checks on the results. I would invest in Gamma's ability to track unfinished work across branches. I would defer a new general-purpose language or a full dependent-type rebuild.
+
+## What changed my mind
+
+| Question | Strongest observation | Decision |
+|---|---|---|
+| Can ordinary functions carry stronger guarantees? | [A Writer calculation in Dafny](../04-bench/writer-module.md) rejected seven planted faults with an exact rule about each caller. A weaker contract rejected two. The same proof accepted a plausible shorter receipt list supplied by faulty SQL. | State the answer independently of the algorithm. Preserve evidence for the inputs outside the calculation. |
+| Should programmers write every state by hand? | [Generators and handlers](../04-bench/handlers-and-replay.md) agreed on all 2,440 paired runs, including wrong answers. Changing what recovery remembered changed which upgrades worked. | Require an inspectable record of outstanding work. Let the authoring style follow the task. |
+| Does a new language improve repeated agent edits? | [Six five-release histories](../04-bench/agent-maintenance.md) exposed an earlier rejection for lost work, a false liveness alarm on a safe refactor and a feature implemented entirely outside Gamma. | There is a case for a specific static check. The whole-language advantage remains unestablished. |
+
+The experiments varied different things. The first compares contracts in one verifier, the second holds the execution machinery fixed and the third compares two stacks on the same runner. Adding up all the defects or executions across them would be meaningless.
 
 The strongest result for Gamma so far is specific. It can reject a change that loses an existing obligation in code where exhaustive TypeScript accepts every branch. The strongest result against the present design is just as specific. **An implementation can use every handle correctly and still pay 100 after compliance checked 1.** [Two separate edits demonstrated this](../04-bench/safety-attribution.md). One was in the application, the other in storage. Both passed all 20 payout tests.
 
@@ -15,7 +25,7 @@ Three different claims followed.
 | Claim | Judgment |
 |---|---|
 | The program must retain enough information to resume outstanding work correctly. | Yes for these workloads. A stored state, a checkpoint or replayable history can provide it. |
-| A human should always have to write the program as explicit states. | Unsettled even for payout. The [TypeScript reducer](../04-bench/exp2-payout/ts-baseline/payout-flow.ts#L213) and [Gamma program](../04-bench/exp2-payout/payout.gamma#L126) both do this. We never varied it. |
+| A human should always have to write the program as explicit states. | Unsettled even for payout. The [TypeScript reducer](../04-bench/exp2-payout/ts-baseline/payout-flow.ts#L213) and [Gamma program](../04-bench/exp2-payout/payout.gamma#L126) both do this. The separate matched experiment varied it on two smaller tasks and found no difference in observed behavior. Human review remains unmeasured. |
 | Making all code use that form makes software safer. | No evidence here. In the amount example the entire error fits in the argument to one function call. All control decisions can be identical. |
 
 The [research review](../02-studies/what-the-evidence-covers.md) gives a more precise dividing line. P found many unexpected event orders in a driver. Durable Functions gives a recovery model to direct-style code. Marple checks histories of calls made by ordinary functions. DaisyNFS shows how even verified operations can rely on false assumptions about their callers. Each result depends on what the system observes and enforces.
@@ -45,12 +55,18 @@ These are design recommendations. The current [token](../04-bench/exp2-payout/ap
 
 A contract also needs an enforcement mode. A runtime guard chooses what happens on this input. A static obligation asks a checker to reject code unless it can establish a claim. An independent test supplies concrete observations. A model describes possible histories under stated assumptions. The [three payout sketches](payout-languages/README.md) illustrate how someone might write or read such a program. Their spelling supplies none of those guarantees by itself.
 
-## The next comparison must be able to change the decision
+## Where I would draw the boundary now
 
-**First test whether a language earns its keep.** Retain the [five-release comparison and its decision rule](../04-bench/payout-evolution.md#score-and-decide). Both implementations already use explicit states. Give both the same checked interfaces and the strongest practical TypeScript comparator. Keep the observer, old snapshots, simulated services and original promises outside the edit. Treat every published example here as calibration. Count shared runtime wins once. If protection and maintenance cost tie, prefer the library.
+**Keep ordinary calculation ordinary.** A pure function can decide which edit failed and which read preceded it. A test or proof can demand an answer for each original caller. Only the few places where independently created values meet may need more information in their types. The Writer example needed a relationship to the intended receipt count. Hiding constructors by itself never supplied it.
 
-**Separately test whether authors should have to write states.** Compare explicit handlers with direct functions using the same effects, checks, runtime and observable contract. Start with a sequential retry and an overlapping Writer batch. Include a valid internal refactor and a late response from before an upgrade. Measure missed faults, valid changes rejected, repair time and whether a reviewer can predict the affected caller after a crash. If the two implementations have different enforcement, report that difference and leave the syntax question open.
+**Make interruptions reviewable.** For a sequential retry, show the original request, previous attempts and next wakeup. For overlapping writes, show which callers each outstanding receipt would settle. Named states can be a useful way to expose choices when many events race. A program with ordinary control flow can also expose those facts. In the matched trial, keeping every past storage command still left ambiguous ownership. Retaining the owner map resolved it. A live upgrade needs both the old mapping and a way to interpret it.
 
-**Test the general claim away from workflows.** Give each approach a pure batch function with no timers, external calls or restarts. Mix in-memory edits and stored writes. Supply receipts for only a prefix of the stored writes. Require the exact result for each original caller, including a read between two writes. Change grouping without changing those results. Then repeat at the storage boundary. This separates a mistake in the calculation from a mistake translating a receipt. It gives ordinary functions a fair opportunity to win.
+**Put the strongest restrictions on operations with consequences.** Starting work should create a responsibility that the program must transfer or finish. This is where a static check earned its place. Give retries an existing operation to repeat. Remove a separately editable amount from the call. Keep the original intent available at the last controlled point before delivery. An agent can still change the small module that performs delivery, so exercise it with a recipient that can distinguish correct from incorrect calls.
 
-The [original thesis](gamma-thesis.md) survives as a hypothesis about a demanding class of systems. The useful question for each new feature is which previously possible mistake becomes impossible, visible earlier, or easier to diagnose, and what safe edits now cost more. There is still no measured result for long-term maintenance by coding agents in Gamma.
+**Make verification costs visible.** An extracted helper left the executable correct on the failing trace and made the model lose the reason for draining. Inlining just the calls restored all twelve affected model checks. At the other extreme, adding a caller reference changed the guarantees of the application without changing a single Gamma model. Both outcomes are warnings about how much confidence a passing or failing result warrants.
+
+## What would change this recommendation?
+
+A language becomes more compelling if it consistently rejects mistakes across module and persistence boundaries that a well-designed library cannot prevent at comparable cost. That comparison must count edits to wrappers, proof repairs, rejected valid changes and time spent reviewing them. We lack the human data for the [original decision rule](../04-bench/payout-evolution.md#score-and-decide). If the benefit stays concentrated in one check, a focused checker on ordinary code deserves the next trial.
+
+For the existing Gamma prototype, I would first connect starting an operation to ownership of that exact operation and make unsupported model translations visible. Then repeat the comparison on overlapping Writer batches. A single approval followed by a retry lets an interface hide many choices. Correctly assigning partial receipts to multiple callers after a restart is a harder test of the [original thesis](gamma-thesis.md).

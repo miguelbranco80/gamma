@@ -40,7 +40,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 
 ## Where to start
 
-**[What helps people write safe code?](03-designs/safe-changes.md)** Start with the [payout and Writer experiments](04-bench/safety-attribution.md) and the [published evidence](02-studies/what-the-evidence-covers.md). The current comparison tests selected checks inside two explicit state machines. The effect of requiring that programming style remains unmeasured.
+**[What helps people write safe code?](03-designs/safe-changes.md)** The [three experiments](04-bench/README.md#controlled-experiments) cover ordinary functions, recovery and repeated agent edits. The [evidence review](02-studies/what-the-evidence-covers.md) describes what prior work establishes.
 
 - **Language quickstart:** [QUICKSTART.md](QUICKSTART.md) — all 10 implemented `γ` language concepts & syntax in isolation (no big examples mixed in).
 - **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
