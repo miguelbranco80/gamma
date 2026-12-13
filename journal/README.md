@@ -46,3 +46,4 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 
 1. [A harmless refactor changed the model](2026-12-13-extracting-a-helper.md) distinguishes a new verification failure from an inherited one.
 2. [Who owns the refusal?](2026-12-13-who-owns-the-refusal.md) separates private construction, effects and per-caller results.
+3. [The missing owner map](2026-12-13-the-missing-owner-map.md) asks what a reviewer or a recovery system needs to know at an interruption.

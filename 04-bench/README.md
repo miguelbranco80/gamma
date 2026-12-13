@@ -5,6 +5,7 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 ## Controlled experiments
 
 - [Ordinary functions and module boundaries](writer-module.md) tests Writer attribution, effect restrictions and SQLite receipt decoding. Includes the runnable experiment.
+- [Direct code and explicit handlers](handlers-and-replay.md) compares both on one replay driver and then changes the recovery method. Includes the runnable experiment.
 
 ---
 
