@@ -20,6 +20,8 @@ The examples assume an authentic, due timer and a waiting payment with fewer tha
 
 - [B · Declarative transition rules](rules.md) shows all outcomes for each event, including the case where two rules would fire.
 
+- [C · Types that remember which payment](types.md) shows the ordinary handler, the guarantees beneath it and a broken decoder to review.
+
 ## What is being compared?
 
 | | A · Handlers | B · Rules | C · Types |
