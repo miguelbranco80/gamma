@@ -7,6 +7,7 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 - [Ordinary functions and module boundaries](writer-module.md) tests Writer attribution, effect restrictions and SQLite receipt decoding. Includes the runnable experiment.
 - [Direct code and explicit handlers](handlers-and-replay.md) compares both on one replay driver and then changes the recovery method. Includes the runnable experiment.
 - [Five releases maintained by agents](agent-maintenance.md) compares six cumulative histories on real SQLite databases. [Reproduce the submitted changes and checks](agent-trial-replay.md).
+- [Can a proved reservation still pay twice?](proof-to-outbox.md) connects a verified function to TLC through commands observed after SQLite storage. Includes eight negative controls.
 
 ---
 

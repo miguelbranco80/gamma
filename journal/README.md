@@ -50,3 +50,7 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 4. [The feature moved outside Gamma](2026-12-13-the-feature-moved.md) follows the reference through six agent-maintained histories and revisits the stronger library.
 
 [What changed the recommendation](../03-designs/safe-changes.md#what-changed-my-mind) summarizes the findings and limits of all three studies.
+
+## 13 December — Designing from scratch
+
+1. [The key changed in storage](2026-12-13-a-key-changed-in-storage.md) follows a verified decision into a bounded model of a bank that can lose acknowledgments.
