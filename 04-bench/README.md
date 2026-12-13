@@ -8,6 +8,7 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 - [Direct code and explicit handlers](handlers-and-replay.md) compares both on one replay driver and then changes the recovery method. Includes the runnable experiment.
 - [Five releases maintained by agents](agent-maintenance.md) compares six cumulative histories on real SQLite databases. [Reproduce the submitted changes and checks](agent-trial-replay.md).
 - [Can a proved reservation still pay twice?](proof-to-outbox.md) connects a verified function to TLC through commands observed after SQLite storage. Includes eight negative controls.
+- [Can a task and a machine run the same payout?](payout-translation.md) tests two restricted translations on SQLite, loses a retry distinction and separates missing invariants from missing model data. Includes the runnable experiment.
 
 ---
 

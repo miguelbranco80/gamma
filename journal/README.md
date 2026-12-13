@@ -55,3 +55,4 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 
 1. [The key changed in storage](2026-12-13-a-key-changed-in-storage.md) follows a verified decision into a bounded model of a bank that can lose acknowledgments.
 2. [What a reviewer reads](2026-12-13-what-a-reviewer-reads.md) connects the proposed implementation language to independent CI checks and explicit security assumptions.
+3. [The second refusal](2026-12-13-the-second-refusal.md) follows a retry distinction lost while translating the task to the old payout machine.
