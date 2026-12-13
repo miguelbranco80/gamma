@@ -18,6 +18,8 @@ The examples assume an authentic, due timer and a waiting payment with fewer tha
 
 - [A · Functions with checked contracts](handlers.md) shows the handlers, their helper contracts and what a caller has to establish.
 
+- [B · Declarative transition rules](rules.md) shows all outcomes for each event, including the case where two rules would fire.
+
 ## What is being compared?
 
 | | A · Handlers | B · Rules | C · Types |
