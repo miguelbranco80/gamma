@@ -58,3 +58,4 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 3. [The second refusal](2026-12-13-the-second-refusal.md) follows a retry distinction lost while translating the task to the old payout machine.
 4. [Which language goes on top?](2026-12-13-which-language-on-top.md) explains why I would keep the old parser and change the operations available to both forms.
 5. [Two ways to miss an input](2026-12-13-two-ways-to-miss-an-input.md) records a timeout for the wrong attempt and a disconnected bank acknowledgment.
+6. [One generation number, two owners](2026-12-13-batch-identity.md) follows a stale delivery across a restart and into the wrong batch.

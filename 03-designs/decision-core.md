@@ -2,6 +2,8 @@
 
 **Design and experiments · 13 December 2026.** Keep ordinary functions. Use a task for a sequence and a machine for overlapping inputs. Both compile to a table of decisions. Each decision says which input can run, who owns the work afterward, what gets saved and which commands may leave. The runtime commits that decision atomically. The model checker explores its possible orderings.
 
+[Run the compiler and experiments](../04-bench/decision-core.md#reproduce). The interpreter and TLC agreed on every reachable edge in these two finite programs. [The fault tests](../04-bench/decision-core.md#what-broke) explain why that agreement alone is insufficient.
+
 The first two examples are **proposed application code**. The [two smaller machines below](#what-ran) are **actual source for an experimental compiler**. It produces a typed representation, executes it and generates TLA+. The repository's [Rust compiler](../QUICKSTART.md) is unchanged. The transformation from the full application notation to these smaller examples was done by hand. That boundary still needs testing.
 
 ## What I would write for payout
@@ -155,6 +157,8 @@ The store validates dynamic joins. A reply needs an authenticated association wi
 ### How to recover or upgrade
 
 Keep the immutable owner map, operation identity, evidence, original timer and ordered queue across reopen. Replace a lost subscription by incrementing its generation and watching the same operation. A delayed acknowledgment from an older generation can trigger investigation but cannot settle the newer job directly. Require the storage service to replay a definitive report to the new watcher. If unavailable, leave recovery outstanding or transfer it to a durable case.
+
+In the [SQLite experiment](../04-bench/decision-core.md#what-happened-outside-the-model) a late completion for the old watcher of batch A settled batch B because B still had that generation. A generation is meaningful only within a particular operation. Validate the original operation, route and generation together before consuming the event. Keep the accepted envelope independent of the decoded route. Check the actual stored command against the decision, including its recipient.
 
 An upgrade maps each live job and the facts needed to answer it. Changing the representation of the waiting point is acceptable if the observable obligations survive. A migration that exchanges equally shaped callers must fail. Keep the old version available when the new representation cannot establish this. The [earlier translation failure](../04-bench/payout-translation.md#the-retry-that-broke-translation) is why the compiler must compute what lives across a wait.
 
