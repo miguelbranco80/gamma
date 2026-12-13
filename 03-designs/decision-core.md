@@ -2,9 +2,9 @@
 
 **Design and experiments · 13 December 2026.** Keep ordinary functions. Use a task for a sequence and a machine for overlapping inputs. Both compile to a table of decisions. Each decision says which input can run, who owns the work afterward, what gets saved and which commands may leave. The runtime commits that decision atomically. The model checker explores its possible orderings.
 
-[Run the compiler and experiments](../04-bench/decision-core.md#reproduce). The interpreter and TLC agreed on every reachable edge in these two finite programs. [The fault tests](../04-bench/decision-core.md#what-broke) explain why that agreement alone is insufficient.
+[Read the complete TLA+ modules and sample JSON rules](../04-bench/decision-models.md) or [run the compiler and experiments](../04-bench/decision-core.md#reproduce). The interpreter and TLC agreed on every reachable edge in these two finite programs. [The fault tests](../04-bench/decision-core.md#what-broke) explain why that agreement alone is insufficient.
 
-The first two examples are **proposed application code**. The [two smaller machines below](#what-ran) are **actual source for an experimental compiler**. It produces a typed representation, executes it and generates TLA+. The repository's [Rust compiler](../QUICKSTART.md) is unchanged. The transformation from the full application notation to these smaller examples was done by hand. That boundary still needs testing.
+**What runs today in the experiment** is the [short settlement task](#a-settlement-loop-that-ran), [Writer's classification function](#what-classify-means) and the [two explicit machine programs](#what-ran). The full application entry points are proposals. The experimental compiler supports only the fragments described below. The repository's [Rust compiler](../QUICKSTART.md) is unchanged.
 
 ## What I would write for payout
 
@@ -34,6 +34,48 @@ The application chooses the policy and the order. It has no bank credentials. `P
 | `return` or `?` | Account for every live job. A transfer to review must have a durable recipient. A terminal label alone is insufficient. |
 
 The last successful check, a valid queued approval and opening the payment can be one externally indivisible decision. Exposing a scheduling point between them changes who wins a racing cancellation. The [replay experiment](../04-bench/payout-translation.md#where-a-shared-runtime-hides-mistakes) observed that difference.
+
+### A settlement loop that ran
+
+This is the **exact task input** to the small compiler. It starts after authorization. The payment module supplies `attempts`, `limit`, `now` and `cutoff`. The call to `attempt` reserves and issues under the module's cap and deadline. Here the bank can acknowledge or lose a reply, and lookup can find it or leave the outcome unknown. The full [library proposal](gamma-from-scratch.md#open-the-part-that-can-move-money) adds conclusive refusal and other cases.
+
+```gamma
+task settle(payment) {
+    loop {
+        if await Bank.attempt(payment) == Paid { return Paid(payment) }
+        if await Bank.lookup(payment) == Found { return Paid(payment) }
+        if attempts >= limit or now + 1 >= cutoff { return Review(payment) }
+        await sleep(1)
+    }
+}
+```
+
+Focus on the last two lines of the loop. When lookup has no conclusive answer, the compiler splits at the `if`. One decision hands off to review. The other saves a wake time and records that this payment is sleeping. The next attempt can only be reserved after waking. The compiler uses the payment module's existing timer and dispatch rules. One tick is the model's retry delay.
+
+```text
+Unknown(g) while Looking
+    require g matches the current attempt
+    if the cap or next wake reaches its bound
+        finish and emit Review(key)
+    otherwise
+        keep ownership in Sleeping and set wake to now + 1
+```
+
+Here is the generated TLA+ action for the second branch. The negated expression comes directly from the early return. An independent policy checks that the wake time and eligibility are right.
+
+```tla
+Unknown(g) ==
+    /\ (payment = "Looking")
+    /\ (g = attempts)
+    /\ ~((attempts >= limit) \/ ((now + 1) >= cutoff))
+    /\ payment' = "Sleeping"
+    /\ wake' = (now + 1)
+    /\ input' = <<"Unknown", g>>
+    /\ out' = <<>>
+    /\ UNCHANGED <<now, attempts, calls>>
+```
+
+[The explicit version](#payout-source) expresses the same guard positively. I compared every reachable state and edge from both versions. Changing `sleep(1)` to `sleep(2)` in the task made the independent model check fail.
 
 ## What I would write for Writer
 
@@ -73,7 +115,13 @@ machine Writer uses Storage, Sessions {
 
 step startReadyBatches() uses Sessions, Storage {
     for batch in Sessions.takeReady() {
-        Storage.write(batch, batch.storedParts())
+        let writes = batch.storedParts()
+        if writes.isEmpty() {
+            let results = classify(batch.parts, FinalReport.noWrites())
+            Sessions.finish(batch, results)
+        } else {
+            Storage.write(batch, writes)
+        }
     }
 }
 ```
@@ -85,6 +133,8 @@ In the handler `batch` is the actual saved batch selected by the runtime from a 
 ### What classify means
 
 For this experiment I chose the following policy, inspired by the [two Pi Writer failures](https://github.com/miguelbranco80/sloppy-pi-proofs/blob/68a654d/03-experiments/01-writer-group-commit/report.md). These choices include a new rule for how to report a confirmed write when its enclosing call subsequently rejects. They are not a claim about all of Pi's semantics.
+
+The following function ran in the experiment. Its input contains the original ordered parts and evidence for the stored subsequence. Each result goes to the caller at the same position.
 
 ```gamma
 fn classify(parts: List<Part>, report: FinalReport) -> List<Result> {
@@ -112,7 +162,7 @@ fn classify(parts: List<Part>, report: FinalReport) -> List<Result> {
 }
 ```
 
-A report is a trusted, complete storage prefix plus an outcome. A contradictory or incomplete report is quarantined with the job still owned. `StoredError` records a durable write **and** an error to its caller. An already durable second write stays visible even if an intervening held edit must be blocked. A read before failure keeps its own result. The example classifies reads, without computing their values. The [earlier arithmetic study](../04-bench/writer-module.md) covers read values under a narrower refusal policy.
+In this design, an accepted final report is a trusted, complete storage prefix plus an outcome. A contradictory or incomplete report is quarantined with the job still owned. `StoredError` records a durable write **and** an error to its caller. An already durable second write stays visible even if an intervening held edit must be blocked. A read before failure keeps its own result. The example classifies reads, without computing their values. The [earlier arithmetic study](../04-bench/writer-module.md) covers read values under a narrower refusal policy.
 
 Take two independent sessions. Each admitted **held edit, read, write, held edit, write**. Only the two writes went to storage. Session 22 finishes first. Session 11 has been cancelled and is draining.
 
@@ -122,6 +172,26 @@ Take two independent sessions. Each admitted **held edit, read, write, held edit
 | 11 | One confirmed write, call then rejected | Published, Read, StoredError, Blocked, Blocked |
 
 Both have the same number of receipts. Using that number alone is a bug. Checking the number of results alone would miss exchanging the rows.
+
+### From a function to a Writer decision
+
+The small compiler parses `classify`, evaluates it for the six possible final reports of this batch shape, then builds one conditional expression per caller position. Here is part of the generated decision for the held edit between writes.
+
+```text
+slot 4 ← Blocked if rejected
+         otherwise Published if the first write was confirmed
+         otherwise Blocked
+```
+
+Inside the generated TLA+ action the corresponding line is
+
+```tla
+    LET middle == (IF rejected THEN "Blocked" ELSE (IF (n >= 1) THEN "Published" ELSE "Blocked")) IN
+```
+
+The rest of the action checks the batch and generation, closes that batch and emits all five results. The [explicit version](#writer-through-the-core) uses different expressions. Its reachable graph was identical. This specialization is useful for checking scheduling. It loses distinctions outside the chosen input shape.
+
+I tried allowing a read after an earlier failure. The specialized program stayed identical. Its only read was **before** either write. The edit changed 11,655 of 20,776 cases in a separate check of the function. [The smallest witness and the experiment](../04-bench/decision-core.md#what-the-source-translation-can-miss) explain why I would check the pure function separately.
 
 ## The common core
 

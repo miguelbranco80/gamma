@@ -1,6 +1,6 @@
 # One decision table for two programs
 
-13 December 2026 · [Source and design](../03-designs/decision-core.md) · [Reproduce](#reproduce)
+13 December 2026 · [Source and design](../03-designs/decision-core.md) · [Reproduce](#reproduce) · [Complete TLA+ modules](decision-models.md)
 
 **An acknowledgment disappeared from the running model. The initial checks all passed.** Comparing reachable transitions exposed the missing behavior. A separate SQLite test then showed how a perfectly current generation number can settle the wrong batch.
 
@@ -42,6 +42,26 @@ AcceptsAck == payment = "Sent" => Can(<<"Ack", attempts>>)
 
 For Writer, the independently enumerated outcomes specify all six combinations of prefix and final rejection. The policy also checks that a change to one slot leaves the other alone. It can detect a bad command in the modeled output. It cannot see a router changing the input before the model sees it.
 
+## What the source translation can miss
+
+I compiled a [settlement loop](../03-designs/decision-core.md#a-settlement-loop-that-ran) and [the classification function](../03-designs/decision-core.md#what-classify-means) from the design document. I used the explicit machines as controls. For each program, the compiled source and the explicit form produced identical reachable state and edge sets. I also compared the interpreter with TLC on both translated forms.
+
+**Scope of the translation.** The task parser accepts a loop with two specific bank waits in order, early returns, a test and a sleep. It emits the reply, lookup, branch and wake handlers. It imports the data declarations, clock, reservation, issue and expiry rules from the explicit payment library. Adding an arbitrary local across a wait is rejected. The Writer parser handles the pure function's part loop, branches, stop flag and result construction. It evaluates each possible report for the fixed batch and generates decision trees for the answer fields. It reuses the explicit machine up to and including the final prefix update. Neither translator accepts the entire proposed application language.
+
+- Changing the task's delay to two ticks violated the independent action property.
+- Letting a held edit publish after a confirmed write whose enclosing call rejected also violated the action property.
+- Letting a read through after failure produced **identical specialized machine source**. The fixed shape H R S H S never puts a read after a stored write.
+
+I therefore ran the function on every string of length 0–7 over H (held), R (read), S (stored), every cumulative receipt count through the number of S positions, and both values of the rejection bit. This includes synthetic reports such as a rejected empty call. A separate positional oracle finds the first failure and the set of confirmed positions. It assigns the outcome at each position directly, without running the implementation's stop loop.
+
+| Classifier | Disagreements in 20,776 inputs |
+|---|---:|
+| Original | 0 |
+| Continue after a confirmed write with an error | 6,861 |
+| Allow a read after failure | 11,655 |
+
+The smallest missed shape is S R with no receipts. After the refused write, the next caller should be blocked. The faulty code returned a read result. Adding this case to the data test catches it without multiplying the concurrent state graph. A separate data test still leaves the mapping from receipt bytes to classifier input to verify.
+
 ## What happened outside the model
 
 The SQLite experiment uses the same JSON interpreter with a separate file-backed store. It persists the state, immutable bindings, consumed input IDs and ordered output rows. Before each ordinary submission the harness attempts a transaction, rolls it back, compares the saved state and output log, and then submits the input again. After a successful commit it opens another connection and delivers the same input ID. It checks that the duplicate changes nothing. The process stays alive throughout.
@@ -76,12 +96,16 @@ bash -eu <<'RUN'
 export TLC_JAR=${TLC_JAR:-"$PWD/tools/tla2tools.jar"}
 work=$(mktemp -d)
 echo "$work"
+cp 04-bench/decision-models.md "$work/models.md"
 python3 - "$work" <<'PY'
 import sys,re,pathlib
 root=pathlib.Path(sys.argv[1])
 s=pathlib.Path("03-designs/decision-core.md").read_text()
 for name in ("Payout","Writer"):
     block=re.search(r"^```gamma\n(machine "+name+r"\n.*?)^```$",s,re.M|re.S)
+    (root/(name+".g")).write_text(block[1])
+for name,head in [("settle","task settle"),("classify","fn classify")]:
+    block=re.search(r"^```gamma\n("+head+r".*?)^```$",s,re.M|re.S)
     (root/(name+".g")).write_text(block[1])
 doc=pathlib.Path("04-bench/decision-core.md").read_text()
 for name,src in re.findall(r"^#### File ([\w.]+)\n\n```\w+\n(.*?)^```$",doc,re.M|re.S):
@@ -90,10 +114,25 @@ PY
 cd "$work"
 python3 trial.py
 python3 storage.py
+python3 surface.py
+python3 - <<'PY'
+from pathlib import Path
+import json,re
+page=Path("models.md").read_text()
+for name,event in [("Payout","Lost"),("Writer","Receipt")]:
+    folder=Path("From"+name)
+    table=json.loads((folder/"decisions.json").read_text())
+    section=page.split("\n## "+name+"\n")[1].split("\n## ")[0]
+    rule=re.search(r"```json\n(.*?)\n```",section,re.S)[1]
+    assert json.loads(rule)==next(r for r in table["rules"] if r["event"]==event)
+    assert (folder/(name+".tla")).read_text() in section
+    assert (folder/(name+".cfg")).read_text() in page
+print("both published rules and complete modules match")
+PY
 RUN
 ```
 
-In the printed temporary directory, inspect `Payout/decisions.json`, `Payout/Payout.tla`, `Writer/decisions.json`, `Writer/Writer.tla`, both `graph.dot` files and the individual `result.log` files. The SQLite test removes its own temporary database when finished.
+In the printed temporary directory, inspect `Payout/decisions.json`, `Payout/Payout.tla`, `Writer/decisions.json`, `Writer/Writer.tla`, both `graph.dot` files and the individual `result.log` files. The SQLite test removes its own temporary database when finished. Compare `FromPayout/expanded.g` and `FromWriter/expanded.g` with `Payout.g` and `Writer.g`, then inspect the corresponding TLA+ actions.
 
 <details>
 <summary>Experimental compiler, policies, graph comparison and fault harness</summary>
@@ -759,6 +798,159 @@ with tempfile.TemporaryDirectory() as root:
         else:
             assert r["wrong_batch"]==144 and r["wrong_inbox"]==112
             assert r["missing"]==(64 if fault=="route" else 0)
+```
+
+#### File surface.py
+
+```python
+from graphs import compare,tlc_graph
+from core import *
+from runone import build,tlc
+
+def exact(pattern,s):
+    m=re.fullmatch(pattern,s)
+    check(m is not None,"unsupported source: "+s)
+    return m.groups()
+
+def settlement(source):
+    # One loop with two fallible waits, an early exit and a sleep.
+    ls=[x.strip() for x in source.strip().splitlines()]
+    check(len(ls)==8 and ls[:2]==["task settle(payment) {","loop {"] and ls[-2:]==["}","}"],"loop")
+    calls=[]
+    for line in ls[2:4]:
+        calls.append(exact(r"if await Bank\.(\w+)\(payment\) == (\w+) \{ return (\w+)\(payment\) \}",line))
+    check([c[:2] for c in calls]==[("attempt","Paid"),("lookup","Found")],"unsupported wait order")
+    cond,result=exact(r"if (.+) \{ return (\w+)\(payment\) \}",ls[4])
+    delay,=exact(r"await sleep\(([1-9][0-9]*)\)",ls[5])
+    # Library owns the issue protocol, fixed frame and expiry behavior.
+    old=Path("Payout.g").read_text()
+    out=[old[:old.index("on Ack")]]
+    for (event,src),(_,_,answer) in zip([("Ack","Sent"),("Found","Looking")],calls):
+        out.extend([f"on {event}(g) {{",f"finish payment from {src}",f"emit {answer}(key)","}"])
+    out+=["on Lost(g) {","move payment from Sent to Looking","emit Lookup(key, attempts)","}"]
+    out+=[f"on Unknown(g) when not ({cond}) {{","move payment from Looking to Sleeping",
+          f"wake = now + {delay}","}",f"on Unknown(g) when {cond} {{","finish payment from Looking",
+          f"emit {result}(key)","}","on Wake when now >= wake and now < cutoff {",
+          "move payment from Sleeping to Ready","}",old[old.index("on Expire"):]]
+    return "\n".join(out)
+
+# Parse the small pure function into a branch tree. No eval or host calls.
+def classifier(source):
+    lines=[s.strip() for s in re.sub(r"(?m)^( *)} else",r"\1}\nelse",source).splitlines() if s.strip()]
+    check(lines[:4]==["fn classify(parts: List<Part>, report: FinalReport) -> List<Result> {",
+          "var results = []","var stopped = false","for part in parts {"],"definition")
+    check(lines[-3:]==["}","return results","}"],"return")
+    body=lines[4:-3]
+    def block():
+        code=[]
+        while body and body[0]!="}":
+            line=body.pop(0)
+            if line.startswith("if "):
+                arms=[]
+                while True:
+                    cond,=exact(r"if (.*) \{",line)
+                    check(cond in ["part.isWrite and report.confirmed(part.id)","report.rejected",
+                                   "stopped","part.isWrite"],"guard")
+                    arms.append((cond,block()))
+                    tail=body.pop(0)
+                    if tail=="else {":
+                        arms.append(("otherwise",block()))
+                        break
+                    check(tail.startswith("else if "),"else")
+                    line=tail[5:]
+                code.append(("branch",arms))
+            elif line.startswith("stopped = "):
+                flag,=exact(r"stopped = (true|false)",line)
+                code.append(("stop",flag=="true"))
+            else:
+                v,=exact(r"results.push\((.*)\)",line)
+                check(v in ["Stored","StoredError","Blocked","Refused","if part.isRead { Read } else { Published }",
+                            "if part.isRead { Read } else { Blocked }"],"result")
+                code.append(("push",v))
+        check(body and body.pop(0)=="}","block")
+        return code
+    body.append("}")
+    code=block()
+    check(not body,"trailing code")
+    def classify(parts,n,bad):
+        seen,stopped,out=0,False,[]
+        def walk(xs):
+            nonlocal stopped
+            for op,v in xs:
+                if op=="stop": stopped=v
+                if op=="push": out.append(("Read" if part=="R" else v.split()[-2]) if v.startswith("if ") else v)
+                if op=="branch":
+                    tests={"otherwise":True,"part.isWrite":part=="S","stopped":stopped,
+                           "report.rejected":bad,"part.isWrite and report.confirmed(part.id)":part=="S" and seen<=n}
+                    walk(next(branch for cond,branch in v if tests[cond]))
+        for part in parts:
+            seen+=part=="S"
+            walk(code)
+        check(len(out)==len(parts),"caller count")
+        return out
+    return classify
+
+def specialize(source):
+    f=classifier(source)
+    rows=[(k,r,f("HRSHS",k,r)) for k in range(3) for r in [False,True]]
+    # For each result choose a short decision tree that separates the six observed rows.
+    def column(i,rs):
+        if len({r[2][i] for r in rs})==1: return show(rs[0][2][i])
+        choices=[]
+        for pred,test in [("rejected",lambda r:r[1]),("n >= 1",lambda r:r[0]>=1),("n == 2",lambda r:r[0]==2)]:
+            yes,no=[r for r in rs if test(r)],[r for r in rs if not test(r)]
+            if yes and no: choices.append(f"({column(i,yes)} if {pred} else {column(i,no)})")
+        return min(choices,key=len)
+    w=Path("Writer.g").read_text().split("    let stored =")[0]
+    names=["held","readResult","first","middle","second"]
+    for i,name in enumerate(names): w+=f"    let {name} = {column(i,rows)}\n"
+    return w+"    emit Answers(owners[b], "+", ".join(names)+")\n}\n"
+
+def oracle(parts,n,bad):
+    # Independent, by position of first failing storage call.
+    writes=[i for i,x in enumerate(parts) if x=="S"]
+    cut=(writes[0] if bad and writes else writes[n] if n<len(writes) else len(parts))
+    def answer(i,x):
+        if i in writes[:n]: return "StoredError" if bad else "Stored"
+        if i==cut: return "Refused"
+        if i>cut: return "Blocked"
+        return "Read" if x=="R" else "Published"
+    return [answer(i,x) for i,x in enumerate(parts)]
+
+pay=Path("settle.g").read_text()
+writer=Path("classify.g").read_text()
+edited=writer.replace("stopped = true","stopped = false",1)
+f,broken=classifier(writer),classifier(edited)
+leak=writer.replace("results.push(Blocked)","results.push(if part.isRead { Read } else { Blocked })")
+leaky=classifier(leak)
+assert specialize(leak)==specialize(writer)
+assert leaky("SR",0,False)==["Refused","Read"] and f("SR",0,False)==["Refused","Blocked"]
+total=wrong=leaked=0
+for length in range(8):
+    for parts in itertools.product("HRS",repeat=length):
+        for k in range(parts.count("S")+1):
+            for reject in [False,True]:
+                expected=oracle(parts,k,reject)
+                assert f(parts,k,reject)==expected
+                wrong+=broken(parts,k,reject)!=expected
+                leaked+=leaky(parts,k,reject)!=expected
+                total+=1
+print("classifications",total,"mutant errors",wrong,"invisible to HRSHS",leaked)
+for name,src,bad in [("Payout",settlement(pay),settlement(pay.replace("sleep(1)","sleep(2)"))),
+                     ("Writer",specialize(writer),specialize(edited))]:
+    d="From"+name
+    c=build(name,src,d)
+    Path(d+"/expanded.g").write_text(src)
+    assert tlc(name,d,True).returncode==0
+    assert compare(c,d)
+    assert tlc_graph(d)==tlc_graph(name)
+    print(d,"matches explicit graph")
+    build(name,bad,d+"Fault")
+    p=tlc(name,d+"Fault")
+    assert p.returncode and "Action property Correct is violated" in p.stdout
+try: settlement(pay.replace("await sleep(1)","var first = true\n        await sleep(1)"))
+except ValueError: print("unsupported local rejected")
+else: raise AssertionError()
 ```
 
 </details>

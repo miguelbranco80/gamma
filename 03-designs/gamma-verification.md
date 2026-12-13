@@ -61,6 +61,8 @@ Use refactors as controls. [Extracting a helper](../journal/2026-12-13-extractin
 
 The [payout translation experiment](../04-bench/payout-translation.md#the-retry-that-broke-translation) adds three requirements. Compare the source with the lowered program on a refusal after a previous timeout. Check that a live sibling still has its own pending request when one check passes. Change a deadline or attempt limit and require the relevant model or policy check to distinguish the two programs. The first failure happened before the backends, the second needed another invariant and the third needed information the model had erased.
 
+The [bounded core experiment](../04-bench/decision-core.md) adds an input check on the actual `Next` relation. The [complete models](../04-bench/decision-models.md) show how to require a valid acknowledgment or receipt to be possible. The experiment also found that specializing Writer to one ordering erased a bad read after failure. Check the pure function across input shapes separately from exploring schedules on selected shapes.
+
 ## Proposed pull request and release gates
 
 **On every pull request** run the compiler, the full required proof set or validated cached results, small finite models, positive and negative schedules, a legacy consumer, database round trips and replay of every prior counterexample. Require a successful example for every supported policy version. Reject missing results, resource exhaustion, stale evidence and unsupported checks. Labels such as *bounded* remain visible even when the required bounded suite passes.

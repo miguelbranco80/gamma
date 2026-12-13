@@ -40,7 +40,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 
 ## Where to start
 
-**[Gamma’s core, from code to durable decisions](03-designs/decision-core.md)** follows payout and Writer from proposed application code through two runnable, bounded machine examples to generated TLA+. [Run the experiment](04-bench/decision-core.md) and compare both graphs with the interpreter.
+**[Gamma’s core, from code to durable decisions](03-designs/decision-core.md)** follows payout and Writer from proposed application code through two runnable, bounded machine examples to generated TLA+. [Read both TLA+ modules](04-bench/decision-models.md) or [run the experiment](04-bench/decision-core.md) and compare both graphs with the interpreter.
 
 **[Gamma from scratch](03-designs/gamma-from-scratch.md)** sketches what a programmer would write. [Could the old machines be syntax sugar?](03-designs/machines-and-tasks.md) explains which parts of the old design survive. [What a green build would mean](03-designs/gamma-verification.md) describes the proposed proof, model-checking and deployment gates. All three are design studies.
 
