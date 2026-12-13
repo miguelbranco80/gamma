@@ -2,6 +2,7 @@
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
+- [What does PayoutFlow owe the caller?](payout-contract.md) proposes independent guarantees, assumptions and counterexamples for comparing designs.
 - [Which parts of evolution belong in Gamma?](evolution-decisions.md) connects the literature and paired observations to decisions for the next experiment.
 - **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), compared with 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
 - **[gamma-guide-bet1-statechart.md](gamma-guide-bet1-statechart.md)** — **Candidate Guide — Bet 1 (Minimal Statecharts + P Discipline):** Complete Go-style guide using explicit non-blocking states, strict 5-rule zero-shortcut grammar (named AND records, unit/single-payload OR variants, `with` record updates, full-state `enter`/`stay`), exact TS ↔ Rust type mapping, and `emit`/`send` external boundaries.
