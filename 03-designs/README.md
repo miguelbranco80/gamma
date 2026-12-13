@@ -2,6 +2,7 @@
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
+- [Gamma designed around a payout obligation](gamma-payout-protocol.md) sketches a dependent, linear protocol and a temporal promise. The sketch uses explicit states and could underlie either frontend.
 - [What does PayoutFlow owe the caller?](payout-contract.md) proposes independent guarantees, assumptions and counterexamples for comparing designs.
 - [Which parts of evolution belong in Gamma?](evolution-decisions.md) connects the literature and paired observations to decisions for the next experiment.
 - **[gamma-thesis.md](gamma-thesis.md)** — **Hypothesis v1 (pre-implementation):** The four-pillar stratified verified-machine core (`γ`), compared with 13 systems (including Reliable State Machines) and 5 historical pillars in [02-studies/systems-and-languages.md](../02-studies/systems-and-languages.md), with explicit `γ0` vs. `γ1+` scoping and falsification criteria.
