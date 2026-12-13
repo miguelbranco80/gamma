@@ -1,5 +1,7 @@
 # What helps people write safe code?
 
+The [new language proposal](gamma-from-scratch.md) applies these findings to an unimplemented language sketch. The [verification plan](gamma-verification.md) lists the claims a build would have to support.
+
 **After three experiments, 13 December 2026.** I would keep the existing compiler as a research instrument. For a new application today I would start with ordinary modules, a restricted interface for external operations and independent checks on the results. I would invest in Gamma's ability to track unfinished work across branches. I would defer a new general-purpose language or a full dependent-type rebuild.
 
 ## What changed my mind
