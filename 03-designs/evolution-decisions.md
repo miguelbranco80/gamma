@@ -2,6 +2,8 @@
 
 **Design judgment, 12 December 2026.** The [literature study](../02-studies/evolution-and-identity.md) and [paired payout probe](../04-bench/exp2-payout/README.md#request-identity-across-instances) narrow the bet. The mechanisms have substantial precedent. The open question is whether a small amount of independently maintained information lets a compiler catch changes that a strong library and the same operational tests miss.
 
+> **Follow-up, 13 December 2026.** The [protocol core decision](protocol-core-decision.md) keeps the opaque library as a baseline and explores the full dependent design before deciding what to implement.
+
 ## How much should the references change the design?
 
 | Influence | Precedent | Decision for Gamma | What could change the decision |

@@ -300,4 +300,4 @@ A business reviewer should read the [promises and assumptions](payout-contract.m
 
 An example diagnostic would be “The lookup returned a receipt for B. This handler must settle A. Comparing amount 100 establishes only the amount. Match the provider and operation ID, or leave A unresolved.” When the checker only sees symbolic indices, report the two source bindings and the missing equality. Do not claim to know they differ.
 
-No local rule above says that a cancellation answer will ever arrive. No theorem about well-typed frames by itself establishes that yesterday's client will make progress after tomorrow's rollout. Those require a behavior argument over the store, workers, environment and upgrades.
+No local rule above says that a cancellation answer will ever arrive. No theorem about well-typed frames by itself establishes that yesterday's client will make progress after tomorrow's rollout. Those require a behavior argument over the store, workers, environment and upgrades. The [design decision and proof plan](protocol-core-decision.md) work through the missing arguments and compare smaller alternatives.
