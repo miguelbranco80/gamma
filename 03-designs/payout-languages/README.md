@@ -16,6 +16,8 @@ All three must transfer this case. At 09:59:59 they may reserve attempt five. Ne
 
 The examples assume an authentic, due timer and a waiting payment with fewer than five attempts. Those facts need justification. **Where do you want to look for that justification?** That is the first difference between the designs.
 
+- [A · Functions with checked contracts](handlers.md) shows the handlers, their helper contracts and what a caller has to establish.
+
 ## What is being compared?
 
 | | A · Handlers | B · Rules | C · Types |
