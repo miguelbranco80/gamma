@@ -2,6 +2,8 @@
 
 **Design exercise · 13 December 2026.** All examples are proposed syntax. These are hand-worked predictions, with no compiler runs, proofs or reader measurements. The [implemented payout](../../04-bench/exp2-payout/payout.gamma) is the starting point. The [public contract](../payout-contract.md) sets a higher bar for all three.
 
+**[Read the three designs side by side](side-by-side.md)** for the full payout, four review questions with hidden answers, and the effects of five releases. The three complete language sketches are [A · Handlers](handlers.md), [B · Rules](rules.md) and [C · Types](types.md).
+
 ## Start with the decision a human must review
 
 A payout for 100 is waiting to retry. Four attempts have been reserved. The timer was due at 09:59:55. The worker wakes at 10:00:00, **exactly when permission to send expires**. Does it issue a fifth payment, wait forever, or transfer the case to someone who can investigate?
@@ -9,7 +11,7 @@ A payout for 100 is waiting to retry. Four attempts have been reserved. The time
 | A · Functions and contracts | B · Declarative rules | C · Types that remember values |
 |---|---|---|
 | Read a handler in execution order. | Read the alternatives for one event together. | Read which result each input permits. |
-| `on RetryDue(p) {`<br>`  if now >= p.cutoff {`<br>`    handOff(p, Expired)`<br>`  } else {`<br>`    retry(p)`<br>`  }`<br>`}` | `Waiting + RetryDue`<br>`  now >= cutoff -> Review(Expired)`<br>`  now < cutoff  -> Paying`<br>`    keep operation`<br>`    attempts += 1`<br>`    issue Pay` | `on RetryDue(p)`<br>`  match window(p, now)`<br>`    Closed(case) -> handOff(case)`<br>`    Open(permit) -> retry(permit)` |
+| `on RetryDue(p) {`<br>`  if now >= p.cutoff {`<br>`    handOff(p, Expired)`<br>`  } else {`<br>`    retry(p)`<br>`  }`<br>`}` | `Waiting + RetryDue`<br>`  now >= cutoff -> Review(Expired)`<br>`  now < cutoff  -> Paying`<br>`    keep operation`<br>`    attempts += 1`<br>`    issue Pay` | `on RetryDue(p)`<br>`  match window(p, now)`<br>`    Closed(p) -> handOff(p, Expired)`<br>`    Open(permit) -> retry(permit)` |
 | Inspect `retry` and the facts established before entering the handler. | Inspect the complete set of matching rules and how updates work. | Inspect the result of `window` and what `retry` accepts. |
 
 All three must transfer this case. At 09:59:59 they may reserve attempt five. Neither the timer nor a proof from 09:59:59 gives the worker permission to transmit at 10:00:00. The adapter checks again at issuance.

@@ -33,3 +33,4 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 ## 13 December — Reading the language
 
 1. [Can we read a retry?](2026-12-13-reading-a-retry.md) records why a precise signature failed as an explanation and why the alternative guards also needed work.
+2. [Which line would have stopped the sixth call?](2026-12-13-reviewing-the-same-payout.md) compares the same retry, receipt and policy edits across all three proposals.
