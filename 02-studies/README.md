@@ -3,6 +3,7 @@
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
 - [Authorization and linear types](authorization-and-linear-types.md) examines dependent pairs, one-use resources and the limits of permission to charge.
+- [Protocols, recovery and progress](protocols-recovery-and-progress.md) compares Disel, Perennial, Grove, TLA+ and Anvil through their proof obligations and assumptions.
 - [What survives a software update?](evolution-and-identity.md) compares workflow migration, client-oriented update specifications, resource and request identity, and ways to test specifications.
 - **[systems-and-languages.md](systems-and-languages.md)** — single comparative map of what each language or system contributes (and where it leaks), with concrete illustrative examples.
 - **[execution-models.md](execution-models.md)** — descriptive comparison of seven control-flow and execution models for stateful, concurrent, and durable systems (flat FSM, direct `await`, Harel Statecharts + P/`gen_statem`, Esterel/Céu synchronous concurrency, algebraic effects/continuations, choreographies/MPST, and guarded relational rules).
