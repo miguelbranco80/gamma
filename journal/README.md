@@ -41,3 +41,7 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 2. [Compliance checked 1 and the bank got 100](2026-12-13-compliance-on-one.md) records two edits missed by every existing payout test and a repeat of the Writer proof experiment.
 
 The [current recommendation](../03-designs/safe-changes.md) separates the case for a language, the case for writing states explicitly and the case for applying either to ordinary functions.
+
+## 13 December — Controlled experiments
+
+1. [A harmless refactor changed the model](2026-12-13-extracting-a-helper.md) distinguishes a new verification failure from an inherited one.

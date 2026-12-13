@@ -2,6 +2,7 @@
 
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
+- [Evaluating maintenance](evaluating-maintenance.md) compares human maintenance experiments, cumulative agent tasks and inherited failures.
 - [Which safety claims does the evidence support?](what-the-evidence-covers.md) compares findings about event handling, recovery, ownership, verified functions and successive agent edits.
 - [Authorization and linear types](authorization-and-linear-types.md) examines dependent pairs, one-use resources and the limits of permission to charge.
 - [Protocols, recovery and progress](protocols-recovery-and-progress.md) compares Disel, Perennial, Grove, TLA+ and Anvil through their proof obligations and assumptions.

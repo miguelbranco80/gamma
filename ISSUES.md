@@ -27,6 +27,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **An extracted helper can erase the destination of a drain in TLA+.** Returning `ToRejected` through a named function leaves `slot_target` at `NONE` in the model. The [same change in three submissions](journal/2026-12-13-extracting-a-helper.md) produced a spurious liveness failure. Resolve helper results or reject unsupported lowering explicitly. The P4 test also relies on that branch retaining exact source text.
+
 - [ ] **Check inputs can drift unnoticed.** Sending 1 to compliance for an intent of 100 passes all 20 payout tests. Changing only the SQLite serializer produces the same result. [Reproduce both](04-bench/safety-attribution.md). Compare the original intent with what each service received, including the request ID, and associate its actual response with that input.
 - [ ] **Repeated sends collapse in the model.** Duplicating the retry send yields nine calls to the fake bank against a bound of five. TLC still passes because the outbox set records distinct operation names. The independent attempt-count regression fails. Track multiplicity and attempt identity or flag this limitation explicitly.
 
