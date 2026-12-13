@@ -2,6 +2,8 @@
 
 **Design proposal · 13 December 2026.** This is how I would design the language if we build it. The examples are proposed executable source. The current compiler cannot run them. The [implemented language](../QUICKSTART.md), [evidence for the choice](safe-changes.md) and [working verification experiment](../04-bench/proof-to-outbox.md) are separate.
 
+[The decision core](decision-core.md) now spells out what both application styles require and shows two bounded machine programs executed by a separate experimental compiler.
+
 I would make Gamma a small, statically checked language for software that must keep promises across changes. Most code would be ordinary functions. A module can hide how a value is made. A function can only use the outside operations it has been given. Starting work creates a responsibility that survives interruption.
 
 The first question for a reviewer should be *what could this edit cause to happen?* Reading the signature and the body should get them most of the way there.

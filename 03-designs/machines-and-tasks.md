@@ -6,6 +6,8 @@ The distinction I missed in the first discussion was between a **state machine**
 
 This is a design recommendation. The [two working translations](../04-bench/payout-translation.md) use temporary programs and the existing SQLite store. They are evidence for the shape of the design. Neither adds `task` to the compiler.
 
+The [next experiment](decision-core.md) uses a single decision table format for a payment and two concurrent Writer batches. It traces source into TLA+ and distinguishes the full proposal from the bounded subset.
+
 ## A decision a reviewer can see
 
 Suppose budget has passed on order 7. Compliance job C9 is still running. Two approvals arrived early. The check deadline is 10:30. What can the application say?
