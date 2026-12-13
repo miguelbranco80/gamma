@@ -29,3 +29,7 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 3. [Which clock did we check?](2026-12-13-three-deadlines.md) separates a worker decision, a local send and bank acceptance. [Proposed public contract](../03-designs/payout-contract.md).
 4. [One owner, several attempts](2026-12-13-one-owner-many-attempts.md) records where an ordinary library suffices and where two independent values must agree. [Payout language sketch](../03-designs/gamma-payout-protocol.md).
 5. [Which part deserves a rebuild?](2026-12-13-rebuild-decision.md) compares the value of stronger checking with the cost of reading it. [Decision and proof plan](../03-designs/protocol-core-decision.md).
+
+## 13 December — Reading the language
+
+1. [Can we read a retry?](2026-12-13-reading-a-retry.md) records why a precise signature failed as an explanation and why the alternative guards also needed work.

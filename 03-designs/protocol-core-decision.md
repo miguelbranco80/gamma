@@ -18,6 +18,8 @@ These three edits give separate reasons for encapsulation, indexed checking and 
 
 ## Three competing designs
 
+The letters below identify three implementation strategies. The later [language comparison](payout-languages/README.md) uses the names Handlers, Rules and Types for a different choice about the code a reviewer reads.
+
 | | A · Opaque library | B · Indexed protocol core | C · Proof-oriented rebuild |
 |---|---|---|---|
 | Program | Strong TypeScript library, opaque constructors, typed callbacks, exhaustive decisions | Bet 1 handlers elaborate to total moves checked for linear use and value relationships | Define protocols, implementations and correctness theorems in a dependently typed host or a new core |

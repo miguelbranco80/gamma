@@ -2,6 +2,7 @@
 
 Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
 
+- [One payout, three ways to write it](payout-languages/README.md) compares handlers, declarative rules and readable dependent types under one public policy.
 - [Should Gamma be rebuilt around dependent types?](protocol-core-decision.md) compares a strong library, a restricted protocol core and a proof-oriented rebuild. It includes proof obligations and criteria for reversing the recommendation.
 - [Gamma designed around a payout obligation](gamma-payout-protocol.md) sketches a dependent, linear protocol and a temporal promise. The sketch uses explicit states and could underlie either frontend.
 - [What does PayoutFlow owe the caller?](payout-contract.md) proposes independent guarantees, assumptions and counterexamples for comparing designs.
