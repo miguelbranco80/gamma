@@ -159,6 +159,6 @@ The [matched experiments](../04-bench/handlers-and-replay.md) justify exposing t
 
 ## What I would implement first
 
-Keep the current compiler and SQLite runner as controls. Build the smallest version that can represent a calculation, a pair of concurrent checks and one payment with a lost acknowledgment. Interpret a typed representation of each committed step before adding a second production backend. Require an independent check of what the recipient observes. Then try the same mechanisms on overlapping Writer batches, where two equally plausible receipts can belong to different callers.
+The [decision core experiments](../04-bench/decision-core.md) exercised parts of payout and Writer separately. [The next study](composition-and-embedding.md) brings them together in an existing TypeScript service. Write the application and host calls first. Keep the current compiler and SQLite runner as controls, interpret the typed decisions and check independently what each recipient observes.
 
 I would defer unrestricted dependent types, a bespoke theorem prover and distributed execution. Machines and tasks would use one runtime. The [agent trial](../04-bench/agent-maintenance.md) makes the decision conditional. If a library and focused checker can enforce these boundaries with comparable coverage and less human work, use them.

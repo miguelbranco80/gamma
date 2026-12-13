@@ -53,6 +53,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **Composition inside a host application.** The [next study](03-designs/composition-and-embedding.md) must account for one caller across a machine, a task, a shared Writer and host adapters. Test a lost bank acknowledgment with an outstanding ledger write, restart and client retry. The separate machine tests do not cover this handoff.
+
 - [ ] **Integer representation at admission.** In the [host probe](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught), `Amount = Int where self > 0` admitted 1.5 and positive infinity. JSON converted infinity to null. Define the supported integer range, validate before storage and test round trips through the actual adapter.
 
 - [ ] **Payout deadlines at different boundaries.** The [runner](runtime/src/runner.ts) checks a fresh clock before calling the adapter. A pause before transport issuance or a delayed copy arriving after key pruning can defeat stronger guarantees. Distinguish decision, issue and provider acceptance. Specify what the provider enforces. The [day-eight counterexample](03-designs/payout-contract.md#three-ways-a-locally-sensible-decision-can-fail) differs from restarting the original instance.
