@@ -1,6 +1,6 @@
 # Designs & Prototypes (`03-designs/`)
 
-Concrete architectural hypotheses, core calculi, and compiler/verifier prototypes.
+Start with [What helps people write safe code?](safe-changes.md) for the current recommendation and [the experiments behind it](../04-bench/safety-attribution.md). The proposals below ask narrower questions about implementation and verification.
 
 - [One payout, three ways to write it](payout-languages/README.md) compares handlers, declarative rules and readable dependent types under one public policy. [Compare each decision side by side](payout-languages/side-by-side.md) or read [A · Handlers](payout-languages/handlers.md), [B · Rules](payout-languages/rules.md) and [C · Types](payout-languages/types.md).
 - [Should Gamma be rebuilt around dependent types?](protocol-core-decision.md) compares a strong library, a restricted protocol core and a proof-oriented rebuild. It includes proof obligations and criteria for reversing the recommendation.

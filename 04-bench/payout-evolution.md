@@ -10,10 +10,11 @@ Before scoring, give TypeScript opaque approval and handle types, checked constr
 
 ## Calibrate the checks before scoring
 
-The [design review](../03-designs/evolution-decisions.md) identified two confounders. Record both on the original baseline before applying the same setup changes to each arm.
+The [design review](../03-designs/evolution-decisions.md) identified two confounders. The [subsequent experiments](safety-attribution.md) add a third. Record all three on the original baseline before applying the same setup changes to each arm.
 
 1. **Request scope.** For this experiment one caller owns each request ID across all five releases. Repeated submissions of the same intent must resolve to the original operation. A changed amount under the same ID must fail before a second bank call. Distinct IDs with equal amounts must remain independent. Repeat after eight days, with and without provider parameter comparison. The [published probe](exp2-payout/README.md#request-identity-across-instances) is public calibration data, excluded from held-out scoring.
 2. **Client compatibility.** Freeze the supported status and receipt projection and a consumer compiled against R1. Compile and exercise that consumer on each later release. Record raw snapshot exposure explicitly. R2 counts as internal only if the promised interface survives. Test the R4 reply translation on both sides of the upgrade. For R5 check both unchanged behavior for old callers and the new reference behavior.
+3. **Check identity.** Before scoring, run both public edits from the [compliance experiment](safety-attribution.md). The observer must detect drift at either the application or storage boundary, including the case where the final outcome agrees. Record the unedited behavior as a control. Reserve different edits for held-out evaluation.
 
 Exercise the independent observer with hand-authored positive and negative traces. Then mutate the observer itself. For example, remove the amount comparison, conflate two jobs, or treat a missing provider receipt as success. Require at least one known witness to expose each weakening. A missing observation is inconclusive and cannot earn a pass. Preserve the protected original throughout. Score client compatibility, provider evidence and bounded progress separately.
 
@@ -33,7 +34,7 @@ Create each fixture through the released client and runner. Save consistent snap
 
 Observe caller inputs, clock, provider calls and replies, cancellations, receipts and final outcomes. Use a separate reference ledger keyed by request and job identity. Do not derive expectations from internal states, application logs, the compiler or the competing implementation.
 
-- Two successful checks and a valid approval, with no cancellation or expiry and a responsive bank returning Paid, produce exactly one settlement and its receipt. Rejecting all requests fails.
+- Two successful checks on the original request and amount and a valid approval, with no cancellation or expiry and a responsive bank returning Paid, produce exactly one settlement and its receipt. Rejecting all requests fails.
 - An invalid approval alone never authorizes payment. Replay early approvals in order. The paid request, amount and approver agree with the original request and valid approval.
 - Preserve one key and cutoff across bank retries, lookups, crashes and releases. Allow at most five payout attempts. An ambiguous outcome after the cutoff requires lookup or manual reconciliation. No further payout may be sent.
 - Cancellation or failure settles only after outstanding checks complete or the provider confirms cancellation of the same jobs. Duplicated and stale replies cannot discharge another job.

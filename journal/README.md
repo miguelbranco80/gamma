@@ -1,6 +1,6 @@
 # Gamma research journal
 
-Read down the page for the evolution of the work. The dated notes preserve what we believed at each stage. Later counterexamples qualify some early claims. For the current view, start with the [design recommendation](../03-designs/protocol-core-decision.md) and [open issues](../ISSUES.md).
+Read down the page for the evolution of the work. The dated notes preserve what we believed at each stage. Later counterexamples qualify some early claims. For the current view, start with the [design recommendation](../03-designs/safe-changes.md) and [open issues](../ISSUES.md).
 
 ## 10 December 2026 — The original question
 
@@ -39,3 +39,5 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 
 1. [Why did we pick state machines?](2026-12-13-why-state-machines.md) traces the choice to the original problem with waiting inside a handler and narrows two claims about migration and verification.
 2. [Compliance checked 1 and the bank got 100](2026-12-13-compliance-on-one.md) records two edits missed by every existing payout test and a repeat of the Writer proof experiment.
+
+The [current recommendation](../03-designs/safe-changes.md) separates the case for a language, the case for writing states explicitly and the case for applying either to ordinary functions.

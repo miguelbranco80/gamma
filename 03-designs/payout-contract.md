@@ -27,6 +27,8 @@ healthyRun(q)       implies eventually paid(q) with the matching receipt
 
 ### What those words commit us to
 
+- **Check identity.** `bothPassed(i)` requires evidence that each service received the request and amount in `i` and returned success for that job. Two success tags alone are insufficient. The [compliance experiment](../04-bench/safety-attribution.md) demonstrates the difference.
+
 - **Admission.** Identical submissions join the existing outcome, including an unresolved case. A conflict fails admission before starting work. Reuse after the retention horizon requires an explicit new identity. The experiment never recycles `q`. Distinct requests with identical amounts can both succeed.
 - **Order and time.** The observer orders accepted inputs by durable sequence. Both successful check results must arrive before the original 30-second deadline. During checking, approvals queue FIFO. On success, replay them before newer events. An invalid one consumes no approval opportunity and extends no deadline. Approval expires 24 hours after both checks pass. At equality, expiry wins. This strict time policy is a proposed choice. A timer that merely fires eventually is weaker.
 - **Cancellation.** An accepted cancel wins before payment authority is committed, while checking or awaiting approval. An earlier failure already being drained retains its outcome. After payment starts, a cancel is too late. Distinguish the business decision from transport acknowledgment. No public negative outcome may be followed by a posting or a revived check. Negative outcomes and handoffs are sticky in this automated protocol.

@@ -1,5 +1,7 @@
 # Should Gamma be rebuilt around dependent types?
 
+> **Follow-up.** The [safety review](safe-changes.md) revisits this recommendation after [tests of the compiler, storage and Writer proof](../04-bench/safety-attribution.md). Flat states remain the working example. The case for requiring explicit states or a new type system remains open.
+
 **Design recommendation, 13 December 2026.** Keep the flat statechart as an editing surface and the existing runtime as an experimental baseline. **Change the unit of checking from a handler that returns a state to a transition that preserves a caller's outstanding obligations.** Give protocol authors a small language of value indices and linear resources. Let them state stronger theorems in an existing proof assistant. Defer deciding whether Gamma itself needs unrestricted user-defined type families.
 
 This is a change to the [original thesis](gamma-thesis.md). It is a direction to test, with no new implementation, timing or proof results. The [payout sketch](gamma-payout-protocol.md) deliberately presents the more expressive design first. The [caller contract](payout-contract.md) says what each candidate must achieve.
