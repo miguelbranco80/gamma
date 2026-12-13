@@ -6,6 +6,7 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 - [Ordinary functions and module boundaries](writer-module.md) tests Writer attribution, effect restrictions and SQLite receipt decoding. Includes the runnable experiment.
 - [Direct code and explicit handlers](handlers-and-replay.md) compares both on one replay driver and then changes the recovery method. Includes the runnable experiment.
+- [Five releases maintained by agents](agent-maintenance.md) compares six cumulative histories on real SQLite databases. [Reproduce the submitted changes and checks](agent-trial-replay.md).
 
 ---
 
@@ -54,9 +55,9 @@ The implemented comparison uses flat states in both arms. [Direct flow](../03-de
 
 ---
 
-## Next experiment — Five releases of PayoutFlow
+## Five releases of PayoutFlow
 
-The [evolution protocol](payout-evolution.md) defines the release briefs, independent observations, comparison costs and decision rule before scoring begins. The distributed lease experiment stays deferred.
+The [original protocol](payout-evolution.md) describes the full comparison. The [pilot](agent-maintenance.md) covers interrupted work and first submissions. Human review time and a complete provider ledger remain unmeasured.
 
 ## Experiment 3 — Distributed Fenced Lease Client (Brooker Part I + Part II)
 

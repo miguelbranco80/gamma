@@ -1,6 +1,6 @@
 # Payout evolution across five releases
 
-**Proposed experiment. No results yet.** Can Gamma catch mistakes during ordinary maintenance earlier than a strong TypeScript library while preserving promises to existing callers at comparable cost? A fresh installation passing its tests is insufficient evidence.
+**Full protocol.** A [five-release pilot](agent-maintenance.md) exercised the editing briefs and checked old databases. The full decision rule below remains open. Can Gamma catch mistakes during ordinary maintenance earlier than a strong TypeScript library while preserving promises to existing callers at comparable cost? A fresh installation passing its tests is insufficient evidence.
 
 ## Freeze the comparison before editing
 
