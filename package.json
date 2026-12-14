@@ -12,10 +12,10 @@
   "scripts": {
     "verify": "node scripts/verify.mjs",
     "build:compiler": "npm --workspace @gamma/cli run build",
-    "test": "cargo test --manifest-path compiler/Cargo.toml && npm --workspace gamma-exp1-scheduler test && npm --workspace gamma-exp2-payout test",
+    "test": "cargo test --manifest-path compiler/Cargo.toml && npm --workspace @gamma/runtime test && npm --workspace gamma-exp1-scheduler test && npm --workspace gamma-exp2-payout test",
     "test:app": "npm --workspace gamma-exp1-scheduler run test:app",
     "verify:tla": "npm --workspace gamma-exp1-scheduler run verify:tla && npm --workspace gamma-exp2-payout run verify:tla",
-    "check:ts": "npm --workspace gamma-exp1-scheduler run check:ts && npm --workspace gamma-exp2-payout run check:ts",
+    "check:ts": "npm --workspace @gamma/runtime run check:ts && npm --workspace gamma-exp1-scheduler run check:ts && npm --workspace gamma-exp2-payout run check:ts",
     "bench": "npm --workspace gamma-exp1-scheduler run bench"
   },
   "devDependencies": {

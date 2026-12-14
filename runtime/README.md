@@ -13,6 +13,14 @@ Import directly from `"@gamma/runtime"`:
 
 Zero external runtime dependencies; requires Node.js >= 24.
 
+## Shared stores and hooks
+
+New instances record the owning machine alongside the envelope. A managed pump scans its own instances and rejects attempts to drive another machine. Rows from older stores without an owner still support the original single-machine deployment. Identify their owners before combining machines in an existing store.
+
+`store.withTransaction(fn)` accepts synchronous work. Nested store operations use SQLite savepoints. A failure can discard an inner group, and an outer rollback discards every enclosed commit. Trace callbacks receive detached copies in order after the outer commit. A failed observer can be reported through `onTraceError`. Hooks must supply their own delivery guarantees.
+
+From the root, run `npm --workspace @gamma/runtime run check:ts` and `npm --workspace @gamma/runtime test`.
+
 ## Delivery checks
 
 Generated machines carry lists of caller events, timer names and full reply names. The store matches each reply to the operation, instance, attempt and active generation. Timer retirement requires a matching name, ID, instance and reached deadline. A stale or mismatched delivery leaves the pending work intact. The runtime rejects malformed channels, including an event with both timer and attempt IDs. An older worker refuses to dispatch a newer envelope.

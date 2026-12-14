@@ -15,6 +15,7 @@ import {
 } from "./types.ts";
 
 export interface TraceStep {
+  readonly instanceId?: string;
   readonly phase: "Init" | "Step" | "Replay";
   readonly eventKind: string;
   readonly stateTag: string;
@@ -37,6 +38,7 @@ export interface SqliteStoreOptions {
   readonly leaseDurationMs?: number;
   /** Optional observer receiving every committed SQLite transition for TLA+ trace validation (B_impl <= B_spec). */
   readonly onTrace?: (step: TraceStep) => void;
+  readonly onTraceError?: (error: unknown) => void;
 }
 
 export interface AbandonedClaim {
@@ -60,12 +62,16 @@ export class SqliteGammaStore {
   readonly nowMs: () => number;
   readonly leaseDurationMs: number;
   private readonly onTrace?: (step: TraceStep) => void;
+  private readonly onTraceError?: (error: unknown) => void;
+  private transactionDepth = 0;
+  private trace: TraceStep[] = [];
 
   constructor(opts: SqliteStoreOptions) {
     this.bootId = opts.bootId;
     this.nowMs = opts.nowMs ?? (() => Date.now());
     this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
     this.onTrace = opts.onTrace;
+    this.onTraceError = opts.onTraceError;
     this.db = new DatabaseSync(opts.dbPath);
     this.initPragmasAndSchema();
   }
@@ -96,7 +102,8 @@ export class SqliteGammaStore {
           ? val.safeUntil
           : null;
     const pastSafeUntil = safeCutoff !== null ? now >= safeCutoff : false;
-    this.onTrace({
+    this.trace.push({
+      instanceId,
       phase,
       eventKind,
       stateTag: state.tag,
@@ -105,7 +112,7 @@ export class SqliteGammaStore {
       activeOutboxKinds,
       slotTarget,
       pastSafeUntil,
-      stateValue: val,
+      stateValue: structuredClone(val),
     });
   }
 
@@ -125,6 +132,12 @@ export class SqliteGammaStore {
         context_json    TEXT NOT NULL DEFAULT '{}',
         state_json      TEXT NOT NULL,
         is_terminal     INTEGER NOT NULL
+      );
+
+      -- Old single-machine databases have no owner row. Keep them readable.
+      CREATE TABLE IF NOT EXISTS machine_owners (
+        instance_id TEXT PRIMARY KEY REFERENCES envelopes(id) ON DELETE CASCADE,
+        machine_name TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS consumed_events (
@@ -174,17 +187,40 @@ export class SqliteGammaStore {
     this.db.close();
   }
 
-  /** Run `fn` inside a SQLite BEGIN IMMEDIATE transaction with automatic COMMIT/ROLLBACK. */
+  /** A nested decision joins the outer commit. Only synchronous work belongs here. */
   withTransaction<T>(fn: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+    const outer = this.transactionDepth === 0;
+    const point = "gamma_" + this.transactionDepth;
+    const start = this.trace.length;
+    this.db.exec(outer ? "BEGIN IMMEDIATE" : "SAVEPOINT " + point);
+    this.transactionDepth++;
+    let result: T;
     try {
-      const result = fn();
-      this.db.exec("COMMIT");
-      return result;
+      result = fn();
+      if (result && typeof (result as { then?: unknown }).then === "function") {
+        throw new TypeError("SQLite transaction callbacks must be synchronous");
+      }
+      this.db.exec(outer ? "COMMIT" : "RELEASE " + point);
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      this.trace.length = start;
+      this.db.exec(outer ? "ROLLBACK" : "ROLLBACK TO " + point + "; RELEASE " + point);
       throw err;
+    } finally {
+      this.transactionDepth--;
     }
+    if (outer) {
+      const committed = this.trace;
+      this.trace = [];
+      for (const step of committed) {
+        try {
+          this.onTrace?.(step);
+        } catch (error) {
+          // An observer cannot roll back or obscure the durable result.
+          try { this.onTraceError?.(error); } catch { /* observation only */ }
+        }
+      }
+    }
+    return result;
   }
 
   /**
@@ -343,6 +379,7 @@ export class SqliteGammaStore {
       const res = machine.init(args, alloc, now, ctx);
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
+      this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
       this.emitTraceInTx("Init", instanceId, "Init", res.nextState, false, now);
       return {
         accepted: true,
@@ -382,6 +419,7 @@ export class SqliteGammaStore {
         throw new InstanceNotFoundError(instanceId);
       }
 
+      this.assertOwner(instanceId, machine.name);
       const ctx = JSON.parse(row.context_json) as Ctx;
       let curState = JSON.parse(row.state_json) as S;
       let curVer = row.ver;
@@ -558,11 +596,18 @@ export class SqliteGammaStore {
     });
   }
 
-  /** List all non-terminal instance IDs so a background pump loop can resume work after restart. */
-  listActiveInstanceIds(): string[] {
+  /** Refuse a different machine before it can claim work or run a migration. */
+  assertOwner(instanceId: string, machine: string): void {
+    const row = this.db.prepare("SELECT machine_name FROM machine_owners WHERE instance_id = ?").get(instanceId);
+    if (row && row.machine_name !== machine) throw new Error("Instance belongs to a different machine");
+  }
+
+  /** Unowned rows predate multi-machine stores. Claim them only in a single-machine deployment. */
+  listActiveInstanceIds(machine?: string): string[] {
     const rows = this.db
-      .prepare(`SELECT id FROM envelopes WHERE is_terminal = 0 ORDER BY id ASC`)
-      .all() as Array<{ id: string }>;
+      .prepare(`SELECT id FROM envelopes LEFT JOIN machine_owners ON instance_id = id
+        WHERE is_terminal = 0 AND (? IS NULL OR machine_name IS NULL OR machine_name = ?) ORDER BY id ASC`)
+      .all(machine ?? null, machine ?? null) as Array<{ id: string }>;
     return rows.map((r) => r.id);
   }
 

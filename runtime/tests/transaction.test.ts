@@ -1,0 +1,75 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRunner, SqliteGammaStore, type MachineDefinition } from "../src/index.ts";
+
+const example: MachineDefinition<{ tag: string; value: { n: number } }, number> = {
+  name: "Example",
+  version: 1,
+  terminalTags: new Set(),
+  init(n, next) {
+    return {
+      entered: true, nextState: { tag: "Ready", value: { n } }, emits: [],
+      timers: [], cancelledAttempts: [],
+      outboxCmds: [{ kind: "Work.run", payload: { n }, attemptId: next(), readonly: false, timeoutMs: 10 }],
+    };
+  },
+  step() { throw new Error("not used"); },
+};
+
+test("an outer failure rolls back every nested envelope, command and notification", t => {
+  const seen: string[] = [];
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot", onTrace: s => seen.push(s.instanceId!) });
+  t.after(() => store.close());
+  assert.throws(() => store.withTransaction(() => {
+    store.createInstance(example, "a", 10);
+    store.createInstance(example, "b", 20);
+    assert.deepEqual(seen, []);
+    throw new Error("rollback");
+  }), /rollback/);
+  for (const table of ["envelopes", "machine_owners", "outbox"]) {
+    assert.equal(store.db.prepare("SELECT * FROM " + table).all().length, 0);
+  }
+  assert.deepEqual(seen, []);
+  store.withTransaction(() => {
+    store.createInstance(example, "a", 10);
+    assert.throws(() => store.withTransaction(() => {
+      store.createInstance(example, "b", 20);
+      throw new Error("discard inner work");
+    }), /discard inner/);
+    store.createInstance(example, "c", 30);
+  });
+  assert.deepEqual(seen, ["a", "c"]);
+  assert.deepEqual(store.listActiveInstanceIds(), ["a", "c"]);
+});
+
+test("a throwing trace hook sees a detached copy only after commit", t => {
+  const seen: unknown[] = [];
+  const store = new SqliteGammaStore({
+    dbPath: ":memory:", bootId: "boot",
+    onTrace(s) {
+      seen.push(store.db.isTransaction);
+      (s.stateValue as { n: number }).n = 99;
+      throw new Error("offline");
+    },
+    onTraceError(e) { seen.push((e as Error).message); throw e; },
+  });
+  t.after(() => store.close());
+  const acc = store.createInstance(example, "a", 10);
+  assert.deepEqual(seen, [false, "offline"]);
+  assert.equal(acc.state.value.n, 10);
+  assert.deepEqual(store.getState("a")?.state, acc.state);
+});
+
+test("a pump cannot claim another machine's work in a shared store", async t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot" });
+  t.after(() => store.close());
+  store.createInstance(example, "a", 10);
+  const other = { ...example, name: "Other" };
+  store.createInstance(other, "b", 20);
+  assert.deepEqual(store.listActiveInstanceIds("Example"), ["a"]);
+  assert.deepEqual(store.listActiveInstanceIds("Other"), ["b"]);
+  const runner = createRunner(other, store, { execEmit() { assert.fail(); }, async execSend() { return assert.fail(); } });
+  await assert.rejects(runner.pump("a"), /different machine/);
+  assert.throws(() => runner.dispatch("a", { kind: "Fail" }), /different machine/);
+  assert.equal(store.claimPendingOutbox("a", 1).length, 1);
+});

@@ -162,7 +162,7 @@ export function createManagedMachine<
 
     clearWakeTimer();
     const now = store.nowMs();
-    const activeIds = store.listActiveInstanceIds();
+    const activeIds = store.listActiveInstanceIds(machine.name);
     let earliestDueAtMs: number | null = null;
 
     for (const id of activeIds) {

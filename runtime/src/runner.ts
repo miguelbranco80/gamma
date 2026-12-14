@@ -89,6 +89,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
   }
 
   async function pump(instanceId: string): Promise<PumpStats> {
+    store.assertOwner(instanceId, machine.name);
     let abandonedRecovered = 0;
     let timersFired = 0;
     let intentsDispatched = 0;
@@ -170,7 +171,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     pump,
     pumpUntilQuiescent,
     wake: (id) => store.deriveWake(id),
-    getState: (id) => store.getState(id),
+    getState: (id) => { store.assertOwner(id, machine.name); return store.getState(id); },
     store,
   };
 }
