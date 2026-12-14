@@ -51,6 +51,7 @@ pub struct ContractDecl {
 #[derive(Debug, Clone)]
 pub enum ContractItem {
     Enforce(BoundaryRule),
+    FairCall { operation: String, line: usize },
     Invariant {
         name: String,
         formula: Formula,

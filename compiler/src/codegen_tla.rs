@@ -332,6 +332,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
     let mut all_actions: Vec<String> = Vec::new();
     let mut fair_actions: Vec<String> = Vec::new();
+    let fair_calls: BTreeSet<_> = prog.contract.iter().flat_map(|c| &c.items).filter_map(|item| match item {
+        ContractItem::FairCall { operation, .. } => Some(operation),
+        _ => None,
+    }).collect();
     let mut actions_by_event: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     // Environment clock progress past `safe_until`
@@ -462,7 +466,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // Fairness is about delivery of an event, never the choice of a
                 // handler branch. Keep post-cutoff timeout progress independent
                 // of whether the source inspects the clock.
-                if is_timer || (!has_timer && (is_closing_reply || is_expired_reply)) {
+                let fair_local = reply_op.as_ref().is_some_and(|op| fair_calls.contains(op));
+                if is_timer || fair_local || (!has_timer && (is_closing_reply || is_expired_reply)) {
                     fair_actions.push(steps.join(" \\/ "));
                 } else if !has_timer && is_timeout_reply && reply_op.as_ref().is_some_and(|op| {
                     // Operations with a fair closing or expiry reply already have
@@ -526,6 +531,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let tname = format!("Live_{}", name);
                     let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_properties.push(tname);
+                }
+                ContractItem::FairCall { operation, .. } => {
+                    let _ = writeln!(tla, "\\* ASSUMES weak fairness for the local reply to {operation}");
                 }
                 ContractItem::Enforce(rule) => {
                     let _ = writeln!(tla, "\\* Runtime only (outside this model): {} on {}", rule.name, rule.target());

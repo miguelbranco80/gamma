@@ -408,3 +408,33 @@ test("same-typed edits fail on both initial and restored payout commands", async
     }
   }
 });
+
+test("eventual local delivery is an explicit assumption on the caller", t => {
+  const { verify } = fixture(t);
+  const text = `module Save
+version 1
+external Store { call save(item: String) -> Stored(String) }
+task Save(item: String) -> String uses Store {
+  let result: String = await Store.save(item) as Waiting {
+    Stored(answer) => resume answer
+  }
+  return result
+}
+contract {
+  assumes available: "The worker always responds."
+  liveness done: always (in Waiting ~> in Returned)
+}`;
+  const add = line => text.replace("  assumes", "  " + line + "\n  assumes");
+  const lost = verify(text);
+  assert.equal(lost.status, "counterexample");
+  assert.equal(lost.claims[0].status, "violated");
+  assert.ok(lost.trace.some(step => step.state === "Waiting"));
+  const fair = verify(add("fair Store.save"));
+  assert.equal(fair.status, "bounded", JSON.stringify(fair.diagnostics));
+  assert.ok(fair.weakFairness.some(action => action.includes("Step_Waiting_Store_save__Stored")));
+  assert.ok(fair.assumptions.some(a => a.name === "fair Store.save"));
+  for (const invalid of [add("fair Store.missing"), add("fair Store.save fair Store.save"),
+    source.replace("contract {", "contract { fair Compliance.cancel")]) {
+    assert.ok(verify(invalid).diagnostics.some(d => d.code === "E0706"));
+  }
+});

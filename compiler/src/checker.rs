@@ -2349,8 +2349,19 @@ impl<'a> Checker<'a> {
         };
         let event_tags: BTreeSet<String> = self.prog.events.iter().map(|e| e.tag.clone()).collect();
         let mut names = BTreeSet::new();
+        let mut fair = BTreeSet::new();
         for item in &contract.items {
             match item {
+                ContractItem::FairCall { operation, line } => {
+                    let prefix = format!("{operation}::");
+                    let handled = self.prog.machine.as_ref().is_some_and(|m| m.is_task &&
+                        m.handlers.iter().flat_map(|s| &s.ons).flat_map(|h| &h.patterns)
+                            .any(|p| p.event_key.starts_with(&prefix)));
+                    if !matches!(self.ext_ops.get(operation), Some(ExternalOp::Send { local: true, .. }))
+                        || !handled || !fair.insert(operation) {
+                        self.err("E0706", *line, format!("`fair {operation}` requires a single declaration for a local call awaited by the task"), None);
+                    }
+                }
                 ContractItem::Enforce(rule) => {
                     if !names.insert(&rule.name) {
                         self.err("E0705", rule.line, format!("duplicate enforcement rule `{}`", rule.name), None);

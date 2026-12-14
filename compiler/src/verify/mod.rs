@@ -94,6 +94,10 @@ impl Report<'_> {
                     ContractItem::Liveness { name, line, .. } => {
                         self.claims.push((format!("Live_{name}"), *line))
                     }
+                    ContractItem::FairCall { operation, line } => {
+                        self.assumptions.push((format!("fair {operation}"),
+                            "A continuously enabled local reply eventually arrives.".into(), *line))
+                    }
                     ContractItem::Enforce(rule) => {
                         self.enforced.push((rule.name.clone(), rule.target(), rule.line))
                     }

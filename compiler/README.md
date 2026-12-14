@@ -137,6 +137,8 @@ All stated properties run. Repeat `--require` to fail if an expected property di
 | `invalid` | Source loading or static checking failed. |
 | `unverified` | A required claim, model feature or tool was missing, or checking did not complete. |
 
+A grammar-level `fair Store.save` adds weak fairness for the local reply at each waiting checkpoint. The exporter groups the whole handler, including all its branches. The local call must actually be awaited in this task. Prose `assumes` clauses never add actions. The [CLI test](../04-bench/verify-cli.test.mjs) keeps the same liveness claim with and without the explicit delivery assumption. Only the conditional model passes. A separate composition check has to justify that assumption.
+
 The JSON report includes separate lists of declared assumptions and encoded weak fairness conditions. It covers one instance and at most two deferred event tags. Payload identity, absolute time intervals and numeric retry counts need additional evidence. Branching initialization and unresolved enum assignments stop export.
 
 [Outbox coverage](src/codegen_tla/outbox.rs) checks for potentially concurrent requests of the same operation (`E0804`). It follows pairs of names across replies that send replacements on `stay`. A retry replacing its own settled attempt is fine. A second live request of the same kind would collapse into the first. The analysis ignores data guards and conservatively treats an ordinary input that sends on `stay` as repeatable. Explicit cancellation by ID on a `stay` path also prevents export (`E0813`). On `enter` all previous requests are already cancelled. These limits affect verification. Programs can still run. See the [regressions](../04-bench/verify-cli.test.mjs).
