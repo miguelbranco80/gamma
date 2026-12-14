@@ -68,3 +68,47 @@ test("closing a service releases its lock, interrupts a stuck adapter and retain
   assert.equal(await next.step(), 0);
   assert.deepEqual(received, Array(2).fill({ key: '["test","1"]', count: 0 }));
 });
+
+test("a service poll can deliver a timer during a local call without reclaiming the call", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setInterval", "setTimeout"], now: 1000 });
+  const events: string[] = [];
+  const timed: typeof machine = {
+    ...machine,
+    init(job, next, now, ctx) {
+      return { ...machine.init(job, next, now, ctx), timers: [{ name: "Alarm", delayMs: 31_000 }] };
+    },
+    step(state, event, next, now, ctx) {
+      events.push(event.kind);
+      return machine.step(state, event, next, now, ctx);
+    },
+  };
+  let calls = 0;
+  let aborted = false;
+  const task = {
+    machine: timed, key: "key" as const, inputs: { count: "natural" as const },
+    views: { v1: (s: State) => s.tag },
+    create(opts: MachineClientOptions<{}>) {
+      return createManagedMachine(timed, opts, {
+        execEmit() { assert.fail(); },
+        async execSend(_, ctx) {
+          calls++;
+          ctx.signal.addEventListener("abort", () => { aborted = true; });
+          return new Promise<never>(() => {});
+        },
+      });
+    },
+  };
+  const service = openTaskService(task, { db: ":memory:", externals: {}, pollMs: 1000 });
+  const ticket = service.for("test").submit("alarm", { count: 0 });
+  try {
+    service.start();
+    t.mock.timers.tick(30_000);
+    assert.equal(ticket.status("v1"), "Pending");
+    assert.equal(calls, 1);
+    t.mock.timers.tick(1000);
+    assert.equal(ticket.status("v1"), "Done");
+    assert.deepEqual(events, ["Alarm"]);
+    assert.equal(calls, 1);
+  } finally { await service.close(); }
+  assert.equal(aborted, true);
+});

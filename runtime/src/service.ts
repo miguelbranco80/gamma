@@ -164,20 +164,21 @@ export function openTaskService<
   if (writer) drivers.push(writer);
   let closed = false;
   let timer: ReturnType<typeof setInterval> | undefined;
-  const active = new Map<string, Promise<unknown>>();
+  const active = new Set<Promise<unknown>>();
 
   function checkOpen() {
     if (closed) throw new Error("Service is closed");
   }
 
-  // One in-flight pump per instance. A hung adapter must not stop other tickets.
+  // The store excludes individual live calls. A timer or an independent
+  // command on the same instance can still be runnable on the next poll.
   function scan(): Promise<unknown>[] {
     const jobs = [];
     for (const d of drivers) {
       for (const id of store.listActiveInstanceIds(d.name)) {
-        if (active.has(id) || store.deriveWake(id).kind !== "RunnableNow") continue;
-        const job = d.pump(id).finally(() => active.delete(id));
-        active.set(id, job);
+        if (store.deriveWake(id).kind !== "RunnableNow") continue;
+        const job = d.pump(id).finally(() => active.delete(job));
+        active.add(job);
         jobs.push(job);
       }
     }
@@ -270,7 +271,7 @@ export function openTaskService<
       closed = true;
       if (timer !== undefined) clearInterval(timer);
       try {
-        await Promise.allSettled([...drivers.map(d => d.close()), ...active.values()]);
+        await Promise.allSettled([...drivers.map(d => d.close()), ...active]);
       } finally {
         store.close();
         lock?.close();

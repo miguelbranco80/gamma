@@ -133,3 +133,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 67. [Who wakes the worker?](2026-12-14-who-wakes-the-worker.md) separates the application’s deadline policy from the runtime’s duty to schedule recovery.
 68. [The unrelated job](2026-12-14-the-unrelated-job.md) compares two identical slow calls at the same lease boundary.
 69. [What wakes a failed call?](2026-12-14-what-wakes-a-failed-call.md) records the difference between observing a commit and observing a call ending.
+70. [Polling a busy ticket](2026-12-14-polling-a-busy-ticket.md) checks the second scheduling path through the ticket service.
