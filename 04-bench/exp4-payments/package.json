@@ -13,6 +13,7 @@
     "build:gamma": "gamma build payout.gamma generated/payout.ts && gamma build payout-v2.gamma generated/payout-v2.ts && gamma build writer.gamma generated/writer.ts",
     "check:ts": "npm run build:gamma && tsc --noEmit -p tsconfig.json",
     "test": "npm run build:gamma && node --test *.test.ts",
+    "verify:proof": "node verify-proof.ts",
     "verify:composition": "node verify-composition.ts"
   }
 }

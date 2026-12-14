@@ -1,0 +1,7 @@
+-- The mathematical result is unchanged. A discarded intermediate is too large.
+theorem unsafe_intermediate :
+    (compute "order" "Ann" "CHF" 1000000000000).f_net = 990000000000 ∧
+    ¬ safe "order" "Ann" "CHF" 1000000000000 := by
+  simp [safe, inRange, compute]
+
+#print axioms unsafe_intermediate

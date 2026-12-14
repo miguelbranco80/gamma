@@ -64,6 +64,23 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 [Run the Lean check](../../compiler/README.md#exporting-a-pure-function) against the source helper. The [rule](proof/Rule.lean.in) requires the original operation, customer-selected payee, currency and gross. It requires a fee of exactly one percent rounded down, a positive net and conservation of cents. The [proof](proof/Preserve.lean.in) also checks the exported safety conditions for every amount from 1 to 1,000,000,000,000 cents. See [why the model missed a one-cent change](../../journal/2026-12-14-unsampled-fee.md).
 
+After building the CLI, run the complete calculation experiment from the root with Lean 4.22.0 available on PATH or via `LEAN`.
+
+```bash
+npm --workspace gamma-exp4-payments run verify:proof
+```
+
+[The driver](verify-proof.ts) checks the required theorem type separately from the proof and rejects any reported transitive axiom outside `propext`, `Classical.choice` and `Quot.sound`. It writes each input, combined Lean file, axiom log and `report.json` into a fresh directory. Use `-- --out NEW_DIR` to choose it. The [fee counterexample](proof/OffSample.lean.in) and [out-of-range intermediate](proof/Overflow.lean.in) require positive proofs of what went wrong. An error or timeout never counts as a finding.
+
+| Control | What must happen |
+|---|---|
+| Release 1, release 2 and adding zero to net | Prove the full rule. For each program compare 16 real SQLite orders with independently computed amounts, check actual bank invocations and finish the tickets. |
+| Add `gross / 20000` to the fee | The sampled decision table stays identical. Prove the rule at 10,001 and its negation at 20,000. The binding must charge 201 instead of 200 at the latter amount. |
+| Compute and discard `gross * 1000000` | At one trillion cents, prove the final net is unchanged and the intermediate is outside the safe range. |
+| Pass `gross + 1` only at `Bank.post` | The helper and its proof are unchanged. Observe 20,001 cents queued for a 20,000-cent request and require the independent adapter to refuse it before transport. |
+
+These are proofs about the exported pure calculation and observations of specific executions. They do not verify the compiler or all callers.
+
 ## Model the participants together
 
 ```bash

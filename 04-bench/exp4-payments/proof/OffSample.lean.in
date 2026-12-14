@@ -1,0 +1,6 @@
+theorem off_sample :
+    correctPayment "order" "Ann" "CHF" 10001 ∧
+    ¬ correctPayment "order" "Ann" "CHF" 20000 := by
+  simp [correctPayment, safe, inRange, compute]
+
+#print axioms off_sample
