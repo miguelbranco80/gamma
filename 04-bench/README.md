@@ -8,6 +8,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
 
+[Composition controls](pair-controls.mjs) change a command, queue order, recipient result or progress assumption and check the exact failure. Run `node 04-bench/pair-controls.mjs` with Node 24, installed dependencies, the built compiler and TLC as above. The last line gives the evidence directory.
+
 ## Controlled experiments
 
 - [Payout and publishing](generalization.md) tests operation identity, public promises and two callers sharing a worker.

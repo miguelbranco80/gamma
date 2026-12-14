@@ -1,0 +1,90 @@
+// Require a specific verdict (and a real trace where applicable) for each
+// control. Parse errors, missing tools and timeouts cannot kill a mutant.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import assert from "node:assert/strict";
+import { check } from "../compiler/bin/model/check.mjs";
+
+const gamma = join(import.meta.dirname, "../compiler/bin/gamma");
+const { values } = parseArgs({ options: { out: { type: "string" } } });
+const out = values.out ? resolve(values.out) : mkdtempSync(join(tmpdir(), "gamma-pair-controls-"));
+if (values.out) mkdirSync(out);
+const scratch = mkdtempSync(join(tmpdir(), "gamma-pair-inputs-"));
+const read = file => readFileSync(file, "utf8");
+const results = [];
+
+function replace(file, before, after) {
+  const source = read(file);
+  assert.equal(source.split(before).length, 2, "Edit did not apply exactly once: " + before);
+  writeFileSync(file, source.replace(before, () => after));
+}
+
+function run(name, publisher, file, edit, status, finding, extra = []) {
+  const source = join(import.meta.dirname, publisher ? "exp5-publish" : "exp4-payments");
+  const task = publisher ? "publish.gamma" : "payout-v2.gamma";
+  const worker = publisher ? "indexer.gamma" : "writer.gamma";
+  const dir = join(scratch, name), dest = join(out, name);
+  mkdirSync(dir);
+  for (const path of [task, worker, "protocol.gamma", "pair.json", "promises.json", "examples.json", "recipient.tla.in", "public.tla.in"]) {
+    copyFileSync(join(source, path), join(dir, path));
+  }
+  if (edit) replace(join(dir, file), ...edit);
+  const proc = spawnSync(gamma, ["compose", task, "--writer", worker, "--model", "pair.json", "--json", "--out", dest, ...extra],
+    { cwd: dir, encoding: "utf8", timeout: 120000 });
+  assert.ifError(proc.error);
+  assert.equal(proc.status, 1, name + " unexpectedly passed");
+  const result = JSON.parse(proc.stdout);
+  assert.deepEqual(JSON.parse(read(join(dest, "report.json"))), result);
+  assert.equal(result.status, status, name + ": " + result.message);
+  assert.match(result.message, finding, name);
+  if (status === "counterexample") assert.ok(result.tlc.states > 0 && result.trace.length > 0);
+  if (status === "sample-mismatch") assert.ok(result.trace.length > 0);
+  if (status === "unverified") assert.ok(result.tlc.states > 0 && !result.tlc.violated);
+  const entry = { name, file, edit, status, message: result.message, steps: result.trace?.length ?? 0 };
+  results.push(entry);
+  console.log("PASS", name, status, entry.message, entry.steps);
+}
+
+let ok = false;
+try {
+  run("wrong-head", false, "writer.gamma", ["Storage.watch(batch, next,", "Storage.watch(batch, s.head,"],
+    "sample-mismatch", /queued_item/);
+  run("wrong-channel", true, "indexer.gamma",
+    ["Repository.apply(s.head, revision,", 'Repository.apply(s.head with { channel: "other" }, revision,'],
+    "sample-mismatch", /write_queued/);
+  run("missing-property", true, "pair.json", null, "invalid", /Missing required check/, ["--require", "Unstated"]);
+  run("lost-write", false, "recipient.tla.in",
+    ['[] request = "Storage.write" ->', '[] event = "Storage.write::TimedOut" -> {w}\n      [] request = "Storage.write" ->'], "counterexample", /^Completes$/);
+  run("false-winner", true, "recipient.tla.in",
+    [String.raw`Allowed(i \in w.recorded /\ w.head = i,w)`, String.raw`Allowed(i \in w.recorded,w)`],
+    "counterexample", /^OneWinner$/);
+  run("no-commit-progress", true, "pair.json", ['    ["Repository.apply::Stored"],', ""],
+    "counterexample", /^Completes$/);
+  run("no-present-object", true, "recipient.tla.in",
+    ["CASE event =", 'CASE event = "Objects.inspect::Present" -> {}\n      [] event ='],
+    "unverified", /^Missing reachable prefix Batch12$/);
+
+  // Change the coordination model, holding both applications fixed.
+  const fixture = join(out, "false-winner");
+  const dir = join(out, "reverse-queue");
+  mkdirSync(dir);
+  const file = join(dir, "Pair.tla");
+  copyFileSync(join(fixture, "Pair.tla"), file);
+  replace(file, String.raw`Allowed(i \in w.recorded,w)`, String.raw`Allowed(i \in w.recorded /\ w.head = i,w)`);
+  const edit = ["active' = waiting", "active' = (IF Len(waiting) = 2 THEN <<waiting[2],waiting[1]>> ELSE waiting)"];
+  replace(file, ...edit);
+  const checkResult = check(dir, "Pair", read(join(fixture, "Pair.cfg")));
+  assert.equal(checkResult.violated, "Ownership");
+  assert.equal(checkResult.trace.at(-1).event, "Flush");
+  results.push({ name: "reverse-queue", file: "Pair.tla", edit, status: "counterexample", message: "Ownership",
+    steps: checkResult.trace.length });
+  console.log("PASS reverse-queue Ownership", checkResult.trace.length);
+  ok = true;
+} finally {
+  writeFileSync(join(out, "report.json"), JSON.stringify({ ok, results }, null, 2) + "\n");
+  rmSync(scratch, { recursive: true, force: true });
+  console.log("Results in", out);
+}
