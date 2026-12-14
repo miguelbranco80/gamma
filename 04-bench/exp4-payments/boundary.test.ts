@@ -98,3 +98,34 @@ test("startup validates pending commands and old frames before migration or tran
     assert.deepEqual(bank.calls("post"), []);
   } finally { inspect.close(); }
 });
+
+test("a permit for another caller leaves cancellation open", async t => {
+  const { bank, opts } = setup(t);
+  bank.deliverPermit = () => 'permit/["B","same"]';
+  const service = openPayout(opts);
+  try {
+    const ticket = service.for("A").submit("same", order);
+    await assert.rejects(service.step(), { name: "EvidenceError", phase: "reply" });
+    assert.equal(ticket.cancel(), true);
+    assert.deepEqual(bank.calls("post"), []);
+  } finally { await service.close(); }
+});
+
+test("a complete valid request for B cannot be sent on A’s claim", async t => {
+  const { bank, opts, db } = setup(t);
+  bank.expect('["B","same"]', "Bob", order.gross);
+  const service = openPayout(opts);
+  const inspect = new DatabaseSync(db);
+  try {
+    const a = service.for("A").submit("same", order);
+    const b = service.for("B").submit("same", { ...order, payee: "Bob" });
+    await service.step();
+    inspect.prepare(`UPDATE outbox SET payload_json = (SELECT payload_json FROM outbox
+      WHERE instance_id = ? AND status = 'Pending') WHERE instance_id = ? AND status = 'Pending'`)
+      .run('["B","same"]', id);
+    await assert.rejects(service.step(), { name: "EvidenceError", phase: "request" });
+    assert.equal(bank.calls("post").length, 1);
+    assert.equal(a.status("v2").status, "Pending");
+    assert.equal(b.status("v2").status, "Posted");
+  } finally { inspect.close(); await service.close(); }
+});

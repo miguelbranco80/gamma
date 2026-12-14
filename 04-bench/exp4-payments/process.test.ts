@@ -66,3 +66,44 @@ test("an invalid entry point, missing Writer or absent adapter factory fails bef
     assert.equal(result.stdout, "");
   }
 });
+
+test("a crossed posting on both delivery and lookup stays private across restarts", { timeout: 15000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-cross-bank-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, "service.sqlite");
+  const fault = { adapters: "faults.ts", env: { GAMMA_TEST_FAULT: "cross-bank" } };
+  const step = { op: "step" };
+  for (const via of ["post", "lookup"]) {
+    const worker = await startProcess(db, fault);
+    try {
+      if (via === "post") {
+        await worker.call(request);
+        await worker.call({ ...request, scope: "B", args: { ...request.args, payee: "Bob" } });
+        await worker.call(step);
+      }
+      assert.equal((await worker.raw(step)).error, "EvidenceError");
+      assert.deepEqual(await worker.call(status), { status: "Pending", receipt: { tag: "None" }, entry: { tag: "None" } });
+      assert.deepEqual(await worker.call({ ...status, scope: "B" }), {
+        status: "Posted", receipt: { tag: "Some", value: 'bank/["B","same"]' }, entry: { tag: "None" },
+      });
+    } finally { await worker.close(); }
+  }
+  const healthy = await startProcess(db, { task: "payout-v2.gamma" });
+  try {
+    await healthy.call(step);
+    await healthy.call({ op: "flush" });
+    for (let n = 0; n < 3; n++) await healthy.call(step);
+    for (const scope of ["A", "B"]) {
+      const key = JSON.stringify([scope, "same"]);
+      assert.deepEqual(await healthy.call({ ...status, scope }), {
+        status: "Paid", receipt: { tag: "Some", value: "bank/" + key }, entry: { tag: "Some", value: "entry/" + key },
+      });
+    }
+  } finally { await healthy.close(); }
+  const bank = new Recipients(db + ".recipients.sqlite");
+  try {
+    assert.equal(bank.calls("post").length, 2);
+    assert.equal(bank.calls("lookup").length, 2);
+    assert.equal(bank.calls("write").length, 1);
+  } finally { bank.close(); }
+});

@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
+import { checkedSend } from "@gamma/runtime";
 import type { Payment, Entry, Evidence, PayoutExternals } from "./generated/payout.ts";
 import type { WriterExternals } from "./generated/writer.ts";
 
@@ -16,6 +17,8 @@ export class Recipients {
   readonly externals: PayoutExternals & WriterExternals;
   // The transport can corrupt an answer independently of the authoritative table.
   deliver: (receipt: Evidence) => Evidence = r => r;
+  deliverPermit: (permit: string) => string = p => p;
+  deliverPosting: (posting: string, via: "post" | "lookup") => string = p => p;
   afterPost: (order: Payment) => void = () => {};
   constructor(file: string) {
     this.db = new DatabaseSync(file);
@@ -27,12 +30,12 @@ export class Recipients {
       CREATE TABLE IF NOT EXISTS bank (operation TEXT PRIMARY KEY, body TEXT NOT NULL, posting TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ledger (operation TEXT PRIMARY KEY, body TEXT NOT NULL, evidence TEXT NOT NULL);
     `);
-    this.externals = {
+    const transport: PayoutExternals & WriterExternals = {
       Approvals: {
         check: async ({ order }) => {
           this.log("approve", order);
           this.checkOrder(order);
-          return { tag: "Granted", value: "permit/" + order.operation };
+          return { tag: "Granted", value: this.deliverPermit("permit/" + order.operation) };
         },
       },
       Bank: {
@@ -43,7 +46,7 @@ export class Recipients {
           const posting = "bank/" + order.operation;
           this.db.prepare("INSERT OR IGNORE INTO bank VALUES (?, ?, ?)").run(order.operation, JSON.stringify(order), posting);
           this.afterPost(order);
-          return { tag: "Posted", value: posting };
+          return { tag: "Posted", value: this.deliverPosting(posting, "post") };
         },
         lookup: async ({ order }) => {
           this.log("lookup", order);
@@ -51,7 +54,7 @@ export class Recipients {
           const row = this.db.prepare("SELECT * FROM bank WHERE operation = ?").get(order.operation);
           if (!row) return { tag: "NotFound" };
           assert.deepEqual(JSON.parse(String(row.body)), order);
-          return { tag: "Found", value: String(row.posting) };
+          return { tag: "Found", value: this.deliverPosting(String(row.posting), "lookup") };
         },
       },
       Storage: {
@@ -78,6 +81,29 @@ export class Recipients {
         },
       },
     };
+
+    const authorize = ({ order }: { order: Payment }, { instanceId }: { instanceId: string }) =>
+      order.operation === instanceId && this.authorized(order);
+    this.externals = {
+      Approvals: {
+        check: checkedSend(transport.Approvals.check, {
+          authorize,
+          verify: ({ order }, reply) => reply.tag !== "Granted" ||
+            (this.authorized(order) && reply.value === "permit/" + order.operation),
+        }),
+      },
+      Bank: {
+        post: checkedSend(transport.Bank.post, {
+          authorize: (args, attempt) => authorize(args, attempt) && args.permit === "permit/" + args.order.operation,
+          verify: ({ order }, reply) => reply.tag !== "Posted" || this.posted(order, reply.value),
+        }),
+        lookup: checkedSend(transport.Bank.lookup, {
+          authorize,
+          verify: ({ order }, reply) => reply.tag !== "Found" || this.posted(order, reply.value),
+        }),
+      },
+      Storage: transport.Storage,
+    };
   }
 
   expect(operation: string, payee: string, gross: number, currency = "CHF") {
@@ -88,9 +114,17 @@ export class Recipients {
   }
 
   private checkOrder(order: Payment) {
+    assert.ok(this.authorized(order), "missing or different independent order");
+  }
+
+  private authorized(order: Payment) {
     const row = this.db.prepare("SELECT body FROM orders WHERE operation = ?").get(order.operation);
-    assert.ok(row, "missing independent order");
-    assert.deepEqual(order, JSON.parse(String(row.body)));
+    return !!row && isDeepStrictEqual(order, JSON.parse(String(row.body)));
+  }
+
+  private posted(order: Payment, posting: string) {
+    const row = this.db.prepare("SELECT * FROM bank WHERE operation = ?").get(order.operation);
+    return !!row && row.posting === posting && isDeepStrictEqual(order, JSON.parse(String(row.body)));
   }
 
   verify = (item: Entry, receipt: Evidence): boolean => {

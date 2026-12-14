@@ -15,6 +15,7 @@ export function createAdapters({ db, fault = process.env.GAMMA_TEST_FAULT }: { d
       return actual;
     };
   }
+  if (fault === "cross-bank") bank.deliverPosting = () => "bank/" + B;
   if (fault === "corrupt") {
     let delivery = 0;
     bank.deliver = receipt => {

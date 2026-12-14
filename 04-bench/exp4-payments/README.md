@@ -40,6 +40,10 @@ The host supplies a private database path, the [typed adapters and evidence veri
 
 [These tests](boundary.test.ts) run against the compiled service. A numeric permit leaves cancellation open. A numeric posting ID after a successful debit leaves the old claim recoverable. On restart the service looks up the posting under the same operation, records it and pays once. A compiled helper that produces zero net cents fails before accepting the request. An invalid pending command or old saved frame blocks upgrade. The runtime checks declared types. A plausible but unrelated string still needs an independent check.
 
+The [adapters](providers.ts) use [`checkedSend`](../../runtime/README.md#checking-a-providers-claim) on approval, posting and lookup. Before transport, the saved order must agree with the caller's operation and the independent order table. The sample permit is just a deterministic name. Before exposing a posting, the service compares it and the complete order with the bank's record. [A process test](process.test.ts) returns B's real posting for A on both the initial reply and a recovery lookup. A remains pending with no visible reference while B can see its own posting. A clean lookup across an upgrade finishes both with two bank calls, two lookups and one batch.
+
+These checks trust the configured adapters and authoritative tables. Replacing the entire adapter or altering authoritative records bypasses them. A real integration needs authenticated evidence for the same order. A failed check cannot undo an external write.
+
 ## Run Gamma as the main program
 
 From the repository root after building the compiler, start the worker and paste one command at a time. The demo [adapters](adapters.ts) expect two predefined orders, A paying Ann and B paying Bob, both with ID `same` and gross 10,001 CHF cents.
