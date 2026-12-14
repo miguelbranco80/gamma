@@ -70,21 +70,33 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
         }
         if c == '"' {
             i += 1;
+            let start_line = line;
             let mut s = String::new();
             while i < bytes.len() && bytes[i] != b'"' {
-                if bytes[i] == b'\\' && i + 1 < bytes.len() {
-                    i += 1;
-                    s.push(bytes[i] as char);
+                let ch = src[i..].chars().next().unwrap();
+                i += ch.len_utf8();
+                if ch == '\\' {
+                    let Some(escaped) = src[i..].chars().next() else {
+                        return Err(format!("line {line}: unterminated escape"));
+                    };
+                    i += escaped.len_utf8();
+                    s.push(match escaped {
+                        '"' | '\\' => escaped,
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        _ => return Err(format!("line {line}: unknown string escape \\{escaped}")),
+                    });
                 } else {
-                    s.push(bytes[i] as char);
+                    if ch == '\n' { line += 1; }
+                    s.push(ch);
                 }
-                i += 1;
             }
             if i >= bytes.len() {
-                return Err(format!("line {}: unterminated string literal", line));
+                return Err(format!("line {start_line}: unterminated string literal"));
             }
             i += 1;
-            out.push(Tok { kind: TokKind::Str(s), line });
+            out.push(Tok { kind: TokKind::Str(s), line: start_line });
             continue;
         }
         if c.is_ascii_digit() {
@@ -130,14 +142,17 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             continue;
         }
 
-        let three = if i + 2 < bytes.len() { &src[i..i + 3] } else { "" };
-        if three == "==>" {
+        if !bytes[i].is_ascii() {
+            let ch = src[i..].chars().next().unwrap();
+            return Err(format!("line {line}: unexpected character '{ch}' outside a string or comment"));
+        }
+        if bytes[i..].starts_with(b"==>") {
             out.push(Tok { kind: TokKind::Implies, line });
             i += 3;
             continue;
         }
 
-        let two = if i + 1 < bytes.len() { &src[i..i + 2] } else { "" };
+        let two = src.get(i..i + 2).unwrap_or("");
         match two {
             "::" => { out.push(Tok { kind: TokKind::ColonColon, line }); i += 2; continue; }
             "->" => { out.push(Tok { kind: TokKind::Arrow, line }); i += 2; continue; }

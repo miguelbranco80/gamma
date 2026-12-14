@@ -21,6 +21,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now`), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
+- **Strings** preserve Unicode code points. Use `\"`, `\\`, `\n`, `\r` and `\t` for quotes, backslashes, line feeds, carriage returns and tabs. Unknown escapes are errors. Identifiers use ASCII letters, digits and underscores.
 - **Record (AND type):**
   ```gamma
   type Payment { key: String, attempts: Nat }

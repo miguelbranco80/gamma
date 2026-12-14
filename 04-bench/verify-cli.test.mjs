@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { test } from "node:test";
 
 const gamma = path.resolve(import.meta.dirname, "../compiler/bin/gamma");
@@ -120,4 +121,45 @@ test("compat compares actual releases including each tree's own imports", t => {
   assert.equal(compare(next, protocol, input + ".missing").status, "invalid");
   assert.equal(compare("module Unfinished").status, "invalid");
   assert.equal(compare(next.replace('status: "Posted"', 'status: "Pending"')).status, "compatible");
+});
+
+test("Unicode source literals survive compilation, string operations and a SQLite restart", async t => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gamma-text-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, "住所.gamma");
+  const binding = path.join(dir, "labels.ts");
+  const source = String.raw`module Labels
+version 1
+fn city() -> String {"東京"}
+fn label() -> String {
+  "Zürich → " + city() + " 💶\n\"café\"\\\tend"
+}
+states v1 { terminal Done(String) }
+machine Labels {
+  init() => enter Done(label())
+}`;
+  writeFileSync(input, source);
+  const run = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+    { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const program = await import(pathToFileURL(binding).href);
+  const expected = "Zürich → 東京 💶\n\"café\"\\\tend";
+  assert.equal(program.label(), expected);
+  const opts = { db: path.join(dir, "labels.sqlite"), externals: {} };
+  const first = program.createLabels(opts);
+  try { first.create("Müller", {}); } finally { await first.close(); }
+  const second = program.createLabels(opts);
+  try {
+    assert.deepEqual(second.get("Müller").state, { tag: "Done", value: expected });
+    assert.equal(second.get("Mu\u0308ller"), null); // exact request keys, no implicit normalization
+  } finally { await second.close(); }
+  for (const [text, reason] of [
+    [source.replace("東京", String.raw`\q`), /line 3: unknown string escape/],
+    [source.replace("東京", "東京\n京都").replace("fn label", "… label"), /line 5: unexpected character '…'/],
+  ]) {
+    writeFileSync(input, text);
+    const check = spawnSync(gamma, ["check", input], { encoding: "utf8" });
+    assert.equal(check.status, 1, check.stderr);
+    assert.match(check.stderr, reason);
+  }
 });
