@@ -96,6 +96,19 @@ In [the direct recipient tests](recipient.test.mjs), eight workers opened separa
 
 These tests assume a trusted mapping to the operation and retained, append-only approvals and effects. A local deduplication record in front of an unrelated bank call would leave a crash window. The bank would need to supply equivalent semantics itself. The example applications have no explicit refusal result, so the rejection tests call the recipient directly. A production integration must handle that case.
 
+### Can we leave the Gamma program untouched?
+
+Yes, if the integration has independent evidence. [The boundary tests](boundary.test.mjs) use the existing [`checkedSend` hook](../../runtime/README.md#checking-a-providers-claim) with no contract appended. The generated Payout client runs against one known instruction and a separate test recipient. The test closes and reopens the client on the same database. The recipient lives across both clients.
+
+| Fault | First call | After reopening |
+|---|---|---|
+| Wrong ID in `send` | Request rejected before the transport runs | Correct lookup reports missing. Caller sees `NeedsReview`. |
+| Wrong context supplied by the caller | Request rejected | The lookup request is also rejected before transport. |
+| Duplicate debit or rewritten ID, only `pay` checked | Reply rejected after the write | Raw lookup returns a receipt and the job becomes `Paid`. |
+| Same faults, both methods checked | Reply rejected after the write | Reply rejected again. The job remains in `Checking`. |
+
+Here `verify` compares the receipt to the independently read statement using the same audit. A failed check raises `EvidenceError`. The runtime still has an unanswered durable claim. It follows the program's uncertainty path on restart. **Every route to a success report needs the evidence check.** A rejected reply cannot undo the debit. A job that keeps failing this check needs an explicit resolution path.
+
 ## What can we prove?
 
 Run [the proof and comparison](prove.mjs) from the root after building the compiler. Install [Lean 4.22.0](../../scripts/README.md#tools) as shown here, or skip the install step if `LEAN` points to that executable.

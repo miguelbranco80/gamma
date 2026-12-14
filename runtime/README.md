@@ -140,7 +140,7 @@ The [decoder tests](tests/protocol.test.ts) corrupt the second of two pending co
 
 Use `checkedSend(transport, { authorize, verify })` when an adapter has an independent way to validate requests and replies. Pass the resulting function as the generated external method. `authorize(request, attempt)` runs before sending. `verify(request, reply, attempt)` checks a response against the original detached request. Both must return exactly `true` synchronously. The attempt contains the original `instanceId`, `attemptId` and `claimGen`. Neither check changes the payload. [Tests](tests/checked-send.test.ts) cover accidental mutations and a promise supplied as evidence.
 
-A failed check raises `EvidenceError`. A dispatched write may already have taken effect, so the existing uncertainty policy applies even when a wrapper throws. The wrapper does not authorize raw access to a database or authenticate remote services. Use an independent source of truth and keep the wrapper and its configuration trusted.
+A failed check raises `EvidenceError`. A dispatched write may already have taken effect, so the existing uncertainty policy applies even when a wrapper throws. The wrapper does not authorize raw access to a database or authenticate remote services. Use an independent source of truth and keep the wrapper and its configuration trusted. [The Payout restart tests](../04-bench/exp8-outcomes/README.md#can-we-leave-the-gamma-program-untouched) demonstrate why the lookup adapter needs to check evidence too.
 
 ## Integer range
 
