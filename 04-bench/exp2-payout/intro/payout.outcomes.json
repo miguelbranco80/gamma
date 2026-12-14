@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "name": "Payment",
+  "recipient": "append",
+  "examples": [
+    { "args": { "id": "case-1", "cents": 4200 }, "receipt": "receipt-A" },
+    { "args": { "id": "case-2", "cents": 17 }, "receipt": "receipt-B" }
+  ],
+  "write": {
+    "op": "Bank.pay",
+    "request": { "id": "$args.id", "cents": "$args.cents" },
+    "ok": { "tag": "Posted", "value": "$receipt" }
+  },
+  "lookup": {
+    "op": "Bank.lookup",
+    "request": { "id": "$args.id" },
+    "found": { "tag": "Found", "value": "$receipt" },
+    "missing": { "tag": "Missing" }
+  },
+  "confirmed": { "tag": "Paid", "value": "$receipt" },
+  "unresolved": [{ "tag": "NeedsReview" }]
+}

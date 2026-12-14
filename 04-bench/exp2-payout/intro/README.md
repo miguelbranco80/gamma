@@ -109,3 +109,14 @@ Step_Paying_Bank_pay__UncertainCrash ==
 Read the unprimed names as “before” and the primed names as “after”. The worker was in `Paying` with `Bank.pay` outstanding. The two decisions in the Gamma handler become `state' = "Checking"` and `outbox' = "Bank.lookup"`. The model also remembers the crash in `seen'`, so the policy can forbid a later payment. The retry edit leaves `state'` at `"Paying"` and sets `outbox'` to `"Bank.pay"`. That breaks the rule in one step.
 
 The model tracks event order for one instance. It cannot establish the amount stored by an adapter or whether a bank honors an idempotency key. The [larger payout](../README.md) explores a bank that remembers keys for seven days and a worker that comes back after eight.
+
+## Did the bank record the intended payment?
+
+After building the compiler, run this from the repository root. It compares an [order, a statement and a caller result](history.json) with the [payment rule](payout.outcomes.json). Change only the bank row's ID or duplicate the row in a copy of the history. Both changes should exit 1.
+
+```sh
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma audit "$app/payout.outcomes.json" "$app/history.json"
+```
+
+See [the CLI guide](../../../compiler/README.md#checking-an-archived-history) for the four possible verdicts.

@@ -1,0 +1,114 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { defineOutcome, type SendContext, type OutcomeStatement } from "../src/index.ts";
+
+const spec = {
+  schema: 1, name: "Parcel", recipient: "append",
+  examples: [{ args: { id: "parcel" }, receipt: "tracking" }],
+  write: { op: "Office.send", request: { id: "$args.id" }, ok: { tag: "Sent", value: "$receipt" } },
+  lookup: { op: "Office.read", request: { id: "$args.id" }, found: { tag: "Found", value: "$receipt" }, missing: { tag: "Absent" } },
+  confirmed: "$receipt", unresolved: ["Pending"],
+};
+const ctx: SendContext = { instanceId: "job", attemptId: 1, claimGen: 1, timeoutMs: 20,
+  signal: new AbortController().signal, safeUntilMs: null, isShuttingDown: () => false };
+
+function fixture() {
+  const order = { operation: "A", args: { id: "unseen" } };
+  const entry = { operation: "A", body: { id: "unseen" }, receipt: "live" };
+  const statement: OutcomeStatement = { complete: true, entries: [entry] };
+  const policy = defineOutcome(spec);
+  const history = { orders: [order], results: [{ operation: "A", value: "live" }], statement };
+  const calls: string[] = [];
+  const source = { order(id: string) { assert.equal(id, "job"); return order; },
+    statement(id: string) { assert.equal(id, order.operation); return statement; } };
+  const guarded = policy.guard({ Office: {
+    async send(_: { id: string }, _ctx: SendContext) { calls.push("send"); return { tag: "Sent", value: "live" }; },
+    async read(_: { id: string }, _ctx: SendContext) { calls.push("read"); return { tag: "Found", value: "live" }; },
+  } }, source);
+  return { ...history, entry, order, calls, source, Office: guarded.Office, audit: () => policy.audit(history) };
+}
+
+test("the live order, not the example case, determines the expected result", () => {
+  const f = fixture();
+  assert.equal(f.audit().status, "matched");
+  f.results[0]!.value = "unrelated";
+  assert.equal(f.audit().problems[0]?.reason, "wrong-result");
+  f.results[0]!.value = "Pending";
+  assert.equal(f.audit().status, "inconclusive");
+  f.statement.complete = false;
+  f.statement.entries.push({ ...f.entry, receipt: "second" });
+  assert.equal(f.audit().status, "violated");
+  assert.equal(f.audit().problems[0]?.reason, "duplicate-commit");
+});
+
+test("matching needs positive attribution, exactly one effect and a caller answer", () => {
+  const f = fixture();
+  f.statement.entries = [];
+  assert.equal(f.audit().problems[0]?.reason, "missing-commit");
+  f.statement.entries = [{ ...f.entry, operation: null }];
+  assert.equal(f.audit().status, "inconclusive");
+  f.statement.entries = [{ ...f.entry, operation: "B" }];
+  assert.equal(f.audit().problems[0]?.reason, "unauthorized-commit");
+  f.statement.entries = [f.entry];
+  f.results.length = 0;
+  assert.equal(f.audit().status, "inconclusive");
+  f.statement.entries.push(f.entry);
+  assert.equal(f.audit().problems[0]?.reason, "reused-receipt");
+  f.orders.push(f.order);
+  assert.throws(f.audit, /Duplicate authorization/);
+});
+
+test("a complete statement can expose two valid destinations exchanged between orders", () => {
+  const orders = ["A", "B"].map(operation => ({ operation, args: { id: operation } }));
+  const entries = ["A", "B"].map(operation => ({ operation, body: { id: operation === "A" ? "B" : "A" }, receipt: operation }));
+  const results = ["A", "B"].map(operation => ({ operation, value: operation }));
+  const audit = defineOutcome(spec).audit({ orders, results, statement: { complete: true, entries } });
+  assert.deepEqual(audit.problems.map(p => p.reason), ["wrong-request", "wrong-request"]);
+});
+
+test("guard both paths before transport and before accepting an answer", async () => {
+  const f = fixture();
+  for (const op of [f.Office.send, f.Office.read])
+    await assert.rejects(op({ id: "wrong" }, ctx), { name: "EvidenceError", phase: "request" });
+  assert.deepEqual(f.calls, []);
+  await f.Office.send(f.order.args, ctx);
+  await f.Office.read(f.order.args, ctx);
+  assert.deepEqual(f.calls, ["send", "read"]);
+  for (const entries of [
+    [], [f.entry, f.entry], [{ ...f.entry, operation: "B" }], [{ ...f.entry, body: { id: "other" } }],
+    [{ ...f.entry, receipt: "unrelated" }],
+  ]) {
+    f.statement.entries = entries;
+    for (const op of [f.Office.send, f.Office.read])
+      await assert.rejects(op(f.order.args, ctx), { name: "EvidenceError", phase: "reply" });
+  }
+  f.statement.entries = [f.entry];
+  f.statement.complete = false;
+  await assert.rejects(f.Office.read(f.order.args, ctx), { phase: "reply" });
+});
+
+test("an in-flight request cannot quietly change owners and missing must be substantiated", async () => {
+  const f = fixture();
+  const service = defineOutcome(spec).guard({ Office: {
+    async send(_: unknown, _ctx: SendContext) {
+      f.order.operation = "B";
+      f.entry.operation = "B";
+      return { tag: "Sent", value: "live" };
+    },
+    async read(_: unknown, _ctx: SendContext) { return { tag: "Absent" }; },
+  } }, f.source);
+  await assert.rejects(service.Office.send(f.order.args, ctx), { phase: "reply" });
+  await assert.rejects(service.Office.read(f.order.args, ctx), { phase: "reply" });
+  f.statement.entries = [];
+  assert.deepEqual(await service.Office.read(f.order.args, ctx), { tag: "Absent" });
+});
+
+test("mistyped contracts, unchecked setup and empty evidence block the check", () => {
+  assert.throws(() => defineOutcome({ ...spec, examples: [] }), /examples/);
+  assert.throws(() => defineOutcome({ ...spec, misspelled: true }), /Unknown field/);
+  assert.throws(() => defineOutcome({ ...spec, before: [{ op: "Office.send", request: {}, reply: { tag: "Sent" } }] }), /hide/);
+  assert.throws(() => defineOutcome({ ...spec, confirmed: "$unknown" }), /reference/);
+  assert.throws(() => defineOutcome({ ...spec, confirmed: "Pending" }), /confirmed/);
+  assert.throws(() => defineOutcome(spec).audit({}), /Missing/);
+  assert.throws(() => defineOutcome(spec).guard({ Office: {} }, fixture().source), /Missing adapter/);
+});

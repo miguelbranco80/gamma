@@ -16,6 +16,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
+- **[`gamma audit <outcomes.json> <history.json>`](#checking-an-archived-history)** compares observed commits and results with independently recorded authorizations.
 - **[`gamma verify <file.gamma>`](#checking-a-contract)** — Runs TLC and relates its counterexample to Gamma source lines.
 - **`gamma tla <file.gamma> <out_dir>`** — Emits `<Module>.tla` and `<Module>.cfg` from the shared decision tree (supporting both single-send and multi-send / `Option<linear>` machines) for TLC model checking and runtime trace validation.
 
@@ -166,6 +167,26 @@ The [sampler](bin/model/worker.mjs) runs both compiled participants, including t
 [The generator](bin/model/render.mjs) writes a single TLA+ product. TLC explores schedules, queue ownership, enabled work, public invariants and conditional completion. Separate runs negate each requested witness. Only an actual violation with a trace establishes reachability. [Replay](bin/model/replay.mjs) follows those prefixes through the real SQLite store with the example replies. It checks stored requests, caller views, cancellation, unresolved local calls, transfers and worker completion after each step.
 
 `bounded` requires the main TLC pass and every replay. `sample-mismatch` means a compiled decision disagreed with a supplied example or enforcement rule. `counterexample` is a TLC violation. The report records how many steps of its finite prefix SQLite reproduced or why it diverged. Replaying a prefix cannot reproduce an infinite wait. `invalid` and `unverified` give no assurance. The evidence directory includes `Pair.tla`, `Pair.cfg`, transition tables, raw logs and concrete trace indices. A witness proves a reachable finite prefix. No claim covers arbitrary values, time, two owners of the same database, more than two stores or arbitrary adapter code. The older [payment model](../04-bench/exp4-payments/README.md#model-the-participants-together) separately checks upgrades and additional malformed receipts.
+
+## Checking an archived history
+
+Run the check on an [independent payment instruction](../04-bench/exp2-payout/intro/history.json) with the [payment rule](../04-bench/exp2-payout/intro/payout.outcomes.json).
+
+```sh
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma audit "$app/payout.outcomes.json" "$app/history.json" --require Outcome_Payment --json
+```
+
+The inputs are JSON data. An order binds an independent operation reference to the instance arguments. A statement lists actual committed bodies and receipts for that scope. A result pairs the same operation with the terminal value shown to the caller. Supply plain JSON, safe integer numbers and nonempty string receipts. Each operation must have one authorization. Records under an unknown operation or two records for one operation are violations. A row without an operation link uses `null` and cannot establish a match.
+
+| Result | Exit | Meaning |
+|---|---:|---|
+| `matched` | 0 | Complete, attributed evidence with one correct commit and a matching result per order |
+| `violated` | 1 | A visible contradiction, including a wrong ID, duplicate effect or false success |
+| `inconclusive` | 2 | Incomplete statement, missing caller result, unresolved operation or missing attribution |
+| `invalid` | 3 | Malformed input, missing required rule or unreadable file |
+
+An incomplete history still fails on a visible contradiction. A complete statement describes one observation time. Obtain it from the recipient independently of the client. [The runtime wrapper](../runtime/README.md#guarding-both-routes-to-success) can use the same rule while the application is running.
 
 ## Checking the public promise
 

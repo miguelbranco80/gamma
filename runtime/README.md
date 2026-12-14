@@ -142,6 +142,28 @@ Use `checkedSend(transport, { authorize, verify })` when an adapter has an indep
 
 A failed check raises `EvidenceError`. A dispatched write may already have taken effect, so the existing uncertainty policy applies even when a wrapper throws. The wrapper does not authorize raw access to a database or authenticate remote services. Use an independent source of truth and keep the wrapper and its configuration trusted. [The Payout restart tests](../04-bench/exp8-outcomes/README.md#can-we-leave-the-gamma-program-untouched) demonstrate why the lookup adapter needs to check evidence too.
 
+## Guarding both routes to success
+
+Use `defineOutcome` from `@gamma/runtime` when a write and its recovery lookup must agree with a trusted order and an independent recipient statement. The [rule](../04-bench/exp2-payout/intro/payout.outcomes.json) describes a payment. [The recorded history](../04-bench/exp2-payout/intro/history.json) uses an ID and amount supplied by the owner before the call.
+
+```ts
+import { defineOutcome } from "@gamma/runtime";
+import { readFileSync } from "node:fs";
+
+const rule = defineOutcome(JSON.parse(readFileSync("payout.outcomes.json", "utf8")));
+const externals = rule.guard({ Bank }, {
+  order: instanceId => orders.byInstance(instanceId),
+  statement: operation => bankLedger.forOperation(operation),
+});
+const client = createPayout({ db: "worker.sqlite", externals });
+```
+
+Supply the generated constructor, your transport and two synchronous readers. `order` returns `{ operation, args }` from trusted intake. `statement` returns `{ complete, entries }` for just that operation. Each entry has the same operation, the actual committed body and a unique nonempty receipt string. Return plain JSON objects. Keep the authorization stable across restarts. Use a binding independent of the request ID being checked.
+
+The wrapper rejects a changed request before calling either method. Before admitting a positive reply it requires one matching committed row and compares the reply to that row. A missing reply variant requires a complete empty statement. Timeouts and uncertain outcomes pass through to the program. A failed check leaves recovery to Gamma. It cannot undo a write or prevent a later delivery. For a bank without synchronous evidence, collect its statement separately and call `rule.audit(history)`. The examples in the contract never authorize live traffic.
+
+[Tests](tests/outcome.test.ts) exercise the integration and the strict JSON format. See [checking an archived history](../compiler/README.md#checking-an-archived-history) for an offline command.
+
 ## Integer range
 
 [Arithmetic](src/arithmetic.ts) accepts safe integer operands and rejects a numeric result outside ±9,007,199,254,740,991 with `ArithmeticError`. Division truncates toward zero. String concatenation requires two strings. [Tests](tests/arithmetic.test.ts) compare numeric boundaries with exact integer arithmetic and check rollback when a timer or lease deadline overflows.

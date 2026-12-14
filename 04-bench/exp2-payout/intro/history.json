@@ -1,0 +1,14 @@
+{
+  "orders": [
+    { "operation": "order-7", "args": { "id": "invoice-93", "cents": 4200 } }
+  ],
+  "statement": {
+    "complete": true,
+    "entries": [
+      { "operation": "order-7", "body": { "id": "invoice-93", "cents": 4200 }, "receipt": "r-123" }
+    ]
+  },
+  "results": [
+    { "operation": "order-7", "value": { "tag": "Paid", "value": "r-123" } }
+  ]
+}

@@ -47,3 +47,4 @@ export type {
 export type { LocalPort, LocalTransfer, WriterInput } from "./local.ts";
 export { openTaskService, RequestConflictError, RecoveryOwnerError } from "./service.ts";
 export type { CompiledProgram, ServiceOptions } from "./service.ts";
+export { defineOutcome, type OutcomeSource, type OutcomeStatement, type OutcomeOrder, type OutcomeHistory } from "./outcome.ts";
