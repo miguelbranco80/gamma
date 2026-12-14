@@ -205,7 +205,7 @@ All stated properties run. Repeat `--require` to fail if an expected property di
 
 | Result | Meaning |
 | --- | --- |
-| `bounded` | The finite model passed TLC with at least one declared property. This is the only successful exit. |
+| `bounded` | The finite model passed TLC with at least one declared property. Both [`verify`](src/verify/tlc.rs) and [`compose`](tlc.mjs) require a clean exit and a final state count with an empty queue after the completion message. This is the only successful exit. |
 | `counterexample` | A safety, progress or deadlock check failed. Follow the trace and rerun the command printed in the report. Other claims remain unverified. |
 | `invalid` | Source loading or static checking failed. |
 | `unverified` | A required claim, reachable witness, model feature or tool was missing, or checking did not complete. |

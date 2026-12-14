@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { replayCoverage } from "./pairs.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import assert from "node:assert/strict";
@@ -117,4 +118,19 @@ test("the stored evidence must contain a fresh read after each reset", () => {
     r.witnesses[i].trace.pop();
     assert.equal(policyCoverage(p, r, p.hash), false);
   }
+});
+
+test("a progress report or ten remaining states cannot establish completion", () => {
+  const done = "Model checking completed. No error has been found.";
+  const summary = "2,144 states generated, 1,024 distinct states found, 0 states left on queue.";
+  const good = done + "\n" + summary;
+  const unfinished = summary.replace(", 0 states left", ", 10 states left");
+  assert.deepEqual(tlcSummary(good, 0), { states: 1024, success: true });
+  assert.deepEqual(tlcSummary(unfinished, 1), { states: 1024, success: false });
+  for (const log of [
+    "Progress(1): " + summary + "\n" + done, done + "\nProgress(1): " + summary,
+    done + "\n" + unfinished, good + "\n" + unfinished, good + "\nError: exception",
+    good + "\n5 states generated, 3 distinct states found", good.replace("1,024", "0"),
+  ]) assert.equal(tlcSummary(log, 0).success, false, log);
+  assert.equal(tlcSummary(good, 1).success, false);
 });

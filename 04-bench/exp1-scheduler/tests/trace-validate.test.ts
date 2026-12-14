@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { describe, it } from "node:test";
 import {
   createRunner,
@@ -139,7 +140,7 @@ INVARIANT Inv_completed_requires_approval
   );
 
   const output = `${res.stdout}${res.stderr}`;
-  return { ok: res.status === 0 && /Model checking completed\. No error has been found\./.test(output), output };
+  return { ok: tlcSummary(output, res.status).success, output };
 }
 
 describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified against generated TaskScheduler.tla", () => {

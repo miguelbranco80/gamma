@@ -43,7 +43,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **The composed model hid an infinite poll.** [Repeated identical replies](journal/2026-12-14-identical-replies.md) could look like the worker had never run. Removing the ledger confirmation promise should invalidate completion in both deployments.
+- [ ] **Incomplete reports could count as completed.** A synthetic TLC success message with ten states still queued passed both CLI readers. Require a final zero queue after completion and keep partial state counts only for diagnosis.
+- [x] **The composed model hid an infinite poll (`d5ffc8c`).** [Repeated identical replies](journal/2026-12-14-identical-replies.md) could look like the worker had never run. Removing the ledger confirmation promise should invalidate completion in both deployments.
 - [x] **Closing a handle and guaranteeing progress are different (`8393afa`).** The generated single-machine model used to give closing and expiry replies special fairness. [The cancellation experiment](journal/2026-12-14-an-answer-isnt-a-promise.md) separates permission to close from delivery progress.
 - [x] **Repeated replies can hide a stalled retry (`74138fb`).** The isolated [publisher worker](journal/2026-12-14-a-read-once.md) assumed an eventual timeout while receiving actual replies. A new request of the same kind replaces the previous one on every step. Continuous availability of that operation does not imply that one attempt ever times out.
 - [x] **A proved helper can be called with the wrong amount (`d01abd1`, `a008a67`).** [Changing the bank argument](journal/2026-12-14-which-amount.md) keeps the helper proof green. CI now separately checks the arguments to approval, post, lookup and the local ledger in both releases. General frame-dependent arguments remain outside this fragment.

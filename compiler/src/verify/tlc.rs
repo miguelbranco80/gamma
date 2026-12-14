@@ -158,7 +158,11 @@ pub struct Outcome {
 
 impl Outcome {
     fn read(success: bool, log: String) -> Self {
-        let distinct = log.lines().rev().find_map(|line| {
+        // Progress reports also include a queue count. Only the final summary
+        // following the completion message can establish exhaustion.
+        let mut lines = log.lines().rev();
+        let summary = lines.find(|line| line.contains(" distinct states found"));
+        let distinct = summary.and_then(|line| {
             let (before, _) = line.split_once(" distinct states found")?;
             before
                 .split_whitespace()
@@ -171,7 +175,15 @@ impl Outcome {
         let complete = success
             && error.is_none()
             && distinct.is_some_and(|n| n > 0)
-            && log.contains("Model checking completed. No error has been found.");
+            && summary
+                .and_then(|l| l.strip_suffix(" distinct states found, 0 states left on queue."))
+                .and_then(|l| l.split_once(" states generated, "))
+                .is_some_and(|(generated, found)| {
+                    [generated, found].iter().all(|n| {
+                        !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit() || b == b',')
+                    })
+                })
+            && lines.any(|line| line == "Model checking completed. No error has been found.");
         let failure = error
             .filter(|l| {
                 l.starts_with("Invariant ") && l.contains("violated")
@@ -250,6 +262,19 @@ mod tests {
     fn incomplete_or_crashed_runs_never_pass() {
         let good = "Model checking completed. No error has been found.\n4 states generated, 2 distinct states found, 0 states left on queue.";
         assert!(Outcome::read(true, good.into()).complete);
+        let unfinished = good.replace(", 0 states left", ", 10 states left");
+        assert!(!Outcome::read(true, unfinished.clone()).complete);
+        assert!(!Outcome::read(true, format!("{good}\n{unfinished}")).complete);
+        let (done, summary) = good.split_once('\n').unwrap();
+        for truncated in [
+            format!("Progress(1): {summary}\n{done}"),
+            format!("{done}\nProgress(1): {summary}"),
+            format!("{good}\n5 states generated, 3 distinct states found"),
+        ] {
+            assert!(!Outcome::read(true, truncated).complete);
+        }
+        let counterexample = Outcome::read(false, unfinished);
+        assert_eq!(counterexample.distinct, Some(2));
         assert!(!Outcome::read(false, good.into()).complete);
         assert!(!Outcome::read(true, String::new()).complete);
         assert!(!Outcome::read(true, format!("{good}\nError: Java exception")).complete);

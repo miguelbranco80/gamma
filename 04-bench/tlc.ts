@@ -4,6 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 
 export function modelCheck(jar: string, model: string, config: string) {
   const cwd = path.dirname(model);
@@ -13,7 +14,11 @@ export function modelCheck(jar: string, model: string, config: string) {
       "-workers", "1", "-fp", "0", "-seed", "1", "-cleanup", "-config", cfg, model,
     ], { encoding: "utf8", cwd });
     if (child.error) throw child.error;
-    return { tlcStatus: child.status ?? 1, tlcOutput: child.stdout + child.stderr };
+    const tlcOutput = child.stdout + child.stderr;
+    if (child.status === 0 && !tlcSummary(tlcOutput, child.status).success) {
+      throw new Error("Incomplete TLC run:\n" + tlcOutput.slice(-1000));
+    }
+    return { tlcStatus: child.status ?? 1, tlcOutput };
   }
   const all = run(config);
   if (all.tlcStatus !== 0 && all.tlcOutput.includes("Error: Temporal properties were violated.")) {

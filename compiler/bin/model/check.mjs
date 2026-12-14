@@ -3,6 +3,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireThat } from "./load.mjs";
+import { tlcSummary } from "../../tlc.mjs";
 
 export function check(out, name, cfg) {
   const jar = resolve(process.env.TLC_JAR ?? fileURLToPath(new URL("../../../tools/tla2tools.jar", import.meta.url)));
@@ -15,7 +16,7 @@ export function check(out, name, cfg) {
   const log = (run.stdout ?? "") + (run.stderr ?? "");
   writeFileSync(join(out, name + ".log"), log);
   if (run.error) throw run.error;
-  const states = Number([...log.matchAll(/([\d,]+) distinct states found/g)].at(-1)?.[1].replaceAll(",", "") ?? 0);
+  const { states, success } = tlcSummary(log, run.status);
   const trace = [];
   for (const block of log.split(/^State \d+: /m).slice(1)) {
     const field = key => new RegExp("/\\\\ " + key + " = <<([\\s\\S]*?)>>").exec(block)?.[1];
@@ -36,8 +37,6 @@ export function check(out, name, cfg) {
     const stores = workers.map((worker, k) => ({ worker, active: active[k], waiting: waiting[k] }));
     trace.push({ event, caller, answer, at, pc: list("pc"), ...(stores.length === 1 ? stores[0] : { stores }) });
   }
-  const success = run.status === 0 && log.includes("Model checking completed. No error has been found.") &&
-    /0 states left on queue/.test(log) && !log.includes("Error:") && states > 0;
   if (success) return { states };
   if (run.status !== 0 && states > 0 && trace.length) {
     const invariant = /Error: Invariant (\w+) is violated/.exec(log)?.[1];

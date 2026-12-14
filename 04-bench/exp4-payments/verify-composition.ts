@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { compile, replaceOnce, type Edit } from "./compile.ts";
 import { sample } from "./samples.ts";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { observe, render } from "./observe.ts";
 
 const app = import.meta.dirname;
@@ -52,8 +53,8 @@ const controls: Control[] = [
 ];
 const selected = controls.filter(c => !values.only || c.name === values.only);
 
-function diagnose(log: string, status: number | null) {
-  if (status === 0 && log.includes("Model checking completed. No error has been found.")) return "bounded";
+function diagnose(log: string, status: number | null, success: boolean) {
+  if (success) return "bounded";
   if (status !== null && status !== 0) {
     const invariant = /Error: Invariant (\w+) is violated/.exec(log);
     if (invariant) return invariant[1]!;
@@ -102,8 +103,8 @@ async function check(c: Control) {
     const log = (result.stdout ?? "") + (result.stderr ?? "");
     writeFileSync(join(dir, "tlc.log"), log);
     if (result.error) throw result.error;
-    let actual = diagnose(log, result.status);
-    const states = Number(/(\d+) distinct states found/.exec(log)?.[1] ?? 0);
+    const { states, success } = tlcSummary(log, result.status);
+    let actual = diagnose(log, result.status, success);
     const trace = [...log.matchAll(/last = <<([\s\S]*?)>>/g)].map(m => m[1]!.replace(/\s+/g, " "));
     if (c.trace) {
       if (actual === "bounded" && states === count + 1) actual = "replayed";

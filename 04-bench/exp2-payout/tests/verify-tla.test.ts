@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 
@@ -236,7 +237,7 @@ INVARIANT Inv_requests_have_handles
     );
 
     const output = `${res.stdout}${res.stderr}`;
-    return { ok: res.status === 0 && /Model checking completed\. No error has been found\./.test(output), output };
+    return { ok: tlcSummary(output, res.status).success, output };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
@@ -338,7 +339,7 @@ external Host {`)
       const expected = model();
       assert.match(expected, /slot_target' = "ToRejected"/);
       const good = tlc();
-      assert.equal(good.status, 0, good.stdout + good.stderr);
+      assert.ok(tlcSummary(good.stdout + good.stderr, good.status).success, good.stdout + good.stderr);
       const inline = generate(source.replace("target: after_failure(why)", "target: ToRejected(why)"));
       assert.equal(inline.status, 0, inline.stderr);
       assert.equal(model(), expected);

@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SqliteGammaStore } from "@gamma/runtime";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { compile } from "../compiler/bin/model/load.mjs";
 import { Archive, EMPTY } from "./exp5-publish/archive.ts";
 import { adapters } from "./exp5-publish/adapters.ts";
@@ -226,9 +227,8 @@ test("the isolated worker detects a retry loop unless the model forces timeouts 
       "-workers", "1", "-seed", "1", "-fp", "0", "-cleanup", "-config", "Indexer.cfg", "Indexer"],
       { cwd: folder, timeout: 30_000, encoding: "utf8" });
     assert.ifError(proc.error);
-    assert.equal(proc.status, 0, proc.stdout + proc.stderr);
-    assert.match(proc.stdout, /Model checking completed\. No error has been found\./);
-    assert.match(proc.stdout, /[1-9]\d* distinct states found, 0 states left on queue\./);
+    const log = proc.stdout + proc.stderr;
+    assert.ok(tlcSummary(log, proc.status).success, log);
   }
 });
 
