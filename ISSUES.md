@@ -95,6 +95,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **A failed ticket query can discard earlier work.** A poll that starts a call on A and fails to read B's wake status can lose A's rejection and skip C. A manual step can return an error before its started calls settle. See the [mixed-error tests](runtime/tests/service.test.ts).
 - [x] **The managed client can leave work unscheduled (`3f3992b`).** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#current-results) now progress after a claim, a thrown adapter and a single reply in a parallel round.
 - [x] **Wake and execution can disagree (`68e622c`).** The [same row conditions](runtime/src/sqlite-store.ts) govern advice and action, with [independent expectations](runtime/tests/eligibility.test.ts) and [mutants](04-bench/exp7-pi/driver/eligibility.mjs).
 - [x] **A lease can expire during an active write (`832dddc`).** [Local reservations](runtime/tests/live.test.ts) keep an exact generation out of recovery until the call ends. This assumes a single recovery owner. A remote commit after a local timeout still requires application reconciliation.

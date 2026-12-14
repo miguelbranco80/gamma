@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { setImmediate as turn } from "node:timers/promises";
 import { join } from "node:path";
 import {
   createManagedMachine, openTaskService, RecoveryOwnerError, RequestConflictError,
@@ -111,4 +112,71 @@ test("a service poll can deliver a timer during a local call without reclaiming 
     assert.equal(calls, 1);
   } finally { await service.close(); }
   assert.equal(aborted, true);
+});
+
+function failedScan(first: () => Promise<void>, errors: string[]) {
+  let failOnce = true;
+  const task = {
+    machine, key: "key" as const, inputs: { count: "natural" as const },
+    views: { v1: (s: State) => s.tag },
+    create(opts: MachineClientOptions<{}>) {
+      const c = createManagedMachine(machine, opts, {
+        execEmit() { assert.fail(); },
+        async execSend(claim) {
+          if (claim.instanceId === '["scope","a"]') await first();
+          return { tag: "Read" };
+        },
+      });
+      const wake = c.store.deriveWake.bind(c.store);
+      c.store.deriveWake = id => {
+        if (failOnce && id === '["scope","b"]') {
+          failOnce = false;
+          throw Error("wake failed");
+        }
+        return wake(id);
+      };
+      return c;
+    },
+  };
+  const service = openTaskService(task, { db: ":memory:", externals: {}, pollMs: 100,
+    onError: err => errors.push((err as Error).message) });
+  const submit = (id: string) => service.for("scope").submit(id, { count: 1 });
+  return { service, a: submit("a"), b: submit("b"), c: submit("c") };
+}
+
+test("polling observes an earlier rejection and keeps driving later tickets after a wake error", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const errors: string[] = [];
+  const { service, a, b, c } = failedScan(async () => { throw Error("read failed"); }, errors);
+  try {
+    service.start();
+    await turn();
+    assert.deepEqual(errors.sort(), ["read failed", "wake failed"]);
+    assert.equal(a.status("v1"), "Pending");
+    assert.equal(b.status("v1"), "Pending");
+    assert.equal(c.status("v1"), "Done");
+    t.mock.timers.tick(100);
+    await turn();
+    assert.equal(b.status("v1"), "Done");
+  } finally { await service.close(); }
+});
+
+test("manual step waits for all started calls before reporting a wake failure", async () => {
+  let finish!: () => void;
+  const held = new Promise<void>(r => { finish = r; });
+  const { service, a, b, c } = failedScan(() => held, []);
+  let finished = false;
+  const round = assert.rejects(service.step(), /wake failed/).then(() => { finished = true; });
+  try {
+    await turn();
+    assert.equal(finished, false);
+    assert.equal(a.status("v1"), "Pending");
+    assert.equal(c.status("v1"), "Done");
+    finish();
+    await round;
+    assert.equal(a.status("v1"), "Done");
+    assert.equal(b.status("v1"), "Pending");
+    assert.equal(await service.step(), 1);
+    assert.equal(b.status("v1"), "Done");
+  } finally { finish(); await round; await service.close(); }
 });

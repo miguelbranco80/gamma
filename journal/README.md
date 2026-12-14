@@ -142,3 +142,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 76. [What the worker evidence needs to say](2026-12-14-evidence-for-the-worker.md) checks the archived claims, projections and counterexamples as well as the exit codes.
 77. [Who notices a rejection?](2026-12-14-who-notices-a-rejection.md) tests the model's two wake signals in the managed Payout and Pi clients.
 78. [When does the lease start?](2026-12-14-when-does-the-lease-start.md) checks three clients sharing one SQLite file with a real clock.
+79. [A scan fails halfway](2026-12-14-a-scan-fails-halfway.md) keeps errors from two different tickets observable during the same poll.

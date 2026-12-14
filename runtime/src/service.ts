@@ -173,13 +173,22 @@ export function openTaskService<
   // The store excludes individual live calls. A timer or an independent
   // command on the same instance can still be runnable on the next poll.
   function scan(): Promise<unknown>[] {
-    const jobs = [];
+    // Return scan errors alongside the work already started. Throwing here
+    // would discard those promises before tick or step can observe them.
+    const jobs: Promise<unknown>[] = [];
     for (const d of drivers) {
-      for (const id of store.listActiveInstanceIds(d.name)) {
-        if (store.deriveWake(id).kind !== "RunnableNow") continue;
-        const job = d.pump(id).finally(() => active.delete(job));
-        active.add(job);
-        jobs.push(job);
+      if (closed) break;
+      let ids;
+      try { ids = store.listActiveInstanceIds(d.name); }
+      catch (error) { jobs.push(Promise.reject(error)); continue; }
+      for (const id of ids) {
+        if (closed) break;
+        try {
+          if (store.deriveWake(id).kind !== "RunnableNow") continue;
+          const job = d.pump(id).finally(() => active.delete(job));
+          active.add(job);
+          jobs.push(job);
+        } catch (error) { jobs.push(Promise.reject(error)); }
       }
     }
     return jobs;
