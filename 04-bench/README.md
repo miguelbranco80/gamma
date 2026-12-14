@@ -6,6 +6,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Command tests](verify-cli.test.mjs) exercise success, counterexamples, missing coverage and missing tools. Run `node --test 04-bench/verify-cli.test.mjs` from the root after building the compiler and installing TLC.
 
+[Ticket ownership controls](authority.test.mjs) compare the same approval in two amount contexts and two owners of a single payment or publication. After building all three examples with `npm run check:ts` and `npm --workspace gamma-exp2-payout run build:gamma`, run `node --test 04-bench/authority.test.mjs`.
+
 [Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC.
 
 [Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
