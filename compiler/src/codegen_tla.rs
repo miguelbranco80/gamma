@@ -515,12 +515,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             match item {
                 ContractItem::Invariant { name, formula, .. } => {
                     let tname = format!("Inv_{}", name);
-                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula));
+                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_invariants.push(tname);
                 }
                 ContractItem::Liveness { name, formula, .. } => {
                     let tname = format!("Live_{}", name);
-                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula));
+                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_properties.push(tname);
                 }
                 ContractItem::Assumes { name, text, .. } => {
@@ -690,17 +690,21 @@ fn emit_action(
     let _ = writeln!(out);
 }
 
-fn emit_formula(f: &Formula) -> String {
+fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
+    let emit = |child: &Formula| emit_formula(child, multi_outbox);
     match f {
         Formula::InState(st, _) => format!("(state = \"{}\")", st),
         Formula::IsTerminal(_) => "(state \\in TerminalStates)".into(),
         Formula::LinearLive(_) => "linear_live".into(),
+        Formula::Holds(state, key, _) => format!("((state = \"{state}\") /\\ lin_{key})"),
+        Formula::Pending(ext, op, _) if multi_outbox => format!("(\"{ext}.{op}\" \\in outbox)"),
+        Formula::Pending(ext, op, _) => format!("(outbox = \"{ext}.{op}\")"),
         Formula::Seen(ev, _) => format!("(\"{}\" \\in seen)", ev),
-        Formula::Not(inner, _) => format!("(~{})", emit_formula(inner)),
-        Formula::And(a, b, _) => format!("({} /\\ {})", emit_formula(a), emit_formula(b)),
-        Formula::Or(a, b, _) => format!("({} \\/ {})", emit_formula(a), emit_formula(b)),
-        Formula::Implies(a, b, _) => format!("({} => {})", emit_formula(a), emit_formula(b)),
-        Formula::LeadsTo(a, b, _) => format!("({} ~> {})", emit_formula(a), emit_formula(b)),
+        Formula::Not(inner, _) => format!("(~{})", emit(inner)),
+        Formula::And(a, b, _) => format!("({} /\\ {})", emit(a), emit(b)),
+        Formula::Or(a, b, _) => format!("({} \\/ {})", emit(a), emit(b)),
+        Formula::Implies(a, b, _) => format!("({} => {})", emit(a), emit(b)),
+        Formula::LeadsTo(a, b, _) => format!("({} ~> {})", emit(a), emit(b)),
     }
 }
 

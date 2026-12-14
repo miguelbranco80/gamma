@@ -785,6 +785,19 @@ impl Parser {
                 let line = self.bump().line;
                 Ok(Formula::LinearLive(line))
             }
+            TokKind::Ident(ref s) if s == "holds" || s == "pending" => {
+                let line = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let (owner, _) = self.expect_ident()?;
+                self.expect(TokKind::Dot)?;
+                let (member, _) = self.expect_ident()?;
+                self.expect(TokKind::RParen)?;
+                Ok(if s == "holds" {
+                    Formula::Holds(owner, member, line)
+                } else {
+                    Formula::Pending(owner, member, line)
+                })
+            }
             TokKind::Ident(ref s) if s == "seen" => {
                 let line = self.bump().line;
                 self.expect(TokKind::LParen)?;

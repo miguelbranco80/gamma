@@ -4,7 +4,7 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 
 ## What it does
 
-- **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
+- **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`, `E0704`).
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
 - **[`gamma lean <task.gamma> --argument External.method.parameter[.field]`](#checking-an-outgoing-argument)** — Exports the selected argument at its actual task call sites.
@@ -119,6 +119,8 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_a
 npx gamma verify 04-bench/exp2-payout/tests/fixtures/drain.gamma --json --out drain-report
 node --test 04-bench/verify-cli.test.mjs
 ```
+
+Inside a contract, `holds(State.field)` reads the live bit for a direct `Option<LinearType>` field in that state. `pending(External.op)` reads the modeled outbox for a remote send declared by an external in `uses`. A dispatched request still counts until settlement or cancellation. An emission or local call has no such request. `E0704` rejects an unsupported selector. Both predicates are available in invariants and liveness formulas. Their scope is operation presence and field liveness, without attempt IDs or payload comparison.
 
 All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_` or `Live_`. This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
 

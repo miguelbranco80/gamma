@@ -48,6 +48,61 @@ test("bounded results include limits, assumptions and a replay command", t => {
   assert.deepEqual(JSON.parse(readFileSync(path.join(out, "report.json"), "utf8")), report);
 });
 
+test("contracts check pending sends in a scalar outbox and reject unobservable selectors", t => {
+  const { verify, out, input } = fixture(t);
+  const add = atom => source.replace("contract {", "contract {\n  invariant outstanding: always (in Draining ==> " + atom + ")");
+  const good = verify(add("pending(Compliance.cancel)"), ["--out", out, "--require", "Inv_outstanding"]);
+  assert.equal(good.status, "bounded", JSON.stringify(good.diagnostics));
+  assert.match(readFileSync(path.join(out, "Drain.tla"), "utf8"),
+    /Inv_outstanding == .*outbox = "Compliance\.cancel"/);
+  const lost = verify(add("pending(Compliance.cancel)").replace("send Compliance.cancel(s.job.id, timeout: 5s)", ""));
+  assert.equal(lost.status, "counterexample", JSON.stringify(lost.diagnostics));
+  assert.equal(lost.claims.find(c => c.status === "violated")?.name, "Inv_outstanding");
+  const external = 'external Audit { emit log() }\n';
+  for (const atom of ["holds(Checking.job)", "holds(Draining.target)", "holds(Missing.job)",
+    "pending(Compliance.missing)", "pending(Audit.log)"]) {
+    const invalid = verify(add(atom).replace("external Compliance", external + "external Compliance")
+      .replace("uses Compliance", "uses Audit, Compliance"));
+    assert.equal(invalid.status, "invalid", atom);
+    assert.ok(invalid.diagnostics.some(d => d.code === "E0704" && d.message.includes(atom)),
+      JSON.stringify(invalid.diagnostics));
+  }
+  const app = path.join(import.meta.dirname, "exp4-payments");
+  writeFileSync(path.join(path.dirname(input), "protocol.gamma"), readFileSync(path.join(app, "protocol.gamma")));
+  const local = verify(readFileSync(path.join(app, "payout.gamma"), "utf8")
+    .replace("contract {", "contract {\n  invariant local: always pending(Ledger.record)"));
+  assert.ok(local.diagnostics.some(d => d.code === "E0704" && d.message.includes("Ledger.record")),
+    JSON.stringify(local.diagnostics));
+});
+
+test("holds follows a named option and only the current state can own the field", t => {
+  const { verify } = fixture(t);
+  const program = `module Jobs
+version 1
+linear type Job { id: String }
+event { Move }
+states v1 { First { job: Option<Job> } Second { job: Option<Job> } }
+machine Jobs() {
+  init() => {
+    let job = Job { id: "x" }
+    let reserved = Some(job)
+    enter First { job: reserved }
+  }
+  state First(s) { on Move => enter Second { job: s.job } }
+  state Second(s) { on Move => enter First { job: s.job } }
+}
+contract {
+  invariant one: always (holds(First.job) || holds(Second.job))
+  invariant unique: always !(holds(First.job) && holds(Second.job))
+}`;
+  const good = verify(program);
+  assert.equal(good.status, "bounded", JSON.stringify(good.diagnostics));
+  const wrong = verify(program.replace(" || holds(Second.job)", ""));
+  assert.equal(wrong.status, "counterexample", JSON.stringify(wrong.diagnostics));
+  assert.equal(wrong.claims.find(c => c.status === "violated")?.name, "Inv_one");
+  assert.equal(wrong.trace.at(-1).state, "Second");
+});
+
 test("TLC identifies the claim and three Gamma source locations", t => {
   const { verify, input } = fixture(t);
   const report = verify(wrong);

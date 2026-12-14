@@ -246,6 +246,7 @@ contract {
 - **`invariant`** — must hold in every reachable state.
 - **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, it must eventually reach `B`.
 - **`assumes`** — documents what the outside world must uphold for the proof to apply.
+- `always (holds(Checking.budget) ==> pending(Checks.run_budget))` requires an outstanding request while that optional linear handle is live in `Checking`. `holds` is false in every other state. `pending` observes the operation by name until settlement or cancellation. It cannot identify a particular attempt. Both selectors are model predicates. Invalid fields, emissions and local ports produce `E0704`.
 - The clock model recognizes one persisted field passed as `safe_until:`. It distinguishes `now >= p.safe_until` from `now < p.safe_until`, including local aliases. Other data guards may take either branch. Fairness applies to delivery of a modeled event across its handler branches.
 - The model bounds the deferred FIFO at two queued events and tracks their tags, so identical tags can occur twice. SQLite has no such bound. Payload validation still requires separate tests.
 - For direct `Option<linear>` state fields, the model tracks a live bit per field. A `close` of its matched handle clears the bit. A local name for `Some(handle)` keeps that bit. An unknown tag or a direct move from a differently named optional slot blocks export (`E0812`). Individual job identities remain outside the model.

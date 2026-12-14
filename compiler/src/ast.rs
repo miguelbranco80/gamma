@@ -73,6 +73,8 @@ pub enum Formula {
     IsTerminal(usize),
     LinearLive(usize),
     Seen(String, usize),
+    Holds(String, String, usize),
+    Pending(String, String, usize),
     Not(Box<Formula>, usize),
     And(Box<Formula>, Box<Formula>, usize),
     Or(Box<Formula>, Box<Formula>, usize),

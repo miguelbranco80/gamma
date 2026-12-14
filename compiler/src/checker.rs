@@ -2336,6 +2336,28 @@ impl<'a> Checker<'a> {
                 }
             }
             Formula::IsTerminal(_) | Formula::LinearLive(_) => {}
+            Formula::Holds(state, key, line) => {
+                let linear = crate::projection::linear_types(self.prog);
+                let valid = self.cur_states.get(state).is_some_and(|st| match &st.payload {
+                    VariantPayload::Fields(fields) => fields.iter().any(|f| {
+                        f.name == *key && crate::projection::optional_linear(&f.ty, &linear)
+                    }),
+                    _ => false,
+                });
+                if !valid {
+                    self.err("E0704", *line,
+                        format!("`holds({state}.{key})` needs a direct Option field of a declared linear type"), None);
+                }
+            }
+            Formula::Pending(ext, op, line) => {
+                let key = format!("{ext}.{op}");
+                if !matches!(self.ext_ops.get(&key), Some(ExternalOp::Send { local: false, .. }))
+                    || !self.prog.machine.as_ref().is_some_and(|m| m.uses.contains(ext))
+                {
+                    self.err("E0704", *line,
+                        format!("`pending({key})` needs a remote send declared by a used external"), None);
+                }
+            }
             Formula::Seen(ev, line) => {
                 if !event_tags.contains(ev) {
                     self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), None);
