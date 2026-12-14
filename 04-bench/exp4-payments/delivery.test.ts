@@ -104,3 +104,52 @@ for (const byBatch of [false, true]) {
     } finally { await first.close(); await second.close(); bank.close(); }
   });
 }
+
+for (const independent of [false, true]) {
+  test("a committed entry with a withheld answer " + (independent ? "isolates the delay" : "blocks the next caller"), async () => {
+    const bank = new Recipients(":memory:");
+    const watch = bank.externals.Storage.watch;
+    let withhold = true, delayed = 0;
+    bank.externals.Storage.watch = async (args, ctx) => {
+      const answer = await watch(args, ctx);
+      assert.equal(answer.tag, "Confirmed");
+      if (withhold && args.item.payment.payee === "Ann") {
+        delayed++;
+        return { tag: "TimedOut" };
+      }
+      return answer;
+    };
+    const open = () => openPayout({ db: ":memory:", writer: writerProgram, externals: bank.externals, verify: bank.verify });
+    const a = open(), b = independent ? open() : a;
+    const stores = [...new Set([a, b])];
+    try {
+      const submit = async (store: typeof a, scope: string, payee: string) => {
+        bank.expect(JSON.stringify([scope, "same"]), payee, 10001);
+        const t = store.for(scope).submit("same", { payee, gross: 10001, currency: "CHF" });
+        await store.step();
+        await store.step();
+        return t;
+      };
+      const first = await submit(a, "A", "Ann");
+      const next = await submit(b, "B", "Bob");
+      for (const store of stores) {
+        assert.ok(store.flush());
+        await store.step();
+      }
+      assert.equal(bank.db.prepare("SELECT COUNT(*) AS n FROM ledger").get()!.n, 2);
+      for (let i = 0; i < 100; i++) for (const store of stores) await store.step();
+      assert.equal(delayed, 100);
+      assert.equal(first.status("v2").status, "Posted");
+      assert.equal(next.status("v2").status, independent ? "Paid" : "Posted");
+      withhold = false;
+      for (let i = 0; i < 2; i++) for (const store of stores) await store.step();
+      assert.equal(first.status("v2").status, "Paid");
+      assert.equal(next.status("v2").status, "Paid");
+      assert.equal(bank.calls("post").length, 2);
+      assert.equal(bank.calls("write").length, stores.length);
+    } finally {
+      for (const store of stores) await store.close();
+      bank.close();
+    }
+  });
+}

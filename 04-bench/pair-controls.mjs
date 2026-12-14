@@ -36,7 +36,7 @@ function run(name, publisher, file, edit, status, finding, extra = []) {
     ["compose", task, "--writer", worker, "--model", "pair.json", "--json", "--out", where, ...args],
     { cwd: dir, encoding: "utf8", timeout: 120000 });
   let shared;
-  if (extra.includes("--independent") && status === "counterexample") {
+  if (["batch-as-key", "stale-update"].includes(name)) {
     const control = invoke(dest + "-shared", []);
     assert.ifError(control.error);
     assert.equal(control.status, 0, name + " should be invisible with a single worker: " + control.stdout);
@@ -54,6 +54,10 @@ function run(name, publisher, file, edit, status, finding, extra = []) {
   if (status === "counterexample") {
     assert.ok(result.tlc.states > 0 && result.trace.length > 0);
     assert.equal(result.replayedPrefix, result.trace.length, result.replayError);
+  }
+  if (name === "no-watch-progress" || name === "no-watch-progress-split") {
+    assert.ok(result.trace.some(row => row.event === "Storage.watch::TimedOut"));
+    assert.match(result.tlc.loop, /^[1-9][0-9]*$/);
   }
   if (shared) {
     assert.equal(result.deployment, "independent");
@@ -103,6 +107,22 @@ try {
   run("false-winner", true, "recipient.tla.in",
     [String.raw`Allowed(i \in w.recorded /\ w.head = i,w)`, String.raw`Allowed(i \in w.recorded,w)`],
     "counterexample", /^OneWinner$/);
+  // Remove just one environmental promise from each control.
+  run("no-approval-progress", false, "pair.json", ['    ["Approvals.check::Granted", "Approvals.check::Denied"],', ""],
+    "counterexample", /^Completes$/);
+  run("no-lookup-progress", false, "pair.json", ['    ["Bank.lookup::Found"],', ""],
+    "counterexample", /^Completes$/);
+  for (const independent of [false, true]) {
+    run("no-watch-progress" + (independent ? "-split" : ""), false, "pair.json",
+      [',\n    ["Storage.watch::Confirmed"]', ""], "counterexample", /^Completes$/, independent ? ["--independent"] : []);
+  }
+  run("no-inspect-progress", true, "pair.json", ['    ["Objects.inspect::Present", "Objects.inspect::Absent"],', ""],
+    "counterexample", /^Completes$/);
+  run("no-head-progress", true, "pair.json", ['    ["Repository.current::Head/empty", "Repository.current::Head/peer"],', ""],
+    "counterexample", /^Completes$/);
+  run("no-find-progress", true, "pair.json",
+    [',\n    ["Repository.find::Known/won", "Repository.find::Known/conflict", "Repository.find::Absent"]', ""],
+    "counterexample", /^Completes$/);
   run("no-commit-progress", true, "pair.json", ['    ["Repository.apply::Stored"],', ""],
     "counterexample", /^Completes$/);
   run("no-present-object", true, "recipient.tla.in",

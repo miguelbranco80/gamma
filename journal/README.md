@@ -116,3 +116,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 50. [An observation that expires](2026-12-14-again.md) checks the next Git edit and payout retry with the same temporal predicate.
 51. [A timed request can always get a prompt answer](2026-12-14-timeout-again.md) shows two ways a generated progress check can erase an infinite retry.
 52. [A reply type cannot promise delivery](2026-12-14-an-answer-isnt-a-promise.md) separates permission to close a handle from progress at the recipient.
+53. [An active worker that looks idle](2026-12-14-identical-replies.md) removes each progress promise and withholds a real ledger receipt with both entries already stored.

@@ -12,8 +12,10 @@ Row(e, n, a, loc) == [event |-> e, dest |-> n, answer |-> a, at |-> loc]
 
 @SAMPLES@
 
-VARIABLES pc, waiting, active, worker, serial, world, last
-vars == <<pc, waiting, active, worker, serial, world, last>>
+\* Consecutive identical deliveries can change no frame, queue or event
+\* label. The bit distinguishes a scheduled retry from doing nothing.
+VARIABLES pc, waiting, active, worker, serial, world, last, turn
+vars == <<pc, waiting, active, worker, serial, world, last, turn>>
 View(i) == ClientNode(i,pc[i]).view
 Due(i) == ClientNode(i,pc[i]).effect
 Done(i) == ClientNode(i,pc[i]).terminal
@@ -31,6 +33,7 @@ Init ==
     /\ worker = [k \in Stores |-> 0] /\ serial = [k \in Stores |-> 1]
     /\ waiting = [k \in Stores |-> <<>>] /\ active = waiting
     /\ world = InitialWorld
+    /\ turn = FALSE
     /\ last = <<"Start",0,"","">>
 
 Available(i,r) ==
@@ -38,6 +41,7 @@ Available(i,r) ==
     ELSE Receive(world,i,<<i>>,0,Due(i),r.event)
 
 Client(i,allowed) ==
+    /\ turn' = ~turn
     /\ Due(i) # Port
     /\ \E r \in ClientRows(i,pc[i]) :
          /\ allowed = {} \/ r.event \in allowed
@@ -49,6 +53,7 @@ Client(i,allowed) ==
     /\ UNCHANGED <<active,worker,serial>>
 
 Flush(k) ==
+    /\ turn' = ~turn
     /\ worker[k] = 0 /\ waiting[k] # <<>>
     /\ \E r \in Starts(waiting[k],serial[k]) :
          /\ active' = [active EXCEPT ![k] = waiting[k]]
@@ -70,6 +75,7 @@ Commit(k,r,i) ==
          /\ last' = <<r.event,i,c.event,r.at>>
 
 Worker(k,allowed) ==
+    /\ turn' = ~turn
     /\ worker[k] # 0 /\ active[k] # <<>>
     /\ LET i == Head(active[k])
        IN \E r \in WorkerRows(worker[k]) :
