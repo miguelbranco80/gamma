@@ -9,6 +9,7 @@
 //   4. Real `SqliteGammaStore` adapter mutant dropping outbox insert on `Budget::Fail` -> REJECTED by TLC (`Deadlock reached`).
 
 import assert from "node:assert/strict";
+import { modelCheck } from "../../tlc.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -72,29 +73,11 @@ NoLateRetry == [][past_safe_until =>
 `);
     fs.appendFileSync(cfg, "\nPROPERTY NoLateRetry\n");
 
-    const tlc = spawnSync(
-      "java",
-      [
-        "-XX:+UseParallelGC",
-        "-cp",
-        TLC_JAR,
-        "tlc2.TLC",
-        "-workers",
-        "1",
-        "-cleanup",
-        "-config",
-        cfg,
-        path.join(tlaDir, "PayoutPolicy.tla"),
-      ],
-      { encoding: "utf8", cwd: tlaDir },
-    );
-
     return {
       checkStatus: 0,
       checkOutput,
       model,
-      tlcStatus: tlc.status ?? 1,
-      tlcOutput: `${tlc.stdout}${tlc.stderr}`,
+      ...modelCheck(TLC_JAR, path.join(tlaDir, "PayoutPolicy.tla"), cfg),
     };
   } finally {
     fs.rmSync(workDir, { recursive: true, force: true });

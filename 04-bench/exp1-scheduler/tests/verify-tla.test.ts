@@ -5,6 +5,7 @@
 //      are caught automatically by TLC from the exact same `.gamma` source!
 
 import assert from "node:assert/strict";
+import { modelCheck } from "../../tlc.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -22,47 +23,29 @@ function compileAndRunTlc(gammaSource: string): {
   checkOutput: string;
   tlcStatus: number;
   tlcOutput: string;
-  tlaDir: string;
 } {
   assert.ok(fs.existsSync(TLC_JAR), `tla2tools.jar not found at ${TLC_JAR} (set TLC_JAR env var)`);
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-tlc-"));
-  const srcFile = path.join(workDir, "scheduler.gamma");
-  const tlaDir = path.join(workDir, "tla");
-  fs.writeFileSync(srcFile, gammaSource, "utf8");
+  try {
+    const srcFile = path.join(workDir, "scheduler.gamma");
+    const tlaDir = path.join(workDir, "tla");
+    fs.writeFileSync(srcFile, gammaSource, "utf8");
 
-  const chk = spawnSync(GAMMA_BIN, ["check", srcFile], { encoding: "utf8" });
-  const checkOutput = `${chk.stdout}${chk.stderr}`;
-  if ((chk.status ?? 1) !== 0) {
-    return { checkStatus: chk.status ?? 1, checkOutput, tlcStatus: -1, tlcOutput: "", tlaDir };
-  }
+    const chk = spawnSync(GAMMA_BIN, ["check", srcFile], { encoding: "utf8" });
+    const checkOutput = `${chk.stdout}${chk.stderr}`;
+    if ((chk.status ?? 1) !== 0) {
+      return { checkStatus: chk.status ?? 1, checkOutput, tlcStatus: -1, tlcOutput: "" };
+    }
 
-  const gen = spawnSync(GAMMA_BIN, ["tla", srcFile, tlaDir], { encoding: "utf8" });
-  assert.equal(gen.status, 0, `gamma tla failed:\n${gen.stderr}`);
+    const gen = spawnSync(GAMMA_BIN, ["tla", srcFile, tlaDir], { encoding: "utf8" });
+    assert.equal(gen.status, 0, `gamma tla failed:\n${gen.stderr}`);
 
-  const tlc = spawnSync(
-    "java",
-    [
-      "-XX:+UseParallelGC",
-      "-cp",
-      TLC_JAR,
-      "tlc2.TLC",
-      "-workers",
-      "1",
-      "-cleanup",
-      "-config",
-      path.join(tlaDir, "TaskScheduler.cfg"),
-      path.join(tlaDir, "TaskScheduler.tla"),
-    ],
-    { encoding: "utf8", cwd: tlaDir },
-  );
-
-  return {
-    checkStatus: 0,
-    checkOutput,
-    tlcStatus: tlc.status ?? 1,
-    tlcOutput: `${tlc.stdout}${tlc.stderr}`,
-    tlaDir,
-  };
+    return {
+      checkStatus: 0,
+      checkOutput,
+      ...modelCheck(TLC_JAR, path.join(tlaDir, "TaskScheduler.tla"), path.join(tlaDir, "TaskScheduler.cfg")),
+    };
+  } finally { fs.rmSync(workDir, { recursive: true, force: true }); }
 }
 
 describe("Single-source TLA+ / TLC verification (generated directly from scheduler.gamma AST)", () => {

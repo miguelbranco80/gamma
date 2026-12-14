@@ -2,6 +2,8 @@
 
 The original experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.
 
+[Shared TLC test runner](tlc.ts) for the scheduler and payout runs the full configuration first. For releases that omit the violated temporal property name, it repeats the failure with each candidate in isolation and retains the original verdict. Run `npm run verify:tla` at the root with `TLC_JAR` set to the absolute jar path or use `tools/tla2tools.jar`.
+
 ## Controlled experiments
 
 - [One Writer serving two payouts](exp3-embedding/README.md) compares Rust and TypeScript decisions through SQLite restarts, checks the composed model with TLC and uses Lean and Z3 for smaller claims. [Five scripted releases](exp3-embedding/README.md#five-scripted-releases) expose a client error invisible to that model.
