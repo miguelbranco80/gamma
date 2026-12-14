@@ -29,6 +29,7 @@ export function renderSummary(results) {
   }
   summary.push("", "### How to read the other checks", "",
     "- `proofs/report.json` covers the exported payment calculation and four argument selectors. It trusts the translation to Lean.",
+    "- `public-*/report.json` covers finite examples and all declared answer variants for each task. Public contracts, arguments and views are checked separately from TLC.",
     "- `payments/report.json` covers the sampled two-caller model and SQLite replay. A passing negative control means the expected failure was detected.",
     "- Process tests use local recipients. Production evidence, caller authentication and external availability remain integration responsibilities.",
     "", "### All checks", "",

@@ -99,6 +99,42 @@ function annotate(file, line, message) {
     console.log("::error file=" + file + ",line=" + (line || 1) + "::" + text);
   }
 }
+// Review changes to these files separately from the programs. A shared
+// fixture must not silently drift in the same direction as the implementation.
+const publicChecks = [
+  {
+    dir: "04-bench/exp4-payments", tasks: ["payout", "payout-v2"], events: 12,
+    contract: "1515ea78245bb68027991240a117ec0f68b7e04ae4b969c415b2b0ef5aa1e631",
+    examples: "b45a0ef6c034e22342086e4f93bd234917d5b316d77fac0afa63747bebe86d40",
+  },
+  {
+    dir: "04-bench/exp5-publish", tasks: ["publish"], events: 7,
+    contract: "3da5cbcd52e6d3261751bd98204482f8331204e1635d94f5927103922b515fd5",
+    examples: "3446edde556f657fa4b605d78c4c8cf14582c26431e464db1dbd7ef6ca2af01f",
+  },
+];
+
+function observations() {
+  for (const check of publicChecks) for (const task of check.tasks) {
+    const dest = path.join(out, "public-" + task);
+    const source = path.join(check.dir, task + ".gamma");
+    const contract = path.join(check.dir, "promises.json");
+    if (!gate("Public observations " + task, gamma, "observe", source, "--contract", contract, "--out", dest)) {
+      annotate(source, 1, "Run gamma observe " + source + " --contract " + contract);
+      continue;
+    }
+    const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
+    const table = JSON.parse(readFileSync(path.join(dest, "transitions.json"), "utf8"));
+    const ok = report.schema === 1 && report.status === "sampled" && report.file === source &&
+      report.inputs.contract === check.contract && report.inputs.examples === check.examples &&
+      report.clients.length === 2 && table.length === 2 &&
+      report.clients.every((client, i) => client.observations.length === check.events &&
+        client.frames === table[i].nodes.length && client.edges === table[i].rows.flat().length);
+    results.push({ name: "Public examples and contract " + task, ok });
+    if (!ok) annotate(contract, 1, "Contract, examples or client coverage changed");
+  }
+}
+
 function checkSnapshot(file, compiled) {
   const ok = readFileSync(file).equals(readFileSync(compiled));
   results.push({ name: file, ok });
@@ -240,13 +276,14 @@ function composition() {
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
     compatibility();
+    observations();
     calculations();
     for (const program of programs) verify(program);
     composition();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
-    gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "scripts/evidence.test.mjs");
+    gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "scripts/evidence.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {
