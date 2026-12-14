@@ -38,6 +38,8 @@ test("audit exits distinguish matched, contradicted, inconclusive and malformed 
   h.statement.entries = [];
   h.statement.complete = false;
   assert.equal(audit(2).status, "inconclusive");
+  h.results.push({ operation: h.orders[0].operation, value: { tag: "Paid", value: "different" } });
+  assert.equal(audit(1).problems[0].reason, "conflicting-results");
   h.orders = [];
   assert.equal(audit(3).status, "invalid");
   assert.match(run(["audit", contract, file, "--require", "Outcome_Other"], 3).message, /required/);

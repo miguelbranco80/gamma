@@ -220,7 +220,7 @@ The inputs are JSON data. An order binds an independent operation reference to t
 | `inconclusive` | 2 | Incomplete statement, missing caller result, unresolved operation or missing attribution |
 | `invalid` | 3 | Malformed input, missing required rule or unreadable file |
 
-An incomplete history still fails on a visible contradiction. A complete statement describes one observation time. Obtain it from the recipient independently of the client. [The runtime wrapper](../runtime/README.md#guarding-both-routes-to-success) can use the same rule while the application is running.
+An incomplete history still fails on a visible contradiction. Two distinct confirmations for the same order, an impossible public answer or one receipt claimed by different orders are violations even without a complete statement. A receipt from an unattributed row can contradict an order but cannot establish a match. A complete statement describes one observation time. Obtain it from the recipient independently of the client. [The runtime wrapper](../runtime/README.md#guarding-both-routes-to-success) can use the same rule while the application is running.
 
 ## Checking the public promise
 

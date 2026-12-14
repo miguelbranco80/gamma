@@ -165,3 +165,28 @@ test("the generated method for an idempotent operation may repeat a matching req
     lookup: { ...spec.lookup, op: "Office.sendLabel" } });
   assert.throws(() => collision.guard({ Office: office }, f.source), /Ambiguous adapter/);
 });
+
+test("partial evidence cannot excuse incompatible confirmations or an impossible public answer", () => {
+  const rule = defineOutcome({ ...spec, confirmed: { id: "$args.id", copies: ["$receipt", "$receipt"], literal: "$$receipt" } });
+  const { order } = fixture();
+  const answer = (operation: string, first: unknown, second = first, id = "unseen") =>
+    ({ operation, value: { id, copies: [first, second], literal: "$receipt" } });
+  const check = (...results: unknown[]) => rule.audit({ orders: [order, { ...order, operation: "B" }],
+    statement: { complete: false, entries: [] }, results });
+  const a = answer("A", "r");
+  assert.equal(check(a, a, answer("B", "r2")).status, "inconclusive");
+  assert.equal(check(a, answer("A", "r2")).problems[0]?.reason, "conflicting-results");
+  assert.equal(check(a, answer("B", "r")).problems[0]?.reason, "reused-receipt");
+  for (const wrong of [answer("A", "r", "r2"), answer("A", "r", "r", "elsewhere"), answer("A", null),
+    answer("A", ""), { operation: "A", value: { tag: "Undeclared" } }]) {
+    assert.equal(check(wrong).problems[0]?.reason, "wrong-result");
+  }
+});
+
+test("an unattributed receipt can contradict the order but cannot establish a match", () => {
+  const f = fixture();
+  f.statement.entries = [{ ...f.entry, operation: null }];
+  assert.equal(f.audit().status, "inconclusive");
+  f.entry.body.id = "other";
+  assert.equal(f.audit().problems[0]?.reason, "wrong-request");
+});

@@ -28,6 +28,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Composition controls](pair-controls.mjs) change a command, queue order, recipient result or progress assumption and check the exact failure. Run `node 04-bench/pair-controls.mjs` with Node 24, installed dependencies, the built compiler and TLC as above. The last line gives the evidence directory.
 
+[Outcome checks](outcomes.test.mjs) exercise the ordinary CLI, SQLite restart evidence and the guarded payment client. [Small exhaustive controls](outcome-controls.test.mjs) compare two independent calculations with the auditor and the compiler's write bound. After [tool setup](../scripts/README.md#tools) and `npm run build:compiler`, run `node --test 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs` from the root.
+
 ## Controlled experiments
 
 - [What did the recipient do?](exp8-outcomes/README.md) changes payment identity and repeats writes in Payout and the Pi parent. It compares policies and command checks with recipient commits, caller receipts and an independent audit.

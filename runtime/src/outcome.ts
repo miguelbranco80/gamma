@@ -161,6 +161,21 @@ function history(value: unknown): asserts value is OutcomeHistory {
   }
 }
 
+// A partial statement can leave the receipt unknown. Bind its first
+// occurrence from the caller and check the entire result against that
+// candidate. Never treat a caller's report as evidence of a commit.
+function reportedReceipt(pattern: unknown, value: unknown): string | null | undefined {
+  if (pattern === "$receipt") return typeof value === "string" && value.length ? value : null;
+  if (pattern && typeof pattern === "object") {
+    for (const [key, child] of Object.entries(pattern)) {
+      const item = value && typeof value === "object" && Object.hasOwn(value, key) ? (value as Dict)[key] : undefined;
+      const found = reportedReceipt(child, item);
+      if (found !== undefined) return found;
+    }
+  }
+  return undefined;
+}
+
 function examine(spec: Contract, evidence: unknown) {
   history(evidence);
   const orders = new Map<string, OutcomeOrder>();
@@ -170,14 +185,16 @@ function examine(spec: Contract, evidence: unknown) {
     orders.set(item.operation, item);
   }
   const rows = new Map<string, OutcomeStatement["entries"][number]>();
-  const receipts = new Set<string>(), observed = new Set<string>();
+  const receipts = new Map<string, Dict>(), observed = new Set<string>();
+  const receiptOwners = new Map<string, string>(), confirmations = new Map<string, unknown>();
   let complete = evidence.statement.complete;
   if (!complete) gaps.push({ reason: "partial-statement" });
   for (const entry of evidence.statement.entries) {
     const { operation, body, receipt } = entry;
     if (receipts.has(receipt)) problems.push({ reason: "reused-receipt", actual: receipt });
-    receipts.add(receipt);
+    receipts.set(receipt, body);
     if (operation === null) { gaps.push({ reason: "unattributed-commit", actual: receipt }); complete = false; continue; }
+    receiptOwners.set(receipt, operation);
     const item = orders.get(operation);
     if (!item) { problems.push({ reason: "unauthorized-commit", operation }); continue; }
     const expected = instantiate(spec, { ...item, receipt }).write.request;
@@ -193,10 +210,32 @@ function examine(spec: Contract, evidence: unknown) {
     const context = { args: item.args, values: item.values ?? {} };
     if (spec.unresolved.some(result => same(expand(result, context), value))) {
       gaps.push({ reason: "unresolved", operation });
-    } else if (row) {
+      continue;
+    }
+    if (confirmations.has(operation) && !same(confirmations.get(operation), value)) {
+      problems.push({ reason: "conflicting-results", operation, actual: value });
+    }
+    confirmations.set(operation, value);
+    if (row) {
       const expected = instantiate(spec, { ...item, receipt: row.receipt }).confirmed;
       if (!same(expected, value)) problems.push({ reason: "wrong-result", operation, expected, actual: value });
-    } else if (complete) problems.push({ reason: "missing-commit", operation });
+    } else if (complete) {
+      problems.push({ reason: "missing-commit", operation });
+    } else {
+      const receipt = reportedReceipt(spec.confirmed, value);
+      if (receipt === null || !same(value, expand(spec.confirmed, { ...context, receipt }))) {
+        problems.push({ reason: "wrong-result", operation, actual: value });
+      } else if (receipt !== undefined) {
+        const owner = receiptOwners.get(receipt);
+        if (owner && owner !== operation) problems.push({ reason: "reused-receipt", operation, actual: receipt });
+        const visible = receipts.get(receipt);
+        if (visible) {
+          const expected = instantiate(spec, { ...item, receipt }).write.request;
+          if (!same(visible, expected)) problems.push({ reason: "wrong-request", operation, expected, actual: visible });
+        }
+        receiptOwners.set(receipt, operation);
+      }
+    }
   }
   for (const operation of orders.keys()) if (!observed.has(operation)) gaps.push({ reason: "missing-result", operation });
   const status = problems.length ? "violated" : gaps.length ? "inconclusive" : "matched";
