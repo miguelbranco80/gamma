@@ -28,7 +28,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Branching initialization.** The model previously selected the first possible initial commit. Refuse an incomplete projection until the exporter can model all alternatives.
+- [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.
 - [ ] **One checked decision for execution and TLA+.** [First compiler milestone](03-designs/standalone-gamma.md#first-compiler-change). Keep the inline and extracted payout rejection paths equivalent, distinguish a real destination change and report unsupported checks against Gamma source in CI.
 
 - [ ] **Losing a sibling during re-entry.** In `Checking`, changing `stay` to `enter` after the first pass cancels the remaining request and resets the timer while keeping its linear handle. All current payout contract checks pass. [A separate TLC invariant caught this](04-bench/payout-translation.md#two-kinds-of-green-tlc-result). Verify that each live check still has the correct request or an explicit recovery route.
@@ -38,7 +38,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **An extracted helper erased the drain destination (`3e5fee0`).** The [regression](journal/2026-12-14-drain-decision.md) checks both forms and the real failure controls. Unsupported enum assignments give `E0802`.
 
 - [ ] **Check inputs can drift unnoticed.** Sending 1 to compliance for an intent of 100 passes all 20 payout tests. Changing only the SQLite serializer produces the same result. [Reproduce both](04-bench/safety-attribution.md). Compare the original intent with what each service received, including the request ID, and associate its actual response with that input.
-- [ ] **Repeated sends collapse in the model.** Duplicating the retry send yields nine calls to the fake bank against a bound of five. TLC still passes because the outbox set records distinct operation names. The independent attempt-count regression fails. Track multiplicity and attempt identity or flag this limitation explicitly.
+- [x] **Repeated sends in one decision (`f623181`).** Duplicating the retry send previously gave nine calls against a bound of five while TLC passed. `E0804` now refuses this projection. Attempt identity across different steps remains outside the model.
 
 - [x] **Deferred FIFO (`3af76f4`):** Validated two early approvals and ignored replay during cancellation. A missing replay fails trace validation. The model bounds the queue at two event tags.
 - [x] **Cutoff polarity and fairness (`44f0e0c`):** `let expired` preserves the model and each inverted guard violates the independent retry policy. See [what the counterexample proved](journal/2026-12-12-payout-model.md).

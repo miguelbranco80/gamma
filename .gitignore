@@ -33,3 +33,4 @@ erl_crash.dump
 *.sqlite-wal
 *.sqlite-shm
 tools/
+gamma-reports/

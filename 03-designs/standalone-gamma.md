@@ -24,7 +24,7 @@ Start with one real failure in [PayoutFlow](../04-bench/exp2-payout/payout.gamma
 3. Compare the committed SQLite trace with the generated model and an independent expectation. Both source forms must reach rejection after draining. Change the destination to cancellation and require the independently specified rejection rule to fail. Remove the wait and require the ownership check to reject it.
 4. Surface unsupported constructs with the relevant source location and affected claim. A required check with missing coverage must block CI.
 
-This is the first milestone. It gives us a concrete test for sharing semantics before introducing more syntax.
+The [regression](../journal/2026-12-14-drain-decision.md) and [verification report](../journal/2026-12-14-verification-report.md) implement this milestone. The [CI command](../scripts/verify.mjs) requires each named property and compares the regenerated source and model with the committed files. Scope is the drain decision and the stated model fragment. Receiver identity and retry policy still need independent tests.
 
 ## Next application milestone
 

@@ -10,6 +10,7 @@
     "04-bench/exp2-payout"
   ],
   "scripts": {
+    "verify": "node scripts/verify.mjs",
     "build:compiler": "npm --workspace @gamma/cli run build",
     "test": "cargo test --manifest-path compiler/Cargo.toml && npm --workspace gamma-exp1-scheduler test && npm --workspace gamma-exp2-payout test",
     "test:app": "npm --workspace gamma-exp1-scheduler run test:app",
