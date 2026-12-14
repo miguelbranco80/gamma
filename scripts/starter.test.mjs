@@ -1,0 +1,72 @@
+// Exercise the exact project a developer gets, in a directory outside this
+// workspace. No node_modules, installed Gamma package or global CLI is needed.
+import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import { test } from "node:test";
+
+const bin = resolve(import.meta.dirname, "../compiler/bin");
+const env = { ...process.env, PATH: bin + delimiter + process.env.PATH };
+// Otherwise nested node --test silently skips all the project's tests.
+delete env.NODE_TEST_CONTEXT;
+function execute(cwd, name, args, expected = 0) {
+  const run = spawnSync(name, args, { cwd, env, encoding: "utf8", timeout: 60000 });
+  assert.ifError(run.error);
+  assert.equal(run.status, expected, run.stdout + run.stderr);
+  return run.stdout + run.stderr;
+}
+
+function project(t) {
+  const path = mkdtempSync(join(tmpdir(), "gamma first "));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  const dir = join(path, "parcel desk");
+  execute(path, "gamma", ["new", dir]);
+  return dir;
+}
+
+test("a new project runs in a sibling directory and cannot replace existing work", t => {
+  const dir = project(t);
+  assert.match(execute(dir, "npm", ["start"]), /Recovered\s+Label P42/);
+  assert.match(execute(dir, "npm", ["test"]), /pass 2\b/);
+  assert.match(execute(dir, "gamma", ["explain", "main.gamma", "Printing"]), /enter Recovering/);
+  assert.match(execute(dir, "gamma", ["build", "main.gamma", "generated.ts", "--locl"], 2), /--local/);
+  const main = join(dir, "main.gamma");
+  writeFileSync(main, "keep my work");
+  assert.match(execute(dir, "gamma", ["new", dir], 1), /already exists/);
+  assert.equal(readFileSync(main, "utf8"), "keep my work");
+});
+
+test("the desk test rejects a misreported label independently of the Gamma source", t => {
+  const dir = project(t);
+  const file = join(dir, "adapters.mjs");
+  const source = readFileSync(file, "utf8");
+  const changed = source.replace('"Label " + row.parcel', '"wrong label"');
+  assert.notEqual(changed, source);
+  writeFileSync(file, changed);
+  assert.match(execute(dir, "npm", ["test"], 1), /wrong label/);
+});
+
+test("the documented edit passes static checks, fails the desk test and has a TLC trace", t => {
+  const dir = project(t);
+  function verify(expected) {
+    const out = join(dir, expected === 0 ? "good" : "bad");
+    execute(dir, "npm", ["run", "verify", "--", "--out", out], expected);
+    return JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+  }
+  const good = verify(0);
+  assert.equal(good.status, "bounded");
+  assert.equal(good.witnesses[0].status, "reached");
+  const main = join(dir, "main.gamma");
+  const source = readFileSync(main, "utf8");
+  const changed = source.replace('Missing => return "Unknown parcel"', "Missing => resume parcel");
+  assert.notEqual(changed, source);
+  writeFileSync(main, changed);
+  execute(dir, "gamma", ["check", "main.gamma"]);
+  assert.match(execute(dir, "npm", ["test"], 1), /Unknown parcel/);
+  const bad = verify(1);
+  assert.equal(bad.status, "counterexample");
+  assert.equal(bad.claims.find(c => c.status === "violated")?.name, "Inv_check_first");
+  assert.equal(bad.trace.at(-1).event, "Desk.check::Missing");
+});

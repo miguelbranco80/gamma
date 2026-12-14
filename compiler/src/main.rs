@@ -11,6 +11,7 @@ mod explain;
 mod json;
 mod parser;
 mod shape;
+mod starter;
 mod projection;
 mod verify;
 
@@ -25,9 +26,10 @@ fn print_usage() {
     eprintln!(
         "gamma {} — standalone compiler, TLA+ and pure Lean exporter\n\n\
          usage:\n  \
+           gamma new <new-directory>\n  \
            gamma check <file.gamma>\n  \
            gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
-           gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
+           gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]\n  \
            gamma lean <file.gamma> <function>\n  \
            gamma lean <file.gamma> --enforce <External.operation>\n  \
            gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
@@ -71,7 +73,7 @@ fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Resu
 
 fn main() {
     let args: Vec<String> = env::args().collect();
-    if args.len() == 2 && (args[1] == "--help" || args[1] == "-h") {
+    if args.len() == 2 && matches!(args[1].as_str(), "--help" | "-h" | "help") {
         print_usage();
         return;
     }
@@ -86,6 +88,18 @@ fn main() {
 
     let cmd = args[1].as_str();
     let input_path = &args[2];
+    if cmd == "new" {
+        if args.len() != 3 || input_path.starts_with('-') {
+            eprintln!("usage: gamma new <new-directory>");
+            process::exit(2);
+        }
+        if let Err(err) = starter::create(Path::new(input_path)) {
+            eprintln!("gamma new: {input_path}: {err}");
+            process::exit(1);
+        }
+        println!("Created {input_path}. Open main.gamma and run npm start or npm test inside the project.");
+        return;
+    }
     if cmd == "compat" {
         process::exit(compat::run(input_path, &args[3..]));
     }
@@ -193,19 +207,32 @@ fn main() {
             }
         }
         "build" => {
-            if args.len() < 4 {
-                eprintln!("usage: gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]");
+            let [out_path, flags @ ..] = &args[3..] else {
+                eprintln!("usage: gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]");
                 process::exit(2);
-            }
-            let out_path = &args[3];
-            let runtime_import = if args.len() >= 6 && (args[4] == "--runtime-import" || args[4] == "--runner-import") {
-                args[5].as_str()
-            } else {
-                "@gamma/runtime"
+            };
+            let specifier = match flags {
+                [] => Some("@gamma/runtime"),
+                [flag] if flag == "--local" => None,
+                [flag, value] if matches!(flag.as_str(), "--runtime-import" | "--runner-import") => Some(value.as_str()),
+                _ => {
+                    eprintln!("expected --local or --runtime-import <specifier>");
+                    process::exit(2);
+                }
             };
             if let Some(parent) = Path::new(out_path).parent() {
                 let _ = fs::create_dir_all(parent);
             }
+            let local;
+            let runtime_import = if let Some(specifier) = specifier {
+                specifier
+            } else {
+                local = starter::local_runtime(Path::new(out_path)).unwrap_or_else(|err| {
+                    eprintln!("gamma build: {err}");
+                    process::exit(1);
+                });
+                local.as_str()
+            };
             let filename = Path::new(input_path)
                 .file_name()
                 .and_then(|s| s.to_str())

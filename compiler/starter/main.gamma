@@ -1,0 +1,40 @@
+module Dispatch
+version 1
+
+external Desk {
+  send readonly check(parcel: String, timeout: Duration) -> Ready | Missing | TimedOut
+  send issue(key: String, parcel: String, timeout: Duration) -> Printed(String) | TimedOut | UncertainCrash
+  send readonly lookup(key: String, timeout: Duration) -> Found(String) | TimedOut
+}
+
+event { Cancel }
+
+task Dispatch(operation: String, parcel: String) -> String key operation uses Desk {
+  let item: String = await Desk.check(parcel, timeout: 5s) as Checking {
+    Ready => resume parcel
+    Missing => return "Unknown parcel"
+    TimedOut => retry
+    on Cancel => return "Cancelled"
+  }
+  let label: String = await Desk.issue(operation, item, timeout: 5s) as Printing {
+    ignore Cancel
+    Printed(code) => resume code
+    TimedOut | UncertainCrash => await Desk.lookup(operation, timeout: 5s) as Recovering {
+      ignore Cancel
+      Found(code) => resume code
+      TimedOut => retry
+    }
+  }
+  return label
+}
+
+view v1 -> String {
+  Checking => "Checking parcel"
+  Printing => "Printing label"
+  Recovering => "Looking up label"
+  Returned(answer) => answer
+}
+
+contract {
+  enforce original_parcel on Desk.issue(key, sent) => key == operation && sent == parcel
+}

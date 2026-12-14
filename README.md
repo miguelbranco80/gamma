@@ -4,6 +4,19 @@ A long-lived CS, programming-languages, and systems-engineering lab by [Miguel B
 
 Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ldots$) — a foundational constant linking discrete harmonic sums and continuous logarithms whose irrationality remains an open question nearly three centuries after Euler introduced it.
 
+## Try it in a new directory
+
+From the checkout on macOS or Linux, use Node 24 with npm and Rust with Cargo. The [parcel desk](compiler/starter/README.md) stores a label, loses the reply, closes both SQLite databases and recovers the label.
+
+```sh
+npm run hello -- ../my-desk
+export PATH="$PWD/compiler/bin:$PATH"
+cd ../my-desk
+npm test
+```
+
+`npm run hello` alone runs in a temporary directory. Both paths work without a package install, Java or Lean. The [language reference](QUICKSTART.md) covers the syntax.
+
 ## Guiding question
 
 > When AI coding agents make writing code cheap, what language primitives, module boundaries, effect rules, failure models, and verification mechanisms keep a software artifact genuinely maintainable over time — resisting entropy across refactors, feature additions, live upgrades, and sloppy changes?

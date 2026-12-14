@@ -1,0 +1,11 @@
+{
+  "name": "parcel-desk",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node demo.mjs",
+    "test": "npm run build && node --test desk.test.mjs",
+    "verify": "gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"
+  }
+}

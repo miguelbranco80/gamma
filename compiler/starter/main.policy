@@ -1,0 +1,4 @@
+contract {
+  invariant check_first: always (pending(Desk.issue) ==> seen(Desk.check::Ready))
+  witness can_print: pending(Desk.issue)
+}

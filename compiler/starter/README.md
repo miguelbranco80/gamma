@@ -1,0 +1,34 @@
+# Your parcel desk
+
+Use Node 24, npm and the Gamma CLI on your PATH. If you opened another terminal, run `export PATH="$PWD/compiler/bin:$PATH"` from the Gamma checkout first. This project uses the runtime from that checkout. No package installation is needed.
+
+```sh
+npm start
+npm test
+gamma explain main.gamma Printing
+```
+
+[The task](main.gamma) checks parcel `P42`, issues its label and looks it up after a lost reply. [The desk](adapters.mjs) writes the label to its own SQLite file before returning `TimedOut`. [The demo](demo.mjs) closes both databases and resumes the same ticket. Each run uses a fresh temporary directory. [The tests](desk.test.mjs) check the actual number of commands and stored labels.
+
+Try changing `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Run `gamma check main.gamma` and then `npm test`. The change is well typed. The test shows an unknown parcel reaching the printer. Restore the original line before continuing.
+
+If Java and TLC are installed, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The model observes the order of events. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.
+
+## Keep your own tickets
+
+```sh
+gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual
+```
+
+Send each line separately, then press Ctrl-D.
+
+```jsonl
+{"op":"submit","scope":"shop","id":"11","args":{"parcel":"P42"}}
+{"op":"step"}
+{"op":"step"}
+{"op":"status","scope":"shop","id":"11","view":"v1"}
+```
+
+Run the same command again. Send `{"op":"step"}` followed by the status line. Expect `Label P42`. Use a new ID to try another parcel. Keep these local databases together. The demo uses trusted local input and simulated printing.
+
+To adapt the example, change the declarations and task in `main.gamma`, implement the matching methods in `adapters.mjs` and update the public expectations in your tests and policy. The generated `openDispatch` function is named for the task. Rebuild with `npm run build`. Never edit `generated.ts` by hand.

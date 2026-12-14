@@ -4,13 +4,15 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 
 ## What it does
 
+- **`gamma new <new-directory>`** creates a [parcel desk](starter/README.md) with a task, SQLite adapter, executable tests and separate policy. It refuses existing directories.
+
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`, `E0704`).
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
 - **[`gamma lean <file.gamma> --enforce External.operation`](#checking-request-rules)** exports the conjunction of matching request predicates.
 - **[`gamma lean <task.gamma> --argument External.method.parameter[.field]`](#checking-an-outgoing-argument)** — Exports the selected argument at its actual task call sites.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
-- **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
+- **`gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
 - **[`gamma verify <file.gamma>`](#checking-a-contract)** — Runs TLC and relates its counterexample to Gamma source lines.
 - **`gamma tla <file.gamma> <out_dir>`** — Emits `<Module>.tla` and `<Module>.cfg` from the shared decision tree (supporting both single-send and multi-send / `Option<linear>` machines) for TLC model checking and runtime trace validation.
@@ -30,6 +32,10 @@ The [TypeScript generator](src/codegen_ts/protocol.rs) emits `machine.protocol` 
 Generated `machine.source` records each explicit handler and source line, deferred inputs and timer declarations from the same decision tree. A [migration regression](../04-bench/exp4-payments/release.test.ts) uses this table to reject a pending post migrated to a lookup wait. This is a runtime check of the current handlers. For a static comparison supply both source releases to `gamma compat`.
 
 ## Build & invoke
+
+For a first run with Node 24, npm and Rust, use `npm run hello -- ../my-desk` from the checkout. Set `export PATH="$PWD/compiler/bin:$PATH"` in that shell before leaving the checkout. In any new directory, `gamma new example` generates another [independent project](starter/README.md). `cd example` and run `npm test`. Run `node --test scripts/starter.test.mjs` from the checkout with TLC installed to check the complete exercise.
+
+`gamma build main.gamma generated.ts --local` writes a relative import of this checkout's runtime. Rebuild after moving either directory. The default package import is for installed workspace packages. Use `--runtime-import` to supply your own module specifier.
 
 From the repository root:
 
