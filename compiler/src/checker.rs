@@ -2361,7 +2361,19 @@ impl<'a> Checker<'a> {
         let Some(contract) = &self.prog.contract else {
             return;
         };
-        let event_tags: BTreeSet<String> = self.prog.events.iter().map(|e| e.tag.clone()).collect();
+        let mut event_tags: BTreeSet<String> = self.prog.events.iter().map(|e| e.tag.clone()).collect();
+        // A required answer can be absent from the implementation. The
+        // declaration is the interface against which we check the contract.
+        if let Some(machine) = &self.prog.machine {
+            for ext in self.prog.externals.iter().filter(|e| machine.uses.contains(&e.name)) {
+                for op in &ext.ops {
+                    if let ExternalOp::Send { name, replies, local, .. } = op {
+                        if *local && !machine.is_task { continue; }
+                        event_tags.extend(replies.iter().map(|r| format!("{}.{name}::{}", ext.name, r.tag)));
+                    }
+                }
+            }
+        }
         let mut names = BTreeSet::new();
         let mut fair = BTreeSet::new();
         for item in &contract.items {

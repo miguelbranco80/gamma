@@ -438,3 +438,26 @@ contract {
     assert.ok(verify(invalid).diagnostics.some(d => d.code === "E0706"));
   }
 });
+
+test("seen remembers a handled reply from the specified operation, without making delivery fair", t => {
+  const { verify, out } = fixture(t);
+  const add = name => source.replace("contract {", "contract {\n  invariant evidence: always " +
+    "(is_terminal ==> (seen(Failed) && seen(" + name + ")))");
+  const good = verify(add("Compliance.cancel::Drained"), ["--out", out, "--require", "Inv_evidence"]);
+  assert.equal(good.status, "bounded", JSON.stringify(good.diagnostics));
+  const tla = readFileSync(path.join(out, "Drain.tla"), "utf8");
+  assert.match(tla, /ObservedReplies == \{"Compliance.cancel::Drained"\}/);
+  assert.match(tla, /seen' = seen \\cup \{"Compliance.cancel::Drained"\}/);
+  const denied = verify(add("Compliance.cancel::TimedOut"));
+  assert.equal(denied.status, "counterexample", JSON.stringify(denied.diagnostics));
+  assert.deepEqual(denied.weakFairness, good.weakFairness);
+  assert.equal(denied.trace.at(-1).event, "Compliance.cancel::Drained");
+  assert.equal(denied.claims.find(c => c.status === "violated").name, "Inv_evidence");
+  for (const name of ["NotAnEvent", "Compliance.cancel::Other", "Compliance.start::Drained", "Unused.cancel::Drained"]) {
+    const wrong = verify(add(name).replace("external Compliance", "external Unused { send cancel(id: String, " +
+      "timeout: Duration) -> Drained | TimedOut | UncertainCrash }\nexternal Compliance"));
+    assert.equal(wrong.status, "invalid", name);
+    assert.ok(wrong.diagnostics.some(d => d.code === "E0607" && d.message.includes(name)),
+      JSON.stringify(wrong.diagnostics));
+  }
+});

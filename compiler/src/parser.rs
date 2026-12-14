@@ -838,7 +838,7 @@ impl Parser {
             TokKind::Ident(ref s) if s == "seen" => {
                 let line = self.bump().line;
                 self.expect(TokKind::LParen)?;
-                let (ev, _) = self.expect_ident()?;
+                let (ev, _) = self.parse_event_key()?;
                 self.expect(TokKind::RParen)?;
                 Ok(Formula::Seen(ev, line))
             }

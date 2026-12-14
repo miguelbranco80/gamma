@@ -89,6 +89,16 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
+    // Avoid a power set of histories for every declared reply. Record
+    // exactly the reply tags mentioned in a checked property.
+    let mut observed = BTreeSet::new();
+    for item in prog.contract.iter().flat_map(|c| &c.items) {
+        if let ContractItem::Invariant { formula, .. } | ContractItem::Liveness { formula, .. } = item {
+            collect_seen(formula, &mut observed);
+        }
+    }
+    observed.retain(|key| all_reply_keys.contains(key));
+
     let user_enums = crate::projection::enums(prog);
 
     // Collect all linear type names (across imported + current modules)
@@ -232,6 +242,10 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "States == {{{}}}", quote_set(&all_states));
     let _ = writeln!(tla, "TerminalStates == {{{}}}", quote_set(&terminal_states));
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
+    if !observed.is_empty() {
+        let keys = observed.iter().cloned().collect::<Vec<_>>();
+        let _ = writeln!(tla, "ObservedReplies == {{{}}}", quote_set(&keys));
+    }
     if multi_outbox {
         let _ = writeln!(tla, "OutboxOps == {{{}}}", quote_set(&send_ops));
     } else {
@@ -282,7 +296,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla, "  /\\ deferred \\in Seq(DeferrableEvents) /\\ Len(deferred) <= MaxDeferred");
     let _ = writeln!(tla, "  /\\ replay_pending \\in BOOLEAN");
-    let _ = writeln!(tla, "  /\\ seen \\subseteq GlobalEvents");
+    let domain = if observed.is_empty() { "GlobalEvents" } else { "(GlobalEvents \\cup ObservedReplies)" };
+    let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
     for sf in &slot_fields {
         let _ = writeln!(tla, "  /\\ slot_{} \\in Slot_{}_Values", sf, sf);
@@ -425,7 +440,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         &act,
                         s_tag,
                         ev_key,
-                        is_global,
+                        is_global || observed.contains(ev_key),
                         false,
                         reply_op.as_deref(),
                         is_expired_reply,
@@ -578,7 +593,7 @@ fn emit_action(
     act_name: &str,
     from_state: &str,
     ev_key: &str,
-    is_global: bool,
+    remember: bool,
     is_replay: bool,
     reply_op: Option<&str>,
     is_expired_reply: bool,
@@ -671,7 +686,7 @@ fn emit_action(
         }
     }
 
-    if is_global {
+    if remember {
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{\"{}\"}}", ev_key);
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED seen");
@@ -688,6 +703,20 @@ fn emit_action(
         }
     }
     let _ = writeln!(out);
+}
+
+fn collect_seen(f: &Formula, tags: &mut BTreeSet<String>) {
+    match f {
+        Formula::Seen(tag, _) => { tags.insert(tag.clone()); }
+        Formula::Not(inner, _) => collect_seen(inner, tags),
+        Formula::And(a, b, _) | Formula::Or(a, b, _) |
+        Formula::Implies(a, b, _) | Formula::LeadsTo(a, b, _) => {
+            collect_seen(a, tags);
+            collect_seen(b, tags);
+        }
+        Formula::InState(..) | Formula::IsTerminal(_) | Formula::LinearLive(_) |
+        Formula::Holds(..) | Formula::Pending(..) => {}
+    }
 }
 
 fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
