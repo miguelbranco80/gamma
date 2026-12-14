@@ -21,6 +21,10 @@ const programs = [
   {
     file: "04-bench/exp4-payments/payout-v2.gamma",
     name: "PayoutV2",
+    rules: {
+      approved_order: "Approvals.check", post_order: "Bank.post", lookup_order: "Bank.lookup",
+      ledger_order: "Ledger.record", own_receipt: "Ledger.record::Recorded",
+    },
     required: ["Live_resolve_post"],
   },
   {
@@ -167,6 +171,7 @@ function calculations() {
         && !!obs.identicalTable :
       name === "overflow" ? obs?.gross === 1e12 && obs.mathematicalNet === 990000000000 && obs.rejectedBeforeAdmission === true :
       name === "wrong-call" ? obs?.orders === 1 && obs.rejectedBeforePost === true &&
+        obs.rejectedBeforeQueue === true && obs.adapterControl === true &&
         e.projection === report.results.find(r => r.name === "upgrade")?.projection :
       obs?.orders === 16 && obs.rejectedBeforePost === false;
     const ok = report.ok === true && found.length === 1 && witnesses &&

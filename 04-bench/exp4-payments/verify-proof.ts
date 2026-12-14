@@ -87,7 +87,7 @@ type Payout = typeof import("./generated/payout.ts") | typeof import("./generate
 type Writer = typeof import("./generated/writer.ts");
 
 // Never derive expected fields with the helper being proved.
-async function observe(program: Payout, writer: Writer, work: string, wrongCall: boolean) {
+async function observe(program: Payout, writer: Writer, work: string, wrongCall: boolean, guarded = false) {
   const bank = new Recipients(":memory:");
   const db = join(work, "payments.sqlite");
   const service = program.openPayout({ db, externals: bank.externals, writer: writer.writerProgram, verify: bank.verify });
@@ -101,6 +101,14 @@ async function observe(program: Payout, writer: Writer, work: string, wrongCall:
       assert.deepEqual(program.payment(operation, payee, currency, gross), expected);
       bank.expect(operation, payee, gross);
       const ticket = service.for("test").submit(id, { payee, currency, gross });
+      if (guarded) {
+        await assert.rejects(service.step(), /Contract post_order failed on Bank.post/);
+        assert.equal(inspect.prepare("SELECT 1 FROM outbox WHERE kind = 'Bank.post'").get(), undefined);
+        assert.equal(ticket.status("v2").status, "Pending");
+        assert.equal(bank.calls("post").length, 0);
+        seen.push({ gross, expected, rejectedBeforeQueue: true });
+        continue;
+      }
       await service.step();
       const saved = inspect.prepare(`SELECT payload_json FROM outbox WHERE instance_id = ?
         AND status = 'Pending' AND kind = 'Bank.post'`).get(operation);
@@ -207,9 +215,21 @@ try {
     } else {
       if (c.name === "upgrade") reference = audit.projection;
       if (c.name === "wrong-call") assert.equal(audit.projection, reference);
-      const orders = await observe(program, writer, work, c.name === "wrong-call");
+      const wrong = c.name === "wrong-call";
+      const orders = await observe(program, writer, work, wrong, wrong);
       writeFileSync(join(dir, "orders.json"), JSON.stringify(orders, null, 2) + "\n");
-      observation = { orders: orders.length, rejectedBeforePost: c.name === "wrong-call" };
+      if (wrong) {
+        // Keep the older independent recipient control. Disable only the rule
+        // that now prevents the changed argument from reaching the outbox.
+        const second = join(work, "without-rule");
+        const unguarded = await compile(second, c.module, c.edit, [
+          "enforce post_order on Bank.post(sent, permit) => sent == payment(operation, payee, currency, gross)", "",
+        ]);
+        const queued = await observe(unguarded, writer, second, true);
+        assert.equal(queued.length, 1);
+        writeFileSync(join(dir, "without-rule.json"), JSON.stringify(queued, null, 2) + "\n");
+      }
+      observation = { orders: orders.length, rejectedBeforePost: wrong, rejectedBeforeQueue: wrong, adapterControl: wrong };
     }
     results.push({ ...c, ...audit, argumentsChecked, observation });
     console.log("PASS", c.name, audit.theorem, audit.axioms.join(", "));

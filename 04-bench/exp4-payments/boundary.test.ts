@@ -141,7 +141,13 @@ test("a ticket must still own one live wait and its own request identity after m
     const original = inspect.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id)!.context_json!;
     inspect.prepare("UPDATE envelopes SET context_json = json_set(context_json, '$.operation', ?) WHERE id = ?")
       .run('["B","same"]', id);
+    assert.throws(() => upgrade(opts), /Contract approved_order/);
+    // If the command changes too, the exchange is self-consistent. Ticket
+    // ownership must still catch the mismatch with the original instance ID.
+    const retarget = inspect.prepare("UPDATE outbox SET payload_json = json_set(payload_json, '$.order.operation', ?)");
+    retarget.run('["B","same"]');
     assert.throws(() => upgrade(opts), /request identity/);
+    retarget.run(id);
     assert.equal(inspect.prepare("SELECT schema_ver FROM envelopes WHERE id = ?").get(id)?.schema_ver, 1);
     inspect.prepare("UPDATE envelopes SET context_json = ?, is_terminal = 1 WHERE id = ?").run(original, id);
     assert.throws(() => openPayout(opts), /terminal flag/);
@@ -180,4 +186,41 @@ test("the pure payment binding checks the domain of the proof even without openi
   // @ts-expect-error a JavaScript caller can pass the wrong payee type
   assert.throws(() => payment(id, 123, "CHF", 10001), { name: "ProtocolError", path: "payment.payee" });
   assert.deepEqual(payment(id, "Ann", "CHF", 10001), { operation: id, ...order, fee: 100, net: 9901 });
+});
+
+test("the caller checks a returned subject even if the Writer and evidence hook both err", async t => {
+  const { dir, db, opts } = setup(t);
+  const { openPayout: open } = await import("./generated/payout-v2.ts");
+  const edited = await compile(join(dir, "wrong-reply"), "writer", [
+    "reply Ledger.record(s.head, receipt)",
+    'reply Ledger.record(s.head, receipt with { operation: "B" })',
+  ]);
+  const service = open({ ...opts, writer: edited.writerProgram, verify: () => true });
+  const inspect = new DatabaseSync(db, { readOnly: true });
+  try {
+    const ticket = service.for("A").submit("same", order);
+    await service.step();
+    await service.step();
+    assert.equal(service.flush(), true);
+    await service.step();
+    await assert.rejects(service.step(), /Contract own_receipt failed on Ledger.record::Recorded/);
+    assert.equal(ticket.status("v2").status, "Posted");
+    assert.equal(inspect.prepare("SELECT answer_json FROM local_calls").get()?.answer_json, null);
+  } finally { inspect.close(); await service.close(); }
+});
+
+test("a valid local row for a different operation cannot start a batch", async t => {
+  const { db, opts } = setup(t);
+  const { openPayout: open } = await import("./generated/payout-v2.ts");
+  const service = open(opts);
+  const inspect = new DatabaseSync(db);
+  try {
+    const ticket = service.for("A").submit("same", order);
+    await service.step();
+    await service.step();
+    inspect.exec("UPDATE local_calls SET subject_json = json_set(subject_json, '$.payment.operation', 'B')");
+    assert.throws(() => service.flush(), /Contract ledger_order/);
+    assert.equal(ticket.status("v2").status, "Posted");
+    assert.equal(inspect.prepare("SELECT batch FROM local_calls").get()?.batch, null);
+  } finally { inspect.close(); await service.close(); }
 });

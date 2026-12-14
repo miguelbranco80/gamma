@@ -74,6 +74,12 @@ task Payout(operation: String, payee: String, currency: String, gross: Cents)
 
 contract {
   liveness resolve_post: always (in Posting ~> (in Looking || in Recording || in Returned))
+  enforce approved_order on Approvals.check(sent) => sent == payment(operation, payee, currency, gross)
+  enforce post_order on Bank.post(sent, permit) => sent == payment(operation, payee, currency, gross)
+  enforce lookup_order on Bank.lookup(sent) => sent == payment(operation, payee, currency, gross)
+  enforce ledger_order on Ledger.record(item) => item.payment == payment(operation, payee, currency, gross)
+  enforce own_receipt on Ledger.record::Recorded(item, proof) =>
+    proof.operation == operation && proof.posting == item.posting
   assumes authority: "The approval and bank bind the exact order to the same operation."
   assumes evidence: "The local verifier checks the ledger reference against an independent record."
 }

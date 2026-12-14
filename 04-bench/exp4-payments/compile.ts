@@ -18,12 +18,13 @@ export function replaceOnce(text: string, [before, after]: Edit) {
   return text.replace(before, () => after);
 }
 
-export async function compile<T extends keyof Sources>(dir: string, name: T, edit?: Edit): Promise<Sources[T]> {
+export async function compile<T extends keyof Sources>(dir: string, name: T, edit?: Edit, control?: Edit): Promise<Sources[T]> {
   mkdirSync(dir, { recursive: true });
   copyFileSync(join(import.meta.dirname, "protocol.gamma"), join(dir, "protocol.gamma"));
   const source = name + ".gamma";
   const raw = readFileSync(join(import.meta.dirname, source), "utf8");
-  writeFileSync(join(dir, source), edit ? replaceOnce(raw, edit) : raw);
+  const edited = edit ? replaceOnce(raw, edit) : raw;
+  writeFileSync(join(dir, source), control ? replaceOnce(edited, control) : edited);
   const output = name + ".ts";
   const result = spawnSync(join(import.meta.dirname, "../../compiler/bin/gamma"),
     ["build", source, output, "--runtime-import", import.meta.resolve("@gamma/runtime")],
