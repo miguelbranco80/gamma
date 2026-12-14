@@ -61,3 +61,7 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 6. [One generation number, two owners](2026-12-13-batch-identity.md) follows a stale delivery across a restart and into the wrong batch.
 7. [The read that never happened](2026-12-13-the-missing-read.md) explains why identical state graphs still left a Writer error undetected.
 8. [One embedded application](2026-12-13-one-embedded-application.md) records why composition and host integration are the [next study](../03-designs/composition-and-embedding.md).
+
+## 14 December — One application
+
+1. [What pending means](2026-12-14-what-pending-means.md) fixes the client contract and identifies a second commit in the host.

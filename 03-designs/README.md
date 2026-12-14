@@ -1,6 +1,6 @@
 # Designs & Prototypes (`03-designs/`)
 
-**[Next study — composition and embedding](composition-and-embedding.md).** Sketch one application across the Gamma and TypeScript boundary, then test how its components work together.
+**[Composition and embedding](composition-and-embedding.md)** shows the proposed Gamma application beside the TypeScript host and follows two callers through one shared Writer batch.
 
 Start with [the decision core](decision-core.md) to see payout and Writer in application code, explicit decisions and generated TLA+. See [Gamma from scratch](gamma-from-scratch.md) for the proposed programming model and [what a green build would mean](gamma-verification.md) for the verification and security plan. [What helps people write safe code?](safe-changes.md) explains the [experimental evidence](../04-bench/README.md#controlled-experiments) and the conditions for choosing a smaller library instead.
 

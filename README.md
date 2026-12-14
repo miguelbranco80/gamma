@@ -40,7 +40,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 
 ## Where to start
 
-**[Next study — composition and embedding](03-designs/composition-and-embedding.md).** Write one TypeScript service that combines Gamma functions, payout tasks and a shared Writer machine. Follow two callers through failure, restart and upgrade.
+**[One payment service inside TypeScript](03-designs/composition-and-embedding.md)** pairs proposed Gamma and TypeScript code with the contract old and new callers see during a partial ledger write.
 
 **[Gamma’s core, from code to durable decisions](03-designs/decision-core.md)** follows payout and Writer from proposed application code through two runnable, bounded machine examples to generated TLA+. [Read both TLA+ modules](04-bench/decision-models.md) or [run the experiment](04-bench/decision-core.md) and compare both graphs with the interpreter.
 
