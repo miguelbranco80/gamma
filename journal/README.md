@@ -60,10 +60,11 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 5. [Two ways to miss an input](2026-12-13-two-ways-to-miss-an-input.md) records a timeout for the wrong attempt and a disconnected bank acknowledgment.
 6. [One generation number, two owners](2026-12-13-batch-identity.md) follows a stale delivery across a restart and into the wrong batch.
 7. [The read that never happened](2026-12-13-the-missing-read.md) explains why identical state graphs still left a Writer error undetected.
-8. [One embedded application](2026-12-13-one-embedded-application.md) records why composition and host integration are the [next study](../03-designs/composition-and-embedding.md).
+8. [One embedded application](2026-12-13-one-embedded-application.md) records why we chose to [study composition and host integration together](../03-designs/composition-and-embedding.md).
 
 ## 14 December — One application
 
 1. [What pending means](2026-12-14-what-pending-means.md) fixes the client contract and identifies a second commit in the host.
 2. [Who gets the next receipt?](2026-12-14-writer-head.md) records what a shared batch adds to the model.
 3. [Two places to accept one order](2026-12-14-two-commits.md) records both crash windows and the cost of embedding a task.
+4. [The graph stayed identical](2026-12-14-same-graph.md) explains why the next integration should start with a library.

@@ -20,3 +20,4 @@ tsc -p tsconfig.json
 node trial.ts "$work/graph" "$work"
 node admission.ts "$work/graph" "$work"
 python3 faults.py "$work"
+python3 releases.py "$work"

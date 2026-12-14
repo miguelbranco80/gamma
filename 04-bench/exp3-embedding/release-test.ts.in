@@ -1,0 +1,70 @@
+// One history per ordered pair of releases, process boundary at the outstanding suffix.
+import assert from "node:assert/strict";
+import { loadTable, native } from "./decisions.ts";
+import { type Order } from "./host.ts";
+import { Providers } from "./providers.ts";
+import { open, accept } from "./adapter.ts";
+
+const [path, mode, phase, from, to, fault] = process.argv.slice(2);
+const table = loadTable("graph");
+table.compare();
+const service = open(path + ".sqlite", mode === "native" ? native : table.decide);
+const p = new Providers(path + ".remote.sqlite");
+const ref = Number(from) >= 5 ? { reference: "  order #101  " } : {};
+const order: Order = { id: "same", gross: 10001, payee: "Ann", currency: "CHF", ...ref };
+const a = '[1,"same"]';
+const b = '[2,"same"]';
+if (phase === "start") {
+  for (const i of [1, 2] as const) {
+    service.submit(i, i === 1 ? order : { ...order, payee: "Bob" });
+    assert(service.worker(i, "Open"));
+    const ack = p.post(service.command(i, "Pay"));
+    if (i === 1) {
+      assert(service.worker(i, "Lost"));
+      assert(service.worker(i, "Found", p.lookup(service.command(i, "Lookup").operation)));
+    } else assert(service.worker(i, "Ack", ack));
+  }
+  assert(service.worker(2, "Flush"));
+  const batch = service.db.prepare("SELECT body FROM commands WHERE effect='WriteBoth'").get()!;
+  p.write(JSON.parse(String(batch.body)), 1);
+  assert(accept(service, p, 2, p.receipt(b)));
+  assert(service.worker(1, "Uncertain"));
+} else {
+  const ticket = service.submit(1, order);
+  assert.deepEqual(ticket.status(1), { status: "Pending" });
+  assert.deepEqual(service.resume(2, "same").status(1), { status: "Paid", receipt: "bank/" + b });
+  if (Number(from) >= 5) {
+    const conflict = { ...order, reference: "different" };
+    assert.throws(() => service.submit(1, conflict), /conflicting intent/);
+  }
+  p.finish();
+  const r = p.receipt(a);
+  if (fault === "swapped") {
+    const wrong = { ...r, entry: p.receipt(b).entry };
+    const accepted = accept(service, p, 1, wrong);
+    if (Number(to) < 4) {
+      assert(accepted);
+      assert.deepEqual(ticket.status(2), { status: "Paid", receipt: r.posting, entry: "entry/" + b });
+      console.log("wrong entry exposed");
+    } else {
+      assert(!accepted);
+      assert.deepEqual(ticket.status(1), { status: "Pending" });
+      console.log("mismatch blocked");
+    }
+  }
+  if (fault === "healthy" || Number(to) >= 4) {
+    assert(accept(service, p, 1, r));
+    assert.deepEqual(ticket.status(1), { status: "Paid", receipt: "bank/" + a });
+    assert.deepEqual(ticket.status(2), {
+      status: "Paid", receipt: "bank/" + a, entry: "entry/" + a, ...ref
+    });
+  }
+  const calls = p.db.prepare("SELECT body FROM calls ORDER BY seq").all();
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(x => JSON.parse(String(x.body))), [
+    { owner: 1, operation: a, net: 9901, gross: 10001, payee: "Ann", currency: "CHF", id: "same" },
+    { owner: 2, operation: b, net: 9901, gross: 10001, payee: "Bob", currency: "CHF", id: "same" },
+  ]);
+}
+service.close();
+p.close();

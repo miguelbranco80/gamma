@@ -53,7 +53,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **An adapter can return a valid envelope with the wrong evidence.** [The receipt mutation](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) returned B’s entry under A’s matching operation and posting. Bind all fields to independently verified evidence before discharging a caller.
+- [ ] **An adapter can return a valid envelope with the wrong evidence.** [The receipt mutation](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) returned B’s entry under A’s matching operation and posting. The [R4 control](04-bench/exp3-embedding/README.md#five-scripted-releases) checks an authoritative record first. Prevent bypass via the raw worker API and require independent evidence or a declared trust assumption.
 - [ ] **Host acceptance and Gamma admission can diverge.** A host saving its order and starting a task in two separate commits can strand either side after a crash. The [three-database probe](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) reproduced both crashes. Specify one authoritative acceptance record and a supported delivery and retry API.
 - [ ] **Composition inside a host application.** The [embedding design](03-designs/composition-and-embedding.md) must account for one caller across a machine, a task, a shared Writer and host adapters. A [bounded hand lowering](04-bench/exp3-embedding/README.md#what-the-typescript-application-actually-runs) survived restart and retry. Check source lowering and automatic recovery in the actual runner.
 

@@ -1,6 +1,6 @@
 # One payment service inside a TypeScript application
 
-**Design sketch · 14 December 2026.** The question is whether a developer can move a risky operation into Gamma without rewriting their service. Read the public promise and both sides of the call first. These are proposed interfaces. The [current compiler](../QUICKSTART.md) does not accept this application.
+**Design sketch · 14 December 2026.** The question is whether a developer can move a risky operation into Gamma without rewriting their service. Read the public promise and both sides of the call first. These are proposed interfaces. The [current compiler](../QUICKSTART.md) does not accept this application. [Jump to the findings and recommendation](#what-i-would-build-next).
 
 ## What does the caller get?
 
@@ -136,13 +136,25 @@ An existing orders table introduces a **second commit**. Suppose the host sets `
 4. Restart and upgrade. A retries through v1 and still sees `Pending`. The new client sees `Posted`. A cancellation is too late. Neither client may trigger a new payment.
 5. Replay B's receipt, then deliver A's. Only the latter can finish A. Both clients get their own receipts. Also test the opposite order and a crash on either side of each commit.
 
-## How to judge it
+## What I would build next
 
-The [bounded experiment](../04-bench/exp3-embedding/README.md) exercises a hand lowering of these decisions. Its proofs cover the fee and the Writer cursor separately. The [TypeScript replay](../04-bench/exp3-embedding/README.md#what-the-typescript-application-actually-runs) runs the key failure timeline and compares an independent decision function.
+**Keep functions, tasks and machines together. Build the first integration as a small TypeScript library backed by the decision core. Defer a compiler rebuild.** The [executable study](../04-bench/exp3-embedding/README.md) found a reason to model the shared Writer, and no evidence yet that a new language handles the host boundary better.
 
-1. Define the minimal language and operational rules the example needs. Keep the present compiler and runner as controls. Try a small Rust interpreter over the typed decisions with SQLite before adding a second execution backend.
-2. Generate a **composed** TLA+ model. Compare its reachable behavior with execution. Independently observe client results, stored commands and fake bank and ledger records. Check required inputs and progress as well as safety.
-3. Use the [verification plan](gamma-verification.md) to test local calculations with SMT or Dafny, study Lean proofs of ownership and translation, and inject faults into the application and host adapters. Record the bounds, trust assumptions and any gaps in CI coverage.
-4. Repeat the [maintenance comparison](../04-bench/agent-maintenance.md) against a strong TypeScript implementation. Measure review effort, including host code. If critical promises still rely on callers remembering an unchecked convention, redesign that boundary. If a library gives comparable protection with less work, prefer it.
+- **Inside the application**, a task can read as a sequence while Writer arbitrates several callers. The crucial shared update is the transfer of the head on a partial confirmation. Forget it and one task can wait forever. TLC caught that edit. A small Lean proof checks the order of the remaining callers for an arbitrary list. The application source above still needs a checked lowering.
+- **At admission**, placing a task call beside an existing database commit leaves two independent failure windows. Both occurred in the [host probe](../04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model). Offer two explicit integration paths. Let Gamma own acceptance and issue the ticket directly, or let the existing host persist a delivery in the same transaction as its order. A host-owned submission gets a local acknowledgment first. It only gets a Gamma ticket once delivery succeeds.
+- **At completion**, the adapter handed A the wrong ledger entry despite matching the operation and posting. [Five scripted releases](../04-bench/exp3-embedding/README.md#five-scripted-releases) changed what callers received while leaving the Rust graph identical. Require a checked, opaque confirmation at the worker boundary. Keep raw confirmation private. Validate the full evidence against an authoritative source, or document exactly which provider statement must be trusted. If the evidence is inconclusive, keep the obligation live.
 
-The decision to rebuild Gamma remains open.
+Here is the additional TypeScript I would want when the host already owns the order transaction. This is a proposal. The executable probe uses explicit SQLite statements.
+
+```ts
+await shop.transaction(async tx => {
+  await orders.markSubmitted(tx, customer, order.id)
+  await payments.enqueue(tx, customer, order)
+})
+```
+
+Both writes use the same host transaction. A dispatcher retries the original request until it has recorded the returned ticket. A trusted adapter verifies ledger evidence before submitting it. An application holding the public ticket can ask for status or request cancellation. It has no method for manufacturing a receipt. An in-process host with raw credentials can still bypass this discipline.
+
+Use the [verification plan’s coverage check](gamma-verification.md#where-i-would-use-tla). If the public answer gains a field like the R5 reference and the model cannot represent it, mark that claim unverified by TLC. Keep external observations in CI even when graph comparison and local proofs pass.
+
+**Decision still open.** Try implementing the same interface as a library and as generated bindings. Require an actual source change to flow through execution and the model. Repeat the [agent maintenance comparison](../04-bench/agent-maintenance.md) with fresh editors, including host code and review time. A compiler earns its cost if it prevents mistakes the library still permits, without pushing more unverified code into the host. The current trials used a hand lowering, scheduled workers and scripted edits.
