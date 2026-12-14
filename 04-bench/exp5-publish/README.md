@@ -37,6 +37,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [Process tests](recovery.test.ts) stop a [child process](crash.ts) on either side of the Git update. They inspect SQLite, resume both clients, then deliver the original attempt late. The [comparison with payout](../../journal/2026-12-14-missing-write.md) explains why replay is possible here.
 
+[Two equal submissions](recovery.test.ts) exercise a plausible false winner. Both clients can receive an answer about the right bytes and the right revision. Only one operation owns the decision. The normal verifier checks the stored Git decision and a control accepts every answer to show what breaks.
+
 The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject a changed destination before any file is published, including on reopened commands.
 
 [`gamma observe`](../../compiler/README.md#checking-the-public-promise) checks the [public promise](promises.json) against [two edits](examples.json). The symbolic blob and revision labels represent distinct values in the finite model. The Git tests above use actual object IDs.

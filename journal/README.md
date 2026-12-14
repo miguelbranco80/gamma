@@ -104,3 +104,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 38. [Which caller owns the next command?](2026-12-14-the-next-caller.md) finds that the queue must be checked on both sides of a handoff.
 39. [Rename a checkpoint without editing the promise](2026-12-14-private-rename.md) checks two releases and a publisher against unchanged public tables.
 40. [What if nobody can win?](2026-12-14-empty-success.md) requires a reachable history for each winner and both queue orders.
+41. [Whose revision is it?](2026-12-14-same-bytes.md) separates matching an operation from establishing that it won.

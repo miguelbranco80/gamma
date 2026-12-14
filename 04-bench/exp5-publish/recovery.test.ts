@@ -116,3 +116,44 @@ test("a retargeted worker command cannot publish to another channel, even after 
     assert.equal(archive.head("other"), EMPTY);
   } finally { await recovered.close(); }
 });
+
+for (const confirm of [true, false]) {
+  test("a plausible second winner " + (confirm ? "needs the Git decision" : "passes with a trusting adapter"), async t => {
+    const { db, archive, io, open } = setup(t);
+    const edit = { channel: "notes", base: EMPTY, blob: archive.stage(Buffer.from("identical")) };
+    const find = io.externals.Repository.find;
+    let invented = 0;
+    io.externals.Repository.find = async (args, ctx) => {
+      const result = await find(args, ctx);
+      if (result.tag !== "Known" || result.value.accepted) return result;
+      invented++;
+      // The bytes, operation and winner's revision all exist. Only the
+      // decision in the repository can disprove this particular answer.
+      return { tag: "Known", value: { ...result.value, previous: EMPTY, accepted: true } };
+    };
+    if (!confirm) io.verify = () => true;
+    const service = open();
+    try {
+      const a = service.for("A").submit("1", edit);
+      const b = service.for("B").submit("1", edit);
+      if (confirm) await assert.rejects(drain(service), /Unconfirmed local evidence/);
+      else await drain(service);
+      assert.equal(invented, 1);
+      assert.equal(a.status("v1").status, "Published");
+      assert.equal(b.status("v1").status, confirm ? "Pending" : "Published");
+      assert.equal(archive.find({ operation: '["B","1"]', ...edit })?.accepted, false);
+      const inspect = new DatabaseSync(db, { readOnly: true });
+      try {
+        assert.equal(inspect.prepare("SELECT COUNT(*) AS n FROM local_calls WHERE answer_json IS NOT NULL").get()!.n, confirm ? 1 : 2);
+      } finally { inspect.close(); }
+    } finally { await service.close(); }
+    if (confirm) {
+      const restored = openPublish({ db, writer: indexerProgram, ...adapters(archive) });
+      try {
+        await drain(restored);
+        const b = restored.for("B").resume("1");
+        assert.deepEqual(b.status("v1"), { status: "Conflict", revision: { tag: "Some", value: archive.head("notes") } });
+      } finally { await restored.close(); }
+    }
+  });
+}
