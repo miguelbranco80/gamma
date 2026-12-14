@@ -150,6 +150,15 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             _ => format!("state:{}", tag),
         }
     };
+    // A transport deadline bounds one attempt. A prompt answer can cancel
+    // it and start a fresh attempt forever. Only require *some* answer for
+    // an ordinary remote operation, never a particular timeout result.
+    let ordinary_reply = |op: &str| {
+        all_reply_keys.contains(&format!("{op}::TimedOut"))
+            && !all_reply_keys.contains(&format!("{op}::Expired"))
+            && !reply_closes.iter().any(|key| key.starts_with(&format!("{op}::")))
+    };
+    let mut renewals = BTreeSet::new();
     let mut deadlines = BTreeSet::new();
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for state in &machine.states {
@@ -158,6 +167,14 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
                 outbox.record(l, on.patterns, &mut errors);
+                if sb.timer.is_none() && l.next_state == sb.state_tag {
+                    for op in &l.sent_ops {
+                        if ordinary_reply(op) && on.patterns.iter().any(|p|
+                            p.event_key.split_once("::").is_some_and(|(source, _)| source == op)) {
+                            renewals.insert(op.clone());
+                        }
+                    }
+                }
                 for field in &l.facts.sent_deadlines {
                     deadlines.insert((payload_key(&sb.state_tag), field.clone()));
                 }
@@ -221,6 +238,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         "past_safe_until".into(),
     ]);
     if memory.active() { var_names.push("recent".into()); }
+    if !renewals.is_empty() { var_names.push("retryTurns".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
     for sf in &slot_fields {
         var_names.push(format!("slot_{}", sf));
@@ -249,6 +267,11 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
     if memory.active() {
         let _ = writeln!(tla, "RecentFacts == {{{}}}", memory.domain());
+    }
+    if !renewals.is_empty() {
+        let keys = renewals.iter().cloned().collect::<Vec<_>>();
+        let _ = writeln!(tla, "\\* Per-operation bit makes a same-state retry visible to weak fairness.");
+        let _ = writeln!(tla, "Renewable == {{{}}}", quote_set(&keys));
     }
     if !observed.is_empty() {
         let keys = observed.iter().cloned().collect::<Vec<_>>();
@@ -307,6 +330,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent \\subseteq RecentFacts");
     }
+    if !renewals.is_empty() {
+        let _ = writeln!(tla, "  /\\ retryTurns \\subseteq Renewable");
+    }
     let domain = if observed.is_empty() { "GlobalEvents" } else { "(GlobalEvents \\cup ObservedReplies)" };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
@@ -347,6 +373,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent = {{}}");
+    }
+    if !renewals.is_empty() {
+        let _ = writeln!(tla, "  /\\ retryTurns = {{}}");
     }
     let _ = writeln!(tla, "  /\\ past_safe_until = FALSE");
     for sf in &slot_fields {
@@ -422,6 +451,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             actions_by_event.entry(ev.clone()).or_default().push(act);
         }
 
+        let mut deliveries: BTreeMap<String, Vec<String>> = BTreeMap::new();
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for on in &state.reactions {
             let mut facts = PathFacts::new(&sb.binding);
@@ -438,7 +468,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     None
                 };
                 let is_expired_reply = ev_key.ends_with("::Expired");
-                let is_timeout_reply = ev_key.ends_with("::TimedOut");
                 let is_closing_reply = reply_closes.contains(ev_key);
 
                 let mut steps = Vec::new();
@@ -456,6 +485,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         ev_key,
                         is_global || observed.contains(ev_key),
                         &memory,
+                        &renewals,
                         false,
                         reply_op.as_deref(),
                         is_expired_reply,
@@ -480,6 +510,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             ev_key,
                             true,
                             &memory,
+                            &renewals,
                             true,
                             None,
                             false,
@@ -500,18 +531,18 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 let fair_local = reply_op.as_ref().is_some_and(|op| fair_calls.contains(op));
                 if is_timer || fair_local || (!has_timer && (is_closing_reply || is_expired_reply)) {
                     fair_actions.push(steps.join(" \\/ "));
-                } else if !has_timer && is_timeout_reply && reply_op.as_ref().is_some_and(|op| {
-                    // Operations with a fair closing or expiry reply already have
-                    // progress. Do not impose a competing timeout on those sends.
-                    !all_reply_keys.contains(&format!("{}::Expired", op))
-                        && !reply_closes.iter().any(|key| key.starts_with(&format!("{}::", op)))
-                }) {
-                    fair_actions.push(format!("past_safe_until /\\ ({})", steps.join(" \\/ ")));
+                } else if let Some(op) = &reply_op {
+                    if !has_timer && ordinary_reply(op) {
+                        deliveries.entry(op.clone()).or_default().extend(steps);
+                    }
                 }
                 if !replays.is_empty() {
                     fair_actions.push(replays.join(" \\/ "));
                 }
             }
+        }
+        for answers in deliveries.into_values() {
+            fair_actions.push(answers.join(" \\/ "));
         }
     }
 
@@ -621,6 +652,7 @@ fn emit_action(
     ev_key: &str,
     remember: bool,
     memory: &history::History,
+    renewals: &BTreeSet<String>,
     is_replay: bool,
     reply_op: Option<&str>,
     is_expired_reply: bool,
@@ -710,6 +742,20 @@ fn emit_action(
             );
         } else {
             let _ = writeln!(out, "  /\\ replay_pending' = FALSE");
+        }
+    }
+
+    if !renewals.is_empty() {
+        // WF_vars(A) counts only changes to vars. A handler can replace
+        // the request without changing the abstract state or its operation.
+        // Toggle its own bit, never a sibling's. No attempt number is stored.
+        match reply_op.filter(|op| renewals.contains(*op)) {
+            Some(op) if leaf.next_state == from_state && leaf.sent_ops.iter().any(|s| s == op) => {
+                let _ = writeln!(out, "  /\\ retryTurns' = IF \"{op}\" \\in retryTurns");
+                let _ = writeln!(out, "       THEN retryTurns \\ {{\"{op}\"}} ELSE retryTurns \\cup {{\"{op}\"}}");
+            }
+            Some(op) => { let _ = writeln!(out, "  /\\ retryTurns' = retryTurns \\ {{\"{op}\"}}"); }
+            None => { let _ = writeln!(out, "  /\\ UNCHANGED retryTurns"); }
         }
     }
 

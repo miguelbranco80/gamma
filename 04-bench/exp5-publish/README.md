@@ -41,7 +41,7 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [Two equal submissions](recovery.test.ts) exercise a plausible false winner. Both clients can receive an answer about the right bytes and the right revision. Only one operation owns the decision. The normal verifier checks the stored Git decision and a control accepts every answer to show what breaks.
 
-[A blind retry](../rounds.test.mjs) keeps proposing the original base after the branch moves. The worker saw a valid head once. Its own progress check passes, but composing both halves or running against Git uncovers the problem.
+[A blind retry](../rounds.test.mjs) keeps proposing the original base after the branch moves. The worker saw a valid head once. Requiring only a lifetime read passes. Both [the corrected worker model](../../journal/2026-12-14-timeout-again.md) and the combined model detect the resulting loop. The Git test resumes the pending request after a restart.
 
 The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject a changed destination before any file is published, including on reopened commands.
 

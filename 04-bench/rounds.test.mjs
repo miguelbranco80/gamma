@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SqliteGammaStore } from "@gamma/runtime";
@@ -53,11 +53,14 @@ test("reading once passes the lifetime requirement while composed progress fails
   const worker = changed(root);
   const file = join(root, "ever.policy");
   writeFileSync(file, ever);
-  for (const w of [original, worker]) {
-    const checkOnce = check(["verify", w, "--policy", file, "--require", "Inv_needs_read", "--require", "Reach_retry"], "bounded");
-    assert.equal(checkOnce.witnesses[0].status, "reached");
-    assert.ok(checkOnce.claims.some(c => c.name === "Live_check_write"));
-  }
+  // Keep the failing liveness rule on the app. Separate the weaker
+  // lifetime observation in a temporary copy to test it in isolation.
+  const weaker = join(root, "once.gamma");
+  const code = readFileSync(worker, "utf8");
+  writeFileSync(weaker, code.replace(/^  liveness check_write: .*$/m, ""));
+  const checkOnce = check(["verify", weaker, "--policy", file, "--require", "Inv_needs_read", "--require", "Reach_retry"], "bounded");
+  assert.equal(checkOnce.witnesses[0].status, "reached");
+  assert.deepEqual(checkOnce.claims.map(c => c.name), ["Inv_needs_read"]);
   const policy = join(publisher, "indexer.policy");
   const args = ["--policy", policy, "--require", "Inv_refresh_after_move"];
   const report = check(["verify", worker, ...args], "counterexample");
@@ -194,5 +197,37 @@ test("the second ambiguous payout needs another lookup, even with the same amoun
   for (const outcome of ["TimedOut", "UncertainCrash"]) {
     assert.equal(await attempts(baseline, outcome), "Bank.bank_lookup");
     assert.equal(await attempts(mutant, outcome), "Bank.bank_payout");
+  }
+});
+
+test("the isolated worker detects a retry loop unless the model forces timeouts or hides a delivery", t => {
+  const root = temp(t);
+  const worker = changed(root);
+  const dir = join(root, "isolated");
+  const report = check(["verify", worker, "--require", "Live_check_write", "--out", dir], "counterexample");
+  assert.equal(report.claims.find(c => c.status === "violated").name, "Live_check_write");
+  assert.ok(report.trace.some(s => s.event === "Repository.apply::Moved"));
+  const group = report.weakFairness.filter(a => a.includes("Repository_apply"));
+  assert.equal(group.length, 1);
+  for (const tag of ["Stored", "TimedOut", "UncertainCrash", "Moved"]) assert.ok(group[0].includes("__" + tag));
+
+  // Recreate both abstraction errors independently on disposable models.
+  const model = readFileSync(join(dir, "Indexer.tla"), "utf8");
+  const force = model.replace("WF_vars(" + group[0] + ")",
+    String.raw`WF_vars(past_safe_until /\ (Step_Applying_Repository_apply__TimedOut))`);
+  const hide = model.replace(/retryTurns' = IF "Repository\.apply".*\n +THEN retryTurns .*/, "UNCHANGED retryTurns");
+  const jar = resolve(process.env.TLC_JAR ?? join(import.meta.dirname, "../tools/tla2tools.jar"));
+  for (const [name, code] of [["force-timeout", force], ["hide-retry", hide]]) {
+    assert.notEqual(code, model, name);
+    const folder = mkdtempSync(join(root, name));
+    copyFileSync(join(dir, "Indexer.cfg"), join(folder, "Indexer.cfg"));
+    writeFileSync(join(folder, "Indexer.tla"), code);
+    const proc = spawnSync("java", ["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
+      "-workers", "1", "-seed", "1", "-fp", "0", "-cleanup", "-config", "Indexer.cfg", "Indexer"],
+      { cwd: folder, timeout: 30_000, encoding: "utf8" });
+    assert.ifError(proc.error);
+    assert.equal(proc.status, 0, proc.stdout + proc.stderr);
+    assert.match(proc.stdout, /Model checking completed\. No error has been found\./);
+    assert.match(proc.stdout, /[1-9]\d* distinct states found, 0 states left on queue\./);
   }
 });

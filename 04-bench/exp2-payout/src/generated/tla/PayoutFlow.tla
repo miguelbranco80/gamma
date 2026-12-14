@@ -1298,7 +1298,7 @@ Fairness ==
   /\ WF_vars(ReplayIgnore_Paying_Approve)
   /\ WF_vars(Step_Paying_Bank_bank_payout__Expired)
   /\ WF_vars(ReplayIgnore_Reconciling_Approve)
-  /\ WF_vars(past_safe_until /\ (Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2))
+  /\ WF_vars(Step_Reconciling_Bank_bank_lookup__Found \/ Step_Reconciling_Bank_bank_lookup__NotFound_0 \/ Step_Reconciling_Bank_bank_lookup__NotFound_1 \/ Step_Reconciling_Bank_bank_lookup__NotFound_2 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2)
   /\ WF_vars(ReplayIgnore_RetryWait_Approve)
   /\ WF_vars(Step_RetryWait_RetryNow_0 \/ Step_RetryWait_RetryNow_1)
 
