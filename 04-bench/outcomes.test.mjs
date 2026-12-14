@@ -275,3 +275,56 @@ test("a guarded process reopens the real bank, blocks a second send and checks t
     } finally { ledger.close(); }
   }
 });
+
+test("the guarded Pi tool distinguishes a saved approval from a retry or a false receipt", t => {
+  const source = read(join(pi, "proposal.gamma"));
+  const retry = source.replace("send Tools.receipt", "send Tools.finish").replace("enter Looking", "enter Recording");
+  const wrong = source.replace("Tools.finish(id, message(items)", 'Tools.finish(id, "unapproved"');
+  assert.notEqual(wrong, source);
+  assert.notEqual(retry, source);
+  const order = { operation: "approval-82", args: { id: "draft-27" },
+    values: { review: { first: "new", second: "input" }, approved: "after:new,input" } };
+  for (const [program, cut, duplicate, state, blocked, verdict] of [
+    [source, "after", false, "Done", undefined, "matched"],
+    [source, "before", false, "NeedsReview", undefined, "inconclusive"],
+    [retry, "after", false, "Recording", "request", "inconclusive"],
+    [wrong, "after", false, "Recording", "request", "inconclusive"],
+    [source, "after", true, "Looking", "reply", "violated"],
+  ]) {
+    const cwd = temp(t);
+    writeFileSync(join(cwd, "client.gamma"), program);
+    writeFileSync(join(cwd, "approval.json"), JSON.stringify(order));
+    const options = { cwd, timeout: 15000, encoding: "utf8" };
+    const build = spawnSync(gamma, ["build", "client.gamma", "generated.ts", "--local"], options);
+    assert.equal(build.status, 0, build.stderr);
+    function worker(phase) {
+      const p = spawnSync(process.execPath, [join(pi, "guarded.mjs"), phase], options);
+      assert.ifError(p.error);
+      if (phase !== "restart" && program !== wrong) {
+        assert.equal(p.signal, "SIGKILL", p.stderr + p.stdout);
+        return;
+      }
+      assert.equal(p.status, 0, p.stderr + p.stdout);
+      return JSON.parse(p.stdout);
+    }
+    const first = worker(cut);
+    const db = new DatabaseSync(join(cwd, "recipient.sqlite"));
+    try {
+      const records = () => db.prepare("SELECT * FROM records ORDER BY rowid").all().map(r => ({ ...r }));
+      const row = { operation: order.operation, id: order.args.id, message: order.values.approved };
+      const saved = program === wrong || cut === "before" ? [] : [row];
+      assert.deepEqual(records(), saved);
+      if (duplicate) db.exec("INSERT INTO records SELECT * FROM records");
+      const answer = first ?? worker("restart");
+      assert.equal(answer.value.tag, state);
+      assert.equal(answer.blocked, blocked);
+      assert.equal(answer.audit.status, verdict);
+      if (duplicate) assert.equal(answer.audit.problems[0].reason, "duplicate-commit");
+      const expected = ["begin", "review"];
+      if (program !== wrong) expected.push("finish");
+      if (program === source) expected.push("receipt");
+      assert.deepEqual(db.prepare("SELECT op FROM calls ORDER BY rowid").all().map(r => r.op), expected);
+      assert.deepEqual(records(), duplicate ? [row, row] : saved);
+    } finally { db.close(); }
+  }
+});

@@ -17,6 +17,18 @@ compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --require Outcome_Appr
 
 [The rule](proposal.outcomes.json) supplies two reviewer answers, approval and the timer. [Gamma](../../compiler/README.md#checking-a-business-outcome) then checks the final record under an append-only recipient. Replacing the receipt query with another write and returning to `Recording` produces two commits. Switching to a recipient that deduplicates each operation protects the row, but the program still fails `Live_settles` because retries can loop. No Pi installation is needed for this check.
 
+### Stop a second tool call on restart
+
+After building the compiler, exercise the [guarded worker](guarded.mjs) with Node and SQLite from the checkout root on macOS or Linux.
+
+```sh
+node --test --test-name-pattern="guarded Pi tool" 04-bench/outcomes.test.mjs
+```
+
+The [test](../outcomes.test.mjs) supplies a new approval independently of the tool request. It kills the worker inside `finish`, then checks both the saved rows and the calls that reached the tool across processes. A kill before saving ends in `NeedsReview`. A kill after saving permits `Done` through a receipt lookup. The [adapter guard](../../runtime/README.md#guarding-both-routes-to-success) blocks a blind retry before a second invocation. It also blocks unapproved text before the first invocation. Duplicating a stored row makes the guard reject even a genuine `Found` reply. A blocked job needs recovery.
+
+This uses a scripted reviewer and a local recipient with a complete statement per approval. Separate writers or a delayed first request still require atomic deduplication at the recipient.
+
 ## The same effect, two recovery policies
 
 The original workflow records `before`, computes `ONE,TWO`, runs a child conversation, waits for approval, sleeps 30 ms and records `after:ONE,TWO`. The original QuickJS and djs tests both passed. Each killed the worker while parked, delivered approval after reopening and recorded a single child and a single call for each record. Both use Pi journal replay across process death.

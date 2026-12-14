@@ -163,3 +163,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 97. [Checking the archived restart](2026-12-14-checking-the-archived-restart.md) tests four shipped programs and rejects six altered archives for each.
 98. [What partial evidence can refute](2026-12-14-what-partial-evidence-can-refute.md) distinguishes missing evidence from incompatible caller receipts and compares two independent finite calculations.
 99. [Replaying the original orders](2026-12-14-replaying-the-original-orders.md) makes the public audit reproduce all 23 independent verdicts from the original experiment.
+100. [One tool call across two processes](2026-12-14-one-tool-call-across-two-processes.md) checks both sides of the Pi save and blocks a blind retry against a visible record.
