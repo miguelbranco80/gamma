@@ -244,6 +244,49 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     replies: new Set<string>(["Checks.run_budget::Pass", "Checks.run_budget::Fail", "Checks.run_budget::TimedOut", "Checks.run_budget::UncertainCrash", "Checks.cancel_budget::Drained", "Checks.cancel_budget::TimedOut", "Checks.cancel_budget::UncertainCrash", "Checks.run_compliance::Pass", "Checks.run_compliance::Fail", "Checks.run_compliance::TimedOut", "Checks.run_compliance::UncertainCrash", "Checks.cancel_compliance::Drained", "Checks.cancel_compliance::TimedOut", "Checks.cancel_compliance::UncertainCrash", "Bank.bank_payout::Paid", "Bank.bank_payout::Fatal", "Bank.bank_payout::TimedOut", "Bank.bank_payout::Expired", "Bank.bank_payout::UncertainCrash", "Bank.bank_lookup::Found", "Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"]),
   },
 
+  source: { file: "payout.gamma", init: 128, states: {
+    Checking: { line: 137, timer: "CheckTimedOut", defer: ["Approve"], on: {
+      "Checks.run_budget::Pass": 140,
+      "Checks.run_compliance::Pass": 153,
+      "Checks.run_budget::Fail": 167,
+      "Checks.run_compliance::Fail": 183,
+      "Checks.run_budget::TimedOut": 199,
+      "Checks.run_budget::UncertainCrash": 199,
+      "Checks.run_compliance::TimedOut": 199,
+      "Checks.run_compliance::UncertainCrash": 199,
+      "CheckTimedOut": 199,
+      "Cancel": 210,
+    } },
+    Draining: { line: 222, defer: [], on: {
+      "Checks.cancel_budget::Drained": 225,
+      "Checks.cancel_compliance::Drained": 247,
+      "Checks.cancel_budget::TimedOut": 269,
+      "Checks.cancel_budget::UncertainCrash": 269,
+      "Checks.cancel_compliance::TimedOut": 277,
+      "Checks.cancel_compliance::UncertainCrash": 277,
+    } },
+    WaitingApproval: { line: 286, timer: "ApprovalExpired", defer: [], on: {
+      "Approve": 287,
+      "Cancel": 302,
+      "ApprovalExpired": 307,
+    } },
+    Paying: { line: 313, defer: [], on: {
+      "Bank.bank_payout::Paid": 316,
+      "Bank.bank_payout::Fatal": 321,
+      "Bank.bank_payout::Expired": 326,
+      "Bank.bank_payout::TimedOut": 331,
+      "Bank.bank_payout::UncertainCrash": 331,
+    } },
+    Reconciling: { line: 338, defer: [], on: {
+      "Bank.bank_lookup::Found": 341,
+      "Bank.bank_lookup::NotFound": 346,
+      "Bank.bank_lookup::TimedOut": 346,
+    } },
+    RetryWait: { line: 359, timer: "RetryNow", defer: [], on: {
+      "RetryNow": 362,
+    } },
+  } },
+
   extractContext(args): PayoutFlowContext {
     return { req: args.req, amount: args.amount };
   },

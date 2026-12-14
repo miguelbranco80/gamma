@@ -39,7 +39,7 @@ This check establishes routing. A provider can still return the wrong receipt wi
 
 `store.upgrade(machine)` migrates all owned envelopes for a machine, including completed instances. It rejects a downgrade, a missing migration, a removed timer, operation or deferred event, and a changed outstanding local wait. An error rolls the group back before the first read or send. Call it within an outer `withTransaction` to migrate both participants together. Dispatch uses the same checks for older single-machine clients.
 
-These checks use declared channel names. A retained operation name alone cannot establish compatibility of its arguments, replies or handling in a particular state. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
+Compiled machines carry their source locations and explicit handlers in `machine.source`. The destination must handle the pending operation's currently declared replies, its timer and any buffered event (possibly by deferring it again). Older hand-built definitions without locations only receive name checks. Neither method can reconstruct a removed reply variant or validate historical payload shapes from a channel name. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
 
 ## Ticket services
 

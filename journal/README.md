@@ -78,3 +78,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 12. [A receipt reached the wrong layer](2026-12-14-source-handoff.md) separates a locally checked posting from authoritative ledger evidence.
 13. [Who may reopen a payment?](2026-12-14-ticket-boundary.md) records the public binding, operator lock and why reads also need migration.
 14. [Two process deaths and a field rename](2026-12-14-two-process-deaths.md) compares the same compiled application in both modes.
+15. [A handler in another state](2026-12-14-another-state.md) records an accepted migration that cannot receive its pending command.

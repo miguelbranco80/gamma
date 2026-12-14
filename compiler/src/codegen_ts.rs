@@ -360,6 +360,23 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
     let _ = writeln!(out, "  }},\n");
 
+    // Persisted work must still have a real handler in the destination state.
+    // Also expose these exact source locations to external model checks.
+    let _ = writeln!(out, "  source: {{ file: {source_filename:?}, init: {}, states: {{", machine.init.line);
+    for state in &plan.states {
+        let sb = state.source;
+        let timer = sb.timer.as_ref().map(|t| format!("timer: {:?}, ", t.event_name)).unwrap_or_default();
+        let defers: Vec<_> = sb.defers.iter().map(|(e, _)| format!("{e:?}")).collect();
+        let _ = writeln!(out, "    {}: {{ line: {}, {timer}defer: [{}], on: {{", sb.state_tag, sb.line, defers.join(", "));
+        for reaction in &state.reactions {
+            for p in reaction.patterns {
+                let _ = writeln!(out, "      {:?}: {},", p.event_key, reaction.line);
+            }
+        }
+        let _ = writeln!(out, "    }} }},");
+    }
+    let _ = writeln!(out, "  }} }},\n");
+
     // extractContext()
     let ctx_fields: Vec<String> = machine
         .params

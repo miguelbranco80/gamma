@@ -107,6 +107,17 @@ export interface MachineDefinition<
     readonly timers: ReadonlySet<string>;
     readonly replies: ReadonlySet<string>;
   };
+  /** Decisions, excluding silent fallthroughs for unrelated scoped replies. */
+  readonly source?: {
+    readonly file: string;
+    readonly init: number;
+    readonly states: Readonly<Record<string, {
+      readonly line: number;
+      readonly timer?: string;
+      readonly on: Readonly<Record<string, number>>;
+      readonly defer: readonly string[];
+    }>>;
+  };
   /** Extract immutable instance context (from `machine Name(params...)`) persisted once on create(). */
   extractContext?(args: InitArgs): Ctx;
   init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;

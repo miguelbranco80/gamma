@@ -461,24 +461,31 @@ export class SqliteGammaStore {
     const state = machine.migrate(version, saved, ctx);
     const terminal = machine.terminalTags.has(state.tag);
     const inputs = machine.inputs;
+    const target = machine.source?.states[state.tag];
+    const handles = (kind: string) => !machine.source || (!!target && Object.hasOwn(target.on, kind));
     const unavailable = (kind: string) => {
       throw new Error("Migration would strand " + kind + " in " + machine.name + "." + state.tag);
     };
     for (const row of this.db.prepare(`SELECT kind FROM outbox
         WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`).all(id)) {
       const op = String(row.kind);
-      if (terminal || (inputs && ![...inputs.replies].some(reply => reply.startsWith(op + "::")))) unavailable(op);
+      const replies = inputs && [...inputs.replies].filter(reply => reply.startsWith(op + "::"));
+      if (terminal || (replies && (!replies.length || !replies.every(handles)))) unavailable(op);
     }
     for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
-      if (terminal || (inputs && !inputs.timers.has(String(row.name)))) unavailable(String(row.name));
+      const timer = String(row.name);
+      if (terminal || (inputs && !inputs.timers.has(timer)) ||
+          (machine.source && (target?.timer !== timer || !handles(timer)))) unavailable(timer);
     }
     for (const row of this.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id = ?").all(id)) {
       const kind = (JSON.parse(String(row.event_json)) as InboundEvent).kind;
-      if (terminal || (inputs && !inputs.events.has(kind))) unavailable(kind);
+      if (terminal || (inputs && !inputs.events.has(kind)) ||
+          (!handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
     }
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_calls'").get()) {
       const waiting = this.db.prepare("SELECT wait_tag FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
-      if (waiting && (terminal || machine.local?.role !== "task" || waiting.wait_tag !== state.tag)) {
+      if (waiting && (terminal || machine.local?.role !== "task" ||
+          waiting.wait_tag !== state.tag || !handles(machine.local.reply))) {
         unavailable("local wait " + waiting.wait_tag);
       }
       if (terminal && this.db.prepare("SELECT 1 FROM local_calls WHERE batch = ? AND answer_json IS NULL").get(id)) {

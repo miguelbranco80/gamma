@@ -133,6 +133,33 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
     replies: new Set<string>(["ChildRuntime.run_child::Done", "ChildRuntime.run_child::Failed", "ChildRuntime.run_child::TimedOut", "ChildRuntime.run_child::Expired", "ChildRuntime.run_child::UncertainCrash", "ChildRuntime.probe_child::Found", "ChildRuntime.probe_child::NotFound", "ChildRuntime.probe_child::TimedOut", "ChildRuntime.cancel_child::Drained", "ChildRuntime.cancel_child::TimedOut", "ChildRuntime.cancel_child::UncertainCrash"]),
   },
 
+  source: { file: "scheduler.gamma", init: 120, states: {
+    Running: { line: 132, timer: "RunTimeout", defer: ["Approve"], on: {
+      "Ping": 135,
+      "RetryChild": 141,
+      "Cancel": 149,
+      "RunTimeout": 155,
+      "ChildRuntime.run_child::Done": 162,
+      "ChildRuntime.run_child::Failed": 168,
+      "ChildRuntime.run_child::Expired": 174,
+      "ChildRuntime.run_child::TimedOut": 181,
+      "ChildRuntime.run_child::UncertainCrash": 181,
+      "ChildRuntime.probe_child::Found": 187,
+      "ChildRuntime.probe_child::NotFound": 193,
+      "ChildRuntime.probe_child::TimedOut": 193,
+    } },
+    Draining: { line: 205, defer: [], on: {
+      "ChildRuntime.cancel_child::Drained": 208,
+      "ChildRuntime.cancel_child::TimedOut": 222,
+      "ChildRuntime.cancel_child::UncertainCrash": 222,
+    } },
+    WaitingApproval: { line: 229, timer: "ApprovalExpired", defer: [], on: {
+      "Approve": 232,
+      "Cancel": 237,
+      "ApprovalExpired": 242,
+    } },
+  } },
+
   extractContext(args): TaskSchedulerContext {
     return { taskId: args.taskId };
   },

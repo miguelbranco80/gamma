@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { openPayout as first } from "./generated/payout.ts";
 import { openPayout as second } from "./generated/payout-v2.ts";
 import { writerProgram } from "./generated/writer.ts";
+import { compile } from "./compile.ts";
 import { Recipients } from "./providers.ts";
 
 test("release two can read each persisted checkpoint, preserve its command, and finish the same order", async t => {
@@ -75,4 +76,29 @@ test("release two can read each persisted checkpoint, preserve its command, and 
       bank.close();
     }
   }
+});
+
+test("a well-typed migration can strand a command when its operation still exists elsewhere", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-stranded-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const broken = await compile(dir, "payout-v2", [
+    "Posting(s) => Posting { authorization: s.permit }",
+    "Posting(s) => Looking { authorization: s.permit }",
+  ]);
+  const bank = new Recipients(":memory:");
+  t.after(() => bank.close());
+  bank.expect('["A","same"]', "Ann", 10001);
+  const opts = { db: join(dir, "store.sqlite"), externals: bank.externals, writer: writerProgram, verify: bank.verify };
+  const v1 = first(opts);
+  v1.for("A").submit("same", { payee: "Ann", currency: "CHF", gross: 10001 });
+  await v1.step();
+  await v1.close();
+  assert.throws(() => broken.openPayout(opts), /strand Bank.post in Payout.Looking/);
+  assert.equal(bank.calls("post").length, 0);
+  const good = second(opts);
+  try {
+    await good.step();
+    assert.equal(good.for("A").resume("same").status("v2").status, "Posted");
+    assert.equal(bank.calls("post").length, 1);
+  } finally { await good.close(); }
 });
