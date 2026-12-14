@@ -1,0 +1,106 @@
+# Your first 15 minutes with Gamma
+
+Build a small service, lose a reply, and make a change that compiles but breaks a promise. You need **Node 24 with npm**, **Rust with Cargo** and a macOS or Linux shell. Start at the root of a fresh Gamma checkout. Already have `gamma` on your PATH? Start with `gamma new my-desk`, `cd my-desk`, then `npm start`.
+
+## Minutes 0–3 · Run one order
+
+```sh
+npm run hello -- ../my-desk
+export PATH="$PWD/compiler/bin:$PATH"
+cd ../my-desk
+```
+
+The destination must be new. Try another name if it exists. No npm install, Java or Lean is needed. Some Node versions print an experimental SQLite warning.
+
+```text
+1  Submitted        Checking parcel
+2  Desk approved    Printing label
+3  Reply lost       Looking up label
+   Closed both databases. Reopening the same ticket.
+4  Recovered        Label P42
+5  Same request     Label P42
+```
+
+The desk really saved the label in a separate SQLite file. It pretended to lose the reply. Gamma reopened the outstanding request, asked for the result and returned it without another print command. `npm start` repeats the exercise with fresh temporary files.
+
+## Minutes 3–6 · Find the decision
+
+Open [main.gamma](compiler/starter/main.gamma) in your project. Look at the second `await`.
+
+```gamma
+let label: String = await Desk.issue(operation, item, timeout: 5s) as Printing {
+  ignore Cancel
+  Printed(code) => resume code
+  TimedOut | UncertainCrash => await Desk.lookup(operation, timeout: 5s) as Recovering {
+    ignore Cancel
+    Found(code) => resume code
+    TimedOut => retry
+  }
+}
+```
+
+- `Printing` and `Recovering` name saved checkpoints. Run `gamma explain main.gamma Printing` to inspect the generated state machine.
+- `resume` supplies a value and continues. `return` finishes. `retry` repeats the current read. A timed-out write might already have happened, so this task only repeats the lookup.
+- When the original write never arrives, this example can wait indefinitely. A timeout alone does not tell the caller whether the write failed.
+
+Run `npm test`. Check that both tests ran. The first counts commands across a restart. The second requires cancellation and an unknown parcel to leave no label.
+
+## Minutes 6–10 · Make a mistake
+
+In `main.gamma` change `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Keep the tests unchanged.
+
+```sh
+gamma check main.gamma
+npm test
+```
+
+The static check passes. The task has an answer for every reply, and the types still fit. The second test fails because an unknown parcel can now reach the printer. If you have Java and TLC available, run `npm run verify` while the mistake is still present. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
+
+**Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. This model checks event order. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
+
+## Minutes 10–13 · Be the caller
+
+Start a service with persistent local files.
+
+```sh
+gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual
+```
+
+After `ready`, paste one JSON object per line.
+
+```jsonl
+{"op":"submit","scope":"shop","id":"11","args":{"parcel":"P42"}}
+{"op":"step"}
+{"op":"step"}
+{"op":"status","scope":"shop","id":"11","view":"v1"}
+```
+
+Expect `Looking up label`. Press Ctrl-D. Run the same shell command again and send these two lines.
+
+```jsonl
+{"op":"step"}
+{"op":"status","scope":"shop","id":"11","view":"v1"}
+```
+
+Expect `Label P42`. Exit with Ctrl-D. Use a fresh ID for another run. The service forms the `operation` key from the trusted scope and ID. Leave it out of `args`. The same body reopens the ticket. A different body under the same key is a conflict. This local channel trusts its caller. Keep it private.
+
+## Minutes 13–15 · Start your own program
+
+```sh
+cd ..
+gamma new my-project
+cd my-project
+npm test
+```
+
+| Edit | Responsibility |
+|---|---|
+| `main.gamma` | Declare the external operations, the task and a public view. Keep business decisions here. |
+| `adapters.mjs` | Implement the real I/O. `async check({ parcel })` receives the named fields and returns `{ tag: "Ready" }`. A payload uses `{ tag: "Printed", value: "L1" }`. Gamma handles `timeout`. |
+| `demo.mjs` | Open the generated service, submit a request and read the result. Renaming `task Dispatch` changes the binding to `open` followed by your task name. |
+| `desk.test.mjs` | Write your own expectations about replies and real effects. |
+| `main.policy` and `package.json` | Keep the owner's public guarantees separate. Update the required names in the verification command as you change them. |
+
+`npm run build` regenerates `generated.ts` from your task. Use its exported types to check the names expected by your host. The `--local` flag links the binding back to the runtime in the checkout. Rebuild after moving either folder. To run in a new terminal, add the checkout's `compiler/bin` back to your PATH.
+
+Use the [syntax reference](QUICKSTART.md) for tasks, explicit machines and contracts. [Service commands](compiler/README.md#running-a-service) describe the JSON interface. [Ticket services](runtime/README.md#ticket-services) covers background execution and recovery. For the optional tools see the [repository setup](README.md#quickstart).

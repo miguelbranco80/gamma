@@ -6,6 +6,8 @@ Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ld
 
 ## Try it in a new directory
 
+[Your first 15 minutes](FIRST_15_MINUTES.md) takes you from a working program to a change that compiles but breaks the contract.
+
 From the checkout on macOS or Linux, use Node 24 with npm and Rust with Cargo. The [parcel desk](compiler/starter/README.md) stores a label, loses the reply, closes both SQLite databases and recovers the label.
 
 ```sh

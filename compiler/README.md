@@ -33,7 +33,7 @@ Generated `machine.source` records each explicit handler and source line, deferr
 
 ## Build & invoke
 
-For a first run with Node 24, npm and Rust, use `npm run hello -- ../my-desk` from the checkout. Set `export PATH="$PWD/compiler/bin:$PATH"` in that shell before leaving the checkout. In any new directory, `gamma new example` generates another [independent project](starter/README.md). `cd example` and run `npm test`. Run `node --test scripts/starter.test.mjs` from the checkout with TLC installed to check the complete exercise.
+For [your first 15 minutes](../FIRST_15_MINUTES.md) with Node 24, npm and Rust, use `npm run hello -- ../my-desk` from the checkout. Set `export PATH="$PWD/compiler/bin:$PATH"` in that shell before leaving the checkout. In any new directory, `gamma new example` generates another [independent project](starter/README.md). `cd example` and run `npm test`. Run `node --test scripts/starter.test.mjs` from the checkout with TLC installed to check the complete exercise.
 
 `gamma build main.gamma generated.ts --local` writes a relative import of this checkout's runtime. Rebuild after moving either directory. The default package import is for installed workspace packages. Use `--runtime-import` to supply your own module specifier.
 
