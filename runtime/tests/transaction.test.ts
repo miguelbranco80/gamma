@@ -96,3 +96,34 @@ test("an uncooperative adapter cannot extend the deadline or answer twice", { ti
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(events, ["Work.run::TimedOut"]);
 });
+
+test("eager upgrades preserve the entire store when one pending delivery is stranded", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot" });
+  t.after(() => store.close());
+  for (const id of ["a", "b"]) store.createInstance(example, id, 1);
+  store.db.exec(`
+    INSERT INTO timers(instance_id, name, due_at_ms, status) VALUES ('b', 'Alarm', 22, 'Active');
+    INSERT INTO deferred_inbox(instance_id, event_json) VALUES ('b', '{"kind":"Later"}');
+  `);
+  const next: typeof example = {
+    ...example, version: 2,
+    migrate(version, state) {
+      assert.equal(version, 1);
+      return { ...state, tag: "Revised" };
+    },
+  };
+  const inputs = { events: new Set(["Later"]), timers: new Set(["Alarm"]), replies: new Set(["Work.run::Ok"]) };
+  for (const [channel, lost] of [["events", /Later/], ["timers", /Alarm/], ["replies", /Work.run/]] as const) {
+    assert.throws(() => store.upgrade({ ...next, inputs: { ...inputs, [channel]: new Set() } }), lost);
+    for (const id of ["a", "b"]) assert.equal(store.getState(id)?.schemaVer, 1);
+  }
+  assert.throws(() => store.upgrade({ ...next, inputs, terminalTags: new Set(["Revised"]) }), /strand/);
+  store.upgrade({ ...next, inputs });
+  for (const id of ["a", "b"]) {
+    assert.equal(store.getState(id)?.schemaVer, 2);
+    assert.equal(store.getState(id)?.state.tag, "Revised");
+  }
+  assert.throws(() => store.upgrade(example), /older machine/);
+  assert.equal(store.findDueTimers("b", 22).length, 1);
+  assert.equal(store.claimPendingOutbox("b", 22).length, 1);
+});

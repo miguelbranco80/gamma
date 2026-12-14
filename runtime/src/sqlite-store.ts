@@ -438,6 +438,57 @@ export class SqliteGammaStore {
     });
   }
 
+  /** Migrate owned rows (including already completed tickets) before serving
+   * any reads. One incompatible instance aborts the whole deployment. */
+  upgrade<S extends StateTag, A, O extends StateTag, C>(machine: MachineDefinition<S, A, O, C>): void {
+    this.withTransaction(() => {
+      const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json FROM envelopes
+        JOIN machine_owners ON instance_id = id
+        WHERE machine_name = ? AND schema_ver != ? ORDER BY id`).all(machine.name, machine.version);
+      for (const row of rows) {
+        this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
+          JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)));
+      }
+    });
+  }
+
+  #upgradeRow<S extends StateTag, A, O extends StateTag, C>(
+    machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C,
+  ): S {
+    if (version > machine.version) throw new Error("Refusing to dispatch newer state through an older machine");
+    if (!machine.migrate) throw new Error("No migrate() defined on " + machine.name + " for v" + version);
+    const state = machine.migrate(version, saved, ctx);
+    const terminal = machine.terminalTags.has(state.tag);
+    const inputs = machine.inputs;
+    const unavailable = (kind: string) => {
+      throw new Error("Migration would strand " + kind + " in " + machine.name + "." + state.tag);
+    };
+    for (const row of this.db.prepare(`SELECT kind FROM outbox
+        WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`).all(id)) {
+      const op = String(row.kind);
+      if (terminal || (inputs && ![...inputs.replies].some(reply => reply.startsWith(op + "::")))) unavailable(op);
+    }
+    for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
+      if (terminal || (inputs && !inputs.timers.has(String(row.name)))) unavailable(String(row.name));
+    }
+    for (const row of this.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id = ?").all(id)) {
+      const kind = (JSON.parse(String(row.event_json)) as InboundEvent).kind;
+      if (terminal || (inputs && !inputs.events.has(kind))) unavailable(kind);
+    }
+    if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_calls'").get()) {
+      const waiting = this.db.prepare("SELECT wait_tag FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
+      if (waiting && (terminal || machine.local?.role !== "task" || waiting.wait_tag !== state.tag)) {
+        unavailable("local wait " + waiting.wait_tag);
+      }
+      if (terminal && this.db.prepare("SELECT 1 FROM local_calls WHERE batch = ? AND answer_json IS NULL").get(id)) {
+        unavailable("active batch");
+      }
+    }
+    this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?")
+      .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, id);
+    return state;
+  }
+
   /**
    * Atomically accept one event:
    * - upgrades v1 -> v2 envelope in-place (preserving active timers, outbox, deferred_inbox)
@@ -481,19 +532,9 @@ export class SqliteGammaStore {
       let nextAttemptId = row.next_attempt_id;
       let isTerminal = row.is_terminal === 1;
 
-      // Live schema upgrade v1 -> v2 in-place, preserving active timers, outbox, and deferred_inbox
-      if (row.schema_ver > machine.version) {
-        throw new Error("Refusing to dispatch newer state through an older machine");
-      }
-      if (row.schema_ver < machine.version) {
-        if (!machine.migrate) {
-          throw new Error(`No migrate() defined on ${machine.name} for v${row.schema_ver} -> v${machine.version}`);
-        }
-        curState = machine.migrate(row.schema_ver, curState as unknown as OldS, ctx);
+      if (row.schema_ver !== machine.version) {
+        curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx);
         isTerminal = machine.terminalTags.has(curState.tag);
-        this.db
-          .prepare(`UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?`)
-          .run(machine.version, JSON.stringify(curState), isTerminal ? 1 : 0, instanceId);
       }
 
       // Validate the delivery channel *before* touching either claim. Otherwise

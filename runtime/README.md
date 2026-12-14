@@ -34,3 +34,9 @@ A single commit saves the answer, advances its caller and changes Writer's state
 Generated machines carry lists of caller events, timer names and full reply names. The store matches each reply to the operation, instance, attempt and active generation. Timer retirement requires a matching name, ID, instance and reached deadline. A stale or mismatched delivery leaves the pending work intact. The runtime rejects malformed channels, including an event with both timer and attempt IDs. An older worker refuses to dispatch a newer envelope.
 
 This check establishes routing. A provider can still return the wrong receipt with a correctly addressed reply. Treat adapters, raw store access and the low-level runner as trusted. From the root after building the compiler, run `node --test 04-bench/exp2-payout/tests/correlation.test.ts` to exercise this boundary.
+
+## Migrating before reads
+
+`store.upgrade(machine)` migrates all owned envelopes for a machine, including completed instances. It rejects a downgrade, a missing migration, a removed timer, operation or deferred event, and a changed outstanding local wait. An error rolls the group back before the first read or send. Call it within an outer `withTransaction` to migrate both participants together. Dispatch uses the same checks for older single-machine clients.
+
+These checks use declared channel names. A retained operation name alone cannot establish compatibility of its arguments, replies or handling in a particular state. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
