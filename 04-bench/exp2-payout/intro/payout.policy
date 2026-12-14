@@ -1,0 +1,13 @@
+contract {
+  invariant no_blind_retry:
+    always (
+      (seen(Bank.pay::UncertainCrash)
+       || seen(Bank.pay::TimedOut))
+      ==> !pending(Bank.pay)
+    )
+
+  witness recovered:
+    seen(Bank.pay::UncertainCrash)
+    && seen(Bank.lookup::Found)
+    && is_terminal
+}

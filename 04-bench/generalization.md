@@ -109,7 +109,7 @@ I would keep one authoritative owner for now. Specify who may make a final promi
 
 ## Reproduce
 
-Use Node 24, Git, Rust, Java and the [pinned TLC and Lean tools](../README.md#quickstart) from the repository root.
+Use Node 24, Git, Rust, Java and the [pinned TLC and Lean tools](../scripts/README.md#tools) from the repository root.
 
 ```sh
 npm ci

@@ -2,6 +2,8 @@
 
 This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`gamma`) and `@gamma/runtime` testing whether **flat Bet 1** scales beyond a single-child scheduler (`exp1-scheduler`) to a realistic multi-module, parallel-check, bounded-retry payout workflow — and where flat Bet 1 starts showing real syntactic friction.
 
+For a smaller starting point, [run the four-state payout](intro/README.md) with `npm run demo` from the repository root. Its bank accepts duplicate requests. The larger experiment here adds approvals, expiring idempotency keys, bounded retries and upgrades.
+
 ## What This Experiment Tests
 
 1. **Layer 1 (Pure Core + Capability Firewalls + Refinements):**

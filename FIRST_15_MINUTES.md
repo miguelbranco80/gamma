@@ -1,6 +1,8 @@
 # Your first 15 minutes with Gamma
 
-Build a small service, lose a reply, and make a change that compiles but breaks a promise. You need **Node 24 with npm**, **Rust with Cargo** and a macOS or Linux shell. Start at the root of a fresh Gamma checkout. Already have `gamma` on your PATH? Start with `gamma new my-desk`, `cd my-desk`, then `npm start`.
+The [payout demo](04-bench/exp2-payout/intro/README.md) shows a state machine with explicit handlers. Here you’ll write a `task` that waits for replies. Both use the same compiler and runtime.
+
+Build a parcel service, lose a reply, and make a change that compiles but breaks a promise. You need **Node 24 with npm**, **Rust with Cargo** and a macOS or Linux shell. Start at the root of a fresh Gamma checkout. Already have `gamma` on your PATH? Start with `gamma new my-desk`, `cd my-desk`, then `npm start`.
 
 The program and tests work without proof tools. To try the optional model check later, use Java 21 and run `npm run tools:tlc` once **in the Gamma checkout** before changing directories. It uses curl to fetch the same checksummed TLC jar as CI. If you already have a jar, set `TLC_JAR` to its absolute path instead.
 
@@ -125,4 +127,4 @@ npm test
 
 See how others adapted the starters. [A booking desk](04-bench/exp6-first-use/rooms/README.md) compares the caller with the actual slot owner. [An archive](04-bench/exp6-first-use/files/README.md) retries only with a create-only destination. [A library](04-bench/exp6-first-use/library/main.gamma) gives a reason for rejecting an action. [An appointment](04-bench/exp6-first-use/appointments/main.gamma) handles arrivals at the exact deadline.
 
-Use the [syntax reference](QUICKSTART.md) for tasks, explicit machines and contracts. [Service commands](compiler/README.md#running-a-service) describe the JSON interface. [Ticket services](runtime/README.md#ticket-services) covers background execution and recovery. For the optional tools see the [repository setup](README.md#quickstart).
+Use the [syntax reference](QUICKSTART.md) for tasks, explicit machines and contracts. [Service commands](compiler/README.md#running-a-service) describe the JSON interface. [Ticket services](runtime/README.md#ticket-services) covers background execution and recovery. For the optional tools see the [verification setup](scripts/README.md#tools).

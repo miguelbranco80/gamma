@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="224" viewBox="0 0 840 224" role="img" aria-labelledby="title desc">
+  <title id="title">Payout state machine</title>
+  <desc id="desc">Paying goes straight to Paid on Posted. A timeout or uncertain crash goes to Checking. Finding the receipt leads to Paid. A missing receipt or lookup timeout leads to NeedsReview.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path fill="#9cacc5" d="M0 0 8 4 0 8Z"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path fill="#5ce4ca" d="M0 0 8 4 0 8Z"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; text-anchor: middle; fill: #d3dcec; font-size: 15px; }
+      .state { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-weight: 600; font-size: 18px; fill: #f6f9ff; }
+      .command { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 14px; fill: #acbdd9; }
+      .active { fill: #7aefdb; }
+      .edge { stroke: #9cacc5; fill: none; stroke-width: 2; marker-end: url(#arrow); }
+      .recovery { stroke: #5ce4ca; fill: none; stroke-width: 2.5; marker-end: url(#blue); }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="840" height="224" rx="14" fill="#111c2f"/>
+  <path class="edge" d="M112 78V48 Q112 34 126 34H719 Q733 34 733 48V65"/>
+  <rect x="368" y="16" width="90" height="32" fill="#111c2f"/>
+  <text x="413" y="39">Posted</text>
+  <circle cx="23" cy="112" r="5" fill="#d3dcec"/>
+  <path class="edge" d="M28 112H43"/>
+  <rect x="47" y="78" width="130" height="68" rx="10" fill="#21324c" stroke="#677f9e"/>
+  <text class="state" x="112" y="107">Paying</text>
+  <text class="command" x="112" y="130">Bank.pay</text>
+  <path class="recovery" d="M177 112H369"/>
+  <text class="active" x="273" y="99">UncertainCrash</text>
+  <text x="273" y="136">or TimedOut</text>
+  <rect x="373" y="78" width="148" height="68" rx="10" fill="#123a40" stroke="#5ce4ca"/>
+  <text class="state" x="447" y="107">Checking</text>
+  <text class="command active" x="447" y="130">Bank.lookup</text>
+  <path class="recovery" d="M521 95H646"/>
+  <text class="active" x="584" y="83">Found</text>
+  <rect x="650" y="68" width="166" height="54" rx="27" fill="#163d3e" stroke="#5ce4ca"/>
+  <text class="state active" x="733" y="101">Paid</text>
+  <path class="edge" d="M447 146V171Q447 185 461 185H646"/>
+  <text x="555" y="173">Missing or TimedOut</text>
+  <rect x="650" y="158" width="166" height="54" rx="27" fill="#352f30" stroke="#f2b675"/>
+  <text class="state" x="733" y="191" style="fill:#ffd29d">NeedsReview</text>
+</svg>

@@ -30,6 +30,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
+- [One payout, two recovery decisions](exp2-payout/intro/README.md) crashes a worker after a bank debit. Both versions end in `Paid`. The bank records different totals.
+
 - [First use from public documentation](exp6-first-use/README.md) runs six small applications outside the workspace, including a deadline, competing bookings and a file archive. It checks deliberate changes to the Gamma code and its callers.
 
 - [Request predicates and publication histories](request-proofs/README.md) proves which values the command checks permit, including a history of arbitrary finite length and two counterexamples.
