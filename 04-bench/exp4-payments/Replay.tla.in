@@ -1,0 +1,21 @@
+--------------------------- MODULE Replay ---------------------------
+EXTENDS Payments
+VARIABLE k
+
+\* One record per outer commit. A local reply and the caller it wakes are
+\* observed together. Command kind comes from the database after the commit.
+History == <<
+@HISTORY@
+>>
+Observe == <<rev,p,waiting,batch,phase,cursor,last[1],last[2],last[3]>>
+Begin == Init /\ k = 0
+Replay ==
+    \/ /\ k < Len(History)
+       /\ Next
+       /\ k' = k + 1
+       /\ Observe' = History[k']
+    \/ /\ k = Len(History)
+       /\ Finished
+       /\ UNCHANGED <<vars,k>>
+Run == Begin /\ [][Replay]_<<vars,k>>
+====================================================================

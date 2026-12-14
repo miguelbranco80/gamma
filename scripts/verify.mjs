@@ -100,6 +100,7 @@ function verify({ name, binding, file, required }) {
 function composition() {
   const dest = path.join(out, "payments");
   const required = {
+    "replay-A": "replayed", "replay-B": "replayed", "reverse-queue": "rejected-at-flush",
     reference: "bounded", "preserve-amount": "bounded", "forget-head": "Ownership",
     "wrong-net": "Arguments", "skip-posting": "Reply", "expose-posted": "Views",
     "wrong-wait": "UpgradePreserves", "absent-ack": "Admits", "no-verifier": "Reply",
@@ -111,7 +112,9 @@ function composition() {
   for (const [control, claim] of Object.entries(required)) {
     const evidence = report.results.find(entry => entry.control === control);
     const ok = report.ok === true && evidence?.ok === true && evidence?.actual === claim && evidence.states > 0 &&
-      (claim === "bounded" || (evidence.trace.length > 0 &&
+      (claim === "bounded" || (claim === "replayed" && evidence.commits === 12) ||
+       (claim === "rejected-at-flush" && evidence.trace.length > 0 && evidence.commits === 12) ||
+       (evidence.trace.length > 0 &&
         report.properties.includes((claim === "Completes" ? "PROPERTY " : "INVARIANT ") + claim)));
     results.push({ name: "Payments " + control + " (" + claim + ")", ok, states: evidence?.states });
     if (!ok) annotate("04-bench/exp4-payments/verify-composition.ts", 1,

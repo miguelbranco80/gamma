@@ -78,6 +78,18 @@ The root `npm run verify` requires every control below. Each result includes its
 
 These are bounded observations of generated TypeScript decisions, with a hand-written composition. The compiler's single-machine `gamma verify` command remains separate. Atomic commits and effect routing are assumptions here. The model omits SQLite encoding, the clock, individual claim generations and the interval between a remote call and a local commit. It cannot prove that the recipients will supply authoritative evidence. The completion property assumes advancing work cannot be starved indefinitely, including at lookup and readback. Compare the [process tests](#compare-both-entry-points) for the concrete failure windows.
 
+### Replay committed work
+
+```bash
+npm --workspace gamma-exp4-payments run verify:composition -- --only replay-A
+npm --workspace gamma-exp4-payments run verify:composition -- --only replay-B
+npm --workspace gamma-exp4-payments run verify:composition -- --only reverse-queue
+```
+
+[An observer](observe.ts) reads both payout states, the unassigned queue, current batch, Writer cursor, revision, input, caller and next command kind through a second SQLite connection. [TLC replay](Replay.tla.in) requires those observations after every step of the combined model, including the atomic Writer reply and resumed caller. The full command above also runs these three controls.
+
+The two faithful executions reach the end of 12 observations plus the initial state. In the third, a SQL edit reverses the queued order immediately before flush. Both customers still get the correct answers. Replay must block on observation eight, the attempted flush. The case directories include `commits.json` and `Replay.tla`. This checks the observed fields of these particular histories. The separate process comparison checks additional fields and actual recipient calls.
+
 ## Two client versions
 
 `payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.

@@ -80,3 +80,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 14. [Two process deaths and a field rename](2026-12-14-two-process-deaths.md) compares the same compiled application in both modes.
 15. [A handler in another state](2026-12-14-another-state.md) records an accepted migration that cannot receive its pending command.
 16. [The model has to lose a receipt](2026-12-14-joint-check.md) asks whether an incorrect Writer cursor survives the combined check.
+17. [The final receipts were correct](2026-12-14-flush-order.md) records a storage edit caught at the eighth observation.

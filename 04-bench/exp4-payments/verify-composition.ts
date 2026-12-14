@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { compile, replaceOnce, type Edit } from "./compile.ts";
 import { sample } from "./samples.ts";
+import { observe, render } from "./observe.ts";
 
 const app = import.meta.dirname;
 const text = (path: string) => readFileSync(join(app, path), "utf8");
@@ -19,10 +20,15 @@ interface Control {
   expected: string;
   target?: Compiled | "model";
   edit?: Edit;
+  trace?: "A" | "B";
+  reverse?: boolean;
 }
 
 const controls: Control[] = [
   { name: "reference", expected: "bounded" },
+  { name: "replay-A", expected: "replayed", trace: "A" },
+  { name: "replay-B", expected: "replayed", trace: "B" },
+  { name: "reverse-queue", expected: "rejected-at-flush", trace: "A", reverse: true },
   { name: "preserve-amount", expected: "bounded", target: "payout",
     edit: ["net: gross - charge", "net: gross - charge + 0"] },
   { name: "forget-head", expected: "Ownership", target: "writer",
@@ -79,19 +85,37 @@ async function check(c: Control) {
     const model = c.target === "model" ? replaceOnce(base, c.edit!) : base;
     writeFileSync(join(dir, "Payments.tla"), model);
     copyFileSync(join(app, "Payments.cfg"), join(dir, "Payments.cfg"));
+    let module = "Payments", count = 0;
+    if (c.trace) {
+      module = "Replay";
+      const commits = await observe(work, c.trace, !!c.reverse, a, b, w);
+      count = commits.length;
+      writeFileSync(join(dir, "commits.json"), JSON.stringify(commits, null, 2) + "\n");
+      writeFileSync(join(dir, "Replay.tla"), text("Replay.tla.in").replace("@HISTORY@", () => render(commits)));
+      writeFileSync(join(dir, "Replay.cfg"), "SPECIFICATION Run\nCHECK_DEADLOCK TRUE\n" +
+        text("Payments.cfg").split("\n").filter(s => s.startsWith("INVARIANT ")).join("\n") + "\n");
+    }
     const result = spawnSync("java", [
       "-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC", "-workers", "1", "-fp", "0",
-      "-seed", "1", "-cleanup", "-config", "Payments.cfg", "Payments.tla",
+      "-seed", "1", "-cleanup", "-config", module + ".cfg", module + ".tla",
     ], { cwd: dir, encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
     const log = (result.stdout ?? "") + (result.stderr ?? "");
     writeFileSync(join(dir, "tlc.log"), log);
     if (result.error) throw result.error;
-    const actual = diagnose(log, result.status);
+    let actual = diagnose(log, result.status);
     const states = Number(/(\d+) distinct states found/.exec(log)?.[1] ?? 0);
     const trace = [...log.matchAll(/last = <<([\s\S]*?)>>/g)].map(m => m[1]!.replace(/\s+/g, " "));
-    const ok = actual === c.expected && states > 0 && (actual === "bounded" || trace.length > 0);
+    if (c.trace) {
+      if (actual === "bounded" && states === count + 1) actual = "replayed";
+      else if (result.status !== 0 && log.includes("Error: Deadlock reached.") &&
+          states === 8 && /k = 7\b/.test(log) && trace.at(-1)?.includes("Bank.lookup::Found")) {
+        actual = "rejected-at-flush";
+      } else actual = "unverified";
+    }
+    const ok = actual === c.expected && states > 0 &&
+      (actual === "bounded" || actual === "replayed" || trace.length > 0);
     if (!ok) console.error(log.slice(-3000), "\nReplay with", replay);
-    return { ...evidence, ok, actual, states, trace };
+    return { ...evidence, ok, actual, states, trace, commits: count || undefined };
   } catch (error) {
     console.error(c.name, error, "\nReplay with", replay);
     return { ...evidence, ok: false, actual: "unverified", error: String(error), states: 0, trace: [] };
