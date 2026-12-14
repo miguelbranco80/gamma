@@ -1,6 +1,6 @@
 # What a green Gamma build would mean
 
-**Proposed verification and release design.** This describes the checks I would require for the [new language sketch](gamma-from-scratch.md). No CI workflow, repository rule or production control has been installed. One small [Dafny, SQLite and TLC experiment](../04-bench/proof-to-outbox.md) was run locally. It demonstrates why the controls are separate.
+**Proposed verification and release design.** The [standalone Gamma roadmap](standalone-gamma.md#what-ci-must-tell-the-developer) sets the developer experience for the first checks. This describes the checks I would require for the [new language sketch](gamma-from-scratch.md). No CI workflow, repository rule or production control has been installed. One small [Dafny, SQLite and TLC experiment](../04-bench/proof-to-outbox.md) was run locally. It demonstrates why the controls are separate.
 
 A reviewer should be able to ask *can this change pay the wrong person?* and trace the answer from the human rule to the proof, observed calls, release artifact and remaining assumptions. A green result with no account of that chain is insufficient.
 

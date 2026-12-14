@@ -1,0 +1,39 @@
+# Standalone Gamma
+
+**Decision confirmed 14 December 2026.** Gamma is a standalone programming language for writing safe software. Developers write the program once in `.gamma`. The compiler, verification tools and integrations ship together. Embedding means calling compiled Gamma from another application. Host-language builders, macros and embedded dialects are out of scope.
+
+The existing [compiler](../compiler/README.md) already accepts standalone source. The work below is planned. The [last experiment](../04-bench/exp3-embedding/README.md) began with thirteen handwritten Rust rules. We still need to derive the decisions from the program a developer actually writes.
+
+## One program, two ways to run it
+
+| Who owns the application? | What the developer does | What Gamma must provide |
+|---|---|---|
+| An existing application | Import generated bindings, call a pure function or submit a payout and reopen the ticket after a restart. | Typed arguments and results, stable client versions, scoped request identity and an explicit way to start and stop recovery. |
+| Gamma | Run a Gamma entry point that serves requests and calls external services through declared interfaces. | A runner that owns startup, recovery, scheduling and shutdown. Supply implementations of external operations through configuration. |
+
+Start with TypeScript as the first integration. Both modes run the same compiled payment logic. The owner of the process determines who drives recovery. A deployment must identify that owner. A caller disconnecting cannot silently discard accepted work.
+
+Keep the public interfaces small. Ordinary functions return values. Long-running calls return durable tickets with status and cancellation. External adapters implement declared operations with typed replies, timeouts and correlation to the original command. Observability hooks receive events for logs, metrics and traces. Giving a hook the ability to change a decision makes it part of the program's trusted inputs.
+
+## First compiler change
+
+Start with one real failure in [PayoutFlow](../04-bench/exp2-payout/payout.gamma). Budget fails while the compliance check is still running. Gamma must cancel that check, wait for it to finish and then reject the payout. [Extracting a helper](../journal/2026-12-13-extracting-a-helper.md) made the current exporter forget the intended rejection even though the executable preserved it.
+
+1. Reproduce that disagreement in a small `.gamma` regression. Keep the inline and helper forms as equivalent programs.
+2. Use the existing parser and checker. Translate this path once into typed decisions that retain source locations, the trigger, guards, live obligations, destination and ordered commands. Have execution and TLA+ generation consume those decisions. Start with the smallest complete machine that covers this path.
+3. Compare the committed SQLite trace with the generated model and an independent expectation. Both source forms must reach rejection after draining. Change the destination to cancellation and require the independently specified rejection rule to fail. Remove the wait and require the ownership check to reject it.
+4. Surface unsupported constructs with the relevant source location and affected claim. A required check with missing coverage must block CI.
+
+This is the first milestone. It gives us a concrete test for sharing semantics before introducing more syntax.
+
+## Next application milestone
+
+Compile the [payout and shared Writer example](composition-and-embedding.md) from Gamma source. Add enough `task` and `await` support to suspend a payout while an explicit `machine` handles overlapping writes. Preserve the identity of the waiting caller across a restart. Keep the existing [Rust rules and TypeScript control](../04-bench/exp3-embedding/README.md) as independent comparisons.
+
+Run the same scenario through generated TypeScript bindings and a Gamma entry point. Lose A's bank acknowledgment, confirm B's ledger entry first, restart, upgrade and retry A. Compare real client answers, stored commands and the fake recipients' records in both modes. Inject a bad receipt in an adapter even when the Gamma source is unchanged.
+
+## What CI must tell the developer
+
+Use one verification command locally and in CI. A failure should name the promise, show the relevant Gamma source and the shortest available sequence of events, and provide a replay command. Publish machine-readable results for editors and pull requests alongside the human report.
+
+Separate static errors, bounded TLC results, checked proofs, observed integration behavior and unverified claims. Show bounds and external assumptions. A model that omits the receipt field cannot establish who received that receipt. The [verification plan](gamma-verification.md) covers proof audits, fault injection, compatibility and release checks.

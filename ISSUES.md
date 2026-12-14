@@ -28,6 +28,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **One checked decision for execution and TLA+.** [First compiler milestone](03-designs/standalone-gamma.md#first-compiler-change). Keep the inline and extracted payout rejection paths equivalent, distinguish a real destination change and report unsupported checks against Gamma source in CI.
+
 - [ ] **Losing a sibling during re-entry.** In `Checking`, changing `stay` to `enter` after the first pass cancels the remaining request and resets the timer while keeping its linear handle. All current payout contract checks pass. [A separate TLC invariant caught this](04-bench/payout-translation.md#two-kinds-of-green-tlc-result). Verify that each live check still has the correct request or an explicit recovery route.
 - [ ] **Invisible policy changes in TLA+.** [Generated pairs](04-bench/payout-translation.md#two-kinds-of-green-tlc-result) distinguish 24 hours from one hour and five attempts from two in SQLite. The models in each pair are identical after dropping source comments. Encode the required distinctions or report these claims as unverified.
 - [ ] **Required inputs in the exported relation.** A named action may still exist after the exporter drops it from `Next`. In the [experimental compiler](04-bench/decision-core.md#what-broke) the named check passed with 177 transitions missing. Check that required inputs have successors in the actual relation, including the healthy path. This control has not been added to the Rust exporter.
@@ -52,6 +54,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [ ] **Lean 4 operational semantics & soundness proof:** Future foundations/verification milestone (`01-foundations/`).
 
 ## Host Integration & Runtime (`runtime/`)
+
+- [ ] **One Gamma program in both integration modes.** Exercise [the same service](03-designs/standalone-gamma.md#one-program-two-ways-to-run-it) through generated bindings and a Gamma entry point. Compare typed external calls, recovery after interruption, client results and hook behavior.
 
 - [ ] **An adapter can return a valid envelope with the wrong evidence.** [The receipt mutation](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) returned B’s entry under A’s matching operation and posting. The [R4 control](04-bench/exp3-embedding/README.md#five-scripted-releases) checks an authoritative record first. Prevent bypass via the raw worker API and require independent evidence or a declared trust assumption.
 - [ ] **Host acceptance and Gamma admission can diverge.** A host saving its order and starting a task in two separate commits can strand either side after a crash. The [three-database probe](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) reproduced both crashes. Specify one authoritative acceptance record and a supported delivery and retry API.

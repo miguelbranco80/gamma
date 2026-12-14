@@ -138,7 +138,7 @@ An existing orders table introduces a **second commit**. Suppose the host sets `
 
 ## What I would build next
 
-**Keep functions, tasks and machines together. Build the first integration as a small TypeScript library backed by the decision core. Defer a compiler rebuild.** The [executable study](../04-bench/exp3-embedding/README.md) found a reason to model the shared Writer, and no evidence yet that a new language handles the host boundary better.
+**[Standalone Gamma](standalone-gamma.md) owns the payment logic.** Generate bindings for the TypeScript host and run the same service from a Gamma entry point with external adapters. The [executable study](../04-bench/exp3-embedding/README.md) identifies obligations at both boundaries. It used handwritten Rust decisions.
 
 - **Inside the application**, a task can read as a sequence while Writer arbitrates several callers. The crucial shared update is the transfer of the head on a partial confirmation. Forget it and one task can wait forever. TLC caught that edit. A small Lean proof checks the order of the remaining callers for an arbitrary list. The application source above still needs a checked lowering.
 - **At admission**, placing a task call beside an existing database commit leaves two independent failure windows. Both occurred in the [host probe](../04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model). Offer two explicit integration paths. Let Gamma own acceptance and issue the ticket directly, or let the existing host persist a delivery in the same transaction as its order. A host-owned submission gets a local acknowledgment first. It only gets a Gamma ticket once delivery succeeds.
@@ -157,4 +157,4 @@ Both writes use the same host transaction. A dispatcher retries the original req
 
 Use the [verification plan’s coverage check](gamma-verification.md#where-i-would-use-tla). If the public answer gains a field like the R5 reference and the model cannot represent it, mark that claim unverified by TLC. Keep external observations in CI even when graph comparison and local proofs pass.
 
-**Decision still open.** Try implementing the same interface as a library and as generated bindings. Require an actual source change to flow through execution and the model. Repeat the [agent maintenance comparison](../04-bench/agent-maintenance.md) with fresh editors, including host code and review time. A compiler earns its cost if it prevents mistakes the library still permits, without pushing more unverified code into the host. The current trials used a hand lowering, scheduled workers and scripted edits.
+The [next application milestone](standalone-gamma.md#next-application-milestone) requires the same Gamma source to drive both executions and the generated model. In future [maintenance trials](../04-bench/agent-maintenance.md), count adapter edits, proof repairs and review time alongside the Gamma changes.

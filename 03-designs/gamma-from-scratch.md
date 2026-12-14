@@ -1,6 +1,6 @@
 # Gamma from scratch
 
-**Design proposal · 13 December 2026.** This is how I would design the language if we build it. The examples are proposed executable source. The current compiler cannot run them. The [implemented language](../QUICKSTART.md), [evidence for the choice](safe-changes.md) and [working verification experiment](../04-bench/proof-to-outbox.md) are separate.
+**Design proposal · 13 December 2026.** This sketch describes the programming model for [standalone Gamma](standalone-gamma.md). The examples are proposed executable source. The current compiler cannot run them. The [implemented language](../QUICKSTART.md), [evidence for the choice](safe-changes.md) and [working verification experiment](../04-bench/proof-to-outbox.md) are separate.
 
 [The decision core](decision-core.md) now spells out what both application styles require and shows two bounded machine programs executed by a separate experimental compiler.
 
@@ -161,4 +161,4 @@ The [matched experiments](../04-bench/handlers-and-replay.md) justify exposing t
 
 The [decision core experiments](../04-bench/decision-core.md) exercised parts of payout and Writer separately. [The application sketch](composition-and-embedding.md) brings them together in an existing TypeScript service. Keep the current compiler and SQLite runner as controls, interpret the typed decisions and check independently what each recipient observes.
 
-I would defer unrestricted dependent types, a bespoke theorem prover and distributed execution. Machines and tasks would use one runtime. The [agent trial](../04-bench/agent-maintenance.md) makes the decision conditional. If a library and focused checker can enforce these boundaries with comparable coverage and less human work, use them.
+I would defer unrestricted dependent types, a bespoke theorem prover and distributed execution. Machines and tasks would use one runtime. The [first compiler milestone](standalone-gamma.md#first-compiler-change) uses the helper refactor from the [agent trial](../04-bench/agent-maintenance.md) to test whether execution and TLA+ generation preserve the same decision.

@@ -1,8 +1,10 @@
 # Designs & Prototypes (`03-designs/`)
 
+**[Standalone Gamma](standalone-gamma.md)** records the language decision, both directions of integration and the first compiler and CI milestone.
+
 **[Composition and embedding](composition-and-embedding.md)** shows the proposed Gamma application beside the TypeScript host and follows two callers through one shared Writer batch. [The recommendation](composition-and-embedding.md#what-i-would-build-next) follows the SQLite, proof and upgrade experiments.
 
-Start with [the decision core](decision-core.md) to see payout and Writer in application code, explicit decisions and generated TLA+. See [Gamma from scratch](gamma-from-scratch.md) for the proposed programming model and [what a green build would mean](gamma-verification.md) for the verification and security plan. [What helps people write safe code?](safe-changes.md) explains the [experimental evidence](../04-bench/README.md#controlled-experiments) and the conditions for choosing a smaller library instead.
+Start with [the decision core](decision-core.md) to see payout and Writer in application code, explicit decisions and generated TLA+. See [Gamma from scratch](gamma-from-scratch.md) for the proposed programming model and [what a green build would mean](gamma-verification.md) for the verification and security plan. [What helps people write safe code?](safe-changes.md) explains the [experimental evidence](../04-bench/README.md#controlled-experiments) and how to assess the cost of a change.
 
 [Could the old machines be syntax sugar?](machines-and-tasks.md) explains which parts of the current language can carry over to the new design and [what the translations preserved and lost](../04-bench/payout-translation.md).
 

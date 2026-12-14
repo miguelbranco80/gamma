@@ -8,7 +8,7 @@ Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ld
 
 > When AI coding agents make writing code cheap, what language primitives, module boundaries, effect rules, failure models, and verification mechanisms keep a software artifact genuinely maintainable over time — resisting entropy across refactors, feature additions, live upgrades, and sloppy changes?
 
-This repository is a place to rebuild deep first-principles fluency in math, logic, type systems, concurrency, and distributed systems — studying how very different languages and runtimes tackle software longevity before deciding whether to extend an existing ecosystem or design a small verification-oriented core of our own.
+**[Gamma is a standalone language](03-designs/standalone-gamma.md) for writing safe software.** Write a program in `.gamma`, call it from an existing application or run it as the main program with typed external integrations. The compiler and CI tools should explain which guarantees hold, what they depend on and how to reproduce a failure.
 
 ## Layout
 
@@ -40,7 +40,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 
 ## Where to start
 
-**[One payment service inside TypeScript](03-designs/composition-and-embedding.md)** pairs proposed Gamma and TypeScript code with the contract old and new callers see during a partial ledger write. [Run the SQLite comparison, composed model and proofs](04-bench/exp3-embedding/README.md). [What the five releases changed](03-designs/composition-and-embedding.md#what-i-would-build-next) explains why the host interface comes first.
+**[One payment service inside TypeScript](03-designs/composition-and-embedding.md)** pairs proposed Gamma and TypeScript code with the contract old and new callers see during a partial ledger write. [Run the SQLite comparison, composed model and proofs](04-bench/exp3-embedding/README.md). [The first compiler milestone](03-designs/standalone-gamma.md#first-compiler-change) takes a real payout refactor through execution and TLA+ generation.
 
 **[Gamma’s core, from code to durable decisions](03-designs/decision-core.md)** follows payout and Writer from proposed application code through two runnable, bounded machine examples to generated TLA+. [Read both TLA+ modules](04-bench/decision-models.md) or [run the experiment](04-bench/decision-core.md) and compare both graphs with the interpreter.
 

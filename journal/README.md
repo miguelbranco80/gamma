@@ -1,6 +1,6 @@
 # Gamma research journal
 
-Read down the page for the evolution of the work. The dated notes preserve what we believed at each stage. Later counterexamples qualify some early claims. For the current view, start with the [design recommendation](../03-designs/safe-changes.md) and [open issues](../ISSUES.md).
+Read down the page for the evolution of the work. The dated notes preserve what we believed at each stage. Later counterexamples qualify some early claims. For the current view, start with the [standalone Gamma decision](../03-designs/standalone-gamma.md) and [open issues](../ISSUES.md).
 
 ## 10 December 2026 — The original question
 
@@ -40,7 +40,7 @@ Read down the page for the evolution of the work. The dated notes preserve what 
 1. [Why did we pick state machines?](2026-12-13-why-state-machines.md) traces the choice to the original problem with waiting inside a handler and narrows two claims about migration and verification.
 2. [Compliance checked 1 and the bank got 100](2026-12-13-compliance-on-one.md) records two edits missed by every existing payout test and a repeat of the Writer proof experiment.
 
-The [current recommendation](../03-designs/safe-changes.md) separates the case for a language, the case for writing states explicitly and the case for applying either to ordinary functions.
+The [13 December review](../03-designs/safe-changes.md) separates the case for a language, the case for writing states explicitly and the case for applying either to ordinary functions.
 
 ## 13 December — Controlled experiments
 
@@ -67,4 +67,5 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 1. [What pending means](2026-12-14-what-pending-means.md) fixes the client contract and identifies a second commit in the host.
 2. [Who gets the next receipt?](2026-12-14-writer-head.md) records what a shared batch adds to the model.
 3. [Two places to accept one order](2026-12-14-two-commits.md) records both crash windows and the cost of embedding a task.
-4. [The graph stayed identical](2026-12-14-same-graph.md) explains why the next integration should start with a library.
+4. [The graph stayed identical](2026-12-14-same-graph.md) records the adapter finding and the earlier library proposal.
+5. [Standalone Gamma and the meaning of embedding](2026-12-14-standalone-gamma.md) confirms the decision and returns to the compiler.
