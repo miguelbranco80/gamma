@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { LocalQueue, type WriterInput, type LocalPort } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
   InstanceNotFoundError,
@@ -63,6 +64,7 @@ export class SqliteGammaStore {
   readonly leaseDurationMs: number;
   private readonly onTrace?: (step: TraceStep) => void;
   private readonly onTraceError?: (error: unknown) => void;
+  #queue?: LocalQueue;
   private transactionDepth = 0;
   private trace: TraceStep[] = [];
 
@@ -74,6 +76,49 @@ export class SqliteGammaStore {
     this.onTraceError = opts.onTraceError;
     this.db = new DatabaseSync(opts.dbPath);
     this.initPragmasAndSchema();
+  }
+
+  /** Bind one task and one writer before admitting work or starting recovery. */
+  linkWriter<S extends StateTag, A, O extends StateTag, C, W extends StateTag, WO extends StateTag, WC, T, R>(
+    task: MachineDefinition<S, A, O, C>,
+    writer: MachineDefinition<W, WriterInput<T>, WO, WC>,
+    verify: (subject: T, evidence: R) => boolean,
+  ): { flush(): string | null } {
+    const port = task.local;
+    const peer = writer.local;
+    if (this.#queue) throw new Error("A Writer is already bound to this store");
+    if (task.name === writer.name || port?.role !== "task" || peer?.role !== "writer" ||
+        port.operation !== peer.operation || port.reply !== peer.reply || port.signature !== peer.signature) {
+      throw new Error("Task and Writer must implement the same local interface");
+    }
+    if (this.db.prepare(`SELECT 1 FROM envelopes LEFT JOIN machine_owners ON id = instance_id
+        WHERE is_terminal = 0 AND (machine_name IS NULL OR machine_name NOT IN (?, ?)) LIMIT 1`)
+      .get(task.name, writer.name)) throw new Error("Unknown active machine in shared store");
+    const queue = this.withTransaction(() => new LocalQueue(this.db, port, {
+      task: task.name,
+      writer: writer.name,
+      start: (batch, args) => {
+        const acc = this.createInstance(writer, batch, args as WriterInput<T>);
+        if (acc.emits.length) throw new Error("A Writer initializer cannot emit notifications");
+      },
+      resume: (id, wait, kind, payload) => {
+        const before = this.getState(id);
+        if (before?.state.tag !== wait) throw new Error("Local caller is no longer waiting at its saved checkpoint");
+        const result = this.#dispatch(task, id, { kind, payload }, true);
+        if (!result.accepted || result.deferred || result.emits.length || result.version <= before.version) {
+          throw new Error("Local reply did not resume the original task");
+        }
+      },
+      verify: (subject, evidence) => verify(subject as T, evidence as R),
+    }));
+    this.#queue = queue;
+    return { flush: () => this.withTransaction(() => queue.flush()) };
+  }
+
+  #transfer(machine: { name: string; local?: LocalPort }, id: string, step: StepResult<StateTag>, terminal: boolean): void {
+    if (!machine.local && !step.transfers?.length) return;
+    if (!this.#queue || !machine.local) throw new Error("Missing local Writer binding");
+    this.#queue.commit(machine.name, id, step, terminal);
   }
 
   private emitTraceInTx(
@@ -380,6 +425,7 @@ export class SqliteGammaStore {
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
+      this.#transfer(machine, instanceId, res, isTerminal);
       this.emitTraceInTx("Init", instanceId, "Init", res.nextState, false, now);
       return {
         accepted: true,
@@ -403,6 +449,15 @@ export class SqliteGammaStore {
     machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
     instanceId: string,
     event: InboundEvent,
+  ): DurableAcceptance<S> {
+    return this.#dispatch(machine, instanceId, event, false);
+  }
+
+  #dispatch<S extends StateTag, InitArgs, OldS extends StateTag, Ctx = unknown>(
+    machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
+    instanceId: string,
+    event: InboundEvent,
+    local: boolean,
   ): DurableAcceptance<S> {
     const now = this.nowMs();
     return this.withTransaction(() => {
@@ -444,7 +499,11 @@ export class SqliteGammaStore {
       // Validate the delivery channel *before* touching either claim. Otherwise
       // a single malformed event could settle an attempt and fail to fire a timer.
       const reply = event.kind.includes("::");
-      if (reply) {
+      if (local) {
+        if (machine.local?.role !== "task" || event.kind !== machine.local.reply) throw new Error("Wrong local reply");
+      } else if (event.kind === machine.local?.reply) {
+        throw new Error("Only the bound Writer may deliver a local reply");
+      } else if (reply) {
         if (event.attemptId === undefined || event.claimGen === undefined || event.timerId !== undefined ||
             (machine.inputs && !machine.inputs.replies.has(event.kind))) {
           throw new Error("Invalid reply delivery for " + event.kind);
@@ -550,6 +609,8 @@ export class SqliteGammaStore {
       const emits: EmitCmd[] = [...res.emits];
       isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now);
+      if (local && !res.entered) throw new Error("Local reply was ignored");
+      this.#transfer(machine, instanceId, res, isTerminal);
       curState = res.nextState;
       curVer += 1;
       this.emitTraceInTx("Step", instanceId, event.kind, curState, false, now);
@@ -569,6 +630,7 @@ export class SqliteGammaStore {
           } else {
             isTerminal = machine.terminalTags.has(dRes.nextState.tag);
             this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, dRes, isTerminal, now);
+            this.#transfer(machine, instanceId, dRes, isTerminal);
             curState = dRes.nextState;
             curVer += 1;
             emits.push(...dRes.emits);

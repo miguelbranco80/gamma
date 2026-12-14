@@ -58,7 +58,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **Multiple machines in a store.** Filter recovery by machine owner, reject a cross-machine pump and report only committed traces. The [regressions](runtime/tests/transaction.test.ts) include nested rollback and a failing observer.
+- [x] **Multiple machines in a store (`52ee7bc`).** Filter recovery by machine owner, reject a cross-machine pump and report only committed traces. The [regressions](runtime/tests/transaction.test.ts) include nested rollback and a failing observer.
 
 - [ ] **One Gamma program in both integration modes.** Exercise [the same service](03-designs/standalone-gamma.md#one-program-two-ways-to-run-it) through generated bindings and a Gamma entry point. Compare typed external calls, recovery after interruption, client results and hook behavior.
 

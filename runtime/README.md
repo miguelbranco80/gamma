@@ -21,6 +21,12 @@ New instances record the owning machine alongside the envelope. A managed pump s
 
 From the root, run `npm --workspace @gamma/runtime run check:ts` and `npm --workspace @gamma/runtime test`.
 
+## One local Writer
+
+`store.linkWriter(task, writer, verify)` binds compatible local endpoints on a single SQLite store. Call `flush()` on the returned handle to start the oldest one or two pending entries when no batch is active. The Writer initializer receives `{ batch, head, tail }`. Each reply must supply the exact original head and evidence accepted by the trusted synchronous `verify(subject, evidence)` predicate. Obtain external evidence outside the transaction. The verifier must be able to check it locally and return a boolean.
+
+A single commit saves the answer, advances its caller and changes Writer's state. A terminal Writer cannot leave any member behind. Outstanding rows pin the operation, reply and declared signature across restart. The first version supports one channel with a single recovery owner. [Independent store tests](tests/local.test.ts) simulate an early completion, an incompatible upgrade, a duplicate answer and a caller resumption rolled back by Writer.
+
 ## Delivery checks
 
 Generated machines carry lists of caller events, timer names and full reply names. The store matches each reply to the operation, instance, attempt and active generation. Timer retirement requires a matching name, ID, instance and reached deadline. A stale or mismatched delivery leaves the pending work intact. The runtime rejects malformed channels, including an event with both timer and attempt IDs. An older worker refuses to dispatch a newer envelope.

@@ -41,3 +41,4 @@ export type {
   TimerSpec,
   WakeStatus,
 } from "./types.ts";
+export type { LocalPort, LocalTransfer, WriterInput } from "./local.ts";

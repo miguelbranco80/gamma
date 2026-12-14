@@ -62,6 +62,7 @@ export interface StateTag {
 }
 
 export interface StepResult<S extends StateTag> {
+  readonly transfers?: readonly import("./local.ts").LocalTransfer[];
   readonly nextState: S;
   /**
    * Explicit transition marker:
@@ -99,6 +100,7 @@ export interface MachineDefinition<
   readonly name: string;
   readonly version: number;
   readonly terminalTags: ReadonlySet<string>;
+  readonly local?: import("./local.ts").LocalPort;
   /** Compiled machines distinguish caller events from internal deliveries. */
   readonly inputs?: {
     readonly events: ReadonlySet<string>;
