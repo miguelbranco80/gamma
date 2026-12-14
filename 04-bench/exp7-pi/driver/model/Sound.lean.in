@@ -1,0 +1,88 @@
+theorem row_rules (r : Row) (t : Int) :
+    (reclaim t r = true ↔ needsRecovery t r) ∧
+    (fire t r = true ↔ needsTimer t r) ∧
+    (pending r = true ↔ needsSend r) := by
+  cases r with
+  | call s same held d =>
+    cases s <;> cases same <;> cases held <;>
+      simp [reclaim, fire, pending, needsRecovery, needsTimer, needsSend]
+  | timer active d =>
+    cases active <;> simp [reclaim, fire, pending, needsRecovery, needsTimer, needsSend]
+
+theorem earlier_spec (x y : Option Int) (u : Int) :
+    (∃ d, earlier x y = some d ∧ d ≤ u) ↔
+    (∃ d, x = some d ∧ d ≤ u) ∨ (∃ d, y = some d ∧ d ≤ u) := by
+  cases x <;> cases y <;> simp [earlier] <;> omega
+
+theorem first_spec (rs : List Row) (u : Int) :
+    (∃ d, first rs = some d ∧ d ≤ u) ↔
+    ∃ r ∈ rs, ∃ d, candidate r = some d ∧ d ≤ u := by
+  induction rs with
+  | nil => simp [first]
+  | cons r rs ih =>
+    simp only [first, earlier_spec, ih]
+    constructor
+    · rintro (hr | ⟨q, hq, hd⟩)
+      · exact ⟨r, by simp, hr⟩
+      · exact ⟨q, List.mem_cons_of_mem _ hq, hd⟩
+    · rintro ⟨q, hq, hd⟩
+      rcases List.mem_cons.mp hq with heq | hmem
+      · subst q
+        exact Or.inl hd
+      · exact Or.inr ⟨q, hmem, hd⟩
+
+theorem waiting_row (r : Row) (t u : Int)
+    (h : ¬(needsRecovery t r ∨ needsTimer t r ∨ needsSend r)) :
+    (needsRecovery u r ∨ needsTimer u r ∨ needsSend r) ↔
+    ∃ d, candidate r = some d ∧ d ≤ u := by
+  cases r with
+  | call s same held d =>
+    cases s <;> cases same <;> cases held <;>
+      simp [needsRecovery, needsTimer, needsSend, candidate] at h ⊢
+  | timer active d =>
+    cases active <;> simp [needsRecovery, needsTimer, needsSend, candidate]
+
+theorem waiting (rs : List Row) (t u : Int) (h : ¬ready rs t) :
+    ready rs u ↔ ∃ d, first rs = some d ∧ d ≤ u := by
+  rw [first_spec]
+  constructor
+  · rintro ⟨r, hr, hu⟩
+    exact ⟨r, hr, (waiting_row r t u (fun ht => h ⟨r, hr, ht⟩)).mp hu⟩
+  · rintro ⟨r, hr, hu⟩
+    exact ⟨r, hr, (waiting_row r t u (fun ht => h ⟨r, hr, ht⟩)).mpr hu⟩
+
+theorem schedule_sound (rs : List Row) (t : Int) : sound rs t (choose t rs) := by
+  have recovers : rs.any (reclaim t) = true ↔ ∃ r ∈ rs, needsRecovery t r := by
+    simp only [List.any_eq_true, fun r => (row_rules r t).1]
+  have timers : rs.any (fire t) = true ↔ ∃ r ∈ rs, needsTimer t r := by
+    simp only [List.any_eq_true, fun r => (row_rules r t).2.1]
+  have sends : rs.any pending = true ↔ ∃ r ∈ rs, needsSend r := by
+    simp only [List.any_eq_true, fun r => (row_rules r t).2.2]
+  unfold choose
+  split
+  · exact recovers.mp ‹_›
+  next h1 =>
+    have noRec := mt recovers.mpr h1
+    split
+    · exact ⟨noRec, timers.mp ‹_›⟩
+    next h2 =>
+      have noTimer := mt timers.mpr h2
+      split
+      · exact ⟨noRec, noTimer, sends.mp ‹_›⟩
+      next h3 =>
+        have noSend := mt sends.mpr h3
+        have h : ¬ready rs t := by
+          rintro ⟨r, hr, hr' | ht | hs⟩
+          · exact noRec ⟨r, hr, hr'⟩
+          · exact noTimer ⟨r, hr, ht⟩
+          · exact noSend ⟨r, hr, hs⟩
+        have later (u : Int) := waiting rs t u h
+        cases eq : first rs with
+        | none => simp [sound, later, eq]
+        | some d =>
+          have lower : t < d := by
+            have := mt (later t).mpr h
+            simp [eq] at this
+            omega
+          simp [sound, later, eq, lower]
+#print axioms schedule_sound

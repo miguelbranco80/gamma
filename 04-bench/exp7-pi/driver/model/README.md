@@ -69,6 +69,35 @@ All matched. The graph, predictions, observed results and [four controls](contro
 
 This is exhaustive for the enumerated projection of the four graphs. The replay fixes one payload sample, uses operation names in place of attempt identities and sets up representative database rows. It omits numeric wake times, the actual JavaScript event loop, in-memory alarm registration and process failure. See the independent [live-client and restart tests](../README.md#current-results). Agreement on these rows cannot prove that every execution of the implementation is admitted by the model.
 
+## Which deadline should the worker report?
+
+The [Lean rule](Schedule.lean.in) asks about one existing, nonterminal instance with a fixed set of database rows and local execution tokens. For **every finite list of such rows and every integer clock value**, [`schedule_sound`](Sound.lean.in) proves that the translated choice has the following meaning.
+
+- If any work is ready, choose the first available phase in the order recovery, alarms, sends. A live call in this boot stays protected even after its lease expires.
+- Otherwise, a reported time is strictly in the future. At that time work is ready and at every earlier time none is.
+- If the answer is `Blocked`, changing the clock alone cannot make work ready. A call ending, a restart or an external event can change the rows or tokens.
+
+Run this separately from the root with Node 24 and Lean 4.22.0. Skip the install step if `LEAN` points to that executable.
+
+```sh
+npm run tools:lean
+node 04-bench/exp7-pi/driver/model/prove.mjs
+```
+
+Pass an unused directory to keep `Schedule.lean`, `lean.log`, the five controls and `report.json`. [The translator](prove.mjs) reads the pending status, lease and timer predicates, live-call guard and ready-phase priority from [the store](../../../../runtime/src/sqlite-store.ts). It checks selected call sites and rejects an edit that passes a clock one millisecond early. Lean checked the proof with `propext`, `Classical.choice` and `Quot.sound` in the axiom report.
+
+I changed each of five rules independently. Lean proved a concrete violation in each changed definition. A copy of the actual SQLite store with the same edit returned each wrong answer at 30 ms.
+
+| Edit | Correct | Observed |
+|---|---|---|
+| Strict timer comparison | Fire | Wait until 30 |
+| Strict lease comparison | Recover | Wait until 30 |
+| Invert the boot comparison on a live call | Blocked | Recover |
+| Test for dispatched instead of pending | Send | Blocked |
+| Put timers first with an abandoned call also ready | Recover | Fire |
+
+The translator is trusted. It represents ordered SQL scans by a minimum, assumes valid integer fields, correct parameter binding, an accurate live-token set and one owner. It omits timer names, claim identity, JavaScript arithmetic, the transaction that follows the choice and the mechanism that wakes the worker. A proof of the first eligible time says nothing about whether a callback runs then.
+
 ## What we still assume
 
 Weak fairness applies to the drive loop, alarm delivery, restart, passage of modeled time and a response or local timeout for each continuously live call. A separate fair action eventually disables crashes and adapter rejections. Any finite number may occur before then. Fairness makes no promise of a particular successful response. The approach follows the distinction between environmental assumptions and progress in [our Anvil review](../../../../02-studies/protocols-recovery-and-progress.md#tla-and-anvil--why-does-anything-happen-next).

@@ -1,0 +1,61 @@
+-- The host has one valid, nonterminal envelope. Its rows and local execution
+-- tokens remain fixed while we ask when work first becomes eligible.
+inductive Status where
+  | pending | dispatched | closed
+  deriving DecidableEq, BEq
+
+inductive Row where
+  | call (s : Status) (sameBoot held : Bool) (lease : Int)
+  | timer (active : Bool) (deadline : Int)
+
+inductive Action where
+  | recover | fire | send | due (atMs : Int) | blocked
+  deriving DecidableEq
+
+-- Independent rule. A held token protects only the current owner.
+def needsRecovery (t : Int) : Row → Prop
+  | .call .dispatched same held d => same = false ∨ (held = false ∧ d ≤ t)
+  | _ => False
+
+def needsTimer (t : Int) : Row → Prop
+  | .timer true d => d ≤ t
+  | _ => False
+
+def needsSend : Row → Prop
+  | .call .pending _ _ _ => True
+  | _ => False
+
+def ready (rs : List Row) (t : Int) : Prop :=
+  ∃ r ∈ rs, needsRecovery t r ∨ needsTimer t r ∨ needsSend r
+
+def sound (rs : List Row) (t : Int) : Action → Prop
+  | .recover => ∃ r ∈ rs, needsRecovery t r
+  | .fire => (¬ ∃ r ∈ rs, needsRecovery t r) ∧ ∃ r ∈ rs, needsTimer t r
+  | .send => (¬ ∃ r ∈ rs, needsRecovery t r) ∧ (¬ ∃ r ∈ rs, needsTimer t r) ∧ ∃ r ∈ rs, needsSend r
+  | .due d => t < d ∧ ready rs d ∧ ∀ u, u < d → ¬ready rs u
+  | .blocked => ∀ u, ¬ready rs u
+
+-- @PREDICATES@
+
+-- Abstract the ordered scan and minimum of the future deadlines.
+def candidate : Row → Option Int
+  | .call .dispatched true false d => some d
+  | .timer true d => some d
+  | _ => none
+
+def earlier : Option Int → Option Int → Option Int
+  | none, y => y
+  | x, none => x
+  | some x, some y => some (min x y)
+
+def first : List Row → Option Int
+  | [] => none
+  | r :: rs => earlier (candidate r) (first rs)
+
+def choose (t : Int) (rs : List Row) : Action :=
+  -- @ORDER@
+  match first rs with
+  | some d => .due d
+  | none => .blocked
+
+-- @CHECK@
