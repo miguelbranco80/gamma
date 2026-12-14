@@ -95,3 +95,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 29. [Giving a handle a name](2026-12-14-named-handle.md) follows a live budget check erased during model generation.
 30. [One reply came back](2026-12-14-sibling-request.md) ties each live handle to the request that can still resolve it.
 31. [Zero, one or two attempts](2026-12-14-operation-set.md) checks what an outbox represented by names can hide.
+32. [When the test sees two different commits](2026-12-14-observer-snapshot.md) makes an intermittent CI failure reproducible.
