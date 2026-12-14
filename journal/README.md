@@ -128,3 +128,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 62. [The starter was easy to run and harder to leave](2026-12-14-first-use-trials.md) records three independent applications, their first mistakes and six controls.
 63. [A check-in can end in a no-show](2026-12-14-late-arrival.md) separates a due timer from a deadline and checks what a reachable path actually demonstrates.
 64. [What to try first](2026-12-14-what-to-try-first.md) puts the first run ahead of full verification and records an installation failure.
+65. [Two programs that both report Paid](2026-12-14-two-paid-states.md) compares a crash handler, a model check and the bank’s own records.

@@ -1,6 +1,6 @@
 # Checking Gamma programs in CI
 
-Start with the [parcel project](../FIRST_15_MINUTES.md) for a single policy. Use the full suite here when changing the compiler, runtime or benchmark applications. Run every command in this guide at the root of a checkout.
+Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counterexample or the [parcel project](../FIRST_15_MINUTES.md) to make a change that violates a policy. Use the full suite here when changing the compiler, runtime or benchmark applications. Run every command in this guide at the root of a checkout.
 
 ## Tools
 
@@ -32,7 +32,7 @@ node 04-bench/exp6-first-use/verify.mjs
 npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment
 ```
 
-`npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) run in new directories and exercise the documented mistakes and the JSON copied from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.
+`npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) check the generated TLA+ action, reproduce the README’s payout traces, catch a one-cent error in the bank adapter and exercise the documented mistakes and the JSON from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.
 
 ## Read a result
 

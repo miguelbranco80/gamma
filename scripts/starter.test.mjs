@@ -2,7 +2,7 @@
 // workspace. No node_modules, installed Gamma package or global CLI is needed.
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -130,4 +130,54 @@ test("the JSON in gamma run --help works against the parcel starter", t => {
   assert.equal(responses[3].value, "Looking up label");
   assert.equal(responses[5].value, "Label P42");
   assert.equal(responses[6].value, false);
+});
+
+const root = resolve(bin, "../..");
+const payout = "04-bench/exp2-payout/intro";
+
+test("the README machine, edit and policy reproduce the printed crash and TLC traces", t => {
+  const doc = readFileSync(join(root, "README.md"), "utf8");
+  const blocks = lang => doc.split("```" + lang + "\n").slice(1).map(s => s.split("\n```")[0]);
+  const code = prefix => blocks("gamma").find(s => s.startsWith(prefix));
+  const source = code("module Payout") + "\n\n" + code("states v1") + "\n";
+  assert.equal(source, readFileSync(join(root, payout, "payout.gamma"), "utf8"));
+  assert.equal(code("contract {") + "\n", readFileSync(join(root, payout, "payout.policy"), "utf8"));
+
+  const dir = mkdtempSync(join(tmpdir(), "gamma-readme-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "payout.gamma");
+  const guide = readFileSync(join(root, payout, "README.md"), "utf8");
+  const action = guide.split("```tla\n")[1].split("\n```")[0];
+  writeFileSync(file, source + "\n" + code("contract {") + "\n");
+  execute(dir, "gamma", ["tla", file, "model"]);
+  assert.ok(readFileSync(join(dir, "model/Payout.tla"), "utf8").includes(action));
+
+  const missing = source.replace("{TimedOut | UncertainCrash}", "TimedOut");
+  writeFileSync(file, missing);
+  assert.match(execute(dir, "gamma", ["check", file], 1), /E0602[\s\S]*UncertainCrash/);
+  const retry = code("on Bank.pay::UncertainCrash");
+  writeFileSync(file, missing.replace("on Bank.pay::TimedOut", retry + "\n    on Bank.pay::TimedOut"));
+  execute(dir, "gamma", ["check", file]);
+  const bad = JSON.parse(execute(dir, "gamma", ["verify", file, "--json",
+    "--policy", join(root, payout, "payout.policy")], 1));
+  assert.equal(bad.claims.find(c => c.status === "violated")?.name, "Inv_no_blind_retry");
+  assert.equal(bad.trace.at(-1).event, "Bank.pay::UncertainCrash");
+
+  const [crash, verdict] = blocks("text");
+  assert.equal(execute(root, "npm", ["run", "--silent", "demo"]).trim(), crash);
+  assert.equal(execute(root, "npm", ["run", "--silent", "demo", "--", "--verify"]).trim(), crash + "\n\n" + verdict);
+});
+
+test("the payout demo notices a bank that records one cent too much", t => {
+  const tmp = mkdtempSync(join(tmpdir(), "gamma-bank-"));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  symlinkSync(resolve(bin, ".."), join(tmp, "compiler"), "dir");
+  const dir = join(tmp, payout);
+  mkdirSync(dir, { recursive: true });
+  for (const f of ["demo.mjs", "payout.gamma"]) copyFileSync(join(root, payout, f), join(dir, f));
+  const adapter = readFileSync(join(root, payout, "worker.mjs"), "utf8");
+  const changed = adapter.replace(".run(id, cents)", ".run(id, cents + 1)");
+  assert.notEqual(changed, adapter);
+  writeFileSync(join(dir, "worker.mjs"), changed);
+  assert.match(execute(dir, process.execPath, ["demo.mjs"], 1), /4201/);
 });
