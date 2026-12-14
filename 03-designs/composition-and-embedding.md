@@ -138,7 +138,7 @@ An existing orders table introduces a **second commit**. Suppose the host sets `
 
 ## How to judge it
 
-The [bounded experiment](../04-bench/exp3-embedding/README.md) exercises a hand lowering of these decisions. Its proofs cover the fee and the Writer cursor separately.
+The [bounded experiment](../04-bench/exp3-embedding/README.md) exercises a hand lowering of these decisions. Its proofs cover the fee and the Writer cursor separately. The [TypeScript replay](../04-bench/exp3-embedding/README.md#what-the-typescript-application-actually-runs) runs the key failure timeline and compares an independent decision function.
 
 1. Define the minimal language and operational rules the example needs. Keep the present compiler and runner as controls. Try a small Rust interpreter over the typed decisions with SQLite before adding a second execution backend.
 2. Generate a **composed** TLA+ model. Compare its reachable behavior with execution. Independently observe client results, stored commands and fake bank and ledger records. Check required inputs and progress as well as safety.

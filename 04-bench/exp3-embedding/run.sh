@@ -14,3 +14,9 @@ cat "$work/axioms"
 for theorem in consume retain translation; do
     grep -Fxq "'$theorem' depends on axioms: [propext]" "$work/axioms"
 done
+PATH="$(cd ../.. && pwd)/node_modules/.bin:$PATH"
+export PATH
+tsc -p tsconfig.json
+node trial.ts "$work/graph" "$work"
+node admission.ts "$work/graph" "$work"
+python3 faults.py "$work"

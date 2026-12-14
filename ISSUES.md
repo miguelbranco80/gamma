@@ -53,8 +53,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **Host acceptance and Gamma admission can diverge.** A host saving its order and starting a task in two separate commits can strand either side after a crash. [Choose one durable source of acceptance](03-designs/composition-and-embedding.md#where-the-commits-are) and test delivery across restarts, including an old client retry.
-- [ ] **Composition inside a host application.** The [embedding design](03-designs/composition-and-embedding.md) must account for one caller across a machine, a task, a shared Writer and host adapters. Test a lost bank acknowledgment with an outstanding ledger write, restart and client retry. The separate machine tests do not cover this handoff.
+- [ ] **An adapter can return a valid envelope with the wrong evidence.** [The receipt mutation](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) returned B’s entry under A’s matching operation and posting. Bind all fields to independently verified evidence before discharging a caller.
+- [ ] **Host acceptance and Gamma admission can diverge.** A host saving its order and starting a task in two separate commits can strand either side after a crash. The [three-database probe](04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model) reproduced both crashes. Specify one authoritative acceptance record and a supported delivery and retry API.
+- [ ] **Composition inside a host application.** The [embedding design](03-designs/composition-and-embedding.md) must account for one caller across a machine, a task, a shared Writer and host adapters. A [bounded hand lowering](04-bench/exp3-embedding/README.md#what-the-typescript-application-actually-runs) survived restart and retry. Check source lowering and automatic recovery in the actual runner.
 
 - [ ] **Integer representation at admission.** In the [host probe](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught), `Amount = Int where self > 0` admitted 1.5 and positive infinity. JSON converted infinity to null. Define the supported integer range, validate before storage and test round trips through the actual adapter.
 

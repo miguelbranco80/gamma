@@ -4,7 +4,7 @@
 
 ## Run
 
-From the repository root, with Rust 2021 edition support, Python 3.9+, JDK 21, the repository's local `tools/tla2tools.jar`, Z3 and Lean 4.22.0 on PATH. Use absolute `TLC_JAR` or `LEAN` overrides if needed. The command builds and runs the experiment in a fresh temporary directory and prints its location.
+From the repository root, with Rust 2021 edition support, Python 3.9+, JDK 21, the repository's local `tools/tla2tools.jar`, Z3, Lean 4.22.0 and Node 24 on PATH. Run `npm ci` at the root for the locked TypeScript compiler and Node declarations. Use absolute `TLC_JAR` or `LEAN` overrides if needed. The command builds and runs both the formal checks and the experiment in a fresh temporary directory and prints its location.
 
 ```sh
 sh 04-bench/exp3-embedding/run.sh
@@ -43,3 +43,48 @@ Weak fairness of `Next` suffices here because every enabled step advances a fini
 [Lean](Writer.lean) checked three statements about any ordered list of caller entries. Successful receipt processing consumes exactly its original head and preserves the suffix. An unmatched receipt retains the entire list. Lowering a list to a cursor with a separate head and stepping it preserves the emitted entry and residual cursor. The proof audit reported only `propext` for each theorem. The script checks that output.
 
 These statements require a reliable association between receipt and operation. If two callers shared both the same operation and posting IDs, the theorem would still hold while the wrong caller could get credit. No proof connects this small Lean definition to the Rust implementation, storage adapter or generated TLA+. These are local checks, with no CI gate installed.
+
+## What the TypeScript application actually runs
+
+[The host](host.ts) executes a lookup in the finite Rust transition table inside a SQLite transaction. The control is an independently handwritten [TypeScript decision function](decisions.ts) with the same interface and the same store. Both accept only one order per authenticated slot. A real service needs a registry keyed by customer and request, an authenticated worker and a recovery loop. The test driver supplies authorization, pumps commands and controls delivery. These are callable TypeScript methods, without an HTTP server or generated bindings.
+
+```ts
+const ticket = service.submit(1, { id: "same", gross: 10001, payee: "Ann", currency: "CHF" })
+ticket.status(1)                       // { status: "Pending" }
+service.resume(1, "same").status(2)    // read without starting work
+```
+
+The standalone graph has 81 control states and 170 enabled transitions. We compared the two decision functions for all 81 × 9 inputs × 2 caller choices, including disabled inputs. All 1,458 matched. The larger TLC graph distinguishes the last input and effect. Neither result shows that the TypeScript embedding stores the right arguments.
+
+[The replay](trial.ts) observes command rows, [fake recipients](providers.ts) in a separate SQLite file, actual call counts and both client versions. It injects a rollback before selected commits and retries, checks conflicting intent, swapped and stale confirmations and tries cancellation before and after authorization. The outbox is an append-only command log in this experiment. The fake storage accepts an ordered batch, records a prefix, then resumes that same batch on request.
+
+| Replay | Rust table in TypeScript | Handwritten TypeScript |
+|---|---|---|
+| 2 batch orders × 4 bank reply loss masks × 3 stored prefixes × 3 reopen pairs | 72 passed | 72 passed |
+| Cancel A before authorization and finish B alone | Passed | Passed |
+| Two abrupt worker exits in one history, upgrade and retry | Passed | Passed |
+
+The prefixes are zero, one or both entries committed. With both committed we withhold the second receipt. We reopen schema 1 as 1 or 2 and schema 2 as 2. The upgrade replaces two flat task fields and a head with an array and cursor. Both client projections remain available in both schemas. Schema version and client version are independent.
+
+In the process test a child exits after posting A and before committing its acknowledgment. The next process finds A still sent, loses the reply, pays B, recovers A by lookup and submits B then A. It exits after recording B's confirmation. A third process upgrades and retries A. The original client gets exactly Pending. The newer client sees Posted with A's bank receipt. Replaying B's receipt cannot complete A. Finishing the original batch gives both callers their own receipts. Two bank calls and one batch were observed. Process exit leaves the OS and storage running.
+
+## What still breaks outside the model
+
+[Fault injection](faults.py) recompiles disposable copies. All eight bad edits per arm built. Each failed its designated assertion on the same partial-write trace. Adding zero to the net amount passed both. Nothing in the seven shared faults changes a Rust rule.
+
+| Edit | First witness for both arms |
+|---|---|
+| On Lost, request Pay again instead of Lookup | No lookup command |
+| Add a cent during SQLite encoding | Stored payment log |
+| Add a cent only after reading the command | Actual bank calls |
+| Reverse the two saved ledger entries | Stored batch |
+| Advance to the other caller on upgrade | Restored head |
+| Skip matching the posting when accepting a receipt | Correct operation with wrong posting accepted |
+| Return Posted to the old client | Exact legacy response |
+| Supply B's entry ID under A's otherwise valid receipt fields | New client receives a misattributed entry |
+
+The last error passes the local correlation test. A truthful association between an entry and the receipt envelope is a separate obligation. Only the external expectation caught it. These are detections by a test suite. A running deployment with that bug could still emit the wrong answer.
+
+[The admission probe](admission.ts) adds a third database for the existing business application. Committing its submitted flag first and restarting leaves a submitted order without a ticket. Committing the task first can leave a bank posting beside a draft. In the control the business application commits the order and an outbox row together. Delivery is interrupted twice, once before sending and once after payment but before retiring the row. Redelivery with the original scope rejoins one task with one bank call. Both decision implementations give all three outcomes. The example depends on durable retries, a stable scoped ID, preserved request contents and retention across restarts.
+
+These tests do not explore all host schedules, simultaneous database writers, production authentication, an uncooperative provider, or a failed disk. Host and control share the database code. Matching results say nothing about an advantage for a new language over a library on those paths.
