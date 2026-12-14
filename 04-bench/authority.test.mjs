@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { DatabaseSync } from "node:sqlite";
+import { TicketDirectory } from "./ticket-directory.mjs";
+import { mkdtempSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGammaStore } from "@gamma/runtime";
@@ -97,5 +101,195 @@ for (const app of [payment, publisher]) {
         assert.equal(status.status, k === 0 ? done : "Cancelled");
       } finally { await reopened.close(); }
     }
+  });
+}
+
+async function contend(t, file, family, members) {
+  const contenders = members.map(member => {
+    const child = fork(join(import.meta.dirname, "reserve-ticket.mjs"),
+      [file, family, ...ticket, member.owner], { timeout: 10_000, execArgv: [], stdio: ["ignore", "ignore", "inherit", "ipc"] });
+    t.after(() => { if (child.exitCode === null && !child.signalCode) child.kill(); });
+    const exit = once(child, "exit");
+    const message = async () => {
+      const [value] = await Promise.race([once(child, "message"), exit.then(() => { throw new Error("child exited early"); })]);
+      return value;
+    };
+    return { child, exit, ready: message(), message };
+  });
+  const ready = await Promise.all(contenders.map(c => c.ready));
+  assert.deepEqual(ready, ["ready", "ready"]);
+  const outcomes = contenders.map(c => c.message());
+  for (const c of contenders) c.child.send("reserve");
+  const owners = await Promise.all(outcomes);
+  for (const c of contenders) c.child.kill("SIGKILL");
+  assert.equal(owners[0], owners[1]);
+  assert.ok(members.some(m => m.owner === owners[0]));
+  for (const c of contenders) assert.deepEqual(await c.exit, [null, "SIGKILL"]);
+  return owners[0];
+}
+
+for (const app of [payment, publisher]) {
+  for (const cancel of [true, false]) {
+    test(app.name + " retries at the first durable owner through " + (cancel ? "cancellation" : "completion"), async t => {
+      const { open, args, view, done, calls } = app(t);
+      const root = mkdtempSync(join(tmpdir(), "gamma-admission-"));
+      t.after(() => rmSync(root, { recursive: true, force: true }));
+      const family = app.name;
+      const file = join(root, "directory.db");
+      let directory = TicketDirectory.create(file);
+      const paths = ["left", "right"].map(k => join(root, k + ".db"));
+      const attach = () => paths.map(p => directory.attach(p, family, open));
+      let members = attach();
+      const close = async () => {
+        for (const member of members) await member.service.close();
+        directory.close();
+      };
+      t.after(close);
+      const owner = await contend(t, file, family, members);
+      await close();
+      directory = new TicketDirectory(file);
+      members = attach();
+      const first = members.find(m => m.owner === owner);
+      const other = members.find(m => m.owner !== owner);
+      const [scope, id] = ticket;
+      const client = (...available) => directory.client(family, scope, available);
+
+      // A committed route does not imply that a ticket is already durable.
+      assert.throws(() => client(other).submit(id, args), /Ticket owner unavailable/);
+      assert.throws(() => client(other).resume(id), /Ticket owner unavailable/);
+      assert.throws(() => client(first).resume(id), /not found/i);
+      const a = client(other, first).submit(id, args);
+      const b = client(first, other).submit(id, args);
+      assert.throws(() => other.service.for(scope).resume(id), /not found/i);
+      const changed = app === payment ? { ...args, gross: 200 } : { ...args, channel: "other" };
+      assert.throws(() => client(other, first).submit(id, changed), { name: "RequestConflictError" });
+      if (cancel) assert.ok(b.cancel());
+      for (let i = 0; i < 8; i++) {
+        first.service.flush();
+        if (!await first.service.step()) break;
+      }
+      if (!cancel) assert.equal(a.cancel(), false);
+      assert.equal(a.status(view).status, cancel ? "Cancelled" : done);
+      assert.deepEqual(b.status(view), a.status(view));
+      assert.equal(calls(), cancel ? 0 : 1);
+
+      await close();
+      directory = new TicketDirectory(file);
+      members = attach().reverse();
+      const result = client(...members).resume(id).status(view);
+      assert.equal(result.status, cancel ? "Cancelled" : done);
+      assert.equal(client(...members).submit(id, args).cancel(), false);
+      assert.equal(calls(), cancel ? 0 : 1);
+
+      // Replacing the directory or the service family cannot adopt this store.
+      const foreign = TicketDirectory.create(join(root, "unrelated.db"));
+      try {
+        assert.throws(() => foreign.attach(paths[0], family, open), /Different directory or service/);
+        assert.throws(() => directory.attach(paths[0], "unrelated", open), /Different directory or service/);
+      } finally { foreign.close(); }
+    });
+  }
+}
+
+for (const app of [payment, publisher]) {
+  test(app.name + " loses its single answer when only the directory is rolled back", async t => {
+    const { open, args, view, done, calls } = app(t);
+    const root = mkdtempSync(join(tmpdir(), "gamma-old-directory-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const family = app.name;
+    const snapshot = join(root, "older.db");
+    const live = TicketDirectory.create(join(root, "live.db"));
+    const first = live.attach(join(root, "a.db"), family, open);
+    const second = live.attach(join(root, "b.db"), family, open);
+    t.after(async () => { await first.service.close(); await second.service.close(); });
+    live.db.prepare("VACUUM INTO ?").run(snapshot);
+    const [scope, id] = ticket;
+    const transfer = live.client(family, scope, [first, second]).submit(id, args);
+    live.close();
+
+    const old = new TicketDirectory(snapshot);
+    try {
+      assert.equal(old.id, first.directory);
+      const copy = old.client(family, scope, [second, first]).submit(id, args);
+      assert.ok(copy.cancel());
+      for (let i = 0; i < 8; i++) {
+        first.service.flush();
+        if (!await first.service.step()) break;
+      }
+      assert.equal(transfer.status(view).status, done);
+      assert.equal(copy.status(view).status, "Cancelled");
+      assert.equal(calls(), 1);
+    } finally { old.close(); }
+  });
+}
+
+test("a database replacement at the same path is not the original ticket owner", async t => {
+  const { open, args } = payment(t);
+  const root = mkdtempSync(join(tmpdir(), "gamma-replaced-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = join(root, "owner.db");
+  const directory = TicketDirectory.create(join(root, "directory.db"));
+  const [scope, id] = ticket;
+  const client = m => directory.client("payment", scope, [m]);
+  try {
+    const original = directory.attach(path, "payment", open);
+    try { assert.ok(client(original).submit(id, args).cancel()); }
+    finally { await original.service.close(); }
+    const saved = join(root, "saved.db");
+    renameSync(path, saved);
+    const empty = directory.attach(path, "payment", open);
+    try {
+      assert.notEqual(empty.owner, original.owner);
+      assert.throws(() => client(empty).submit(id, args), /Ticket owner unavailable/);
+      assert.throws(() => empty.service.for(scope).resume(id), /not found/i);
+    } finally { await empty.service.close(); }
+    const moved = directory.attach(saved, "payment", open);
+    try {
+      assert.equal(moved.owner, original.owner);
+      assert.equal(client(moved).resume(id).status("v2").status, "Cancelled");
+    } finally { await moved.service.close(); }
+
+    const unmanaged = join(root, "other.db");
+    const independent = open(unmanaged);
+    try { independent.for(scope).submit(id, args); }
+    finally { await independent.close(); }
+    assert.throws(() => directory.attach(unmanaged, "payment", open), /Unmanaged database/);
+  } finally { directory.close(); }
+});
+
+for (const app of [payment, publisher]) {
+  test(app.name + " can cancel an already completed ticket after rolling back only its owner", async t => {
+    const { open, args, view, done, calls } = app(t);
+    const root = mkdtempSync(join(tmpdir(), "gamma-old-owner-"));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const directory = TicketDirectory.create(join(root, "directory.db"));
+    t.after(() => directory.close());
+    const live = join(root, "member.db"), snapshot = join(root, "earlier.db");
+    const [scope, id] = ticket;
+    const client = member => directory.client(app.name, scope, [member]);
+    const member = directory.attach(live, app.name, open);
+    try {
+      const task = client(member).submit(id, args);
+      const db = new DatabaseSync(live);
+      try { db.prepare("VACUUM INTO ?").run(snapshot); }
+      finally { db.close(); }
+      for (let i = 0; i < 8; i++) {
+        member.service.flush();
+        if (!await member.service.step()) break;
+      }
+      assert.equal(task.status(view).status, done);
+      assert.equal(task.cancel(), false);
+      assert.equal(calls(), 1);
+    } finally { await member.service.close(); }
+
+    // Same directory, same member identity, no second submission.
+    const restored = directory.attach(snapshot, app.name, open);
+    try {
+      assert.equal(restored.owner, member.owner);
+      const earlier = client(restored).resume(id);
+      assert.ok(earlier.cancel());
+      assert.equal(earlier.status(view).status, "Cancelled");
+      assert.equal(calls(), 1);
+    } finally { await restored.service.close(); }
   });
 }

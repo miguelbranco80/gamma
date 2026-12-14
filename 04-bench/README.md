@@ -6,7 +6,17 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Command tests](verify-cli.test.mjs) exercise success, counterexamples, missing coverage and missing tools. Run `node --test 04-bench/verify-cli.test.mjs` from the root after building the compiler and installing TLC.
 
-[Ticket ownership controls](authority.test.mjs) compare the same approval in two amount contexts and two owners of a single payment or publication. After building all three examples with `npm run check:ts` and `npm --workspace gamma-exp2-payout run build:gamma`, run `node --test 04-bench/authority.test.mjs`.
+[Ticket ownership controls](authority.test.mjs) compare the same approval in two amount contexts and two owners of a single payment or publication. The [host experiment](ticket-directory.mjs) reserves a store before accepting a ticket. Two [child processes](reserve-ticket.mjs) race, then die before creating the ticket. Separate tests restore just one database to an earlier snapshot. This uses local SQLite, one recovery process per store and a trusted host. All callers must go through the directory. There is no replication, reassignment or protection against stale backups.
+
+Run from the root with Node 24, Rust and Git.
+
+```sh
+npm ci
+npm run build:compiler
+npm run check:ts
+npm --workspace gamma-exp2-payout run build:gamma
+node --test 04-bench/authority.test.mjs
+```
 
 [Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC.
 
