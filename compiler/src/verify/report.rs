@@ -1,33 +1,12 @@
 use super::*;
+use crate::json::string;
 use crate::codegen_tla::MAX_DEFERRED;
-use std::fmt::Write;
 
 const LIMITS: &[&str] = &[
     "One machine instance. Outbox entries use operation names. Event payloads and request identity are abstracted.",
     "At most one persisted cutoff. Numeric limits, elapsed durations and unmodeled guards may take either branch.",
     "Local replies are environmental inputs. Queue ownership, external answers, storage, adapters and upgrades need separate checks.",
 ];
-
-// The compiler is std-only. Escape every source-derived string, including
-// control characters that Rust's Debug formatting would render as \u{..}.
-fn string(s: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c < ' ' => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
 
 fn list(items: impl Iterator<Item = String>) -> String {
     format!("[{}]", items.collect::<Vec<_>>().join(","))

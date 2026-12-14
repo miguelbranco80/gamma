@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
+use crate::shape::wire_type;
 use crate::decision::{Module, Decision, Step, Exit, Argument};
 
 /// Emits clean, human-readable, breakpoint-friendly TypeScript implementing:
@@ -1015,7 +1016,7 @@ fn emit_transition(
     }
 }
 
-fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
+pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
     match expr {
         Expr::Ident { name, .. } => {
             if name == "now" { "nowMs".to_string() } else { to_camel(name) }
@@ -1160,45 +1161,4 @@ fn to_pascal(s: &str) -> String {
         None => String::new(),
         Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
     }
-}
-
-// A stable structural description of the values crossing the local interface.
-// Locations and comments deliberately do not participate in compatibility.
-fn wire_type(prog: &Program, ty: &TypeRef) -> String {
-    fn fields(p: &Program, fs: &[FieldDecl], seen: &mut BTreeSet<String>) -> String {
-        let entries: Vec<_> = fs.iter().map(|f| format!("{}:{}", f.name, describe(p, &f.ty, seen))).collect();
-        format!("{{{}}}", entries.join(","))
-    }
-    fn describe(p: &Program, ty: &TypeRef, seen: &mut BTreeSet<String>) -> String {
-        let name = &ty.name;
-        if !ty.args.is_empty() {
-            let args: Vec<_> = ty.args.iter().map(|arg| describe(p, arg, seen)).collect();
-            return format!("{name}<{}>", args.join(","));
-        }
-        if !seen.insert(name.clone()) { return name.clone(); }
-        let types = p.types.iter().chain(p.imported_modules.iter().flat_map(|m| &m.types));
-        let mut result = name.clone();
-        for t in types {
-            match t {
-                TypeDecl::Alias { name: n, base, .. } if n == name =>
-                    result.push_str(&format!("={}", describe(p, base, seen))),
-                TypeDecl::Record { name: n, fields: fs, .. } if n == name =>
-                    result.push_str(&fields(p, fs, seen)),
-                TypeDecl::Enum { name: n, variants, .. } if n == name => {
-                    for v in variants {
-                        let payload = match &v.payload {
-                            VariantPayload::Unit => String::new(),
-                            VariantPayload::Fields(fs) => fields(p, fs, seen),
-                            VariantPayload::Single(t) => format!("({})", describe(p, t, seen)),
-                        };
-                        result.push_str(&format!("|{}{payload}", v.tag));
-                    }
-                }
-                _ => {}
-            }
-        }
-        seen.remove(name);
-        result
-    }
-    describe(prog, ty, &mut BTreeSet::new())
 }

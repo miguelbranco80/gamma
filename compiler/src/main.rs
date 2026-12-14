@@ -1,11 +1,14 @@
 mod ambiguity;
 mod ast;
 mod checker;
+mod compat;
 mod codegen_tla;
 mod codegen_ts;
 mod decision;
 mod explain;
+mod json;
 mod parser;
+mod shape;
 mod projection;
 mod verify;
 
@@ -21,6 +24,7 @@ fn print_usage() {
         "gamma {} — flat Bet 1 static checker, TypeScript compiler, and TLA+ exporter\n\n\
          usage:\n  \
            gamma check <file.gamma>\n  \
+           gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
@@ -75,6 +79,9 @@ fn main() {
 
     let cmd = args[1].as_str();
     let input_path = &args[2];
+    if cmd == "compat" {
+        process::exit(compat::run(input_path, &args[3..]));
+    }
     if cmd == "run" {
         let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/run.mjs");
         let mut node = process::Command::new("node");

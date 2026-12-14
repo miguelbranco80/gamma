@@ -82,3 +82,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 16. [The model has to lose a receipt](2026-12-14-joint-check.md) asks whether an incorrect Writer cursor survives the combined check.
 17. [The final receipts were correct](2026-12-14-flush-order.md) records a storage edit caught at the eighth observation.
 18. [The hour elapsed immediately](2026-12-14-timer-name.md) records a collision between a public event and a timer.
+19. [Which version did we compare?](2026-12-14-actual-previous-release.md) distinguishes a declared history from the actual release.

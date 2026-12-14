@@ -5,6 +5,7 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 ## What it does
 
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
+- **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
@@ -19,7 +20,7 @@ The [decision tree](src/decision.rs) resolves each command argument to a declare
 
 [Keyed tasks](../QUICKSTART.md#keyed-tickets) also generate `open<Task>`. This is the application binding. Give it an authenticated scope, declared adapters, and for local calls a Writer and a synchronous evidence verifier. Use the lower-level `create<Task>` only for trusted runtime integration.
 
-Generated `machine.source` records each explicit handler and source line, deferred inputs and timer declarations from the same decision tree. A [migration regression](../04-bench/exp4-payments/release.test.ts) uses this table to reject a pending post migrated to a lookup wait. This is a runtime check of the current handlers. Static compatibility of two full releases is a separate problem.
+Generated `machine.source` records each explicit handler and source line, deferred inputs and timer declarations from the same decision tree. A [migration regression](../04-bench/exp4-payments/release.test.ts) uses this table to reject a pending post migrated to a lookup wait. This is a runtime check of the current handlers. For a static comparison supply both source releases to `gamma compat`.
 
 ## Build & invoke
 
@@ -33,6 +34,27 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 ```
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
+
+## Comparing releases
+
+```bash
+npx gamma compat 04-bench/exp4-payments/payout.gamma 04-bench/exp4-payments/payout-v2.gamma
+npx gamma compat 04-bench/exp4-payments/payout.gamma 04-bench/exp4-payments/payout-v2.gamma --json
+```
+
+Compare two complete source trees with each release's imports beside it. Using today's copy of a changed dependency for both releases hides the difference. Both inputs go through checking and decision lowering. Same-version edits and a single forward migration are supported. No running store or TLC installation is required.
+
+| Finding | What changed |
+|---|---|
+| `E0410` | Machine, task key, input shape or version step |
+| `E0411` | An actual saved frame differs from the declared prior schema or the destination changes terminal status |
+| `E0412` | An operation disappears or changes arguments, readonly or local status, reply variants or the resource each reply closes |
+| `E0413` | A caller event disappears, changes shape or can be dropped after deferral |
+| `E0414` | A saved timer name differs at the destination |
+| `E0415` | A previously handled input has no explicit destination handler or a local reply address moves |
+| `E0416` | A previously published view disappears or changes type |
+
+The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different helper body, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
 
 ## Running a service
 
