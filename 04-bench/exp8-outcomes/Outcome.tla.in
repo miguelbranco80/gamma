@@ -1,0 +1,71 @@
+--------------------------- MODULE Outcome ---------------------------
+EXTENDS Naturals, Sequences
+
+CONSTANT Behavior
+VARIABLES pc, rows, committed, late, recovered, afterReview
+
+\* The client table contains concrete commands and actual next-frame
+\* indices from the generated client. The approval is a separate input.
+@INPUTS@
+
+Current == Client[pc]
+vars == <<pc, rows, committed, late, recovered, afterReview>>
+Init == pc = 1 /\ rows = <<>> /\ committed = FALSE /\ late = 0 /\ recovered = FALSE /\ afterReview = FALSE
+
+\* A single operation. The recipient can act before the reply is lost
+\* or receive a delayed write after the caller has already moved on.
+Insert(body) ==
+  CASE Behavior = "twice" -> Append(Append(rows, body), body)
+    [] Behavior = "rewrite" -> Append(rows, [body EXCEPT !.id = "other"])
+    [] Behavior = "fiction" -> rows
+    [] Behavior = "keyed" /\ (body # Approved \/ Len(rows) > 0) -> rows
+    [] OTHER -> Append(rows, body)
+
+Commit ==
+  /\ Current.kind = "write" /\ ~committed
+  /\ Behavior # "keyed" \/ Current.body = Approved
+  /\ rows' = Insert(Current.body)
+  /\ committed' = TRUE
+  /\ UNCHANGED <<pc, late, recovered, afterReview>>
+
+Acknowledge ==
+  /\ committed
+  /\ pc' = Current.success
+  /\ committed' = FALSE
+  /\ UNCHANGED <<rows, late, recovered, afterReview>>
+
+Lose ==
+  /\ Current.kind = "write"
+  /\ pc' \in {Current.crash, Current.timeout}
+  /\ late' \in (IF late = 0 /\ ~committed THEN {0, pc} ELSE {late})
+  /\ recovered' = (recovered \/ (committed /\ pc' = Current.crash))
+  /\ committed' = FALSE
+  /\ UNCHANGED <<rows, afterReview>>
+
+ArriveLate ==
+  /\ late # 0
+  /\ rows' = Insert(Client[late].body)
+  /\ late' = 0
+  /\ afterReview' = (afterReview \/ Current.kind = "review")
+  /\ UNCHANGED <<pc, committed, recovered>>
+
+Lookup ==
+  /\ Current.kind = "read"
+  /\ LET found == Len(rows) > 0 /\ Head(rows).id = Current.body.id
+                                   /\ Head(rows).text = Current.body.text
+     IN pc' \in {Current.timeout, IF found THEN Current.success ELSE Current.missing}
+  /\ UNCHANGED <<rows, committed, late, recovered, afterReview>>
+
+Next == Commit \/ Acknowledge \/ Lose \/ ArriveLate \/ Lookup
+Spec == Init /\ [][Next]_vars
+
+\* The business properties mention no private state names or retry counts.
+Once == Len(rows) <= 1
+Authorized == \A i \in DOMAIN rows : rows[i] = Approved
+Honest == Current.kind = "confirmed" =>
+            (Len(rows) = 1 /\ Current.receipt = ExpectedReceipt)
+
+\* Negate the desired witnesses to obtain concrete paths.
+NoRecovery == ~(recovered /\ Current.kind = "confirmed")
+NoLateReview == ~afterReview
+====================================================================

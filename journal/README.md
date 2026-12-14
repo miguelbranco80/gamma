@@ -151,3 +151,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 85. [What a receipt answers](2026-12-14-what-a-receipt-answers.md) separates a theorem about committed rows from a claim about the request that got a receipt.
 86. [The unchecked way to Paid](2026-12-14-the-unchecked-way-to-paid.md) checks a recovery path that bypassed the integration's first refusal.
 87. [Two copies of the same mistake](2026-12-14-two-copies-of-the-same-mistake.md) records why the CI check compares orders and caller counts to independent expectations.
+88. [Keep the payment in the model](2026-12-14-keep-the-payment-in-the-model.md) finds both original errors with a single set of recipient properties and shows how a fixed ID can still pass.

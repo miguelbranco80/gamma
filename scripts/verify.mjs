@@ -336,6 +336,7 @@ async function outcomeChecks() {
   const passed = [
     gate("Business audit, concurrent deliveries and checked recovery", process.execPath, "--test", ...tests),
     gate("Payout and Pi command policies", process.execPath, app + "decisions.mjs", path.join(dest, "decisions")),
+    gate("TLC on submitted values and recipient commits", process.execPath, app + "model.mjs", path.join(dest, "model")),
     gate("Payout and Pi recipient histories", process.execPath, app + "histories.mjs", path.join(dest, "histories")),
     gate("Lean payment history and receipt comparisons", process.execPath, app + "prove.mjs", path.join(dest, "proof")),
   ];

@@ -153,13 +153,14 @@ test("summary keeps host-model and scheduling evidence separate from their limit
 });
 
 test("an outcome report requires a complete audit and distinguishes evidence from proof", () => {
-  const entry = { name: "Outcomes", ok: true, models: 12, outcomeCases: 23, kills: 8,
+  const entry = { name: "Outcomes", ok: true, models: 12, recipientRuns: 22, outcomeCases: 23, kills: 8,
     violations: 15, comparisons: 259, stale: 36 };
   const summary = renderSummary([entry]);
   assert.match(summary, /23 local recipient histories with 8 process kills/);
   assert.match(summary, /15 expected violations/);
   assert.match(summary, /remains inconclusive/);
-  assert.match(summary, /TLC abstracts the ID/);
+  assert.match(summary, /standard policy checks abstract the payment ID/);
+  assert.match(summary, /22 additional TLC runs/);
   assert.match(summary, /fixed approvals and atomic insertion/);
   assert.match(summary, /259 short payment histories/);
   assert.match(summary, /36 false acknowledgments/);

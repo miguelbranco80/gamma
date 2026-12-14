@@ -42,7 +42,8 @@ export function renderSummary(results) {
   }
   for (const r of results.filter(r => r.outcomeCases && r.ok)) {
     summary.push("", "### Observable business outcomes", "",
-      `For Payout and Pi we ran ${r.models} finite model checks and ${r.outcomeCases} local recipient histories with ${r.kills} process kills. The audit found ${r.violations} expected violations. A crash before a debit ended in review and remains inconclusive. The payment ID guard runs in the client. TLC abstracts the ID.`,
+      `The ${r.models} standard policy checks abstract the payment ID. The client enforces it. In ${r.recipientRuns} additional TLC runs a separate model kept sampled values and recipient rows. It caught both the wrong ID and a duplicate commit. See outcomes/model.`,
+      "", `For Payout and Pi we ran ${r.outcomeCases} local recipient histories with ${r.kills} process kills. The audit found ${r.violations} expected violations. A crash before a debit ended in review and remains inconclusive.`,
       "", `Lean proved unique, authorized commits for a model with fixed approvals and atomic insertion. SQLite agreed on ${r.comparisons} short payment histories. Weakening receipt lookup kept every ledger unchanged and gave ${r.stale} false acknowledgments. See outcomes/decisions, outcomes/histories and outcomes/proof.`);
   }
   for (const r of results.filter(r => r.workerModels && r.ok)) {

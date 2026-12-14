@@ -8,6 +8,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tlcSummary } from "../compiler/tlc.mjs";
 import { audit } from "../04-bench/exp8-outcomes/audit.mjs";
 import { attempts, examples } from "../04-bench/exp8-outcomes/cases.mjs";
+import { inputs } from "../04-bench/exp8-outcomes/frames.mjs";
 import { subjects } from "../04-bench/exp8-outcomes/programs.mjs";
 
 const app = resolve(import.meta.dirname, "../04-bench/exp8-outcomes");
@@ -15,6 +16,7 @@ const read = (...parts) => readFileSync(join(...parts), "utf8");
 const json = (...parts) => JSON.parse(read(...parts));
 const digest = text => createHash("sha256").update(text).digest("hex");
 const pins = {
+  "Outcome.tla.in": "613e68ca435baaa4a75d5f6fb6f2f7548ee4a808ea60cf69e68a6ee92a81c543",
   "audit.mjs": "c5e8508ebfdc0ec05e06075d9df48c27d8a9c1029b19de5f515bbef0b1a1ef23",
   "payment.gamma.in": "3dfd02c53485c14f7b4df52e6eab55ff3aacd1b9730de4fbb37850811c264354",
   "Recipient.lean.in": "887e8d00d90263fbf0ad49ad6a6eb70ee4b4ba2474774db3653d913f0c06fcca",
@@ -89,6 +91,49 @@ function decisions(dir) {
   assert.deepEqual(results.wrongGuarded.models[0].controls,
     [["original_payment", "Bank.pay"], ["original_lookup", "Bank.lookup"]]);
   return models;
+}
+
+function recipientModel(dir) {
+  const runs = json(dir, "results.json");
+  const targets = {
+    "payout/plain": "bounded", "proposal/plain": "bounded", "fixedFirst/plain": "bounded",
+    "retry/keyed": "bounded", "repeatFinish/keyed": "bounded",
+    "wrongId/plain": "Authorized", "payout/rewrite": "Authorized", "fixedNext/plain": "Authorized",
+    "wrongReceipt/plain": "Honest", "payout/fiction": "Honest",
+    "repeatFinish/plain": "Once", "retry/plain": "Once", "repeatPosted/plain": "Once",
+    "payout/twice": "Once", "proposal/twice": "Once",
+  };
+  const required = new Map(Object.entries(targets));
+  for (const [key, goal] of Object.entries(targets)) {
+    if (goal === "bounded") required.set(key + "-NoRecovery", "NoRecovery");
+    if (["payout/plain", "proposal/plain"].includes(key)) required.set(key + "-NoLateReview", "NoLateReview");
+  }
+  assert.deepEqual(read(dir, "fixedFirst", "main.gamma"), read(dir, "fixedNext", "main.gamma"));
+  for (const { subject, behavior, file, states, result, actions } of runs) {
+    const key = subject + "/" + file;
+    assert.ok(required.has(key) && required.get(key) === result, key);
+    required.delete(key);
+    const witness = result.startsWith("No");
+    assert.equal(file, witness ? behavior + "-" + result : behavior);
+    const sub = join(dir, subject);
+    const pi = ["proposal", "repeatFinish"].includes(subject);
+    const frames = json(sub, "frames.json");
+    assert.equal(read(sub, "Outcome.tla"), read(app, "Outcome.tla.in").replace("@INPUTS@",
+      inputs(frames, pi, subject === "fixedNext" ? "case-2" : "case-1")));
+    const config = ["SPECIFICATION Spec", "CHECK_DEADLOCK FALSE", "CONSTANT Behavior = " + JSON.stringify(behavior),
+      ...(witness ? [result] : ["Once", "Authorized", "Honest"]).map(p => "INVARIANT " + p)];
+    assert.equal(read(sub, file + ".cfg"), config.join("\n") + "\n");
+    const log = read(sub, file + ".log");
+    assert.deepEqual(tlcSummary(log, 0), { states, success: result === "bounded" });
+    if (result !== "bounded") {
+      assert.ok(states > 0 && log.includes("Invariant " + result + " is violated."));
+      assert.deepEqual(actions, [...log.matchAll(/^State \d+: <(\w+)/gm)].map(m => m[1]));
+      assert.ok(actions.length > 1);
+      if (result === "NoLateReview") assert.equal(actions.at(-1), "ArriveLate");
+    }
+  }
+  assert.equal(required.size, 0);
+  return runs.length;
 }
 
 const expected = {
@@ -189,5 +234,6 @@ function proof(dir) {
 
 export function outcomeEvidence(dir) {
   for (const [path, pin] of Object.entries(pins)) assert.equal(digest(read(app, path)), pin, "Review " + path);
-  return { models: decisions(join(dir, "decisions")), ...histories(join(dir, "histories")), ...proof(join(dir, "proof")) };
+  return { models: decisions(join(dir, "decisions")), recipientRuns: recipientModel(join(dir, "model")),
+    ...histories(join(dir, "histories")), ...proof(join(dir, "proof")) };
 }

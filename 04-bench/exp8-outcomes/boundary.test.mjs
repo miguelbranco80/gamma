@@ -96,3 +96,51 @@ for (const fault of ["duplicate", "rewrite"]) {
     }
   });
 }
+
+test("a payment can arrive after a timeout, a missing lookup and terminal review", async t => {
+  const trace = [], entries = [];
+  const network = Promise.withResolvers();
+  let inTransit;
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000 });
+  const client = original.createPayout({ db: ":memory:", externals: { Bank: {
+    async pay(body) {
+      trace.push("send");
+      // The remote side has accepted the request. Its processing can
+      // continue independently of the local five-second deadline.
+      inTransit = network.promise.then(() => {
+        entries.push({ operation: order.operation, body, receipt: "r0" });
+        trace.push("commit");
+        return { tag: "Posted", value: "r0" };
+      });
+      return inTransit;
+    },
+    async lookup() {
+      assert.deepEqual(entries, []);
+      trace.push("missing");
+      return { tag: "Missing" };
+    },
+  } } });
+  const check = () => {
+    assert.equal(client.get("job").state.tag, "NeedsReview");
+    return audit({ orders: [order], statement: { complete: true, entries },
+      outcomes: [{ operation: order.operation, status: "review" }] });
+  };
+  try {
+    client.create("job", order.body);
+    const run = client.runner.pumpUntilQuiescent("job", 3);
+    assert.deepEqual(trace, ["send"]);
+    t.mock.timers.tick(5000);
+    await run;
+    assert.equal(check().status, "inconclusive");
+    trace.push("review");
+    network.resolve();
+    await inTransit;
+    await client.runner.pumpUntilQuiescent("job", 3);
+    assert.deepEqual(trace, ["send", "missing", "review", "commit"]);
+    assert.deepEqual(entries, [{ ...order, receipt: "r0" }]);
+    assert.equal(check().status, "inconclusive");
+  } finally {
+    network.resolve();
+    await client.close();
+  }
+});

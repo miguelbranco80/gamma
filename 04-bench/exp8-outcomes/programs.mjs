@@ -57,8 +57,12 @@ export function gamma(cwd, args, status = 0) {
 }
 
 export function compile(dir, name) {
+  return compileSource(dir, subjects[name]);
+}
+
+export function compileSource(dir, source) {
   mkdirSync(dir);
-  writeFileSync(join(dir, "main.gamma"), subjects[name]);
+  writeFileSync(join(dir, "main.gamma"), source);
   gamma(dir, ["check", "main.gamma"]);
   gamma(dir, ["build", "main.gamma", "client.ts", "--local"]);
   return join(dir, "client.ts");

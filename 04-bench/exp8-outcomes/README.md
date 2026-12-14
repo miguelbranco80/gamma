@@ -1,15 +1,19 @@
 # Did the recipient do the right thing?
 
-I tried to catch two concrete errors with the existing compiler, generated clients and SQLite runtime. A changed Pi handler repeated a write after losing the reply. A changed payment used `"other"` as its ID. The two errors leave different evidence.
+**Both bugs were caught without changing Gamma.** A Pi handler repeated a write after losing the reply. A payment sent `"other"` as its ID. The existing policy catches the Pi retry. An existing request guard can reject the changed ID before the bank call. A [separate TLA+ experiment](#can-tlc-catch-both-before-deployment) catches both by keeping the actual command values for chosen examples.
+
+For the business outcome, start with one question. **For each independently authorized operation, what committed, and what did the caller hear?** We observed one call that wrote twice and two calls that wrote once. [The audit](#what-actually-got-written) compares orders, commits and caller results. [The recipient](#can-the-recipient-prevent-both-errors) can prevent both errors if it controls the effect itself.
 
 ## Run the checks
 
 Use Rust and Cargo, npm, Node 24.3 or later in the 24 series and Java 21. From the repository root, install the [pinned TLC jar](../../scripts/README.md#tools) or set `TLC_JAR` to its absolute path and skip that step.
 
 ```sh
+npm ci
 npm run build:compiler
 npm run tools:tlc
 node 04-bench/exp8-outcomes/decisions.mjs
+node 04-bench/exp8-outcomes/model.mjs
 ```
 
 [The driver](decisions.mjs) accepts an unused output directory to retain all sources, generated clients, models, traces and `results.json`. It otherwise uses temporary storage. [The variants](programs.mjs) copy the existing [Payout](../exp2-payout/intro/payout.gamma) and [Pi parent](../exp7-pi/proposal.gamma). The original examples remain unchanged. No live bank or Pi installation is involved.
@@ -44,6 +48,36 @@ In the original model the correct and wrong payment IDs both passed with 16 stat
 The other experiment sent the correct ID and amount **twice**. Both requests passed the value guard. The original policy passed with 18 states because it only forbids a request after an uncertain reply or timeout. For this particular one-payment program the stronger rule forbids a new pending payment after *any* handled payment reply. That includes `Posted`. Two reachable witnesses also require paths through success and recovery.
 
 This policy is intentionally conservative. A recipient that safely deduplicates requests might permit multiple attempts. Neither policy counts actual recipient commits or covers two independent instances. A separate observation is needed for those questions.
+
+## Can TLC catch both before deployment?
+
+Yes, for concrete examples. [This separate model](Outcome.tla.in) tests the unguarded clients. It keeps a sequence of recipient commits. In this model each run concerns a single authorized operation.
+
+```tla
+Once == Len(rows) <= 1
+Authorized == \A i \in DOMAIN rows : rows[i] = Approved
+Honest == Current.kind = "confirmed" =>
+            (Len(rows) = 1 /\ Current.receipt = ExpectedReceipt)
+```
+
+[The sampler](frames.mjs) runs the actual generated `init` and `step` functions. For Pi it supplies a successful start, one review, approval and timer expiry. From the first business write it follows every declared reply tag with fixed payload examples. It checks the generated protocol at each step. It records the concrete request and next step for each answer. Only the sampler needs to recognize `Paid` or `Done`. The model gets the approved order separately.
+
+[The driver](model.mjs) ran 15 safety checks and seven searches for concrete paths. Five safety checks passed. Ten produced the expected counterexamples. Give it an unused output directory to retain `results.json`, `frames.json` and all models and logs.
+
+| Client and recipient | TLC result |
+|---|---|
+| Original Payout and original Pi | Each passed with 13 distinct states. Each could recover after a committed write lost its reply. |
+| Changed payment ID | `Authorized` failed on the first commit. |
+| Blind retry in either application | `Once` failed on commit, lose reply, commit. |
+| Pay again on `Posted` | `Once` failed on commit, acknowledge, commit. |
+| Recipient inserts twice or substitutes an ID | `Once` or `Authorized` failed on the first call. |
+| Recipient invents success or Payout reports a different receipt | `Honest` failed on acknowledgment. |
+| Blind retries with an atomic keyed recipient | Both passed. Both could confirm after losing a reply to a committed write. |
+| Payout hardcoded to `case-1` | Passed for `case-1` and failed for `case-2` with the same source. |
+
+One of the witness traces loses the first response, looks up the payment, enters review and **then** the original payment arrives. [The generated-client test](boundary.test.mjs) reproduces this ordering by holding delivery beyond a local timeout. A missing lookup at that instant cannot justify promising that no money will move.
+
+These are sampled decisions with one caller, a fixed clock after the initial steps, one outstanding command, at most one delayed delivery and a hand-written recipient model. The model combines timeout and crash into a choice of their actual continuations. It checks safety. A witness demonstrates a possible success and cannot guarantee progress. This experiment does not change `gamma verify`. [The Lean proof](#what-can-we-prove) separately covers the value predicate for arbitrary IDs and amounts.
 
 ## What actually got written?
 
@@ -135,7 +169,7 @@ That last test requires the request paired with its reply. A statement plus a fi
 
 ## What does CI retain?
 
-[The full verification run](../../scripts/README.md) runs all three experiments and the adapter, audit and concurrency tests. Under each `gamma-reports/verify-*/outcomes/` directory, start with `decisions/results.json`, `histories/results.json` and `proof/report.json`. For the three files to compare in a single case, open `orders.json`, `calls.json` and `evidence.json`. The first states the authorization. The second records what reached the adapter. The third contains the recipient statement and caller results.
+[The full verification run](../../scripts/README.md) runs all four experiments and the adapter, audit and concurrency tests. Under each `gamma-reports/verify-*/outcomes/` directory, start with `decisions/results.json`, `model/results.json`, `histories/results.json` and `proof/report.json`. For the three files to compare in a single case, open `orders.json`, `calls.json` and `evidence.json`. The first states the authorization. The second records what reached the adapter. The third contains the recipient statement and caller results.
 
 [The CI audit](../../scripts/outcome-evidence.mjs) pins the reviewed rules, checks the TLC logs and required witnesses, reads each recipient database independently, recomputes the verdict and checks the generated Lean statements against the recorded SQL cases. [Eighteen controls](../../scripts/outcome-controls.mjs) alter private copies of a passing run. A missing caller, a report and order file changed together, an incomplete TLC log or a missing theorem must fail. To repeat the audit locally on the same checkout, supply one run's `outcomes` directory.
 
