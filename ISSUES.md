@@ -28,6 +28,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Branching initialization.** The model previously selected the first possible initial commit. Refuse an incomplete projection until the exporter can model all alternatives.
 - [ ] **One checked decision for execution and TLA+.** [First compiler milestone](03-designs/standalone-gamma.md#first-compiler-change). Keep the inline and extracted payout rejection paths equivalent, distinguish a real destination change and report unsupported checks against Gamma source in CI.
 
 - [ ] **Losing a sibling during re-entry.** In `Checking`, changing `stay` to `enter` after the first pass cancels the remaining request and resets the timer while keeping its linear handle. All current payout contract checks pass. [A separate TLC invariant caught this](04-bench/payout-translation.md#two-kinds-of-green-tlc-result). Verify that each live check still has the correct request or an explicit recovery route.

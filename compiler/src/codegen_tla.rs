@@ -4,13 +4,26 @@ use crate::ast::*;
 use crate::projection::Tag;
 use crate::decision::{Decision, Exit, Module, Step};
 
+use crate::checker::Diagnostic;
+
+pub const MAX_DEFERRED: usize = 2;
+
+#[derive(Debug, Clone)]
+pub struct Location {
+    pub event: String,
+    pub line: usize,
+}
+
 pub struct TlaOutput {
     pub tla: String,
     pub cfg: String,
+    pub locations: BTreeMap<String, Location>,
+    pub fair_actions: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 struct LeafTransition {
+    line: usize,
     guard: Option<String>,
     next_state: String,
     entered: bool,
@@ -28,7 +41,14 @@ struct LeafTransition {
 /// - Single-op mode (`outbox \in OutboxOps`, scalar `linear_live`) for single-send / single-linear machines.
 /// - Multi-send / multi-linear mode (`outbox \subseteq OutboxOps`, per-slot `lin_<field> \in BOOLEAN`)
 ///   when a machine issues multiple concurrent `send`s in one transition or tracks `Option<Linear>` fields.
-pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
+pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec<Diagnostic>> {
+    // Preserve the original static checks even when a caller uses this API directly.
+    if !module.model_errors.is_empty() {
+        return Err(module.model_errors.clone());
+    }
+    let mut errors = Vec::new();
+    let mut locations = BTreeMap::new();
+    let source_filename = source_filename.replace(['\n', '\r'], " ");
     let prog = module.program;
     let machine = module.machine.as_ref().expect("tla codegen requires a machine block");
     let cur_sv = prog
@@ -102,6 +122,16 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
 
     let opt_lin_list: Vec<String> = opt_lin_slots.iter().cloned().collect();
     let init_leaves = collect_leaf_transitions(&machine.initial, &enum_slots, &opt_lin_slots, None, PathFacts::default(), Vec::new());
+    if init_leaves.len() != 1 {
+        errors.push(Diagnostic {
+            code: "E0803", line: machine.decl.init.line,
+            message: "unverified branching initialization would omit possible initial states".into(),
+            help: Some("Expose the choice in a handler after a single initial commit.".into()),
+        });
+    }
+    for leaf in &init_leaves {
+        check_multiplicity(leaf, &mut errors);
+    }
     // Learn the cutoff from actual safe_until arguments, keyed by the persisted
     // payload type. Reconciling and RetryWait can share one payment record.
     let payload_key = |tag: &str| {
@@ -118,6 +148,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
         for on in &state.reactions {
             let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
+                check_multiplicity(l, &mut errors);
                 for field in &l.facts.sent_deadlines {
                     deadlines.insert((payload_key(&sb.state_tag), field.clone()));
                 }
@@ -126,6 +157,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
                 }
             }
         }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
     }
     // One clock bit cannot distinguish independent deadlines. Leave unrelated
     // comparisons nondeterministic instead of conflating them.
@@ -211,9 +245,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
     }
     let defer_vec: Vec<String> = deferrable_events.iter().cloned().collect();
     let _ = writeln!(tla, "DeferrableEvents == {{{}}}", quote_set(&defer_vec));
-    tla.push_str(r#"\* Bound event count for TLC only. The SQLite inbox is unbounded.
-MaxDeferred == 2
-Eligible(q, events) == {i \in DOMAIN q : q[i] \in events}
+    let _ = writeln!(tla, "\\* Bound event count for TLC only. The SQLite inbox is unbounded.");
+    let _ = writeln!(tla, "MaxDeferred == {MAX_DEFERRED}");
+    tla.push_str(r#"Eligible(q, events) == {i \in DOMAIN q : q[i] \in events}
 FirstReady(q, events) ==
   LET ready == Eligible(q, events)
   IN CHOOSE i \in ready : \A j \in ready : i <= j
@@ -262,6 +296,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     // Init derived directly from `machine.init.body`
     let init_mints_linear = block_mints_linear(&machine.initial, &linear_types);
     let init_leaf = init_leaves.first().expect("init block must have a transition");
+    locations.insert("Init".to_owned(), Location { event: "init".into(), line: init_leaf.line });
     let _ = writeln!(tla, "Init ==");
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
     if multi_linear {
@@ -326,8 +361,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let has_timer = sb.timer.is_some();
 
         // 1. `defer` actions
-        for (def_ev, _) in &sb.defers {
+        for (def_ev, line) in &sb.defers {
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
+            locations.insert(act.clone(), Location { event: def_ev.clone(), line: *line });
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
@@ -340,11 +376,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         }
 
         // SQLite consumes ignored events during replay, leaving other items in order.
-        for (ev, _) in &sb.ignores {
+        for (ev, line) in &sb.ignores {
             if !deferrable_events.contains(ev) {
                 continue;
             }
             let act = format!("ReplayIgnore_{}_{}", s_tag, sanitize(ev));
+            locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
             let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
             emit_replay_guard(&mut tla, s_tag, ev);
             emit_dequeue(&mut tla, s_tag, s_tag);
@@ -381,6 +418,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let suffix = if leaves.len() > 1 { format!("_{}", li) } else { String::new() };
                     let act = format!("Step_{}_{}{}", s_tag, sanitize(ev_key), suffix);
 
+                    let location = Location { event: ev_key.clone(), line: leaf.line };
+                    locations.insert(act.clone(), location.clone());
                     emit_action(
                         &mut tla,
                         &act,
@@ -403,6 +442,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
                     if is_global && deferrable_events.contains(ev_key) {
                         let ract = format!("Replay_{}_{}{}", s_tag, sanitize(ev_key), suffix);
+                        locations.insert(ract.clone(), location);
                         emit_action(
                             &mut tla,
                             &ract,
@@ -492,7 +532,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     cfg_properties.push(tname);
                 }
                 ContractItem::Assumes { name, text, .. } => {
-                    let _ = writeln!(tla, "\\* ASSUMES {}: {}", name, text);
+                    let _ = writeln!(tla, "\\* ASSUMES {}: {}", name, text.replace(['\r', '\n'], " "));
                 }
             }
         }
@@ -511,7 +551,22 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(cfg, "PROPERTY {}", prop);
     }
 
-    TlaOutput { tla, cfg }
+    Ok(TlaOutput { tla, cfg, locations, fair_actions })
+}
+
+// OutboxOps represents operation presence. Two sends under the same name
+// on a single path would erase a live request before TLC even started.
+fn check_multiplicity(leaf: &LeafTransition, errors: &mut Vec<Diagnostic>) {
+    let mut seen = BTreeSet::new();
+    for op in &leaf.sent_ops {
+        if !seen.insert(op) {
+            errors.push(Diagnostic {
+                code: "E0804", line: leaf.line,
+                message: format!("unverified repeated send of `{op}` before this commit"),
+                help: Some("The model tracks operation names and would collapse these requests.".into()),
+            });
+        }
+    }
 }
 
 fn collect_linear_type_names(types: &[TypeDecl], out: &mut BTreeSet<String>) {
@@ -838,8 +893,9 @@ fn collect_leaf_transitions(
     let mut out = Vec::new();
     for (path_guard, flow, sends) in paths {
         match &block.exit {
-            Exit::Commit { target, payload, entered, tags, .. } => {
+            Exit::Commit { target, payload, entered, tags, line, .. } => {
                 out.push(LeafTransition {
+                    line: *line,
                     guard: path_guard,
                     next_state: target.tag.clone(),
                     entered: *entered,

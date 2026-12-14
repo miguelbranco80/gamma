@@ -19,4 +19,7 @@ if [ ! -x "$BIN" ]; then
   exit 1
 fi
 
+if [ -z "${TLC_JAR+x}" ] && [ -f "$DIR/../tools/tla2tools.jar" ]; then
+  export TLC_JAR="$DIR/../tools/tla2tools.jar"
+fi
 exec "$BIN" "$@"

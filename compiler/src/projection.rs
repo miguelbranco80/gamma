@@ -303,7 +303,7 @@ mod tests {
         assert!(errors.is_empty(), "{errors:?}");
         let m = Module::lower(&prog).unwrap();
         assert!(m.model_errors.is_empty(), "{:?}", m.model_errors);
-        let tla = crate::codegen_tla::emit_tla(&m, "swap.gamma").tla;
+        let tla = crate::codegen_tla::emit_tla(&m, "swap.gamma").unwrap().tla;
         assert!(tla.contains("slot_left' = slot_right") && tla.contains("slot_right' = slot_left"));
         assert!(tla.contains("slot_left = \"Red\""));
     }

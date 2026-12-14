@@ -1,0 +1,263 @@
+//! One source file, one bounded verification report. Unknown coverage and
+//! infrastructure errors both block the build. Only a complete run passes.
+mod report;
+mod tlc;
+
+use crate::ast::ContractItem;
+use crate::checker::{Checker, Diagnostic};
+use crate::codegen_tla::{self, Location};
+use crate::decision::Module;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+struct Options {
+    json: bool,
+    out: Option<PathBuf>,
+    required: Vec<String>,
+}
+
+impl Options {
+    fn parse(args: &[String]) -> Result<Self, String> {
+        let mut opts = Self {
+            json: false,
+            out: None,
+            required: vec![],
+        };
+        let mut rest = args.iter();
+        while let Some(arg) = rest.next() {
+            let mut value = || {
+                rest.next()
+                    .filter(|s| !s.starts_with("--"))
+                    .ok_or_else(|| format!("missing value for {arg}"))
+            };
+            match arg.as_str() {
+                "--json" => opts.json = true,
+                "--out" if opts.out.is_none() => opts.out = Some(PathBuf::from(value()?)),
+                "--require" => opts.required.push(value()?.clone()),
+                _ => return Err(format!("invalid verification option {arg}")),
+            }
+        }
+        Ok(opts)
+    }
+}
+
+struct Trace {
+    action: String,
+    location: Option<Location>,
+    state: Option<String>,
+}
+
+struct Report<'a> {
+    file: &'a str,
+    source: String,
+    status: &'static str,
+    diagnostics: Vec<Diagnostic>,
+    claims: Vec<(String, usize)>,
+    assumptions: Vec<(String, String, usize)>,
+    fairness: Vec<String>,
+    distinct: Option<usize>,
+    trace: Vec<Trace>,
+    replay: String,
+    failed: Option<String>,
+    tlc: Option<String>,
+}
+
+impl Report<'_> {
+    fn issue(&mut self, code: &'static str, line: usize, message: String) {
+        self.diagnostics.push(Diagnostic {
+            code,
+            line,
+            message,
+            help: None,
+        });
+    }
+
+    fn check(&mut self, opts: &Options) -> Result<(), String> {
+        let path = Path::new(self.file);
+        let program = match crate::load_program_recursive(path, &mut BTreeSet::new()) {
+            Ok(p) => p,
+            Err(e) => {
+                self.status = "invalid";
+                self.issue("E0001", 0, e);
+                return Ok(());
+            }
+        };
+        self.source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        if let Some(contract) = &program.contract {
+            for item in &contract.items {
+                match item {
+                    ContractItem::Invariant { name, line, .. } => {
+                        self.claims.push((format!("Inv_{name}"), *line))
+                    }
+                    ContractItem::Liveness { name, line, .. } => {
+                        self.claims.push((format!("Live_{name}"), *line))
+                    }
+                    ContractItem::Assumes { name, text, line } => {
+                        self.assumptions.push((name.clone(), text.clone(), *line))
+                    }
+                }
+            }
+        }
+        self.diagnostics = Checker::check(&program);
+        if !self.diagnostics.is_empty() {
+            self.status = "invalid";
+            return Ok(());
+        }
+        let module = match Module::lower(&program) {
+            Ok(module) => module,
+            Err(e) => {
+                self.status = "invalid";
+                self.diagnostics.push(e);
+                return Ok(());
+            }
+        };
+        let Some(machine) = &module.machine else {
+            self.issue("E0805", 1, "verification requires a machine".into());
+            return Ok(());
+        };
+        if self.claims.is_empty() {
+            self.issue(
+                "E0805",
+                machine.decl.line,
+                "verification requires a contract with an invariant or liveness property".into(),
+            );
+        }
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(self.file);
+        let model = match codegen_tla::emit_tla(&module, file_name) {
+            Ok(t) => t,
+            Err(errors) => {
+                self.diagnostics.extend(errors);
+                return Ok(());
+            }
+        };
+        for required in &opts.required {
+            if !self.claims.iter().any(|(key, _)| key == required) {
+                self.issue(
+                    "E0806",
+                    machine.decl.line,
+                    format!("missing required claim {required}"),
+                );
+            }
+        }
+        for (key, line) in &self.claims {
+            let kind = if key.starts_with("Inv_") {
+                "INVARIANT"
+            } else {
+                "PROPERTY"
+            };
+            let expected = format!("{kind} {key}");
+            if model.cfg.lines().filter(|s| *s == expected).count() != 1 {
+                self.diagnostics.push(Diagnostic {
+                    code: "E0806",
+                    line: *line,
+                    message: format!("missing or ambiguous claim {key} in TLC configuration"),
+                    help: None,
+                });
+            }
+        }
+        if !self.diagnostics.is_empty() {
+            return Ok(());
+        }
+
+        let name = &program.module_name;
+        if let Some(dir) = &opts.out {
+            fs::write(dir.join(format!("{name}.tla")), &model.tla).map_err(|e| e.to_string())?;
+            fs::write(dir.join(format!("{name}.cfg")), &model.cfg).map_err(|e| e.to_string())?;
+        }
+        self.fairness.clone_from(&model.fair_actions);
+        let jar = std::env::var_os("TLC_JAR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("tools/tla2tools.jar"));
+        let jar = jar
+            .canonicalize()
+            .map_err(|e| format!("cannot open {} ({e}). Set TLC_JAR.", jar.display()))?;
+        let workspace = tlc::Workspace::new().map_err(|e| e.to_string())?;
+        let outcome = workspace
+            .run(&jar, name, &model, opts.out.as_deref())
+            .map_err(|e| e.to_string())?;
+        self.distinct = outcome.distinct;
+        self.tlc = outcome
+            .log
+            .lines()
+            .find(|l| l.starts_with("TLC2 "))
+            .map(str::to_string);
+        if outcome.complete {
+            self.status = "bounded";
+        } else if let Some(message) = &outcome.failure {
+            self.status = "counterexample";
+            self.trace = outcome.trace(&model);
+            let claim = self.claims.iter().find(|(key, _)| {
+                message
+                    .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                    .any(|word| word == key)
+            });
+            self.failed = claim.map(|(key, _)| key.clone());
+            self.issue("E0807", claim.map_or(0, |(_, n)| *n), message.clone());
+        } else {
+            return Err(outcome.error());
+        }
+        Ok(())
+    }
+}
+
+pub fn run(file: &str, args: &[String]) -> i32 {
+    let opts = match Options::parse(args) {
+        Ok(opts) => opts,
+        Err(message) => {
+            eprintln!("{message}");
+            return 2;
+        }
+    };
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut replay = format!("gamma verify {}", quote(file));
+    for claim in &opts.required {
+        replay.push_str(&format!(" --require {}", quote(claim)));
+    }
+    let mut report = Report {
+        file,
+        source: String::new(),
+        status: "unverified",
+        diagnostics: vec![],
+        claims: vec![],
+        assumptions: vec![],
+        fairness: vec![],
+        distinct: None,
+        trace: vec![],
+        replay,
+        failed: None,
+        tlc: None,
+    };
+    let output = opts
+        .out
+        .as_ref()
+        .map(|p| {
+            fs::create_dir(p)
+                .map_err(|e| format!("--out needs a new directory at {} ({e})", p.display()))
+        })
+        .transpose();
+    if let Err(e) = output.as_ref() {
+        report.issue("E0808", 0, e.clone());
+    } else if let Err(e) = report.check(&opts) {
+        report.issue("E0808", 0, e);
+    }
+    if let (Ok(_), Some(dir)) = (output, opts.out.as_ref()) {
+        if let Err(e) = fs::write(dir.join("report.json"), report.json() + "\n") {
+            report.status = "unverified";
+            report.issue("E0808", 0, format!("cannot save report ({e})"));
+        }
+    }
+    if opts.json {
+        println!("{}", report.json());
+    } else {
+        report.print();
+    }
+    if report.status == "bounded" {
+        0
+    } else {
+        1
+    }
+}

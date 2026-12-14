@@ -7,6 +7,7 @@ Zero-crate Rust compiler for flat Bet 1 `.gamma` state machines.
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
+- **[`gamma verify <file.gamma>`](#checking-a-contract)** — Runs TLC and relates its counterexample to Gamma source lines.
 - **`gamma tla <file.gamma> <out_dir>`** — Emits `<Module>.tla` and `<Module>.cfg` from the shared decision tree (supporting both single-send and multi-send / `Option<linear>` machines) for TLC model checking and runtime trace validation.
 
 The [decision tree](src/decision.rs) resolves each command argument to a declared parameter, each commit to a destination in the current schema and each entry to its timer. Both backends traverse the same branches. Pure expressions still refer to checked syntax. The finite projection has [known coverage limits](../ISSUES.md#verification--backends). `gamma explain` also shows the origin of named enum fields. `gamma tla` fails with `E0802` when it cannot resolve an assigned tag, including data-dependent helpers with different outcomes. Ordinary compilation remains available. Reading an explanation does not run TLC.
@@ -23,3 +24,24 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 ```
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
+
+## Checking a contract
+
+Install a JDK and supply `TLC_JAR` as an absolute path or place the jar at `tools/tla2tools.jar`. Run the following after building the compiler at the root.
+
+```bash
+npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_approval
+npx gamma verify 04-bench/exp2-payout/tests/fixtures/drain.gamma --json --out drain-report
+node --test 04-bench/verify-cli.test.mjs
+```
+
+All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_` or `Live_`. This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
+
+| Result | Meaning |
+| --- | --- |
+| `bounded` | The finite model passed TLC with at least one declared property. This is the only successful exit. |
+| `counterexample` | A safety, progress or deadlock check failed. Follow the trace and rerun the command printed in the report. Other claims remain unverified. |
+| `invalid` | Source loading or static checking failed. |
+| `unverified` | A required claim, model feature or tool was missing, or checking did not complete. |
+
+The JSON report includes separate lists of declared assumptions and encoded weak fairness conditions. It covers one instance and at most two deferred event tags. Payload identity, absolute time intervals and numeric retry counts need additional evidence. Branching initialization, unresolved enum assignments and multiple sends of the same operation on a single path stop export. See the [regressions](../04-bench/verify-cli.test.mjs).

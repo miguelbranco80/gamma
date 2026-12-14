@@ -6,6 +6,7 @@ mod decision;
 mod explain;
 mod parser;
 mod projection;
+mod verify;
 
 use std::collections::BTreeSet;
 use std::env;
@@ -21,6 +22,7 @@ fn print_usage() {
            gamma check <file.gamma>\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
            gamma explain <file.gamma> [state]\n  \
+           gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
            gamma tla   <file.gamma> <out_dir>",
         env!("CARGO_PKG_VERSION")
     );
@@ -63,6 +65,9 @@ fn main() {
 
     let cmd = args[1].as_str();
     let input_path = &args[2];
+    if cmd == "verify" {
+        process::exit(verify::run(input_path, &args[3..]));
+    }
     let started = Instant::now();
 
     let mut visiting = BTreeSet::new();
@@ -169,19 +174,18 @@ fn main() {
                 eprintln!("error: `gamma tla` requires a `machine` block in {}", input_path);
                 process::exit(1);
             }
-            if !module.model_errors.is_empty() {
-                for error in &module.model_errors {
-                    eprintln!("{input_path}: {error}");
-                }
-                process::exit(1);
-            }
             let out_dir = Path::new(&args[3]);
             let _ = fs::create_dir_all(out_dir);
             let filename = Path::new(input_path)
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(input_path);
-            let tla_out = codegen_tla::emit_tla(&module, filename);
+            let tla_out = codegen_tla::emit_tla(&module, filename).unwrap_or_else(|errors| {
+                for error in errors {
+                    eprintln!("{input_path}: {error}");
+                }
+                process::exit(1);
+            });
             let tla_path = out_dir.join(format!("{}.tla", prog.module_name));
             let cfg_path = out_dir.join(format!("{}.cfg", prog.module_name));
             if let Err(e) = fs::write(&tla_path, tla_out.tla) {

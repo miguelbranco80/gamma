@@ -1,0 +1,96 @@
+// Exercise the installed command, including the diagnostics seen by CI.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+const gamma = path.resolve(import.meta.dirname, "../compiler/bin/gamma");
+const source = readFileSync(new URL("./exp2-payout/tests/fixtures/drain.gamma", import.meta.url), "utf8");
+const wrong = source.replace("  ToRejected(why)\n", "  ToCancelled\n");
+
+function fixture(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), "gamma 'verify-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = path.join(dir, "fixture.gamma");
+  const out = path.join(dir, "model");
+  function verify(code, args = [], env = process.env) {
+    writeFileSync(input, code);
+    const run = spawnSync(gamma, ["verify", input, "--json", ...args], { encoding: "utf8", env });
+    assert.ifError(run.error);
+    assert.match(run.stdout, /^\{/, run.stderr);
+    const report = JSON.parse(run.stdout);
+    assert.equal(report.schema, 1);
+    assert.equal(report.file, input);
+    assert.equal(run.status, report.status === "bounded" ? 0 : 1);
+    return report;
+  }
+  return { verify, input, out };
+}
+
+test("bounded results include limits, assumptions and a replay command", t => {
+  const { verify, out } = fixture(t);
+  const report = verify(source, ["--out", out, "--require", "Inv_failure_is_not_cancellation", "--require", "Live_finish_drain"]);
+  assert.equal(report.status, "bounded", JSON.stringify(report.diagnostics));
+  assert.ok(report.distinctStates > 1);
+  assert.deepEqual(report.bounds, { instances: 1, maxDeferred: 2 });
+  assert.equal(report.assumptions[0].name, "cancellation_progress");
+  assert.equal(report.claims.length, 3);
+  assert.ok(report.claims.every(c => c.status === "bounded"));
+  assert.match(report.weakFairness.join("\n"), /Drained/);
+  assert.match(report.replay, /--require 'Live_finish_drain'/);
+  assert.match(readFileSync(path.join(out, "tlc.log"), "utf8"), /No error has been found/);
+  assert.match(readFileSync(path.join(out, "Drain.cfg"), "utf8"), /CHECK_DEADLOCK TRUE/);
+  assert.match(readFileSync(path.join(out, "Drain.tla"), "utf8"), /Step_Checking_Failed/);
+  assert.equal(verify(wrong, ["--out", out]).status, "unverified");
+  assert.deepEqual(JSON.parse(readFileSync(path.join(out, "report.json"), "utf8")), report);
+});
+
+test("TLC identifies the claim and three Gamma source locations", t => {
+  const { verify, input } = fixture(t);
+  const report = verify(wrong);
+  assert.equal(report.status, "counterexample", JSON.stringify(report.diagnostics));
+  assert.deepEqual(report.trace.map(s => [s.event, s.state]),
+    [["init", "Checking"], ["Failed", "Draining"], ["Compliance.cancel::Drained", "Cancelled"]]);
+  assert.deepEqual(report.claims.filter(c => c.status === "violated").map(c => c.name),
+    ["Inv_failure_is_not_cancellation"]);
+  for (const step of report.trace) assert.equal(step.source, wrong.split("\n")[step.line - 1].trim());
+  const human = spawnSync(gamma, ["verify", input], { encoding: "utf8" });
+  assert.equal(human.status, 1);
+  assert.match(human.stdout, /Inv_failure_is_not_cancellation/);
+  assert.match(human.stdout, /Drained -> Cancelled.*enter Cancelled/);
+});
+
+test("temporal attribution also works with a TLC release that omits names", t => {
+  const { verify } = fixture(t);
+  const report = verify(wrong.replace(/^  invariant failure_.*$/m, ""));
+  assert.equal(report.status, "counterexample", JSON.stringify(report.diagnostics));
+  assert.equal(report.claims.find(c => c.status === "violated")?.name, "Live_finish_drain");
+  assert.ok(report.trace.some(s => s.state === "Draining"));
+});
+
+test("static errors, unmodeled decisions, missing claims and missing tools never pass", t => {
+  const { verify, out } = fixture(t);
+  const send = "send Compliance.cancel(s.job.id, timeout: 5s)";
+  const init = "enter Checking { job: job }";
+  for (const [code, expected, status] of [
+    ["module Broken version", "E0001", "invalid"],
+    [source.replace(/enter Draining \{[^\n]+/, "enter Rejected(why)"), "E0204", "invalid"],
+    [source.replace("ToRejected(why)", 'if why == "" { ToCancelled } else { ToRejected(why) }'), "E0802", "unverified"],
+    [source.replace(init, 'if id == "" { ' + init + " } else { " + init + " }"), "E0803", "unverified"],
+    [source.replace(send, send + "\n      " + send), "E0804", "unverified"],
+    [source.slice(0, source.indexOf("contract {")), "E0805", "unverified"],
+  ]) {
+    const report = verify(code);
+    assert.equal(report.status, status, expected + JSON.stringify(report.diagnostics));
+    assert.ok(report.diagnostics.some(d => d.code === expected), JSON.stringify(report.diagnostics));
+    assert.ok(report.claims.every(c => c.status === "unverified"));
+  }
+  const dropped = verify(source.replace(/^  invariant failure_.*$/m, ""), ["--require", "Inv_failure_is_not_cancellation"]);
+  assert.equal(dropped.diagnostics[0].code, "E0806");
+  assert.equal(dropped.status, "unverified");
+  const noJar = verify(source, [], { ...process.env, TLC_JAR: out });
+  assert.equal(noJar.status, "unverified");
+  assert.equal(noJar.diagnostics[0].code, "E0808");
+});

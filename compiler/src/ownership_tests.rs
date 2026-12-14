@@ -137,7 +137,7 @@ fn tla_only_clears_the_slot_that_was_closed() {
         );
         let program = Parser::parse_source(&source).unwrap();
         let module = crate::decision::Module::lower(&program).unwrap();
-        let tla = crate::codegen_tla::emit_tla(&module, "probe.gamma").tla;
+        let tla = crate::codegen_tla::emit_tla(&module, "probe.gamma").unwrap().tla;
         let action = tla
             .split_once("Step_Running_Stop_0 ==")
             .unwrap()

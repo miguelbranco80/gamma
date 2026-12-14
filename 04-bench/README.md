@@ -4,6 +4,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Shared TLC test runner](tlc.ts) for the scheduler and payout runs the full configuration first. For releases that omit the violated temporal property name, it repeats the failure with each candidate in isolation and retains the original verdict. Run `npm run verify:tla` at the root with `TLC_JAR` set to the absolute jar path or use `tools/tla2tools.jar`.
 
+[Command tests](verify-cli.test.mjs) exercise success, counterexamples, missing coverage and missing tools. Run `node --test 04-bench/verify-cli.test.mjs` from the root after building the compiler and installing TLC.
+
 ## Controlled experiments
 
 - [One Writer serving two payouts](exp3-embedding/README.md) compares Rust and TypeScript decisions through SQLite restarts, checks the composed model with TLC and uses Lean and Z3 for smaller claims. [Five scripted releases](exp3-embedding/README.md#five-scripted-releases) expose a client error invisible to that model.

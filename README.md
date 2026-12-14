@@ -19,7 +19,7 @@ gamma/
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
 ├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`)
-├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | tla`)
+├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | tla | verify`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
 ├── 01-foundations/     # Hand-worked math, logic, type theory, papers, and Lean 4 exercises
@@ -35,6 +35,7 @@ npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` wo
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
 npm test                  # Rust compiler and both TypeScript benchmark suites
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
+npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_approval
 npm run verify:tla        # TLC safety and progress checks plus SQLite trace replay (JDK + tools/tla2tools.jar)
 ```
 
@@ -49,7 +50,7 @@ npm run verify:tla        # TLC safety and progress checks plus SQLite trace rep
 **[What helps people write safe code?](03-designs/safe-changes.md)** The [three experiments](04-bench/README.md#controlled-experiments) cover ordinary functions, recovery and repeated agent edits. The [evidence review](02-studies/what-the-evidence-covers.md) describes what prior work establishes.
 
 - **Language quickstart:** [QUICKSTART.md](QUICKSTART.md) — all 10 implemented `γ` language concepts & syntax in isolation (no big examples mixed in).
-- **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
+- **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI with [contract verification](compiler/README.md#checking-a-contract)) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
 - **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, `sqlc`-style generated `createTaskScheduler(...)` client, live HTTP service + worker (`src/`), exhaustive TS baseline, and **43/43 passing tests** (incl. boundary-drift `tsc` tests, TLC + SQLite trace validation, and real `kill -9` recovery).
 - **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation:** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), borrowing `if let` (`E0209`) on parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), and TLC + SQLite trace validation including the [drain helper regression](04-bench/exp2-payout/README.md#drain-destination). [Two wrong-amount edits passed the original 20 tests](04-bench/safety-attribution.md).
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
