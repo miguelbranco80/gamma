@@ -124,3 +124,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 58. [What transferred from payments to publishing](2026-12-14-what-transferred.md) records the design verdict, its cost and the limit imposed by who can make a final promise.
 59. [First run without a package install](2026-12-14-first-desk.md) starts a fresh project, loses a label reply and detects an empty test run.
 60. [The first error in a new project](2026-12-14-first-error.md) records a failed help command and an environmental error hidden by TLC.
+61. [Which input comes next?](2026-12-14-two-first-programs.md) follows two agents who left the task starter for a machine and documents the generated client.

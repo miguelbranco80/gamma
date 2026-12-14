@@ -8,12 +8,47 @@ Import directly from `"@gamma/runtime"`:
 
 - **`createManagedMachine(machine, opts, handlers)`** — High-level runtime backing generated `create<Machine>(opts)` clients: owns the SQLite connection (or borrows an existing store), drives the built-in `wake()` background pump loop, combines per-send `.gamma` timeouts with graceful shutdown abort into `SendContext.signal`, and preserves `Dispatched` outbox rows across `close()`.
 - **`SqliteGammaStore`** — Atomic persistence for `envelopes`, `consumed_events`, `outbox`, `timers`, and `deferred_inbox`, including `v1 -> v2` in-place upgrades, `(attemptId, claimGen)` reply retirement, conditional CAS recovery on abandoned readonly claims, exact-once `timerId` firing, FIFO deferred replay on `enter`, `listActiveInstanceIds()`, derived `deriveWake()`, typed `InstanceAlreadyExistsError` / `InstanceNotFoundError`, and optional `onTrace` observer for TLC trace validation (`B_impl ⊆ B_spec`).
-- **`createRunner(machine, store, effects)`** — Lower-level runner decoupling synchronous durable acceptance (`create()`, `dispatch()`) from explicit `pump()` / `pumpUntilQuiescent()`, executing claimed outbox intents concurrently. [Sibling tests](tests/siblings.test.ts) check that each transport gets a detached claim and that the pump waits for every local result before reporting a failure. Bound raw transport lifetimes yourself. The managed client provides timeouts and shutdown signals.
+- **`createRunner(machine, store, effects)`** — Lower-level runner decoupling synchronous durable acceptance (`create()`, `dispatch()`) from explicit `pump(id)` / `pumpUntilQuiescent(id)`, executing claimed outbox intents concurrently. [Sibling tests](tests/siblings.test.ts) check that each transport gets a detached claim and that the pump waits for every local result before reporting a failure. Bound raw transport lifetimes yourself. The managed client provides timeouts and shutdown signals.
 - **Core types & helpers** — `MachineDefinition`, `MachineClientOptions`, `MachineSnapshot`, `SendContext`, `DispatchOptions`, `StepResult`, `InboundEvent`, `OutboxClaim`, `RunnerEffects`, `SendReply`, `WakeStatus`, `Option<T>`, `NONE`, `some()`, `Result<T, E>`, `ok()`, `err()`, `InstanceAlreadyExistsError`, `InstanceNotFoundError`, `RefinementError`, `ShutdownAbortError`.
 
 Zero external runtime dependencies; requires Node.js >= 24.
 
 A managed client races each send against its declared timeout even if the adapter ignores `AbortSignal`. A late answer cannot dispatch a second event. Closing the client instead leaves the active claim for restart recovery. The provider can still finish a request after the local timeout, so a write may need reconciliation.
+
+## Using a generated client
+
+From the Gamma checkout on Node 24 with Rust and npm, try
+
+```sh
+npm run build:compiler
+export PATH="$PWD/compiler/bin:$PATH"
+gamma new --machine ../pickup
+cd ../pickup
+npm start
+npm test
+```
+
+[The example](../compiler/starter/machine/main.gamma) has two incoming events. `gamma build main.gamma generated.ts --local` makes the caller bindings. The generated `createPickup` is named after the machine. Open it with a database path or a borrowed store and a map of external implementations. Here there are no external calls.
+
+```js
+import { createPickup, pickupViews } from "./generated.ts";
+const client = createPickup({ db: "pickup.sqlite", externals: {} });
+try {
+  const id = "P42";
+  if (!client.get(id)) client.create(id, {});
+  client.arrive(id, { shelf: "B12" }, { eventId: "arrival-1" });
+  console.log(pickupViews.v1(client.get(id).state));
+} finally {
+  await client.close();
+}
+```
+
+Save this as `counter.mjs` and run `node counter.mjs` twice. Both calls print `B12`. This example assumes one caller at a time. Choose a unique event ID per logical input and reuse it only for redelivery of that input. The store deduplicates by ID without comparing the payload.
+
+- `get(id)` returns `null` for an unknown ID, otherwise `{ state, version, schemaVer, wake }`. The version tracks writes. The schema version describes the stored shape. Use the public view on `state` for the answer.
+- Event methods return `{ accepted, duplicate, deferred, version, state, emits }` synchronously. An ignored event can be accepted and advance the version. Check the actual outcome in the view. A valid event can also leave the state name unchanged.
+- For machines with sends or timers, call `client.start()` once to drive background work. To control progress yourself, use `await client.runner.pump(id)` for one sweep or `await client.runner.pumpUntilQuiescent(id, 32)` for up to 32 sweeps. Check `client.get(id).wake` afterwards. A future timer, pending reply or the round limit can leave work outstanding.
+- Close the client with `await client.close()`. When you supplied a store, close it separately after all clients finish. A keyed task also has a higher-level [ticket service](#ticket-services).
 
 ## Checking a request and its answer
 
@@ -54,6 +89,8 @@ Compiled machines carry their source locations and explicit handlers in `machine
 `openTaskService` backs the generated binding for a public task. `service.for(scope)` accepts a scope established by a trusted application. It derives the operation from the scope and request ID. Identical submissions reopen a ticket. A changed body gives `RequestConflictError`. The caller can read a declared view or request cancellation at the allowed wait. The server owns authentication. Keep the service handle, database and adapters private.
 
 A service takes one SQLite write lock in `<database>.owner.sqlite` until close or process exit. Keep this file beside the database, with the same access controls. All service owners must use the same path and locking protocol. This excludes competing service processes on one local filesystem. Raw runners bypass the lock. Use a dedicated database and keep each startup migration in one transaction.
+
+If a second process tries to open the same service, it may see `RecoveryOwnerError` or a SQLite busy error during startup. Prefer one long-lived service. A short-lived command can back off and retry **opening** a few times, then report busy. Keep that retry separate from any external write.
 
 A ticket's key is unique within one durable service database. Dispatch all submissions, retries, reads and cancellations for a logical ticket to its original database. The [two-store controls](../04-bench/authority.test.mjs) produce Cancelled in one database and Paid or Published in another, even when there is only one external effect. A recipient deduplicating work does not coordinate cancellations it never sees.
 

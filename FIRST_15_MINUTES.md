@@ -88,6 +88,10 @@ Expect `Label P42`. Exit with Ctrl-D. Use a fresh ID for another run. The servic
 
 ## Minutes 13–15 · Start your own program
 
+Choose by looking at the next input. If it is usually a reply to a request you made, start with a task. If callers can send several kinds of events, or a lookup can send you back to an earlier write, start with an explicit machine. Both compile to the same execution model and work with `gamma verify`.
+
+For a task, continue with the parcel desk or start fresh.
+
 ```sh
 cd ..
 gamma new my-project
@@ -104,5 +108,17 @@ npm test
 | `main.policy` and `package.json` | Keep the owner's public guarantees separate. Update the required names in the verification command as you change them. |
 
 `npm run build` regenerates `generated.ts` from your task. Use its exported types to check the names expected by your host. The `--local` flag links the binding back to the runtime in the checkout. Rebuild after moving either folder. To run in a new terminal, add the checkout's `compiler/bin` back to your PATH.
+
+For a machine, try the [pickup counter](compiler/starter/machine/README.md) instead. Start from inside the parcel desk.
+
+```sh
+cd ..
+gamma new --machine pickup
+cd pickup
+npm start
+npm test
+```
+
+[The caller](compiler/starter/machine/demo.mjs) sends `client.arrive(id, { shelf: "B12" })`. [The handler](compiler/starter/machine/main.gamma) binds that object with `on Arrive(e)` and saves `e.shelf`. An early `Collect` is accepted and ignored. Look at the view to see whether collection happened. [Using a generated client](runtime/README.md#using-a-generated-client) covers reopening, snapshots and driving external requests.
 
 Use the [syntax reference](QUICKSTART.md) for tasks, explicit machines and contracts. [Service commands](compiler/README.md#running-a-service) describe the JSON interface. [Ticket services](runtime/README.md#ticket-services) covers background execution and recovery. For the optional tools see the [repository setup](README.md#quickstart).

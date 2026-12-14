@@ -26,11 +26,11 @@ test("per-command help needs neither a program nor a running verifier", () => {
   }
 });
 
-function project(t) {
+function project(t, ...flags) {
   const path = mkdtempSync(join(tmpdir(), "gamma first "));
   t.after(() => rmSync(path, { recursive: true, force: true }));
   const dir = join(path, "parcel desk");
-  execute(path, "gamma", ["new", dir]);
+  execute(path, "gamma", ["new", ...flags, dir]);
   return dir;
 }
 
@@ -77,4 +77,38 @@ test("the documented edit passes static checks, fails the desk test and has a TL
   assert.equal(bad.status, "counterexample");
   assert.equal(bad.claims.find(c => c.status === "violated")?.name, "Inv_check_first");
   assert.equal(bad.trace.at(-1).event, "Desk.check::Missing");
+});
+
+test("the event-driven starter saves a shelf and catches early collection", t => {
+  const dir = project(t, "--machine");
+  const demo = execute(dir, "npm", ["start"]);
+  assert.match(demo, /Too early → In transit/);
+  assert.match(demo, /Ready for pickup → B12/);
+  assert.match(execute(dir, "npm", ["test"]), /pass 2\b/);
+  assert.match(execute(dir, "gamma", ["run", "main.gamma", "--db", "jobs.sqlite", "--adapters", "x.mjs"], 1), /gamma new --machine/);
+  assert.match(execute(dir, "npm", ["run", "verify"]), /Reach_can_collect \(reached\)/);
+  const main = join(dir, "main.gamma");
+  const source = readFileSync(main, "utf8");
+  const changed = source.replace("ignore Collect", 'on Collect => { enter Collected("unknown") }');
+  assert.notEqual(changed, source);
+  writeFileSync(main, changed);
+  execute(dir, "gamma", ["check", "main.gamma"]);
+  assert.match(execute(dir, "npm", ["test"], 1), /In transit/);
+  execute(dir, "npm", ["run", "verify", "--", "--out", "evidence"], 1);
+  const bad = JSON.parse(readFileSync(join(dir, "evidence/report.json"), "utf8"));
+  assert.equal(bad.status, "counterexample");
+  assert.equal(bad.claims.find(c => c.status === "violated")?.name, "Inv_arrive_first");
+  assert.equal(bad.trace.at(-1).event, "Collect");
+});
+
+test("the runtime guide opens the same machine twice from a separate program", t => {
+  const dir = project(t, "--machine");
+  execute(dir, "npm", ["run", "build"]);
+  const guide = readFileSync(resolve(bin, "../../runtime/README.md"), "utf8");
+  const section = guide.split("## Using a generated client\n")[1].split("\n## ")[0];
+  const example = section.split("```js\n")[1].split("\n```")[0];
+  writeFileSync(join(dir, "counter.mjs"), example);
+  for (let i = 0; i < 2; i++) {
+    assert.match(execute(dir, process.execPath, ["counter.mjs"]), /^B12$/m);
+  }
 });

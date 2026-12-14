@@ -67,7 +67,13 @@ event {
   Cancel
 }
 ```
-Messages callers can dispatch into the machine.
+Messages callers can dispatch into the machine. A handler binds the whole payload. Read the fields by name.
+
+```gamma
+on Approve(e) => { enter Approved(e.who) }
+```
+
+For an `Approved(String)` state, this saves the approver's name. The generated client uses `client.approve(id, { who: "Ana" })`. A unit event needs just the ID, as in `client.cancel(id)`. Try the [runnable event example](compiler/starter/machine/README.md) with `gamma new --machine pickup`.
 
 ### 5. `external` (calls going OUT)
 ```gamma
@@ -172,6 +178,8 @@ machine Billing(id: String) uses Bank {
 
 ### Sequential work with `task` and `await`
 
+A task fits a sequence of requests and answers. Use a [machine](compiler/starter/machine/main.gamma) for multiple incoming event types, several requests at once, or a loop that returns to an earlier write. A second write is safe only under an appropriate recipient guarantee, such as an atomic create-if-absent operation. A missing lookup result can race a late write.
+
 ```gamma
 task Find(id: String) -> String uses Bank {
   let receipt: String = await Bank.lookup(id, timeout: 2s) as Looking {
@@ -199,7 +207,7 @@ view v1 -> String {
 }
 ```
 
-A `view` reads the current state and returns a value. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
+A `view` reads the current state and returns a value. Give it a unique version name starting with `v` and a positive number, such as `v1` or `v2`. Put names like `finished` on fields of a returned record. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
 
 Use [`gamma observe`](compiler/README.md#checking-the-public-promise) on a keyed task to compare all its published views, next operations and cancellation windows with an independent table of examples. The table needs no private checkpoint names.
 

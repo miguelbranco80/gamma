@@ -1,0 +1,33 @@
+module Pickup
+version 1
+
+event {
+  Arrive { shelf: String }
+  Collect
+}
+
+states v1 {
+  Expected
+  Ready(String)
+  terminal Collected(String)
+}
+
+machine Pickup() {
+  init() => { enter Expected }
+
+  state Expected {
+    on Arrive(e) => { enter Ready(e.shelf) }
+    ignore Collect
+  }
+
+  state Ready(shelf) {
+    ignore Arrive
+    on Collect => { enter Collected(shelf) }
+  }
+}
+
+view v1 -> String {
+  Expected => "In transit"
+  Ready(shelf) => shelf
+  Collected(shelf) => "Collected"
+}

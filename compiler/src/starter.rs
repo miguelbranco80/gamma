@@ -15,7 +15,17 @@ const FILES: &[(&str, &str)] = &[
     ("README.md", include_str!("../starter/README.md")),
 ];
 
-pub fn create(dir: &Path) -> io::Result<()> {
+const MACHINE: &[(&str, &str)] = &[
+    ("main.gamma", include_str!("../starter/machine/main.gamma")),
+    ("main.policy", include_str!("../starter/machine/main.policy")),
+    ("demo.mjs", include_str!("../starter/machine/demo.mjs")),
+    ("pickup.test.mjs", include_str!("../starter/machine/pickup.test.mjs")),
+    ("package.json", include_str!("../starter/machine/package.json")),
+    (".gitignore", include_str!("../starter/ignore.txt")),
+    ("README.md", include_str!("../starter/machine/README.md")),
+];
+
+pub fn create(dir: &Path, machine: bool) -> io::Result<()> {
     fs::create_dir(dir).map_err(|err| match err.kind() {
         io::ErrorKind::AlreadyExists => {
             io::Error::new(err.kind(), "already exists. Choose a new directory.")
@@ -23,7 +33,7 @@ pub fn create(dir: &Path) -> io::Result<()> {
         io::ErrorKind::NotFound => io::Error::new(err.kind(), "parent directory does not exist."),
         _ => err,
     })?;
-    for (name, contents) in FILES {
+    for (name, contents) in if machine { MACHINE } else { FILES } {
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)

@@ -17,7 +17,7 @@ cd ../my-desk
 npm test
 ```
 
-`npm run hello` alone runs in a temporary directory. Both paths work without a package install, Java or Lean. The [language reference](QUICKSTART.md) covers the syntax.
+`npm run hello` alone runs in a temporary directory. Both paths work without a package install, Java or Lean. Use `gamma new --machine ../pickup` for a [program that handles events](compiler/starter/machine/README.md) from a JavaScript caller. The [language reference](QUICKSTART.md) covers the syntax.
 
 ## Guiding question
 

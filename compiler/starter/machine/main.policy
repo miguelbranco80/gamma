@@ -1,0 +1,4 @@
+contract {
+  invariant arrive_first: always (is_terminal ==> (seen(Arrive) && seen(Collect)))
+  witness can_collect: is_terminal && seen(Collect)
+}

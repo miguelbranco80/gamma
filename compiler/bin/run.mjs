@@ -24,7 +24,7 @@ async function program(options) {
   const dir = mkdtempSync(join(tmpdir(), "gamma-run-"));
   try {
     const { gammaEntry } = await compile(dir, "entry", task);
-    if (!gammaEntry) throw new Error("gamma run needs a task with a key and a public view");
+    if (!gammaEntry) throw new Error("gamma run needs a task with a key and a public view. For an explicit machine use gamma build with --local and the generated client. See gamma new --machine pickup.");
     if (gammaEntry.writer !== !!options.writer) {
       throw new Error(gammaEntry.writer ? "This task needs --writer" : "This task has no local Writer");
     }

@@ -75,15 +75,19 @@ fn main() {
         return;
     }
     if cmd == "new" {
-        if args.len() != 3 || input_path.starts_with('-') {
-            eprintln!("usage: gamma new <new-directory>");
-            process::exit(2);
-        }
-        if let Err(err) = starter::create(Path::new(input_path)) {
-            eprintln!("gamma new: {input_path}: {err}");
+        let (dir, machine) = match &args[2..] {
+            [dir] if !dir.starts_with('-') => (dir, false),
+            [flag, dir] if flag == "--machine" && !dir.starts_with('-') => (dir, true),
+            _ => {
+                eprintln!("usage: gamma new [--machine] <new-directory>");
+                process::exit(2);
+            }
+        };
+        if let Err(err) = starter::create(Path::new(dir), machine) {
+            eprintln!("gamma new: {dir}: {err}");
             process::exit(1);
         }
-        println!("Created {input_path}. Open main.gamma and run npm start or npm test inside the project.");
+        println!("Created {dir}. Open main.gamma and run npm start or npm test inside the project.");
         return;
     }
     if cmd == "compat" {

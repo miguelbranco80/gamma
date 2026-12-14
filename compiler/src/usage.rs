@@ -2,8 +2,8 @@
 use std::process;
 
 const COMMANDS: &[(&str, &str, &str)] = &[
-    ("new", "<new-directory>",
-     "Create a parcel desk. Choose a fresh directory. Inside it run npm start and npm test.\nRequires Node 24 with npm and gamma on PATH. No package install is needed."),
+    ("new", "[--machine] <new-directory>",
+     "Create a task that recovers a lost reply or use --machine for caller events and explicit states.\nChoose a fresh directory. Inside it run npm start and npm test.\nRequires Node 24 with npm and gamma on PATH. No package install is needed."),
     ("check", "<file.gamma>",
      "Check syntax, types and obligations without running the program.\nTry gamma check main.gamma. Use verify for model checking."),
     ("explain", "<file.gamma> [state]",
