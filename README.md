@@ -165,7 +165,7 @@ To write a `task`, follow [Your first 15 minutes](FIRST_15_MINUTES.md) from the 
 | Connect an application | [Call from TypeScript](04-bench/exp4-payments/README.md#call-from-typescript) · [Run Gamma as the service](04-bench/exp4-payments/README.md#run-gamma-as-the-main-program) · [Check adapter replies](runtime/README.md#checking-a-providers-claim) |
 | Change live code | [Migrate saved state](QUICKSTART.md#7-migrate-live-schema-upgrades) · [Compare releases](compiler/README.md#comparing-releases) · [Check what callers observe](compiler/README.md#checking-the-public-promise) |
 | Verify a system | [TLA+ and TLC](compiler/README.md#checking-a-contract) · [Two clients and a shared worker](compiler/README.md#checking-a-task-and-a-worker-together) · [Lean proofs](04-bench/exp4-payments/README.md#prove-the-payment-calculation) · [Full CI setup](scripts/README.md) |
-| Read a working application | [Six small apps](04-bench/exp6-first-use/README.md) · [Parallel payout checks](04-bench/exp2-payout/payout.gamma) · [Git publisher](04-bench/exp5-publish/README.md) |
+| Read a working application | [Six small apps](04-bench/exp6-first-use/README.md) · [Parallel payout checks](04-bench/exp2-payout/payout.gamma) · [Git publisher](04-bench/exp5-publish/README.md) · [Pi Durable](04-bench/exp7-pi/README.md) |
 
 ## Guiding question
 

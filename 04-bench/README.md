@@ -30,6 +30,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
+- [Pi Durable on restart](exp7-pi/README.md) replays the original QuickJS and djs approval workflow, kills a worker inside the final tool, and runs a Gamma startup decision against Pi’s four SQLite scheduler fixtures.
+
 - [One payout, two recovery decisions](exp2-payout/intro/README.md) crashes a worker after a bank debit. Both versions end in `Paid`. The bank records different totals.
 
 - [First use from public documentation](exp6-first-use/README.md) runs six small applications outside the workspace, including a deadline, competing bookings and a file archive. It checks deliberate changes to the Gamma code and its callers.
@@ -67,7 +69,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Experiment 1 — Library vs. Checker Gate (Start Here)
 
-**Scope.** The scheduler exercises cancellation, recovery, timers and stale replies. The [Pi incidents](https://github.com/miguelbranco80/sloppy-pi-proofs/blob/68a654d/03-experiments/04-scheduler-ownership-recovery/report.md) involved abandoned parked tasks, restart limits with missing definitions and missing migrations before resume. The [runner tests](exp1-scheduler/tests/runner.test.ts) use some of the same labels for related scenarios. They do not reproduce those three incidents. Writer batch attribution is a separate problem.
+**Scope.** The scheduler exercises cancellation, recovery, timers and stale replies. The [Pi incidents](https://github.com/miguelbranco80/sloppy-pi-proofs/blob/68a654d/03-experiments/04-scheduler-ownership-recovery/report.md) involved abandoned parked tasks, restart limits with missing definitions and missing migrations before resume. The [runner tests](exp1-scheduler/tests/runner.test.ts) use some of the same labels for related scenarios. They do not reproduce those three incidents. [Experiment 7](exp7-pi/README.md#pi-scheduler-on-cold-open) uses the original Pi reproduction. Writer batch attribution is a separate problem.
 
 **Both implementations share one SQLite runner.**
 1. **`ts-baseline/task-scheduler.ts`** — strong, idiomatic TypeScript reducer using **exhaustive discriminated-union `switch` (`never`)** and **exhaustive `v1 → v2` migration** on `@gamma/runtime` (zero new language).

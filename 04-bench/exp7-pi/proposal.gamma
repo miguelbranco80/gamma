@@ -1,0 +1,83 @@
+module Proposal
+version 1
+
+type Pair { first: String, second: String }
+
+external Tools {
+  send begin(id: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash
+  send review(id: String, timeout: Duration) -> Checked(Pair) | TimedOut | UncertainCrash
+  send finish(id: String, text: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash
+  send readonly receipt(id: String, text: String, timeout: Duration) -> Found | Missing | TimedOut
+}
+
+event { Approve }
+
+states v1 {
+  Starting
+  Reviewing
+  Waiting(Pair)
+  Delaying(Pair)
+  Recording(Pair)
+  Looking(Pair)
+  terminal Done(Pair)
+  terminal NeedsReview
+}
+
+fn message(items: Pair) -> String {
+  "after:" + items.first + "," + items.second
+}
+
+machine Proposal(id: String) uses Tools {
+  init() => {
+    send Tools.begin(id, timeout: 5s)
+    enter Starting
+  }
+
+  state Starting {
+    ignore Approve
+    on Tools.begin::Saved => {
+      send Tools.review(id, timeout: 5s)
+      enter Reviewing
+    }
+    on Tools.begin::{TimedOut | UncertainCrash} => { enter NeedsReview }
+  }
+
+  state Reviewing {
+    ignore Approve
+    on Tools.review::Checked(items) => { enter Waiting(items) }
+    on Tools.review::{TimedOut | UncertainCrash} => { enter NeedsReview }
+  }
+
+  state Waiting(items) {
+    on Approve => { enter Delaying(items) }
+  }
+
+  state Delaying(items) after 30ms => Elapsed {
+    ignore Approve
+    on Elapsed => {
+      send Tools.finish(id, message(items), timeout: 5s)
+      enter Recording(items)
+    }
+  }
+
+  state Recording(items) {
+    ignore Approve
+    on Tools.finish::Saved => { enter Done(items) }
+    on Tools.finish::{TimedOut | UncertainCrash} => {
+      send Tools.receipt(id, message(items), timeout: 5s)
+      enter Looking(items)
+    }
+  }
+
+  state Looking(items) {
+    ignore Approve
+    on Tools.receipt::Found => { enter Done(items) }
+    on Tools.receipt::{Missing | TimedOut} => { enter NeedsReview }
+  }
+}
+
+contract {
+  invariant has_receipt: always (in Done ==> (seen(Tools.finish::Saved) || seen(Tools.receipt::Found)))
+  witness recovered: in Done && seen(Tools.finish::UncertainCrash)
+  liveness settles: always (in Delaying ~> is_terminal)
+}

@@ -44,6 +44,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. An external policy with `seen(Elapsed)` gets `E0607`. Reducing the delay to 1 ms passes the same event-order policy. Exposing the firing to policies would still leave the elapsed duration to verify separately. The clock test exercises both programs.
+
 - [x] **The starter hides a blocked Java listener (`59c72c2`).** Three fresh projects saw a generic TLC exception. The [new message](journal/2026-12-14-first-error.md) preserves the RMI error, keeps the verdict unverified and explains how to retain the log.
 
 - [x] **Concurrent checkers shared temporary module files (`0d2b5ce`).** [Four parallel searches](journal/2026-12-14-shared-modules.md) reproduced a standard module parse failure with TLC 2.19. Give each checker a private Java temporary directory.

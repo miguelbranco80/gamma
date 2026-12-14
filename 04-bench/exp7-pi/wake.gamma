@@ -1,0 +1,22 @@
+module Wake
+version 1
+
+// One live task at cold open. Only ordinary tasks in the four Pi fixtures.
+type Snapshot {
+  abandon: Bool,
+  pending: Bool,
+  restarts: Nat,
+  limit: Nat,
+  blocked: Bool,
+  migrationFailed: Bool
+}
+type Plan = Abandon | Fault | Report | Run | Park
+
+fn plan(s: Snapshot) -> Plan {
+  if s.abandon { Abandon }
+  else if !s.pending { Park }
+  else if s.restarts >= s.limit { Fault }
+  else if s.migrationFailed { Report }
+  else if s.blocked { Park }
+  else { Run }
+}

@@ -1,0 +1,5 @@
+contract {
+  invariant approved: always (pending(Tools.finish) ==> (seen(Tools.review::Checked) && seen(Approve)))
+  invariant no_replay: always (seen(Tools.finish::UncertainCrash) ==> !pending(Tools.finish))
+  witness available: seen(Tools.finish::Saved) && is_terminal
+}
