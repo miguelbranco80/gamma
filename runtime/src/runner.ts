@@ -13,13 +13,13 @@ import type {
 export interface GammaRunner<S extends StateTag, InitArgs> {
   /**
    * Durably accept creation of a new instance and return immediately.
-   * Decoupled from external transport execution (drive effects via `pump()`).
+   * Decoupled from external transport execution (drive effects via `pump(instanceId)`).
    */
   create(instanceId: string, args: InitArgs): DurableAcceptance<S>;
 
   /**
    * Durably accept an inbound event and return immediately.
-   * Never throws due to external transport failures; drive effects via `pump()`.
+   * Drive effects separately via `pump(instanceId)`.
    */
   dispatch(instanceId: string, event: InboundEvent): DurableAcceptance<S>;
 
@@ -32,7 +32,7 @@ export interface GammaRunner<S extends StateTag, InitArgs> {
    */
   pump(instanceId: string): Promise<PumpStats>;
 
-  /** Run `pump()` repeatedly until `wake()` is no longer `"RunnableNow"` (bounded by `maxRounds`). */
+  /** Run `pump(instanceId)` repeatedly until `wake()` is no longer `"RunnableNow"` (bounded by `maxRounds`). */
   pumpUntilQuiescent(instanceId: string, maxRounds?: number): Promise<PumpStats>;
 
   /** Mechanically derived wakeup status (`RunnableNow | DueAt | Blocked`). */
@@ -92,6 +92,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
   }
 
   async function pump(instanceId: string): Promise<PumpStats> {
+    if (typeof instanceId !== "string") throw new TypeError("pump(instanceId) needs a string instance ID.");
     store.assertOwner(instanceId, machine.name);
     let abandonedRecovered = 0;
     let timersFired = 0;
@@ -146,6 +147,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
   }
 
   async function pumpUntilQuiescent(instanceId: string, maxRounds = 32): Promise<PumpStats> {
+    if (typeof instanceId !== "string") throw new TypeError("pumpUntilQuiescent(instanceId) needs a string instance ID.");
     let timersFired = 0;
     let abandonedRecovered = 0;
     let intentsDispatched = 0;

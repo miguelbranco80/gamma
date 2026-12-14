@@ -60,3 +60,18 @@ test("mutating a transport claim cannot redirect an accepted response to a sibli
   const rows = store.db.prepare("SELECT status FROM outbox ORDER BY attempt_id").all();
   assert.deepEqual(rows.map(r => r.status), ["Settled", "Dispatched"]);
 });
+
+test("a JavaScript caller omitting the pump ID gets the method signature before SQLite runs", async t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
+  t.after(() => store.close());
+  const runner = createRunner(machine, store, {
+    execEmit() { assert.fail(); },
+    async execSend() { assert.fail(); },
+  });
+  runner.create("job", ["First"]);
+  // @ts-expect-error Reproduce the call from a plain JavaScript host.
+  await assert.rejects(runner.pump(), /pump\(instanceId\).*string instance ID/);
+  // @ts-expect-error The bounded loop must give its own signature too.
+  await assert.rejects(runner.pumpUntilQuiescent(), /pumpUntilQuiescent\(instanceId\).*string instance ID/);
+  assert.equal(runner.wake("job").kind, "RunnableNow");
+});
