@@ -20,6 +20,8 @@ The [decision tree](src/decision.rs) resolves each command argument to a declare
 
 [Keyed tasks](../QUICKSTART.md#keyed-tickets) also generate `open<Task>`. This is the application binding. Give it an authenticated scope, declared adapters, and for local calls a Writer and a synchronous evidence verifier. Use the lower-level `create<Task>` only for trusted runtime integration.
 
+The [TypeScript generator](src/codegen_ts/protocol.rs) emits `machine.protocol` from the same declarations. The [runtime](../runtime/src/protocol.ts) uses it to validate values at SQLite and adapter boundaries. The [boundary tests](../04-bench/exp4-payments/boundary.test.ts) cover malformed replies, invalid nested field values and recovery across a release.
+
 Generated `machine.source` records each explicit handler and source line, deferred inputs and timer declarations from the same decision tree. A [migration regression](../04-bench/exp4-payments/release.test.ts) uses this table to reject a pending post migrated to a lookup wait. This is a runtime check of the current handlers. For a static comparison supply both source releases to `gamma compat`.
 
 ## Build & invoke

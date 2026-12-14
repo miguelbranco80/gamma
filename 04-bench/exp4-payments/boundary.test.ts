@@ -1,0 +1,100 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { InstanceNotFoundError, ProtocolError, RefinementError } from "@gamma/runtime";
+import { openPayout } from "./generated/payout.ts";
+import { writerProgram } from "./generated/writer.ts";
+import { compile } from "./compile.ts";
+import { Recipients } from "./providers.ts";
+
+const order = { payee: "Ann", gross: 10001, currency: "CHF" };
+const id = '["A","same"]';
+
+function setup(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-boundary-"));
+  const bank = new Recipients(":memory:");
+  t.after(() => { bank.close(); rmSync(dir, { recursive: true, force: true }); });
+  bank.expect(id, order.payee, order.gross);
+  const db = join(dir, "service.sqlite");
+  const opts = { db, externals: bank.externals, writer: writerProgram, verify: bank.verify };
+  return { dir, bank, db, opts };
+}
+
+test("a JavaScript approval with a numeric permit cannot cross the cancellation boundary", async t => {
+  const { bank, opts } = setup(t);
+  // @ts-expect-error the same bad reply has to fail when the adapter is plain JavaScript
+  bank.externals.Approvals.check = async () => ({ tag: "Granted", value: 123 });
+  const service = openPayout(opts);
+  try {
+    const ticket = service.for("A").submit("same", order);
+    await assert.rejects(service.step(), { name: "ProtocolError", path: "Approvals.check.Granted" });
+    assert.equal(ticket.cancel(), true);
+    assert.equal(ticket.status("v2").status, "Cancelled");
+    assert.deepEqual(bank.calls("post"), []);
+  } finally { await service.close(); }
+});
+
+test("a malformed success after a real post recovers by lookup, without a second post", async t => {
+  const { bank, opts } = setup(t);
+  const post = bank.externals.Bank.post;
+  // @ts-expect-error corrupt only the reply after committing the external effect
+  bank.externals.Bank.post = async (args, ctx) => {
+    await post(args, ctx);
+    return { tag: "Posted", value: 123 };
+  };
+  let service = openPayout(opts);
+  try {
+    const ticket = service.for("A").submit("same", order);
+    await service.step();
+    await assert.rejects(service.step(), { name: "ProtocolError", path: "Bank.post.Posted" });
+    assert.equal(ticket.status("v2").status, "Pending");
+    assert.equal(ticket.cancel(), false);
+    await service.close();
+    service = openPayout(opts);
+    const after = service.for("A").resume("same");
+    await service.step();
+    assert.deepEqual(after.status("v2").receipt, { tag: "Some", value: "bank/" + id });
+    assert.equal(service.flush(), true);
+    await service.step();
+    await service.step();
+    assert.equal(after.status("v1").status, "Paid");
+    assert.equal(bank.calls("post").length, 1);
+    assert.equal(bank.calls("lookup").length, 1);
+  } finally { await service.close(); }
+});
+
+test("an invalid nested Cents from a compiled function rolls back the whole request", async t => {
+  const { dir, bank, opts } = setup(t);
+  const mutant = await compile(dir, "payout", ["net: gross - charge", "net: gross - gross"]);
+  const service = mutant.openPayout(opts);
+  try {
+    const client = service.for("A");
+    assert.throws(() => client.submit("same", order), RefinementError);
+    assert.throws(() => client.resume("same"), InstanceNotFoundError);
+    assert.equal(await service.step(), 0);
+    assert.deepEqual(bank.calls("approve"), []);
+  } finally { await service.close(); }
+});
+
+test("startup validates pending commands and old frames before migration or transport", async t => {
+  const { db, bank, opts } = setup(t);
+  const service = openPayout(opts);
+  try {
+    service.for("A").submit("same", order);
+    await service.step();
+  } finally { await service.close(); }
+  const { openPayout: upgrade } = await import("./generated/payout-v2.ts");
+  const inspect = new DatabaseSync(db);
+  try {
+    inspect.exec("UPDATE outbox SET payload_json = json_set(payload_json, '$.order.net', 0) WHERE status = 'Pending'");
+    assert.throws(() => upgrade(opts), RefinementError);
+    inspect.exec("UPDATE outbox SET payload_json = json_set(payload_json, '$.order.net', 9901) WHERE status = 'Pending'");
+    inspect.prepare("UPDATE envelopes SET state_json = json_set(state_json, '$.value.permit', 123) WHERE id = ?").run(id);
+    assert.throws(() => upgrade(opts), ProtocolError);
+    assert.equal(inspect.prepare("SELECT schema_ver FROM envelopes WHERE id = ?").get(id)?.schema_ver, 1);
+    assert.deepEqual(bank.calls("post"), []);
+  } finally { inspect.close(); }
+});

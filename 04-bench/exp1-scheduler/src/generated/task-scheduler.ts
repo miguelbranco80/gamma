@@ -3,6 +3,7 @@
 
 import {
   createManagedMachine,
+  defineProtocol,
   type AttemptId,
   type DispatchOptions,
   type DurableAcceptance,
@@ -159,6 +160,44 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
       "ApprovalExpired": 242,
     } },
   } },
+
+  protocol: defineProtocol({
+    types: {
+      ChildHandle: ["record", { childId: "String" }],
+      DrainTarget: ["variants", { ToCancelled: null, ToTimedOut: null }],
+    },
+    args: { taskId: "String", childId: "String", safeWindowMs: ["Option", "Duration"] },
+    context: { taskId: "String" },
+    events: { Cancel: null, Approve: "String", RetryChild: null, Ping: null },
+    states: {
+      1: {
+        Running: ["record", { child: "ChildHandle", retries: "Nat", safeUntilMs: "Instant" }],
+        Draining: ["record", { child: "ChildHandle", target: "DrainTarget" }],
+        WaitingApproval: ["record", { result: "String", notes: ["Option", "String"] }],
+        Completed: ["record", { result: "String", approver: "String" }],
+        Cancelled: null,
+        TimedOut: "String",
+      },
+      2: {
+        Running: ["record", { child: "ChildHandle", retries: "Nat", safeUntilMs: "Instant", notes: ["Option", "String"] }],
+        Draining: ["record", { child: "ChildHandle", target: "DrainTarget" }],
+        WaitingApproval: ["record", { result: "String", notes: ["Option", "String"] }],
+        Completed: ["record", { result: "String", approver: "String" }],
+        Cancelled: null,
+        TimedOut: "String",
+      },
+    },
+    operations: {
+      "Host.log": { mode: "emit", payload: ["record", { event: "String", taskId: "String" }] },
+      "Host.log_reason": { mode: "emit", payload: ["record", { event: "String", reason: "String" }] },
+      "ChildRuntime.run_child": { mode: "write", payload: ["record", { taskId: "String", childId: "String" }],
+        replies: { Done: "String", Failed: "String", TimedOut: null, Expired: null, UncertainCrash: null } },
+      "ChildRuntime.probe_child": { mode: "read", payload: ["record", { taskId: "String", childId: "String" }],
+        replies: { Found: "String", NotFound: null, TimedOut: null } },
+      "ChildRuntime.cancel_child": { mode: "write", payload: ["record", { taskId: "String", childId: "String" }],
+        replies: { Drained: null, TimedOut: null, UncertainCrash: null } },
+    },
+  }),
 
   extractContext(args): TaskSchedulerContext {
     return { taskId: args.taskId };

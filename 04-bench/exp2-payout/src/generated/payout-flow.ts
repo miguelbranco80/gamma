@@ -3,6 +3,7 @@
 
 import {
   createManagedMachine,
+  defineProtocol,
   RefinementError,
   type AttemptId,
   type DispatchOptions,
@@ -286,6 +287,65 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       "RetryNow": 362,
     } },
   } },
+
+  protocol: defineProtocol({
+    types: {
+      ApprovalToken: ["record", { req: "String", approver: "String", epoch: "Nat" }],
+      RequestId: "String",
+      ReceiptId: "String",
+      Amount: ["refined", "Int", value => assertAmount(value as number)],
+      BudgetCheckHandle: ["record", { checkId: "String" }],
+      ComplianceCheckHandle: ["record", { checkId: "String" }],
+      DrainTarget: ["variants", { ToCancelled: null, ToRejected: "String" }],
+      PaymentV1: ["record", { token: "ApprovalToken", attempts: "Nat", safeUntil: "Instant" }],
+      PaymentV2: ["record", { token: "ApprovalToken", key: "String", attempts: "Nat", safeUntil: "Instant" }],
+    },
+    args: { req: "RequestId", amount: "Amount" },
+    context: { req: "RequestId", amount: "Amount" },
+    events: { Approve: ["record", { who: "String", sig: "String", epoch: "Nat" }], Cancel: null },
+    states: {
+      1: {
+        Checking: ["record", { budget: ["Option", "BudgetCheckHandle"], compliance: ["Option", "ComplianceCheckHandle"] }],
+        Draining: ["record", { budget: ["Option", "BudgetCheckHandle"], compliance: ["Option", "ComplianceCheckHandle"], target: "DrainTarget" }],
+        WaitingApproval: null,
+        Paying: "PaymentV1",
+        Reconciling: "PaymentV1",
+        RetryWait: "PaymentV1",
+        Paid: "ReceiptId",
+        Rejected: "String",
+        Cancelled: null,
+        NeedsReconciliation: null,
+      },
+      2: {
+        Checking: ["record", { budget: ["Option", "BudgetCheckHandle"], compliance: ["Option", "ComplianceCheckHandle"] }],
+        Draining: ["record", { budget: ["Option", "BudgetCheckHandle"], compliance: ["Option", "ComplianceCheckHandle"], target: "DrainTarget" }],
+        WaitingApproval: ["record", { notes: ["Option", "String"] }],
+        Paying: "PaymentV2",
+        Reconciling: "PaymentV2",
+        RetryWait: "PaymentV2",
+        Paid: "ReceiptId",
+        Rejected: "String",
+        Cancelled: null,
+        NeedsReconciliation: "String",
+      },
+    },
+    operations: {
+      "Host.log": { mode: "emit", payload: ["record", { event: "String", req: "RequestId" }] },
+      "Host.log_reason": { mode: "emit", payload: ["record", { event: "String", reason: "String" }] },
+      "Checks.run_budget": { mode: "write", payload: ["record", { req: "RequestId", amount: "Amount" }],
+        replies: { Pass: null, Fail: "String", TimedOut: null, UncertainCrash: null } },
+      "Checks.cancel_budget": { mode: "write", payload: ["record", { req: "RequestId", checkId: "String" }],
+        replies: { Drained: null, TimedOut: null, UncertainCrash: null } },
+      "Checks.run_compliance": { mode: "write", payload: ["record", { req: "RequestId", amount: "Amount" }],
+        replies: { Pass: null, Fail: "String", TimedOut: null, UncertainCrash: null } },
+      "Checks.cancel_compliance": { mode: "write", payload: ["record", { req: "RequestId", checkId: "String" }],
+        replies: { Drained: null, TimedOut: null, UncertainCrash: null } },
+      "Bank.bank_payout": { mode: "write", payload: ["record", { token: "ApprovalToken", amount: "Amount", key: "String" }],
+        replies: { Paid: "ReceiptId", Fatal: "String", TimedOut: null, Expired: null, UncertainCrash: null } },
+      "Bank.bank_lookup": { mode: "read", payload: ["record", { key: "String" }],
+        replies: { Found: "ReceiptId", NotFound: null, TimedOut: null } },
+    },
+  }),
 
   extractContext(args): PayoutFlowContext {
     return { req: args.req, amount: args.amount };

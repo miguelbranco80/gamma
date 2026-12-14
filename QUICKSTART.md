@@ -73,6 +73,8 @@ external Bank {
 - **`send`** — two-way outbox request. Requires an explicit `timeout:` argument (`E0311`) and lists every possible reply (including `TimedOut` and `UncertainCrash`).
 - **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
 
+Compiled clients check external arguments and replies at runtime, including nested records and refinements. For example, `Granted(String)` rejects a numeric permit even from JavaScript. After an invalid reply the original recovery rules still apply. A well-formed string alone cannot establish which payment was approved.
+
 ---
 
 ### Calling a local Writer

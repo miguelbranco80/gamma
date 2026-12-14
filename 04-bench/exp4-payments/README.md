@@ -36,6 +36,10 @@ await service.close();
 
 The host supplies a private database path, the [typed adapters and evidence verifier](providers.ts) and the authenticated customer. `start()` drives recovery in the background. Closing the service leaves accepted work on disk. Keep one owner per database. Run `node --test 04-bench/exp4-payments/service.test.ts` after generating the bindings for a complete [example](service.test.ts) that also checks cancellation, scoped IDs, conflicts, withheld fields, error handling and restart.
 
+### What happens when an adapter gets a type wrong?
+
+[These tests](boundary.test.ts) run against the compiled service. A numeric permit leaves cancellation open. A numeric posting ID after a successful debit leaves the old claim recoverable. On restart the service looks up the posting under the same operation, records it and pays once. A compiled helper that produces zero net cents fails before accepting the request. An invalid pending command or old saved frame blocks upgrade. The runtime checks declared types. A plausible but unrelated string still needs an independent check.
+
 ## Run Gamma as the main program
 
 From the repository root after building the compiler, start the worker and paste one command at a time. The demo [adapters](adapters.ts) expect two predefined orders, A paying Ann and B paying Bob, both with ID `same` and gross 10,001 CHF cents.

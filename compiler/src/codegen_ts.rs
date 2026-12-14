@@ -1,3 +1,4 @@
+mod protocol;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
@@ -35,6 +36,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  createManagedMachine,");
+        let _ = writeln!(out, "  defineProtocol,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
             let _ = writeln!(out, "  openTaskService, type ServiceOptions,");
             if local.is_some() {
@@ -377,6 +379,8 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "    }} }},");
     }
     let _ = writeln!(out, "  }} }},\n");
+
+    protocol::emit(&mut out, prog, machine);
 
     // extractContext()
     let ctx_fields: Vec<String> = machine
