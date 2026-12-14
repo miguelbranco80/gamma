@@ -101,6 +101,7 @@ export interface MachineDefinition<
   readonly version: number;
   readonly terminalTags: ReadonlySet<string>;
   readonly local?: import("./local.ts").LocalPort;
+  readonly protocol?: import("./protocol.ts").Protocol;
   /** Compiled machines distinguish caller events from internal deliveries. */
   readonly inputs?: {
     readonly events: ReadonlySet<string>;

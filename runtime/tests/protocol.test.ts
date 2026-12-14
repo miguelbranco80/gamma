@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  createRunner, defineProtocol, ProtocolError, SqliteGammaStore, type MachineDefinition,
+} from "../src/index.ts";
+
+const schema = defineProtocol({
+  types: {
+    Units: ["refined", "Nat", n => { if (Number(n) < 1) throw new RangeError("zero units"); }],
+    Order: ["record", { name: "String", units: "Units" }],
+    Change: ["variants", { Keep: null, Set: ["Option", "Order"] }],
+  },
+  args: { orders: ["List", "Order"] },
+  context: {},
+  states: { 1: { Waiting: null, Done: "String" } },
+  events: { Change: "Change", Results: ["Map", "String", ["Result", "Nat", "Bool"]] },
+  operations: {
+    "Bank.post": { mode: "write", payload: ["record", { order: "Order" }],
+      replies: { Posted: "String", TimedOut: null, UncertainCrash: null, Expired: null } },
+  },
+});
+
+const order = { name: "Ann", units: 3 };
+
+test("decode records, sums and nested containers before trusting them", () => {
+  schema.arguments({ orders: [order] });
+  schema.event({ kind: "Change", payload: { tag: "Set", value: { tag: "Some", value: order } } });
+  schema.event({ kind: "Results", payload: [["a", { tag: "Ok", value: 1 }], ["b", { tag: "Err", value: false }]] });
+  for (const invalid of [undefined, null, new Date(), { ...order, units: 1.1 }, { name: 2, units: 4 },
+    { ...order, hidden: undefined }, { units: 4 }, { ...order, units: 2 ** 53 }, { ...order, units: NaN }]) {
+    assert.throws(() => schema.arguments({ orders: [invalid] }), ProtocolError);
+  }
+  assert.throws(() => schema.arguments({ orders: [{ ...order, units: 0 }] }), /zero units/);
+  assert.throws(() => schema.event({ kind: "Results", payload: [["a", { tag: "Ok", value: -1 }]] }), ProtocolError);
+  assert.throws(() => schema.event({ kind: "Change", payload: { tag: "Keep", value: 1 } }), ProtocolError);
+  assert.throws(() => schema.state(1, { tag: "toString" }), ProtocolError);
+  assert.throws(() => schema.reply("Bank.post", { tag: "Posted" }), /Bank.post.Posted/);
+  assert.throws(() => schema.reply("Bank.post", { tag: "Expired" }), /expiry/);
+  assert.throws(() => schema.reply("Bank.post", { tag: "Unknown" }), ProtocolError);
+  assert.throws(() => schema.command({ kind: "Bank.post", payload: { order },
+    timeoutMs: 2147483648, readonly: false, attemptId: 5 }), /timeout/);
+});
+
+const machine: MachineDefinition<{ tag: string }, { orders: typeof order[] }> = {
+  name: "Jobs", protocol: schema, version: 1, terminalTags: new Set(["Done"]),
+  init(args, next) {
+    return {
+      entered: true, nextState: { tag: "Waiting" }, timers: [], emits: [], cancelledAttempts: [],
+      outboxCmds: args.orders.map(order => ({
+        kind: "Bank.post", payload: { order }, attemptId: next(), timeoutMs: 100, readonly: false,
+      })),
+    };
+  },
+  step() { return assert.fail("malformed reply reached a handler"); },
+};
+
+test("an invalid persisted sibling cannot move either claim out of Pending", async t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
+  t.after(() => store.close());
+  let sent = 0;
+  const client = createRunner(machine, store, {
+    execEmit() { assert.fail(); },
+    async execSend() { sent++; return { tag: "Posted", value: "receipt" }; },
+  });
+  client.create("a", { orders: [order, { name: "Bob", units: 7 }] });
+  store.db.prepare("UPDATE outbox SET payload_json=? WHERE attempt_id=2")
+    .run(JSON.stringify({ order: { name: "Bob", units: "7" } }));
+  assert.throws(() => store.upgrade(machine), /Bank.post.order.units/);
+  await assert.rejects(client.pump("a"), /Bank.post.order.units/);
+  assert.equal(sent, 0);
+  const rows = store.db.prepare("SELECT * FROM outbox").all();
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(r => r.claim_gen === 0 && r.status === "Pending"));
+});
+
+test("a bad reply preserves the dispatched claim and a corrupt frame fails a read", async t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
+  t.after(() => store.close());
+  const client = createRunner(machine, store, {
+    execEmit() { assert.fail(); },
+    async execSend() { return { tag: "Posted", value: 123 }; },
+  });
+  client.create("a", { orders: [order] });
+  await assert.rejects(client.pump("a"), /Bank.post.Posted/);
+  assert.throws(() => client.dispatch("a", {
+    kind: "Bank.post::Posted", payload: false, attemptId: 1, claimGen: 1,
+  }), /Bank.post::Posted/);
+  assert.equal(client.getState("a")?.state.tag, "Waiting");
+  assert.equal(store.db.prepare("SELECT status FROM outbox").get()?.status, "Dispatched");
+  store.db.prepare("UPDATE envelopes SET state_json=?").run('{"tag":"Done","value":1}');
+  assert.throws(() => client.getState("a"), /state v1.Done/);
+});

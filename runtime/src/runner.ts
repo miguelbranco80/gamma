@@ -78,7 +78,9 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
       return { expired: true };
     }
 
-    const reply = await effects.execSend(claim);
+    const response = await effects.execSend(claim);
+    const reply = machine.protocol ? structuredClone(response) : response;
+    machine.protocol?.reply(claim.kind, reply);
     dispatch(claim.instanceId, {
       kind: `${claim.kind}::${reply.tag}`,
       payload: reply.value,
@@ -129,7 +131,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
 
     // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them concurrently
     //    so multi-send states (e.g. parallel Budget + Compliance) never head-of-line block each other.
-    const claims = store.claimPendingOutbox(instanceId, store.nowMs());
+    const claims = store.claimPendingOutbox(instanceId, store.nowMs(), machine.protocol?.command);
     const results = await Promise.all(claims.map((claim) => executeClaim(claim)));
     for (const { expired } of results) {
       if (expired) intentsExpired += 1;
@@ -171,7 +173,12 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     pump,
     pumpUntilQuiescent,
     wake: (id) => store.deriveWake(id),
-    getState: (id) => { store.assertOwner(id, machine.name); return store.getState(id); },
+    getState: (id) => {
+      store.assertOwner(id, machine.name);
+      const saved = store.getState<S>(id);
+      if (saved) machine.protocol?.state(saved.schemaVer, saved.state);
+      return saved;
+    },
     store,
   };
 }

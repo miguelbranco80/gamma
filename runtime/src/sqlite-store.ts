@@ -421,8 +421,14 @@ export class SqliteGammaStore {
       }
       let nextAttemptId = 1;
       const alloc = () => nextAttemptId++;
+      if (machine.protocol) {
+        args = structuredClone(args);
+        machine.protocol.arguments(args);
+      }
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
+      machine.protocol?.context(ctx);
       const res = machine.init(args, alloc, now, ctx);
+      machine.protocol?.decision(machine.version, res);
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
@@ -445,7 +451,8 @@ export class SqliteGammaStore {
     this.withTransaction(() => {
       const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json FROM envelopes
         JOIN machine_owners ON instance_id = id
-        WHERE machine_name = ? AND schema_ver != ? ORDER BY id`).all(machine.name, machine.version);
+        WHERE machine_name = ? AND (schema_ver != ? OR ?) ORDER BY id`)
+        .all(machine.name, machine.version, machine.protocol ? 1 : 0);
       for (const row of rows) {
         this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
           JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)));
@@ -457,8 +464,15 @@ export class SqliteGammaStore {
     machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C,
   ): S {
     if (version > machine.version) throw new Error("Refusing to dispatch newer state through an older machine");
-    if (!machine.migrate) throw new Error("No migrate() defined on " + machine.name + " for v" + version);
-    const state = machine.migrate(version, saved, ctx);
+    machine.protocol?.context(ctx);
+    machine.protocol?.state(version, saved);
+    let state: S;
+    if (version === machine.version) state = saved as unknown as S;
+    else {
+      if (!machine.migrate) throw new Error("No migrate() defined on " + machine.name + " for v" + version);
+      state = machine.migrate(version, saved, ctx);
+      machine.protocol?.state(machine.version, state);
+    }
     const terminal = machine.terminalTags.has(state.tag);
     const inputs = machine.inputs;
     const target = machine.source?.states[state.tag];
@@ -466,11 +480,16 @@ export class SqliteGammaStore {
     const unavailable = (kind: string) => {
       throw new Error("Migration would strand " + kind + " in " + machine.name + "." + state.tag);
     };
-    for (const row of this.db.prepare(`SELECT kind FROM outbox
+    for (const row of this.db.prepare(`SELECT kind, payload_json, readonly, timeout_ms, attempt_id, safe_until_ms FROM outbox
         WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`).all(id)) {
       const op = String(row.kind);
       const replies = inputs && [...inputs.replies].filter(reply => reply.startsWith(op + "::"));
       if (terminal || (replies && (!replies.length || !replies.every(handles)))) unavailable(op);
+      machine.protocol?.command({
+        kind: op, payload: JSON.parse(String(row.payload_json)), readonly: row.readonly === 1,
+        timeoutMs: Number(row.timeout_ms), attemptId: Number(row.attempt_id),
+        safeUntilMs: row.safe_until_ms == null ? undefined : Number(row.safe_until_ms),
+      });
     }
     for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
       const timer = String(row.name);
@@ -478,7 +497,9 @@ export class SqliteGammaStore {
           (machine.source && (target?.timer !== timer || !handles(timer)))) unavailable(timer);
     }
     for (const row of this.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id = ?").all(id)) {
-      const kind = (JSON.parse(String(row.event_json)) as InboundEvent).kind;
+      const event = JSON.parse(String(row.event_json)) as InboundEvent;
+      machine.protocol?.event(event);
+      const kind = event.kind;
       if (terminal || (inputs && !inputs.events.has(kind)) ||
           (!handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
     }
@@ -492,7 +513,7 @@ export class SqliteGammaStore {
         unavailable("active batch");
       }
     }
-    this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?")
+    if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?")
       .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, id);
     return state;
   }
@@ -540,11 +561,15 @@ export class SqliteGammaStore {
       let nextAttemptId = row.next_attempt_id;
       let isTerminal = row.is_terminal === 1;
 
-      if (row.schema_ver !== machine.version) {
+      if (row.schema_ver === machine.version) {
+        machine.protocol?.context(ctx);
+        machine.protocol?.state(machine.version, curState);
+      } else {
         curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx);
         isTerminal = machine.terminalTags.has(curState.tag);
       }
 
+      if (machine.protocol) event = structuredClone(event);
       // Validate the delivery channel *before* touching either claim. Otherwise
       // a single malformed event could settle an attempt and fail to fire a timer.
       const reply = event.kind.includes("::");
@@ -636,7 +661,9 @@ export class SqliteGammaStore {
 
       const alloc = () => nextAttemptId++;
       const prevTag = curState.tag;
+      machine.protocol?.event(event);
       const res = machine.step(curState, event, alloc, now, ctx);
+      machine.protocol?.decision(machine.version, res);
 
       if (event.eventId !== undefined) {
         this.db
@@ -675,7 +702,9 @@ export class SqliteGammaStore {
         for (let i = 0; i < pending.length; i++) {
           const dEv = pending[i]!;
           const dPrevTag = curState.tag;
+          machine.protocol?.event(dEv);
           const dRes = machine.step(curState, dEv, alloc, now, ctx);
+          machine.protocol?.decision(machine.version, dRes);
           if (dRes.deferred) {
             stillDeferred.push(dEv);
           } else {
@@ -791,7 +820,7 @@ export class SqliteGammaStore {
   }
 
   /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */
-  claimPendingOutbox(instanceId: string, now: number): OutboxClaim[] {
+  claimPendingOutbox(instanceId: string, now: number, validate?: (claim: OutboxClaim) => void): OutboxClaim[] {
     return this.withTransaction(() => {
       const pending = this.db
         .prepare(
@@ -834,6 +863,8 @@ export class SqliteGammaStore {
           });
         }
       }
+      // Roll back this entire claim group on a malformed saved command.
+      if (validate) for (const claim of claims) validate(claim);
       return claims;
     });
   }
