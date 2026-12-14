@@ -348,7 +348,7 @@ try {
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs",
-      "04-bench/authority.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs");
+      "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {

@@ -8,6 +8,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Ticket ownership controls](authority.test.mjs) compare the same approval in two amount contexts and two owners of a single payment or publication. The [host experiment](ticket-directory.mjs) reserves a store before accepting a ticket. Two [child processes](reserve-ticket.mjs) race, then die before creating the ticket. Separate tests restore just one database to an earlier snapshot. This uses local SQLite, one recovery process per store and a trusted host. All callers must go through the directory. There is no replication, reassignment or protection against stale backups.
 
+[Commands in transit](restore.test.mjs) delay an actual command across a restore. The test compares a recipient lookup with a separate permanent choice between cancellation and execution. Both paths must consult the same decision before acting. [The control](../journal/2026-12-14-not-yet.md) assumes that decision survives recovery and that replaying the same operation at the recipient is safe.
+
 Run from the root with Node 24, Rust and Git.
 
 ```sh
@@ -15,7 +17,7 @@ npm ci
 npm run build:compiler
 npm run check:ts
 npm --workspace gamma-exp2-payout run build:gamma
-node --test 04-bench/authority.test.mjs
+node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 ```
 
 [Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal and skip a second payout lookup. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.

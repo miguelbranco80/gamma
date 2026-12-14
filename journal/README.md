@@ -118,3 +118,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 52. [A reply type cannot promise delivery](2026-12-14-an-answer-isnt-a-promise.md) separates permission to close a handle from progress at the recipient.
 53. [An active worker that looks idle](2026-12-14-identical-replies.md) removes each progress promise and withholds a real ledger receipt with both entries already stored.
 54. [What counts as a completed search](2026-12-14-complete-search.md) checks the last queue count instead of trusting a partial TLC log.
+55. [Nothing here yet](2026-12-14-not-yet.md) holds a real command in transit across a restore and tests what it takes to cancel safely.
