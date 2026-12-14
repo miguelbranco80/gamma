@@ -82,3 +82,15 @@ test("ticket identity, admission, cancellation and recovery belong to the compil
   assert.match(String(faults[0]), /telemetry offline/);
   assert.ok(seen.every(x => !("stateValue" in x)));
 });
+
+test("a missing operation or verifier fails before the service accepts requests", t => {
+  const bank = new Recipients(":memory:");
+  t.after(() => bank.close());
+  const opts = { db: ":memory:", externals: bank.externals, writer: writerProgram, verify: bank.verify };
+  for (const [external, method] of [["Storage", "watch"], ["Bank", "lookup"]] as const) {
+    const invalid = { ...bank.externals, [external]: { ...bank.externals[external], [method]: undefined } };
+    assert.throws(() => openPayout({ ...opts, externals: invalid }), new RegExp("Missing adapter " + external + "." + method));
+  }
+  // @ts-expect-error the verifier is also required at runtime
+  assert.throws(() => openPayout({ ...opts, verify: undefined }), /evidence verifier/);
+});

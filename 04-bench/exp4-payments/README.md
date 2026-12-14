@@ -36,6 +36,22 @@ await service.close();
 
 The host supplies a private database path, the [typed adapters and evidence verifier](providers.ts) and the authenticated customer. `start()` drives recovery in the background. Closing the service leaves accepted work on disk. Keep one owner per database. Run `node --test 04-bench/exp4-payments/service.test.ts` after generating the bindings for a complete [example](service.test.ts) that also checks cancellation, scoped IDs, conflicts, withheld fields, error handling and restart.
 
+## Run Gamma as the main program
+
+From the repository root after building the compiler, start the worker and paste one command at a time. The demo [adapters](adapters.ts) expect two predefined orders, A paying Ann and B paying Bob, both with ID `same` and gross 10,001 CHF cents.
+
+```bash
+cd 04-bench/exp4-payments
+../../compiler/bin/gamma run payout.gamma --writer writer.gamma --db demo.sqlite --adapters adapters.ts
+```
+
+```json
+{"op":"submit","scope":"A","id":"same","args":{"payee":"Ann","currency":"CHF","gross":10001}}
+{"op":"status","scope":"A","id":"same","view":"v2"}
+```
+
+Repeat the status line until `Paid`. Send EOF and run the same command to reopen the saved ticket. `--manual` turns off background work for reproducible steps. The [process tests](process.test.ts) exercise startup, rejection of raw dispatch, recovery, ownership and shutdown. See [the command reference](../../compiler/README.md#running-a-service) for the trusted input boundary. This example uses an independent local database for the fake recipients.
+
 ## Two client versions
 
 `payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.

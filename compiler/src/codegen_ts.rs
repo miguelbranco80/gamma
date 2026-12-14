@@ -603,10 +603,21 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     let base = to_lower_camel(&machine.name);
     let name = &machine.name;
+    let mut adapters = Vec::new();
+    for ext in &used_externals {
+        for op in &ext.ops {
+            let name = match op {
+                ExternalOp::Emit { name, .. } | ExternalOp::Send { name, .. } => name,
+            };
+            adapters.push(format!("[{:?}, {:?}]", ext.name, to_lower_camel(name)));
+        }
+    }
+    let adapters = adapters.join(", ");
     if let Some(key) = &machine.service_key {
         let key_field = to_camel(key);
         let _ = writeln!(out, "\nconst {base}Service = {{");
         let _ = writeln!(out, "  machine: {machine_const}, create: create{name}, key: {key_field:?}, views: {base}Views,");
+        let _ = writeln!(out, "  operations: [{adapters}],");
         let _ = writeln!(out, "  inputs: {{");
         for field in machine.params.iter().filter(|f| f.name != *key) {
             let scalar = prog.service_scalar(&field.ty).expect("checked service field");
@@ -642,8 +653,9 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             let _ = writeln!(out, "  return openTaskService({base}Service, opts);");
         }
         let _ = writeln!(out, "}}\nexport default open{name};");
+        let _ = writeln!(out, "export const gammaEntry = {{ open: open{name}, writer: {}, views: Object.keys({base}Views) }};", local.is_some());
     } else if local.is_some() && !machine.is_task {
-        let _ = writeln!(out, "\nexport const {base}Program = {{ machine: {machine_const}, create: create{name} }};");
+        let _ = writeln!(out, "\nexport const {base}Program = {{ machine: {machine_const}, create: create{name}, operations: [{adapters}] }} as const;");
         let _ = writeln!(out, "export default {base}Program;");
     }
 

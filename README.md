@@ -10,6 +10,8 @@ Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ld
 
 **[Gamma is a standalone language](03-designs/standalone-gamma.md) for writing safe software.** Write a program in `.gamma`, call it from an existing application or run it as the main program with typed external integrations. The compiler and CI tools should explain which guarantees hold, what they depend on and how to reproduce a failure.
 
+Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#call-from-typescript) or [run Gamma as the main program](04-bench/exp4-payments/README.md#run-gamma-as-the-main-program). Both use the same source and local test recipients.
+
 ## Layout
 
 ```text
@@ -19,7 +21,7 @@ gamma/
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
 ├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`, `04-bench/exp4-payments`)
-├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | tla | verify`)
+├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | run | tla | verify`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
 ├── 01-foundations/     # Hand-worked math, logic, type theory, papers, and Lean 4 exercises

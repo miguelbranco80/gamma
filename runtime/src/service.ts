@@ -8,7 +8,11 @@ import type { GammaRunner } from "./runner.ts";
 import { SqliteGammaStore, type TraceStep } from "./sqlite-store.ts";
 import { InstanceNotFoundError, ShutdownAbortError, type MachineDefinition, type StateTag } from "./types.ts";
 
-export interface CompiledProgram<S extends StateTag, A, O extends StateTag, C, E> {
+interface AdapterList {
+  readonly operations?: readonly (readonly [string, string])[];
+}
+
+export interface CompiledProgram<S extends StateTag, A, O extends StateTag, C, E> extends AdapterList {
   readonly machine: MachineDefinition<S, A, O, C>;
   create(opts: MachineClientOptions<E>): {
     readonly runner: GammaRunner<S, A>;
@@ -92,9 +96,14 @@ export function openTaskService<
     readonly views: V;
     readonly cancelAt?: string;
   },
-  options: ServiceOptions<E>,
+  options: ServiceOptions<E> & { writer?: AdapterList },
   connect?: (store: SqliteGammaStore) => Driver,
 ) {
+  if (!!connect !== !!options.writer) throw new TypeError("Writer configuration disagrees with task");
+  const adapters = options.externals as Record<string, Record<string, unknown>>;
+  for (const [name, op] of [...(task.operations ?? []), ...(options.writer?.operations ?? [])]) {
+    if (typeof adapters?.[name]?.[op] !== "function") throw new TypeError("Missing adapter " + name + "." + op);
+  }
   const problem = (error: unknown) => {
     if (error instanceof ShutdownAbortError) return;
     try {

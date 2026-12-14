@@ -23,6 +23,7 @@ fn print_usage() {
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
+           gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
            gamma tla   <file.gamma> <out_dir>",
         env!("CARGO_PKG_VERSION")
     );
@@ -73,6 +74,21 @@ fn main() {
 
     let cmd = args[1].as_str();
     let input_path = &args[2];
+    if cmd == "run" {
+        let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/run.mjs");
+        let mut node = process::Command::new("node");
+        node.arg(runner).arg(env::current_exe().expect("compiler path")).args(&args[2..]);
+        // Keep the CLI PID as the recovery owner so a signal reaches the worker.
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            let error = node.exec();
+            eprintln!("cannot start the Gamma runner: {error}");
+            process::exit(1);
+        }
+        #[cfg(not(unix))]
+        process::exit(node.status().ok().and_then(|s| s.code()).unwrap_or(1));
+    }
     if cmd == "verify" {
         process::exit(verify::run(input_path, &args[3..]));
     }

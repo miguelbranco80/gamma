@@ -7,6 +7,7 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
+- **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
 - **[`gamma verify <file.gamma>`](#checking-a-contract)** — Runs TLC and relates its counterexample to Gamma source lines.
 - **`gamma tla <file.gamma> <out_dir>`** — Emits `<Module>.tla` and `<Module>.cfg` from the shared decision tree (supporting both single-send and multi-send / `Option<linear>` machines) for TLC model checking and runtime trace validation.
 
@@ -30,6 +31,22 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 ```
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
+
+## Running a service
+
+Use the workspace CLI with Node 24 or newer. [The payment example](../04-bench/exp4-payments/README.md#run-gamma-as-the-main-program) is a complete local invocation. `gamma run` compiles the specified sources afresh, imports a trusted JavaScript or TypeScript adapter module and opens a single recovery owner. The module must export `createAdapters({ db })` returning `{ externals, verify?, onError?, onTrace?, pollMs?, close? }`. Match `externals` to the generated interfaces. A local Writer requires `verify(subject, evidence)`. Missing adapter functions fail startup. Run a TypeScript check of the adapters in CI. The Node runner strips types at execution.
+
+The first output is `{"ready":true,"views":[...]}`. Send one JSON object per line. Commands return either `{"ok":true,"value":...}` or `{"ok":false,"error":"...","message":"..."}`. Commands are processed in order. Send adapter logs to stderr.
+
+| Command | Fields besides `op` | Result |
+|---|---|---|
+| `submit` | `scope`, `id`, `args` | Ticket ID after durable admission |
+| `status` | `scope`, `id`, `view` | Reopen that ticket and read the requested public version |
+| `cancel` | `scope`, `id` | Whether cancellation won |
+| `step` | None | Manual only. Number of runnable instances driven in one sweep |
+| `flush` | None | Manual only. Whether a local batch was started |
+
+Use a trusted local caller that has already authenticated each scope. This channel grants administrative access to every supplied scope. Keep it private. The worker drives recovery automatically unless `--manual` is present. End of input, SIGINT and SIGTERM close the service and the adapter. Accepted work remains on disk. Programs and adapters execute with the permissions of the process. Use only trusted source.
 
 ## Checking a contract
 
