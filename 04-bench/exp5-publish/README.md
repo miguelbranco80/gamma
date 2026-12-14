@@ -60,6 +60,8 @@ The caller assumes [weak fairness of local replies](../../journal/2026-12-14-who
 
 [Check both programs together](../../compiler/README.md#checking-a-task-and-a-worker-together) with [pair.json](pair.json). The [recipient model](recipient.tla.in) allows an applied change to survive a timeout or a crash. The [public invariants](public.tla.in) require a single winner and a corresponding record at the recipient. Both possible winners need a reachable history. Add `--independent --require StaleProposal` to the composition command to require a stale edit still awaiting a write after its peer has confirmed publication.
 
+[A Lean proof](../request-proofs/README.md) checks arbitrary finite histories assuming the commit compares against the current revision and supplies a fresh revision. Lean also constructs one repeated-base history for each assumption removed.
+
 ## Scope
 
 This is a local tool for a trusted directory. Author names are caller-supplied namespaces. The private history retains staged bytes and rejected submissions. Do not use it as a public Git repository. One process owns recovery of each SQLite database at a time. Independent clients can contend for the same Git ref. The recipient replays the history on reads, uses synchronous Git subprocesses with a 32 MiB output limit and keeps all objects. The tests target small files and short histories. They do not simulate power loss or establish filesystem durability.

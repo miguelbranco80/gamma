@@ -1,0 +1,14 @@
+open Gamma
+
+-- Consider the accepted edits of one channel in commit order. Lookups,
+-- conflicts and duplicate deliveries leave this history unchanged.
+-- tip is the current revision. used lists the accepted bases, newest first.
+inductive History (compare fresh : Bool) : String → List String → Prop where
+  | initial (root : String) : History compare fresh root []
+  | publish {tip : String} {used : List String} (prior : History compare fresh tip used)
+      (batch : String) (sent : R_Change) (observed : String) (queued : R_Change)
+      (next : String)
+      (allowed : permits batch sent observed true queued)
+      (current : compare = true → observed = tip)
+      (unused : fresh = true → next ∉ tip :: used) :
+      History compare fresh next (queued.f_base :: used)

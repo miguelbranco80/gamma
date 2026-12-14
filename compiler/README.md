@@ -62,6 +62,8 @@ The fragment includes integer and string parameters, simple integer bounds on al
 
 Run `compiler/bin/gamma lean 04-bench/exp5-publish/indexer.gamma --enforce Repository.apply` from the repository root after building the compiler. [The exporter](src/codegen_lean/enforce.rs) produces `Gamma.permits`, the conjunction of every `enforce` predicate on that command. It takes the immutable context, request fields in declaration order and the queue head when a rule uses it. Replies, timeouts and cutoffs are outside this projection. The output lists the source lines and targets.
 
+[The request proofs](../04-bench/request-proofs/README.md) combine this projection with a separate mathematical model of publication and inspect the transitive assumptions of each theorem.
+
 The fragment admits scalar and flat record inputs, field reads, equality, inequality, Boolean conjunction and disjunction, record construction for input types and string concatenation with a simple printable ASCII literal. Parameters of type `String` range over Lean strings. Numeric equality widens integers, naturals and refined types to Lean `Int`. Records include every declared field. The result describes the predicates on already typed inputs. It proves nothing about how a token was obtained or whether a predicate executes. A helper, a tail binding or any unsupported predicate in the selected group prevents the entire export (`E0815`).
 
 ### Checking an outgoing argument

@@ -14,6 +14,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 ## Controlled experiments
 
+- [Request predicates and publication histories](request-proofs/README.md) proves which values the command checks permit, including a history of arbitrary finite length and two counterexamples.
+
 - [Payout and publishing](generalization.md) tests operation identity, public promises and two clients with one or two workers.
 
 - [Competing file publishers](exp5-publish/README.md) stores bytes in Git and races two editors against the same revision. Read the [caller](exp5-publish/publish.gamma) and [shared indexer](exp5-publish/indexer.gamma).

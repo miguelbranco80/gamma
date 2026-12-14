@@ -1,0 +1,40 @@
+theorem decision (batch : String) (sent : R_Change) (observed : String)
+    (ok : Bool) (queued : R_Change) :
+    permits batch sent observed ok queued ↔
+    sent = queued ∧ ok = decide (queued.f_base = observed) := by
+  simp only [permits, decide_eq_true_eq]
+  constructor
+  · rintro ⟨rfl, h⟩
+    exact ⟨rfl, h⟩
+  · rintro ⟨rfl, h⟩
+    exact ⟨rfl, h⟩
+
+theorem unique_bases (tip : String) (used : List String)
+    (history : History true true tip used) : (tip :: used).Nodup := by
+  induction history with
+  | initial => simp
+  | publish prior batch sent observed queued next allowed current unused ih =>
+    have yes := ((decision batch sent observed true queued).mp allowed).2
+    have eq : queued.f_base = observed := of_decide_eq_true yes.symm
+    rw [eq, current rfl]
+    exact List.nodup_cons.mpr ⟨unused rfl, ih⟩
+
+-- The checks alone allow both of the following histories.
+private def edit (id base : String) : R_Change := ⟨id, "guide", base, id⟩
+
+theorem stale_update : History false true "r2" ["root", "root"] := by
+  have one : History false true "r1" ["root"] :=
+    .publish (.initial "root") "1" (edit "a" "root") "root" (edit "a" "root") "r1"
+      (by simp [permits, edit]) (by simp) (by decide)
+  exact .publish one "2" (edit "b" "root") "root" (edit "b" "root") "r2"
+    (by simp [permits, edit]) (by simp) (by decide)
+
+theorem reused_revision : History true false "r3" ["root", "r1", "root"] := by
+  have one : History true false "r1" ["root"] :=
+    .publish (.initial "root") "1" (edit "a" "root") "root" (edit "a" "root") "r1"
+      (by simp [permits, edit]) (by simp) (by simp)
+  have two : History true false "root" ["r1", "root"] :=
+    .publish one "2" (edit "b" "r1") "r1" (edit "b" "r1") "root"
+      (by simp [permits, edit]) (by simp) (by simp)
+  exact .publish two "3" (edit "c" "root") "root" (edit "c" "root") "r3"
+    (by simp [permits, edit]) (by simp) (by simp)

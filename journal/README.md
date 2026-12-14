@@ -108,3 +108,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 42. [A second owner changes the problem](2026-12-14-second-owner.md) loses a confirmed publication and a ledger entry in separate controls.
 43. [A passing result belongs to a deployment](2026-12-14-deployment-checks.md) compares the same two recipient mistakes with a shared queue and independent stores.
 44. [A check nobody asked for](2026-12-14-unasked-question.md) catches a payment authorized by a single successful reply.
+45. [What makes a base revision single-use?](2026-12-14-one-base-once.md) derives a conditional history theorem from the predicates on the actual request.
