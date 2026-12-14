@@ -26,7 +26,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Non-moving statement inspection (`if let`, `E0209`):** Added statement-level read-only `if let Tag(x) = expr { ... } [else { ... }]` that borrows linear handles for field reads (forbidding moves or `close` via `E0209`), eliminating the $O(2^N)$ `Cancel`/`CheckTimedOut` blowup in `exp2-payout` without hiding durable states (tested by `P6`).
 - [ ] **Structured concurrency sugar (`parallel` / `group`) or Bet 2 frontend:** Intentionally postponed after borrowing `if let` removed the $O(2^N)$ blowup in `04-bench/exp2-payout/payout.gamma` (397 lines total; `Checking`/`Draining` down from 183 → 147 lines); revisit only if workflows with 3+ heterogeneous branches show remaining explicit `Pass`/`Fail`/`Drained` handlers justify hiding intermediate states during `migrate v1 -> v2`.
 
-- [ ] **Task frames and migration.** Named waits preserve all earlier typed results. Check whether a deployment can resume every live wait and validate its saved fields and pending command. Avoid retaining secrets beyond their last use.
+- [ ] **Task frames and migration.** Named waits preserve all earlier typed results. [One five-state upgrade](04-bench/exp4-payments/release.test.ts) checks both public answers and outstanding commands. Check whether a deployment can resume every live wait and validate its saved fields and pending command. Avoid retaining secrets beyond their last use.
 
 - [ ] **Local call limits.** One typed port, one returned value, a two-entry batch and one recovery owner. The signature covers payload shape. Changed refinement predicates, whole-protocol evolution, general per-entry resource identities and unbounded batches still need separate work.
 

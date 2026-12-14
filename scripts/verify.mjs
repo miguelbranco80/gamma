@@ -17,6 +17,11 @@ const programs = [
     required: ["Live_resolve_post"],
   },
   {
+    file: "04-bench/exp4-payments/payout-v2.gamma",
+    name: "PayoutV2",
+    required: ["Live_resolve_post"],
+  },
+  {
     file: "04-bench/exp4-payments/writer.gamma",
     name: "Writer",
     required: ["Live_find_receipt"],

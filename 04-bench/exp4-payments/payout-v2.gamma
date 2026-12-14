@@ -1,0 +1,102 @@
+module PayoutV2
+version 2
+use "./protocol.gamma"
+
+fn fee(gross: Cents) -> Int { gross / 100 }
+
+fn payment(operation: String, payee: String, currency: String, gross: Cents) -> Payment {
+  let charge = fee(gross)
+  Payment { operation: operation, payee: payee, currency: currency,
+            gross: gross, fee: charge, net: gross - charge }
+}
+
+type Outcome = Cancelled | Declined | Paid(Evidence)
+event { Cancel }
+
+external Approvals {
+  send readonly check(order: Payment, timeout: Duration)
+    -> Granted(String) | Denied | TimedOut
+}
+external Bank {
+  send post(order: Payment, permit: String, timeout: Duration)
+    -> Posted(String) | TimedOut | UncertainCrash
+  send readonly lookup(order: Payment, timeout: Duration)
+    -> Found(String) | NotFound | TimedOut
+}
+
+// Release 2 renames a saved task result. Wire arguments and answers stay stable.
+states v1 {
+  Authorizing
+  Posting { permit: String }
+  Looking { permit: String }
+  Recording { permit: String, posting: String }
+  terminal Returned(Outcome)
+}
+
+migrate v1 -> v2 {
+  Authorizing => Authorizing
+  Posting(s) => Posting { authorization: s.permit }
+  Looking(s) => Looking { authorization: s.permit }
+  Recording(s) => Recording { authorization: s.permit, posting: s.posting }
+  Returned(r) => Returned(r)
+}
+
+task Payout(operation: String, payee: String, currency: String, gross: Cents)
+    -> Outcome key operation uses Approvals, Bank, Ledger {
+  let authorization: String = await Approvals.check(
+      payment(operation, payee, currency, gross), timeout: 5s) as Authorizing {
+    Granted(token) => resume token
+    Denied => return Declined
+    TimedOut => retry
+    on Cancel => return Cancelled
+  }
+
+  let posting: String = await Bank.post(
+      payment(operation, payee, currency, gross), authorization, timeout: 5s) as Posting {
+    ignore Cancel
+    Posted(id) => resume id
+    TimedOut | UncertainCrash => await Bank.lookup(
+        payment(operation, payee, currency, gross), timeout: 5s) as Looking {
+      ignore Cancel
+      Found(id) => resume id
+      NotFound | TimedOut => retry
+    }
+  }
+
+  let receipt: Evidence = await Ledger.record(Entry {
+      payment: payment(operation, payee, currency, gross), posting: posting
+  }) as Recording {
+    ignore Cancel
+    Recorded(proof) => resume proof
+  }
+  return Paid(receipt)
+}
+
+contract {
+  liveness resolve_post: always (in Posting ~> (in Looking || in Recording || in Returned))
+  assumes authority: "The approval and bank bind the exact order to the same operation."
+  assumes evidence: "The local verifier checks the ledger reference against an independent record."
+}
+
+// Stable tickets. The saved authorization is private in both versions.
+type Legacy { status: String, receipt: Option<String> }
+type Current { status: String, receipt: Option<String>, entry: Option<String> }
+
+view v1 -> Legacy {
+  Authorizing | Posting | Looking | Recording => Legacy { status: "Pending", receipt: None }
+  Returned(result) => match result {
+    Cancelled => Legacy { status: "Cancelled", receipt: None }
+    Declined => Legacy { status: "Declined", receipt: None }
+    Paid(r) => Legacy { status: "Paid", receipt: Some(r.posting) }
+  }
+}
+
+view v2 -> Current {
+  Authorizing | Posting | Looking => Current { status: "Pending", receipt: None, entry: None }
+  Recording(s) => Current { status: "Posted", receipt: Some(s.posting), entry: None }
+  Returned(result) => match result {
+    Cancelled => Current { status: "Cancelled", receipt: None, entry: None }
+    Declined => Current { status: "Declined", receipt: None, entry: None }
+    Paid(r) => Current { status: "Paid", receipt: Some(r.posting), entry: Some(r.entry) }
+  }
+}

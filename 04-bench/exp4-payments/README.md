@@ -56,6 +56,12 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 `payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.
 
+## A real schema upgrade
+
+[Release 2](payout-v2.gamma) renames the private `permit` field of a suspended task to `authorization` and supplies an explicit migration from the earlier frames. The bank still receives `permit`. The task keeps its original name and both public answer types. Compare it to [release 1](payout.gamma).
+
+[The upgrade test](release.test.ts) stops release 1 at each of the five saved states. Release 2 must produce the same two client answers before recovery, preserve every active outbox command and finish the original request with one post and one storage write. Reopening the upgraded store with release 1 must fail. Run `node --test 04-bench/exp4-payments/release.test.ts` after building the bindings.
+
 ## What the handoff test checks
 
 The [test](handoff.test.ts) submits 10,001 cents under the same local ID for two customers. The [recipients](providers.ts) compute the fee independently. They keep every invocation in a second SQLite database so deduplication cannot hide an extra write.

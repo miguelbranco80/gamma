@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { openPayout as first } from "./generated/payout.ts";
+import { openPayout as second } from "./generated/payout-v2.ts";
+import { writerProgram } from "./generated/writer.ts";
+import { Recipients } from "./providers.ts";
+
+test("release two can read each persisted checkpoint, preserve its command, and finish the same order", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-upgrade-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const order = { gross: 10001, payee: "Ann", currency: "CHF" };
+  const id = '["A","same"]';
+  for (const stop of ["Authorizing", "Posting", "Looking", "Recording", "Returned"]) {
+    const db = join(dir, stop + ".sqlite");
+    const bank = new Recipients(":memory:");
+    bank.expect(id, order.payee, order.gross);
+    const opts = { db, externals: bank.externals, writer: writerProgram, verify: bank.verify };
+    const v1 = first(opts);
+    const inspect = new DatabaseSync(db, { readOnly: true });
+    const saved = () => {
+      const row = inspect.prepare("SELECT state_json, schema_ver FROM envelopes WHERE id = ?").get(id)!;
+      return { schema: row.schema_ver, ...JSON.parse(String(row.state_json)) };
+    };
+    const active = () => inspect.prepare(`SELECT kind, attempt_id, claim_gen, payload_json, status FROM outbox
+      WHERE instance_id = ? AND status IN ('Pending', 'Dispatched') ORDER BY attempt_id`).all(id);
+    try {
+      const ticket = v1.for("A").submit("same", order);
+      if (stop !== "Authorizing") await v1.step();
+      if (stop === "Looking") {
+        const post = bank.externals.Bank.post;
+        bank.externals.Bank.post = async (args, ctx) => { await post(args, ctx); return { tag: "TimedOut" }; };
+      }
+      if (["Looking", "Recording", "Returned"].includes(stop)) await v1.step();
+      if (stop === "Returned") {
+        v1.flush();
+        await v1.step();
+        await v1.step();
+      }
+      assert.equal(saved().schema, 1);
+      assert.equal(saved().tag, stop);
+      const before = [ticket.status("v1"), ticket.status("v2")];
+      const work = active();
+      await v1.close();
+      const v2 = second(opts);
+      try {
+        assert.equal(saved().schema, 2);
+        assert.equal(saved().tag, stop);
+        if (["Posting", "Looking", "Recording"].includes(stop)) {
+          assert.equal(saved().value.authorization, "permit/" + id);
+          assert.equal("permit" in saved().value, false);
+        }
+        assert.deepEqual(active(), work);
+        const after = v2.for("A").submit("same", order);
+        assert.deepEqual([after.status("v1"), after.status("v2")], before);
+        for (let n = 0; n < 6 && after.status("v1").status !== "Paid"; n++) {
+          v2.flush();
+          await v2.step();
+        }
+        assert.deepEqual(after.status("v2"), {
+          status: "Paid", receipt: { tag: "Some", value: "bank/" + id },
+          entry: { tag: "Some", value: "entry/" + id },
+        });
+        assert.equal(bank.calls("post").length, 1);
+        assert.equal(bank.calls("write").length, 1);
+      } finally { await v2.close(); }
+      assert.throws(() => first(opts), /older machine/);
+      await second(opts).close();
+    } finally {
+      await v1.close();
+      inspect.close();
+      bank.close();
+    }
+  }
+});
