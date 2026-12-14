@@ -283,23 +283,23 @@ export class SqliteGammaStore {
     }
   }
 
-  protected retireAttemptInTx(instanceId: string, attemptId: AttemptId, claimGen: ClaimGen): boolean {
+  protected retireAttemptInTx(instanceId: string, attemptId: AttemptId, claimGen: ClaimGen, kind: string): boolean {
     const info = this.db
       .prepare(
         `UPDATE outbox SET status = 'Settled'
-         WHERE instance_id = ? AND attempt_id = ? AND claim_gen = ? AND status = 'Dispatched'`,
+         WHERE instance_id = ? AND attempt_id = ? AND claim_gen = ? AND status = 'Dispatched' AND kind = ?`,
       )
-      .run(instanceId, attemptId, claimGen);
+      .run(instanceId, attemptId, claimGen, kind);
     return Number(info.changes) === 1;
   }
 
-  protected retireTimerInTx(instanceId: string, timerId: number): boolean {
+  protected retireTimerInTx(instanceId: string, timerId: number, name: string, now: number): boolean {
     const info = this.db
       .prepare(
         `UPDATE timers SET status = 'Fired'
-         WHERE timer_id = ? AND instance_id = ? AND status = 'Active'`,
+         WHERE timer_id = ? AND instance_id = ? AND status = 'Active' AND name = ? AND due_at_ms <= ?`,
       )
-      .run(timerId, instanceId);
+      .run(timerId, instanceId, name, now);
     return Number(info.changes) === 1;
   }
 
@@ -389,6 +389,9 @@ export class SqliteGammaStore {
       let isTerminal = row.is_terminal === 1;
 
       // Live schema upgrade v1 -> v2 in-place, preserving active timers, outbox, and deferred_inbox
+      if (row.schema_ver > machine.version) {
+        throw new Error("Refusing to dispatch newer state through an older machine");
+      }
       if (row.schema_ver < machine.version) {
         if (!machine.migrate) {
           throw new Error(`No migrate() defined on ${machine.name} for v${row.schema_ver} -> v${machine.version}`);
@@ -398,6 +401,21 @@ export class SqliteGammaStore {
         this.db
           .prepare(`UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?`)
           .run(machine.version, JSON.stringify(curState), isTerminal ? 1 : 0, instanceId);
+      }
+
+      // Validate the delivery channel *before* touching either claim. Otherwise
+      // a single malformed event could settle an attempt and fail to fire a timer.
+      const reply = event.kind.includes("::");
+      if (reply) {
+        if (event.attemptId === undefined || event.claimGen === undefined || event.timerId !== undefined ||
+            (machine.inputs && !machine.inputs.replies.has(event.kind))) {
+          throw new Error("Invalid reply delivery for " + event.kind);
+        }
+      } else if (event.attemptId !== undefined || event.claimGen !== undefined) {
+        throw new Error("Only a reply can carry outbox identifiers");
+      } else if (machine.inputs) {
+        const domain = event.timerId === undefined ? machine.inputs.events : machine.inputs.timers;
+        if (!domain.has(event.kind)) throw new Error("Invalid input channel for " + event.kind);
       }
 
       // 1. Deduplicate external eventId
@@ -422,7 +440,8 @@ export class SqliteGammaStore {
         if (event.claimGen === undefined) {
           throw new Error(`Reply event for attempt ${event.attemptId} is missing claimGen`);
         }
-        const retired = this.retireAttemptInTx(instanceId, event.attemptId, event.claimGen);
+        const operation = event.kind.slice(0, event.kind.indexOf("::"));
+        const retired = this.retireAttemptInTx(instanceId, event.attemptId, event.claimGen, operation);
         if (!retired) {
           return {
             accepted: false,
@@ -437,7 +456,7 @@ export class SqliteGammaStore {
 
       // 3. Retire persisted timer atomically — guarantees exact-once firing
       if (event.timerId !== undefined) {
-        const fired = this.retireTimerInTx(instanceId, event.timerId);
+        const fired = this.retireTimerInTx(instanceId, event.timerId, event.kind, now);
         if (!fired) {
           return {
             accepted: false,

@@ -40,7 +40,7 @@ npm --workspace gamma-exp2-payout run check:gamma
 npm --workspace gamma-exp2-payout run build:gamma
 npm --workspace gamma-exp2-payout run tla:gamma
 
-# 3. Strict TypeScript check + torture, parity, and language-mutant tests (14 tests)
+# 3. Strict TypeScript check + torture, parity, and language and delivery tests (17 tests)
 npm --workspace gamma-exp2-payout run check:ts
 npm --workspace gamma-exp2-payout test
 
@@ -48,10 +48,11 @@ npm --workspace gamma-exp2-payout test
 npm --workspace gamma-exp2-payout run verify:tla
 ```
 
-## Verified Results (22/22 Tests Passing)
+## Verified Results (25/25 Tests Passing)
 
 | Suite | Count | Verified Outcome |
 |---|---:|---|
+| [Delivery checks](tests/correlation.test.ts) | 3 / 3 | Wrong operation, missing generation, mixed channels, early or renamed timer, older worker and subsequent valid replies |
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 6 / 6 | `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
 | `tests/verify-tla.test.ts` | 8 / 8 | Two drain regressions, clean TLC (no deadlocks, 2 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |

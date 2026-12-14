@@ -71,3 +71,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 5. [Standalone Gamma and the meaning of embedding](2026-12-14-standalone-gamma.md) confirms the decision and returns to the compiler.
 6. [The refactor now survives a restart](2026-12-14-drain-decision.md) follows the same payout decision through both backends.
 7. [When a counterexample has no name](2026-12-14-verification-report.md) distinguishes missing coverage from a reproduced temporal failure.
+8. [Two requests and one crossed reply](2026-12-14-crossed-reply.md) records the split between the retired attempt and the discharged handle.

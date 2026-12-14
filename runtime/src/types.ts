@@ -99,6 +99,12 @@ export interface MachineDefinition<
   readonly name: string;
   readonly version: number;
   readonly terminalTags: ReadonlySet<string>;
+  /** Compiled machines distinguish caller events from internal deliveries. */
+  readonly inputs?: {
+    readonly events: ReadonlySet<string>;
+    readonly timers: ReadonlySet<string>;
+    readonly replies: ReadonlySet<string>;
+  };
   /** Extract immutable instance context (from `machine Name(params...)`) persisted once on create(). */
   extractContext?(args: InitArgs): Ctx;
   init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;

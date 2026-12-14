@@ -127,6 +127,12 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   version: 2,
   terminalTags: new Set(["Completed", "Cancelled", "TimedOut"]),
 
+  inputs: {
+    events: new Set<string>(["Cancel", "Approve", "RetryChild", "Ping"]),
+    timers: new Set<string>(["RunTimeout", "ApprovalExpired"]),
+    replies: new Set<string>(["ChildRuntime.run_child::Done", "ChildRuntime.run_child::Failed", "ChildRuntime.run_child::TimedOut", "ChildRuntime.run_child::Expired", "ChildRuntime.run_child::UncertainCrash", "ChildRuntime.probe_child::Found", "ChildRuntime.probe_child::NotFound", "ChildRuntime.probe_child::TimedOut", "ChildRuntime.cancel_child::Drained", "ChildRuntime.cancel_child::TimedOut", "ChildRuntime.cancel_child::UncertainCrash"]),
+  },
+
   extractContext(args): TaskSchedulerContext {
     return { taskId: args.taskId };
   },

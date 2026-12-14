@@ -238,6 +238,12 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   version: 2,
   terminalTags: new Set(["Paid", "Rejected", "Cancelled", "NeedsReconciliation"]),
 
+  inputs: {
+    events: new Set<string>(["Approve", "Cancel"]),
+    timers: new Set<string>(["CheckTimedOut", "ApprovalExpired", "RetryNow"]),
+    replies: new Set<string>(["Checks.run_budget::Pass", "Checks.run_budget::Fail", "Checks.run_budget::TimedOut", "Checks.run_budget::UncertainCrash", "Checks.cancel_budget::Drained", "Checks.cancel_budget::TimedOut", "Checks.cancel_budget::UncertainCrash", "Checks.run_compliance::Pass", "Checks.run_compliance::Fail", "Checks.run_compliance::TimedOut", "Checks.run_compliance::UncertainCrash", "Checks.cancel_compliance::Drained", "Checks.cancel_compliance::TimedOut", "Checks.cancel_compliance::UncertainCrash", "Bank.bank_payout::Paid", "Bank.bank_payout::Fatal", "Bank.bank_payout::TimedOut", "Bank.bank_payout::Expired", "Bank.bank_payout::UncertainCrash", "Bank.bank_lookup::Found", "Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"]),
+  },
+
   extractContext(args): PayoutFlowContext {
     return { req: args.req, amount: args.amount };
   },

@@ -298,6 +298,26 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "  version: {},", prog.version);
     let _ = writeln!(out, "  terminalTags: new Set([{}]),\n", terminal_tags.join(", "));
 
+    // Separate public inputs, persisted timer firings and outbox replies.
+    let mut replies = Vec::new();
+    for ext in &used_externals {
+        for op in &ext.ops {
+            if let ExternalOp::Send { name, replies: variants, .. } = op {
+                for r in variants {
+                    replies.push(format!("\"{}.{}::{}\"", ext.name, name, r.tag));
+                }
+            }
+        }
+    }
+    let events: Vec<_> = prog.events.iter().map(|e| format!("\"{}\"", e.tag)).collect();
+    let timers: Vec<_> = machine.handlers.iter().filter_map(|s| s.timer.as_ref())
+        .map(|t| format!("\"{}\"", t.event_name)).collect();
+    let _ = writeln!(out, "  inputs: {{");
+    for (group, names) in [("events", events), ("timers", timers), ("replies", replies)] {
+        let _ = writeln!(out, "    {}: new Set<string>([{}]),", group, names.join(", "));
+    }
+    let _ = writeln!(out, "  }},\n");
+
     // extractContext()
     let ctx_fields: Vec<String> = machine
         .params
