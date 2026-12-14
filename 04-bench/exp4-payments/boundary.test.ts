@@ -129,3 +129,45 @@ test("a complete valid request for B cannot be sent on A’s claim", async t => 
     assert.equal(b.status("v2").status, "Posted");
   } finally { inspect.close(); await service.close(); }
 });
+
+test("a ticket must still own one live wait and its own request identity after migration", async t => {
+  const { db, bank, opts } = setup(t);
+  const first = openPayout(opts);
+  first.for("A").submit("same", order);
+  await first.close();
+  const { openPayout: upgrade } = await import("./generated/payout-v2.ts");
+  const inspect = new DatabaseSync(db);
+  try {
+    const original = inspect.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id)!.context_json!;
+    inspect.prepare("UPDATE envelopes SET context_json = json_set(context_json, '$.operation', ?) WHERE id = ?")
+      .run('["B","same"]', id);
+    assert.throws(() => upgrade(opts), /request identity/);
+    assert.equal(inspect.prepare("SELECT schema_ver FROM envelopes WHERE id = ?").get(id)?.schema_ver, 1);
+    inspect.prepare("UPDATE envelopes SET context_json = ?, is_terminal = 1 WHERE id = ?").run(original, id);
+    assert.throws(() => openPayout(opts), /terminal flag/);
+    inspect.exec("UPDATE envelopes SET is_terminal = 0; UPDATE outbox SET status = 'Cancelled'");
+    assert.throws(() => upgrade(opts), /outstanding requests/);
+    assert.equal(inspect.prepare("SELECT schema_ver FROM envelopes WHERE id = ?").get(id)?.schema_ver, 1);
+    assert.deepEqual(bank.calls("approve"), []);
+    inspect.exec("UPDATE outbox SET status = 'Pending'");
+    const healthy = upgrade(opts);
+    try {
+      assert.equal(healthy.for("A").resume("same").cancel(), true);
+    } finally { await healthy.close(); }
+  } finally { inspect.close(); }
+});
+
+test("losing the local waiting address blocks reopening the affected release", async t => {
+  const { db, opts } = setup(t);
+  const service = openPayout(opts);
+  try {
+    service.for("A").submit("same", order);
+    await service.step();
+    await service.step();
+  } finally { await service.close(); }
+  const inspect = new DatabaseSync(db);
+  try {
+    assert.equal(inspect.prepare("DELETE FROM local_calls WHERE caller = ?").run(id).changes, 1);
+    assert.throws(() => openPayout(opts), /outstanding requests/);
+  } finally { inspect.close(); }
+});

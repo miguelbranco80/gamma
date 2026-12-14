@@ -109,3 +109,21 @@ test("mismatched or missing bindings fail before accepting work", t => {
   const other = { ...writer, local: { ...writer.local!, signature: "String -> Int" } };
   assert.throws(() => store.linkWriter(task, other, () => true), /same local interface/);
 });
+
+test("an orphaned assignment or Writer blocks startup before a call can be stranded", t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-orphan-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  for (const assigned of [true, false]) {
+    const dbPath = join(dir, String(assigned) + ".sqlite");
+    const setup = new SqliteGammaStore({ dbPath, bootId: "original" });
+    const queue = setup.linkWriter(task, writer, () => true);
+    setup.createInstance(task, "one", "one");
+    if (assigned) assert.ok(queue.flush());
+    setup.db.prepare("UPDATE local_calls SET batch = ?").run(assigned ? null : "missing");
+    setup.close();
+    const restart = new SqliteGammaStore({ dbPath, bootId: "new" });
+    try {
+      assert.throws(() => restart.linkWriter(task, writer, () => true), /active Writer/);
+    } finally { restart.close(); }
+  }
+});

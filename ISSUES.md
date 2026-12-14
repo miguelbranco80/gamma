@@ -64,7 +64,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **A failed transport releases its pump early.** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. Keep routing private and wait for the final local outcome before releasing recovery ownership.
+- [x] **A failed transport releases its pump early (`44d77eb`).** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. The pump now keeps routing private and waits for the final local outcome.
+- [ ] **Pending tickets can lose their wait.** A [restart probe](journal/2026-12-14-missing-wait.md) reopened mismatched operation keys and stranded a suspended ticket by changing one flag. Validate identity, terminal state and outstanding calls when the service opens.
 
 - [x] **Multiple machines in a store (`52ee7bc`).** Filter recovery by machine owner, reject a cross-machine pump and report only committed traces. The [regressions](runtime/tests/transaction.test.ts) include nested rollback and a failing observer.
 

@@ -449,13 +449,16 @@ export class SqliteGammaStore {
    * any reads. One incompatible instance aborts the whole deployment. */
   upgrade<S extends StateTag, A, O extends StateTag, C>(machine: MachineDefinition<S, A, O, C>): void {
     this.withTransaction(() => {
-      const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json FROM envelopes
+      const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json, is_terminal FROM envelopes
         JOIN machine_owners ON instance_id = id
         WHERE machine_name = ? AND (schema_ver != ? OR ?) ORDER BY id`)
         .all(machine.name, machine.version, machine.protocol ? 1 : 0);
       for (const row of rows) {
-        this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
+        const state = this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
           JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)));
+        if (row.schema_ver === machine.version && row.is_terminal !== Number(machine.terminalTags.has(state.tag))) {
+          throw new Error("Saved terminal flag disagrees with state " + machine.name + "." + state.tag);
+        }
       }
     });
   }

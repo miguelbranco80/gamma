@@ -86,6 +86,28 @@ function input<T extends object>(args: T, schema: Readonly<Record<string, Scalar
   return copy;
 }
 
+// A compiled task suspends at one await. Losing its only command or local
+// caller address leaves a well-typed, permanently pending public ticket.
+function validateTickets(store: SqliteGammaStore, machine: string, key: string, withWriter: boolean) {
+  const commands = store.db.prepare(`SELECT COUNT(*) AS n FROM outbox
+    WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`);
+  const calls = withWriter && store.db.prepare("SELECT COUNT(*) AS n FROM local_calls WHERE caller = ? AND answer_json IS NULL");
+  for (const row of store.db.prepare(`SELECT id, context_json, is_terminal FROM envelopes
+      JOIN machine_owners ON instance_id = id WHERE machine_name = ?`).iterate(machine)) {
+    const id = String(row.id);
+    const pair: unknown = JSON.parse(id);
+    const context = JSON.parse(String(row.context_json));
+    if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(x => typeof x === "string" && x.length > 0) ||
+        JSON.stringify(pair) !== id || !Object.hasOwn(context, key) || context[key] !== id) {
+      throw new Error("Saved ticket does not match its request identity");
+    }
+    const waits = Number(commands.get(id)!.n) + (calls ? Number(calls.get(id)!.n) : 0);
+    if (waits !== (row.is_terminal === 1 ? 0 : 1)) {
+      throw new Error("Saved ticket has an inconsistent number of outstanding requests");
+    }
+  }
+}
+
 export function openTaskService<
   S extends StateTag, A extends object, O extends StateTag, C, E, K extends keyof A & string,
   V extends Record<string, (snapshot: S) => unknown>,
@@ -126,6 +148,7 @@ export function openTaskService<
       if (store.db.prepare(`SELECT 1 FROM machine_owners WHERE machine_name NOT IN (?, ?) LIMIT 1`)
           .get(task.machine.name, writer?.name ?? task.machine.name)) throw new Error("Database belongs to another service");
       store.upgrade(task.machine);
+      validateTickets(store, task.machine.name, task.key, !!writer);
     });
   } catch (error) {
     store.close();

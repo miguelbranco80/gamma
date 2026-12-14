@@ -87,3 +87,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 21. [A valid string arrived for the wrong customer](2026-12-14-same-string.md) follows a crossed bank receipt into a public view.
 22. [The extra cent that passed 862 states](2026-12-14-unsampled-fee.md) compares the finite model with a Lean proof over all admitted amounts.
 23. [When has a parallel pump finished?](2026-12-14-parallel-claims.md) reproduces a late sibling commit and a redirected reply.
+24. [Pending without a way to wake up](2026-12-14-missing-wait.md) checks recovery across keys, flags and missing rows.

@@ -47,6 +47,8 @@ Compiled machines carry their source locations and explicit handlers in `machine
 
 A service takes one SQLite write lock in `<database>.owner.sqlite` until close or process exit. Keep this file beside the database, with the same access controls. All service owners must use the same path and locking protocol. This excludes competing service processes on one local filesystem. Raw runners bypass the lock. Use a dedicated database and keep each startup migration in one transaction.
 
+During startup the service checks that each ticket key matches the saved context. A suspended task must have exactly one live external or local request. A terminal task must have none. The current schema's terminal flag must agree with the state tag. An outstanding batch needs a live Writer and vice versa. [Restart tests](../04-bench/exp4-payments/boundary.test.ts) cover missing requests, crossed keys and a false terminal flag. These checks detect inconsistencies under one recovery owner. They cannot authenticate arbitrary database writes.
+
 Call `start()` to recover and drive pending work, then `await close()` to interrupt adapters and leave unfinished claims recoverable. Tests can instead drive individual sweeps with `step()` and enqueue a ready batch with `flush()`. Trace events omit state values. Event metadata still includes operation identifiers and warrants appropriate access controls. [The runtime test](tests/service.test.ts) closes a worker blocked inside an adapter and reclaims the same request.
 
 ## Protocol decoding
