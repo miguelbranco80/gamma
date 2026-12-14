@@ -249,6 +249,17 @@ contract {
 
 Bind the request arguments in order, omitting send timeouts and cutoffs. A reply with data adds its payload last. Predicates return `Bool` and can use pure functions and machine parameters. Private states, local variables and the clock are out of scope. `gamma check` checks types and bindings. The SQLite runner checks the values, rolling back a failing transaction. These rules do not require a call to occur. `gamma verify` lists them under `runtimeOnly`, outside TLC's claims.
 
+Inside a worker, `from` binds the original queued request and optionally the next one as an `Option`. For example, this checks that a write includes both pending entries in order.
+
+```gamma
+contract {
+  enforce ordered on Storage.write(id, sent, later) from Ledger.record(first, second) =>
+    id == batch && sent == first && later == second
+}
+```
+
+If the same step replies to the first caller and sends another request, `from` describes the remaining queue after that reply. Only a worker's remote sends can use it.
+
 ### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {

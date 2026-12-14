@@ -20,6 +20,12 @@ export interface WriterInput<T> {
   readonly tail: Option<T>;
 }
 
+export interface QueuePrefix {
+  readonly operation: string;
+  readonly head: unknown;
+  readonly tail: Option<unknown>;
+}
+
 interface Route {
   seq: number;
   caller: string;
@@ -113,6 +119,22 @@ export class LocalQueue {
       tail: second ? some(JSON.parse(second.subject_json)) : NONE,
     });
     return batch;
+  }
+
+  // The next outbound command belongs to the remaining callers. In a
+  // decision with an atomic reply, skip the entry about to be settled.
+  prefix(batch: string, advance = false): QueuePrefix | undefined {
+    const rows = this.db.prepare(`SELECT * FROM local_calls WHERE operation = ? AND batch = ?
+      AND answer_json IS NULL ORDER BY seq LIMIT 3`).all(this.port.operation, batch) as unknown as Route[];
+    if (rows.length > 2) throw new Error("Writer batch exceeded its declared capacity");
+    const subjects = rows.map(row => {
+      const subject: unknown = JSON.parse(row.subject_json);
+      this.endpoints.check(row.caller, subject);
+      return subject;
+    });
+    if (advance) subjects.shift();
+    if (!subjects.length) return;
+    return { operation: this.port.operation, head: subjects[0], tail: subjects.length === 2 ? some(subjects[1]) : NONE };
   }
 
   private head(batch: string): Route | undefined {

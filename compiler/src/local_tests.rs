@@ -148,3 +148,25 @@ fn keyed_tasks_expose_scalar_admission_and_declared_views() {
     assert!(ts.contains("return openTaskService(insertService, opts);"));
     assert!(!ts.contains("opts.writer"));
 }
+
+#[test]
+fn only_worker_sends_can_depend_on_the_queued_subject() {
+    let writer = WRITER.replace("machine Writer uses Items", r#"
+        external Sink { send readonly read(id: String, timeout: Duration) -> DoneReading | TimedOut }
+        machine Writer uses Items, Sink"#);
+    let positive = "enforce owner on Sink.read(sent) from Items.store(first, next) => sent == first";
+    for (source, expected) in [
+        (format!("{writer} contract {{ {positive} }}"), None),
+        (format!("{writer} contract {{ {} }}", positive.replace("first, next", "first, first")), Some("E0705")),
+        (format!("{writer} contract {{ {} }}", positive.replace("Items.store", "Sink.read")), Some("E0705")),
+        (format!("{writer} contract {{ {} }}", positive.replace("sent == first", "sent == next")), Some("E0110")),
+        (format!("{TASK} contract {{ enforce bad on Items.store(s) from Items.store(f) => s == f }}"), Some("E0705")),
+    ] {
+        let p = Parser::parse_source(&source).unwrap();
+        let errors = Checker::check(&p);
+        match expected {
+            Some(code) => assert!(errors.iter().any(|e| e.code == code), "{source}: {errors:?}"),
+            None => assert!(errors.is_empty(), "{source}: {errors:?}"),
+        }
+    }
+}

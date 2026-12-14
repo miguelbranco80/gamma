@@ -15,7 +15,46 @@ impl BoundaryRule {
             target.push_str("::");
             target.push_str(tag);
         }
+        if let Some(source) = &self.source {
+            target.push_str(" from ");
+            target.push_str(&source.operation);
+        }
         target
+    }
+
+    pub fn queued_type<'a>(&self, p: &'a Program) -> Option<&'a TypeRef> {
+        let source = self.source.as_ref()?;
+        let machine = p.machine.as_ref()?;
+        if machine.is_task || self.reply.is_some() {
+            return None;
+        }
+        let remote = p.externals.iter().any(|e| {
+            e.name == self.ext && e.ops.iter().any(|op|
+            matches!(op, ExternalOp::Send { local: false, name, .. } if *name == self.operation))
+        });
+        if !remote {
+            return None;
+        }
+        for ext in p
+            .externals
+            .iter()
+            .filter(|e| machine.uses.contains(&e.name))
+        {
+            for op in &ext.ops {
+                if let ExternalOp::Send {
+                    local: true,
+                    name,
+                    params,
+                    ..
+                } = op
+                {
+                    if format!("{}.{name}", ext.name) == source.operation {
+                        return params.first().map(|field| &field.ty);
+                    }
+                }
+            }
+        }
+        None
     }
 
     pub fn signature<'a>(&self, p: &'a Program) -> Option<Signature<'a>> {

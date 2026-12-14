@@ -172,7 +172,25 @@ pub(super) fn emit(
             if let Some(tag) = &rule.reply {
                 let _ = writeln!(out, "        reply: {tag:?},");
             }
-            let _ = writeln!(out, "        test($ctx, $request, $answer) {{");
+            if let Some(source) = &rule.source {
+                let _ = writeln!(out, "        from: {:?},", source.operation);
+                let _ = writeln!(out, "        test($ctx, $request, $answer, $queue) {{");
+                let ty = ts_type(rule.queued_type(prog).expect("checked local call"));
+                let _ = writeln!(
+                    out,
+                    "          const {} = $queue!.head as {ty};",
+                    to_camel(&source.head)
+                );
+                if let Some(tail) = &source.tail {
+                    let _ = writeln!(
+                        out,
+                        "          const {} = $queue!.tail as Option<{ty}>;",
+                        to_camel(tail)
+                    );
+                }
+            } else {
+                let _ = writeln!(out, "        test($ctx, $request, $answer) {{");
+            }
             for arg in &machine.params {
                 let name = to_camel(&arg.name);
                 let _ = writeln!(

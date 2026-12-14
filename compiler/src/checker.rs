@@ -2329,7 +2329,21 @@ impl<'a> Checker<'a> {
         let mut env = self.base_machine_env();
         env.remove("now");
         let mut names: BTreeSet<_> = env.keys().map(|name| crate::codegen_ts::to_camel(name)).collect();
-        for (binding, ty) in rule.bindings.iter().zip(types) {
+        let mut bindings: Vec<_> = rule.bindings.iter().collect();
+        if let Some(source) = &rule.source {
+            let Some(item) = rule.queued_type(self.prog) else {
+                self.err("E0705", rule.line, "`from` needs a worker send and its declared local call", None);
+                return;
+            };
+            let ty = self.resolve_type_ref(item);
+            bindings.push(&source.head);
+            types.push(ty.clone());
+            if let Some(tail) = &source.tail {
+                bindings.push(tail);
+                types.push(Ty::Option(Box::new(ty)));
+            }
+        }
+        for (binding, ty) in bindings.into_iter().zip(types) {
             let mapped = crate::codegen_ts::to_camel(binding);
             if binding == "now" || mapped.is_empty() || !names.insert(mapped) || self.is_ty_linear(&ty) {
                 self.err("E0705", rule.line, format!("invalid or shadowing rule binding `{binding}`"), None);

@@ -505,6 +505,14 @@ pub struct BoundaryRule {
     pub operation: String,
     pub reply: Option<String>,
     pub bindings: Vec<String>,
+    pub source: Option<QueueSource>,
     pub predicate: Expr,
     pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct QueueSource {
+    pub operation: String,
+    pub head: String,
+    pub tail: Option<String>,
 }

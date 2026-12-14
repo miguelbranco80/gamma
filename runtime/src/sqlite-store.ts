@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { arithmetic } from "./arithmetic.ts";
-import { LocalQueue, type WriterInput, type LocalPort } from "./local.ts";
+import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
   InstanceNotFoundError,
@@ -120,6 +120,11 @@ export class SqliteGammaStore {
     }));
     this.#queue = queue;
     return { flush: () => this.withTransaction(() => queue.flush()) };
+  }
+
+  #prefix(machine: { local?: LocalPort }, id: string, step?: StepResult<StateTag>) {
+    if (machine.local?.role !== "writer") return;
+    return this.#queue?.prefix(id, step?.transfers?.[0]?.kind === "reply");
   }
 
   #transfer(machine: { name: string; local?: LocalPort }, id: string, step: StepResult<StateTag>, terminal: boolean): void {
@@ -434,7 +439,7 @@ export class SqliteGammaStore {
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
       machine.protocol?.context(ctx);
       const res = machine.init(args, alloc, now, ctx);
-      machine.protocol?.decision(machine.version, res, ctx);
+      machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
@@ -498,7 +503,7 @@ export class SqliteGammaStore {
         kind: op, payload: JSON.parse(String(row.payload_json)), readonly: row.readonly === 1,
         timeoutMs: Number(row.timeout_ms), attemptId: Number(row.attempt_id),
         safeUntilMs: row.safe_until_ms == null ? undefined : Number(row.safe_until_ms),
-      }, ctx);
+      }, ctx, this.#prefix(machine, id));
     }
     for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
       const timer = String(row.name);
@@ -676,10 +681,10 @@ export class SqliteGammaStore {
         const [kind, tag] = event.kind.split("::");
         const request = this.db.prepare("SELECT payload_json FROM outbox WHERE instance_id = ? AND attempt_id = ?")
           .get(instanceId, event.attemptId)!;
-        machine.protocol.exchange(kind!, JSON.parse(String(request.payload_json)), ctx, { tag: tag!, value: event.payload });
+        machine.protocol.exchange(kind!, JSON.parse(String(request.payload_json)), ctx, { tag: tag!, value: event.payload }, this.#prefix(machine, instanceId));
       }
       const res = machine.step(curState, event, alloc, now, ctx);
-      machine.protocol?.decision(machine.version, res, ctx);
+      machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
 
       if (event.eventId !== undefined) {
         this.db
@@ -720,7 +725,7 @@ export class SqliteGammaStore {
           const dPrevTag = curState.tag;
           machine.protocol?.event(dEv);
           const dRes = machine.step(curState, dEv, alloc, now, ctx);
-          machine.protocol?.decision(machine.version, dRes, ctx);
+          machine.protocol?.decision(machine.version, dRes, ctx, this.#prefix(machine, instanceId, dRes));
           if (dRes.deferred) {
             stillDeferred.push(dEv);
           } else {
@@ -836,7 +841,7 @@ export class SqliteGammaStore {
   }
 
   /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */
-  claimPendingOutbox(instanceId: string, now: number, validate?: (claim: OutboxClaim, context: unknown) => void): OutboxClaim[] {
+  claimPendingOutbox(instanceId: string, now: number, validate?: (claim: OutboxClaim, context: unknown, queue?: QueuePrefix) => void): OutboxClaim[] {
     return this.withTransaction(() => {
       const pending = this.db
         .prepare(
@@ -884,7 +889,8 @@ export class SqliteGammaStore {
       if (validate) {
         const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(instanceId)!;
         const ctx: unknown = JSON.parse(String(row.context_json));
-        for (const claim of claims) validate(claim, ctx);
+        const queue = this.#queue?.prefix(instanceId);
+        for (const claim of claims) validate(claim, ctx, queue);
       }
       return claims;
     });

@@ -19,6 +19,8 @@ A managed client races each send against its declared timeout even if the adapte
 
 Compiled protocols can attach named predicates to a command and to a particular answer. The [store](src/sqlite-store.ts) evaluates them against the instance context when saving work, opening saved work, claiming a command through the runner and settling the corresponding attempt. Local calls are checked when queued, assigned to a batch and answered. A `ContractError` rolls back that SQLite transaction. The [protocol tests](tests/protocol.test.ts) change a stored destination and return a different, well-typed destination.
 
+A worker's `from` predicate reads the actual ordered requests in `local_calls`. The [queue](src/local.ts) first checks those subjects against their callers. If a decision hands back one answer, its next command is compared with the remaining requests. The caller answer, the worker's new state and the new command still commit or roll back together. On reopening, claim and delivery, the current assigned rows supply the subjects again.
+
 The checks assume a trustworthy context and compiler. They cannot retract an effect already sent or force a provider to tell the truth. A host that claims rows directly must pass the compiled `machine.protocol.command` validator. The managed runner does so automatically.
 
 ## Shared stores and hooks

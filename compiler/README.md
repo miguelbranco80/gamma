@@ -114,6 +114,8 @@ Use a trusted local caller that has already authenticated each scope. This chann
 
 A [named predicate](../QUICKSTART.md#enforcing-an-exchange) observes a send, emit, local call or declared reply. A reply predicate receives the original request arguments and then the answer payload if any. The compiler shares argument selection between type checking and code generation. `E0705` flags a missing operation, wrong binding count, shadowed parameter or non-Boolean result. A failed predicate throws `ContractError` in the [SQLite runner](../runtime/README.md#checking-a-request-and-its-answer).
 
+The optional `from Port.call(first, second)` on a worker send binds the current queued item and optionally the remaining item as an `Option`. The compiler checks the local interface and selector types. The runtime looks up the batch in the same transaction. Direct transition tests that exercise such predicates supply a fourth argument to `protocol.decision`, the remaining queued prefix (`operation`, `head`, `tail`).
+
 A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, passes TLC and fails execution before the first cancellation is queued. `gamma verify --json` separates `runtimeOnly` from `claims`. Requiring an invariant with the same name still fails if the invariant is absent. Direct calls to a pure transition require the caller to run `protocol.decision(version, step, context)` separately.
 
 ## Checking a contract

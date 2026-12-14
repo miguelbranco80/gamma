@@ -714,10 +714,21 @@ impl Parser {
                     if !self.eat(TokKind::Comma) { break; }
                 }
                 self.expect(TokKind::RParen)?;
+                let source = if self.is_kw("from") {
+                    self.bump();
+                    let (ext, _) = self.expect_ident()?;
+                    self.expect(TokKind::Dot)?;
+                    let (op, _) = self.expect_ident()?;
+                    self.expect(TokKind::LParen)?;
+                    let head = self.expect_ident()?.0;
+                    let tail = if self.eat(TokKind::Comma) { Some(self.expect_ident()?.0) } else { None };
+                    self.expect(TokKind::RParen)?;
+                    Some(QueueSource { operation: format!("{ext}.{op}"), head, tail })
+                } else { None };
                 self.expect(TokKind::FatArrow)?;
                 let predicate = self.parse_expr()?;
                 items.push(ContractItem::Enforce(BoundaryRule {
-                    name, ext, operation, reply, bindings, predicate, line,
+                    name, ext, operation, reply, bindings, source, predicate, line,
                 }));
             } else if self.is_kw("assumes") {
                 let aline = self.bump().line;

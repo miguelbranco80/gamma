@@ -1,5 +1,7 @@
 import type { InboundEvent, OutboxClaim, OutboxIntent, SendReply, StateTag, StepResult } from "./types.ts";
 
+import type { QueuePrefix } from "./local.ts";
+
 interface Fields { readonly [field: string]: Shape }
 interface Variants { readonly [tag: string]: Shape | null }
 
@@ -20,7 +22,8 @@ interface Rule {
   readonly line: number;
   readonly operation: string;
   readonly reply?: string;
-  test(context: unknown, request: unknown, value: unknown): boolean;
+  readonly from?: string;
+  test(context: unknown, request: unknown, value: unknown, queue?: QueuePrefix): boolean;
 }
 
 export class ContractError extends Error {
@@ -172,7 +175,7 @@ export function defineProtocol(layout: Layout) {
 
   // The compiler emits pure predicates. Recheck the request at delivery too,
   // using the persisted payload from the same attempt as the reply.
-  function exchange(kind: string, subject: unknown, ctx: unknown, result?: SendReply) {
+  function exchange(kind: string, subject: unknown, ctx: unknown, result?: SendReply, queue?: QueuePrefix) {
     const op = operation(kind);
     check(op.payload, subject, kind);
     if (result) {
@@ -184,18 +187,24 @@ export function defineProtocol(layout: Layout) {
     record(layout.context, ctx, "context");
     for (const rule of layout.rules) {
       if (rule.operation !== kind || (rule.reply !== undefined && rule.reply !== result?.tag)) continue;
-      if (rule.test(ctx, subject, result?.value) !== true) throw new ContractError(rule);
+      if (rule.from) {
+        const source = operation(rule.from);
+        if (source.mode !== "local" || queue?.operation !== rule.from) throw new ContractError(rule);
+        check(source.payload, queue.head, rule.from);
+        check(["Option", source.payload], queue.tail, rule.from);
+      }
+      if (rule.test(ctx, subject, result?.value, queue) !== true) throw new ContractError(rule);
     }
   }
 
-  function command(cmd: OutboxIntent | OutboxClaim, ctx?: unknown) {
+  function command(cmd: OutboxIntent | OutboxClaim, ctx?: unknown, queue?: QueuePrefix) {
     const op = operation(cmd.kind);
     if (op.mode !== (cmd.readonly ? "read" : "write")) fail(cmd.kind, "the declared send mode");
     if (!Number.isSafeInteger(cmd.timeoutMs) || cmd.timeoutMs < 1 || cmd.timeoutMs > 2147483647) {
       fail(cmd.kind + ".timeout", "a valid Node timer in milliseconds");
     }
     if (cmd.safeUntilMs != null) check("Instant", cmd.safeUntilMs, cmd.kind + ".safe_until");
-    exchange(cmd.kind, cmd.payload, ctx);
+    exchange(cmd.kind, cmd.payload, ctx, undefined, queue);
   }
 
   return {
@@ -225,9 +234,9 @@ export function defineProtocol(layout: Layout) {
         fail(event.kind, "no payload");
       }
     },
-    decision(version: number, step: StepResult<StateTag>, ctx?: unknown) {
+    decision(version: number, step: StepResult<StateTag>, ctx?: unknown, queue?: QueuePrefix) {
       state(version, step.nextState);
-      for (const cmd of step.outboxCmds) command(cmd, ctx);
+      for (const cmd of step.outboxCmds) command(cmd, ctx, queue);
       for (const emit of step.emits) {
         const op = operation(emit.kind);
         if (op.mode !== "emit") fail(emit.kind, "an emit");
