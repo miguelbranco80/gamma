@@ -1,5 +1,6 @@
 //! One program, optional owner policy and a bounded verification report. Unknown coverage and
 //! infrastructure errors both block the build. Only a complete run passes.
+mod forward;
 mod outcomes;
 mod policy;
 mod report;
@@ -281,7 +282,7 @@ impl Report<'_> {
         }
         if opts.outcomes.is_some() {
             self.control_status = Some(self.status);
-            if let Err(e) = self.check_outcomes(opts) {
+            if let Err(e) = self.check_outcomes(opts, &module, file_name) {
                 if self.status == "bounded" { self.status = "unverified"; }
                 return Err(e);
             }

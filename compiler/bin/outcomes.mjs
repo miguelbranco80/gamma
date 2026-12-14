@@ -1,15 +1,32 @@
 // Private second pass of gamma verify. The Rust driver owns the combined
 // verdict. Only a complete search and both SQLite witnesses per order pass.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defineOutcome } from "../../runtime/src/outcome.ts";
-import { compile, hash, read, requireThat } from "./model/load.mjs";
+import { hash, read, requireThat } from "./model/load.mjs";
 import { Mismatch } from "./model/observe.mjs";
 import { context, explore, witness } from "./model/outcome-client.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
 
-const [compiler, program, file, out, ...required] = process.argv.slice(2);
+// Direct top-level references are a request to preserve an input, including
+// at sites no example visited. Computed values keep their sampled scope.
+function forwarding(spec, origins) {
+  const checks = [];
+  for (const { op, request } of [spec.write, spec.lookup]) {
+    for (const [field, template] of Object.entries(request)) {
+      if (typeof template !== "string" || !/^\$args\.[A-Za-z_]\w*$/.test(template)) continue;
+      const arg = template.slice(6);
+      const sites = origins.filter(s => s.op === op)
+        .map(s => ({ line: s.line, source: Object.hasOwn(s.fields, field) ? s.fields[field] : null }));
+      checks.push({ op, field, arg, sites });
+    }
+  }
+  return checks;
+}
+
+const [file, out, ...required] = process.argv.slice(2);
 const report = {
   schema: 1, file, status: "invalid", invariants,
   bounds: { operations: 1, pending: 1, delayed: 1, framesPerExample: 64 },
@@ -23,18 +40,26 @@ const json = value => JSON.stringify(value, null, 2) + "\n";
 const message = value => JSON.stringify(value)?.slice(0, 350);
 let scratch, dir;
 try {
+  const { client, origins } = JSON.parse(readFileSync(0, "utf8"));
   scratch = mkdtempSync(join(tmpdir(), "gamma-outcomes-"));
   if (out) mkdirSync(out);
   dir = out || scratch;
   const text = read(file);
   writeFileSync(join(dir, "owner.json"), text);
-  const rule = defineOutcome(JSON.parse(text));
+  const spec = JSON.parse(text);
+  const rule = defineOutcome(spec);
   report.name = rule.name;
   report.recipient = rule.recipient;
   for (const name of required) requireThat(name === rule.name, "Missing required outcome " + name);
   requireThat(rule.examples.length <= 32, "At most 32 examples per outcome");
-  const { bindings, digest } = await compile(compiler, program);
-  report.inputs = { owner: hash(text), compiled: digest, template: hash(template) };
+  const runtime = new URL("../../runtime/src/index.ts", import.meta.url).href;
+  const entry = join(scratch, "entry.ts");
+  writeFileSync(join(dir, "client.ts"), client);
+  writeFileSync(join(dir, "origins.json"), json(origins));
+  writeFileSync(entry, client.replace(/^} from "@gamma\/runtime";$/m, () => "} from " + JSON.stringify(runtime) + ";"));
+  const bindings = await import(pathToFileURL(entry).href);
+  report.inputs = { owner: hash(text), compiled: hash(client), origins: hash(json(origins)), template: hash(template) };
+  report.forwarding = forwarding(spec, origins);
   const clients = rule.examples.map(example => context(bindings, rule, example));
   report.status = "unverified";
   const tables = clients.map(explore);
@@ -64,6 +89,12 @@ try {
         report.examples[i][path] = { calls: w.calls, verdict: w.verdict.status, evidence: name + ".json" };
       }
     }
+    for (const { op, field, arg, sites } of report.forwarding) {
+      for (const site of sites) requireThat(site.source === arg,
+        "Cannot establish that " + op + "." + field + " always forwards args." + arg +
+        " at line " + site.line + ". " + (site.source === null ? "Unknown origin." : "Observed args." + site.source + ".") +
+        " The tested examples alone are insufficient.");
+    }
     report.status = "bounded";
   }
 } catch (error) {
@@ -80,7 +111,8 @@ try {
 }
 
 const summary = report.message ?? (report.states + " outcome states, " + report.examples.length +
-  " examples. Direct and restart witnesses matched in SQLite.");
+  " examples. Direct and restart witnesses matched in SQLite. " +
+  report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically.");
 process.stderr.write((report.name ?? file) + "  " + summary + "\n");
 process.stdout.write(JSON.stringify(report) + "\n");
 process.exitCode = { bounded: 0, counterexample: 11, invalid: 12, unverified: 13 }[report.status];

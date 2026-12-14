@@ -66,6 +66,12 @@ test("verify automatically checks the companion and saves independently auditabl
   assert.deepEqual(report.outcomes, json(join(out, "outcomes/report.json")));
   assert.ok(report.outcomes.states > 0);
   assert.equal(report.outcomes.examples.length, 2);
+  assert.deepEqual(report.outcomes.forwarding.map(item => [item.op, item.field, item.arg, item.sites.length]),
+    [["Bank.pay", "id", "id", 1], ["Bank.pay", "cents", "cents", 1], ["Bank.lookup", "id", "id", 1]]);
+  const built = join(dir, "separate.ts");
+  const build = spawnSync(gamma, ["build", join(intro, "payout.gamma"), built], { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  assert.equal(read(join(out, "outcomes/client.ts")), read(built));
   assert.match(report.replay, /--outcomes /);
   for (const example of report.outcomes.examples) {
     assert.deepEqual(example.direct.calls.map(r => r.op), ["Bank.pay"]);
@@ -145,4 +151,37 @@ test("a missing or weakened promise and a failure to demonstrate recovery cannot
   const failed = verify(t, review, contract, [], 1);
   assert.equal(failed.status, "unverified");
   assert.match(failed.outcomes.message, /No confirmed recovery witness/);
+});
+
+test("an argument copy must hold beyond the examples, even at unvisited sends", t => {
+  const source = read(join(intro, "payout.gamma"));
+  const one = json(contract);
+  one.examples.length = 1;
+  const file = join(temp(t), "one.json");
+  writeFileSync(file, JSON.stringify(one));
+  const literal = source.replace("Bank.pay(id, cents", 'Bank.pay("case-1", cents');
+  const branch = source.replace("      send Bank.lookup(id, timeout: 5s)\n      enter Checking", `      if cents == 42 {
+        send Bank.lookup("case-1", timeout: 5s)
+        enter Checking
+      } else {
+        send Bank.lookup(id, timeout: 5s)
+        enter Checking
+      }`);
+  for (const edit of [literal, branch]) {
+    assert.notEqual(edit, source);
+    const report = verify(t, edit, file, [], 1);
+    assert.equal(report.controlStatus, "bounded", JSON.stringify(report.diagnostics));
+    const outcome = report.outcomes;
+    assert.equal(outcome.status, "unverified");
+    const op = edit === literal ? "Bank.pay" : "Bank.lookup";
+    assert.ok(outcome.message.includes(op + ".id always forwards args.id at line"), outcome.message);
+    assert.equal(outcome.examples[0].direct.verdict, "matched");
+    assert.equal(outcome.examples[0].recovery.verdict, "matched");
+    const { sites } = outcome.forwarding.find(entry => entry.op === op && entry.field === "id");
+    assert.equal(sites.length, edit === literal ? 1 : 2);
+    assert.equal(sites[0].source, null);
+  }
+  const alias = source.replace("send Bank.pay(id, cents", "let original = id\n    send Bank.pay(original, cents");
+  const report = verify(t, alias, file);
+  assert.equal(report.outcomes.forwarding[0].sites[0].source, "id");
 });
