@@ -262,6 +262,8 @@ contract {
 
 If the same step replies to the first caller and sends another request, `from` describes the remaining queue after that reply. Only a worker's remote sends can use it.
 
+`gamma lean file.gamma --enforce Store.save` exports the supported request predicates on `Store.save` as one Lean proposition. [Scope and limits](compiler/README.md#checking-request-rules).
+
 ### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {

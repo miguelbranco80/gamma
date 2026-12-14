@@ -2,6 +2,8 @@
 //! The theorem must prove `safe` too. Every arithmetic intermediate, including
 //! an unused let or helper argument, contributes to that obligation.
 mod argument;
+mod enforce;
+pub use enforce::emit_enforce;
 use crate::ast::*;
 use crate::checker::Diagnostic;
 use crate::decision::Module;

@@ -29,6 +29,7 @@ fn print_usage() {
            gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
            gamma lean <file.gamma> <function>\n  \
+           gamma lean <file.gamma> --enforce <External.operation>\n  \
            gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--policy <file.policy>] [--require Inv_name | Live_name | Reach_name] [--json] [--out NEW_DIR]\n  \
@@ -159,6 +160,7 @@ fn main() {
         "lean" => {
             let projection = match &args[3..] {
                 [function] => codegen_lean::emit(&module, function),
+                [flag, target] if flag == "--enforce" => codegen_lean::emit_enforce(&module, target),
                 [flag, argument] if flag == "--argument" => codegen_lean::emit_argument(&module, argument),
                 _ => {
                     print_usage();
