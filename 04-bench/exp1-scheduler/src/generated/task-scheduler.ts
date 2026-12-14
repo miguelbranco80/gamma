@@ -2,7 +2,7 @@
 // Pure compiled flat Bet 1 machine + typed client backed by `@gamma/runtime`.
 
 import {
-  arithmetic as $arith,
+  arithmetic as $arith, sameValue as $same,
   createManagedMachine,
   defineProtocol, defineValues,
   type AttemptId,

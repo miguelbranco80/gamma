@@ -2,7 +2,7 @@
 // Pure compiled flat Bet 1 machine + typed client backed by `@gamma/runtime`.
 
 import {
-  arithmetic as $arith,
+  arithmetic as $arith, sameValue as $same,
   createManagedMachine,
   defineProtocol, defineValues,
   RefinementError,
@@ -52,7 +52,7 @@ export const Approval = {
     sig = $values.value("String", sig, "verify.sig");
     epoch = $values.value("Nat", epoch, "verify.epoch");
     const expected = $arith("+", $arith("+", $arith("+", "sig:", req), ":"), who);
-    if ((((sig === expected) && (who !== "")) && (epoch > 0))) {
+    if (((($same(sig, expected)) && (!$same(who, ""))) && (epoch > 0))) {
       return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const), "verify.result");
     } else {
       return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Err", value: "invalid_approval_signature" } as const), "verify.result");

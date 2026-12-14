@@ -41,6 +41,21 @@ interface Layout {
   readonly operations: Readonly<Record<string, Operation>>;
 }
 
+/** Gamma values have already passed shape validation. Records compare by
+ * field, sequences by position and integers by value (including -0). */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((v, i) => sameValue(v, b[i]));
+  }
+  if (Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  const fields = Object.keys(left);
+  return fields.length === Object.keys(right).length &&
+    fields.every(k => Object.hasOwn(right, k) && sameValue(left[k], right[k]));
+}
+
 export class ProtocolError extends TypeError {
   readonly path: string;
   constructor(path: string, expected: string) {

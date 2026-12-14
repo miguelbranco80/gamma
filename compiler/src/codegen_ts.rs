@@ -38,7 +38,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
-        let _ = writeln!(out, "  arithmetic as $arith,");
+        let _ = writeln!(out, "  arithmetic as $arith, sameValue as $same,");
         let _ = writeln!(out, "  createManagedMachine,");
         let _ = writeln!(out, "  defineProtocol, defineValues,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
@@ -71,7 +71,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "}} from {};\n", crate::json::string(runtime_import));
     } else if has_refinements || has_result || uses_option(prog) || has_functions {
         let _ = writeln!(out, "import {{");
-        let _ = writeln!(out, "  arithmetic as $arith,");
+        let _ = writeln!(out, "  arithmetic as $arith, sameValue as $same,");
         if has_functions { let _ = writeln!(out, "  defineValues,"); }
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
@@ -1112,12 +1112,12 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
                 return format!("$arith({op:?}, {}, {})",
                     emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
             }
-            let ts_op = match op.as_str() {
-                "==" => "===",
-                "!=" => "!==",
-                other => other,
-            };
-            format!("({} {} {})", emit_expr(lhs, sealed_records), ts_op, emit_expr(rhs, sealed_records))
+            if matches!(op.as_str(), "==" | "!=") {
+                let negate = if op == "!=" { "!" } else { "" };
+                return format!("({negate}$same({}, {}))",
+                    emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
+            }
+            format!("({} {} {})", emit_expr(lhs, sealed_records), op, emit_expr(rhs, sealed_records))
         }
         Expr::Call { module, callee, args, .. } => {
             let as_s: Vec<String> = args.iter().map(|a| emit_expr(a, sealed_records)).collect();

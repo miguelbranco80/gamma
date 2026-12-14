@@ -319,3 +319,26 @@ fn invalid(gross: Cents) -> Order { Order { payee: "Ann", gross: gross - gross }
   assert.equal(lib.amount({ payee: "Ann", get gross() { return ++reads === 1 ? 200 : 0; } }), 200);
   assert.equal(reads, 1);
 });
+
+test("compiled equality survives decoding independent copies of an address", async t => {
+  const { input } = fixture(t);
+  writeFileSync(input, `module Routing
+version 1
+type Address { key: String, serial: Int }
+fn same(a: Address, b: Address) -> Bool { a == b }
+fn different(a: Option<Address>, b: Option<Address>) -> Bool { a != b }
+`);
+  const file = input + ".ts";
+  const result = spawnSync(gamma, ["build", input, file, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+    { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  const { same, different } = await import(pathToFileURL(file).href);
+  const address = { key: "a", serial: 0 };
+  assert.ok(same(address, address));
+  assert.ok(same(address, { serial: -0, key: "a" }));
+  assert.ok(!same(address, { ...address, serial: 1 }));
+  const value = { tag: "Some", value: address };
+  assert.ok(!different(value, structuredClone(value)));
+  assert.ok(different(value, { tag: "Some", value: { ...address, key: "b" } }));
+  assert.ok(different(value, { tag: "None" }));
+});

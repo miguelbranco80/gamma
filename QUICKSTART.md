@@ -27,6 +27,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
   type Payment { key: String, attempts: Nat }
   ```
   Construct with `Payment { key: "a", attempts: 1 }`; copy-with-update via `p with { attempts: 2 }`.
+  `a == b` compares plain records by their fields, even after a round trip through storage. `!=` is its negation. Wire sequences compare in order. Compare individual plain fields of a linear resource.
 - **Enum (OR type):**
   ```gamma
   type Outcome = Paid | Failed(String)
