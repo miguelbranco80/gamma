@@ -12,7 +12,7 @@ Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ld
 
 Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#call-from-typescript) or [run Gamma as the main program](04-bench/exp4-payments/README.md#run-gamma-as-the-main-program). Both use the same source and local test recipients.
 
-[Can the same guarantees survive a different application?](04-bench/generalization.md) compares payout with [a local Git-backed file publisher](04-bench/exp5-publish/README.md).
+[What carried over from payments to a Git-backed file publisher?](04-bench/generalization.md) The same checks caught omitted prerequisites, crossed requests and two errors visible only with independent workers. [A restore experiment](journal/2026-12-14-not-yet.md) shows why a caller can still see cancellation followed by a real effect.
 
 [Require both checks before payment](04-bench/exp2-payout/payout.policy) in a separate owner file with `gamma verify --policy`. A required `witness` stops an implementation that never pays from passing by default. [Try the omissions](journal/2026-12-14-unasked-question.md).
 

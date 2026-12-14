@@ -121,3 +121,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 55. [Nothing here yet](2026-12-14-not-yet.md) holds a real command in transit across a restore and tests what it takes to cancel safely.
 56. [A debit after the ticket says Paid](2026-12-14-identical-lookups.md) compares a lost post with late and repeated deliveries across a payment upgrade.
 57. [A shared copy of the standard library](2026-12-14-shared-modules.md) reproduces a concurrent TLC parse failure and separates the evidence from a suspected CI failure.
+58. [What transferred from payments to publishing](2026-12-14-what-transferred.md) records the design verdict, its cost and the limit imposed by who can make a final promise.

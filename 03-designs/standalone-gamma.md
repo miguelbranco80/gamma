@@ -2,7 +2,7 @@
 
 **Decision confirmed 14 December 2026.** Gamma is a standalone programming language for writing safe software. Developers write the program once in `.gamma`. The compiler, verification tools and integrations ship together. Embedding means calling compiled Gamma from another application. Host-language builders, macros and embedded dialects are out of scope.
 
-The existing [compiler](../compiler/README.md) already accepts standalone source. The [shared decision tree](../compiler/src/decision.rs) now feeds both code generators for existing machines. The completed milestones below connect the research questions to executable checks. The [last experiment](../04-bench/exp3-embedding/README.md) began with thirteen handwritten Rust rules. The [new application](../04-bench/exp4-payments/README.md) derives its decisions from Gamma source.
+The existing [compiler](../compiler/README.md) already accepts standalone source. The [shared decision tree](../compiler/src/decision.rs) now feeds both code generators for existing machines. The completed milestones below connect the research questions to executable checks. The [original experiment](../04-bench/exp3-embedding/README.md) began with thirteen handwritten Rust rules. [Payments and a Git publisher](../04-bench/generalization.md) now derive their decisions from Gamma source.
 
 ## One program, two ways to run it
 
@@ -38,6 +38,18 @@ The [combined check](../04-bench/exp4-payments/README.md#model-the-participants-
 
 The [payment calculation](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) is exported separately from the checked Gamma function. Lean checks the fee rule over the full admitted range. A changed call site still passes that helper proof. [Argument export](../compiler/README.md#checking-an-outgoing-argument) now covers the four outgoing order constructions against the original task inputs. The verification command also checks stored bank requests against the original order.
 
+## What transferred to a file publisher
+
+Keep one language with two ways to express control flow. The [publication task](../04-bench/exp5-publish/publish.gamma) reads sequentially. The [indexer](../04-bench/exp5-publish/indexer.gamma) tracks a queue, a conditional update and the uncertain result. Each suspends and resumes through the same machinery as payments.
+
+The [comparison](../04-bench/generalization.md) supports three separate decisions.
+
+1. Keep `enforce` close to the command and check it while values are available. Carry the original order and the current queue assignment across recovery. Use Lean for relationships worth proving for every admitted value.
+2. Give the owner a short [policy](../04-bench/exp2-payout/payout.policy) over events. Require examples of desired work as well as invariants. Check client-visible results independently. A handler that disappears cannot enforce a predicate on its own execution.
+3. Treat the number of workers, recipient semantics and explicit progress commitments as inputs to [composition](../compiler/README.md#checking-a-task-and-a-worker-together). Both a lost payment record and a lost publication were invisible under serialization.
+
+This is a design recommendation for the tested class of durable programs. The [cost of the external checks](../04-bench/generalization.md#what-still-costs-too-much) makes authoring and reviewing them a major outstanding problem.
+
 ## What CI must tell the developer
 
 Use one verification command locally and in CI. A failure should name the promise, show the relevant Gamma source and the shortest available sequence of events, and provide a replay command. Publish machine-readable results for editors and pull requests alongside the human report.
@@ -48,4 +60,6 @@ Separate static errors, bounded TLC results, checked proofs, observed integratio
 
 Suppose a bank never received a payment. A lookup says `NotFound`. A second possibility looks identical to Gamma. The original request is still in transit and will settle later. In the [current task](../04-bench/exp4-payments/payout.gamma) both cases keep looking. This avoids an unjustified second post but can leave the caller waiting indefinitely.
 
-The next experiment should run both histories through the same adapter with delayed delivery, restart and upgrade. Identify the weakest evidence that allows another attempt or terminal refusal. Compare an authoritative rejection that fences the old request with a durable handoff to an identified reconciliation owner. Require a single settlement at most, no final refusal followed by a late debit and a visible owner for every unresolved payment. Make the availability assumptions for eventual resolution explicit. A model that assumes a successful lookup cannot decide this question.
+[The upgrade experiment](../journal/2026-12-14-identical-lookups.md) now runs both histories. The first hundred lookups and public observations are identical. If a transport can deliver the original twice, the bank has to remember its decision through the last possible delivery. [The restore experiment](../journal/2026-12-14-not-yet.md) also shows that simply asking the recipient again cannot justify cancellation. A shared durable choice works for those schedules if the receiver honors it.
+
+Next, give every unresolved ticket a visible owner. Compare a recipient's permanent refusal of the old command with a durable handoff of responsibility for reconciliation. Include interruption after reserving execution but before applying the effect. Require at most one settlement and reject any final refusal followed by a late debit. State the availability and retention assumptions needed for eventual resolution. A model that assumes a successful lookup cannot decide this question.
