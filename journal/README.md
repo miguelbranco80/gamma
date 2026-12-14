@@ -119,3 +119,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 53. [An active worker that looks idle](2026-12-14-identical-replies.md) removes each progress promise and withholds a real ledger receipt with both entries already stored.
 54. [What counts as a completed search](2026-12-14-complete-search.md) checks the last queue count instead of trusting a partial TLC log.
 55. [Nothing here yet](2026-12-14-not-yet.md) holds a real command in transit across a restore and tests what it takes to cancel safely.
+56. [A debit after the ticket says Paid](2026-12-14-identical-lookups.md) compares a lost post with late and repeated deliveries across a payment upgrade.

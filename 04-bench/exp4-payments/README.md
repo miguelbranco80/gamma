@@ -156,6 +156,8 @@ The two faithful executions reach the end of 12 observations plus the initial st
 
 [The upgrade test](release.test.ts) stops release 1 at each of the five saved states. Release 2 must produce the same two client answers before recovery, preserve every active outbox command and finish the original request with one post and one storage write. Reopening the upgraded store with release 1 must fail. Run `node --test 04-bench/exp4-payments/release.test.ts` after building the bindings.
 
+A second [upgrade experiment](../../journal/2026-12-14-identical-lookups.md) delays the original command across 50 negative lookups in each release. It distinguishes one send by Gamma, two deliveries by a transport and business effects recorded at the recipient. The confirmation key must survive a late duplicate for the recipient to suppress it.
+
 Run `npx gamma compat 04-bench/exp4-payments/payout.gamma 04-bench/exp4-payments/payout-v2.gamma --json` for the [structural checks](../../compiler/README.md#comparing-releases). The root CI command pins the original source and its protocol import to the SHA-256 digests from `2d1479e`. A future version that changes the shared declarations needs its own copy of the dependency. See `compatibility.json` in the verification artifacts for both expected and actual digests. A change to these pins still needs human review.
 
 ## Compare both entry points

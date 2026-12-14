@@ -102,3 +102,74 @@ test("a well-typed migration can strand a command when its operation still exist
     assert.equal(bank.calls("post").length, 1);
   } finally { await good.close(); }
 });
+
+test("one hundred negative lookups through an upgrade do not settle a missing post", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-unknown-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const id = '["A","same"]', order = { gross: 10001, payee: "Ann", currency: "CHF" };
+  const prefixes: unknown[] = [];
+  for (const mode of ["lost", "late", "redelivery", "forgotten"]) {
+    const db = join(dir, mode + ".sqlite");
+    const bank = new Recipients(join(dir, mode + ".bank"));
+    try {
+      bank.expect(id, order.payee, order.gross);
+      // Retain the recipient's business effects independently of its lookup keys.
+      bank.db.exec(`CREATE TABLE debits(operation TEXT);
+        CREATE TRIGGER debit AFTER INSERT ON bank
+          BEGIN INSERT INTO debits VALUES (NEW.operation); END;`);
+      const debits = () => bank.db.prepare("SELECT operation FROM debits").all().map(r => r.operation);
+      const post = bank.externals.Bank.post;
+      let deliver!: () => Promise<unknown>, sends = 0;
+      bank.externals.Bank.post = async (args, ctx) => {
+        assert.equal(++sends, 1);
+        deliver = () => post(args, ctx);
+        return { tag: "TimedOut" };
+      };
+      const opts = { db, externals: bank.externals, writer: writerProgram, verify: bank.verify };
+      const v1 = first(opts);
+      const views: unknown[] = [];
+      try {
+        const ticket = v1.for("A").submit("same", order);
+        await v1.step();
+        await v1.step();
+        for (let n = 0; n < 50; n++) {
+          await v1.step();
+          views.push([ticket.status("v1"), ticket.status("v2")]);
+        }
+      } finally { await v1.close(); }
+      const v2 = second(opts);
+      try {
+        const ticket = v2.for("A").resume("same");
+        for (let n = 0; n < 50; n++) {
+          await v2.step();
+          views.push([ticket.status("v1"), ticket.status("v2")]);
+        }
+        assert.equal(ticket.cancel(), false);
+        assert.equal(sends, 1);
+        assert.equal(bank.calls("lookup").length, 100);
+        assert.equal(bank.calls("post").length, 0);
+        assert.deepEqual(debits(), []);
+        prefixes.push({ views, queries: bank.calls("lookup") });
+        if (mode !== "lost") await deliver();
+        for (let n = 0; n < 4; n++) {
+          v2.flush();
+          await v2.step();
+        }
+        const outcome = ticket.status("v2");
+        assert.equal(outcome.status, mode === "lost" ? "Pending" : "Paid");
+        assert.equal(sends, 1);
+        assert.equal(bank.calls("write").length, Number(mode !== "lost"));
+        if (mode === "redelivery" || mode === "forgotten") {
+          // The transport redelivers the exact original after the caller saw Paid.
+          // Only this control discards the recipient's old operation record.
+          if (mode === "forgotten") bank.db.prepare("DELETE FROM bank WHERE operation=?").run(id);
+          await deliver();
+          assert.equal(bank.calls("post").length, 2);
+          assert.deepEqual(ticket.status("v2"), outcome);
+        }
+        assert.deepEqual(debits(), mode === "lost" ? [] : mode === "forgotten" ? [id, id] : [id]);
+      } finally { await v2.close(); }
+    } finally { bank.close(); }
+  }
+  for (const prefix of prefixes.slice(1)) assert.deepEqual(prefix, prefixes[0]);
+});
