@@ -1,0 +1,86 @@
+-- Gamma.permits is the actual exported Bank.pay predicate.
+theorem payment_exact (id : String) (cents : Int) (sent : String) (amount : Int) :
+    Gamma.permits id cents sent amount ↔ sent = id ∧ amount = cents := by
+  simp [Gamma.permits]
+
+-- The caller can supply a bad context to an otherwise correct program.
+theorem wrong_context : Gamma.permits "other" 4200 "other" 4200 := by
+  simp [Gamma.permits]
+
+abbrev Payment := String × Int
+abbrev Entry := String × Payment
+abbrev Approvals := String → Option Payment
+
+-- The recipient gets the operation separately and uses its own approval.
+def allowed (book : Approvals) (e : Entry) : Bool :=
+  match book e.1 with
+  | none => false
+  | some p =>
+    have : Decidable (Gamma.permits p.1 p.2 e.2.1 e.2.2) := by
+      unfold Gamma.permits
+      infer_instance
+    decide (Gamma.permits p.1 p.2 e.2.1 e.2.2)
+
+theorem authorized (book : Approvals) (e : Entry) :
+    allowed book e = true ↔ book e.1 = some e.2 := by
+  unfold allowed
+  cases book e.1 with
+  | none => simp
+  | some p =>
+    simp only [decide_eq_true_eq, payment_exact, Option.some.injEq]
+    exact ⟨fun h => (Prod.ext h.1 h.2).symm, fun h => by rw [h]; exact ⟨rfl, rfl⟩⟩
+
+-- One atomic delivery. The newest request and newest commit come first.
+def post (book : Approvals) (rows : List Entry) (e : Entry) : List Entry :=
+  if allowed book e ∧ e.1 ∉ rows.map Prod.fst then e :: rows else rows
+
+def run (book : Approvals) : List Entry → List Entry
+  | [] => []
+  | e :: earlier => post book (run book earlier) e
+
+def Exact (book : Approvals) (requests rows : List Entry) : Prop :=
+  (rows.map Prod.fst).Nodup ∧
+    ∀ e, e ∈ rows ↔ e ∈ requests ∧ book e.1 = some e.2
+
+theorem outcome (book : Approvals) (requests : List Entry) :
+    Exact book requests (run book requests) := by
+  induction requests with
+  | nil => simp [run, Exact]
+  | cons r earlier ih =>
+    obtain ⟨unique, member⟩ := ih
+    unfold Exact
+    rw [run]
+    unfold post
+    simp only [authorized]
+    split
+    · rename_i fresh
+      refine ⟨by simp [fresh.2, unique], ?_⟩
+      intro e
+      by_cases eq : e = r
+      · simp [eq, fresh.1]
+      · simp [eq, member]
+    · rename_i skipped
+      refine ⟨unique, ?_⟩
+      intro e
+      rw [List.mem_cons]
+      constructor
+      · intro present
+        obtain ⟨attempted, approved⟩ := (member e).mp present
+        exact ⟨Or.inr attempted, approved⟩
+      · rintro ⟨eq | attempted, approved⟩
+        · subst e
+          have seen : r.1 ∈ (run book earlier).map Prod.fst := by
+            apply Decidable.byContradiction
+            intro absent
+            exact skipped ⟨approved, absent⟩
+          obtain ⟨old, present, same⟩ := List.mem_map.mp seen
+          have prior := ((member old).mp present).2
+          rw [same, approved] at prior
+          have identical : r = old := Prod.ext same.symm (Option.some.inj prior)
+          exact identical.symm ▸ present
+        · exact (member e).mpr ⟨attempted, approved⟩
+
+#print axioms payment_exact
+#print axioms wrong_context
+#print axioms authorized
+#print axioms outcome

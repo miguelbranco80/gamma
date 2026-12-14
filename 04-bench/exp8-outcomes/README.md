@@ -95,3 +95,27 @@ Both broken handlers made two calls across a kill and restart. Each left one row
 In [the direct recipient tests](recipient.test.mjs), eight workers opened separate connections and waited for a common start signal. Six submitted the approved payment and two submitted another valid payment against the same authorization. The six got the same receipt, the other two got none and there was one debit. A changed amount, an unknown authorization and a conflicting first request were also refused.
 
 These tests assume a trusted mapping to the operation and retained, append-only approvals and effects. A local deduplication record in front of an unrelated bank call would leave a crash window. The bank would need to supply equivalent semantics itself. The example applications have no explicit refusal result, so the rejection tests call the recipient directly. A production integration must handle that case.
+
+## What can we prove?
+
+Run [the proof and comparison](prove.mjs) from the root after building the compiler. Install [Lean 4.22.0](../../scripts/README.md#tools) as shown here, or skip the install step if `LEAN` points to that executable.
+
+```sh
+npm run tools:lean
+out=$(mktemp -d)
+node 04-bench/exp8-outcomes/prove.mjs "$out/proof"
+cat "$out/proof/report.json"
+```
+
+[The proof](Recipient.lean.in) starts with the actual output of `gamma lean main.gamma --enforce Bank.pay`. It proves that the predicate accepts exactly the ID and amount in the supplied context, for all strings and integers. It also proves that a caller who supplies `other` as context can pay `other`. Lean has no evidence about what the caller intended.
+
+For the recipient I wrote a separate model. It starts empty, has a fixed table of approvals, reads the operation independently, and processes each request as one atomic step. It reuses the exported predicate with the recipient's own approval as context. The `outcome` theorem holds for every such table and every finite sequence of deliveries, including repetitions and conflicting payloads.
+
+- Each operation occurs at most once in the committed rows.
+- A row exists exactly when that request arrived and its body matched the approval.
+
+The second condition rules out a recipient that silently discards all requests. The theorem makes no promise of eventual delivery. It covers payment rows. It leaves the JavaScript, SQL, acknowledgments, concurrency and the compiler translation outside the proof. `#print axioms` reported only `propext` and `Quot.sound` across the four theorems and two controls. A weakened Gamma guard admits a wrong ID. Removing the uniqueness test admits a double write.
+
+[The comparison](cases.mjs) ran the SQLite implementation on all 259 histories of length zero through three over six requests. Two are approved, two swap IDs, one changes the amount and one uses an unknown operation. Lean checked the ordered commits and the last reply against each run using `by decide`. I then removed the body comparison **only from the receipt query**. All 259 histories kept the same rows. In 36, the recipient falsely acknowledged a conflicting request. Lean checked all 36 disagreements. For example, A pays `case-1` and then submits `case-2` under A. The broken query returns the receipt for `case-1`.
+
+That last test requires the request paired with its reply. A statement plus a final receipt for the authorized operation can still look correct. Keep per-attempt evidence when the promise includes rejecting conflicting requests.

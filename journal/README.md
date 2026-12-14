@@ -148,3 +148,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 82. [Two ways to pay again](2026-12-14-two-ways-to-pay-again.md) tries existing Gamma checks against a repeated write and a substituted payment ID.
 83. [Two identical statements](2026-12-14-two-identical-statements.md) compares authorizations, bank records and receipts after a pair of equally priced payments.
 84. [Two calls, one debit](2026-12-14-two-calls-one-debit.md) replays the broken handlers against a recipient that recognizes the authorization.
+85. [What a receipt answers](2026-12-14-what-a-receipt-answers.md) separates a theorem about committed rows from a claim about the request that got a receipt.
