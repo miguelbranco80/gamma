@@ -72,9 +72,9 @@ try {
     for (const [i, client] of clients.entries()) {
       for (const path of ["direct", "recovery"]) {
         const name = "example-" + (i + 1) + "-" + path;
-        const w = await witness(client, rule, join(scratch, name), path === "recovery");
+        const w = await witness(client, rule, join(dir, name), path === "recovery");
         writeFileSync(join(dir, name + ".json"), json(w.evidence));
-        report.examples[i][path] = { calls: w.calls, verdict: w.verdict.status, evidence: name + ".json" };
+        report.examples[i][path] = { calls: w.calls, verdict: w.verdict.status, evidence: name + ".json", storage: name };
       }
     }
     for (const { op, field, arg, sites } of report.forwarding) {
@@ -107,7 +107,8 @@ try {
 const summary = report.message ?? (report.states + " outcome states, " + report.examples.length +
   " examples. Direct and restart witnesses matched in SQLite. " +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
-  report.writeBound.op + " sends " + report.writeBound.status + ".");
+  (report.writeBound.status === "at-most-one" ? "At most one " + report.writeBound.op + " send." :
+    "Repeated " + report.writeBound.op + " relies on recipient deduplication."));
 process.stderr.write((report.name ?? file) + "  " + summary + "\n");
 process.stdout.write(JSON.stringify(report) + "\n");
 process.exitCode = { bounded: 0, counterexample: 11, invalid: 12, unverified: 13 }[report.status];

@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 
 const gamma = resolve(import.meta.dirname, "../compiler/bin/gamma");
 const intro = join(import.meta.dirname, "exp2-payout/intro");
@@ -80,6 +81,20 @@ test("verify automatically checks the companion and saves independently auditabl
       assert.equal(result.verdict, "matched");
       const file = join(out, "outcomes", result.evidence);
       assert.equal(run(["audit", contract, file], 0).status, "matched");
+      const state = (database, query) => {
+        const db = new DatabaseSync(join(out, "outcomes", result.storage, database + ".sqlite"), { readOnly: true });
+        try { return db.prepare(query).all().map(r => Object.values(r)); }
+        finally { db.close(); }
+      };
+      const [[receipt]] = state("recipient", "SELECT receipt FROM entries");
+      assert.equal(receipt, json(file).results[0].value.value);
+      if (result === example.recovery) {
+        assert.deepEqual(state("recipient-at-restart", "SELECT receipt FROM entries"), [[receipt]]);
+        assert.deepEqual(state("worker-at-restart", "SELECT kind, status, boot_id FROM outbox"),
+          [["Bank.pay", "Dispatched", "original"]]);
+        assert.deepEqual(state("worker", "SELECT kind, status, boot_id FROM outbox ORDER BY attempt_id"),
+          [["Bank.pay", "Settled", "original"], ["Bank.lookup", "Settled", "restarted"]]);
+      }
     }
   }
   assert.match(read(join(out, "outcomes/Outcome.cfg")), /INVARIANT AtMostOnce/);
@@ -220,7 +235,6 @@ test("a repeated write outside both samples blocks an append-only recipient", t 
 });
 
 test("a guarded process reopens the real bank, blocks a second send and checks the lookup independently", async t => {
-  const { DatabaseSync } = await import("node:sqlite");
   const source = read(join(intro, "payout.gamma"));
   const retry = source.replace("send Bank.lookup(id,", "send Bank.pay(id, cents,").replace("enter Checking", "enter Paying");
   const wrong = source.replace("send Bank.pay(id,", 'send Bank.pay("other",');

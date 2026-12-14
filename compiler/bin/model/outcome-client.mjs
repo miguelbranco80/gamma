@@ -1,5 +1,7 @@
 // Explore concrete public decisions by replaying prefixes through the
 // compiled program and the SQLite store. Never synthesize a machine state.
+import { copyFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
@@ -132,25 +134,27 @@ export function explore(c) {
 // The successful reference execution and its interrupted sibling use
 // real pending claims. The latter reopens SQLite under a new boot ID.
 // No supplied answer can stand in for the recipient's durable row.
-export async function witness(c, rule, file, lost) {
+export async function witness(c, rule, dir, lost) {
+  mkdirSync(dir);
+  const file = join(dir, "worker.sqlite");
   const { example, id, project, machine } = c;
   const clock = { now: 0 };
   const calls = [];
-  const recipient = new DatabaseSync(file + ".recipient");
+  const recipient = new DatabaseSync(join(dir, "recipient.sqlite"));
   let scope;
   try {
     recipient.exec("CREATE TABLE entries (operation TEXT NOT NULL" +
-      (rule.recipient === "idempotent" ? " UNIQUE" : "") + ", body TEXT NOT NULL) STRICT");
+      (rule.recipient === "idempotent" ? " UNIQUE" : "") + ", body TEXT NOT NULL, receipt TEXT NOT NULL) STRICT");
     const readRows = () => recipient.prepare("SELECT * FROM entries ORDER BY rowid").all()
-      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: example.receipt }));
+      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: r.receipt }));
     const send = claim => {
       const plan = claim.readonly ? example.lookup : example.write;
       calls.push({ op: claim.kind, body: claim.payload });
       compare(claim.kind === plan.op && same(claim.payload, plan.request), "Unexpected witness command",
         calls, plan.request, claim.payload);
       if (!claim.readonly) {
-        recipient.prepare("INSERT INTO entries VALUES (?, ?)" + (rule.recipient === "idempotent" ? " ON CONFLICT(operation) DO NOTHING" : ""))
-          .run(id, JSON.stringify(claim.payload));
+        recipient.prepare("INSERT INTO entries VALUES (?, ?, ?)" + (rule.recipient === "idempotent" ? " ON CONFLICT(operation) DO NOTHING" : ""))
+          .run(id, JSON.stringify(claim.payload), example.receipt);
         return example.write.ok;
       }
       requireThat(readRows().length === 1, "Recovery lookup needs a committed row");
@@ -163,6 +167,11 @@ export async function witness(c, rule, file, lost) {
       requireThat(command && !command.readonly, "Missing initial write on recovery path");
       send(command);
       scope.close();
+      scope = undefined;
+      // Last worker connection closed, so the checkpoint contains its
+      // live claim. Keep the recipient's pre-recovery row independently.
+      copyFileSync(file, join(dir, "worker-at-restart.sqlite"));
+      recipient.prepare("VACUUM INTO ?").run(join(dir, "recipient-at-restart.sqlite"));
       scope = open(c, file, "restarted", clock, send);
     }
     const work = await scope.runner.pumpUntilQuiescent(id, 65);
