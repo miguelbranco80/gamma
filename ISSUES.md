@@ -35,6 +35,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Task frames and migration.** Named waits preserve all earlier typed results. [One five-state upgrade](04-bench/exp4-payments/release.test.ts) checks both public answers and outstanding commands. Check whether a deployment can resume every live wait and validate its saved fields and pending command. Avoid retaining secrets beyond their last use.
 
+- [ ] **Identifiers across independent owners.** [Two databases](04-bench/exp4-payments/delivery.test.ts) generate identical first batch IDs. The example ledger uses per-entry operation IDs and survives. An adapter using only the batch ID loses an entry. The compiler gives both identifiers type `String`. Scope and authority of operation keys across deployments remain external requirements.
 - [ ] **Local call limits.** One typed port, one returned value, a two-entry batch and one recovery owner. The signature covers payload shape. Changed refinement predicates, whole-protocol evolution, general per-entry resource identities and unbounded batches still need separate work.
 
 ## Verification & Backends

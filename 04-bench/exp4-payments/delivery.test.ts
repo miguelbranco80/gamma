@@ -65,3 +65,42 @@ for (const target of ["post", "write"]) {
     } finally { await service.close(); bank.close(); }
   });
 }
+
+for (const byBatch of [false, true]) {
+  test("two stores with the same first batch " + (byBatch ? "lose work under batch deduplication" : "finish by operation"), async () => {
+    const bank = new Recipients(":memory:");
+    const open = () => openPayout({ db: ":memory:", writer: writerProgram, externals: bank.externals, verify: bank.verify });
+    const write = bank.externals.Storage.write;
+    const batches: string[] = [];
+    bank.externals.Storage.write = async (args, ctx) => {
+      const repeated = batches.includes(args.batch);
+      batches.push(args.batch);
+      if (byBatch && repeated) return { tag: "Submitted" };
+      return write(args, ctx);
+    };
+    const first = open(), second = open();
+    try {
+      const start = (owner: typeof first, scope: string) => {
+        bank.expect(JSON.stringify([scope, "1"]), "Ann", 10001);
+        return owner.for(scope).submit("1", { payee: "Ann", gross: 10001, currency: "CHF" });
+      };
+      const a = start(first, "A"), b = start(second, "B");
+      for (const owner of [first, second]) {
+        await owner.step();
+        await owner.step();
+        assert.ok(owner.flush());
+      }
+      await first.step();
+      await second.step();
+      assert.equal(batches.length, 2);
+      assert.equal(batches[0], batches[1]);
+      await first.step();
+      for (let i = 0; i < 100; i++) await second.step();
+      assert.equal(a.status("v2").status, "Paid");
+      assert.equal(b.status("v2").status, byBatch ? "Posted" : "Paid");
+      assert.equal(bank.calls("post").length, 2);
+      assert.equal(bank.calls("watch").length, byBatch ? 101 : 2);
+      assert.equal(bank.db.prepare("SELECT COUNT(*) AS n FROM ledger").get()!.n, byBatch ? 1 : 2);
+    } finally { await first.close(); await second.close(); bank.close(); }
+  });
+}

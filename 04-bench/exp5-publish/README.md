@@ -35,6 +35,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [The ref race](archive.test.ts) interleaves another commit between reading and updating the ref, then checks the saved bytes independently with Git. [The CLI test](file.test.ts) uses `gamma run` and the host binding on the same ticket database. It publishes bytes A, B and A again. The first revision of A is stale.
 
+[Two processes with separate ticket databases](owners.test.ts) update the same Git ref. One completes between the other's commit creation and conditional update. Removing the expected old tip from the latter in a disposable copy makes both callers report success with only one decision left in the branch history. Both evidence verifiers are active throughout.
+
 [Process tests](recovery.test.ts) stop a [child process](crash.ts) on either side of the Git update. They inspect SQLite, resume both clients, then deliver the original attempt late. The [comparison with payout](../../journal/2026-12-14-missing-write.md) explains why replay is possible here.
 
 [Two equal submissions](recovery.test.ts) exercise a plausible false winner. Both clients can receive an answer about the right bytes and the right revision. Only one operation owns the decision. The normal verifier checks the stored Git decision and a control accepts every answer to show what breaks.

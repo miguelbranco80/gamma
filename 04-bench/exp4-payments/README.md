@@ -172,4 +172,6 @@ The [test](handoff.test.ts) submits 10,001 cents under the same local ID for two
 3. Reopen again. First replay B's receipt. Then replace only the ledger entry under A's correct operation and posting. The first fails the Gamma predicate. The second reaches the trusted evidence check and rolls back.
 4. Reclaim the abandoned readonly watch after restart. The authoritative answer finishes A. The test requires two post calls, one lookup, one batch write and both clients' own receipts.
 
+[Two independent owners](delivery.test.ts) create identical first batch IDs for different payment operations. Storage uses each operation as its key and both finish. Changing the adapter to suppress repeated batch IDs leaves one ledger entry missing after 100 polls. Never treat the queue sequence as a global operation key.
+
 The local interface accepts one or two items per batch and one batch at a time. Source-level TLC checks cover progress out of the initial payment and storage writes separately. They leave lookup and readback availability to the environment. The independent database check supplies the association between a receipt and an entry. This example assumes trusted approval and bank services, one recovery owner and durable replay of an accepted batch. An operation never accepted by a remote service can remain unresolved.
