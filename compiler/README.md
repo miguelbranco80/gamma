@@ -16,6 +16,8 @@ The [decision tree](src/decision.rs) resolves each command argument to a declare
 
 [Public views](../QUICKSTART.md#public-views) cover the current schema with read-only expressions. Their result types and generated functions define the supported answers. The checker detects missing and repeated cases. Compare the actual values across releases in tests.
 
+[Keyed tasks](../QUICKSTART.md#keyed-tickets) also generate `open<Task>`. This is the application binding. Give it an authenticated scope, declared adapters, and for local calls a Writer and a synchronous evidence verifier. Use the lower-level `create<Task>` only for trusted runtime integration.
+
 ## Build & invoke
 
 From the repository root:

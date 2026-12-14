@@ -25,7 +25,7 @@ external Bank {
 }
 
 task Payout(operation: String, payee: String, currency: String, gross: Cents)
-    -> Outcome uses Approvals, Bank, Ledger {
+    -> Outcome key operation uses Approvals, Bank, Ledger {
   let permit: String = await Approvals.check(
       payment(operation, payee, currency, gross), timeout: 5s) as Authorizing {
     Granted(token) => resume token

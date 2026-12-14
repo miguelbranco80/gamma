@@ -34,6 +34,12 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  createManagedMachine,");
+        if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
+            let _ = writeln!(out, "  openTaskService, type ServiceOptions,");
+            if local.is_some() {
+                let _ = writeln!(out, "  type CompiledProgram, type StateTag, type WriterInput,");
+            }
+        }
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
         }
@@ -594,6 +600,52 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
     let _ = writeln!(out, "  }};");
     let _ = writeln!(out, "}}");
+
+    let base = to_lower_camel(&machine.name);
+    let name = &machine.name;
+    if let Some(key) = &machine.service_key {
+        let key_field = to_camel(key);
+        let _ = writeln!(out, "\nconst {base}Service = {{");
+        let _ = writeln!(out, "  machine: {machine_const}, create: create{name}, key: {key_field:?}, views: {base}Views,");
+        let _ = writeln!(out, "  inputs: {{");
+        for field in machine.params.iter().filter(|f| f.name != *key) {
+            let scalar = prog.service_scalar(&field.ty).expect("checked service field");
+            let _ = writeln!(out, "    {}: {scalar:?},", to_camel(&field.name));
+        }
+        let _ = writeln!(out, "  }},");
+        for state in &plan.states {
+            if state.reactions.iter().flat_map(|r| r.patterns).any(|p| p.event_key == "Cancel") {
+                let _ = writeln!(out, "  cancelAt: {:?},", state.source.state_tag);
+            }
+        }
+        let _ = writeln!(out, "}} as const;\n");
+        if let Some(port) = local {
+            let ExternalOp::Send { params, replies, .. } = &port.ops[0] else { unreachable!() };
+            let VariantPayload::Single(ty) = &replies[0].payload else { unreachable!() };
+            let subject = ts_type(&params[0].ty);
+            let evidence = ts_type(ty);
+            let _ = writeln!(out, "export function open{name}<W extends StateTag, WO extends StateTag, WC, WX>(");
+            let _ = writeln!(out, "  opts: ServiceOptions<{externals_ty} & WX> & {{");
+            let _ = writeln!(out, "    writer: CompiledProgram<W, WriterInput<{subject}>, WO, WC, WX>;");
+            let _ = writeln!(out, "    verify: (subject: {subject}, evidence: {evidence}) => boolean;");
+            let _ = writeln!(out, "  }},");
+            let _ = writeln!(out, ") {{");
+            let _ = writeln!(out, "  return openTaskService({base}Service, opts, store => {{");
+            let _ = writeln!(out, "    const queue = store.linkWriter({machine_const}, opts.writer.machine, opts.verify);");
+            let _ = writeln!(out, "    store.upgrade(opts.writer.machine);");
+            let _ = writeln!(out, "    const worker = opts.writer.create({{db: store, externals: opts.externals}});");
+            let _ = writeln!(out, "    return {{ name: opts.writer.machine.name, flush: queue.flush,");
+            let _ = writeln!(out, "      pump: id => worker.runner.pump(id), close: () => worker.close() }};");
+            let _ = writeln!(out, "  }});");
+        } else {
+            let _ = writeln!(out, "export function open{name}(opts: ServiceOptions<{externals_ty}>) {{");
+            let _ = writeln!(out, "  return openTaskService({base}Service, opts);");
+        }
+        let _ = writeln!(out, "}}\nexport default open{name};");
+    } else if local.is_some() && !machine.is_task {
+        let _ = writeln!(out, "\nexport const {base}Program = {{ machine: {machine_const}, create: create{name} }};");
+        let _ = writeln!(out, "export default {base}Program;");
+    }
 
     out
 }

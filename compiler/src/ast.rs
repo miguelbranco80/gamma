@@ -219,6 +219,8 @@ pub struct ViewArm {
 #[derive(Debug, Clone)]
 pub struct MachineDecl {
     pub is_task: bool,
+    /// A public ticket supplies this immutable parameter from (scope, request ID).
+    pub service_key: Option<String>,
     pub name: String,
     /// Immutable instance parameters (`machine TaskScheduler(task_id: String)`), persisted once.
     pub params: Vec<FieldDecl>,
@@ -465,5 +467,29 @@ impl Expr {
 impl ExternalDecl {
     pub fn is_local(&self) -> bool {
         self.ops.iter().any(|o| matches!(o, ExternalOp::Send { local: true, .. }))
+    }
+}
+
+impl Program {
+    /// Public request fields are JSON scalars, possibly under a refined alias.
+    /// Both the checker and generated admission function use this whitelist.
+    pub fn service_scalar(&self, ty: &TypeRef) -> Option<&'static str> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut cur = ty;
+        while seen.insert(&cur.name) && cur.args.is_empty() {
+            match cur.name.as_str() {
+                "String" => return Some("string"),
+                "Int" => return Some("integer"),
+                "Nat" => return Some("natural"),
+                "Bool" => return Some("boolean"),
+                _ => {}
+            }
+            let mut types = self.types.iter().chain(self.imported_modules.iter().flat_map(|m| &m.types));
+            cur = types.find_map(|d| match d {
+                TypeDecl::Alias { name, base, .. } if *name == cur.name => Some(base),
+                _ => None,
+            })?;
+        }
+        None
     }
 }

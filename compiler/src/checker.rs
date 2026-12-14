@@ -151,6 +151,7 @@ impl<'a> Checker<'a> {
         c.check_functions();
         c.check_externals();
         c.check_views();
+        c.check_service();
         if prog.machine.is_some() {
             c.check_terminal_and_context_linearity();
             c.check_migrations();
@@ -849,6 +850,27 @@ impl<'a> Checker<'a> {
             }
         }
         env
+    }
+
+    fn check_service(&mut self) {
+        let Some(m) = &self.prog.machine else { return };
+        let Some(key) = &m.service_key else { return };
+        if !m.params.iter().any(|p| p.name == *key && p.ty.name == "String") {
+            self.err("E0703", m.line, "a task key must name a String parameter", None);
+        }
+        if self.prog.views.is_empty() {
+            self.err("E0703", m.line, "a keyed task needs at least one public view", None);
+        }
+        for p in &m.params {
+            if self.prog.service_scalar(&p.ty).is_none() {
+                self.err("E0703", p.line, "a ticket accepts String, Bool, Int, Nat and their aliases", None);
+            }
+        }
+        for e in &self.prog.events {
+            if e.tag != "Cancel" || !matches!(e.payload, VariantPayload::Unit) {
+                self.err("E0703", e.line, "the only public ticket event is a payload-free Cancel", None);
+            }
+        }
     }
 
     fn check_views(&mut self) {

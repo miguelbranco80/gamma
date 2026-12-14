@@ -112,3 +112,39 @@ fn public_views_cover_every_state_and_produce_typed_pure_results() {
         );
     }
 }
+
+#[test]
+fn keyed_tasks_expose_scalar_admission_and_declared_views() {
+    let keyed = TASK.replace("uses Items", "key item uses Items");
+    let valid = format!("{keyed}\nview v1 -> Int {{ Waiting => 0 Returned(n) => n }}");
+    let clean = Parser::parse_source(&valid).unwrap();
+    assert!(Checker::check(&clean).is_empty());
+    let module = Module::lower(&clean).unwrap();
+    let ts = emit_typescript(&module, "insert.gamma", "@gamma/runtime");
+    assert!(ts.contains("export function openInsert"));
+    assert!(ts.contains("verify: (subject: string, evidence: number) => boolean"));
+    assert!(!ts.contains("cancelAt:"));
+    for variant in [
+        keyed,
+        valid.replace("key item", "key missing"),
+        valid.replace("Insert(item: String)", "Insert(item: String, diff: Option<Int>)"),
+        valid.replace("key item", "key count").replace("Insert(item: String)", "Insert(item: String, count: Int)"),
+        valid.replace("task Insert", "event { Cancel(String) } task Insert"),
+    ] {
+        let p = Parser::parse_source(&variant).unwrap();
+        let errors = Checker::check(&p);
+        assert!(errors.iter().any(|d| d.code == "E0703"), "{variant} {errors:?}");
+    }
+
+    let remote = valid
+        .replace("call store(item: String)", "send readonly store(item: String, timeout: Duration)")
+        .replace("Stored(Int) }", "Stored(Int) | TimedOut }")
+        .replace("Items.store(item)", "Items.store(item, timeout: 2s)")
+        .replace("resume answer", "resume answer TimedOut => retry");
+    let p = Parser::parse_source(&remote).unwrap();
+    let errors = Checker::check(&p);
+    assert!(errors.is_empty(), "{errors:?}");
+    let ts = emit_typescript(&Module::lower(&p).unwrap(), "insert.gamma", "@gamma/runtime");
+    assert!(ts.contains("return openTaskService(insertService, opts);"));
+    assert!(!ts.contains("opts.writer"));
+}

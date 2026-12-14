@@ -76,3 +76,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 10. [A wait is a schema name](2026-12-14-named-waits.md) records the first task compiled through the machine checker.
 11. [Which worker wakes up?](2026-12-14-shared-store.md) records ownership and transaction boundaries for shared recovery.
 12. [A receipt reached the wrong layer](2026-12-14-source-handoff.md) separates a locally checked posting from authoritative ledger evidence.
+13. [Who may reopen a payment?](2026-12-14-ticket-boundary.md) records the public binding, operator lock and why reads also need migration.

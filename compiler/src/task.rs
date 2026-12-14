@@ -9,6 +9,7 @@ pub(super) struct Task {
     pub(super) line: usize,
     name: String,
     params: Vec<FieldDecl>,
+    key: Option<String>,
     uses: Vec<String>,
     waits: Vec<(FieldDecl, Wait)>,
     result: TypeRef,
@@ -46,6 +47,12 @@ impl Parser {
         let params = self.parse_param_list()?;
         self.expect(TokKind::Arrow)?;
         let result = self.parse_type_ref()?;
+        let key = if self.is_kw("key") {
+            self.bump();
+            Some(self.expect_ident()?.0)
+        } else {
+            None
+        };
         self.expect_kw("uses")?;
         let mut uses = vec![self.expect_ident()?.0];
         while self.eat(TokKind::Comma) {
@@ -71,6 +78,7 @@ impl Parser {
             line,
             name,
             params,
+            key,
             uses,
             waits,
             result,
@@ -431,6 +439,7 @@ impl Task {
         Ok((
             MachineDecl {
                 is_task: true,
+                service_key: self.key,
                 name: self.name,
                 params: self.params,
                 uses: self.uses,

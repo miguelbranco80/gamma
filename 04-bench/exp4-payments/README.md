@@ -18,6 +18,24 @@ npx gamma verify 04-bench/exp4-payments/writer.gamma
 
 Both workspace commands build fresh TypeScript bindings in `generated/`. No external service or bank account is used.
 
+## Call from TypeScript
+
+```ts
+import { openPayout } from "./generated/payout.ts";
+import { writerProgram } from "./generated/writer.ts";
+
+const service = openPayout({ db, externals, verify, writer: writerProgram });
+service.start();
+const payouts = service.for(authenticatedCustomer);
+const ticket = payouts.submit("same", { payee: "Ann", currency: "CHF", gross: 10001 });
+const first = ticket.status("v1");
+const current = payouts.resume("same").status("v2");
+// At application shutdown
+await service.close();
+```
+
+The host supplies a private database path, the [typed adapters and evidence verifier](providers.ts) and the authenticated customer. `start()` drives recovery in the background. Closing the service leaves accepted work on disk. Keep one owner per database. Run `node --test 04-bench/exp4-payments/service.test.ts` after generating the bindings for a complete [example](service.test.ts) that also checks cancellation, scoped IDs, conflicts, withheld fields, error handling and restart.
+
 ## Two client versions
 
 `payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.

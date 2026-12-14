@@ -188,6 +188,27 @@ view v1 -> String {
 
 A `view` reads the current state and returns a value. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
 
+### Keyed tickets
+
+```gamma
+task Find(id: String) -> String key id uses Bank {
+  let value: String = await Bank.lookup(id, timeout: 2s) as Looking {
+    Found(answer) => resume answer
+    TimedOut => retry
+  }
+  return value
+}
+
+view v1 -> String {
+  Looking => "Pending"
+  Returned(value) => value
+}
+```
+
+`key id` reserves `id` for the service. The generated `openFind` binding constructs it from a trusted customer scope and a request ID. `service.for(customer).submit(requestId, {})` returns a ticket. `ticket.status("v1")` reads the declared answer. `resume(requestId)` reopens an existing ticket in that scope. Identical submissions are safe to repeat. Changing the body is a conflict.
+
+The key must be a `String` parameter. Other parameters can be `String`, `Bool`, `Int`, `Nat` or aliases of those. Declare at least one view. A payload-free `Cancel` is the only optional caller event (`E0703`). `ticket.cancel()` succeeds only at a wait with an explicit `on Cancel` arm. [Payout](04-bench/exp4-payments/README.md#call-from-typescript) shows the host code.
+
 ## Layer 4 — Safety & verification
 
 ### 9. `linear type` + `closes` / `close` ("cannot forget open work")

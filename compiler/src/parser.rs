@@ -801,7 +801,7 @@ impl Parser {
             handlers.push(self.parse_state_block()?);
         }
         self.expect(TokKind::RBrace)?;
-        Ok(MachineDecl { is_task: false, name, params, uses, init, handlers, line })
+        Ok(MachineDecl { is_task: false, service_key: None, name, params, uses, init, handlers, line })
     }
 
     fn parse_init_decl(&mut self) -> Result<InitDecl, String> {
