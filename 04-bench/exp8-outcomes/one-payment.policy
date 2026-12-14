@@ -1,0 +1,10 @@
+contract {
+  invariant no_second_payment:
+    always (
+      (seen(Bank.pay::Posted) || seen(Bank.pay::TimedOut) || seen(Bank.pay::UncertainCrash))
+      ==> !pending(Bank.pay)
+    )
+
+  witness paid: seen(Bank.pay::Posted) && is_terminal
+  witness recovered: seen(Bank.pay::UncertainCrash) && seen(Bank.lookup::Found) && is_terminal
+}

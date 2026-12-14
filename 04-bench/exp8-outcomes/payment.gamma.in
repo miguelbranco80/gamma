@@ -1,0 +1,6 @@
+contract {
+  enforce original_payment on Bank.pay(sent, amount) =>
+    sent == id && amount == cents
+  enforce original_lookup on Bank.lookup(sent) =>
+    sent == id
+}
