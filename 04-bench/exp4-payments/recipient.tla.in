@@ -1,0 +1,10 @@
+\* The payment recipient binds the operation and eventual delivery is
+\* assumed even when a response is lost. Confirmation can lag indefinitely
+\* without the stated progress conditions on lookup and watch.
+InitialWorld == [posted |-> {}, written |-> {}]
+Receive(w,i,ids,request,event) ==
+    CASE request = "Bank.post" -> {[w EXCEPT !.posted = @ \cup {i}]}
+      [] request = "Storage.write" -> {[w EXCEPT !.written = @ \cup InBatch(ids)]}
+      [] event = "Bank.lookup::Found" -> IF i \in w.posted THEN {w} ELSE {}
+      [] event = "Storage.watch::Confirmed" -> IF i \in w.written THEN {w} ELSE {}
+      [] OTHER -> {w}

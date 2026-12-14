@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "contract": "promises.json",
+  "recipient": "recipient.tla.in",
+  "policy": "public.tla.in",
+  "invariants": ["OneWinner", "PublishedHasRevision", "ConflictHasWinner"],
+  "witnesses": ["FirstWins", "SecondWins"],
+  "progress": [
+    ["Objects.inspect::Present", "Objects.inspect::Absent"],
+    ["Repository.current::Head/empty", "Repository.current::Head/peer"],
+    ["Repository.apply::Stored"],
+    ["Repository.find::Known/won", "Repository.find::Known/conflict", "Repository.find::Absent"]
+  ],
+  "commands": {
+    "Repository.current": { "read": true, "request": { "edit": "$edit" },
+      "replies": { "Head/empty": "-", "Head/peer": "$peer", "TimedOut": null } },
+    "Repository.apply": { "read": false,
+      "requests": {
+        "empty": { "edit": "$edit", "observed": "-", "accept": true },
+        "peer": { "edit": "$edit", "observed": "$peer", "accept": false }
+      },
+      "replies": { "Stored": null, "Moved": null, "TimedOut": null, "UncertainCrash": null } },
+    "Repository.find": { "read": true, "request": { "edit": "$edit" },
+      "replies": { "Known/won": "$won", "Known/conflict": "$conflict", "Absent": null, "TimedOut": null } }
+  }
+}

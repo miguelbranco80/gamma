@@ -16,6 +16,8 @@ Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#
 
 Check [public promises](compiler/README.md#checking-the-public-promise) against the compiled task with `gamma observe`. A counterexample shows the sequence of replies an existing client would see.
 
+[Check both halves together](compiler/README.md#checking-a-task-and-a-worker-together) with `gamma compose`. It generates a TLA+ model from two compiled participants, checks it against a supplied recipient model and replays required histories in SQLite.
+
 ## Layout
 
 ```text

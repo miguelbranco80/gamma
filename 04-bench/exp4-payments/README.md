@@ -99,6 +99,10 @@ npm --workspace gamma-exp4-payments run verify:proof
 
 These proofs cover the exported pure calculation and selected argument expressions under the original task inputs. They leave the compiler, invocation and serialization to separate checks. Matching the expression says nothing about the identity of a permit or receipt.
 
+## Shared composition check
+
+The [same compiler command](../../compiler/README.md#checking-a-task-and-a-worker-together) that checks the file publisher accepts [payment examples](pair.json), [recipient assumptions](recipient.tla.in) and [public requirements](public.tla.in). The two orders use different currencies and amounts. A posted or written item in this recipient model denotes an effect that reaches its destination even when its acknowledgment is lost. Removing that promise can strand a payment. The release comparison below also covers changes during execution.
+
 ## Model the participants together
 
 ```bash

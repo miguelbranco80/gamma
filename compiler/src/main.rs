@@ -32,6 +32,7 @@ fn print_usage() {
            gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
+           gamma compose <task.gamma> --writer <file.gamma> --model <pair.json> [--require NAME] [--json] [--out NEW_DIR]\n  \
            gamma observe <task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]\n  \
            gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
            gamma tla   <file.gamma> <out_dir>",
@@ -87,7 +88,7 @@ fn main() {
     if cmd == "compat" {
         process::exit(compat::run(input_path, &args[3..]));
     }
-    if cmd == "run" || cmd == "observe" {
+    if matches!(cmd, "run" | "observe" | "compose") {
         let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin").join(format!("{cmd}.mjs"));
         let mut node = process::Command::new("node");
         node.arg(runner).arg(env::current_exe().expect("compiler path")).args(&args[2..]);

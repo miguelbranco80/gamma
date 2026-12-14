@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "contract": "promises.json",
+  "recipient": "recipient.tla.in",
+  "policy": "public.tla.in",
+  "invariants": ["PaidHasEntry", "NegativeHasNoPosting"],
+  "witnesses": ["BothPaid"],
+  "progress": [
+    ["Approvals.check::Granted", "Approvals.check::Denied"],
+    ["Bank.lookup::Found"],
+    ["Storage.watch::Confirmed"]
+  ],
+  "commands": {
+    "Storage.write": { "read": false, "request": { "batch": "$batch", "head": "$subject", "tail": "$tail" },
+      "replies": { "Submitted": null, "TimedOut": null, "UncertainCrash": null } },
+    "Storage.watch": { "read": true, "request": { "batch": "$batch", "item": "$subject" },
+      "replies": { "Confirmed": "$proof", "TimedOut": null } }
+  }
+}

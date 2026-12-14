@@ -1,0 +1,112 @@
+------------------------- MODULE Pair -------------------------
+EXTENDS Naturals, Sequences, FiniteSets
+
+\* Generated finite tables use only concrete compiled decisions. A table
+\* index denotes a whole saved frame including the next request.
+Clients == {1, 2}
+ClientInfo(v, op, done) == [view |-> v, effect |-> op, terminal |-> done]
+WorkerInfo(order, op) == [ids |-> order, effect |-> op]
+Row(e, n, a, loc) == [event |-> e, dest |-> n, answer |-> a, at |-> loc]
+
+@SAMPLES@
+
+VARIABLES pc, waiting, active, worker, serial, world, last
+vars == <<pc, waiting, active, worker, serial, world, last>>
+View(i) == ClientNode(i,pc[i]).view
+Due(i) == ClientNode(i,pc[i]).effect
+Done(i) == ClientNode(i,pc[i]).terminal
+Finished == \A i \in Clients : Done(i)
+Assigned == active \o waiting
+WorkerDue == WorkerNode(worker).effect
+InBatch(ids) == {ids[j] : j \in DOMAIN ids}
+
+\* A recipient chooses which replies it can supply and what it persists.
+@RECIPIENT@
+
+Init ==
+    /\ pc = <<0,0>> /\ worker = 0 /\ serial = 1
+    /\ waiting = <<>> /\ active = <<>>
+    /\ world = InitialWorld
+    /\ last = <<"Start",0,"","">>
+
+Available(i,r) ==
+    IF r.event \in {"Submit","Cancel"} THEN {world}
+    ELSE Receive(world,i,<<i>>,Due(i),r.event)
+
+Client(i,allowed) ==
+    /\ Due(i) # Port
+    /\ \E r \in ClientRows(i,pc[i]) :
+         /\ allowed = {} \/ r.event \in allowed
+         /\ world' \in Available(i,r)
+         /\ pc' = [pc EXCEPT ![i] = r.dest]
+         /\ waiting' = IF ClientNode(i,r.dest).effect = Port THEN Append(waiting,i) ELSE waiting
+         /\ last' = <<r.event,i,"",r.at>>
+    /\ UNCHANGED <<active,worker,serial>>
+
+Flush ==
+    /\ worker = 0 /\ waiting # <<>>
+    /\ \E r \in Starts(waiting,serial) :
+         /\ active' = waiting /\ waiting' = <<>>
+         /\ worker' = r.dest
+         /\ serial' = serial + Len(waiting)
+         /\ last' = <<"Flush",Head(waiting),"",r.at>>
+    /\ UNCHANGED <<pc,world>>
+
+\* The only way a local answer enters the caller is the same atomic
+\* transition that consumes the current head. No local fairness assumption.
+Commit(r,i) ==
+    IF r.answer = ""
+    THEN /\ UNCHANGED <<active,pc>>
+         /\ last' = <<r.event,i,"",r.at>>
+    ELSE \E c \in ClientRows(i,pc[i]) :
+         /\ Due(i) = Port /\ c.event = r.answer
+         /\ pc' = [pc EXCEPT ![i] = c.dest]
+         /\ active' = Tail(active)
+         /\ last' = <<r.event,i,c.event,r.at>>
+
+Worker(allowed) ==
+    /\ worker # 0 /\ active # <<>>
+    /\ LET i == Head(active)
+       IN \E r \in WorkerRows(worker) :
+         /\ allowed = {} \/ r.event \in allowed
+         /\ world' \in Receive(world,i,active,WorkerDue,r.event)
+         /\ worker' = r.dest
+         /\ Commit(r,i)
+    /\ UNCHANGED <<waiting,serial>>
+
+Step(allowed) == (\E i \in Clients : Client(i,allowed)) \/ Worker(allowed)
+Next == Step({}) \/ Flush \/ (Finished /\ UNCHANGED vars)
+Scheduling ==
+    /\ \A i \in Clients : WF_vars(Client(i,{}))
+    /\ WF_vars(Flush)
+    /\ WF_vars(Worker({}))
+Progress ==
+@PROGRESS@
+Spec == Init /\ [][Next]_vars /\ Scheduling /\ Progress
+
+\* Keep the route, worker and two publicly visible waiters in agreement.
+Ownership ==
+    /\ serial \in 1..3 /\ serial + Len(waiting) <= 3
+    /\ (worker = 0) = (active = <<>>)
+    /\ WorkerNode(worker).ids = active
+    /\ InBatch(Assigned) = {i \in Clients : Due(i) = Port}
+    /\ Len(Assigned) = Cardinality(InBatch(Assigned))
+
+\* A receiver that disables every answer must not make a check vacuous.
+Enabled ==
+    /\ \A i \in Clients :
+         (Done(i) \/ Due(i) = Port) \/
+           (\E r \in ClientRows(i,pc[i]) : r.event # "Cancel" /\ Available(i,r) # {})
+    /\ (worker = 0 /\ waiting # <<>> => ENABLED Flush)
+    /\ (worker # 0 => ENABLED Worker({}))
+
+Completes == <>Finished
+
+\* Owner-written obligations on public views and independent recipient facts.
+@POLICY@
+
+Batch12 == active = <<1,2>>
+Batch21 == active = <<2,1>>
+SeparateBatches == last[1] = "Flush" /\ active # <<>> /\ serial = 3 /\ Len(active) = 1 /\ (Done(1) \/ Done(2))
+@WITNESSES@
+=============================================================

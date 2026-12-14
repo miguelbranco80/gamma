@@ -1,0 +1,7 @@
+PaidHasEntry ==
+    \A i \in Clients : View(i) = "Paid" => i \in world.posted /\ i \in world.written
+
+NegativeHasNoPosting ==
+    \A i \in Clients : View(i) \in {"Cancelled","Declined"} => i \notin world.posted
+
+BothPaid == View(1) = "Paid" /\ View(2) = "Paid"

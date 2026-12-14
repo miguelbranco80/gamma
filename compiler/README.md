@@ -110,6 +110,39 @@ The first output is `{"ready":true,"views":[...]}`. Send one JSON object per lin
 
 Use a trusted local caller that has already authenticated each scope. This channel grants administrative access to every supplied scope. Keep it private. The worker drives recovery automatically unless `--manual` is present. End of input, SIGINT and SIGTERM close the service and the adapter. Accepted work remains on disk. Programs and adapters execute with the permissions of the process. Use only trusted source.
 
+## Checking a task and a worker together
+
+Run `npm ci`, `npm run build:compiler` and install [TLC](#checking-a-contract). From the root, use a new output directory.
+
+```sh
+mkdir -p gamma-reports
+compiler/bin/gamma compose 04-bench/exp4-payments/payout-v2.gamma \
+  --writer 04-bench/exp4-payments/writer.gamma \
+  --model 04-bench/exp4-payments/pair.json --require PaidHasEntry --out gamma-reports/payments-pair
+compiler/bin/gamma compose 04-bench/exp5-publish/publish.gamma \
+  --writer 04-bench/exp5-publish/indexer.gamma \
+  --model 04-bench/exp5-publish/pair.json --require OneWinner --require SecondWins
+```
+
+Create the parent directory first if using `--out`. Omit the flag for temporary output. `--json` prints the same verdict as `report.json`. `--require` accepts a named invariant, `Completes` or a reachability witness. A missing requirement fails.
+
+### What the input means
+
+The [publisher model](../04-bench/exp5-publish/pair.json) links its [public promise](../04-bench/exp5-publish/promises.json) to worker examples, a [recipient](../04-bench/exp5-publish/recipient.tla.in) and [owner requirements](../04-bench/exp5-publish/public.tla.in). These are trusted review inputs. The TLA+ files provide operator definitions inside the generated module. Review them like code.
+
+- `commands` uses the same request and answer examples as [the public observer](#checking-the-public-promise). `$subject`, `$tail` and `$batch` are the current head, optional second request and actual batch key. Named request alternatives let the recipient distinguish complete argument tuples.
+- `InitialWorld` defines the external facts before the first submission. `Receive(w,i,ids,request,event)` returns a set of possible next worlds. The empty set disables that answer. `i` is client 1 or 2. `ids` lists assigned clients in order. A command is delivered at the modeled answer step. The receipt may survive a lost acknowledgment.
+- `progress` groups answers that must eventually occur if enabled infinitely often. The scheduler uses weak fairness. The [shared model](bin/model/Pair.tla.in) makes local delivery depend on the worker's actual answer. It does not inherit `fair` from the caller in isolation.
+- `invariants` name predicates over public `View(i)`, `Due(i)`, `Done(i)` and recipient facts in `world`. `witnesses` name situations the model must be able to reach. Private checkpoint names need never appear in these files.
+
+### What the result covers
+
+The [sampler](bin/model/worker.mjs) runs both compiled participants, including their generated validators. It checks every combination of the supplied reply examples for each reachable participant frame, even before applying recipient restrictions. An unsupported combination can therefore fail the sample check even if the recipient excludes it. Each task may issue one local call. The worker may answer its current caller and start the next command together. It holds at most two calls. A worker with more than 256 frames or a task with more than 128 stops extraction.
+
+[The generator](bin/model/render.mjs) writes a single TLA+ product. TLC explores schedules, queue ownership, enabled work, public invariants and conditional completion. Separate runs negate each requested witness. Only an actual violation with a trace establishes reachability. [Replay](bin/model/replay.mjs) follows those prefixes through the real SQLite store with the example replies. It checks stored requests, caller views, cancellation, unresolved local calls, transfers and worker completion after each step.
+
+`bounded` requires the main TLC pass and every replay. `sample-mismatch` means a compiled decision disagreed with a supplied example or enforcement rule. `counterexample` is a TLC violation. `invalid` and `unverified` give no assurance. The evidence directory includes `Pair.tla`, `Pair.cfg`, transition tables, raw logs and concrete trace indices. A witness proves a reachable finite prefix. No claim covers arbitrary values, time, competing service owners, multiple stores or arbitrary adapter code. The older [payment model](../04-bench/exp4-payments/README.md#model-the-participants-together) separately checks upgrades and additional malformed receipts.
+
 ## Checking the public promise
 
 Run these commands at the repository root after `npm ci` and `npm run build:compiler`.

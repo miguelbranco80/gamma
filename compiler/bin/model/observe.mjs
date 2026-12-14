@@ -61,7 +61,7 @@ export function identify(command, commands, path) {
   return command.kind + (variant ? "/" + variant : "");
 }
 
-function display(service, state) {
+export function display(service, state) {
   return Object.fromEntries(Object.entries(service.views).map(([key, project]) => [key, project(state)]));
 }
 

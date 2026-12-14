@@ -1,0 +1,10 @@
+OneWinner == Cardinality({i \in Clients : View(i) = "Published"}) <= 1
+
+PublishedHasRevision ==
+    \A i \in Clients : View(i) = "Published" => world.head = i /\ i \in world.recorded
+
+ConflictHasWinner ==
+    \A i \in Clients : View(i) = "Conflict" => world.head # 0 /\ world.head # i /\ i \in world.recorded
+
+FirstWins == View(1) = "Published" /\ View(2) = "Conflict"
+SecondWins == View(1) = "Conflict" /\ View(2) = "Published"
