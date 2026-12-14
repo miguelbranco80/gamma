@@ -136,3 +136,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 70. [Polling a busy ticket](2026-12-14-polling-a-busy-ticket.md) checks the second scheduling path through the ticket service.
 71. [Which work comes first?](2026-12-14-which-work-comes-first.md) checks the wake reason against the first eligible phase of a real sweep.
 72. [A green restart can write twice](2026-12-14-a-green-restart-can-write-twice.md) exercises the managed worker through 88 process kills and all 24 reply and alarm orders.
+73. [Can one worker drive four models?](2026-12-14-can-one-worker-drive-four-models.md) gives the worker responsibility for progress and checks its failure modes.

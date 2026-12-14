@@ -1,0 +1,59 @@
+# Can the same worker drive four generated models?
+
+I ran a shared [TLA+ worker](Managed.tla.in) with four unmodified application models. Each application retained its generated transitions. I replaced the application's scheduling assumptions with a worker that can claim work, wait, wake up, crash and resume. The experiment lives here. Ordinary `gamma verify` still checks the original abstraction.
+
+## Reproduce
+
+Run at the repo root with Rust, npm, Node 24.3+ in the 24 series and Java 21. Use the [pinned TLC jar](../../../../scripts/README.md#tools) or point `TLC_JAR` at a local copy and skip the download.
+
+```sh
+npm run build:compiler
+npm run tools:tlc
+node 04-bench/exp7-pi/driver/model/check.mjs
+node 04-bench/exp7-pi/driver/model/tiny.mjs
+```
+
+Give `check.mjs` an unused directory as its sole argument to keep the generated models, configurations, logs, DOT graphs and `results.json`. Without an argument it works in temporary storage. The separate [two-state probe](Tiny.tla) compares versions of TLC.
+
+## What was checked
+
+[The builder](build.mjs) runs `gamma tla` and `gamma build` on the same source. It reads timer names, handlers and possible replies from the binding and extracts literal read and write modes from the emitted protocol layout. It checks those names against the exported event relation. The worker extends the generated module and uses `Init`, `StepForEvent`, `TypeOK` and the named claims. Its configuration selects `ManagedSpec`. The application's `Spec` and `Fairness` are never conjoined with it.
+
+The application outbox names the requests that still matter. Of these, `live` are executing locally and `lost` need recovery when eligible. The rest can be claimed. A reboot forgets live execution and immediately permits recovery under a fresh boot. Recovering a read requeues it. Recovering a write delivers the application's uncertainty event. One alarm tracks whether the driver is watching deadlines. A separate retry can rescue an unobserved rejection of the last local call.
+
+| Application | Distinct states | Additional progress check starts in |
+|---|---:|---|
+| [Deadline](../deadline.gamma) | 92 | Waiting |
+| [Pi parent](../../proposal.gamma) | 232 | Delaying, Recording or Looking |
+| [Payout](../../../exp2-payout/intro/payout.gamma) | 126 | Paying or Checking |
+| [Parallel](../parallel.gamma) | 556 | Waiting |
+
+All four finite searches passed. `Settles` means eventual arrival in any terminal state from the listed states. `Clears` checks that each outstanding operation name eventually disappears and an armed application timer eventually goes away. No approval is assumed. The Pi parent may wait for a human forever. The run also checks both original `Live_settles` claims and Proposal's `Inv_has_receipt`.
+
+`NoEarlyRecovery` forbids recovering an active call. `Covered` says that when the online driver has no scan pending it cannot leave a pending command and must be watching any timer or lost call. The consistency check includes the application's types, the separation of live and lost calls and the absence of local activity while offline.
+
+## Try to break it
+
+[The harness](check.mjs) checks failed property names or temporal verdicts and the final counterexample states. All nine additional runs gave their expected results.
+
+| Edit | Result |
+|---|---|
+| Omit the scan after claiming the Deadline call | `Live_settles` still passes. A response or timeout can end the job. `Covered` fails immediately. |
+| Wait for all Parallel replies before rescanning | `Covered` fails with the next command queued and the slow request still live. |
+| Reclaim an expired live Payout attempt | `NoEarlyRecovery` fails. |
+| Leave only the delayed error retry for Payout | `Settles` still passes. This says nothing about how long it takes. |
+| Drop both rejection signals for Payout | The worker can sleep forever over an expired claim. |
+| Disable restart or allow faults forever, in separate Payout runs | One run stays offline. The other can keep cycling. Both violate `Settles`. |
+| Stop alarm delivery for Proposal | The generated `Live_settles` fails. |
+
+## What we still assume
+
+Weak fairness applies to the drive loop, alarm delivery, restart, passage of modeled time and a response or local timeout for each continuously live call. A separate fair action eventually disables crashes and adapter rejections. Any finite number may occur before then. Fairness makes no promise of a particular successful response. The approach follows the distinction between environmental assumptions and progress in [our Anvil review](../../../../02-studies/protocols-recovery-and-progress.md#tla-and-anvil--why-does-anything-happen-next).
+
+One instance runs under one recovery owner. An unrelated scan can interrupt a parked driver over an expired live call. The model tracks order, omitting numeric time, event-loop latency and real SQL errors. It treats a provider result and its reply commit together. It ignores externally visible effects of locally cancelled requests. [Process kills with an independent ledger](../README.md#restart-matrix) address a different question.
+
+These four programs have no deferred replay, local calls, numeric guards controlling scheduling, simultaneous attempts of the same operation or timer resets on same-state reentry. The model assumes those restrictions. The builder is tied to these examples and the generated formats. The hand-written worker still needs evidence of agreement with the runtime.
+
+## A toolchain control
+
+TLC 2.19 (the pinned release) reported a temporal violation for `FALSE ~> TRUE` in [Tiny](Tiny.tla). It passed the equivalent expression using an impossible predicate over a variable. The local build `2026.12.06.053005` passed both. Both rejected `TRUE ~> FALSE`. The [probe](tiny.mjs) prints the observed result for the constant case. For worker models we wrote the timer condition as membership of the state in the set of timed states, including when that set is empty. The same property then ran across all four programs. Both tools agreed on all 13 searches.

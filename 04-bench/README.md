@@ -30,7 +30,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
-- [Pi Durable on restart](exp7-pi/README.md) replays the original QuickJS and djs approval workflow, kills a worker inside the final tool, and runs a Gamma startup decision against Pi’s four SQLite scheduler fixtures. [Who wakes the worker?](exp7-pi/driver/README.md) tests Gamma’s own scheduler while a call is in flight.
+- [Pi Durable on restart](exp7-pi/README.md) replays the original QuickJS and djs approval workflow, kills a worker inside the final tool, and runs a Gamma startup decision against Pi’s four SQLite scheduler fixtures. [Who wakes the worker?](exp7-pi/driver/README.md) tests Gamma’s own scheduler while a call is in flight. A [worker model](exp7-pi/driver/model/README.md) drives four generated applications.
 
 - [One payout, two recovery decisions](exp2-payout/intro/README.md) crashes a worker after a bank debit. Both versions end in `Paid`. The bank records different totals.
 

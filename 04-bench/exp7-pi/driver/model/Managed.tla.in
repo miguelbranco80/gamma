@@ -1,0 +1,144 @@
+---- MODULE Managed ----
+EXTENDS @APP@
+\* The compiler owns Init, StepForEvent, TypeOK and the application claims.
+\* This module supplies the scheduling relation instead of importing Spec.
+CONSTANT Mode
+@INTERFACE@
+
+VARIABLE lastEvent
+application == <<vars, lastEvent>>
+VARIABLES live, lost, expired, due, scan, armed, retry, online, faults, early
+driver == <<live, lost, expired, due, scan, armed, retry, online, faults, early>>
+allVars == <<application, driver>>
+
+Pending == Work \ (live \cup lost)
+Reclaim == expired \cap (IF Mode = "early" THEN lost \cup live ELSE lost)
+HasTimer == state \in TimedStates
+Watch == HasTimer \/ lost # {}
+Priority == Reclaim # {} \/ due \/ Pending # {}
+
+Start ==
+  /\ Init /\ lastEvent = "Init"
+  /\ live = {} /\ lost = {} /\ expired = {} /\ due = FALSE
+  /\ scan = TRUE /\ armed = FALSE /\ retry = FALSE /\ online = TRUE /\ faults = TRUE /\ early = FALSE
+
+Consistent ==
+  /\ TypeOK
+  /\ Work \subseteq Ops
+  /\ live \cap lost = {} /\ live \cup lost \subseteq Work
+  /\ expired \subseteq live \cup lost
+  /\ due => HasTimer
+  /\ ~online => (~scan /\ ~armed /\ ~retry /\ live = {})
+  /\ ~(scan /\ armed)
+
+NoEarlyRecovery == ~early
+Covered == online /\ ~scan => (Pending = {} /\ (Watch => armed \/ retry))
+
+\* One commit may cancel siblings, install a new command, or arm a timer.
+\* These fixtures never replace a sibling with the same name on the same step,
+\* and never restart a timer on reentry to the same state.
+Commit(ev, retire) ==
+  /\ StepForEvent(ev) /\ lastEvent' = ev
+  /\ live' = (live \ retire) \cap Work'
+  /\ lost' = (lost \ retire) \cap Work'
+  /\ expired' = (expired \ retire) \cap Work'
+  /\ due' = IF state' = state THEN due ELSE FALSE
+  /\ scan' = (Mode # "batch" \/ live' = {})
+  /\ armed' = FALSE /\ retry' = FALSE
+  /\ early' = (early \/ (retire \cap live # {} /\ ev \in Uncertain))
+  /\ UNCHANGED <<online, faults>>
+
+Input ==
+  /\ online
+  /\ \E ev \in Inputs(state) : Commit(ev, {})
+
+Reply(op) ==
+  /\ online /\ op \in live
+  /\ \E ev \in Answers(op) : Commit(ev, {op})
+
+\* Dropped response. A full pump failure can also schedule a later fallback
+\* scan. Here the fallback is available for the last call in this instance.
+Reject ==
+  /\ online /\ faults
+  /\ \E op \in live :
+       /\ live' = live \ {op} /\ lost' = lost \cup {op}
+       /\ scan' = (scan \/ Mode \notin {"silent", "fallback"})
+       /\ armed' = (armed /\ ~scan')
+       /\ retry' = (retry \/ (Mode # "silent" /\ live' = {}))
+  /\ UNCHANGED <<application, expired, due, online, faults, early>>
+
+\* A new boot can reclaim all interrupted calls, including unexpired leases.
+Crash ==
+  /\ online /\ faults /\ state \notin TerminalStates
+  /\ online' = FALSE /\ live' = {} /\ lost' = live \cup lost /\ expired' = lost'
+  /\ scan' = FALSE /\ armed' = FALSE /\ retry' = FALSE
+  /\ UNCHANGED <<application, due, faults, early>>
+
+Restart ==
+  /\ ~online /\ Mode # "no-restart" /\ online' = TRUE /\ scan' = TRUE
+  /\ UNCHANGED <<application, live, lost, expired, due, armed, retry, faults, early>>
+
+Stabilize ==
+  /\ faults /\ Mode # "forever" /\ faults' = FALSE
+  /\ UNCHANGED <<application, live, lost, expired, due, scan, armed, retry, online, early>>
+
+TimerDue ==
+  /\ HasTimer /\ ~due /\ due' = TRUE
+  /\ UNCHANGED <<application, live, lost, expired, scan, armed, retry, online, faults, early>>
+
+LeaseDue(op) ==
+  /\ op \in (live \cup lost) \ expired /\ expired' = expired \cup {op}
+  /\ UNCHANGED <<application, live, lost, due, scan, armed, retry, online, faults, early>>
+
+Notify ==
+  /\ online /\ ~scan /\ (retry \/ (armed /\ Priority)) /\ Mode # "no-alarm"
+  /\ scan' = TRUE /\ armed' = FALSE /\ retry' = FALSE
+  /\ UNCHANGED <<application, live, lost, expired, due, online, faults, early>>
+
+\* An unrelated job may nudge this worker. No fairness is assumed for this.
+Interrupt ==
+  /\ online /\ ~scan /\ live \cap expired # {} /\ scan' = TRUE /\ armed' = FALSE
+  /\ UNCHANGED <<application, live, lost, expired, due, retry, online, faults, early>>
+
+Requeue(op) ==
+  /\ live' = live \ {op} /\ lost' = lost \ {op} /\ expired' = expired \ {op}
+  /\ scan' = TRUE /\ armed' = FALSE /\ early' = (early \/ op \in live)
+  /\ UNCHANGED <<application, due, retry, online, faults>>
+
+Recover ==
+  /\ online /\ scan
+  /\ \E op \in Reclaim :
+       IF op \in Reads THEN Requeue(op) ELSE Commit(UncertainFor(op), {op})
+
+Fire ==
+  /\ online /\ scan /\ Reclaim = {} /\ due
+  /\ Commit(Alarm(state), {})
+
+Claim ==
+  /\ online /\ scan /\ Reclaim = {} /\ ~due /\ Pending # {}
+  /\ live' = live \cup Pending /\ scan' = (Mode # "no-claim") /\ armed' = FALSE
+  /\ UNCHANGED <<application, lost, expired, due, retry, online, faults, early>>
+
+Park ==
+  /\ online /\ scan /\ ~Priority
+  /\ scan' = FALSE /\ armed' = Watch
+  /\ UNCHANGED <<application, live, lost, expired, due, retry, online, faults, early>>
+
+Drive == Recover \/ Fire \/ Claim \/ Park
+Environment == Input \/ Reject \/ Crash \/ Restart \/ Stabilize \/ Interrupt
+Time == TimerDue \/ Notify \/ (\E op \in Ops : LeaseDue(op))
+Run == Drive \/ Environment \/ Time \/ (\E op \in Ops : Reply(op))
+
+\* No promise of external input, a successful response, or successful business
+\* completion. A live call can always finish with the managed timeout.
+Cooperate ==
+  /\ WF_allVars(Drive) /\ WF_allVars(Notify) /\ WF_allVars(Restart)
+  /\ WF_allVars(TimerDue) /\ WF_allVars(Stabilize)
+  /\ \A op \in Ops : WF_allVars(LeaseDue(op)) /\ WF_allVars(Reply(op))
+
+ManagedSpec == Start /\ [][Run]_allVars /\ Cooperate
+Clears ==
+  /\ \A op \in Ops : (op \in Work) ~> (op \notin Work)
+  /\ HasTimer ~> ~HasTimer
+Settles == (state \in ProgressFrom) ~> (state \in TerminalStates)
+====

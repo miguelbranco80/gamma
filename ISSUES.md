@@ -44,6 +44,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
+
 - [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. An external policy with `seen(Elapsed)` gets `E0607`. Reducing the delay to 1 ms passes the same event-order policy. Exposing the firing to policies would still leave the elapsed duration to verify separately. The clock test exercises both programs.
 
 - [x] **The starter hides a blocked Java listener (`59c72c2`).** Three fresh projects saw a generic TLC exception. The [new message](journal/2026-12-14-first-error.md) preserves the RMI error, keeps the verdict unverified and explains how to retain the log.
@@ -96,7 +98,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **The managed client can leave work unscheduled (`3f3992b`).** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#current-results) now progress after a claim, a thrown adapter and a single reply in a parallel round.
 - [x] **Wake and execution can disagree (`68e622c`).** The [same row conditions](runtime/src/sqlite-store.ts) govern advice and action, with [independent expectations](runtime/tests/eligibility.test.ts) and [mutants](04-bench/exp7-pi/driver/eligibility.mjs).
 - [x] **A lease can expire during an active write (`832dddc`).** [Local reservations](runtime/tests/live.test.ts) keep an exact generation out of recovery until the call ends. This assumes a single recovery owner. A remote commit after a local timeout still requires application reconciliation.
-- [ ] **Justify host delivery assumptions.** Which of the [progress checks](04-bench/exp7-pi/driver/README.md#what-does-tlc-see) survive replacing assumed answer delivery with an explicit scheduling model?
+- [ ] **Relate the host model to execution.** The [combined model](04-bench/exp7-pi/driver/model/README.md) checks four applications under explicit worker assumptions. How many of those transitions correspond to the runtime?
 
 - [ ] **Timed eligibility and cutoff can drift.** A due timer does not prevent another event running first. A [real check-in](04-bench/exp6-first-use/appointments/main.gamma) needs both an absolute cutoff for eligibility and an `after` timer for progress. `after` currently takes a literal. The [boundary test](04-bench/exp6-first-use/appointments/appointments.test.mjs) checks that the two durations agree. Investigate deriving the wake time and handler guard from one saved instant.
 - [ ] **Event acknowledgment is ambiguous for callers.** An [ignored repair event](04-bench/exp6-first-use/repairs/cli.mjs) can be accepted. A state comparison only works for protocols in which every valid event changes phase. [The library](04-bench/exp6-first-use/library/main.gamma) persists an error so a caller can distinguish rejection. Investigate explicit per-command outcomes independent of stored state.

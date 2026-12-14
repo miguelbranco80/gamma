@@ -110,6 +110,8 @@ The [combination tests](../../../runtime/tests/eligibility.test.ts) force a swee
 
 ## What does TLC see?
 
+The [combined experiment](model/README.md) now drives four generated programs with the same worker model. The smaller check below isolates one lease.
+
 [The check](verify.mjs) verified `Live_settles` within the generated bounds for Deadline (6 distinct states) and Proposal (26). Proposal's claim starts at `Delaying`. It cannot say anything about a stuck `Starting`. Neither generated check runs the managed client or measures a 30 ms response time.
 
 [Host.tla](Host.tla) is a separate handwritten model of one claim whose adapter throws. The clock advances and enabled driver steps, rejection and enabled alarm delivery are weakly fair. The property asks whether every lost call eventually reaches recovery.
