@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { arithmetic } from "./arithmetic.ts";
 import { LocalQueue, type WriterInput, type LocalPort } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
@@ -337,7 +338,7 @@ export class SqliteGammaStore {
         `INSERT INTO timers (instance_id, name, due_at_ms, status) VALUES (?, ?, ?, 'Active')`,
       );
       for (const t of res.timers) {
-        const dueAt = t.absolute ? t.delayMs : now + t.delayMs;
+        const dueAt = arithmetic("+", t.absolute ? 0 : now, t.delayMs);
         insertTimer.run(instanceId, t.name, dueAt);
       }
     }
@@ -843,7 +844,8 @@ export class SqliteGammaStore {
       }>;
 
       const claims: OutboxClaim[] = [];
-      const leaseUntil = now + this.leaseDurationMs;
+      if (!pending.length) return claims;
+      const leaseUntil = arithmetic("+", now, this.leaseDurationMs);
       const updateStmt = this.db.prepare(
         `UPDATE outbox
          SET status = 'Dispatched', claim_gen = ?, boot_id = ?, lease_until_ms = ?
@@ -851,7 +853,7 @@ export class SqliteGammaStore {
       );
 
       for (const row of pending) {
-        const nextGen = row.claim_gen + 1;
+        const nextGen = arithmetic("+", row.claim_gen, 1);
         const info = updateStmt.run(nextGen, this.bootId, leaseUntil, instanceId, row.attempt_id);
         if (Number(info.changes) === 1) {
           claims.push({

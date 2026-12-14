@@ -8,6 +8,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Conflicting handler and migration names (`9b68330`).** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
 
+- [ ] **A rounded intermediate can silently lose a cent.** A [calculation](journal/2026-12-14-intermediate-cent.md) returned a valid but incorrect net. Check operands, intermediate results and literals as well as persisted values.
 - [ ] **Starting work without a tracked obligation.** Both checks can be sent with no compliance handle. Budget success then looks sufficient to advance. [Paired edits](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught) distinguish this from dropping an already created handle. Require evidence of both successes for the same intent even if a check is omitted entirely.
 - [x] **Computed refinements at sends (`210f924`).** Direct refined parameters are checked before committing a command. [Two amount controls](journal/2026-12-14-computed-amounts.md) distinguish a computed zero from an unchanged amount. Generated decoders cover nested fields (`ff6d180`). Arithmetic overflow at intermediate steps remains a separate concern.
 
@@ -65,7 +66,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Host Integration & Runtime (`runtime/`)
 
 - [x] **A failed transport releases its pump early (`44d77eb`).** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. The pump now keeps routing private and waits for the final local outcome.
-- [ ] **Pending tickets can lose their wait.** A [restart probe](journal/2026-12-14-missing-wait.md) reopened mismatched operation keys and stranded a suspended ticket by changing one flag. Validate identity, terminal state and outstanding calls when the service opens.
+- [x] **Pending tickets can lose their wait (`a12c4a1`).** A [restart probe](journal/2026-12-14-missing-wait.md) reopened mismatched operation keys and stranded a suspended ticket by changing one flag. The service now checks identity, terminal state and outstanding calls before recovery.
 
 - [x] **Multiple machines in a store (`52ee7bc`).** Filter recovery by machine owner, reject a cross-machine pump and report only committed traces. The [regressions](runtime/tests/transaction.test.ts) include nested rollback and a failing observer.
 
