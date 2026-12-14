@@ -46,6 +46,14 @@ The probe also adds a 30 ms alarm to [Parallel](parallel.gamma) and runs every o
 
 Whenever Payout stayed in `Paying` after expiry, `wake()` already said `RunnableNow`. One manual sweep at 5000 ms recovered the last variant. All three paths made exactly one payment call and one lookup. [The shared TLA+ worker](model/README.md#try-to-break-it) predicts eventual recovery in the first two cases and permits the third to stutter forever. The live test measures a finite wait. It cannot establish an infinite execution.
 
+## One store with a wall clock
+
+From the repo root after `npm run build:compiler`, run `node 04-bench/exp7-pi/driver/wall-clock.mjs`. This [opt-in trial](wall-clock.mjs) needs no Pi checkout. Each round uses a fresh SQLite file shared by three generated clients. A separate read-only connection records the actual lease expiry. It needs a responsive event loop and a stable clock. The 2.5 second sampling limit leaves room before the application's five-second timeout.
+
+I ran ten rounds each on Node 24.3.0 and 24.22.1. Every round started 48 payments. Half lost a reply, half remained open past a 25 ms lease. While those calls were still open, the 24 failed requests completed by lookup, a 30 ms alarm expired and a Parallel job finished with its slow reply withheld. Releasing the remaining calls left all 48 payments marked paid. There were 960 payment calls across both versions, 480 lookups and no duplicate calls.
+
+The shortest interval between entry to `pay` and entry to `lookup` was **24 ms**. The earliest lookup relative to the persisted lease expiry was **0 ms**. The claim precedes the adapter call. Measuring the lease from adapter entry can make a valid lookup look early. These are observations at adapter entry. They give no upper bound on latency and say nothing about remote bank behavior.
+
 ## Restart matrix
 
 [The restart test](restart.mjs) kills the managed client at a committed transition or inside an adapter. Each fresh process opens the same database and calls `start()`. There is no manual pump. An independent SQLite file records calls, effects and receipt queries without deduplication. In addition to the final tag, the test checks the entire operation sequence, text, elapsed time since approval and absence of outstanding timers or commands.
