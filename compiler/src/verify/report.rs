@@ -40,7 +40,7 @@ impl Report<'_> {
         let claims = list(self.claims.iter().map(|(name, line)| {
             let status = if self.failed.as_ref() == Some(name) {
                 "violated"
-            } else if self.status == "bounded" {
+            } else if self.control_status.unwrap_or(self.status) == "bounded" {
                 "bounded"
             } else {
                 "unverified"
@@ -83,7 +83,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
-                r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{}}}"#
+                r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -99,12 +99,19 @@ impl Report<'_> {
             list(LIMITS.iter().map(|s| string(s))),
             self.distinct.map_or("null".into(), |n| n.to_string()),
             optional(self.tlc.as_deref()),
-            string(&self.replay)
+            string(&self.replay),
+            optional(self.control_status),
+            self.outcome_json.as_deref().unwrap_or("null")
         )
     }
 
     pub(super) fn print(&self) {
         println!("{}  {}", self.status.to_uppercase(), self.file);
+        if let Some(summary) = &self.outcome_summary { println!("  {summary}"); }
+        if let Some(status) = self.control_status {
+            println!("  Outcome scope: one order per example, one delayed request, trusted recipient.");
+            println!("  Control model: {status}");
+        }
         for d in &self.diagnostics {
             let (file, line, _) = self.origin(d.line);
             let located = Diagnostic { line, ..d.clone() };

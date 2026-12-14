@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "name": "ApprovedRecord",
+  "recipient": "append",
+  "examples": [
+    {
+      "args": { "id": "case-7" }, "receipt": "record-1",
+      "values": { "review": { "first": "ONE", "second": "TWO" }, "approved": "after:ONE,TWO" }
+    },
+    {
+      "args": { "id": "case-9" }, "receipt": "record-2",
+      "values": { "review": { "first": "red", "second": "blue" }, "approved": "after:red,blue" }
+    }
+  ],
+  "before": [
+    { "op": "Tools.begin", "request": { "id": "$args.id" }, "reply": { "tag": "Saved" } },
+    { "op": "Tools.review", "request": { "id": "$args.id" }, "reply": { "tag": "Checked", "value": "$values.review" } },
+    { "event": "Approve" },
+    { "timer": "Elapsed" }
+  ],
+  "write": {
+    "op": "Tools.finish",
+    "request": { "id": "$args.id", "text": "$values.approved" },
+    "ok": { "tag": "Saved" }
+  },
+  "lookup": {
+    "op": "Tools.receipt",
+    "request": { "id": "$args.id", "text": "$values.approved" },
+    "found": { "tag": "Found" },
+    "missing": { "tag": "Missing" }
+  },
+  "confirmed": { "tag": "Done", "value": "$values.review" },
+  "unresolved": [{ "tag": "NeedsReview" }]
+}

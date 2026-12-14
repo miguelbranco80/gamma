@@ -31,8 +31,8 @@ To request cancellation during a cancellable wait send
 {"op":"cancel","scope":"shop","id":"11"}
 
 For explicit machines see gamma new --machine pickup."#),
-    ("verify", "<file.gamma> [--policy <file.policy>] [--require NAME] [--json] [--out NEW_DIR]",
-     "Check the finite TLA+ model with Java and TLC. From the checkout install TLC with npm run tools:tlc. Repeat --require for each Inv_, Live_ or Reach_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
+    ("verify", "<file.gamma> [--policy <file.policy>] [--outcomes <file.json>] [--require NAME] [--json] [--out NEW_DIR]",
+     "Check the finite TLA+ model with Java and TLC. From the checkout install TLC with npm run tools:tlc. Also checks a sibling <file>.outcomes.json or an explicit --outcomes file with Node 24 and SQLite. Repeat --require for each Inv_, Live_, Reach_ or Outcome_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
     ("compat", "<previous.gamma> <candidate.gamma> [--json]",
      "Compare declared schemas, public views, pending commands and their handlers across releases."),
     ("audit", "<outcomes.json> <history.json> [--require Outcome_NAME] [--json]",

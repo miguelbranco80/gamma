@@ -1,0 +1,68 @@
+--------------------------- MODULE Outcome ---------------------------
+EXTENDS Naturals, Sequences
+
+\* Values are numbered by exact JSON equality. See frames.json for the
+\* dictionary and the compiled client decision behind each pc.
+@INPUTS@
+
+VARIABLES example, pc, rows, posted, delayed, last
+vars == <<example, pc, rows, posted, delayed, last>>
+Order == Cases[example]
+Current == Order.frames[pc]
+Write == last # "Init" /\ Current.kind = "write"
+Read == last # "Init" /\ Current.kind = "read"
+Stop == last # "Init" /\ Current.kind = "stop"
+
+Init == /\ example \in DOMAIN Cases
+        /\ pc = 1 /\ rows = <<>> /\ posted = FALSE /\ delayed = 0 /\ last = "Init"
+
+Start == /\ last = "Init" /\ last' = "Start"
+         /\ UNCHANGED <<example, pc, rows, posted, delayed>>
+
+\* At most one original request may still be in transit. A delayed effect
+\* may arrive even after a negative lookup or a terminal result.
+Insert(value) == IF Idempotent /\ Len(rows) > 0 THEN rows ELSE Append(rows, value)
+
+Commit == /\ Write /\ ~posted
+          /\ rows' = Insert(Current.value)
+          /\ posted' = TRUE /\ last' = "Commit"
+          /\ UNCHANGED <<example, pc, delayed>>
+
+Reply == /\ posted
+         /\ pc' = Current.success /\ posted' = FALSE /\ last' = "Acknowledge"
+         /\ UNCHANGED <<example, rows, delayed>>
+
+Lose(label, dest) ==
+  /\ Write
+  /\ pc' = dest /\ posted' = FALSE /\ last' = label
+  /\ delayed' \in (IF delayed = 0 /\ ~posted THEN {0, pc} ELSE {delayed})
+  /\ UNCHANGED <<example, rows>>
+
+ArriveLate ==
+  /\ delayed # 0 /\ rows' = Insert(Order.frames[delayed].value)
+  /\ delayed' = 0 /\ last' = "ArriveLate"
+  /\ UNCHANGED <<example, pc, posted>>
+
+Lookup(label, dest) ==
+  /\ Read /\ dest # 0
+  /\ pc' = dest /\ last' = label
+  /\ UNCHANGED <<example, rows, posted, delayed>>
+
+Next ==
+  \/ Start \/ Commit \/ Reply \/ ArriveLate
+  \/ Lose("UncertainCrash", Current.crash)
+  \/ Lose("WriteTimeout", Current.timeout)
+  \/ Lookup("LookupTimeout", Current.timeout)
+  \/ (Len(rows) = 0 /\ Lookup("Missing", Current.missing))
+  \/ (Len(rows) > 0 /\ Lookup("Found", Current.success))
+
+Spec == Init /\ [][Next]_vars
+
+\* No application state names or call counts occur in the promises.
+AuthorizedWrite == Write => Current.value = Order.write
+AuthorizedLookup == Read => Current.value = Order.lookup
+AtMostOnce == Len(rows) <= 1
+AuthorizedCommit == \A i \in DOMAIN rows : rows[i] = Order.write
+DeclaredResult == Stop => Current.value \in Order.results
+HonestConfirmation == (Stop /\ Current.value = Order.confirmed) => rows = <<Order.write>>
+====================================================================

@@ -41,3 +41,108 @@ test("audit exits distinguish matched, contradicted, inconclusive and malformed 
   assert.equal(audit(3).status, "invalid");
   assert.match(run(["audit", contract, file, "--require", "Outcome_Other"], 3).message, /required/);
 });
+
+const pi = join(import.meta.dirname, "exp7-pi");
+const proposal = join(pi, "proposal.outcomes.json");
+
+function verify(t, program, owner, opts = [], status = 0) {
+  const dir = temp(t);
+  const file = join(dir, "client.gamma");
+  writeFileSync(file, program);
+  const args = ["verify", file, "--out", join(dir, "run"), ...opts];
+  if (owner) args.push("--outcomes", owner);
+  const report = run(args, status);
+  assert.deepEqual(report, json(join(dir, "run/report.json")));
+  return report;
+}
+
+test("verify automatically checks the companion and saves independently auditable restart evidence", t => {
+  const dir = temp(t);
+  const out = join(dir, "report");
+  const report = run(["verify", join(intro, "payout.gamma"), "--out", out,
+    "--policy", join(intro, "payout.policy"), "--require", "Outcome_Payment", "--require", "Inv_no_blind_retry"], 0);
+  assert.equal(report.status, "bounded");
+  assert.equal(report.controlStatus, "bounded");
+  assert.deepEqual(report.outcomes, json(join(out, "outcomes/report.json")));
+  assert.ok(report.outcomes.states > 0);
+  assert.equal(report.outcomes.examples.length, 2);
+  assert.match(report.replay, /--outcomes /);
+  for (const example of report.outcomes.examples) {
+    assert.deepEqual(example.direct.calls.map(r => r.op), ["Bank.pay"]);
+    assert.deepEqual(example.recovery.calls.map(r => r.op), ["Bank.pay", "Bank.lookup"]);
+    for (const result of [example.direct, example.recovery]) {
+      assert.equal(result.verdict, "matched");
+      const file = join(out, "outcomes", result.evidence);
+      assert.equal(run(["audit", contract, file], 0).status, "matched");
+    }
+  }
+  assert.match(read(join(out, "outcomes/Outcome.cfg")), /INVARIANT AtMostOnce/);
+  assert.match(read(join(out, "outcomes/tlc.log")), /Model checking completed/);
+  assert.equal(report.outcomes.name, "Outcome_Payment");
+});
+
+test("a wrong ID and lookup, a second debit and a fabricated result fail the installed CLI", t => {
+  const source = read(join(intro, "payout.gamma"));
+  for (const [from, to, violation] of [
+    ["Bank.pay(id, cents", 'Bank.pay("other", cents', "AuthorizedWrite"],
+    ["Bank.lookup(id,", 'Bank.lookup("other",', "AuthorizedLookup"],
+    ["Bank.pay(id, cents", "Bank.pay(id, 4200", "AuthorizedWrite"],
+    ["enter Paid(receipt)", 'enter Paid("somebody-else")', "DeclaredResult"],
+    ["enter NeedsReview", 'enter Paid("receipt-A")', "HonestConfirmation"],
+    ["on Bank.pay::{TimedOut | UncertainCrash} => {", `on Bank.pay::UncertainCrash => {
+      send Bank.pay(id, cents, timeout: 5s)
+      enter Paying
+    }
+    on Bank.pay::TimedOut => {`, "AtMostOnce"],
+  ]) {
+    const changed = source.replace(from, to);
+    assert.notEqual(changed, source);
+    const report = verify(t, changed, contract, [], 1);
+    assert.equal(report.controlStatus, "bounded");
+    assert.equal(report.status, "counterexample", JSON.stringify(report.diagnostics));
+    assert.equal(report.outcomes.violation, violation, report.outcomes.message);
+    assert.equal(report.diagnostics.at(-1).code, "E0816");
+    assert.ok(report.outcomes.trace.at(-1).at.includes("client.gamma:"));
+    if (to.includes("4200")) assert.equal(report.outcomes.trace.at(-1).example, 2);
+    if (violation === "AtMostOnce") assert.equal(report.outcomes.trace.at(-1).commits, 2);
+  }
+});
+
+test("Pi crosses approval and a real SQLite timer, then the repeated write depends on the recipient", t => {
+  const source = read(join(pi, "proposal.gamma"));
+  const good = verify(t, source, proposal);
+  assert.equal(good.outcomes.examples[1].recovery.calls[0].body.text, "after:red,blue");
+  const changed = source.replace("send Tools.receipt", "send Tools.finish").replace("enter Looking", "enter Recording");
+  const bad = verify(t, changed, proposal, [], 1);
+  assert.equal(bad.outcomes.violation, "AtMostOnce");
+  assert.equal(bad.outcomes.trace.at(-1).commits, 2);
+  const file = join(temp(t), "keyed.json");
+  writeFileSync(file, JSON.stringify({ ...json(proposal), recipient: "idempotent" }));
+  // Idempotence protects the row. It cannot make an unbounded retry loop terminate.
+  const protectedRun = verify(t, changed, file, [], 1);
+  assert.equal(protectedRun.status, "counterexample");
+  assert.equal(protectedRun.controlStatus, "counterexample");
+  assert.ok(protectedRun.claims.some(c => c.name === "Live_settles" && c.status === "violated"));
+  assert.equal(protectedRun.outcomes.status, "bounded");
+  assert.deepEqual(protectedRun.outcomes.examples[0].recovery.calls.map(r => r.op), ["Tools.finish", "Tools.finish"]);
+  assert.equal(protectedRun.outcomes.recipient, "idempotent");
+});
+
+test("a missing or weakened promise and a failure to demonstrate recovery cannot turn green", t => {
+  const source = read(join(intro, "payout.gamma"));
+  const missing = verify(t, source, null, ["--policy", join(intro, "payout.policy"), "--require", "Outcome_Payment"], 1);
+  assert.ok(missing.diagnostics.some(d => d.code === "E0806"));
+  assert.match(verify(t, source, contract, ["--require", "Outcome_Another"], 1).outcomes.message, /Missing required/);
+  const dir = temp(t);
+  const incomplete = json(contract);
+  delete incomplete.lookup.missing;
+  const file = join(dir, "missing.json");
+  writeFileSync(file, JSON.stringify(incomplete));
+  assert.match(verify(t, source, file, [], 1).outcomes.message, /complete reply coverage/);
+  const review = source.replace("on Bank.lookup::Found(receipt) => {\n      enter Paid(receipt)",
+    "on Bank.lookup::Found(receipt) => {\n      enter NeedsReview");
+  assert.notEqual(review, source);
+  const failed = verify(t, review, contract, [], 1);
+  assert.equal(failed.status, "unverified");
+  assert.match(failed.outcomes.message, /No confirmed recovery witness/);
+});

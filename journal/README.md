@@ -153,3 +153,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 87. [Two copies of the same mistake](2026-12-14-two-copies-of-the-same-mistake.md) records why the CI check compares orders and caller counts to independent expectations.
 88. [Keep the payment in the model](2026-12-14-keep-the-payment-in-the-model.md) finds both original errors with a single set of recipient properties and shows how a fixed ID can still pass.
 89. [One rule for the bank and its lookup](2026-12-14-one-rule-for-the-bank-and-its-lookup.md) moves the outcome check into the runtime and CLI.
+90. [Two verdicts, one build](2026-12-14-two-verdicts-one-build.md) records why a single durable record can coexist with a failing progress check.

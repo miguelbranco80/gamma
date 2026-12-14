@@ -1,5 +1,6 @@
 //! One program, optional owner policy and a bounded verification report. Unknown coverage and
 //! infrastructure errors both block the build. Only a complete run passes.
+mod outcomes;
 mod policy;
 mod report;
 mod tlc;
@@ -16,6 +17,7 @@ struct Options {
     json: bool,
     out: Option<PathBuf>,
     policy: Option<String>,
+    outcomes: Option<String>,
     required: Vec<String>,
 }
 
@@ -25,6 +27,7 @@ impl Options {
             json: false,
             out: None,
             policy: None,
+            outcomes: None,
             required: vec![],
         };
         let mut rest = args.iter();
@@ -38,6 +41,7 @@ impl Options {
                 "--json" => opts.json = true,
                 "--out" if opts.out.is_none() => opts.out = Some(PathBuf::from(value()?)),
                 "--policy" if opts.policy.is_none() => opts.policy = Some(value()?.clone()),
+                "--outcomes" if opts.outcomes.is_none() => opts.outcomes = Some(value()?.clone()),
                 "--require" => opts.required.push(value()?.clone()),
                 _ => return Err(format!("invalid verification option {arg}")),
             }
@@ -75,6 +79,9 @@ struct Report<'a> {
     replay: String,
     failed: Option<String>,
     tlc: Option<String>,
+    control_status: Option<&'static str>,
+    outcome_json: Option<String>,
+    outcome_summary: Option<String>,
 }
 
 impl Report<'_> {
@@ -165,7 +172,7 @@ impl Report<'_> {
             self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
-        if self.claims.is_empty() && self.witnesses.is_empty() {
+        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none() {
             self.issue(
                 "E0805",
                 machine.decl.line,
@@ -184,6 +191,7 @@ impl Report<'_> {
             }
         };
         for required in &opts.required {
+            if required.starts_with("Outcome_") && opts.outcomes.is_some() { continue; }
             if !self.claims.iter().any(|(key, _)| key == required)
                 && !self.witnesses.iter().any(|w| &w.name == required) {
                 self.issue(
@@ -271,12 +279,19 @@ impl Report<'_> {
         } else {
             return Err(outcome.error());
         }
+        if opts.outcomes.is_some() {
+            self.control_status = Some(self.status);
+            if let Err(e) = self.check_outcomes(opts) {
+                if self.status == "bounded" { self.status = "unverified"; }
+                return Err(e);
+            }
+        }
         Ok(())
     }
 }
 
 pub fn run(file: &str, args: &[String]) -> i32 {
-    let opts = match Options::parse(args) {
+    let mut opts = match Options::parse(args) {
         Ok(opts) => opts,
         Err(message) => {
             eprintln!("{message}");
@@ -284,7 +299,18 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         }
     };
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    // Use the reviewed companion by default. An explicit path is also
+    // useful when testing a copy of the program against the same promise.
+    if opts.outcomes.is_none() {
+        let companion = Path::new(file).with_extension("outcomes.json");
+        if !matches!(fs::symlink_metadata(&companion), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
+            opts.outcomes = Some(companion.to_string_lossy().into_owned());
+        }
+    }
     let mut replay = format!("gamma verify {}", quote(file));
+    if let Some(outcomes) = &opts.outcomes {
+        replay.push_str(&format!(" --outcomes {}", quote(outcomes)));
+    }
     if let Some(policy) = &opts.policy {
         replay.push_str(&format!(" --policy {}", quote(policy)));
     }
@@ -307,6 +333,9 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         replay,
         failed: None,
         tlc: None,
+        control_status: None,
+        outcome_json: None,
+        outcome_summary: None,
     };
     let output = opts
         .out

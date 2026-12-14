@@ -4,6 +4,19 @@ I repeated the [scripted approval workflow](https://notes.spacebase.org/posts/ca
 
 [Who wakes the worker?](driver/README.md) repeats the scheduling question with a live Gamma worker, a lost reply and a write that outlives its lease.
 
+## Verify the final record
+
+From the checkout root with Node 24.3+, npm, Cargo and Java 21, run
+
+```sh
+npm ci
+npm run build:compiler
+npm run tools:tlc
+compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --require Outcome_ApprovedRecord --require Live_settles
+```
+
+[The rule](proposal.outcomes.json) supplies two reviewer answers, approval and the timer. [Gamma](../../compiler/README.md#checking-a-business-outcome) then checks the final record under an append-only recipient. Replacing the receipt query with another write and returning to `Recording` produces two commits. Switching to a recipient that deduplicates each operation protects the row, but the program still fails `Live_settles` because retries can loop. No Pi installation is needed for this check.
+
 ## The same effect, two recovery policies
 
 The original workflow records `before`, computes `ONE,TWO`, runs a child conversation, waits for approval, sleeps 30 ms and records `after:ONE,TWO`. The original QuickJS and djs tests both passed. Each killed the worker while parked, delivered approval after reopening and recorded a single child and a single call for each record. Both use Pi journal replay across process death.

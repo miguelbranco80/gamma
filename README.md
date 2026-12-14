@@ -139,6 +139,18 @@ Retry   COUNTEREXAMPLE · Inv_no_blind_retry
 
 TLC found a way back to `Paying` with another payment queued. [See the crash handler in TLA+](04-bench/exp2-payout/intro/README.md#from-a-handler-to-tla) or [inspect the trace](04-bench/exp2-payout/intro/README.md#inspect-the-counterexample). TLC checks event order in a [finite model](compiler/README.md#assumptions-and-bounds). The bank’s behavior and the [actual amount](04-bench/exp4-payments/README.md#prove-the-payment-calculation) need their own checks.
 
+## Did the bank debit the right order?
+
+Change `Bank.pay(id, cents, …)` to `Bank.pay("other", cents, …)` and the states still look right. The [payment rule](04-bench/exp2-payout/intro/payout.outcomes.json) requires the authorized ID and amount. With the tools above, run from the checkout root.
+
+```sh
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma verify "$app/payout.gamma" --require Outcome_Payment --out payment-report
+compiler/bin/gamma audit "$app/payout.outcomes.json" payment-report/outcomes/example-1-recovery.json
+```
+
+[Verification](compiler/README.md#checking-a-business-outcome) explores lost replies and delayed writes for the supplied orders. It also runs the compiled client against SQLite, once normally and once across a restart. The audit compares the order, recipient rows and caller's receipt. For a live service, supply the recipient's own records.
+
 ## Try it in a new directory
 
 From the checkout root, choose an unused destination. Start with a [machine](compiler/starter/machine/README.md) for incoming events or a [task](compiler/starter/README.md) for a sequence of calls. Both compile to state machines.

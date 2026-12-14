@@ -168,6 +168,33 @@ The [sampler](bin/model/worker.mjs) runs both compiled participants, including t
 
 `bounded` requires the main TLC pass and every replay. `sample-mismatch` means a compiled decision disagreed with a supplied example or enforcement rule. `counterexample` is a TLC violation. The report records how many steps of its finite prefix SQLite reproduced or why it diverged. Replaying a prefix cannot reproduce an infinite wait. `invalid` and `unverified` give no assurance. The evidence directory includes `Pair.tla`, `Pair.cfg`, transition tables, raw logs and concrete trace indices. A witness proves a reachable finite prefix. No claim covers arbitrary values, time, two owners of the same database, more than two stores or arbitrary adapter code. The older [payment model](../04-bench/exp4-payments/README.md#model-the-participants-together) separately checks upgrades and additional malformed receipts.
 
+## Checking a business outcome
+
+Run from the checkout root with Node 24.3+, npm, Rust with Cargo and Java 21.
+
+```sh
+npm ci
+npm run build:compiler
+npm run tools:tlc
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma verify "$app/payout.gamma" --policy "$app/payout.policy" \
+  --require Inv_no_blind_retry --require Reach_recovered --require Outcome_Payment --out payment-report
+compiler/bin/gamma audit "$app/payout.outcomes.json" payment-report/outcomes/example-1-recovery.json
+```
+
+Use a fresh output path. The [payment rule](../04-bench/exp2-payout/intro/payout.outcomes.json) gives the caller's authorized request, the recipient's behavior and the results a caller may see. `verify` loads `<stem>.outcomes.json` beside the program when present. Pass `--outcomes owner.json` to use a specific copy. Pin `--require Outcome_Payment` so removing the file fails CI. Review the contents separately. A name alone cannot prevent weakening a rule.
+
+* `examples` supply machine arguments, a nonempty string receipt and optional independent `values`. In a template, `"$args.id"` and `"$values.approved"` stand for whole values. `"$receipt"` is available to a successful reply and the confirmed result. Use `"$$"` for a literal dollar sign.
+* `before` can drive a fixed setup path through request/reply pairs, events and timers. [Pi](../04-bench/exp7-pi/proposal.outcomes.json) supplies a review, approves it and advances the clock to a durable timer. This path must reach the declared write. Neither checked operation may be hidden in setup.
+* `write` and `lookup` give full request bodies and successful replies. Include `missing` when the lookup supports it. The sampler adds timeout and uncertain-write replies and requires complete tag coverage. `recipient: "append"` counts every delivery. `"idempotent"` assumes atomic deduplication by the independently assigned operation. A unique key in the recipient must justify that assumption.
+* `confirmed` and `unresolved` describe allowed terminal results. Set `view` to compare a published view instead of a raw terminal tag. A confirmed result requires exactly one matching commit. An unresolved result is safe in the model and inconclusive in an audit.
+
+The [sampler](bin/model/outcome-client.mjs) executes each decision prefix on the compiled client and SQLite. [TLC](bin/model/Outcome.tla.in) explores possible deliveries, losses, late arrivals, lookups and acknowledgments. The checker also requires the compiled program to confirm the order directly and after a committed write loses its reply. In the second execution it closes the store with a live claim and reopens it under a new boot ID. A program that always requests manual review fails this check.
+
+The JSON report separates `controlStatus` and `outcomes.status`. Both must pass. Under `outcomes/` inspect the rule, sampled frames and value dictionary, generated model and configuration, TLC log and both histories for each example. `E0816` identifies an outcome failure. A counterexample has a failing value or a trace. An unsupported exploration or missing witness cannot pass.
+
+**Scope.** One machine or task, one authorization per example, at most 32 examples and 64 distinct decision frames each. After setup the model allows one pending request, one delayed delivery and a fixed clock. Local transfers, further input handlers, deferred inputs, cutoffs, extra commands and active timers require a different model. Only the supplied setup and payloads are sampled. Recipient behavior is assumed. The independent [history check](#checking-an-archived-history) and [adapter guard](../runtime/README.md#guarding-both-routes-to-success) apply to actual operations. No proof of eventual delivery follows from the six safety invariants.
+
 ## Checking an archived history
 
 Run the check on an [independent payment instruction](../04-bench/exp2-payout/intro/history.json) with the [payment rule](../04-bench/exp2-payout/intro/payout.outcomes.json).
@@ -230,7 +257,7 @@ Inside a contract, `holds(State.field)` reads the live bit for a direct `Option<
 
 For `witness can_pay: pending(Bank.post)`, `gamma verify` first checks the main model. It then tries to disprove that a pending post is impossible. A named violation with a trace, including a single initial state, is required. `report.json` keeps these positive paths under `witnesses`, separate from errors. This establishes existence in the abstraction, which can allow paths absent from the implementation. `gamma tla` also writes one `<module>.Reach_<name>.cfg` per witness. Running the main configuration alone omits those searches.
 
-All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_`, `Live_` or `Reach_`. This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
+All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_`, `Live_`, `Reach_` or [`Outcome_`](#checking-a-business-outcome). This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
 
 | Result | Meaning |
 | --- | --- |

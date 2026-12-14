@@ -23,6 +23,20 @@ No npm install or real banking service is involved. The [driver](demo.mjs) compi
 
 The original machine calls `Bank.lookup` and gets `receipt-1`. The changed version calls `Bank.pay` again and gets `receipt-2`. This bank deliberately records every call. The driver checks both transition histories, the returned receipts, the IDs and amounts in the ledger, then removes the temporary copies.
 
+## Verify the debit
+
+After the demo, use Java 21 and Node 24.3+ from the checkout root.
+
+```sh
+npm run tools:tlc
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma verify "$app/payout.gamma" --policy "$app/payout.policy" \
+  --require Outcome_Payment --require Inv_no_blind_retry --require Reach_recovered
+compiler/bin/gamma audit "$app/payout.outcomes.json" "$app/history.json"
+```
+
+The [outcome rule](payout.outcomes.json) checks which order the client sent, which debit committed and which receipt the caller saw. The [control policy](payout.policy) also prohibits a blind retry. Change just the payment ID to `"other"` to see the difference. The same sequence of states now fails `AuthorizedWrite`. [Limits and evidence](../../../compiler/README.md#checking-a-business-outcome).
+
 ## Read the machine
 
 The first command above built the compiler. From the checkout root, inspect which handlers can run in `Paying`.
