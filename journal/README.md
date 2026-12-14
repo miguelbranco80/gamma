@@ -98,3 +98,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 32. [When the test sees two different commits](2026-12-14-observer-snapshot.md) makes an intermittent CI failure reproducible.
 33. [A cancelled payout with a job still running](2026-12-14-wrong-cancellation.md) reproduces a one-line change missed by the full suite.
 34. [Two copies of one address](2026-12-14-record-equality.md) finds a surprising result in a four-line pure program.
+35. [The request, the answer and the model](2026-12-14-enforcing-the-subject.md) separates a type check, execution and model coverage.

@@ -2,6 +2,8 @@
 
 13 December 2026 · Gamma `8bead6b` · local experiments in disposable copies. No change to the compiler, runtime, application or tests. All external services below are in-process fakes. There were no payments.
 
+**14 December update.** The [new command predicates](../journal/2026-12-14-enforcing-the-subject.md) reject the changed amount in Gamma and on a stored outbox command. A provider can still change what it actually does after dispatch. The table below records the original baseline.
+
 ## The same mistake on both sides of the compiler
 
 **A request for 100 passed compliance on 1 and reached the bank for 100. All 20 payout tests passed.** We reproduced this in two different ways. Each starts from the original program. These are deliberately introduced faults. The original implementation rejected 100 under this test policy.

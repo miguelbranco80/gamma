@@ -354,6 +354,56 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       "Bank.bank_lookup": { mode: "read", payload: ["record", { key: "String" }],
         replies: { Found: "ReceiptId", NotFound: null, TimedOut: null } },
     },
+    rules: [
+      { name: "budget_order", line: 407, operation: "Checks.run_budget",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const owner = ($request as { req: RequestId }).req;
+          const units = ($request as { amount: Amount }).amount;
+          return (($same(owner, req)) && ($same(units, amount)));
+        } },
+      { name: "compliance_order", line: 409, operation: "Checks.run_compliance",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const owner = ($request as { req: RequestId }).req;
+          const units = ($request as { amount: Amount }).amount;
+          return (($same(owner, req)) && ($same(units, amount)));
+        } },
+      { name: "budget_target", line: 411, operation: "Checks.cancel_budget",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const owner = ($request as { req: RequestId }).req;
+          const job = ($request as { checkId: string }).checkId;
+          return (($same(owner, req)) && ($same(job, $arith("+", req, ":budget"))));
+        } },
+      { name: "compliance_target", line: 413, operation: "Checks.cancel_compliance",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const owner = ($request as { req: RequestId }).req;
+          const job = ($request as { checkId: string }).checkId;
+          return (($same(owner, req)) && ($same(job, $arith("+", req, ":compliance"))));
+        } },
+      { name: "authorized_payment", line: 415, operation: "Bank.bank_payout",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const approval = ($request as { token: ApprovalToken }).token;
+          const units = ($request as { amount: Amount }).amount;
+          const bankKey = ($request as { key: string }).key;
+          return ((($same(approval.req, req)) && ($same(units, amount))) && ($same(bankKey, $arith("+", "payout:", req))));
+        } },
+      { name: "lookup_target", line: 417, operation: "Bank.bank_lookup",
+        test($ctx, $request, $answer) {
+          const req = ($ctx as PayoutFlowContext).req;
+          const amount = ($ctx as PayoutFlowContext).amount;
+          const bankKey = ($request as { key: string }).key;
+          return ($same(bankKey, $arith("+", "payout:", req)));
+        } },
+    ],
   }),
 
   extractContext(args): PayoutFlowContext {

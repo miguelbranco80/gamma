@@ -1,16 +1,18 @@
 // The source checker and the archive must agree before CI reports coverage.
-export function modelCoverage({ name, file, required }, report) {
+export function modelCoverage({ name, file, required, rules = {} }, report) {
   const ok = report?.schema === 1 && report.status === "bounded" && report.file === file &&
     Number.isSafeInteger(report.distinctStates) && report.distinctStates > 0 &&
     report.bounds?.instances === 1 && report.bounds.maxDeferred === 2 &&
     Array.isArray(report.claims) && report.claims.every(c => c.status === "bounded" && c.line > 0) &&
     required.every(key => report.claims.filter(c => c.name === key).length === 1) &&
+    Array.isArray(report.runtimeOnly) && Object.entries(rules).every(([name, target]) =>
+      report.runtimeOnly.filter(r => r.name === name && r.target === target && r.line > 0).length === 1) &&
     report.diagnostics?.length === 0 && report.limitations?.length > 0 &&
     Array.isArray(report.assumptions) && Array.isArray(report.weakFairness);
   if (!ok) return { name: "Evidence " + name, ok: false };
   return {
     name: "Evidence " + name, ok, program: name, states: report.distinctStates,
-    claims: report.claims.length, assumptions: report.assumptions.length, fairness: report.weakFairness.length,
+    rules: report.runtimeOnly.length, claims: report.claims.length, assumptions: report.assumptions.length, fairness: report.weakFairness.length,
     report: name + "/report.json",
   };
 }
@@ -20,10 +22,10 @@ export function renderSummary(results) {
   const summary = ["## Gamma verification", "",
     failed.length ? "**Failed** · " + failed.map(r => r.name).join(", ") : "**Passed** · " + results.length + " checks",
     "", "### Single-machine TLC checks", "",
-    "Each row covers one instance and at most two deferred event tags. Counts describe the explored model. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
-    "", "| Program | States | Properties | Assumptions | Fairness clauses |", "|---|---:|---:|---:|---:|"];
+    "Each row covers one instance and at most two deferred event tags. Runtime rules are checked during execution and excluded from the TLC property count. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
+    "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules |", "|---|---:|---:|---:|---:|---:|"];
   for (const r of results.filter(r => r.program && r.ok)) {
-    summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} |`);
+    summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} |`);
   }
   summary.push("", "### How to read the other checks", "",
     "- `proofs/report.json` covers the exported payment calculation and four argument selectors. It trusts the translation to Lean.",

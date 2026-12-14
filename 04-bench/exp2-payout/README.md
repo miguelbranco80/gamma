@@ -30,6 +30,8 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
 
 The [correlation tests](tests/correlation.test.ts) also check what is still running at an idempotent recipient after `Cancel`. This caught a [wrong-job edit](../../journal/2026-12-14-wrong-cancellation.md) that left the generated model unchanged.
 
+Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two order amounts and owners, cancellation IDs, the approval request, payout amount and bank key, and the lookup key. Run `node --test --test-name-pattern=same-typed 04-bench/verify-cli.test.mjs` from the root after building the compiler to replay the [changes](../../journal/2026-12-14-enforcing-the-subject.md). The model still has five invariants and four liveness properties.
+
 ## How to Run
 
 From the repository root (after `npm install` and `npm run build:compiler`):

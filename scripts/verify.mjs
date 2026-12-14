@@ -40,6 +40,11 @@ const programs = [
     file: "04-bench/exp2-payout/payout.gamma",
     name: "PayoutFlow",
     binding: "payout-flow.ts",
+    rules: {
+      budget_order: "Checks.run_budget", compliance_order: "Checks.run_compliance",
+      budget_target: "Checks.cancel_budget", compliance_target: "Checks.cancel_compliance",
+      authorized_payment: "Bank.bank_payout", lookup_target: "Bank.bank_lookup",
+    },
     required: ["Inv_no_terminal_with_live_check", "Inv_paid_requires_approval",
       "Inv_checks_keep_requests", "Inv_drains_keep_requests", "Inv_requests_have_handles",
       "Live_checking_eventually_progresses", "Live_draining_eventually_finishes",
@@ -78,7 +83,7 @@ function checkSnapshot(file, compiled) {
   if (!ok) annotate(file, 1, "Generated file differs. Run the workspace build:gamma and tla:gamma scripts.");
 }
 
-function verify({ name, binding, file, required }) {
+function verify({ name, binding, file, required, rules }) {
   const dest = path.join(out, name);
   const ok = gate("Bounded model " + name, gamma, "verify", file, "--out", dest,
     ...required.flatMap(key => ["--require", key]));
@@ -87,7 +92,7 @@ function verify({ name, binding, file, required }) {
     for (const d of report.diagnostics) annotate(file, d.line, d.code + " " + d.message);
     return;
   }
-  const evidence = modelCoverage({ name, file, required },
+  const evidence = modelCoverage({ name, file, required, rules },
     JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8")));
   results.push(evidence);
   if (!evidence.ok) annotate(file, 1, "Missing or inconsistent evidence in " + name + "/report.json");

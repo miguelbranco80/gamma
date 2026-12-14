@@ -1323,6 +1323,12 @@ Live_approval_eventually_finishes == ((state = "WaitingApproval") ~> (((state = 
 
 Live_settling_eventually_finishes == ((((state = "Paying") \/ (state = "Reconciling")) \/ (state = "RetryWait")) ~> (((state = "Paid") \/ (state = "Rejected")) \/ (state = "NeedsReconciliation")))
 
+\* Runtime only (outside this model): budget_order on Checks.run_budget
+\* Runtime only (outside this model): compliance_order on Checks.run_compliance
+\* Runtime only (outside this model): budget_target on Checks.cancel_budget
+\* Runtime only (outside this model): compliance_target on Checks.cancel_compliance
+\* Runtime only (outside this model): authorized_payment on Bank.bank_payout
+\* Runtime only (outside this model): lookup_target on Bank.bank_lookup
 \* ASSUMES A1_atomic_db: SQLite store commits state, timers, deferred inbox, and outbox atomically.
 \* ASSUMES A2_timer_progress: Host timers and external send timeouts/expiries eventually fire.
 \* ASSUMES A3_drain_progress: External cancel_budget/cancel_compliance eventually confirm Drained under retry.

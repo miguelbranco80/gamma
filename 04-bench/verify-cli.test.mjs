@@ -367,3 +367,44 @@ test("a runtime guard can stop a command that the bounded model admits", async t
   assert.equal(store.db.prepare("SELECT 1 FROM outbox").get(), undefined);
   assert.equal(verify(edited, ["--require", "Inv_same_job"]).status, "unverified");
 });
+
+test("same-typed edits fail on both initial and restored payout commands", async t => {
+  const { input } = fixture(t);
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const app = path.join(import.meta.dirname, "exp2-payout");
+  const source = readFileSync(path.join(app, "payout.gamma"), "utf8");
+  writeFileSync(path.join(path.dirname(input), "approval.gamma"), readFileSync(path.join(app, "approval.gamma")));
+  const cancel = /on Cancel => \{[^}]*\}[^}]*Checks.cancel_compliance\(req, ch\.check_id,/;
+  for (const [name, changed] of [
+    ["compliance_target", source.replace(cancel, text => text.replace("ch.check_id", "req"))],
+    ["compliance_order", source.replace("Checks.run_compliance(req, amount,", "Checks.run_compliance(req, 1,")],
+    ["unchanged", source.replace("Checks.run_compliance(req, amount,", "Checks.run_compliance(req, amount + 0,")],
+  ]) {
+    assert.notEqual(changed, source, name);
+    writeFileSync(input, changed);
+    const file = input + "." + name + ".ts";
+    const build = spawnSync(gamma, ["build", input, file, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+      { encoding: "utf8" });
+    assert.equal(build.status, 0, build.stderr);
+    const { payoutFlowMachine: m } = await import(pathToFileURL(file).href);
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: name });
+    t.after(() => store.close());
+    const submit = () => store.createInstance(m, "job", { req: "x", amount: 100 });
+    const stop = () => store.dispatchEvent(m, "job", { kind: "Cancel" });
+    if (name === "compliance_order") {
+      assert.throws(submit, /Contract compliance_order/);
+      assert.equal(store.getState("job"), null);
+    } else if (name === "compliance_target") {
+      submit();
+      assert.throws(stop, /Contract compliance_target/);
+      assert.equal(store.getState("job").state.tag, "Checking");
+      assert.deepEqual(store.claimPendingOutbox("job", 0).map(c => c.kind), ["Checks.run_budget", "Checks.run_compliance"]);
+    } else {
+      submit();
+      stop();
+      store.db.prepare("UPDATE outbox SET payload_json=? WHERE kind='Checks.cancel_compliance'")
+        .run(JSON.stringify({ req: "x", checkId: "x:budget" }));
+      assert.throws(() => store.upgrade(m), /Contract compliance_target/);
+    }
+  }
+});

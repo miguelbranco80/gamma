@@ -404,6 +404,19 @@ contract {
   liveness settling_eventually_finishes:
     always ((in Paying || in Reconciling || in RetryWait) ~> (in Paid || in Rejected || in NeedsReconciliation))
 
+  enforce budget_order on Checks.run_budget(owner, units) =>
+    owner == req && units == amount
+  enforce compliance_order on Checks.run_compliance(owner, units) =>
+    owner == req && units == amount
+  enforce budget_target on Checks.cancel_budget(owner, job) =>
+    owner == req && job == req + ":budget"
+  enforce compliance_target on Checks.cancel_compliance(owner, job) =>
+    owner == req && job == req + ":compliance"
+  enforce authorized_payment on Bank.bank_payout(approval, units, bank_key) =>
+    approval.req == req && units == amount && bank_key == "payout:" + req
+  enforce lookup_target on Bank.bank_lookup(bank_key) =>
+    bank_key == "payout:" + req
+
   assumes A1_atomic_db:       "SQLite store commits state, timers, deferred inbox, and outbox atomically."
   assumes A2_timer_progress:  "Host timers and external send timeouts/expiries eventually fire."
   assumes A3_drain_progress:  "External cancel_budget/cancel_compliance eventually confirm Drained under retry."
