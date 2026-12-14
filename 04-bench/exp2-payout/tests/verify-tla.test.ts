@@ -15,7 +15,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 
@@ -219,8 +219,7 @@ INVARIANT Inv_requests_have_handles
     fs.writeFileSync(path.join(workDir, "PayoutFlowTrace.tla"), traceTla, "utf8");
     fs.writeFileSync(path.join(workDir, "PayoutFlowTrace.cfg"), traceCfg, "utf8");
 
-    const res = spawnSync(
-      "java",
+    const res = runTlc(
       [
         "-XX:+UseParallelGC",
         "-cp",
@@ -330,7 +329,7 @@ external Host {`)
       fs.writeFileSync(input, text);
       return spawnSync(GAMMA_BIN, ["tla", input, work], { encoding: "utf8" });
     };
-    const tlc = () => spawnSync("java", ["-XX:+UseParallelGC", "-cp", TLC_JAR,
+    const tlc = () => runTlc(["-XX:+UseParallelGC", "-cp", TLC_JAR,
       "tlc2.TLC", "-workers", "1", "-cleanup", "Drain"], { encoding: "utf8", cwd: work });
     try {
       const ref = generate(source);

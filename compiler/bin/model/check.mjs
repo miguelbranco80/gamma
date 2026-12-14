@@ -1,15 +1,14 @@
-import { spawnSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { requireThat } from "./load.mjs";
-import { tlcSummary } from "../../tlc.mjs";
+import { runTlc, tlcSummary } from "../../tlc.mjs";
 
 export function check(out, name, cfg) {
   const jar = resolve(process.env.TLC_JAR ?? fileURLToPath(new URL("../../../tools/tla2tools.jar", import.meta.url)));
   requireThat(existsSync(jar), "TLC unavailable. Set TLC_JAR to a local tla2tools.jar");
   writeFileSync(join(out, name + ".cfg"), cfg);
-  const run = spawnSync("java", [
+  const run = runTlc([
     "-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC", "-workers", "1",
     "-fp", "0", "-seed", "1", "-cleanup", "-config", name + ".cfg", "Pair.tla",
   ], { cwd: out, encoding: "utf8", timeout: 120000, maxBuffer: 16 * 1024 * 1024 });

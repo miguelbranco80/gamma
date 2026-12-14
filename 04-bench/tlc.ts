@@ -1,15 +1,14 @@
 // Keep the original model and every property enabled for the verdict.
 // TLC 2.19 can print only "Temporal properties were violated". Diagnose
 // that result by reproducing it one property at a time in the same model.
-import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 
 export function modelCheck(jar: string, model: string, config: string) {
   const cwd = path.dirname(model);
   function run(cfg: string) {
-    const child = spawnSync("java", [
+    const child = runTlc([
       "-XX:+UseParallelGC", "-cp", path.resolve(jar), "tlc2.TLC",
       "-workers", "1", "-fp", "0", "-seed", "1", "-cleanup", "-config", cfg, model,
     ], { encoding: "utf8", cwd });

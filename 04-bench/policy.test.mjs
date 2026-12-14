@@ -88,6 +88,10 @@ test("an implementation that rejects every payment cannot pass by avoiding the b
   const out = process.env.GAMMA_REFUSAL_EVIDENCE ?? join(dir, "refusal");
   const result = verify(refusal, "unverified", true, out);
   const why = JSON.stringify(result.diagnostics);
+  const log = readFileSync(join(out, "tlc.log"), "utf8");
+  if (log.includes("TLC2 Version 2.19 ")) {
+    assert.match(log.replaceAll("\\", "/"), /\/gamma-verify-[^/]+\/modules\/Naturals\.tla/);
+  }
   assert.deepEqual(result.diagnostics.map(d => [d.code, d.file]),
     [["E0814", rules], ["E0814", rules]], why);
   assert.deepEqual(result.witnesses.map(w => [w.name, w.status]), [

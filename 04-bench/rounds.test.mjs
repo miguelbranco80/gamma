@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SqliteGammaStore } from "@gamma/runtime";
-import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 import { compile } from "../compiler/bin/model/load.mjs";
 import { Archive, EMPTY } from "./exp5-publish/archive.ts";
 import { adapters } from "./exp5-publish/adapters.ts";
@@ -223,7 +223,7 @@ test("the isolated worker detects a retry loop unless the model forces timeouts 
     const folder = mkdtempSync(join(root, name));
     copyFileSync(join(dir, "Indexer.cfg"), join(folder, "Indexer.cfg"));
     writeFileSync(join(folder, "Indexer.tla"), code);
-    const proc = spawnSync("java", ["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
+    const proc = runTlc(["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
       "-workers", "1", "-seed", "1", "-fp", "0", "-cleanup", "-config", "Indexer.cfg", "Indexer"],
       { cwd: folder, timeout: 30_000, encoding: "utf8" });
     assert.ifError(proc.error);

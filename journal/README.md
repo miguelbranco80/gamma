@@ -120,3 +120,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 54. [What counts as a completed search](2026-12-14-complete-search.md) checks the last queue count instead of trusting a partial TLC log.
 55. [Nothing here yet](2026-12-14-not-yet.md) holds a real command in transit across a restore and tests what it takes to cancel safely.
 56. [A debit after the ticket says Paid](2026-12-14-identical-lookups.md) compares a lost post with late and repeated deliveries across a payment upgrade.
+57. [A shared copy of the standard library](2026-12-14-shared-modules.md) reproduces a concurrent TLC parse failure and separates the evidence from a suspected CI failure.

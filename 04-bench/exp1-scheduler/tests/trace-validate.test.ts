@@ -5,11 +5,10 @@
 // TLC rejects the trace with Deadlock at the exact divergent step!
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 import { describe, it } from "node:test";
 import {
   createRunner,
@@ -122,8 +121,7 @@ INVARIANT Inv_completed_requires_approval
   fs.writeFileSync(path.join(workDir, "TaskSchedulerTrace.tla"), traceTla, "utf8");
   fs.writeFileSync(path.join(workDir, "TaskSchedulerTrace.cfg"), traceCfg, "utf8");
 
-  const res = spawnSync(
-    "java",
+  const res = runTlc(
     [
       "-XX:+UseParallelGC",
       "-cp",

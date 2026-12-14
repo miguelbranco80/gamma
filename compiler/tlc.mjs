@@ -1,3 +1,16 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// TLC 2.19 uses fixed temporary files for standard modules. Isolate their
+// extraction and deletion even when several test processes run at once.
+export function runTlc(args, options) {
+  const scratch = mkdtempSync(join(tmpdir(), "gamma-tlc-"));
+  try { return spawnSync("java", ["-Djava.io.tmpdir=" + scratch, ...args], options); }
+  finally { rmSync(scratch, { recursive: true, force: true }); }
+}
+
 // A progress line may show an empty queue before temporal checking is
 // complete. Failed runs still need their state counts for counterexamples.
 export function tlcSummary(log, status) {

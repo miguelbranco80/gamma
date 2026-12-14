@@ -100,7 +100,14 @@ impl Workspace {
     fn invoke(&self, jar: &Path, name: &str, config: &str) -> io::Result<Outcome> {
         let path = self.dir.join("tlc.log");
         let file = File::create(&path)?;
+        // TLC 2.19 extracts built-in modules under fixed names in java.io.tmpdir.
+        // A concurrent checker must not truncate or remove this run's modules.
+        let modules = self.dir.join("modules");
+        fs::create_dir_all(&modules)?;
+        let mut temp = std::ffi::OsString::from("-Djava.io.tmpdir=");
+        temp.push(modules);
         let mut child = Command::new("java")
+            .arg(temp)
             .args(["-XX:+UseParallelGC", "-Xmx1g", "-cp"])
             .arg(jar)
             .args([

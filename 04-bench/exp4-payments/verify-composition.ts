@@ -1,11 +1,10 @@
-import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { compile, replaceOnce, type Edit } from "./compile.ts";
 import { sample } from "./samples.ts";
-import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 import { observe, render } from "./observe.ts";
 
 const app = import.meta.dirname;
@@ -96,7 +95,7 @@ async function check(c: Control) {
       writeFileSync(join(dir, "Replay.cfg"), "SPECIFICATION Run\nCHECK_DEADLOCK TRUE\n" +
         text("Payments.cfg").split("\n").filter(s => s.startsWith("INVARIANT ")).join("\n") + "\n");
     }
-    const result = spawnSync("java", [
+    const result = runTlc([
       "-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC", "-workers", "1", "-fp", "0",
       "-seed", "1", "-cleanup", "-config", module + ".cfg", module + ".tla",
     ], { cwd: dir, encoding: "utf8", timeout: 120000, maxBuffer: 8 * 1024 * 1024 });
