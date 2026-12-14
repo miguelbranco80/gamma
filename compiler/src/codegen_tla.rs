@@ -19,6 +19,7 @@ pub struct Location {
 pub struct TlaOutput {
     pub tla: String,
     pub cfg: String,
+    pub witnesses: BTreeMap<String, String>,
     pub locations: BTreeMap<String, Location>,
     pub fair_actions: Vec<String>,
 }
@@ -93,7 +94,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     // exactly the reply tags mentioned in a checked property.
     let mut observed = BTreeSet::new();
     for item in prog.contract.iter().flat_map(|c| &c.items) {
-        if let ContractItem::Invariant { formula, .. } | ContractItem::Liveness { formula, .. } = item {
+        if let ContractItem::Invariant { formula, .. } | ContractItem::Liveness { formula, .. } |
+            ContractItem::Witness { formula, .. } = item {
             collect_seen(formula, &mut observed);
         }
     }
@@ -533,6 +535,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
     let mut cfg_invariants: Vec<String> = vec!["TypeOK".into()];
     let mut cfg_properties: Vec<String> = Vec::new();
+    let mut witnesses = BTreeMap::new();
     if let Some(contract) = &prog.contract {
         let _ = writeln!(tla, "\\* --- Human-owned contract properties (from `contract {{ ... }}`) ---");
         for item in &contract.items {
@@ -541,6 +544,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let tname = format!("Inv_{}", name);
                     let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_invariants.push(tname);
+                }
+                ContractItem::Witness { name, formula, .. } => {
+                    let key = format!("Reach_{name}");
+                    let _ = writeln!(tla, "Never_{key} == ~({})\n", emit_formula(formula, multi_outbox));
+                    let cfg = format!("SPECIFICATION Spec\nCHECK_DEADLOCK TRUE\nINVARIANT Never_{key}\n");
+                    witnesses.insert(key, cfg);
                 }
                 ContractItem::Liveness { name, formula, .. } => {
                     let tname = format!("Live_{}", name);
@@ -573,7 +582,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(cfg, "PROPERTY {}", prop);
     }
 
-    Ok(TlaOutput { tla, cfg, locations, fair_actions })
+    for key in witnesses.keys() {
+        let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
+    }
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.

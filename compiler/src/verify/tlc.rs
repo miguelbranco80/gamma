@@ -71,6 +71,32 @@ impl Workspace {
         Ok(full)
     }
 
+    /// A witness is established only by a trace violating its own negation.
+    /// A full successful search here establishes absence instead.
+    pub fn reach(
+        &self, jar: &Path, name: &str, model: &TlaOutput, key: &str, output: Option<&Path>,
+    ) -> Result<Vec<Trace>, String> {
+        let config = format!("{name}.{key}");
+        fs::write(self.dir.join(format!("{config}.cfg")), &model.witnesses[key])
+            .map_err(|e| e.to_string())?;
+        let run = self.invoke(jar, name, &config).map_err(|e| e.to_string())?;
+        if let Some(dir) = output {
+            fs::write(dir.join(format!("{key}.log")), &run.log).map_err(|e| e.to_string())?;
+        }
+        if run.complete { return Ok(vec![]); }
+        let trace = run.trace(model);
+        let ordinary = format!("Invariant Never_{key} is violated.");
+        let initial = format!("Invariant Never_{key} is violated by the initial state:");
+        let matches = run.failure.as_ref().is_some_and(|s|
+            (s == &ordinary && run.distinct.is_some_and(|n| n > 0)) ||
+            (s == &initial && trace.len() == 1));
+        if !run.success && matches && trace.first().is_some_and(|s| s.action == "Init")
+            && trace.iter().all(|s| s.state.is_some()) {
+            return Ok(trace);
+        }
+        Err(format!("unconfirmed witness {key}. {}", run.error()))
+    }
+
     fn invoke(&self, jar: &Path, name: &str, config: &str) -> io::Result<Outcome> {
         let path = self.dir.join("tlc.log");
         let file = File::create(&path)?;
@@ -123,6 +149,7 @@ impl Drop for Workspace {
 
 #[derive(Debug)]
 pub struct Outcome {
+    success: bool,
     pub log: String,
     pub complete: bool,
     pub failure: Option<String>,
@@ -153,6 +180,7 @@ impl Outcome {
             })
             .map(str::to_owned);
         Self {
+            success,
             log,
             complete,
             failure,
@@ -174,6 +202,11 @@ impl Outcome {
 
     pub fn trace(&self, model: &TlaOutput) -> Vec<Trace> {
         let mut trace = Vec::new();
+        if self.failure.as_deref().is_some_and(|m| m.ends_with("violated by the initial state:")) {
+            trace.push(Trace {
+                action: "Init".into(), location: model.locations.get("Init").cloned(), state: None,
+            });
+        }
         for line in self.log.lines() {
             if let Some(rest) = line.strip_prefix("State ") {
                 let Some((_, label)) = rest.split_once(": ") else {

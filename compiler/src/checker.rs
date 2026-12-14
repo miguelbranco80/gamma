@@ -2376,7 +2376,19 @@ impl<'a> Checker<'a> {
         }
         let mut names = BTreeSet::new();
         let mut fair = BTreeSet::new();
+        let mut obligations = BTreeSet::new();
         for item in &contract.items {
+            let key = match item {
+                ContractItem::Invariant { name, line, .. } => Some(("Inv", name, line)),
+                ContractItem::Liveness { name, line, .. } => Some(("Live", name, line)),
+                ContractItem::Witness { name, line, .. } => Some(("Reach", name, line)),
+                _ => None,
+            };
+            if let Some((kind, name, line)) = key {
+                if !obligations.insert((kind, name)) {
+                    self.err("E0707", *line, format!("duplicate contract property `{kind}_{name}`"), None);
+                }
+            }
             match item {
                 ContractItem::FairCall { operation, line } => {
                     let prefix = format!("{operation}::");
@@ -2394,7 +2406,7 @@ impl<'a> Checker<'a> {
                     }
                     self.check_rule(rule);
                 }
-                ContractItem::Invariant { formula, .. } => {
+                ContractItem::Invariant { formula, .. } | ContractItem::Witness { formula, .. } => {
                     self.check_formula(formula, &event_tags, false);
                 }
                 ContractItem::Liveness { formula, .. } => {
@@ -2447,7 +2459,7 @@ impl<'a> Checker<'a> {
             }
             Formula::LeadsTo(a, b, line) => {
                 if !allow_temporal {
-                    self.err("E0701", *line, "temporal operator `~>` is only allowed inside `liveness`, not `invariant`", None);
+                    self.err("E0701", *line, "temporal operator `~>` is only allowed inside `liveness`", None);
                 }
                 self.check_formula(a, event_tags, allow_temporal);
                 self.check_formula(b, event_tags, allow_temporal);

@@ -57,6 +57,11 @@ pub enum ContractItem {
         formula: Formula,
         line: usize,
     },
+    Witness {
+        name: String,
+        formula: Formula,
+        line: usize,
+    },
     Liveness {
         name: String,
         formula: Formula,

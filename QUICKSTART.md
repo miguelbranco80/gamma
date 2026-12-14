@@ -266,11 +266,13 @@ If the same step replies to the first caller and sends another request, `from` d
 ```gamma
 contract {
   invariant safe: always (is_terminal ==> !linear_live)
+  witness can_finish: in Paid
   liveness finishes: always (in Waiting ~> (in Paid || in Cancelled))
   assumes timer_works: "Host timers eventually fire."
 }
 ```
 - **`invariant`** — must hold in every reachable state.
+- **`witness`** asks for a reachable state. `gamma verify` must find a finite trace to that state. A missing trace blocks verification (`E0814` for an unreachable goal). Use `--require Reach_can_finish` in CI. Witnesses accept state predicates, including `seen` and `pending`. Repeating a property name of the same kind is an error (`E0707`).
 - **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, it must eventually reach `B`.
 - **`assumes`** documents an expectation in prose. It adds no constraint to TLC.
 - **`fair Store.save`** explicitly assumes weak fairness of the answer to an awaited local call. A continuously enabled reply must eventually occur. This changes the single-task model only. It gives no guarantee that a worker will produce an answer. `E0706` rejects remote sends, unknown calls and repeated declarations.

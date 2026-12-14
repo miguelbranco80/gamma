@@ -20,6 +20,20 @@ impl Report<'_> {
         self.source.lines().nth(line.checked_sub(1)?).map(str::trim)
     }
 
+    fn trace_json(&self, trace: &[super::Trace]) -> String {
+        list(trace.iter().map(|s| {
+            let line = s.location.as_ref().map(|l| l.line);
+            format!(
+                r#"{{"action":{},"event":{},"state":{},"line":{},"source":{}}}"#,
+                string(&s.action),
+                optional(s.location.as_ref().map(|l| l.event.as_str())),
+                optional(s.state.as_deref()),
+                line.map_or("null".into(), |l| l.to_string()),
+                optional(line.and_then(|l| self.snippet(l)))
+            )
+        }))
+    }
+
     pub(super) fn json(&self) -> String {
         let claims = list(self.claims.iter().map(|(name, line)| {
             let status = if self.failed.as_ref() == Some(name) {
@@ -54,21 +68,15 @@ impl Report<'_> {
                 optional(self.snippet(d.line))
             )
         }));
-        let trace = list(self.trace.iter().map(|s| {
-            let line = s.location.as_ref().map(|l| l.line);
-            format!(
-                r#"{{"action":{},"event":{},"state":{},"line":{},"source":{}}}"#,
-                string(&s.action),
-                optional(s.location.as_ref().map(|l| l.event.as_str())),
-                optional(s.state.as_deref()),
-                line.map_or("null".into(), |l| l.to_string()),
-                optional(line.and_then(|l| self.snippet(l)))
-            )
-        }));
+        let trace = self.trace_json(&self.trace);
+        let witnesses = list(self.witnesses.iter().map(|w| format!(
+            r#"{{"name":{},"line":{},"status":{},"trace":{}}}"#,
+            string(&w.name), w.line, string(w.status), self.trace_json(&w.trace)
+        )));
         format!(
             concat!(
                 r#"{{"schema":1,"file":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
-                r#""runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
+                r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
                 r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{}}}"#
             ),
             string(self.file),
@@ -76,6 +84,7 @@ impl Report<'_> {
             claims,
             diagnostics,
             trace,
+            witnesses,
             enforced,
             assumptions,
             list(self.fairness.iter().map(|s| string(s))),
@@ -115,6 +124,13 @@ impl Report<'_> {
         }
         for (name, line) in &self.claims {
             println!("  L{line} {name}");
+        }
+        for w in &self.witnesses {
+            println!("  L{} {} ({})", w.line, w.name, w.status);
+            for step in &w.trace {
+                println!("    {} -> {}", step.location.as_ref().map_or(&step.action, |l| &l.event),
+                    step.state.as_deref().unwrap_or(""));
+            }
         }
         for (name, target, line) in &self.enforced {
             println!("  L{line} {name} on {target} (runtime only)");

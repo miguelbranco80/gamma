@@ -48,12 +48,20 @@ struct Trace {
     state: Option<String>,
 }
 
+struct Witness {
+    name: String,
+    line: usize,
+    status: &'static str,
+    trace: Vec<Trace>,
+}
+
 struct Report<'a> {
     file: &'a str,
     source: String,
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
     claims: Vec<(String, usize)>,
+    witnesses: Vec<Witness>,
     enforced: Vec<(String, String, usize)>,
     assumptions: Vec<(String, String, usize)>,
     fairness: Vec<String>,
@@ -94,6 +102,11 @@ impl Report<'_> {
                     ContractItem::Liveness { name, line, .. } => {
                         self.claims.push((format!("Live_{name}"), *line))
                     }
+                    ContractItem::Witness { name, line, .. } => {
+                        self.witnesses.push(Witness {
+                            name: format!("Reach_{name}"), line: *line, status: "unverified", trace: vec![],
+                        })
+                    }
                     ContractItem::FairCall { operation, line } => {
                         self.assumptions.push((format!("fair {operation}"),
                             "A continuously enabled local reply eventually arrives.".into(), *line))
@@ -124,11 +137,11 @@ impl Report<'_> {
             self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
-        if self.claims.is_empty() {
+        if self.claims.is_empty() && self.witnesses.is_empty() {
             self.issue(
                 "E0805",
                 machine.decl.line,
-                "verification requires a contract with an invariant or liveness property".into(),
+                "verification requires an invariant, liveness property or witness".into(),
             );
         }
         let file_name = path
@@ -143,7 +156,8 @@ impl Report<'_> {
             }
         };
         for required in &opts.required {
-            if !self.claims.iter().any(|(key, _)| key == required) {
+            if !self.claims.iter().any(|(key, _)| key == required)
+                && !self.witnesses.iter().any(|w| &w.name == required) {
                 self.issue(
                     "E0806",
                     machine.decl.line,
@@ -176,6 +190,13 @@ impl Report<'_> {
             fs::write(dir.join(format!("{name}.tla")), &model.tla).map_err(|e| e.to_string())?;
             fs::write(dir.join(format!("{name}.cfg")), &model.cfg).map_err(|e| e.to_string())?;
         }
+        for w in &self.witnesses {
+            let cfg = model.witnesses.get(&w.name)
+                .ok_or_else(|| format!("missing configuration for {}", w.name))?;
+            if let Some(dir) = &opts.out {
+                fs::write(dir.join(format!("{name}.{}.cfg", w.name)), cfg).map_err(|e| e.to_string())?;
+            }
+        }
         self.fairness.clone_from(&model.fair_actions);
         let jar = std::env::var_os("TLC_JAR")
             .map(PathBuf::from)
@@ -194,7 +215,21 @@ impl Report<'_> {
             .find(|l| l.starts_with("TLC2 "))
             .map(str::to_string);
         if outcome.complete {
-            self.status = "bounded";
+            for w in &mut self.witnesses {
+                let prefix = workspace.reach(&jar, name, &model, &w.name, opts.out.as_deref())?;
+                if prefix.is_empty() {
+                    w.status = "unreachable";
+                    self.diagnostics.push(Diagnostic {
+                        code: "E0814", line: w.line,
+                        message: format!("no reachable state for {} in this model", w.name),
+                        help: Some("Inspect the permitted inputs and the path to the required outcome.".into()),
+                    });
+                } else {
+                    w.trace = prefix;
+                    w.status = "reached";
+                }
+            }
+            if self.diagnostics.is_empty() { self.status = "bounded"; }
         } else if let Some(message) = &outcome.failure {
             self.status = "counterexample";
             self.trace = outcome.trace(&model);
@@ -231,6 +266,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         status: "unverified",
         diagnostics: vec![],
         claims: vec![],
+        witnesses: vec![],
         enforced: vec![],
         assumptions: vec![],
         fairness: vec![],

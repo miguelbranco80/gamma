@@ -31,7 +31,7 @@ fn print_usage() {
            gamma lean <file.gamma> <function>\n  \
            gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
            gamma explain <file.gamma> [state]\n  \
-           gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
+           gamma verify <file.gamma> [--require Inv_name | Live_name | Reach_name] [--json] [--out NEW_DIR]\n  \
            gamma compose <task.gamma> --writer <file.gamma> --model <pair.json> [--independent] [--require NAME] [--json] [--out NEW_DIR]\n  \
            gamma observe <task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]\n  \
            gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
@@ -243,6 +243,14 @@ fn main() {
             });
             let tla_path = out_dir.join(format!("{}.tla", prog.module_name));
             let cfg_path = out_dir.join(format!("{}.cfg", prog.module_name));
+            for (key, config) in &tla_out.witnesses {
+                let path = out_dir.join(format!("{}.{key}.cfg", prog.module_name));
+                if let Err(e) = fs::write(&path, config) {
+                    eprintln!("error writing {}: {e}", path.display());
+                    process::exit(1);
+                }
+                println!("Reachability check {} needs a separate run. Use gamma verify.", path.display());
+            }
             if let Err(e) = fs::write(&tla_path, tla_out.tla) {
                 eprintln!("error writing {}: {}", tla_path.display(), e);
                 process::exit(1);

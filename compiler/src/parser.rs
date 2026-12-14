@@ -693,6 +693,12 @@ impl Parser {
                 self.expect_kw("always")?;
                 let formula = self.parse_formula()?;
                 items.push(ContractItem::Liveness { name, formula, line: lline });
+            } else if self.is_kw("witness") {
+                let line = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect(TokKind::Colon)?;
+                let formula = self.parse_formula()?;
+                items.push(ContractItem::Witness { name, formula, line });
             } else if self.is_kw("fair") {
                 let line = self.bump().line;
                 let (ext, _) = self.expect_ident()?;
@@ -741,7 +747,7 @@ impl Parser {
                 };
                 items.push(ContractItem::Assumes { name, text, line: aline });
             } else {
-                return Err(format!("line {}: expected 'invariant', 'liveness', 'enforce', 'fair', or 'assumes' inside contract", self.peek().line));
+                return Err(format!("line {}: expected 'invariant', 'liveness', 'witness', 'enforce', 'fair', or 'assumes' inside contract", self.peek().line));
             }
         }
         self.expect(TokKind::RBrace)?;

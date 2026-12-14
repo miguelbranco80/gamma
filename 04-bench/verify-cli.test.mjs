@@ -461,3 +461,37 @@ test("seen remembers a handled reply from the specified operation, without makin
       JSON.stringify(wrong.diagnostics));
   }
 });
+
+test("a reachability witness needs a named trace, including an initial or timed-out state", t => {
+  const { verify, out, input } = fixture(t);
+  const add = items => source.replace("contract {", "contract {\n" + items);
+  const items = "witness begin: in Checking\nwitness cancel: pending(Compliance.cancel)\n" +
+    "witness try_again: seen(Compliance.cancel::TimedOut) && pending(Compliance.cancel)";
+  const good = verify(add(items), ["--out", out, "--require", "Reach_cancel"]);
+  assert.equal(good.status, "bounded", JSON.stringify(good.diagnostics));
+  assert.deepEqual(good.witnesses.map(w => [w.name, w.status, w.trace.map(s => s.event)]), [
+    ["Reach_begin", "reached", ["init"]],
+    ["Reach_cancel", "reached", ["init", "Failed"]],
+    ["Reach_try_again", "reached", ["init", "Failed", "Compliance.cancel::TimedOut"]],
+  ]);
+  assert.match(readFileSync(path.join(out, "Drain.Reach_cancel.cfg"), "utf8"), /INVARIANT Never_Reach_cancel/);
+  assert.match(readFileSync(path.join(out, "Reach_begin.log"), "utf8"), /Never_Reach_begin/);
+  assert.doesNotMatch(readFileSync(path.join(out, "Drain.cfg"), "utf8"), /INVARIANT Never/);
+  const generated = path.join(path.dirname(input), "tla");
+  const exported = spawnSync(gamma, ["tla", input, generated], { encoding: "utf8" });
+  assert.equal(exported.status, 0, exported.stderr);
+  for (const file of ["Drain.cfg", "Drain.tla", ...good.witnesses.map(w => "Drain." + w.name + ".cfg")]) {
+    assert.deepEqual(readFileSync(path.join(out, file)), readFileSync(path.join(generated, file)));
+  }
+  const missing = verify(add("witness cancelled: in Cancelled"));
+  assert.equal(missing.status, "unverified");
+  assert.equal(missing.diagnostics[0].code, "E0814");
+  assert.equal(missing.witnesses[0].status, "unreachable");
+  assert.deepEqual(missing.witnesses[0].trace, []);
+  assert.equal(verify(source, ["--require", "Reach_cancel"]).diagnostics[0].code, "E0806");
+  assert.equal(verify(add(items + "\nwitness begin: is_terminal")).diagnostics[0].code, "E0707");
+  assert.equal(verify(add("witness invalid: in Checking ~> in Rejected")).diagnostics[0].code, "E0701");
+  const unsafe = verify(add(items).replace("  ToRejected(why)\n", "  ToCancelled\n"));
+  assert.equal(unsafe.status, "counterexample");
+  assert.ok(unsafe.witnesses.every(w => w.status === "unverified"));
+});
