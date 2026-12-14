@@ -5,6 +5,7 @@ import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
+import { verifyOutcomes } from "./verify-outcomes.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -390,6 +391,7 @@ try {
     }
     composition();
     sharedComposition();
+    results.push(...verifyOutcomes(path.join(out, "verified-outcomes"), annotate));
     await outcomeChecks();
     workerChecks();
     gate("TypeScript", "npm", "run", "check:ts");

@@ -147,8 +147,9 @@ Change `Bank.pay(id, cents, …)` to `Bank.pay("other", cents, …)` and the sta
 
 ```sh
 app=04-bench/exp2-payout/intro
-compiler/bin/gamma verify "$app/payout.gamma" --require Outcome_Payment --out payment-report
-compiler/bin/gamma audit "$app/payout.outcomes.json" payment-report/outcomes/example-1-recovery.json
+mkdir -p gamma-reports
+compiler/bin/gamma verify "$app/payout.gamma" --require Outcome_Payment --out gamma-reports/payment
+compiler/bin/gamma audit "$app/payout.outcomes.json" gamma-reports/payment/outcomes/example-1-recovery.json
 ```
 
 [Verification](compiler/README.md#checking-a-business-outcome) explores lost replies and delayed writes for the supplied orders. It also runs the compiled client against SQLite, once normally and once across a restart. The audit compares the order, recipient rows and caller's receipt. For a live service, supply the recipient's own records.
@@ -178,7 +179,7 @@ To write a `task`, follow [Your first 15 minutes](FIRST_15_MINUTES.md) from the 
 | Make failures explicit | [Linear resources](QUICKSTART.md#layer-4--safety--verification) · [Timers and deadlines](QUICKSTART.md#a-timer-and-a-deadline) · [Runtime contracts](QUICKSTART.md#enforcing-an-exchange) |
 | Connect an application | [Call from TypeScript](04-bench/exp4-payments/README.md#call-from-typescript) · [Run Gamma as the service](04-bench/exp4-payments/README.md#run-gamma-as-the-main-program) · [Check adapter replies](runtime/README.md#checking-a-providers-claim) |
 | Change live code | [Migrate saved state](QUICKSTART.md#7-migrate-live-schema-upgrades) · [Compare releases](compiler/README.md#comparing-releases) · [Check what callers observe](compiler/README.md#checking-the-public-promise) |
-| Check a business outcome | [Audit actual payments](compiler/README.md#checking-an-archived-history) · [Duplicate writes and payment identity](04-bench/exp8-outcomes/README.md) |
+| Check a business outcome | [Verify requests and commits](compiler/README.md#checking-a-business-outcome) · [Audit actual payments](compiler/README.md#checking-an-archived-history) · [Duplicate writes and payment identity](04-bench/exp8-outcomes/README.md) |
 | Verify a system | [TLA+ and TLC](compiler/README.md#checking-a-contract) · [Worker model](04-bench/exp7-pi/driver/model/README.md) · [Two clients and a shared worker](compiler/README.md#checking-a-task-and-a-worker-together) · [Lean proofs](04-bench/exp4-payments/README.md#prove-the-payment-calculation) · [Full CI setup](scripts/README.md) |
 | Read a working application | [Six small apps](04-bench/exp6-first-use/README.md) · [Parallel payout checks](04-bench/exp2-payout/payout.gamma) · [Git publisher](04-bench/exp5-publish/README.md) · [Pi Durable](04-bench/exp7-pi/README.md) · [Recovery](04-bench/exp7-pi/driver/README.md) |
 

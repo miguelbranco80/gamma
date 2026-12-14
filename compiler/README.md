@@ -177,9 +177,10 @@ npm ci
 npm run build:compiler
 npm run tools:tlc
 app=04-bench/exp2-payout/intro
+mkdir -p gamma-reports
 compiler/bin/gamma verify "$app/payout.gamma" --policy "$app/payout.policy" \
-  --require Inv_no_blind_retry --require Reach_recovered --require Outcome_Payment --out payment-report
-compiler/bin/gamma audit "$app/payout.outcomes.json" payment-report/outcomes/example-1-recovery.json
+  --require Inv_no_blind_retry --require Reach_recovered --require Outcome_Payment --out gamma-reports/payment
+compiler/bin/gamma audit "$app/payout.outcomes.json" gamma-reports/payment/outcomes/example-1-recovery.json
 ```
 
 Use a fresh output path. The [payment rule](../04-bench/exp2-payout/intro/payout.outcomes.json) gives the caller's authorized request, the recipient's behavior and the results a caller may see. `verify` loads `<stem>.outcomes.json` beside the program when present. Pass `--outcomes owner.json` to use a specific copy. Pin `--require Outcome_Payment` so removing the file fails CI. Review the contents separately. A name alone cannot prevent weakening a rule.

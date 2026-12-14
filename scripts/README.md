@@ -27,7 +27,9 @@ npm run build:compiler
 npm test
 npm run test:app
 npm run verify:tla
-node --test scripts/starter.test.mjs
+node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs
+mkdir -p gamma-reports
+node scripts/verify-outcomes.mjs gamma-reports/verified-outcomes
 node 04-bench/exp7-pi/driver/probe.mjs
 node 04-bench/exp7-pi/driver/restart.mjs
 node 04-bench/exp7-pi/driver/model/check.mjs
@@ -43,6 +45,14 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 `npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) check the generated TLA+ action, reproduce the README’s payout traces, catch a one-cent error in the bank adapter and exercise the documented mistakes and the JSON from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.
 
+## Check the order, commit and receipt
+
+[The outcome checks](verify-outcomes.mjs) run `gamma verify` on Payout, the Pi approval workflow, the parcel starter and room reservations. The standalone command above expects a new directory. The full run stores these results in `verified-outcomes/` beside the independent [original experiment](../04-bench/exp8-outcomes/README.md) in `outcomes/`.
+
+CI pins the owner files, control policies and recipient model template. For each order it compares the submitted request, the live claim at interruption, the committed row, the recovery boot and the terminal result. It rechecks both TLC logs, the argument origins, the write bound and each archived history. Six changes to private copies of each archive must fail, including a missing pre-restart row and a lookup attributed to the original boot.
+
+The evidence includes the example inputs and SQLite files. Each model assumes one authorization and the supplied recipient behavior. [The process tests](../04-bench/outcomes.test.mjs) also exercise a real worker exit and changes to a local ledger. A live service still needs trustworthy evidence from its own recipient.
+
 ## Read a result
 
 | Question | Evidence | Boundary |
@@ -55,6 +65,7 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 | Does the managed worker make progress after a kill? | [Schedules and restarts](../04-bench/exp7-pi/driver/README.md#restart-matrix) archive 49 histories plus a blind retry in `managed-restarts.json`. | One worker at a time, independent SQLite recipient, scripted replies and clock. |
 | Does one worker drive different applications? | [Four finite models and SQLite replay](../04-bench/exp7-pi/driver/model/README.md) under `worker/`. [The audit](worker-evidence.mjs) checks the claims, controls and agreement with the archived graph. Each `cooperation/report.json` gives the [minimal sufficient assumptions](../04-bench/exp7-pi/driver/model/README.md#whose-cooperation-is-needed) for eventual termination. | A wrong request ID survives the projection. The separate request observer catches it. |
 | What is the first eligible time? | [Lean proof and five SQLite controls](../04-bench/exp7-pi/driver/model/README.md#which-deadline-should-the-worker-report) under `wake/`. | Fixed rows and local tokens. [448 recorded SQLite answers](../04-bench/exp7-pi/driver/model/README.md#can-the-query-give-lean-the-wrong-rows) add finite evidence about the translation. Alarm delivery remains outside the proof. |
+| Does the compiled program recover the right record? | [Outcome evidence](verify-outcomes.mjs) in `verified-outcomes/` | The static copy and send checks range across the compiled program. The model and executions use the declared orders. |
 | Did the right operation commit once? | [Payout and Pi](../04-bench/exp8-outcomes/README.md) record decisions, [a sampled TLA+ recipient](../04-bench/exp8-outcomes/README.md#can-tlc-catch-both-before-deployment), recipient histories and payment proofs under `outcomes/`. [The evidence check](outcome-evidence.mjs) rereads the recipient databases. [Controls](outcome-controls.mjs) require rejection of 18 altered copies of the archive. | Trusted orders and correlated local statements. Lean covers fixed approvals and atomic payment insertion. SQLite comparisons and recovery tests are finite. |
 | Do adapters store the right value? | [First-use controls](../04-bench/exp6-first-use/verify.mjs), local database checks and independent test expectations | Actual runs cover the tested cases. Model checking a protocol cannot detect every host error. |
 

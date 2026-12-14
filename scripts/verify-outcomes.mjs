@@ -1,0 +1,232 @@
+// Review these inputs separately from the implementation. A matching
+// history alone cannot distinguish a successful restart from two direct runs.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { tlcSummary } from "../compiler/tlc.mjs";
+import { config, render, template } from "../compiler/bin/model/outcome-check.mjs";
+import { forwarding, writeBound } from "../compiler/bin/model/outcome-static.mjs";
+import { defineOutcome } from "../runtime/src/outcome.ts";
+
+const projects = [
+  {
+    name: "Payment", base: "04-bench/exp2-payout/intro/payout", copies: 3,
+    claims: ["Inv_no_blind_retry", "Reach_recovered"],
+    owner: "c5264659a45a692186c7bd7cf3c4da7e8dbaf677e200c0aa0e6d68d8de7d1f63",
+    policy: "275d0acafaf9f7702ab3a594aeaf6497f170ce351df472668e1f933bdd57b3b1",
+  },
+  {
+    name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2,
+    claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_no_replay", "Reach_available", "Reach_recovered"],
+    owner: "842158df8962db32726f569ddd4509502d0887542bf46d688e1733e8a70bef31",
+    policy: "e17ff22b0f389064a1a0be89243ab0097948126c81284793b187f881d6298130",
+  },
+  {
+    name: "OneLabel", base: "compiler/starter/main", copies: 4,
+    claims: ["Inv_check_first", "Reach_can_print"],
+    owner: "1d31a124fb7b59af45f63c3817226d633d0c540be9aed0b8bc0a5f343753c153",
+    policy: "97d986ea574a58e57e7b1b7c725c269c92c82a1bb62fc81c1bd59f6c36e6fe6a",
+  },
+  {
+    name: "Reservation", base: "04-bench/exp6-first-use/rooms/main", copies: 8,
+    claims: ["Inv_known_room", "Inv_no_rewrite", "Reach_can_claim", "Reach_can_recover"],
+    owner: "c68706a8cc63cece4ccc10fd65bdabd96780bd7351ff786e8d136e641fa1f394",
+    policy: "5984cae6ef99bb8b3c0013964c7f316f3de06adad348172d26bb954a6ae72c68",
+  },
+];
+
+const read = (...parts) => readFileSync(join(...parts), "utf8");
+const json = (...parts) => JSON.parse(read(...parts));
+const hash = text => createHash("sha256").update(text).digest("hex");
+const properties = ["AuthorizedWrite", "AuthorizedLookup", "AtMostOnce", "AuthorizedCommit",
+  "DeclaredResult", "HonestConfirmation"];
+const modelPin = "7c4c745442952a15bee9cc3cf9fb2c63f80fbf0622d24787fc802d936cfa6424";
+
+function rows(file, sql) {
+  // These private snapshots must stand alone. Immutable mode avoids
+  // manufacturing WAL sidecars during the independent read.
+  assert.equal(existsSync(file + "-wal"), false, "Worker did not checkpoint " + file);
+  const db = new DatabaseSync(pathToFileURL(file).href + "?immutable=1", { readOnly: true });
+  try { return db.prepare(sql).all().map(row => ({ ...row })); }
+  finally { db.close(); }
+}
+
+function checkExecution(folder, rule, index, path, witness) {
+  const lost = path === "recovery";
+  const name = "example-" + (index + 1) + "-" + path;
+  const dir = join(folder, name);
+  const example = rule.examples[index];
+  const { args, values, receipt, write, lookup, confirmed } = example;
+  const operation = args.operation ?? "witness";
+  const order = { operation, args, ...(values === undefined ? {} : { values }) };
+  const history = json(folder, name + ".json");
+  const setup = example.before.filter(s => s.op);
+  const commands = [...setup, write, ...(lost ? [lookup] : [])];
+  const expected = [{ operation, body: write.request, receipt }];
+  assert.deepEqual(history, { orders: [order], statement: { complete: true, entries: expected },
+    results: [{ operation, value: confirmed }] });
+  assert.equal(rule.audit(history).status, "matched");
+  assert.deepEqual(witness, { verdict: "matched", storage: name, evidence: name + ".json",
+    calls: commands.slice(setup.length).map(c => ({ op: c.op, body: c.request })) });
+
+  for (const interrupted of lost ? [true, false] : [false]) {
+    const suffix = interrupted ? "-at-restart.sqlite" : ".sqlite";
+    const worker = join(dir, "worker" + suffix);
+    const recipient = join(dir, "recipient" + suffix);
+    const entries = rows(recipient, "SELECT operation, body, receipt FROM entries ORDER BY rowid")
+      .map(r => ({ ...r, body: JSON.parse(r.body) }));
+    assert.deepEqual(entries, expected);
+    const jobs = rows(worker, "SELECT * FROM envelopes");
+    assert.equal(jobs.length, 1);
+    assert.equal(jobs[0].id, operation);
+    assert.equal(jobs[0].is_terminal, Number(!interrupted));
+    assert.deepEqual(JSON.parse(jobs[0].context_json), args);
+    if (!interrupted) {
+      const result = JSON.parse(jobs[0].state_json);
+      const value = !rule.view ? result : rule.name === "Outcome_Reservation" ?
+        { ...result.value, done: true } : result.value;
+      assert.deepEqual(value, confirmed);
+    }
+    const outbox = rows(worker, "SELECT * FROM outbox ORDER BY attempt_id");
+    const expectedCalls = interrupted ? commands.slice(0, -1) : commands;
+    assert.equal(outbox.length, expectedCalls.length);
+    for (const [i, { op, request }] of expectedCalls.entries()) {
+      const row = outbox[i];
+      assert.equal(row.instance_id, operation);
+      assert.equal(row.kind, op);
+      assert.equal(row.claim_gen, 1);
+      assert.deepEqual(JSON.parse(row.payload_json), request);
+      assert.equal(row.boot_id, i > setup.length ? "restarted" : "original");
+      assert.equal(row.status, interrupted && i === setup.length ? "Dispatched" : "Settled");
+      if (i >= setup.length) assert.equal(row.readonly, Number(i > setup.length));
+    }
+  }
+}
+
+function auditProject(project, dir) {
+  const folder = join(dir, "outcomes");
+  const report = json(dir, "report.json");
+  const result = json(folder, "report.json");
+  assert.deepEqual(report.outcomes, result);
+  assert.equal(report.file, project.base + ".gamma");
+  assert.equal(report.policy, project.base + ".policy");
+  assert.equal(report.status, "bounded");
+  assert.equal(report.controlStatus, "bounded");
+  assert.deepEqual(report.diagnostics, []);
+  for (const claim of project.claims) {
+    const witness = claim.startsWith("Reach_");
+    const found = (witness ? report.witnesses : report.claims).filter(c => c.name === claim);
+    assert.equal(found.length, 1, claim);
+    assert.equal(found[0].status, witness ? "reached" : "bounded", claim);
+    if (witness) assert.ok(found[0].trace.length > 0);
+  }
+  assert.equal(hash(read(dir, "owner.policy")), project.policy);
+  assert.equal(hash(read(folder, "owner.json")), project.owner);
+  assert.equal(result.file, project.base + ".outcomes.json");
+  assert.equal(result.name, "Outcome_" + project.name);
+  assert.equal(result.status, "bounded");
+  assert.equal(result.recipient, "append");
+  assert.deepEqual(result.invariants, properties);
+  assert.deepEqual(result.bounds, { operations: 1, pending: 1, delayed: 1, framesPerExample: 64 });
+  assert.deepEqual(result.inputs, { owner: project.owner, template: modelPin,
+    origins: hash(read(folder, "origins.json")), routes: hash(read(folder, "routes.json")),
+    compiled: hash(read(folder, "client.ts")) });
+  assert.equal(hash(template), modelPin);
+  const spec = json(folder, "owner.json");
+  const rule = defineOutcome(spec);
+  assert.deepEqual(result.forwarding, forwarding(spec, json(folder, "origins.json")));
+  assert.deepEqual(result.writeBound, writeBound(spec, json(folder, "routes.json")));
+  assert.deepEqual(result.writeBound, { op: spec.write.op, status: "at-most-one" });
+  let copies = 0;
+  for (const { sites, arg } of result.forwarding) {
+    assert.ok(sites.length);
+    for (const site of sites) {
+      assert.ok(site.line > 0);
+      assert.equal(site.source, arg);
+      copies++;
+    }
+  }
+  assert.equal(copies, project.copies);
+  const frames = json(folder, "frames.json");
+  const rendered = render(rule, frames.tables);
+  assert.deepEqual(frames.values, rendered.values);
+  assert.equal(read(folder, "Outcome.tla"), rendered.source);
+  assert.equal(read(folder, "Outcome.cfg"), config);
+  assert.deepEqual(config.trim().split("\n").slice(2), properties.map(p => "INVARIANT " + p));
+  for (const [path, states] of [[dir, report.distinctStates], [folder, result.states]]) {
+    assert.deepEqual(tlcSummary(read(path, "tlc.log"), 0), { success: true, states });
+  }
+  assert.equal(result.examples.length, rule.examples.length);
+  assert.equal(frames.tables.length, rule.examples.length);
+  for (const [i, example] of result.examples.entries()) {
+    assert.equal(example.frames, frames.tables[i].length);
+    assert.equal(frames.tables[i][0].kind, "write");
+    for (const path of ["direct", "recovery"]) checkExecution(folder, rule, i, path, example[path]);
+  }
+  return { verifiedOutcome: project.name, copies, states: result.states, orders: rule.examples.length,
+    histories: rule.examples.length * 2, report: "verified-outcomes/" + project.name + "/report.json" };
+}
+
+// A copied direct result, an empty ledger or an incomplete search must
+// fail independently of the summary and of each other.
+function negativeControls(project, dir) {
+  const changes = [
+    ["worker-at-restart.sqlite", "UPDATE outbox SET status='Settled'"],
+    ["worker.sqlite", "UPDATE outbox SET boot_id='original'"],
+    ["recipient-at-restart.sqlite", "DELETE FROM entries"],
+    ["recipient.sqlite", "UPDATE entries SET receipt='wrong'"],
+  ];
+  for (const [name, sql] of [...changes, ["tlc.log"], ["owner.json"]]) {
+    const scratch = mkdtempSync(join(tmpdir(), "gamma-evidence-"));
+    try {
+      cpSync(dir, scratch, { recursive: true });
+      const folder = join(scratch, "outcomes");
+      if (sql) {
+        const db = new DatabaseSync(join(folder, "example-1-recovery", name));
+        try { db.exec(sql); } finally { db.close(); }
+      } else writeFileSync(join(folder, name), "");
+      assert.throws(() => auditProject(project, scratch), { code: "ERR_ASSERTION" }, name);
+    } finally { rmSync(scratch, { recursive: true, force: true }); }
+  }
+  return changes.length + 2;
+}
+
+export function verifyOutcomes(dest, annotate) {
+  mkdirSync(dest);
+  return projects.map(project => {
+    const entry = { name: "Outcome " + project.name, ok: false };
+    const dir = join(dest, project.name);
+    const file = project.base + ".gamma";
+    try {
+      const required = [...project.claims, "Outcome_" + project.name];
+      const args = ["verify", file, "--policy", project.base + ".policy", "--json", "--out", dir,
+        ...required.flatMap(key => ["--require", key])];
+      const run = spawnSync("compiler/bin/gamma", args, { encoding: "utf8", timeout: 180000 });
+      assert.ifError(run.error);
+      const report = JSON.parse(run.stdout);
+      assert.equal(run.status, 0, JSON.stringify(report.diagnostics) + run.stderr);
+      assert.deepEqual(report, json(dir, "report.json"));
+      const summary = auditProject(project, dir);
+      const rejected = negativeControls(project, dir);
+      Object.assign(entry, summary, { rejected, ok: true });
+    } catch (error) {
+      annotate(file, 1, "Check the outcome evidence. " + String(error.stack ?? error).slice(0, 850));
+    }
+    return entry;
+  });
+}
+
+if (import.meta.main) {
+  if (process.argv.length !== 3) {
+    console.error("Usage: node scripts/verify-outcomes.mjs NEW_DIR");
+    process.exit(2);
+  }
+  const results = verifyOutcomes(process.argv[2], console.error);
+  console.log(JSON.stringify(results, null, 2));
+  if (!results.every(r => r.ok)) process.exitCode = 1;
+}

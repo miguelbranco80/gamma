@@ -166,3 +166,12 @@ test("an outcome report requires a complete audit and distinguishes evidence fro
   assert.match(summary, /36 false acknowledgments/);
   assert.doesNotMatch(renderSummary([{ ...entry, ok: false }]), /Lean proved|expected violations/);
 });
+
+test("the summary only counts outcomes with complete verified evidence", () => {
+  const item = { name: "Outcome Example", verifiedOutcome: "Example", ok: true,
+    copies: 3, states: 36, orders: 2, histories: 4, rejected: 6 };
+  assert.match(renderSummary([item]), /\| Example \| 3 \| 36 \| 2 \| 4 \| 6 \|/);
+  const failed = renderSummary([{ ...item, ok: false }]);
+  assert.match(failed, /Failed.*Outcome Example/);
+  assert.doesNotMatch(failed, /Outcomes checked by gamma verify/);
+});

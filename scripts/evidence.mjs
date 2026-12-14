@@ -40,6 +40,16 @@ export function renderSummary(results) {
     summary.push("", "### Request proofs", "",
       `Lean checked ${r.goals} theorems over ${r.checks} command projections and ${r.controls} paired controls. Each control proves rejection before and admission after one change. Compiled predicates and Lean agree in ${r.cases} comparisons. Pairing the changed publisher with the original proof exposes ${r.disagreements} different answers. See requests/report.json. The history theorem assumes a current base comparison and fresh revisions.`);
   }
+  const verified = results.filter(r => r.verifiedOutcome && r.ok);
+  if (verified.length) {
+    summary.push("", "### Outcomes checked by gamma verify", "",
+      "Each fresh order ran directly and after a lost reply. CI inspected the worker claim, recipient row, replacement boot and public result. Each model uses one order and at most one delayed delivery. The live provider remains an integration assumption.",
+      "", "| Rule | Argument copies | Recipient states | Orders | SQLite histories | Altered archives rejected |",
+      "|---|---:|---:|---:|---:|---:|");
+    for (const item of verified) summary.push(
+      `| ${item.verifiedOutcome} | ${item.copies} | ${item.states} | ${item.orders} | ${item.histories} | ${item.rejected} |`);
+    summary.push("", "See verified-outcomes/ for the promises, generated clients, models and databases.");
+  }
   for (const r of results.filter(r => r.outcomeCases && r.ok)) {
     summary.push("", "### Observable business outcomes", "",
       `The ${r.models} standard policy checks abstract the payment ID. The client enforces it. In ${r.recipientRuns} additional TLC runs a separate model kept sampled values and recipient rows. It caught both the wrong ID and a duplicate commit. See outcomes/model.`,

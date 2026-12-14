@@ -160,3 +160,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 94. [What a fresh project checks](2026-12-14-what-a-fresh-project-checks.md) adds the receipt comparison to the generated project's normal test command.
 95. [The calendar disagrees](2026-12-14-the-calendar-disagrees.md) uses a reservation to separate the stored booking from a successful public ticket.
 96. [Same order, different boots](2026-12-14-same-order-different-boots.md) keeps the dispatched claim and the committed receipt alongside the restart result.
+97. [Checking the archived restart](2026-12-14-checking-the-archived-restart.md) tests four shipped programs and rejects six altered archives for each.
