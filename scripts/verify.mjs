@@ -1,5 +1,6 @@
 // Local and CI use the same gates. Pin the required contract outside the
 // implementation. Verification must fail when a promised rule disappears.
+import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -86,6 +87,10 @@ function verify({ name, binding, file, required }) {
     for (const d of report.diagnostics) annotate(file, d.line, d.code + " " + d.message);
     return;
   }
+  const evidence = modelCoverage({ name, file, required },
+    JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8")));
+  results.push(evidence);
+  if (!evidence.ok) annotate(file, 1, "Missing or inconsistent evidence in " + name + "/report.json");
   if (!binding) return;
   const current = path.join(path.dirname(file), "src/generated");
   const built = path.join(dest, binding);
@@ -213,7 +218,7 @@ try {
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
-    gate("Source diagnostics", process.execPath, "--test", "04-bench/verify-cli.test.mjs");
+    gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "scripts/evidence.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {
@@ -222,7 +227,8 @@ try {
 } finally {
   const ok = results.every(r => r.ok);
   writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ok, results }, null, 2) + "\n");
-  const summary = ["## Gamma verification", "", ...results.map(r => "- " + (r.ok ? "PASS" : "FAIL") + "  " + r.name + (r.states ? " (" + r.states + " states explored)" : ""))].join("\n") + "\n";
+  const summary = renderSummary(results);
+  writeFileSync(path.join(out, "summary.md"), summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   console.log("\n" + summary + "\nEvidence in " + out);
   if (!ok) process.exitCode = 1;
