@@ -74,7 +74,7 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 ## Which operation is this for?
 
-[Release two](payout-v2.gamma) compares each approval, post, lookup and ledger request to the order computed from the original ticket. It also compares the returned operation and posting to that ticket and ledger request. [Two controls](boundary.test.ts) change a local call before assignment and a reply after the Writer checks it, even allowing the final evidence hook to accept anything. The first leaves the call unassigned. The second leaves the ticket at `Posted` with no committed local answer. A fabricated but correctly addressed ledger reference still needs the independent record check. Release one remains pinned to its historical source.
+[Release two](payout-v2.gamma) compares each approval, post, lookup and ledger request to the order computed from the original ticket. It also compares the returned operation and posting to that ticket and ledger request. [Two controls](boundary.test.ts) change a local call before assignment and a reply after the Writer checks it, even allowing the final evidence hook to accept anything. The first leaves the call unassigned. The second leaves the ticket at `Posted` with no committed local answer. A fabricated but correctly addressed ledger reference still needs the independent record check. The worker checks the full batch on write and the current item on watch. The [handoff controls](../../journal/2026-12-14-the-next-caller.md) drop the second item and watch the first one twice. Release one of the caller remains pinned to its historical source.
 
 ## Prove the payment calculation
 

@@ -57,5 +57,9 @@ machine Writer(batch: String) uses Storage, Ledger {
 
 contract {
   liveness find_receipt: always (in Writing ~> in Watching)
+  enforce queued_batch on Storage.write(id, sent, later) from Ledger.record(first, second) =>
+    id == batch && sent == first && later == second
+  enforce queued_item on Storage.watch(id, item) from Ledger.record(first) =>
+    id == batch && item == first
   assumes prefix: "Storage can replay the authoritative receipt for each committed entry."
 }

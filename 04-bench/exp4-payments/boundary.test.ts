@@ -224,3 +224,41 @@ test("a valid local row for a different operation cannot start a batch", async t
     assert.equal(inspect.prepare("SELECT batch FROM local_calls").get()?.batch, null);
   } finally { inspect.close(); await service.close(); }
 });
+
+for (const fault of ["lost tail", "reused head"]) {
+  test("the worker cannot send another caller's batch after a " + fault, async t => {
+    const { dir, db, bank, opts } = setup(t);
+    bank.expect('["B","same"]', "Bob", order.gross);
+    const { openPayout: open } = await import("./generated/payout-v2.ts");
+    const { writerProgram: wrong } = await compile(join(dir, "worker"), "writer", fault === "lost tail"
+      ? ["Storage.write(batch, head, tail,", "Storage.write(batch, head, None,"]
+      : ["Storage.watch(batch, next,", "Storage.watch(batch, s.head,"]);
+    const service = open({ ...opts, writer: wrong });
+    const inspect = new DatabaseSync(db, { readOnly: true });
+    try {
+      const a = service.for("A").submit("same", order);
+      const b = service.for("B").submit("same", { ...order, payee: "Bob" });
+      await service.step();
+      await service.step();
+      if (fault === "lost tail") {
+        assert.throws(() => service.flush(), /Contract queued_batch/);
+        assert.equal(bank.calls("write").length, 0);
+        assert.equal(inspect.prepare("SELECT 1 FROM local_calls WHERE batch IS NOT NULL").get(), undefined);
+      } else {
+        assert.ok(service.flush());
+        await service.step();
+        await assert.rejects(service.step(), /Contract queued_item/);
+        assert.equal(bank.calls("watch").length, 1);
+      }
+      assert.equal(a.status("v2").status, "Posted");
+      assert.equal(b.status("v2").status, "Posted");
+      assert.equal(inspect.prepare("SELECT 1 FROM local_calls WHERE answer_json IS NOT NULL").get(), undefined);
+    } finally { inspect.close(); await service.close(); }
+    const healthy = open(opts);
+    try {
+      for (let i = 0; i < 5; i++) { healthy.flush(); await healthy.step(); }
+      for (const scope of ["A", "B"]) assert.equal(healthy.for(scope).resume("same").status("v2").status, "Paid");
+      assert.equal(bank.calls("write").length, 1);
+    } finally { await healthy.close(); }
+  });
+}

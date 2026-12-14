@@ -37,6 +37,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [Process tests](recovery.test.ts) stop a [child process](crash.ts) on either side of the Git update. They inspect SQLite, resume both clients, then deliver the original attempt late. The [comparison with payout](../../journal/2026-12-14-missing-write.md) explains why replay is possible here.
 
+The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject a changed destination before any file is published, including on reopened commands.
+
 ## Check the models
 
 With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.

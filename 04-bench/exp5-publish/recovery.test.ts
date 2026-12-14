@@ -88,3 +88,31 @@ test("missing content, cancellation and a changed request leave the repository a
     assert.equal(archive.head(edit.channel), EMPTY);
   } finally { await service.close(); }
 });
+
+test("a retargeted worker command cannot publish to another channel, even after reopening", async t => {
+  const { archive, db, open } = setup(t);
+  const service = open();
+  const inspect = new DatabaseSync(db);
+  t.after(() => inspect.close());
+  const change = inspect.prepare("UPDATE outbox SET payload_json=json_set(payload_json, '$.edit.channel', ?) " +
+    "WHERE kind='Repository.apply' AND status='Pending'");
+  try {
+    service.for("A").submit("1", { channel: "guide", base: EMPTY, blob: archive.stage(Buffer.from("edition")) });
+    await service.step();
+    assert.ok(service.flush());
+    await service.step();
+    assert.equal(change.run("other").changes, 1);
+    await assert.rejects(service.step(), /Contract write_queued/);
+    assert.equal(archive.head("guide"), EMPTY);
+    assert.equal(archive.head("other"), EMPTY);
+  } finally { await service.close(); }
+  assert.throws(open, /Contract write_queued/);
+  assert.equal(change.run("guide").changes, 1);
+  const recovered = open();
+  try {
+    await drain(recovered);
+    assert.equal(recovered.for("A").resume("1").status("v1").status, "Published");
+    assert.equal(archive.read("guide").toString(), "edition");
+    assert.equal(archive.head("other"), EMPTY);
+  } finally { await recovered.close(); }
+});

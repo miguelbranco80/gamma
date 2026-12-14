@@ -25,6 +25,8 @@ const programs = [
     file: "04-bench/exp5-publish/indexer.gamma", name: "Indexer",
     required: ["Live_check_write"],
     rules: {
+      read_queued: "Repository.current from Catalog.publish", write_queued: "Repository.apply from Catalog.publish",
+      find_queued: "Repository.find from Catalog.publish",
       compare_base: "Repository.apply", located_edit: "Repository.find::Known", answered_edit: "Catalog.publish::Decided",
     },
   },
@@ -45,6 +47,7 @@ const programs = [
   {
     file: "04-bench/exp4-payments/writer.gamma",
     name: "Writer",
+    rules: { queued_batch: "Storage.write from Ledger.record", queued_item: "Storage.watch from Ledger.record" },
     required: ["Live_find_receipt"],
   },
   {
