@@ -2,6 +2,8 @@
 
 I repeated the [scripted approval workflow](https://notes.spacebase.org/posts/can-llm-authored-durable-code-compete-with-workflow-engines/) and the [scheduler study](https://notes.spacebase.org/posts/verification-oriented-systems-engineering-with-coding-agents/) locally on 14 December 2026. The [Gamma parent](proposal.gamma) calls a real Pi reviewer when configured. A separate [Gamma function](wake.gamma) decides whether to resume four cold Pi hosts.
 
+[Who wakes the worker?](driver/README.md) repeats the scheduling question with a live Gamma worker, a lost reply and a write that outlives its lease.
+
 ## The same effect, two recovery policies
 
 The original workflow records `before`, computes `ONE,TWO`, runs a child conversation, waits for approval, sleeps 30 ms and records `after:ONE,TWO`. The original QuickJS and djs tests both passed. Each killed the worker while parked, delivered approval after reopening and recorded a single child and a single call for each record. Both use Pi journal replay across process death.

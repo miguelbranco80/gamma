@@ -130,3 +130,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 64. [What to try first](2026-12-14-what-to-try-first.md) puts the first run ahead of full verification and records an installation failure.
 65. [Two programs that both report Paid](2026-12-14-two-paid-states.md) compares a crash handler, a model check and the bank’s own records.
 66. [Killing the worker inside the tool](2026-12-14-pi-inside-a-tool.md) compares the Pi and Gamma recovery choices and the host decisions that make progress possible.
+67. [Who wakes the worker?](2026-12-14-who-wakes-the-worker.md) separates the application’s deadline policy from the runtime’s duty to schedule recovery.

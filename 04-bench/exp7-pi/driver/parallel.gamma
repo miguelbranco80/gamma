@@ -1,0 +1,32 @@
+module Parallel
+version 1
+
+external Api {
+  send readonly slow(timeout: Duration) -> Ready | TimedOut
+  send readonly fast(timeout: Duration) -> Ready | TimedOut
+  send readonly next(timeout: Duration) -> Ready | TimedOut
+}
+
+states v1 {
+  Waiting
+  terminal Done
+  terminal Failed
+}
+
+machine Parallel() uses Api {
+  init() => {
+    send Api.slow(timeout: 5s)
+    send Api.fast(timeout: 5s)
+    enter Waiting
+  }
+  state Waiting {
+    on Api.slow::{Ready | TimedOut} => { stay Waiting }
+    on Api.fast::Ready => {
+      send Api.next(timeout: 5s)
+      stay Waiting
+    }
+    on Api.fast::TimedOut => { enter Failed }
+    on Api.next::Ready => { enter Done }
+    on Api.next::TimedOut => { enter Failed }
+  }
+}

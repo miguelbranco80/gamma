@@ -1,0 +1,28 @@
+module Deadline
+version 1
+
+external Api {
+  send readonly fetch(timeout: Duration) -> Ready | TimedOut
+}
+
+states v1 {
+  Waiting
+  terminal Received
+  terminal Expired
+}
+
+machine Deadline() uses Api {
+  init() => {
+    send Api.fetch(timeout: 5s)
+    enter Waiting
+  }
+  state Waiting after 30ms => Alarm {
+    on Alarm => { enter Expired }
+    on Api.fetch::Ready => { enter Received }
+    on Api.fetch::TimedOut => { enter Expired }
+  }
+}
+contract {
+  liveness settles: always (in Waiting ~> is_terminal)
+  witness expiry: in Expired
+}

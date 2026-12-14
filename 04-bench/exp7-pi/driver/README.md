@@ -1,0 +1,92 @@
+# Who wakes the worker?
+
+The [Pi restart experiment](../README.md#pi-scheduler-on-cold-open) required a second program to decide when to resume work. Does every Gamma author have to write one too?
+
+**I would put scheduling in the runtime.** Gamma already lets the author say what to do when the outcome of a write is unknown. No handler can help if the host never calls it. In three live-worker tests, the store could identify runnable work while the managed client was idle or awaiting unrelated I/O.
+
+## Run locally
+
+From the repo root with Node 24.3+ in the 24 series, npm, Rust and Cargo, run the first two commands. For the model checks add Java 21 and [TLC](../../../scripts/README.md#tools). Skip the download if `TLC_JAR` points to a local jar. No Pi checkout or model provider is required.
+
+```sh
+npm run build:compiler
+node 04-bench/exp7-pi/driver/probe.mjs
+npm run tools:tlc
+node 04-bench/exp7-pi/driver/verify.mjs
+```
+
+These are local characterization tests against `a65e8d0`. A passing run reproduces the failures below, including two expected TLC counterexamples. Revisit the assertions when the runtime changes. The [probe](probe.mjs) compiles real programs, runs their TypeScript clients with in-memory SQLite, controls time and holds replies open. It edits disposable copies for the experimental variants. One worker, one instance per test. The [parent experiment](../README.md) covers process death.
+
+## Can application code fix a missed alarm?
+
+[Deadline](deadline.gamma) asks for a response and starts a 30 ms timer. If the response arrives at 29 ms it wins. At 30 and 31 ms, the managed client still reported `Waiting` with `wake()` returning `RunnableNow`. Releasing the response then produced `Received`. A timer becoming eligible does not give it priority.
+
+For a strict cutoff, the probe also compiled this version with `Waiting(Instant)`. The author saves the deadline on entry.
+
+```gamma
+enter Waiting(now + 30ms)
+```
+
+```gamma
+state Waiting(limit) after 30ms => Alarm {
+  on Alarm => { enter Expired }
+  on Api.fetch::Ready => {
+    if now >= limit { enter Expired } else { enter Received }
+  }
+  on Api.fetch::TimedOut => { enter Expired }
+}
+```
+
+That guard rejected the response at 30 ms. Changing `>=` to `>` accepted it again. **In both runs the machine was still waiting before I released the response.** The guard determines which replies count. The host determines whether the machine can expire in their absence. Keep the guard if the cutoff matters even when another event arrives before the host runs.
+
+## Change only the host
+
+The [managed client](../../../runtime/src/client.ts) scans for work, then launches a [pump](../../../runtime/src/runner.ts) if work is ready. A pump can claim several requests and wait for all their adapters. The next scan normally follows a successful round. A rejected round can report an error without scheduling another scan.
+
+I added two opportunities to ask `wake()` again. One follows a claim, when the runner has reserved work until a lease expires. The other follows a committed transition, when a single reply may have queued more work. The [test host](host.mjs) uses existing APIs and knows no application states. It relies on claims happening before the first await. The [runtime prototype](prototype.mjs) signals the managed client directly at both points.
+
+| When to rescan | [Alarm](deadline.gamma) before response | [First call](../proposal.gamma) threw | [Final call](../proposal.gamma) saved then threw | [Fast reply](parallel.gamma) queued another request |
+|---|---|---|---|---|
+| Current managed client | Waiting | Starting | Recording | Waiting |
+| Add transitions only | Waiting | Starting | Done | Done |
+| Add claims only | Expired | NeedsReview | Done | Waiting |
+| Add both | Expired | NeedsReview | Done | Done |
+| Runtime prototype | Expired | NeedsReview | Done | Done |
+
+The table samples the unguarded timer at 30 ms, errors at the 200 ms lease boundary and parallel work while the slow reply is withheld. For both errors, the current client reported the exception and then had runnable abandoned work at expiry. One manual `pump()` reached `NeedsReview` for the first call and `Done` for the final call. The latter found the receipt with exactly one final record. The transitions-only host also got this case right because the timer transition just before the final call happened to schedule a scan. The first call has no such transition after startup.
+
+## Why the prototype stays here
+
+Hold the final write open instead of throwing. With a 200 ms lease and a five-second request timeout, every extra-scan variant queried the receipt at 200 ms, got `Missing` and entered `NeedsReview`. I then let the write succeed. One record existed, yet the machine stayed in review. The current client happened to wait and reached `Done`. With a six-second lease all five reached `Done`.
+
+An expired lease says the worker's reservation ran out. The external operation may still finish. A production driver needs to distinguish a still-running local attempt from a lost one and handle changes of ownership. A longer lease alone gives no guarantee about a remote commit. The application still chooses how to handle uncertainty based on the recipient's guarantees.
+
+## Can the next action be derived once?
+
+The [SQLite store](../../../runtime/src/sqlite-store.ts) has separate queries for advising the host and selecting due timers. [I changed the comparison](eligibility.mjs) and asked two independent questions at the exact deadline. Does `wake()` advertise work? Does a forced `pump()` fire the timer?
+
+| Timer comparison at 30 ms | Advertised | Fired |
+|---|---|---|
+| Current `<=` | Yes | Yes |
+| Only advice uses `<` | No | Yes |
+| Only execution uses `<` | Yes | No |
+| Both call `findDueTimers` with `<=` | Yes | Yes |
+| Both call `findDueTimers` with `<` | No | No |
+
+All five gave two noes at 29 ms and two yeses at 31 ms. Sharing the query removes one way to disagree. A separately written expectation at 30 ms still matters.
+
+I would make the runtime derive the next action and its reason from the same persisted work selection it executes, then recheck ownership when acting. Notify the driver on claims, committed transitions and failed attempts. A host must arrange a wake, deliver it and rescan on restart. The experiment shares only the timer query. It leaves concurrent owners, retries after repeated store errors and reliable alarm delivery open.
+
+## What does TLC see?
+
+[The check](verify.mjs) verified `Live_settles` within the generated bounds for Deadline (6 distinct states) and Proposal (26). Proposal's claim starts at `Delaying`. It cannot say anything about a stuck `Starting`. Neither generated check runs the managed client or measures a 30 ms response time.
+
+[Host.tla](Host.tla) is a separate handwritten model of one claim whose adapter throws. The clock advances and enabled driver steps, rejection and enabled alarm delivery are weakly fair. The property asks whether every lost call eventually reaches recovery.
+
+| Watch claim | Deliver armed alarm | TLC result |
+|---|---|---|
+| No | Yes | Stutters forever with an expired lease and no alarm |
+| Yes | Yes | Progress holds in this finite model |
+| Yes | No | Stutters forever with an expired lease and an armed alarm |
+
+The model omits the slow live write and competing owners. It demonstrates which assumption changed the result. A useful CI extension would check the generated machine together with a driver model, name the required delivery assumptions and replay counterexamples against the real client. A host can fail to run even a perfectly derived action.

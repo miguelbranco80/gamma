@@ -93,6 +93,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **The managed client can leave work unscheduled.** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#change-only-the-host) expose missed scans after a claim, a thrown adapter and a single reply in a parallel round. Use the same eligibility rules for wake advice and execution, with independent [boundary tests](04-bench/exp7-pi/driver/eligibility.mjs).
+- [ ] **A lease can expire during an active write.** [More frequent scans](04-bench/exp7-pi/driver/README.md#why-the-prototype-stays-here) can trigger receipt lookup before the original call finishes. Reconcile local attempts and ownership changes before treating a claim as abandoned. Include the host’s delivery assumptions in [progress checks](04-bench/exp7-pi/driver/README.md#what-does-tlc-see).
+
 - [ ] **Timed eligibility and cutoff can drift.** A due timer does not prevent another event running first. A [real check-in](04-bench/exp6-first-use/appointments/main.gamma) needs both an absolute cutoff for eligibility and an `after` timer for progress. `after` currently takes a literal. The [boundary test](04-bench/exp6-first-use/appointments/appointments.test.mjs) checks that the two durations agree. Investigate deriving the wake time and handler guard from one saved instant.
 - [ ] **Event acknowledgment is ambiguous for callers.** An [ignored repair event](04-bench/exp6-first-use/repairs/cli.mjs) can be accepted. A state comparison only works for protocols in which every valid event changes phase. [The library](04-bench/exp6-first-use/library/main.gamma) persists an error so a caller can distinguish rejection. Investigate explicit per-command outcomes independent of stored state.
 
