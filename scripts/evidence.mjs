@@ -27,6 +27,13 @@ export function renderSummary(results) {
   for (const r of results.filter(r => r.program && r.ok)) {
     summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} |`);
   }
+  const combined = results.filter(r => r.pair && r.ok);
+  if (combined.length) {
+    summary.push("", "### Two clients and one worker", "",
+      "TLC explores interleavings. SQLite replays selected histories with sampled recipient answers. The recipient model and progress assumptions live under `pair-*/`.",
+      "", "| Application | States | Histories | Replayed steps |", "|---|---:|---:|---:|");
+    for (const r of combined) summary.push(`| ${r.pair} | ${r.states} | ${r.histories} | ${r.steps} |`);
+  }
   summary.push("", "### How to read the other checks", "",
     "- `proofs/report.json` covers the exported payment calculation and four argument selectors. It trusts the translation to Lean.",
     "- `public-*/report.json` covers finite examples and all declared answer variants for each task. Public contracts, arguments and views are checked separately from TLC.",

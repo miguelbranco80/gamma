@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { replayCoverage } from "./pairs.mjs";
 import assert from "node:assert/strict";
 import { modelCoverage, renderSummary } from "./evidence.mjs";
 
@@ -23,5 +24,30 @@ test("CI requires the named claims in the evidence it publishes", () => {
     const text = renderSummary([broken]);
     assert.match(text, /Failed.*Evidence Probe/);
     assert.doesNotMatch(text, /\| Probe \|/);
+  }
+});
+
+test("CI distinguishes two flushes, one remaining waiter and each public outcome", () => {
+  const pair = { outcomes: { FirstWins: ["Published", "Conflict"] } };
+  const tables = { callers: Array.from({ length: 2 }, () => ({ nodes: [{ view: "Conflict" }, { view: "Published" }] })) };
+  const flush = (...active) => ({ event: "Flush", active });
+  const good = {
+    witnesses: { Batch12: [flush(1, 2)], Batch21: [flush(2, 1)],
+      SeparateBatches: [flush(1), flush(2)], FirstWins: [{ pc: [1, 0] }] },
+    replayed: { Batch12: 1, Batch21: 1, SeparateBatches: 2, FirstWins: 1 },
+  };
+  assert.equal(replayCoverage(pair, good, tables), true);
+  for (const change of [
+    r => { delete r.witnesses.Batch12; },
+    r => { r.witnesses.Batch21 = [flush(1, 2)]; },
+    r => { r.witnesses.SeparateBatches = [flush(1, 2), { event: "Reply", active: [2] }]; },
+    r => { r.witnesses.SeparateBatches = [flush(1), flush(1)]; },
+    r => { r.witnesses.FirstWins = [{ pc: [0, 1] }]; },
+    r => { r.replayed.FirstWins = 0; },
+    r => { r.replayed.extra = 10; },
+  ]) {
+    const bad = structuredClone(good);
+    change(bad);
+    assert.equal(replayCoverage(pair, bad, tables), false);
   }
 });

@@ -27,7 +27,7 @@ gamma/
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
 ├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`, `04-bench/exp4-payments`)
-├── compiler/           # Rust crate & `gamma` CLI (`gamma check | compat | explain | build | run | tla | lean | verify`)
+├── compiler/           # Rust crate & `gamma` CLI (`gamma check | compat | explain | build | run | tla | lean | verify | observe | compose`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
 ├── 01-foundations/     # Hand-worked math, logic, type theory, papers, and Lean 4 exercises
@@ -52,6 +52,8 @@ npm run verify:tla        # TLC safety and progress checks plus SQLite trace rep
 [Local and hosted verification](scripts/verify.mjs) uses Node 24, Rust, Lean 4.22.0, a JDK and `tools/tla2tools.jar` or an absolute `TLC_JAR`. The [workflow](.github/workflows/verify.yml) checks the SHA-256 of both tool archives. The [Lean installer](scripts/prepare-lean.sh) uses Bash, curl, shasum, zstd and tar, downloads about 380 MB and installs inside the ignored `tools/` directory. Supply `LEAN_ARCHIVE` for offline installation. An existing `lean` 4.22.0 on PATH or an absolute `LEAN` executable path also works.
 
 The [payment proof suite](04-bench/exp4-payments/README.md#prove-the-payment-calculation) checks the calculation and the arguments supplied to approval, posting, lookup and the ledger for every admitted amount in both releases. Its generated definitions, proofs, axiom audits and concrete bank orders are under `proofs/`. Each `npm run verify` writes a fresh `gamma-reports/verify-*/` directory with the gate summary, models, [bounded results](compiler/README.md#checking-a-contract) and available counterexamples. The [combined payment model](04-bench/exp4-payments/README.md#model-the-participants-together) and its required failure controls run alongside single-machine checks. Find their reports under `payments/`. Start with `summary.md` in the results directory or the GitHub job summary. [The evidence check](scripts/evidence.mjs) reads each archived single-machine report and checks its source path, bounds, property names, required [runtime rules](QUICKSTART.md#enforcing-an-exchange) and verdicts. Runtime rules are counted separately from model properties. The required names live outside the examples. The [verification script](scripts/verify.mjs) also checks the hashes of the public contracts and data in `public-*/report.json`. Review changes to those hashes as changes to the promise or its coverage. Review changes to the formulas separately.
+
+[Shared composition checks](compiler/README.md#checking-a-task-and-a-worker-together) run [payment and publication](04-bench/generalization.md) through the same queue, TLC and SQLite path. Each `pair-*/` report contains a verdict, reachability traces, progress assumptions and replay counts. The [evidence checks](scripts/pairs.mjs) pin recipient, policy and input files. The [negative controls](04-bench/pair-controls.mjs) must reproduce specific failures, including the case where neither editor can ever win.
 
 
 ## Where to start

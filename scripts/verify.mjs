@@ -1,5 +1,6 @@
 // Local and CI use the same gates. Pin the required contract outside the
 // implementation. Verification must fail when a promised rule disappears.
+import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -132,6 +133,33 @@ function observations() {
         client.frames === table[i].nodes.length && client.edges === table[i].rows.flat().length);
     results.push({ name: "Public examples and contract " + task, ok });
     if (!ok) annotate(contract, 1, "Contract, examples or client coverage changed");
+  }
+}
+
+function sharedComposition() {
+  for (const pair of pairs) {
+    const dest = path.join(out, "pair-" + pair.name);
+    const model = path.join(pair.dir, "pair.json");
+    const checks = ["Ownership", "Enabled", "Completes", ...pair.invariants, ...histories(pair)];
+    if (!gate("Combined " + pair.name, gamma, "compose", path.join(pair.dir, pair.caller + ".gamma"),
+        "--model", model, "--writer", path.join(pair.dir, pair.worker + ".gamma"), "--out", dest,
+        ...checks.flatMap(key => ["--require", key]))) {
+      annotate(model, 1, "Combined check failed. Inspect pair-" + pair.name + "/report.json");
+      continue;
+    }
+    const evidence = pairEvidence(pair, dest, publicChecks.find(c => c.dir === pair.dir));
+    results.push(evidence);
+    if (!evidence.ok) annotate(model, 1, "Changed recipient, input, policy or missing replay");
+  }
+  const dir = path.join(out, "pair-controls");
+  if (!gate("Composition controls", process.execPath, "04-bench/pair-controls.mjs", "--out", dir)) return;
+  const { ok, results: cases } = JSON.parse(readFileSync(path.join(dir, "report.json"), "utf8"));
+  for (const [key, [status, message]] of Object.entries(controls)) {
+    const matches = cases.filter(row => row.name === key);
+    const valid = ok && matches.length === 1 && matches[0].status === status && matches[0].message.includes(message) &&
+      (!["counterexample", "sample-mismatch"].includes(status) || matches[0].steps > 0);
+    results.push({ name: "Control " + key + " (" + message + ")", ok: valid });
+    if (!valid) annotate("04-bench/pair-controls.mjs", 1, "Missing failure for " + key);
   }
 }
 
@@ -280,6 +308,7 @@ try {
     calculations();
     for (const program of programs) verify(program);
     composition();
+    sharedComposition();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
