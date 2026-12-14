@@ -19,7 +19,7 @@ gamma/
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
 ├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`)
-├── compiler/           # Rust crate & `gamma` CLI (`gamma check | build | tla`)
+├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | tla`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
 ├── 01-foundations/     # Hand-worked math, logic, type theory, papers, and Lean 4 exercises
@@ -33,7 +33,7 @@ gamma/
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # 54/54 tests (7 compiler + 33 exp1-scheduler + 14 exp2-payout)
+npm test                  # Rust compiler and both TypeScript benchmark suites
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
 npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation (7 exp1 + 6 exp2; requires JDK + tools/tla2tools.jar)
 ```

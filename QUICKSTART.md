@@ -1,6 +1,8 @@
 # `γ` Language Quickstart (Concepts & Syntax in Isolation)
 
-> **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | build | tla`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
+Inspect a machine with `npx gamma explain 04-bench/exp2-payout/payout.gamma Checking` from the repository root after building the compiler. The command shows the branches, operations and destinations in one state. Omit `Checking` to include initialization and all handlers.
+
+> **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | explain | build | tla`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
 
 **One-sentence mental model:** Nothing runs continuously inside a `γ` state machine. It is passive data paused in a database that wakes up when an event or external reply arrives, computes the next state + outbound requests, commits them atomically, and goes back to sleep.
 

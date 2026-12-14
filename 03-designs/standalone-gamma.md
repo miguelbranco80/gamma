@@ -2,7 +2,7 @@
 
 **Decision confirmed 14 December 2026.** Gamma is a standalone programming language for writing safe software. Developers write the program once in `.gamma`. The compiler, verification tools and integrations ship together. Embedding means calling compiled Gamma from another application. Host-language builders, macros and embedded dialects are out of scope.
 
-The existing [compiler](../compiler/README.md) already accepts standalone source. The work below is planned. The [last experiment](../04-bench/exp3-embedding/README.md) began with thirteen handwritten Rust rules. We still need to derive the decisions from the program a developer actually writes.
+The existing [compiler](../compiler/README.md) already accepts standalone source. The [shared decision tree](../compiler/src/decision.rs) now feeds both code generators for existing machines. The milestones below describe the remaining work. The [last experiment](../04-bench/exp3-embedding/README.md) began with thirteen handwritten Rust rules. We still need to derive the decisions from the program a developer actually writes.
 
 ## One program, two ways to run it
 

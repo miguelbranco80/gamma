@@ -46,7 +46,7 @@ target: ToRejected(why)
 target: failed_check_target(why)
 ```
 
-The [exporter](../compiler/src/codegen_tla.rs#L919) inspects the syntax of the field. In the second case it leaves the modeled destination unchanged. After a failing compliance check, TLC reaches `Draining` with `slot_target = "NONE"` and a pending budget cancellation. The model can stutter. The executable records `ToRejected` and processes the cancellation. The original SQLite-to-TLA+ trace test independently found the disagreement on the symmetric budget failure.
+The [exporter](https://github.com/miguelbranco80/gamma/blob/4f4accc2e45063cad01e0ab0263d3e153d555aba/compiler/src/codegen_tla.rs#L919) inspects the syntax of the field. In the second case it leaves the modeled destination unchanged. After a failing compliance check, TLC reaches `Draining` with `slot_target = "NONE"` and a pending budget cancellation. The model can stutter. The executable records `ToRejected` and processes the cancellation. The original SQLite-to-TLA+ trace test independently found the disagreement on the symmetric budget failure.
 
 - R1 passed TLC. All 12 later Gamma submissions failed the same liveness checks. These are three introductions at R2 followed by nine inherited failures.
 - In separate disposable copies we replaced only the three helper calls in each submission with their direct return expressions. All 12 compiled, passed smoke tests and passed the original generated model checks. The public obligations were unchanged.

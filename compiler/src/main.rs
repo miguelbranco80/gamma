@@ -2,6 +2,8 @@ mod ast;
 mod checker;
 mod codegen_tla;
 mod codegen_ts;
+mod decision;
+mod explain;
 mod parser;
 
 use std::collections::BTreeSet;
@@ -17,6 +19,7 @@ fn print_usage() {
          usage:\n  \
            gamma check <file.gamma>\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
+           gamma explain <file.gamma> [state]\n  \
            gamma tla   <file.gamma> <out_dir>",
         env!("CARGO_PKG_VERSION")
     );
@@ -83,6 +86,11 @@ fn main() {
         process::exit(1);
     }
 
+    let module = decision::Module::lower(&prog).unwrap_or_else(|d| {
+        eprintln!("{}: {}", input_path, d);
+        process::exit(1);
+    });
+
     match cmd {
         "check" => {
             if prog.machine.is_some() {
@@ -104,6 +112,23 @@ fn main() {
                 );
             }
         }
+        "explain" => {
+            let Some(machine) = &module.machine else {
+                eprintln!("error: `gamma explain` requires a machine");
+                process::exit(1);
+            };
+            if args.len() > 4 {
+                print_usage();
+                process::exit(2);
+            }
+            match explain::explain(machine, args.get(3).map(String::as_str)) {
+                Ok(text) => print!("{text}"),
+                Err(e) => {
+                    eprintln!("{input_path}: {e}");
+                    process::exit(1);
+                }
+            }
+        }
         "build" => {
             if args.len() < 4 {
                 eprintln!("usage: gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]");
@@ -122,7 +147,7 @@ fn main() {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(input_path);
-            let ts = codegen_ts::emit_typescript(&prog, filename, runtime_import);
+            let ts = codegen_ts::emit_typescript(&module, filename, runtime_import);
             if let Err(e) = fs::write(out_path, ts) {
                 eprintln!("error writing {}: {}", out_path, e);
                 process::exit(1);
@@ -149,7 +174,7 @@ fn main() {
                 .file_name()
                 .and_then(|s| s.to_str())
                 .unwrap_or(input_path);
-            let tla_out = codegen_tla::emit_tla(&prog, filename);
+            let tla_out = codegen_tla::emit_tla(&module, filename);
             let tla_path = out_dir.join(format!("{}.tla", prog.module_name));
             let cfg_path = out_dir.join(format!("{}.cfg", prog.module_name));
             if let Err(e) = fs::write(&tla_path, tla_out.tla) {
