@@ -97,6 +97,8 @@ pub enum Exit<'a> {
         target: &'a StateVariantDecl,
         payload: &'a TransitionPayload,
         tags: BTreeMap<String, crate::projection::Tag>,
+        /// Known Option<linear> constructors. Absent fields may retain a saved slot.
+        obligations: BTreeMap<String, bool>,
         entered: bool,
         timer: Option<&'a TimerDecl>,
         line: usize,
@@ -348,6 +350,7 @@ impl<'a> Lower<'a> {
                     target,
                     payload,
                     tags: BTreeMap::new(),
+                    obligations: BTreeMap::new(),
                     entered,
                     timer,
                     line: *line,

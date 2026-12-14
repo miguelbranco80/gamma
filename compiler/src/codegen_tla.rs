@@ -90,11 +90,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let user_enums = crate::projection::enums(prog);
 
     // Collect all linear type names (across imported + current modules)
-    let mut linear_types: BTreeSet<String> = BTreeSet::new();
-    for imp in &prog.imported_modules {
-        collect_linear_type_names(&imp.types, &mut linear_types);
-    }
-    collect_linear_type_names(&prog.types, &mut linear_types);
+    let linear_types = crate::projection::linear_types(prog);
 
     // Find every state field whose type is a user enum (`slot_<field>`) or `Option<Linear>` (`lin_<field>`)
     let mut enum_slots: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -109,12 +105,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                         if !domain.contains(tag) { domain.push(tag.clone()); }
                     }
                 }
-                if f.ty.name == "Option" {
-                    if let Some(inner) = f.ty.args.first() {
-                        if linear_types.contains(&inner.name) {
-                            opt_lin_slots.insert(f.name.clone());
-                        }
-                    }
+                if crate::projection::optional_linear(&f.ty, &linear_types) {
+                    opt_lin_slots.insert(f.name.clone());
                 }
             }
         }
@@ -569,18 +561,6 @@ fn check_multiplicity(leaf: &LeafTransition, errors: &mut Vec<Diagnostic>) {
     }
 }
 
-fn collect_linear_type_names(types: &[TypeDecl], out: &mut BTreeSet<String>) {
-    for td in types {
-        match td {
-            TypeDecl::Record { name, is_linear: true, .. }
-            | TypeDecl::Enum { name, is_linear: true, .. } => {
-                out.insert(name.clone());
-            }
-            _ => {}
-        }
-    }
-}
-
 // A still-deferred item keeps its position but does not block later eligible items.
 fn emit_replay_guard(out: &mut String, state: &str, event: &str) {
     let _ = writeln!(out, "  /\\ replay_pending");
@@ -893,7 +873,7 @@ fn collect_leaf_transitions(
     let mut out = Vec::new();
     for (path_guard, flow, sends) in paths {
         match &block.exit {
-            Exit::Commit { target, payload, entered, tags, line, .. } => {
+            Exit::Commit { target, obligations, entered, tags, line, .. } => {
                 out.push(LeafTransition {
                     line: *line,
                     guard: path_guard,
@@ -902,7 +882,7 @@ fn collect_leaf_transitions(
                     facts: flow,
                     sent_ops: sends,
                     enum_updates: tags.clone(),
-                    opt_lin_updates: extract_opt_lin_updates(payload, opt_lin_slots),
+                    opt_lin_updates: obligations.clone(),
                 });
             }
             Exit::Branch { cond, yes: then_block, no: else_block } => {
@@ -947,35 +927,6 @@ fn collect_leaf_transitions(
         }
     }
     out
-}
-
-fn extract_opt_lin_updates(payload: &TransitionPayload, opt_lin_slots: &BTreeSet<String>) -> BTreeMap<String, bool> {
-    let mut updates = BTreeMap::new();
-    let check_fields = |fs: &[(String, Expr)], out: &mut BTreeMap<String, bool>| {
-        for (k, v) in fs {
-            if opt_lin_slots.contains(k) {
-                match v {
-                    Expr::Variant { tag, .. } if tag == "Some" => {
-                        out.insert(k.clone(), true);
-                    }
-                    Expr::Variant { tag, .. } if tag == "None" => {
-                        out.insert(k.clone(), false);
-                    }
-                    _ => {}
-                }
-            }
-        }
-    };
-    match payload {
-        TransitionPayload::Fields(fs) => check_fields(fs, &mut updates),
-        TransitionPayload::Expr(e) => match e.as_ref() {
-            Expr::RecordLit { fields, .. } => check_fields(fields, &mut updates),
-            Expr::RecordWith { updates: up, .. } => check_fields(up, &mut updates),
-            _ => {}
-        },
-        TransitionPayload::Unit => {}
-    }
-    updates
 }
 
 fn combine_guard(existing: Option<String>, added: &str) -> Option<String> {

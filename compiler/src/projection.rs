@@ -1,4 +1,4 @@
-//! Abstract interpretation of the tag of a durable enum field.
+//! Abstract interpretation of durable enum and optional obligation tags.
 //!
 //! No evaluation of host functions and no substitution of parameter names into
 //! source text. A call gets a fresh lexical environment. An unknown result
@@ -6,7 +6,7 @@
 use crate::ast::*;
 use crate::checker::Diagnostic;
 use crate::decision::{Decision, Exit, Machine, Step};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tag {
@@ -111,6 +111,32 @@ fn value(prog: &Program, expr: &Expr, env: &Env) -> Value {
     eval(prog, expr, env, &mut 2048, 0)
 }
 
+pub fn linear_types(prog: &Program) -> BTreeSet<String> {
+    prog.imported_modules
+        .iter()
+        .chain([prog])
+        .flat_map(|m| &m.types)
+        .filter_map(|ty| match ty {
+            TypeDecl::Record {
+                name,
+                is_linear: true,
+                ..
+            }
+            | TypeDecl::Enum {
+                name,
+                is_linear: true,
+                ..
+            } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+pub fn optional_linear(ty: &TypeRef, linear: &BTreeSet<String>) -> bool {
+    ty.name == "Option"
+        && matches!(ty.args.as_slice(), [t] if t.args.is_empty() && linear.contains(&t.name))
+}
+
 pub fn enums(prog: &Program) -> BTreeMap<String, Vec<String>> {
     let mut types: BTreeMap<_, _> = prog
         .imported_modules
@@ -182,6 +208,7 @@ fn field(
 struct Tags<'a> {
     program: &'a Program,
     types: BTreeMap<String, Vec<String>>,
+    linear: BTreeSet<String>,
     missing: Vec<Diagnostic>,
 }
 
@@ -205,16 +232,32 @@ impl Tags<'_> {
                 target,
                 payload,
                 tags,
+                obligations,
                 line,
                 ..
             } => {
                 let VariantPayload::Fields(fields) = &target.payload else {
                     return;
                 };
-                for f in fields
-                    .iter()
-                    .filter(|f| self.types.contains_key(&f.ty.name))
-                {
+                for f in fields {
+                    if optional_linear(&f.ty, &self.linear) {
+                        let (v, at) = field(self.program, payload, &f.name, &env, *line);
+                        match v {
+                            Value::Known(Tag::Literal(tag)) if tag == "Some" || tag == "None" => {
+                                obligations.insert(f.name.clone(), tag == "Some");
+                            }
+                            Value::Known(Tag::Saved(src)) if src == f.name => {}
+                            _ => self.missing.push(Diagnostic {
+                                code: "E0812", line: at,
+                                message: format!("unverified optional obligation `{}.{}` in the TLA+ model", target.tag, f.name),
+                                help: Some("Use Some, None or carry the same named field. The model cannot follow a move between slots.".into()),
+                            }),
+                        }
+                        continue;
+                    }
+                    if !self.types.contains_key(&f.ty.name) {
+                        continue;
+                    }
                     let (v, at) = field(self.program, payload, &f.name, &env, *line);
                     if let Value::Known(t) = v {
                         tags.insert(f.name.clone(), t);
@@ -248,6 +291,7 @@ pub fn annotate(program: &Program, machine: &mut Machine) -> Vec<Diagnostic> {
     let mut tags = Tags {
         program,
         types: enums(program),
+        linear: linear_types(program),
         missing: vec![],
     };
     tags.annotate(&mut machine.initial, Env::new());
@@ -280,6 +324,49 @@ pub fn annotate(program: &Program, machine: &mut Machine) -> Vec<Diagnostic> {
 #[cfg(test)]
 mod tests {
     use crate::{checker::Checker, decision::Module, parser::Parser};
+
+    #[test]
+    fn a_local_option_is_live_and_moving_between_fields_blocks_export() {
+        let src = r#"
+        module Slots
+        version 1
+        linear type Job { id: String }
+        event { Wait }
+        states v1 { Open { left: Option<Job>, right: Option<Job> } }
+        machine Slots() {
+          init() => {
+            let job = Job { id: "a" }
+            let reserved = Some(job)
+            enter Open { left: reserved, right: None }
+          }
+          state Open(s) {
+            on Wait => stay Open { left: s.left, right: s.right }
+          }
+        }"#;
+        for moved in [false, true] {
+            let program = if moved {
+                src.replace(
+                    "left: s.left, right: s.right",
+                    "left: s.right, right: s.left",
+                )
+            } else {
+                src.to_owned()
+            };
+            let prog = Parser::parse_source(&program).unwrap();
+            let errors = Checker::check(&prog);
+            assert!(errors.is_empty(), "{errors:?}");
+            let m = Module::lower(&prog).unwrap();
+            let out = crate::codegen_tla::emit_tla(&m, "slots.gamma");
+            if moved {
+                assert!(
+                    matches!(out, Err(ref es) if es.len() == 2 && es.iter().all(|e| e.code == "E0812"))
+                );
+            } else {
+                let tla = out.unwrap().tla;
+                assert!(tla.contains("lin_left = TRUE") && tla.contains("lin_right = FALSE"));
+            }
+        }
+    }
 
     #[test]
     fn a_tag_origin_can_be_a_different_saved_field_or_a_constant() {

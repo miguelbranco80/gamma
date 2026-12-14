@@ -102,11 +102,16 @@ fn decision(out: &mut String, d: &Decision, pad: &str) {
             entered,
             timer,
             tags,
+            obligations,
             line,
             ..
         } => {
             let mode = if *entered { "enter" } else { "stay" };
             write!(out, "{pad}L{line} {mode} {}", target.tag).unwrap();
+            for (key, live) in obligations {
+                let tag = if *live { "Some" } else { "None" };
+                write!(out, " {key}={tag}").unwrap();
+            }
             for (key, value) in tags {
                 match value {
                     Tag::Literal(name) => write!(out, " {key}={name}").unwrap(),
