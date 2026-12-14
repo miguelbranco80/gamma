@@ -35,9 +35,9 @@ export const Approval = {
   verify(req: string, who: string, sig: string, epoch: number): Result<ApprovalToken, string> {
     const expected = ((("sig:" + req) + ":") + who);
     if ((((sig === expected) && (who !== "")) && (epoch > 0))) {
-      return { tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) };
+      return ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const);
     } else {
-      return { tag: "Err", value: "invalid_approval_signature" };
+      return ({ tag: "Err", value: "invalid_approval_signature" } as const);
     }
   },
 };
@@ -195,40 +195,40 @@ export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): P
   switch (old.tag) {
     case "Checking": {
       const c = old.value;
-      return { tag: "Checking", value: c };
+      return ({ tag: "Checking", value: c } as const);
     }
     case "Draining": {
       const d = old.value;
-      return { tag: "Draining", value: d };
+      return ({ tag: "Draining", value: d } as const);
     }
     case "WaitingApproval": {
-      return { tag: "WaitingApproval", value: { notes: { tag: "None" } } };
+      return ({ tag: "WaitingApproval", value: { notes: ({ tag: "None" } as const) } } as const);
     }
     case "Paying": {
       const p = old.value;
-      return { tag: "Paying", value: upgradePayment(req, p) };
+      return ({ tag: "Paying", value: upgradePayment(req, p) } as const);
     }
     case "Reconciling": {
       const p = old.value;
-      return { tag: "Reconciling", value: upgradePayment(req, p) };
+      return ({ tag: "Reconciling", value: upgradePayment(req, p) } as const);
     }
     case "RetryWait": {
       const p = old.value;
-      return { tag: "RetryWait", value: upgradePayment(req, p) };
+      return ({ tag: "RetryWait", value: upgradePayment(req, p) } as const);
     }
     case "Paid": {
       const receipt = old.value;
-      return { tag: "Paid", value: receipt };
+      return ({ tag: "Paid", value: receipt } as const);
     }
     case "Rejected": {
       const reason = old.value;
-      return { tag: "Rejected", value: reason };
+      return ({ tag: "Rejected", value: reason } as const);
     }
     case "Cancelled": {
-      return { tag: "Cancelled" };
+      return ({ tag: "Cancelled" } as const);
     }
     case "NeedsReconciliation": {
-      return { tag: "NeedsReconciliation", value: ("payout:" + req) };
+      return ({ tag: "NeedsReconciliation", value: ("payout:" + req) } as const);
     }
   }
 }
@@ -260,7 +260,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: req, amount: amount }, readonly: false, timeoutMs: 10000 });
     emits.push({ kind: "Host.log", payload: { event: "payout_started", req: req } });
     // payout.gamma:134
-    return { nextState: { tag: "Checking", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "Some", value: ch } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "CheckTimedOut", delayMs: 30000 }] as TimerSpec[] };
+    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "Some", value: ch } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "CheckTimedOut", delayMs: 30000 }] as TimerSpec[] };
   },
 
   migrate(fromVersion, oldState, ctx) {
@@ -298,11 +298,11 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                   case "Some": {
                     const ch = _m145.value;
                     // payout.gamma:146
-                    return { nextState: { tag: "Checking", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch } } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     // payout.gamma:147
-                    return { nextState: { tag: "WaitingApproval", value: { notes: { tag: "None" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 86400000 }] as TimerSpec[] };
+                    return { nextState: { tag: "WaitingApproval", value: { notes: ({ tag: "None" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 86400000 }] as TimerSpec[] };
                   }
                 }
               }
@@ -326,11 +326,11 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                   case "Some": {
                     const bh = _m158.value;
                     // payout.gamma:159
-                    return { nextState: { tag: "Checking", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" } } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     // payout.gamma:160
-                    return { nextState: { tag: "WaitingApproval", value: { notes: { tag: "None" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 86400000 }] as TimerSpec[] };
+                    return { nextState: { tag: "WaitingApproval", value: { notes: ({ tag: "None" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "ApprovalExpired", delayMs: 86400000 }] as TimerSpec[] };
                   }
                 }
               }
@@ -356,7 +356,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                     const ch = _m172.value;
                     outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
                     // payout.gamma:175
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch }, target: { tag: "ToRejected", value: why } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const), target: ({ tag: "ToRejected", value: why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                   case "None": {
                     // payout.gamma:177
@@ -386,7 +386,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                     const bh = _m188.value;
                     outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
                     // payout.gamma:191
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" }, target: { tag: "ToRejected", value: why } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const), target: ({ tag: "ToRejected", value: why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                   case "None": {
                     // payout.gamma:193
@@ -419,7 +419,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             }
             emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
             // payout.gamma:207
-            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: { tag: "ToRejected", value: "checks_timed_out" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: ({ tag: "ToRejected", value: "checks_timed_out" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:210
           case "Cancel":
@@ -436,7 +436,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             }
             emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
             // payout.gamma:218
-            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: ({ tag: "ToCancelled" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "ApprovalExpired":
           case "RetryNow":
@@ -476,7 +476,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                   case "Some": {
                     const ch = _m229.value;
                     // payout.gamma:230
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "None" }, compliance: { tag: "Some", value: ch }, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const), target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     const _m232 = d.target;
@@ -515,7 +515,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                   case "Some": {
                     const bh = _m251.value;
                     // payout.gamma:252
-                    return { nextState: { tag: "Draining", value: { budget: { tag: "Some", value: bh }, compliance: { tag: "None" }, target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const), target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     const _m254 = d.target;

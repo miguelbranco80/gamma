@@ -807,7 +807,7 @@ fn emit_transition(
 ) {
     let pad = " ".repeat(indent);
     match tr {
-        Exit::Commit { target, payload, line, entered, timer } => {
+        Exit::Commit { target, payload, line, entered, timer, .. } => {
             let next_expr = emit_variant_value(&target.tag, payload, sealed_records);
             let timers = match timer {
                 Some(t) => format!("[{{ name: \"{}\", delayMs: {} }}] as TimerSpec[]", t.event_name, t.duration_ms),
@@ -874,7 +874,8 @@ fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
                 .collect();
             format!("{{ ...{}, {} }}", emit_expr(base, sealed_records), fs.join(", "))
         }
-        Expr::Variant { tag, payload, .. } => emit_variant_value(tag, payload, sealed_records),
+        // A local with no contextual type would widen the discriminant to string.
+        Expr::Variant { tag, payload, .. } => format!("({} as const)", emit_variant_value(tag, payload, sealed_records)),
         Expr::Match { scrutinee, arms, .. } => {
             let mut cases = Vec::new();
             for arm in arms {

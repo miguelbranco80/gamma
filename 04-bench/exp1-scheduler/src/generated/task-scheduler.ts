@@ -98,26 +98,26 @@ export function migrateV1ToV2(old: TaskSchedulerStateV1, ctx: TaskSchedulerConte
   switch (old.tag) {
     case "Running": {
       const r = old.value;
-      return { tag: "Running", value: { child: r.child, retries: r.retries, safeUntilMs: r.safeUntilMs, notes: { tag: "None" } } };
+      return ({ tag: "Running", value: { child: r.child, retries: r.retries, safeUntilMs: r.safeUntilMs, notes: ({ tag: "None" } as const) } } as const);
     }
     case "Draining": {
       const d = old.value;
-      return { tag: "Draining", value: d };
+      return ({ tag: "Draining", value: d } as const);
     }
     case "WaitingApproval": {
       const w = old.value;
-      return { tag: "WaitingApproval", value: w };
+      return ({ tag: "WaitingApproval", value: w } as const);
     }
     case "Completed": {
       const x = old.value;
-      return { tag: "Completed", value: x };
+      return ({ tag: "Completed", value: x } as const);
     }
     case "Cancelled": {
-      return { tag: "Cancelled" };
+      return ({ tag: "Cancelled" } as const);
     }
     case "TimedOut": {
       const reason = old.value;
-      return { tag: "TimedOut", value: reason };
+      return ({ tag: "TimedOut", value: reason } as const);
     }
   }
 }
@@ -150,7 +150,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
     outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntilMs });
     emits.push({ kind: "Host.log", payload: { event: "task_started", taskId: taskId } });
     // scheduler.gamma:129
-    return { nextState: { tag: "Running", value: { child: child, retries: 0, safeUntilMs: safeUntilMs, notes: { tag: "None" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
+    return { nextState: { tag: "Running", value: { child: child, retries: 0, safeUntilMs: safeUntilMs, notes: ({ tag: "None" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
   },
 
   migrate(fromVersion, oldState, ctx) {
@@ -193,7 +193,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.cancel_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "task_draining", taskId: taskId } });
             // scheduler.gamma:152
-            return { nextState: { tag: "Draining", value: { child: r.child, target: { tag: "ToCancelled" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { child: r.child, target: ({ tag: "ToCancelled" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // scheduler.gamma:155
           case "RunTimeout":
@@ -201,7 +201,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.cancel_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "task_timeout_draining", taskId: taskId } });
             // scheduler.gamma:158
-            return { nextState: { tag: "Draining", value: { child: r.child, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { child: r.child, target: ({ tag: "ToTimedOut" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // scheduler.gamma:162
           case "ChildRuntime.run_child::Done":
@@ -227,7 +227,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.cancel_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "child_expired", taskId: taskId } });
             // scheduler.gamma:177
-            return { nextState: { tag: "Draining", value: { child: r.child, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { child: r.child, target: ({ tag: "ToTimedOut" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // scheduler.gamma:181
           case "ChildRuntime.run_child::TimedOut":
@@ -255,7 +255,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.cancel_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 5000 });
               emits.push({ kind: "Host.log", payload: { event: "probe_past_safe_until", taskId: taskId } });
               // scheduler.gamma:197
-              return { nextState: { tag: "Draining", value: { child: r.child, target: { tag: "ToTimedOut" } } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+              return { nextState: { tag: "Draining", value: { child: r.child, target: ({ tag: "ToTimedOut" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: r.safeUntilMs });
               emits.push({ kind: "Host.log", payload: { event: "child_retry_after_probe", taskId: taskId } });
