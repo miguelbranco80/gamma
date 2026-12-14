@@ -46,13 +46,36 @@ All four finite searches passed. `Settles` means eventual arrival in any termina
 | Disable restart or allow faults forever, in separate Payout runs | One run stays offline. The other can keep cycling. Both violate `Settles`. |
 | Stop alarm delivery for Proposal | The generated `Live_settles` fails. |
 
+## Does SQLite agree?
+
+[The graph reader](graph.mjs) groups TLC states by the fields visible to one sweep. It keeps the state tag, outstanding operation names, live calls, lost claims, expired leases and whether the application timer is due. For every online group it follows the worker edges from scan-ready states. It checks that those representatives agree, even when two lost reads can be requeued in either order.
+
+[The executable comparison](conform.mjs) finds one history per tag and outstanding set by walking the compiled program. It creates real calls with held transports and stages synthetic claim and lease combinations in SQLite. It checks wake kind, first phase, the events and sends of a forced sweep, and the resulting projection. Each possible handled input, live reply and transport rejection also runs in its own fresh fixture. The possible deliveries from the fixture and the model must match in both directions.
+
+| Program | Online projections checked | Separate deliveries checked |
+|---|---:|---:|
+| Deadline | 12 | 12 |
+| Proposal | 25 | 27 |
+| Payout | 12 | 14 |
+| Parallel | 62 | 132 |
+| Total | 111 | 185 |
+
+All matched. The graph, predictions, observed results and [four controls](controls.mjs) are available in `graph.dot` and `comparison.json` per program when you keep the output directory.
+
+- Reading the clock one millisecond early started a request when the model fired an alarm.
+- Recovering an active write started a lookup when the model parked.
+- Routing a found receipt to review produced a different state.
+- Replacing `Bank.pay(id, cents, ...)` with `Bank.pay("other", cents, ...)` **passed all 12 Payout projections and 14 deliveries**. Only the independent check of the actual request caught the changed ID.
+
+This is exhaustive for the enumerated projection of the four graphs. The replay fixes one payload sample, uses operation names in place of attempt identities and sets up representative database rows. It omits numeric wake times, the actual JavaScript event loop, in-memory alarm registration and process failure. See the independent [live-client and restart tests](../README.md#current-results). Agreement on these rows cannot prove that every execution of the implementation is admitted by the model.
+
 ## What we still assume
 
 Weak fairness applies to the drive loop, alarm delivery, restart, passage of modeled time and a response or local timeout for each continuously live call. A separate fair action eventually disables crashes and adapter rejections. Any finite number may occur before then. Fairness makes no promise of a particular successful response. The approach follows the distinction between environmental assumptions and progress in [our Anvil review](../../../../02-studies/protocols-recovery-and-progress.md#tla-and-anvil--why-does-anything-happen-next).
 
 One instance runs under one recovery owner. An unrelated scan can interrupt a parked driver over an expired live call. The model tracks order, omitting numeric time, event-loop latency and real SQL errors. It treats a provider result and its reply commit together. It ignores externally visible effects of locally cancelled requests. [Process kills with an independent ledger](../README.md#restart-matrix) address a different question.
 
-These four programs have no deferred replay, local calls, numeric guards controlling scheduling, simultaneous attempts of the same operation or timer resets on same-state reentry. The model assumes those restrictions. The builder is tied to these examples and the generated formats. The hand-written worker still needs evidence of agreement with the runtime.
+These four programs have no deferred replay, local calls, numeric guards controlling scheduling, simultaneous attempts of the same operation or timer resets on same-state reentry. The model assumes those restrictions. The builder is tied to these examples and the generated formats. Conformance outside the tested projection remains open.
 
 ## A toolchain control
 

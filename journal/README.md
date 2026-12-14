@@ -137,3 +137,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 71. [Which work comes first?](2026-12-14-which-work-comes-first.md) checks the wake reason against the first eligible phase of a real sweep.
 72. [A green restart can write twice](2026-12-14-a-green-restart-can-write-twice.md) exercises the managed worker through 88 process kills and all 24 reply and alarm orders.
 73. [Can one worker drive four models?](2026-12-14-can-one-worker-drive-four-models.md) gives the worker responsibility for progress and checks its failure modes.
+74. [One hundred and eleven snapshots](2026-12-14-one-hundred-eleven-snapshots.md) replays worker decisions and shows what changing a payment ID does to the comparison.

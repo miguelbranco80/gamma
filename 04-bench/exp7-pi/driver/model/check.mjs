@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runTlc, tlcSummary } from "../../../../compiler/tlc.mjs";
 import { apps, build } from "./build.mjs";
+import { graph, forecasts } from "./graph.mjs";
+import { compare } from "./conform.mjs";
+import { controls as mutations } from "./controls.mjs";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const jar = resolve(process.env.TLC_JAR ?? join(root, "tools/tla2tools.jar"));
@@ -54,10 +57,11 @@ function check(dir, name, mode, required, expect) {
       "forever": ["faults = TRUE"],
       "early": ["early = TRUE"],
       "no-claim": ['live = {"Api.fetch"}', "scan = FALSE", "armed = FALSE"],
-      "batch": ['lastEvent = "Api.fast::Ready"', 'live = {"Api.slow"}', '"Api.next"', "scan = FALSE"],
+      "batch": ['lastEvent = "Api.fast::Ready"', 'live = {"Api.slow"}', "scan = FALSE"],
       "no-alarm": ["online = TRUE", "scan = FALSE", "armed = TRUE"],
     };
-    for (const field of evidence[mode]) assert.ok(last.includes("/\\ " + field) || (field === '"Api.next"' && last.includes(field)), log);
+    for (const field of evidence[mode]) assert.ok(last.includes("/\\ " + field), log);
+    if (mode === "batch") assert.match(last, /outbox = .*"Api.next"/);
     if (mode === "forever") assert.match(log, /Back to state/i);
   }
   console.log(name, mode, expect, states, [...invariants, ...properties].join(","));
@@ -71,8 +75,15 @@ try {
   for (const name of Object.keys(apps)) {
     const dir = join(dest, name);
     mkdirSync(dir);
-    await build(name, dir);
-    results.push(check(dir, name, "normal", null, "bounded"));
+    const { machine } = await build(name, dir);
+    const normal = check(dir, name, "normal", null, "bounded");
+    const nodes = graph(join(dir, "graph.dot"), normal.states);
+    const predictions = forecasts(nodes);
+    const { snapshots, deliveries, observed } = await compare(machine, predictions);
+    const controlsSeen = await mutations(dir, machine, predictions);
+    writeFileSync(join(dir, "comparison.json"), JSON.stringify({ predictions, observed, controls: controlsSeen }, null, 2) + "\n");
+    console.log(name, snapshots, "snapshots,", deliveries, "deliveries, controls", Object.keys(controlsSeen));
+    results.push({ ...normal, snapshots, deliveries, controls: Object.keys(controlsSeen) });
     for (const [app, mode, claim, expected] of controls) {
       if (name === app) results.push(check(dir, name, mode, claim, expected));
     }
