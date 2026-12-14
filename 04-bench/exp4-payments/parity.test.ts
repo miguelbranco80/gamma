@@ -157,3 +157,44 @@ for (const lost of ["A", "B"] as const) {
     assert.deepEqual(main, host);
   });
 }
+
+test("transfer recovery from Gamma to TypeScript and back on the same database", { timeout: 20000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-switch-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  // Stop after admission, approval, posting, batch formation, write or confirmation.
+  const progress = ["step", "step", "flush", "step", "step"] as const;
+  const paid = {
+    status: "Paid", receipt: { tag: "Some", value: "bank/" + key("A") },
+    entry: { tag: "Some", value: "entry/" + key("A") },
+  };
+  for (let stop = 0; stop <= progress.length; stop++) {
+    const db = join(dir, stop + ".sqlite");
+    const main = await open("main", db, 1);
+    let before;
+    try {
+      assert.deepEqual(await main.submit("A"), { id });
+      for (const action of progress.slice(0, stop)) await main[action]();
+      before = await main.status("A", "v2");
+      const none = { tag: "None" };
+      const pending = { status: "Pending", receipt: none, entry: none };
+      const posted = { status: "Posted", receipt: paid.receipt, entry: none };
+      assert.deepEqual(before, [pending, pending, posted, posted, posted, paid][stop]);
+    } finally { await main.close(); }
+
+    const host = await open("caller", db, 2);
+    try {
+      assert.deepEqual(await host.submit("A"), { id });
+      assert.deepEqual(await host.status("A", "v2"), before);
+      for (const action of progress.slice(stop)) await host[action]();
+      assert.deepEqual(await host.status("A", "v2"), paid);
+    } finally { await host.close(); }
+
+    const reopened = await open("main", db, 2);
+    try {
+      assert.deepEqual(await reopened.submit("A"), { id });
+      assert.deepEqual(await reopened.status("A", "v2"), paid);
+      assert.equal(await reopened.step(), 0);
+    } finally { await reopened.close(); }
+    assert.deepEqual(snapshot(db).requests.map(r => r.kind), ["approve", "post", "write", "watch"]);
+  }
+});
