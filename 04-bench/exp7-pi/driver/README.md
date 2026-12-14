@@ -15,11 +15,25 @@ npm run tools:tlc
 node 04-bench/exp7-pi/driver/verify.mjs
 ```
 
-The tables describe the initial study at `acd8443`. The current [live-call tests](../../../runtime/tests/live.test.ts) cover an unrelated second job at lease expiry. With that protection, all five hosts wait for the live write. The two experimental rescan triggers alone no longer schedule a scan after an adapter rejects. The model checks still include two expected TLC counterexamples. The [probe](probe.mjs) compiles real programs, runs their TypeScript clients with in-memory SQLite, controls time and holds replies open. It edits disposable copies for the experimental variants. One worker, one instance per test. The [parent experiment](../README.md) covers process death.
+The historical results below are from `acd8443`. The model checks include two expected TLC counterexamples. The [probe](probe.mjs) compiles real programs, runs their TypeScript clients with in-memory SQLite, controls time and holds replies open. It edits disposable copies for the experimental variants. One worker, one instance per test. The [parent experiment](../README.md) covers process death.
+
+## Current results
+
+The [managed client](../../../runtime/src/client.ts) observes commits, claims and the release of each local reservation. The [live-call tests](../../../runtime/tests/live.test.ts) add a second job at lease expiry. The [scheduler tests](../../../runtime/tests/driver.test.ts) also force a failed scan and a rolled-back claim.
+
+| Host | Alarm before response | First call threw | Final write saved then threw | Fast reply queued work | Live write |
+|---|---|---|---|---|---|
+| Managed | Expired | NeedsReview | Done | Done | Done |
+| Transitions only | Waiting | Starting | Recording | Done | Done |
+| Claims only | Expired | Starting | Recording | Waiting | Done |
+| Both | Expired | Starting | Recording | Done | Done |
+| Managed without release notification | Expired | Starting | Recording | Done | Done |
+
+A live call no longer advertises a lease alarm. Its end can make a future lease relevant even if no reply was committed. The [mutation](prototype.mjs) removes that notification. The table samples the errors at lease expiry, before the fallback error retry. A manual sweep after sampling the four controls recovered the first and final calls.
 
 ## Can application code fix a missed alarm?
 
-[Deadline](deadline.gamma) asks for a response and starts a 30 ms timer. If the response arrives at 29 ms it wins. At 30 and 31 ms, the managed client still reported `Waiting` with `wake()` returning `RunnableNow`. Releasing the response then produced `Received`. A timer becoming eligible does not give it priority.
+[Deadline](deadline.gamma) asks for a response and starts a 30 ms timer. If the response arrives at 29 ms it wins. At 30 and 31 ms, the original managed client still reported `Waiting` with `wake()` returning `RunnableNow`. Releasing the response then produced `Received`. A timer becoming eligible does not give it priority.
 
 For a strict cutoff, the probe also compiled this version with `Waiting(Instant)`. The author saves the deadline on entry.
 
@@ -41,9 +55,9 @@ That guard rejected the response at 30 ms. Changing `>=` to `>` accepted it agai
 
 ## Change only the host
 
-The [managed client](../../../runtime/src/client.ts) scans for work, then launches a [pump](../../../runtime/src/runner.ts) if work is ready. A pump can claim several requests and wait for all their adapters. The next scan normally follows a successful round. A rejected round can report an error without scheduling another scan.
+The original managed client scanned for work, then launched a [pump](../../../runtime/src/runner.ts) if work was ready. A pump can claim several requests and wait for all their adapters. The next scan normally followed a successful round. A rejected round could report an error without scheduling another scan.
 
-I added two opportunities to ask `wake()` again. One follows a claim, when the runner has reserved work until a lease expires. The other follows a committed transition, when a single reply may have queued more work. The [test host](host.mjs) uses existing APIs and knows no application states. It relies on claims happening before the first await. The [runtime prototype](prototype.mjs) signals the managed client directly at both points.
+I added two opportunities to ask `wake()` again. One follows a claim, when the runner has reserved work until a lease expires. The other follows a committed transition, when a single reply may have queued more work. The [test host](host.mjs) uses existing APIs and knows no application states. It relies on claims happening before the first await. The original runtime prototype signalled the managed client directly at both points.
 
 | When to rescan | [Alarm](deadline.gamma) before response | [First call](../proposal.gamma) threw | [Final call](../proposal.gamma) saved then threw | [Fast reply](parallel.gamma) queued another request |
 |---|---|---|---|---|
@@ -59,7 +73,7 @@ The table samples the unguarded timer at 30 ms, errors at the 200 ms lease bound
 
 Hold the final write open instead of throwing. With a 200 ms lease and a five-second request timeout, every extra-scan variant queried the receipt at 200 ms, got `Missing` and entered `NeedsReview`. I then let the write succeed. One record existed, yet the machine stayed in review. The original client happened to wait and reached `Done`. With a six-second lease all five reached `Done`.
 
-An expired lease says the worker's reservation ran out. The external operation may still finish. A production driver needs to distinguish a still-running local attempt from a lost one and handle changes of ownership. A longer lease alone gives no guarantee about a remote commit. The application still chooses how to handle uncertainty based on the recipient's guarantees.
+An expired lease says the worker's reservation ran out. The external operation may still finish. The [driver](../../../runtime/README.md#when-is-a-claim-recoverable) now distinguishes a live local call under a single owner. A longer lease alone gives no guarantee about a remote commit. The application still chooses how to handle uncertainty based on the recipient's guarantees.
 
 ## Can the next action be derived once?
 

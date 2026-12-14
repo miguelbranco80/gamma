@@ -7,7 +7,7 @@ import { mock } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { drive } from "./host.mjs";
 import { compare } from "./eligibility.mjs";
-import { prototype, relink } from "./prototype.mjs";
+import { missRelease, relink } from "./prototype.mjs";
 
 const here = import.meta.dirname;
 const gamma = resolve(here, "../../../compiler/bin/gamma");
@@ -141,7 +141,7 @@ async function parallel(create, mode) {
 
 try {
   const source = read("deadline.gamma");
-  prototype(tmp);
+  missRelease(tmp);
   const deadlineCode = await build("deadline", source);
   const guardedSource = source
     .replace("  Waiting\n", "  Waiting(Instant)\n")
@@ -150,14 +150,13 @@ try {
     .replace("enter Received", "if now >= limit { enter Expired } else { enter Received }");
   const guarded = await build("guarded", guardedSource);
   const strict = await build("strict", guardedSource.replace("now >= limit", "now > limit"));
-  // The managed host currently lets the reply race the due timer.
-  // Exercise the policy independently of an on-time alarm.
-  assert.deepEqual(await deadline(strict.original.createDeadline, "managed", 30),
+  // Withhold the host alarm to exercise the application cutoff independently.
+  assert.deepEqual(await deadline(strict.original.createDeadline, "commits-only", 30),
     ["Waiting", "RunnableNow", "Received"]);
   const proposal = await build("proposal", read("../proposal.gamma"));
   const parallelCode = await build("parallel", read("parallel.gamma"));
-  for (const mode of ["managed", "commits-only", "claims-only", "both", "prototype"]) {
-    const version = mode === "prototype" ? "candidate" : "original";
+  for (const mode of ["managed", "commits-only", "claims-only", "both", "missed-release"]) {
+    const version = mode === "missed-release" ? "candidate" : "original";
     const { createDeadline } = deadlineCode[version];
     const { createProposal } = proposal[version];
     const { createParallel } = parallelCode[version];
@@ -173,18 +172,18 @@ try {
     assert.deepEqual(long, ["Recording", "Done"]);
     console.log(mode, "timer", late[0], "→", late[2], "guard", guard[0], "→", guard[2],
       "begin", begin, "final", final, "sibling", sibling, "slow write", short.join(" → "));
-    const timer = ["managed", "commits-only"].includes(mode)
+    const timer = mode === "commits-only"
       ? ["Waiting", "RunnableNow", "Received"] : ["Expired", "Blocked", "Expired"];
     assert.deepEqual(late, timer);
     assert.deepEqual(await deadline(createDeadline, mode, 31), timer);
     assert.deepEqual(await deadline(guarded[version].createDeadline, mode, 29), early);
     assert.deepEqual(await deadline(guarded[version].createDeadline, mode, 31), guard);
     assert.deepEqual(guard, [timer[0], timer[1], "Expired"]);
-    // An active call has no lease alarm. These experimental hosts only
-    // scan on claim or commit and miss the new wake on rejection.
-    assert.equal(begin, "Starting");
-    assert.equal(final, "Recording");
-    assert.equal(sibling, ["managed", "claims-only"].includes(mode) ? "Waiting" : "Done");
+    // The production scheduler observes the call ending on rejection.
+    // The other hosts miss that signal and need the probe's manual pump.
+    assert.equal(begin, mode === "managed" ? "NeedsReview" : "Starting");
+    assert.equal(final, mode === "managed" ? "Done" : "Recording");
+    assert.equal(sibling, mode === "claims-only" ? "Waiting" : "Done");
     assert.deepEqual(short, ["Recording", "Done"]);
   }
   await compare(tmp);

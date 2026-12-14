@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { executing } from "./execution.ts";
+import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
@@ -68,6 +68,7 @@ export class SqliteGammaStore {
   private readonly onTraceError?: (error: unknown) => void;
   #queue?: LocalQueue;
   private transactionDepth = 0;
+  private workChanged = false;
   private trace: TraceStep[] = [];
 
   constructor(opts: SqliteStoreOptions) {
@@ -250,6 +251,7 @@ export class SqliteGammaStore {
     const outer = this.transactionDepth === 0;
     const point = "gamma_" + this.transactionDepth;
     const start = this.trace.length;
+    const dirty = this.workChanged;
     this.db.exec(outer ? "BEGIN IMMEDIATE" : "SAVEPOINT " + point);
     this.transactionDepth++;
     let result: T;
@@ -261,12 +263,17 @@ export class SqliteGammaStore {
       this.db.exec(outer ? "COMMIT" : "RELEASE " + point);
     } catch (err) {
       this.trace.length = start;
+      this.workChanged = dirty;
       this.db.exec(outer ? "ROLLBACK" : "ROLLBACK TO " + point + "; RELEASE " + point);
       throw err;
     } finally {
       this.transactionDepth--;
     }
     if (outer) {
+      if (this.workChanged) {
+        this.workChanged = false;
+        changed(this);
+      }
       const committed = this.trace;
       this.trace = [];
       for (const step of committed) {
@@ -295,6 +302,7 @@ export class SqliteGammaStore {
     now: number,
     contextJson?: string,
   ): void {
+    this.workChanged = true;
     // 1. Cancel obsolete outbox attempts:
     //    - On `enter` (res.entered === true), auto-cancel prior-state Pending/Dispatched attempts
     //      (matching how `enter` auto-cancels prior-state Active timers) before inserting new intents.
@@ -840,7 +848,10 @@ export class SqliteGammaStore {
            AND (boot_id != ? OR lease_until_ms <= ?)`,
       )
       .run(instanceId, attemptId, expectedClaimGen, this.bootId, now);
-    return Number(info.changes) === 1;
+    if (Number(info.changes) !== 1) return false;
+    if (this.transactionDepth) this.workChanged = true;
+    else changed(this);
+    return true;
   }
 
   /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */
@@ -888,6 +899,7 @@ export class SqliteGammaStore {
           });
         }
       }
+      if (claims.length) this.workChanged = true;
       // Roll back this entire claim group on a malformed saved command.
       if (validate) {
         const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(instanceId)!;

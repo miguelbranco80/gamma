@@ -1,7 +1,7 @@
 // One instance, one process. The experiment supplies the same generated
 // client to both hosts. The second host understands no application states.
 export function drive(create, opts, mode, id) {
-  if (mode === "managed" || mode === "prototype") {
+  if (mode === "managed" || mode === "missed-release") {
     const client = create(opts);
     return { client, start: () => client.start(), close: () => client.close() };
   }

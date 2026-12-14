@@ -58,6 +58,14 @@ Save this as `counter.mjs` and run `node counter.mjs` twice. Both calls print `B
 - For machines with sends or timers, call `client.start()` once to drive background work. To control progress yourself, use `await client.runner.pump(id)` for one sweep or `await client.runner.pumpUntilQuiescent(id, 32)` for up to 32 sweeps. Check `client.get(id).wake` afterwards. A future timer, pending reply or the round limit can leave work outstanding.
 - Close the client with `await client.close()`. When you supplied a store, close it separately after all clients finish. A keyed task also has a higher-level [ticket service](#ticket-services).
 
+### Background scheduling
+
+Once `start()` runs, each outer commit that changes work, each claim and the end of each local call queue a scan. A newly due alarm or a command from a fast response can therefore start before a slow sibling finishes. One `pump()` still waits for its entire group. The client tracks overlapping pumps through shutdown. Long chains of immediate replies periodically yield to the event loop.
+
+A rejected send leaves the claim for recovery. When its lease expires, a read can be retried and a write follows its `UncertainCrash` handler. A failed background scan or pump also schedules a retry after `maxIdlePollMs` (default 1000 ms) in case no work change was recorded. `onPumpError` observes the failure. It cannot veto recovery. Permanent errors still require intervention. A blocked event loop or a stopped host cannot deliver alarms.
+
+Run `node --test runtime/tests/driver.test.ts` from the repo root on Node 24. The [compiled examples](../04-bench/exp7-pi/driver/README.md) exercise the same decisions in Gamma.
+
 ### Reading after a timer is due
 
 `get(id)` returns a snapshot. A pending timer can already be due while the snapshot still says `Waiting`. An incoming event can run before the timer. To catch up on reopening, use `await client.runner.pump(id)` before reading. The clock can advance again before dispatch. If late arrivals must be rejected, put `if now >= deadline` inside the [Gamma handler](../04-bench/exp6-first-use/appointments/main.gamma) too.

@@ -3,6 +3,7 @@
 // Used by generated `create<Machine>(opts)` clients from `gamma build`.
 
 import crypto from "node:crypto";
+import { subscribe } from "./execution.ts";
 import { createRunner, type GammaRunner } from "./runner.ts";
 import { SqliteGammaStore, type TraceStep } from "./sqlite-store.ts";
 import {
@@ -131,6 +132,21 @@ export function createManagedMachine<
   let scanScheduled = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const inFlight = new Set<Promise<void>>();
+  let unsubscribe: (() => void) | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let scans = 0;
+
+  function failed(error: unknown): void {
+    if (stopped) return;
+    // A rolled-back claim or failed scan may leave no commit to observe.
+    // Keep a separate retry so other scans cannot cancel it, and never
+    // spin on an immediately runnable row that repeatedly fails validation.
+    retry ??= setTimeout(() => {
+      retry = undefined;
+      nudge();
+    }, maxIdlePollMs);
+    try { onPumpError(error); } catch { /* reporting must not stop recovery */ }
+  }
 
   function clearWakeTimer(): void {
     if (timer !== null) {
@@ -152,13 +168,7 @@ export function createManagedMachine<
   function launchPump(instanceId: string): void {
     const task = runner
       .pump(instanceId)
-      .then(() => {
-        if (!stopped) nudge();
-      })
-      .catch((err: unknown) => {
-        if (err instanceof ShutdownAbortError || stopped) return;
-        onPumpError(err);
-      })
+      .then(() => {}, failed)
       .finally(() => {
         inFlight.delete(task);
       });
@@ -170,12 +180,18 @@ export function createManagedMachine<
     if (stopped) return;
 
     clearWakeTimer();
-    const now = store.nowMs();
+    try { drive(); } catch (err) { failed(err); }
+  }
+
+  function drive(): void {
     const activeIds = store.listActiveInstanceIds(machine.name);
     let earliestDueAtMs: number | null = null;
 
     for (const id of activeIds) {
-      const status = runner.wake(id);
+      if (stopped) return;
+      let status;
+      try { status = runner.wake(id); }
+      catch (err) { failed(err); continue; }
       if (status.kind === "RunnableNow") {
         launchPump(id);
       } else if (status.kind === "DueAt") {
@@ -186,14 +202,20 @@ export function createManagedMachine<
     }
 
     if (!stopped && earliestDueAtMs !== null) {
-      scheduleWakeTimer(earliestDueAtMs - now);
+      scheduleWakeTimer(earliestDueAtMs - store.nowMs());
     }
   }
 
   function nudge(): void {
     if (stopped || scanScheduled) return;
     scanScheduled = true;
-    queueMicrotask(scan);
+    // Immediate replies can generate another command indefinitely. Yield
+    // periodically so timers, I/O and shutdown callbacks still get a turn.
+    if (++scans < 32) queueMicrotask(scan);
+    else {
+      scans = 0;
+      setImmediate(scan);
+    }
   }
 
   return {
@@ -203,14 +225,20 @@ export function createManagedMachine<
 
     start(): void {
       if (!stopped) return;
+      if (shutdownController.signal.aborted) throw new Error("Client is closed");
       stopped = false;
+      unsubscribe = subscribe(store, nudge);
       nudge();
     },
 
     async close(): Promise<void> {
       stopped = true;
+      unsubscribe?.();
+      clearTimeout(retry);
       clearWakeTimer();
       shutdownController.abort();
+      // An adapter may call close synchronously during launchPump.
+      await Promise.resolve();
       await Promise.allSettled([...inFlight]);
       if (ownsStore) {
         store.close();
@@ -218,15 +246,11 @@ export function createManagedMachine<
     },
 
     create(instanceId: string, args: InitArgs): DurableAcceptance<S> {
-      const acc = runner.create(instanceId, args);
-      nudge();
-      return acc;
+      return runner.create(instanceId, args);
     },
 
     dispatch(instanceId: string, event: InboundEvent): DurableAcceptance<S> {
-      const acc = runner.dispatch(instanceId, event);
-      nudge();
-      return acc;
+      return runner.dispatch(instanceId, event);
     },
 
     get(instanceId: string): MachineSnapshot<S> | null {

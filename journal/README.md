@@ -132,3 +132,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 66. [Killing the worker inside the tool](2026-12-14-pi-inside-a-tool.md) compares the Pi and Gamma recovery choices and the host decisions that make progress possible.
 67. [Who wakes the worker?](2026-12-14-who-wakes-the-worker.md) separates the application’s deadline policy from the runtime’s duty to schedule recovery.
 68. [The unrelated job](2026-12-14-the-unrelated-job.md) compares two identical slow calls at the same lease boundary.
+69. [What wakes a failed call?](2026-12-14-what-wakes-a-failed-call.md) records the difference between observing a commit and observing a call ending.
