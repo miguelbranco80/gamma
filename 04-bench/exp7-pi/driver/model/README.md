@@ -90,6 +90,8 @@ All matched. The graph, predictions, observed results and [four controls](contro
 - Routing a found receipt to review produced a different state.
 - Replacing `Bank.pay(id, cents, ...)` with `Bank.pay("other", cents, ...)` **passed all 12 Payout projections and 14 deliveries**. Only the independent check of the actual request caught the changed ID.
 
+[The subsequent experiment](../../../exp8-outcomes/README.md) catches the ID change with an existing request predicate and checks actual commits independently.
+
 This is exhaustive for the enumerated projection of the four graphs. The replay fixes one payload sample, uses operation names in place of attempt identities and sets up representative database rows. It omits numeric wake times, the actual JavaScript event loop, in-memory alarm registration and process failure. See the independent [live-client and restart tests](../README.md#current-results). Agreement on these rows cannot prove that every execution of the implementation is admitted by the model.
 
 ## Which deadline should the worker report?

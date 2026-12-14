@@ -44,3 +44,43 @@ In the original model the correct and wrong payment IDs both passed with 16 stat
 The other experiment sent the correct ID and amount **twice**. Both requests passed the value guard. The original policy passed with 18 states because it only forbids a request after an uncertain reply or timeout. For this particular one-payment program the stronger rule forbids a new pending payment after *any* handled payment reply. That includes `Posted`. Two reachable witnesses also require paths through success and recovery.
 
 This policy is intentionally conservative. A recipient that safely deduplicates requests might permit multiple attempts. Neither policy counts actual recipient commits or covers two independent instances. A separate observation is needed for those questions.
+
+## What actually got written?
+
+The [audit](audit.mjs) reads three inputs. A caller authorizes a business operation with an exact ID and amount or text. A recipient records committed effects and assigns receipts. The application tells the caller whether the operation succeeded or needs review. The audit reads no Gamma states, transition names or outbox rows.
+
+For each operation the audit rejects a second commit, an unrequested effect or a different ID, amount or text. Each confirmed payment needs an actual matching receipt. A confirmed Pi record needs the approved text to exist. A missing result, manual review or an incomplete statement cannot establish success. A visible contradiction still fails.
+
+Run the following from the root after building the compiler. These checks need Node 24.3+ in the 24 series and macOS or Linux. They use temporary SQLite files and kill only their own test workers. No proof tools are needed.
+
+```sh
+node --test 04-bench/exp8-outcomes/audit.test.mjs
+out=$(mktemp -d)
+node 04-bench/exp8-outcomes/histories.mjs "$out/runs"
+node 04-bench/exp8-outcomes/audit.mjs "$out/runs/recovered/evidence.json"
+```
+
+Try `pi-repeat/evidence.json` or `wrong-id/evidence.json` in the last command. Each should fail. The independent audit exits 0 for a match, 1 for a contradiction, 2 for insufficient evidence and 3 for an invalid input. [The suite](histories.mjs) expects specific counterexamples and also checks the controls that must succeed.
+
+### Results from 20 histories
+
+Both Node 24.3.0 and 24.22.1 produced four matches, fifteen violations and one inconclusive outcome. Six histories included a real process kill. [The worker](worker.mjs) opens the compiled client, starts it and supplies the Pi approval when needed. The parent checks what reached the independent database before any restart.
+
+| Case | Write calls | Commits | Audit |
+|---|---:|---:|---|
+| Payout or Pi, recover by looking up a lost reply | 1 | 1 | Matched |
+| Pi or Payout, blindly repeat the write | 2 | 2 | Duplicate commit |
+| One Gamma call, recipient inserts twice | 1 | 2 | Duplicate commit |
+| Wrong payment ID in Gamma, the caller or the adapter | 1 | 1 | Wrong ID |
+| Two jobs for the same authorization | 2 | 2 | Duplicate commit |
+| Two good payments, one caller gets the other's receipt | 2 | 2 | Wrong receipt |
+| Payment adapter reports success without writing | 1 | 0 | Missing commit |
+| Crash before the write, lookup misses, caller sees review | 1 | 0 | Inconclusive |
+
+### Can the bank statement alone be enough?
+
+I authorized `case-1` and `case-2` for 4,200 cents each. One run processed B before A. Another processed A before B and swapped the IDs inside the adapter. Both Gamma calls carried their intended arguments. Once I removed the operation link and caller results, the two `statement-only.json` files were byte-for-byte identical, including receipt numbers and row order.
+
+A separate link from each debit to its authorization exposed both wrong IDs. Without that link, the receipts reported to callers still contradicted the bank entries in the swapped run. Compare `pair/unlinked.json` and `swap/unlinked.json`. The audit conservatively leaves unattributed rows unresolved even when the receipt values agree.
+
+The experiment gives the recipient an independent operation reference through its test connection. The caller decides the instruction before launch. In a real deployment those facts require a trusted source. Copying the ID from an outbound request into both columns would erase the distinction. A matching statement establishes what had happened through the observation. A later delivery can invalidate it.

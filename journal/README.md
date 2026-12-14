@@ -146,3 +146,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 80. [Two ways to finish](2026-12-14-two-ways-to-finish.md) removes combinations of progress assumptions from each generated application.
 81. [A correct rule on missing rows](2026-12-14-a-correct-rule-on-missing-rows.md) checks SQLite answers in Lean after a query edit escaped the abstract proof.
 82. [Two ways to pay again](2026-12-14-two-ways-to-pay-again.md) tries existing Gamma checks against a repeated write and a substituted payment ID.
+83. [Two identical statements](2026-12-14-two-identical-statements.md) compares authorizations, bank records and receipts after a pair of equally priced payments.
