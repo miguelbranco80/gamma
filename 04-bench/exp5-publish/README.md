@@ -35,6 +35,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [The ref race](archive.test.ts) interleaves another commit between reading and updating the ref, then checks the saved bytes independently with Git. [The CLI test](file.test.ts) uses `gamma run` and the host binding on the same ticket database. It publishes bytes A, B and A again. The first revision of A is stale.
 
+[Process tests](recovery.test.ts) stop a [child process](crash.ts) on either side of the Git update. They inspect SQLite, resume both clients, then deliver the original attempt late. The [comparison with payout](../../journal/2026-12-14-missing-write.md) explains why replay is possible here.
+
 ## Check the models
 
 With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.

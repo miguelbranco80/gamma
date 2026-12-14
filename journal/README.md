@@ -100,3 +100,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 34. [Two copies of one address](2026-12-14-record-equality.md) finds a surprising result in a four-line pure program.
 35. [The request, the answer and the model](2026-12-14-enforcing-the-subject.md) separates a type check, execution and model coverage.
 36. [Whose progress did we check?](2026-12-14-whose-progress.md) keeps the failing liveness control alongside the conditional result.
+37. [Two ways to lose a write](2026-12-14-missing-write.md) compares actual process deaths with a delivery delayed for 100 polls.
