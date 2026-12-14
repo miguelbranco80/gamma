@@ -12,7 +12,16 @@ gamma explain main.gamma Printing
 
 Try changing `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Run `gamma check main.gamma` and then `npm test`. The change is well typed. The test shows an unknown parcel reaching the printer. Restore the original line before continuing.
 
-For optional verification, use Java 21 and run `npm run tools:tlc` at the Gamma checkout root. Inside your project, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The model observes the order of events. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.
+For optional verification, use Java 21 and run `npm run tools:tlc` at the Gamma checkout root. Inside your project, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The policy checks event order. [The outcome rule](main.outcomes.json) also compares the parcel and order key at the printer, the key at lookup and the final label shown in `v1`. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.
+
+Try changing `Desk.lookup(operation,` to `Desk.lookup("other",`. The program still type-checks. `npm run verify` reports `AuthorizedLookup`. Restore the line and keep the evidence with these commands. Choose a new directory for each run.
+
+```sh
+npm run verify -- --out evidence
+gamma audit main.outcomes.json evidence/outcomes/example-1-recovery.json
+```
+
+The verifier checks a model of the desk for each order. The last test in `npm test` separately checks both real SQLite rows and the public tickets using the same rule, even without Java. The examples assume the parcels are known and the label text identifies each receipt in the statement.
 
 If several caller events drive the workflow, try `gamma new --machine pickup` in a fresh directory. This starts with named states and a JavaScript caller for the generated event methods.
 
@@ -33,4 +42,4 @@ Send each line separately, then press Ctrl-D.
 
 Run the same command again. Send `{"op":"step"}` followed by the status line. Expect `Label P42`. Use a new ID to try another parcel. Keep these local databases together. The demo uses trusted local input and simulated printing.
 
-To adapt the example, change the declarations and task in `main.gamma`, implement the matching methods in `adapters.mjs` and update the public expectations in your tests and policy. The generated `openDispatch` function is named for the task. Rebuild with `npm run build`. Never edit `generated.ts` by hand.
+To adapt the example, change the declarations and task in `main.gamma`, implement the matching methods in `adapters.mjs` and update the public expectations in your tests, policy and outcome file. The generated `openDispatch` function is named for the task. Rebuild with `npm run build`. Never edit `generated.ts` by hand.

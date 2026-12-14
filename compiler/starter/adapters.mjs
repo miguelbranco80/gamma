@@ -8,7 +8,7 @@ export function createAdapters({ db }) {
   const find = desk.prepare("SELECT parcel FROM labels WHERE operation=?");
   const Desk = {
     async check({ parcel }) {
-      return { tag: parcel === "P42" ? "Ready" : "Missing" };
+      return { tag: ["P42", "P97"].includes(parcel) ? "Ready" : "Missing" };
     },
     async issue({ key, parcel }) {
       const old = find.get(key);

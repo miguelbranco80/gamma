@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "name": "OneLabel",
+  "recipient": "append",
+  "examples": [
+    { "args": { "operation": "[\"shop\",\"7\"]", "parcel": "P42" }, "receipt": "Label P42" },
+    { "args": { "operation": "[\"shop\",\"8\"]", "parcel": "P97" }, "receipt": "Label P97" }
+  ],
+  "before": [
+    { "op": "Desk.check", "request": { "parcel": "$args.parcel" }, "reply": { "tag": "Ready" } }
+  ],
+  "write": {
+    "op": "Desk.issue",
+    "request": { "key": "$args.operation", "parcel": "$args.parcel" },
+    "ok": { "tag": "Printed", "value": "$receipt" }
+  },
+  "lookup": {
+    "op": "Desk.lookup",
+    "request": { "key": "$args.operation" },
+    "found": { "tag": "Found", "value": "$receipt" }
+  },
+  "view": "v1",
+  "confirmed": "$receipt",
+  "unresolved": []
+}

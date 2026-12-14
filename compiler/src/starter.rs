@@ -7,6 +7,7 @@ use std::path::Path;
 const FILES: &[(&str, &str)] = &[
     ("main.gamma", include_str!("../starter/main.gamma")),
     ("main.policy", include_str!("../starter/main.policy")),
+    ("main.outcomes.json", include_str!("../starter/main.outcomes.json")),
     ("adapters.mjs", include_str!("../starter/adapters.mjs")),
     ("demo.mjs", include_str!("../starter/demo.mjs")),
     ("desk.test.mjs", include_str!("../starter/desk.test.mjs")),

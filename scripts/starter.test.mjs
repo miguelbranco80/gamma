@@ -37,7 +37,7 @@ function project(t, ...flags) {
 test("a new project runs in a sibling directory and cannot replace existing work", t => {
   const dir = project(t);
   assert.match(execute(dir, "npm", ["start"]), /Recovered\s+Label P42/);
-  assert.match(execute(dir, "npm", ["test"]), /pass 2\b/);
+  assert.match(execute(dir, "npm", ["test"]), /pass 3\b/);
   assert.match(execute(dir, "gamma", ["explain", "main.gamma", "Printing"]), /enter Recovering/);
   assert.match(execute(dir, "gamma", ["build", "main.gamma", "generated.ts", "--locl"], 2), /--local/);
   const main = join(dir, "main.gamma");
@@ -66,6 +66,10 @@ test("the documented edit passes static checks, fails the desk test and has a TL
   const good = verify(0);
   assert.equal(good.status, "bounded");
   assert.equal(good.witnesses[0].status, "reached");
+  assert.equal(good.outcomes.name, "Outcome_OneLabel");
+  assert.equal(good.outcomes.status, "bounded");
+  const history = join("good/outcomes", good.outcomes.examples[1].recovery.evidence);
+  assert.equal(JSON.parse(execute(dir, "gamma", ["audit", "main.outcomes.json", history, "--json"])).status, "matched");
   const main = join(dir, "main.gamma");
   const source = readFileSync(main, "utf8");
   const changed = source.replace('Missing => return "Unknown parcel"', "Missing => resume parcel");
@@ -77,6 +81,20 @@ test("the documented edit passes static checks, fails the desk test and has a TL
   assert.equal(bad.status, "counterexample");
   assert.equal(bad.claims.find(c => c.status === "violated")?.name, "Inv_check_first");
   assert.equal(bad.trace.at(-1).event, "Desk.check::Missing");
+});
+
+test("a fresh project checks the lookup key and cannot drop the outcome rule", t => {
+  const dir = project(t);
+  const main = join(dir, "main.gamma");
+  const source = readFileSync(main, "utf8");
+  const changed = source.replace("Desk.lookup(operation,", 'Desk.lookup("other",');
+  assert.notEqual(changed, source);
+  writeFileSync(main, changed);
+  execute(dir, "gamma", ["check", "main.gamma"]);
+  assert.match(execute(dir, "npm", ["run", "verify"], 1), /AuthorizedLookup/);
+  writeFileSync(main, source);
+  rmSync(join(dir, "main.outcomes.json"));
+  assert.match(execute(dir, "npm", ["run", "verify"], 1), /missing required claim Outcome_OneLabel/);
 });
 
 test("the event-driven starter saves a shelf and catches early collection", t => {

@@ -47,7 +47,7 @@ let label: String = await Desk.issue(operation, item, timeout: 5s) as Printing {
 - `resume` supplies a value and continues. `return` finishes. `retry` repeats the current read. A timed-out write might already have happened, so this task only repeats the lookup.
 - When the original write never arrives, this example can wait indefinitely. A timeout alone does not tell the caller whether the write failed.
 
-Run `npm test`. Check that both tests ran. The first counts commands across a restart. The second requires cancellation and an unknown parcel to leave no label.
+Run `npm test`. Check that three tests ran. The first counts commands across a restart. The second requires cancellation and an unknown parcel to leave no label. The third compares two public tickets with the desk’s own label records using `gamma audit`.
 
 ## Minutes 6–10 · Make a mistake
 
@@ -60,7 +60,7 @@ npm test
 
 The static check passes. The task has an answer for every reply, and the types still fit. The second test fails because an unknown parcel can now reach the printer. If you have Java and TLC available, run `npm run verify` while the mistake is still present. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
 
-**Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. This model checks event order. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
+**Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. The policy checks event order. [The outcome file](compiler/starter/main.outcomes.json) checks the request, commit and label through recovery. For another failing edit, try `Desk.lookup("other", timeout: 5s)` in place of the lookup. Expect `AuthorizedLookup`. Restore the original lookup before continuing. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
 
 If verification says `UNVERIFIED`, read `gamma verify --help` and retry with `npm run verify -- --out evidence`. Use a **new** output directory each time. Read `evidence/tlc.log` if TLC started. Some restricted environments block Java's RMI listener. Run the same check where local sockets are permitted, such as the CI runner. A tool error leaves the claim unchecked.
 
@@ -109,6 +109,7 @@ npm test
 | `adapters.mjs` | Implement the real I/O. `async check({ parcel })` receives the named fields and returns `{ tag: "Ready" }`. A payload uses `{ tag: "Printed", value: "L1" }`. Gamma handles `timeout`. |
 | `demo.mjs` | Open the generated service, submit a request and read the result. Renaming `task Dispatch` changes the binding to `open` followed by your task name. |
 | `desk.test.mjs` | Write your own expectations about replies and real effects. |
+| `main.outcomes.json` | Match the authorized order to the write, lookup, recipient record and public result. [See the verification limits](compiler/README.md#checking-a-business-outcome). |
 | `main.policy` and `package.json` | Keep the owner's public guarantees separate. Update the required names in the verification command as you change them. |
 
 `npm run build` regenerates `generated.ts` from your task. Use its exported types to check the names expected by your host. The `--local` flag links the binding back to the runtime in the checkout. Rebuild after moving either folder. To run in a new terminal, add the checkout's `compiler/bin` back to your PATH.
