@@ -189,7 +189,9 @@ impl Tags<'_> {
     fn annotate(&mut self, decision: &mut Decision, mut env: Env) {
         for step in &decision.steps {
             match step {
-                Step::Let { name, value: expr } => {
+                Step::Let {
+                    name, value: expr, ..
+                } => {
                     env.insert((*name).into(), value(self.program, expr, &env));
                 }
                 Step::Send { bind: Some(b), .. } => {

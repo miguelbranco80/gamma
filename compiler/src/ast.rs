@@ -200,6 +200,7 @@ pub struct MigrateArm {
 
 #[derive(Debug, Clone)]
 pub struct MachineDecl {
+    pub is_task: bool,
     pub name: String,
     /// Immutable instance parameters (`machine TaskScheduler(task_id: String)`), persisted once.
     pub params: Vec<FieldDecl>,
@@ -259,6 +260,7 @@ pub struct Block {
 #[derive(Debug, Clone)]
 pub enum Stmt {
     Let {
+        annotation: Option<TypeRef>,
         name: String,
         value: Expr,
         line: usize,

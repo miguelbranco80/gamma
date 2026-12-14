@@ -40,7 +40,7 @@ npm --workspace gamma-exp2-payout run check:gamma
 npm --workspace gamma-exp2-payout run build:gamma
 npm --workspace gamma-exp2-payout run tla:gamma
 
-# 3. Strict TypeScript check + torture, parity, and language and delivery tests (18 tests)
+# 3. Strict TypeScript check + torture, parity, and language and delivery tests (20 tests)
 npm --workspace gamma-exp2-payout run check:ts
 npm --workspace gamma-exp2-payout test
 
@@ -48,16 +48,21 @@ npm --workspace gamma-exp2-payout test
 npm --workspace gamma-exp2-payout run verify:tla
 ```
 
-## Verified Results (26/26 Tests Passing)
+## Verified Results (28/28 Tests Passing)
 
 | Suite | Count | Verified Outcome |
 |---|---:|---|
+| [Task suspension](tests/task.test.ts) | 2 / 2 | Named checkpoints, restart after posting, lookup timeout, resume, cancellation and ten invalid programs |
 | [Delivery checks](tests/correlation.test.ts) | 3 / 3 | Wrong operation, missing generation, mixed channels, early or renamed timer, older worker and subsequent valid replies |
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 7 / 7 | Computed amount rollback and integer fees, `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
 | `tests/verify-tla.test.ts` | 8 / 8 | Two drain regressions, clean TLC (no deadlocks, 2 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
 
 - Compiler latencies on `payout.gamma`: `gamma check` `~1.0ms`, `gamma build` `~1.3ms`, `gamma tla` `~1.3ms`.
+
+## Task suspension
+
+[Transfer](tests/fixtures/transfer.gamma) isolates a sequential approval, bank write and recovery lookup. The test builds it from source, runs strict TypeScript checks and reopens the same database twice. The task must recover the right receipt with exactly one payment. Run `npx gamma verify 04-bench/exp2-payout/tests/fixtures/transfer.gamma` from the root to check the transition out of `Paying`. The model allows lookup to run indefinitely if the bank never answers.
 
 ## Drain destination
 

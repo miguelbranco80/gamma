@@ -113,7 +113,7 @@ impl Report<'_> {
             }
         };
         let Some(machine) = &module.machine else {
-            self.issue("E0805", 1, "verification requires a machine".into());
+            self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
         if self.claims.is_empty() {

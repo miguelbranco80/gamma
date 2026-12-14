@@ -842,9 +842,13 @@ impl<'a> Checker<'a> {
         let to_sv = self.prog.state_versions.iter().find(|s| s.version == to_ver);
         let mig = self.prog.migrations.iter().find(|m| m.from_ver == from_ver && m.to_ver == to_ver);
 
-        let (Some(from_sv), Some(to_sv)) = (from_sv, to_sv) else {
+        let Some(from_sv) = from_sv else {
+            self.err("E0401", self.prog.machine.as_ref().map_or(1, |m| m.line),
+                format!("missing prior `states v{from_ver}` schema for version {to_ver}"),
+                Some("Describe the previous persisted states and provide a migration.".into()));
             return;
         };
+        let Some(to_sv) = to_sv else { return; };
         let Some(mig) = mig else {
             self.err("E0401", 1, format!("missing `migrate v{} -> v{}` block", from_ver, to_ver), None);
             return;
@@ -1262,8 +1266,17 @@ impl<'a> Checker<'a> {
         protected_linear: Option<&Obligations>,
     ) {
         match stmt {
-            Stmt::Let { name, value, line } => {
-                let ty = self.check_expr(value, env, live, consumed, state_binding, state_fields, *line);
+            Stmt::Let { name, value, annotation, line } => {
+                let mut ty = self.check_expr(value, env, live, consumed, state_binding, state_fields, *line);
+                if let Some(expected) = annotation {
+                    self.check_type_ref(expected);
+                    let declared = self.resolve_type_ref(expected);
+                    if !types_compatible(&declared, &ty) {
+                        self.err("E0110", *line, format!("task binding `{}` expects `{}`, found `{}`", name, declared.display(), ty.display()), None);
+                    }
+                    self.check_refinement_const(expected, value, *line);
+                    ty = declared;
+                }
                 self.bind_local(name, ty, *line, env, live);
                 if let Some(prot) = protected_linear {
                     self.enforce_borrowed_linear(prot, live, consumed, *line);

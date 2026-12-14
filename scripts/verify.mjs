@@ -28,6 +28,11 @@ const programs = [
       "Live_approval_eventually_finishes", "Live_settling_eventually_finishes"],
   },
   {
+    file: "04-bench/exp2-payout/tests/fixtures/transfer.gamma",
+    name: "Transfer",
+    required: ["Live_resolve_write"],
+  },
+  {
     file: "04-bench/exp2-payout/tests/fixtures/drain.gamma",
     name: "Drain",
     required: ["Inv_no_early_exit", "Inv_failure_is_not_cancellation", "Live_finish_drain"],

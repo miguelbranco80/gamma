@@ -1,6 +1,6 @@
 # `compiler/` — The `gamma` CLI (`@gamma/cli`)
 
-Zero-crate Rust compiler for flat Bet 1 `.gamma` state machines.
+Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs) translates to an ordinary machine before checking. Both forms use the same generator, verification command and SQLite execution model. Try `npx gamma explain 04-bench/exp2-payout/tests/fixtures/transfer.gamma Paying` after building below.
 
 ## What it does
 

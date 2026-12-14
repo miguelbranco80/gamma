@@ -39,7 +39,7 @@ fn subject(expr: &Expr) -> String {
 fn steps(out: &mut String, list: &[Step], pad: &str) {
     for step in list {
         let (line, text) = match step {
-            Step::Let { name, value } => (value.line(), format!("let {name}")),
+            Step::Let { name, value, .. } => (value.line(), format!("let {name}")),
             Step::Emit {
                 key,
                 args: values,
@@ -128,6 +128,10 @@ fn decision(out: &mut String, d: &Decision, pad: &str) {
 
 pub fn explain(machine: &Machine, state: Option<&str>) -> Result<String, String> {
     let mut out = String::new();
+    if machine.decl.is_task {
+        writeln!(out, "task {}  (durable waits)", machine.decl.name).unwrap();
+    }
+    let header_len = out.len();
     if state.is_none() {
         writeln!(out, "L{} init", machine.decl.init.line).unwrap();
         decision(&mut out, &machine.initial, "  ");
@@ -155,7 +159,7 @@ pub fn explain(machine: &Machine, state: Option<&str>) -> Result<String, String>
             decision(&mut out, &handler.body, "    ");
         }
     }
-    if out.is_empty() {
+    if out.len() == header_len {
         return Err(format!(
             "no handler block for state `{}`",
             state.unwrap_or_default()

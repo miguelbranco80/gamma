@@ -751,8 +751,13 @@ fn emit_stmts(
     let pad = " ".repeat(indent);
     for (idx, stmt) in stmts.iter().enumerate() {
         match stmt {
-            Step::Let { name, value, .. } => {
-                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), emit_expr(value, sealed_records));
+            Step::Let { name, value, refinement } => {
+                let expr = emit_expr(value, sealed_records);
+                let checked = match refinement {
+                    Some(ty) => format!("assert{ty}({expr})"),
+                    None => expr,
+                };
+                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), checked);
             }
             Step::Emit { key, args, .. } => {
                 let fields: Vec<_> = args.iter().map(|a| {

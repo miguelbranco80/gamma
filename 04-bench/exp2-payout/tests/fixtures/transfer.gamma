@@ -1,0 +1,38 @@
+module Transfer
+version 1
+
+type Money = Int where self > 0
+type ResultPair { proof: String, receipt: String }
+type Outcome = Paid(ResultPair) | Cancelled
+fn fee(cents: Int) -> Int { cents / 100 }
+
+external Bank {
+  send readonly approve(id: String, timeout: Duration) -> Approved(String) | TimedOut
+  send pay(id: String, cents: Money, proof: String, timeout: Duration)
+    -> Posted(String) | TimedOut | UncertainCrash
+  send readonly lookup(id: String, timeout: Duration) -> Found(String) | TimedOut
+}
+event { Cancel }
+task Transfer(id: String, gross: Money) -> Outcome uses Bank {
+  let proof: String = await Bank.approve(id, timeout: 5s) as Authorizing {
+    Approved(p) => resume p
+    TimedOut => retry
+    on Cancel => return Cancelled
+  }
+
+  let receipt: String = await Bank.pay(id, gross - fee(gross), proof, timeout: 5s) as Paying {
+    ignore Cancel
+    Posted(r) => resume r
+    TimedOut | UncertainCrash => await Bank.lookup(id, timeout: 2s) as Looking {
+      ignore Cancel
+      Found(r) => resume r
+      TimedOut => retry
+    }
+  }
+
+  return Paid(ResultPair { proof: proof, receipt: receipt })
+}
+contract {
+  liveness resolve_write: always (in Paying ~> (in Looking || in Returned))
+  assumes lookup: "Lookup uses the original bank operation and supplies its authoritative receipt."
+}

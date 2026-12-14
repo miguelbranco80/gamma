@@ -7,7 +7,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Compiler & Type System (`compiler/`)
 
 - [ ] **Starting work without a tracked obligation.** Both checks can be sent with no compliance handle. Budget success then looks sufficient to advance. [Paired edits](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught) distinguish this from dropping an already created handle. Require evidence of both successes for the same intent even if a check is omitted entirely.
-- [ ] **Computed refinements at sends.** A literal zero fails with `E0109`. A retry with `amount - amount` sends zero to the adapter despite the positive `Amount` parameter. Prove the predicate or validate before committing the command. Keep `amount + 0` as a passing control.
+- [x] **Computed refinements at sends (`210f924`).** Direct refined parameters are checked before committing a command. [Two amount controls](journal/2026-12-14-computed-amounts.md) distinguish a computed zero from an unchanged amount. Nested fields and arithmetic overflow still need separate checks.
 
 - [x] **Linear payloads outside matches (`0915996`):** Unbound state, event and migration payloads, comparisons, temporary field projections, unknown variants and overwrites could silently consume handles. See [compiler probes](compiler/src/ownership_tests.rs).
 - [x] **Branch ownership (`8b54207`):** A bound but unused `Some(x)` in a pure expression could lose a handle. An `if` moving a handle on only one side could duplicate it later. Check both through the parser and checker, including nested branches and aliases.
@@ -25,6 +25,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [ ] **Dynamic linear collections (`List<linear>` / `Map<K, linear>`) & consuming `for` loops:** Linearity propagates through `List`/`Map` types and `Option<linear>` / `Result<linear, E>` match destructuring now works (`edcade9`), but list/map/set literals (`[]`, `{}`), `.push()`/`.insert()`, and consuming `for x in list { ... }` loops are not parsed or flow-checked yet (blocks compiling Pi's `Writer`).
 - [x] **Non-moving statement inspection (`if let`, `E0209`):** Added statement-level read-only `if let Tag(x) = expr { ... } [else { ... }]` that borrows linear handles for field reads (forbidding moves or `close` via `E0209`), eliminating the $O(2^N)$ `Cancel`/`CheckTimedOut` blowup in `exp2-payout` without hiding durable states (tested by `P6`).
 - [ ] **Structured concurrency sugar (`parallel` / `group`) or Bet 2 frontend:** Intentionally postponed after borrowing `if let` removed the $O(2^N)$ blowup in `04-bench/exp2-payout/payout.gamma` (397 lines total; `Checking`/`Draining` down from 183 → 147 lines); revisit only if workflows with 3+ heterogeneous branches show remaining explicit `Pass`/`Fail`/`Drained` handlers justify hiding intermediate states during `migrate v1 -> v2`.
+
+- [ ] **Task frames and migration.** Named waits preserve all earlier typed results. Check whether a deployment can resume every live wait and validate its saved fields and pending command. Avoid retaining secrets beyond their last use.
 
 ## Verification & Backends
 

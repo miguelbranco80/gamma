@@ -45,6 +45,7 @@ pub struct Argument<'a> {
 
 pub enum Step<'a> {
     Let {
+        refinement: Option<&'a str>,
         name: &'a str,
         value: &'a Expr,
     },
@@ -204,7 +205,19 @@ impl<'a> Lower<'a> {
             .iter()
             .map(|stmt| {
                 Ok(match stmt {
-                    Stmt::Let { name, value, .. } => Step::Let { name, value },
+                    Stmt::Let {
+                        name,
+                        value,
+                        annotation,
+                        ..
+                    } => Step::Let {
+                        name,
+                        value,
+                        refinement: annotation
+                            .as_ref()
+                            .map(|ty| ty.name.as_str())
+                            .filter(|name| self.refinements.contains(name)),
+                    },
                     Stmt::Close { target, line } => Step::Close {
                         target,
                         line: *line,

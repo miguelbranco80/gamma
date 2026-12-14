@@ -45,6 +45,8 @@ npm run verify:tla        # TLC safety and progress checks plus SQLite trace rep
 
 ## Where to start
 
+[A first executable task](04-bench/exp2-payout/tests/fixtures/transfer.gamma) uses named waits for approval, payment and recovery. [The test](04-bench/exp2-payout/README.md#task-suspension) loses an acknowledgment and restarts twice.
+
 **[One payment service inside TypeScript](03-designs/composition-and-embedding.md)** pairs proposed Gamma and TypeScript code with the contract old and new callers see during a partial ledger write. [Run the SQLite comparison, composed model and proofs](04-bench/exp3-embedding/README.md). [The first compiler milestone](03-designs/standalone-gamma.md#first-compiler-change) takes a real payout refactor through execution and TLA+ generation.
 
 **[Gamma’s core, from code to durable decisions](03-designs/decision-core.md)** follows payout and Writer from proposed application code through two runnable, bounded machine examples to generated TLA+. [Read both TLA+ modules](04-bench/decision-models.md) or [run the experiment](04-bench/decision-core.md) and compare both graphs with the interpreter.

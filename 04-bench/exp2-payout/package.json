@@ -14,7 +14,7 @@
     "build:gamma": "gamma build payout.gamma src/generated/payout-flow.ts",
     "tla:gamma": "gamma tla payout.gamma src/generated/tla",
     "check:ts": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test tests/torture-and-parity.test.ts tests/language-mutants.test.ts tests/correlation.test.ts",
+    "test": "node --test tests/torture-and-parity.test.ts tests/language-mutants.test.ts tests/correlation.test.ts tests/task.test.ts",
     "verify:tla": "node --test tests/verify-tla.test.ts"
   }
 }

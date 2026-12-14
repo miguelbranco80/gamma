@@ -1,5 +1,8 @@
 use crate::ast::*;
 
+#[path = "task.rs"]
+mod task;
+
 #[derive(Debug, Clone, PartialEq)]
 enum TokKind {
     Ident(String),
@@ -258,6 +261,7 @@ impl Parser {
         let mut state_versions = Vec::new();
         let mut migrations = Vec::new();
         let mut machine = None;
+        let mut task = None;
         let mut contract = None;
 
         while self.peek().kind != TokKind::Eof {
@@ -286,8 +290,13 @@ impl Parser {
                 ));
             } else if self.is_kw("migrate") {
                 migrations.push(self.parse_migrate_decl()?);
+            } else if self.is_kw("task") {
+                if task.is_some() || machine.is_some() {
+                    return Err(format!("line {}: a module can define one task or machine", self.peek().line));
+                }
+                task = Some(self.parse_task()?);
             } else if self.is_kw("machine") {
-                if machine.is_some() {
+                if machine.is_some() || task.is_some() {
                     return Err(format!("line {}: duplicate machine block", self.peek().line));
                 }
                 machine = Some(self.parse_machine_decl()?);
@@ -302,6 +311,14 @@ impl Parser {
             }
         }
 
+        if let Some(task) = task {
+            if state_versions.iter().any(|sv| sv.version == version) {
+                return Err(format!("line {}: the task defines states v{} through its named waits", task.line, version));
+            }
+            let (decl, schema) = task.lower(version, &externals, &events)?;
+            machine = Some(decl);
+            state_versions.push(schema);
+        }
         Ok(Program {
             module_name,
             version,
@@ -749,7 +766,7 @@ impl Parser {
             handlers.push(self.parse_state_block()?);
         }
         self.expect(TokKind::RBrace)?;
-        Ok(MachineDecl { name, params, uses, init, handlers, line })
+        Ok(MachineDecl { is_task: false, name, params, uses, init, handlers, line })
     }
 
     fn parse_init_decl(&mut self) -> Result<InitDecl, String> {
@@ -931,7 +948,7 @@ impl Parser {
                 Ok(Stmt::Send { bind: Some(name), external: ext, op, args, line: sline })
             } else {
                 let value = self.parse_expr()?;
-                Ok(Stmt::Let { name, value, line: sline })
+                Ok(Stmt::Let { name, annotation: None, value, line: sline })
             }
         } else if self.is_kw("emit") {
             let sline = self.bump().line;

@@ -2,7 +2,7 @@
 
 Inspect a machine with `npx gamma explain 04-bench/exp2-payout/payout.gamma Checking` from the repository root after building the compiler. The command shows the branches, operations and destinations in one state. Omit `Checking` to include initialization and all handlers. An enum field such as `target=ToRejected` can come from a pure helper. `target=old.target` means the decision carries a saved field. If the model cannot determine a tag, `gamma tla` reports `E0802`. Put the choice in separate handler branches to expose both outcomes.
 
-> **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | explain | build | tla`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
+> **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | explain | build | tla | verify`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
 
 **One-sentence mental model:** Nothing runs continuously inside a `γ` state machine. It is passive data paused in a database that wakes up when an event or external reply arrives, computes the next state + outbound requests, commits them atomically, and goes back to sleep.
 
@@ -17,7 +17,7 @@ module Billing
 version 1
 use "./auth.gamma"
 ```
-Names the file, its durable schema version, and imports types and `fn` helpers from another `.gamma` file. A file with no `machine` block is a pure library module.
+Names the file, its durable schema version, and imports types and `fn` helpers from another `.gamma` file. A file can define a `task`, an explicit `machine` or a pure library.
 
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now`), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
@@ -96,7 +96,7 @@ migrate v1 -> v2 {
   ...
 }
 ```
-When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error.
+When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing the previous schema or a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error.
 
 ### 8. `machine` (the transition rules)
 ```gamma
@@ -143,6 +143,22 @@ machine Billing(id: String) uses Bank {
 
 ---
 
+### Sequential work with `task` and `await`
+
+```gamma
+task Find(id: String) -> String uses Bank {
+  let receipt: String = await Bank.lookup(id, timeout: 2s) as Looking {
+    Found(r) => resume r
+    TimedOut => retry
+  }
+  return receipt
+}
+```
+
+Here `Bank.lookup` is a declared `send readonly` with replies `Found(String) | TimedOut`. `Looking` names a durable state. `resume` supplies the typed result of that wait and moves to the next line. `return` enters the terminal state `Returned`. A task defines its own current schema. Each later wait saves earlier results in its frame.
+
+Handle every reply. `retry` repeats a readonly operation. After an uncertain write, a nested readonly `await` can look up the original operation and resume the same task. A timeout, expiry or uncertain crash cannot supply a successful result. Caller events can interrupt the first readonly wait with `on Cancel => return Cancelled`. Later waits can `ignore Cancel`. [See the complete example](04-bench/exp2-payout/tests/fixtures/transfer.gamma).
+
 ## Layer 4 — Safety & verification
 
 ### 9. `linear type` + `closes` / `close` ("cannot forget open work")
@@ -178,7 +194,7 @@ contract {
 
 ---
 
-## Next steps once these 10 pieces feel familiar
+## Next steps
 
 - **Small single-job example:** [04-bench/exp1-scheduler/scheduler.gamma](04-bench/exp1-scheduler/scheduler.gamma)
 - **Multi-module + parallel-checks example:** [04-bench/exp2-payout/approval.gamma](04-bench/exp2-payout/approval.gamma) and [04-bench/exp2-payout/payout.gamma](04-bench/exp2-payout/payout.gamma)
