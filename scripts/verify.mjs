@@ -143,6 +143,7 @@ function sharedComposition() {
     const checks = ["Ownership", "Enabled", "Completes", ...pair.invariants, ...histories(pair)];
     if (!gate("Combined " + pair.name, gamma, "compose", path.join(pair.dir, pair.caller + ".gamma"),
         "--model", model, "--writer", path.join(pair.dir, pair.worker + ".gamma"), "--out", dest,
+        ...(pair.independent ? ["--independent"] : []),
         ...checks.flatMap(key => ["--require", key]))) {
       annotate(model, 1, "Combined check failed. Inspect pair-" + pair.name + "/report.json");
       continue;
@@ -157,7 +158,9 @@ function sharedComposition() {
   for (const [key, [status, message]] of Object.entries(controls)) {
     const matches = cases.filter(row => row.name === key);
     const valid = ok && matches.length === 1 && matches[0].status === status && matches[0].message.includes(message) &&
-      (!["counterexample", "sample-mismatch"].includes(status) || matches[0].steps > 0);
+      (!["counterexample", "sample-mismatch"].includes(status) || matches[0].steps > 0) &&
+      (!["stale-update", "batch-as-key"].includes(key) ||
+        (matches[0].sharedStates > 0 && matches[0].steps === matches[0].replayed));
     results.push({ name: "Control " + key + " (" + message + ")", ok: valid });
     if (!valid) annotate("04-bench/pair-controls.mjs", 1, "Missing failure for " + key);
   }

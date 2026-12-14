@@ -1,11 +1,13 @@
 ------------------------- MODULE Pair -------------------------
 EXTENDS Naturals, Sequences, FiniteSets
 
-\* Generated finite tables use only concrete compiled decisions. A table
-\* index denotes a whole saved frame including the next request.
+\* Each table index denotes a sampled frame including its next request.
 Clients == {1, 2}
+Independent == @INDEPENDENT@
+Owner(i) == IF Independent THEN i ELSE 1
+Stores == {Owner(i) : i \in Clients}
 ClientInfo(v, op, done) == [view |-> v, effect |-> op, terminal |-> done]
-WorkerInfo(order, op) == [ids |-> order, effect |-> op]
+WorkerInfo(order, op, batch) == [ids |-> order, effect |-> op, seq |-> batch]
 Row(e, n, a, loc) == [event |-> e, dest |-> n, answer |-> a, at |-> loc]
 
 @SAMPLES@
@@ -16,22 +18,24 @@ View(i) == ClientNode(i,pc[i]).view
 Due(i) == ClientNode(i,pc[i]).effect
 Done(i) == ClientNode(i,pc[i]).terminal
 Finished == \A i \in Clients : Done(i)
-Assigned == active \o waiting
-WorkerDue == WorkerNode(worker).effect
+Assigned(k) == active[k] \o waiting[k]
+WorkerDue(k) == WorkerNode(worker[k]).effect
+Batch(k) == WorkerNode(worker[k]).seq
 InBatch(ids) == {ids[j] : j \in DOMAIN ids}
 
-\* A recipient chooses which replies it can supply and what it persists.
+\* All stores share one recipient. Only the queues and counters are local.
 @RECIPIENT@
 
 Init ==
-    /\ pc = <<0,0>> /\ worker = 0 /\ serial = 1
-    /\ waiting = <<>> /\ active = <<>>
+    /\ pc = <<0,0>>
+    /\ worker = [k \in Stores |-> 0] /\ serial = [k \in Stores |-> 1]
+    /\ waiting = [k \in Stores |-> <<>>] /\ active = waiting
     /\ world = InitialWorld
     /\ last = <<"Start",0,"","">>
 
 Available(i,r) ==
     IF r.event \in {"Submit","Cancel"} THEN {world}
-    ELSE Receive(world,i,<<i>>,Due(i),r.event)
+    ELSE Receive(world,i,<<i>>,0,Due(i),r.event)
 
 Client(i,allowed) ==
     /\ Due(i) # Port
@@ -39,74 +43,76 @@ Client(i,allowed) ==
          /\ allowed = {} \/ r.event \in allowed
          /\ world' \in Available(i,r)
          /\ pc' = [pc EXCEPT ![i] = r.dest]
-         /\ waiting' = IF ClientNode(i,r.dest).effect = Port THEN Append(waiting,i) ELSE waiting
+         /\ waiting' = IF ClientNode(i,r.dest).effect = Port
+                       THEN [waiting EXCEPT ![Owner(i)] = Append(@,i)] ELSE waiting
          /\ last' = <<r.event,i,"",r.at>>
     /\ UNCHANGED <<active,worker,serial>>
 
-Flush ==
-    /\ worker = 0 /\ waiting # <<>>
-    /\ \E r \in Starts(waiting,serial) :
-         /\ active' = waiting /\ waiting' = <<>>
-         /\ worker' = r.dest
-         /\ serial' = serial + Len(waiting)
-         /\ last' = <<"Flush",Head(waiting),"",r.at>>
+Flush(k) ==
+    /\ worker[k] = 0 /\ waiting[k] # <<>>
+    /\ \E r \in Starts(waiting[k],serial[k]) :
+         /\ active' = [active EXCEPT ![k] = waiting[k]]
+         /\ waiting' = [waiting EXCEPT ![k] = <<>>]
+         /\ worker' = [worker EXCEPT ![k] = r.dest]
+         /\ serial' = [serial EXCEPT ![k] = @ + Len(waiting[k])]
+         /\ last' = <<"Flush",Head(waiting[k]),"",r.at>>
     /\ UNCHANGED <<pc,world>>
 
-\* The only way a local answer enters the caller is the same atomic
-\* transition that consumes the current head. No local fairness assumption.
-Commit(r,i) ==
+\* Local delivery consumes the head in the same transition.
+Commit(k,r,i) ==
     IF r.answer = ""
     THEN /\ UNCHANGED <<active,pc>>
          /\ last' = <<r.event,i,"",r.at>>
     ELSE \E c \in ClientRows(i,pc[i]) :
          /\ Due(i) = Port /\ c.event = r.answer
          /\ pc' = [pc EXCEPT ![i] = c.dest]
-         /\ active' = Tail(active)
+         /\ active' = [active EXCEPT ![k] = Tail(@)]
          /\ last' = <<r.event,i,c.event,r.at>>
 
-Worker(allowed) ==
-    /\ worker # 0 /\ active # <<>>
-    /\ LET i == Head(active)
-       IN \E r \in WorkerRows(worker) :
+Worker(k,allowed) ==
+    /\ worker[k] # 0 /\ active[k] # <<>>
+    /\ LET i == Head(active[k])
+       IN \E r \in WorkerRows(worker[k]) :
          /\ allowed = {} \/ r.event \in allowed
-         /\ world' \in Receive(world,i,active,WorkerDue,r.event)
-         /\ worker' = r.dest
-         /\ Commit(r,i)
+         /\ world' \in Receive(world,i,active[k],Batch(k),WorkerDue(k),r.event)
+         /\ worker' = [worker EXCEPT ![k] = r.dest]
+         /\ Commit(k,r,i)
     /\ UNCHANGED <<waiting,serial>>
 
-Step(allowed) == (\E i \in Clients : Client(i,allowed)) \/ Worker(allowed)
-Next == Step({}) \/ Flush \/ (Finished /\ UNCHANGED vars)
+Step(k,allowed) == (\E i \in Clients : Owner(i) = k /\ Client(i,allowed)) \/ Worker(k,allowed)
+Next == (\E k \in Stores : Step(k,{}) \/ Flush(k)) \/ (Finished /\ UNCHANGED vars)
 Scheduling ==
     /\ \A i \in Clients : WF_vars(Client(i,{}))
-    /\ WF_vars(Flush)
-    /\ WF_vars(Worker({}))
+    /\ \A k \in Stores : WF_vars(Flush(k)) /\ WF_vars(Worker(k,{}))
 Progress ==
 @PROGRESS@
 Spec == Init /\ [][Next]_vars /\ Scheduling /\ Progress
 
-\* Keep the route, worker and two publicly visible waiters in agreement.
+\* The actual frame, its pending replies and each public wait agree.
 Ownership ==
-    /\ serial \in 1..3 /\ serial + Len(waiting) <= 3
-    /\ (worker = 0) = (active = <<>>)
-    /\ WorkerNode(worker).ids = active
-    /\ InBatch(Assigned) = {i \in Clients : Due(i) = Port}
-    /\ Len(Assigned) = Cardinality(InBatch(Assigned))
+    \A k \in Stores :
+        /\ serial[k] \in 1..3 /\ serial[k] + Len(waiting[k]) <= 3
+        /\ (worker[k] = 0) = (active[k] = <<>>)
+        /\ WorkerNode(worker[k]).ids = active[k]
+        /\ InBatch(Assigned(k)) = {i \in Clients : Owner(i) = k /\ Due(i) = Port}
+        /\ Len(Assigned(k)) = Cardinality(InBatch(Assigned(k)))
 
-\* A receiver that disables every answer must not make a check vacuous.
 Enabled ==
     /\ \A i \in Clients :
          (Done(i) \/ Due(i) = Port) \/
            (\E r \in ClientRows(i,pc[i]) : r.event # "Cancel" /\ Available(i,r) # {})
-    /\ (worker = 0 /\ waiting # <<>> => ENABLED Flush)
-    /\ (worker # 0 => ENABLED Worker({}))
+    /\ \A k \in Stores :
+         /\ (worker[k] = 0 /\ waiting[k] # <<>> => ENABLED Flush(k))
+         /\ (worker[k] # 0 => ENABLED Worker(k,{}))
 
 Completes == <>Finished
 
 \* Owner-written obligations on public views and independent recipient facts.
 @POLICY@
 
-Batch12 == active = <<1,2>>
-Batch21 == active = <<2,1>>
-SeparateBatches == last[1] = "Flush" /\ active # <<>> /\ serial = 3 /\ Len(active) = 1 /\ (Done(1) \/ Done(2))
+Batch12 == active[1] = <<1,2>>
+Batch21 == active[1] = <<2,1>>
+SeparateBatches == last[1] = "Flush" /\ serial[1] = 3 /\ Len(active[1]) = 1 /\ (Done(1) \/ Done(2))
+Overlap == Independent /\ (\A k \in Stores : worker[k] # 0)
 @WITNESSES@
 =============================================================

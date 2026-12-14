@@ -51,3 +51,24 @@ test("CI distinguishes two flushes, one remaining waiter and each public outcome
     assert.equal(replayCoverage(pair, bad, tables), false);
   }
 });
+
+test("two-owner histories must reproduce the actual race", () => {
+  const tables = {
+    callers: [1, 2].map(() => ({ nodes: [{ view: "Posted" }, { view: "Paid" }, { view: "Published" }] })),
+    worker: { nodes: [{ effect: "Idle" }, { effect: "Repository.apply/empty" }, { seq: 1 }, { seq: 2 }] },
+  };
+  const step = (worker1, worker2, caller, event, pc = [0, 0]) => ({
+    stores: [{ worker: worker1, active: [1] }, { worker: worker2, active: [2] }], caller, pc, event,
+  });
+  const check = (concurrent, trace) => replayCoverage({ independent: true, concurrent, outcomes: {} }, {
+    witnesses: { Overlap: [step(2, 2, 2, "Flush")], [concurrent]: trace },
+    replayed: { Overlap: 1, [concurrent]: trace.length },
+  }, tables);
+  assert.ok(check("StaleProposal", [step(1, 0, 2, "reply", [0, 2])]));
+  assert.ok(!check("StaleProposal", [step(1, 0, 2, "reply", [2, 0])]));
+  assert.ok(!check("StaleProposal", [step(0, 0, 2, "reply", [0, 2])]));
+  const data = seq => [step(2, seq, 2, "Flush"), step(2, seq, 1, "Storage.write::Submitted"),
+    step(2, seq, 2, "Storage.write::Submitted"), step(0, seq, 1, "reply", [1, 0])];
+  assert.ok(check("SameBatch", data(2)));
+  assert.ok(!check("SameBatch", data(3)));
+});

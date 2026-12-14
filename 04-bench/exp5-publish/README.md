@@ -56,7 +56,7 @@ With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run 
 
 The caller assumes [weak fairness of local replies](../../journal/2026-12-14-whose-progress.md). The worker checks that applying an edit leads to looking up the outcome or rereading the head. Neither single-machine model establishes that two editors finish together.
 
-[Check both programs together](../../compiler/README.md#checking-a-task-and-a-worker-together) with [pair.json](pair.json). The [recipient model](recipient.tla.in) allows an applied change to survive a timeout or a crash. The [public invariants](public.tla.in) require a single winner and a corresponding record at the recipient. Both possible winners need a reachable history.
+[Check both programs together](../../compiler/README.md#checking-a-task-and-a-worker-together) with [pair.json](pair.json). The [recipient model](recipient.tla.in) allows an applied change to survive a timeout or a crash. The [public invariants](public.tla.in) require a single winner and a corresponding record at the recipient. Both possible winners need a reachable history. Add `--independent --require StaleProposal` to the composition command to require a stale edit still awaiting a write after its peer has confirmed publication.
 
 ## Scope
 

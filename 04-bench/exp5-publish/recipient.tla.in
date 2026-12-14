@@ -3,7 +3,7 @@
 InitialWorld == [head |-> 0, recorded |-> {}]
 Record(w,i) == [head |-> IF w.head = 0 THEN i ELSE w.head, recorded |-> w.recorded \cup {i}]
 Allowed(test,w) == IF test THEN {w} ELSE {}
-Receive(w,i,ids,request,event) ==
+Receive(w,i,ids,batch,request,event) ==
     CASE event = "Repository.current::Head/empty" -> Allowed(w.head = 0,w)
       [] event = "Repository.current::Head/peer" -> Allowed(w.head # 0 /\ w.head # i,w)
       [] event = "Repository.apply::Moved" -> {w}

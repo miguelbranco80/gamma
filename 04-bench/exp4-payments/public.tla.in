@@ -5,3 +5,8 @@ NegativeHasNoPosting ==
     \A i \in Clients : View(i) \in {"Cancelled","Declined"} => i \notin world.posted
 
 BothPaid == View(1) = "Paid" /\ View(2) = "Paid"
+
+\* Deployment coverage only. Queue numbers are scoped to their store.
+SameBatch ==
+    /\ Independent /\ world.written = Clients /\ world.batches = {1}
+    /\ Cardinality({i \in Clients : View(i) = "Paid"}) = 1

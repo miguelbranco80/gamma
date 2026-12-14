@@ -1,4 +1,4 @@
-// One checked task, one worker and two concrete scoped clients.
+// Two concrete clients share a worker or use independent stores.
 // Environment and policy are trusted review inputs, never inferred from code.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,24 +17,30 @@ const report = {
   bounds: { clients: 2, callsPerClient: 1, workers: 1, batchSize: 2, time: 0, attempt: 1 },
   limits: [
     "Two concrete clients, at most one local call each. Sampled replies, one pending operation per participant.",
-    "One atomic FIFO handoff. No timers, deferred events, upgrades, storage faults or adapter code.",
+    "One atomic FIFO handoff per store. No timers, deferred events, upgrades, storage faults or adapter code.",
     "The recipient and public policy are explicit TLA+ inputs. Scheduling is weakly fair.",
-    "Each progress group assumes strong fairness of the listed external answers. No assumed local delivery.",
+    "Each progress group assumes strong fairness of the listed external answers per store. No assumed local delivery.",
   ],
 };
 let output, temporary;
 try {
   const { values } = parseArgs({ args, options: {
     writer: { type: "string" }, model: { type: "string" }, out: { type: "string" },
-    json: { type: "boolean" }, require: { type: "string", multiple: true },
+    independent: { type: "boolean" }, json: { type: "boolean" }, require: { type: "string", multiple: true },
   } });
   requireThat(values.writer && values.model, "gamma compose requires --writer worker.gamma --model pair.json");
   if (values.out) { mkdirSync(values.out); output = values.out; }
   else { temporary = mkdtempSync(join(tmpdir(), "gamma-compose-")); output = temporary; }
+  const independent = values.independent ?? false;
+  if (independent) {
+    report.bounds.workers = 2;
+    report.bounds.batchSize = 1;
+  }
+  report.deployment = independent ? "independent" : "shared";
   report.writer = values.writer;
   const base = dirname(values.model);
   const config = JSON.parse(read(values.model));
-  fields(config, ["schema", "contract", "recipient", "policy", "invariants", "witnesses", "progress", "commands"]);
+  fields(config, ["schema", "contract", "recipient", "policy", "invariants", "witnesses", "progress", "commands"], ["independentWitnesses"]);
   requireThat(config.schema === 1, "Unsupported pair model");
   const caller = await compile(compiler, file);
   const helper = await compile(compiler, values.writer);
@@ -50,7 +56,7 @@ try {
   report.clients = summary(tables.callers);
   report.worker = { frames: tables.worker.nodes.length, edges: tables.worker.rows.flat().length,
     batches: tables.worker.starts.length, events: tables.worker.events };
-  const pair = render(template, model, tables, config, recipient, policy);
+  const pair = render(template, model, tables, config, recipient, policy, independent);
   report.properties = pair.properties;
   report.witnesses = {};
   report.replayed = {};
@@ -66,13 +72,20 @@ try {
     report.status = "counterexample";
     report.message = report.tlc.violated;
     report.trace = report.tlc.trace;
+    // A divergent replay is evidence about the abstraction. Preserve the
+    // original model violation and report the mismatch independently.
+    try {
+      report.replayedPrefix = await replay(report.trace, model, helper.bindings.default, config, tables, independent);
+    } catch (error) {
+      report.replayError = error.message;
+    }
   } else {
     for (const name of pair.witnesses) {
       const result = check(output, name, "SPECIFICATION Spec\nINVARIANT Never_" + name + "\n");
       requireThat(result.violated === "Never_" + name && result.trace?.length,
         "Missing reachable prefix " + name);
       report.witnesses[name] = result.trace;
-      report.replayed[name] = await replay(result.trace, model, helper.bindings.default, config, tables);
+      report.replayed[name] = await replay(result.trace, model, helper.bindings.default, config, tables, independent);
     }
     report.status = "bounded";
   }
@@ -94,6 +107,8 @@ else {
   if (report.tlc) console.log(" ", report.tlc.states, "distinct states.", report.properties.join(", "));
   for (const [name, trace] of Object.entries(report.witnesses ?? {})) console.log("  Reached", name, "in", trace.length, "steps. SQLite replayed", report.replayed?.[name] ?? 0);
   for (const step of report.trace ?? []) console.log(" ", step.at, "client", step.caller, step.event, step.answer ?? "");
+  if (report.replayedPrefix) console.log("  SQLite replayed the finite prefix of", report.replayedPrefix, "steps.");
+  if (report.replayError) console.log("  Replay diverged:", report.replayError);
   for (const limit of report.limits) console.log(" ", limit);
   for (const group of report.progress ?? []) console.log("  Assumed progress:", group.join(" or "));
 }

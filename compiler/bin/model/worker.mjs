@@ -21,7 +21,7 @@ export function worker(model, program, commands) {
     const { head: subject, tail } = queue(ids);
     return expand(commands, { ...client(ids[0]).env, subject, tail, batch });
   };
-  const nodes = [{ ids: [], effect: "Idle" }], rows = [[]], frames = [null], starts = [];
+  const nodes = [{ ids: [], effect: "Idle", seq: 0 }], rows = [[]], frames = [null], starts = [];
   const events = new Set();
   const used = new Set();
   function advance(ids, args, frame, label, value) {
@@ -53,7 +53,7 @@ export function worker(model, program, commands) {
       requireThat(frames.length < 256, "Over 256 worker frames. Refusing a partial model");
       to = frames.length;
       frames.push({ ids: rest, args, state: step.nextState, cmd, path });
-      nodes.push({ ids: rest, effect });
+      nodes.push({ ids: rest, effect, seq: JSON.parse(args.batch)[2] });
       rows.push([]);
     }
     return { event: label, to, answer, at };

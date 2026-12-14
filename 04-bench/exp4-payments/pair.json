@@ -5,6 +5,7 @@
   "policy": "public.tla.in",
   "invariants": ["PaidHasEntry", "NegativeHasNoPosting"],
   "witnesses": ["BothPaid"],
+  "independentWitnesses": ["SameBatch"],
   "progress": [
     ["Approvals.check::Granted", "Approvals.check::Denied"],
     ["Bank.lookup::Found"],

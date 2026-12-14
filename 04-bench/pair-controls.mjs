@@ -32,18 +32,56 @@ function run(name, publisher, file, edit, status, finding, extra = []) {
     copyFileSync(join(source, path), join(dir, path));
   }
   if (edit) replace(join(dir, file), ...edit);
-  const proc = spawnSync(gamma, ["compose", task, "--writer", worker, "--model", "pair.json", "--json", "--out", dest, ...extra],
+  const invoke = (where, args) => spawnSync(gamma,
+    ["compose", task, "--writer", worker, "--model", "pair.json", "--json", "--out", where, ...args],
     { cwd: dir, encoding: "utf8", timeout: 120000 });
+  let shared;
+  if (extra.includes("--independent")) {
+    const control = invoke(dest + "-shared", []);
+    assert.ifError(control.error);
+    assert.equal(control.status, 0, name + " should be invisible with a single worker: " + control.stdout);
+    shared = JSON.parse(control.stdout);
+    assert.equal(shared.status, "bounded");
+    assert.ok(shared.tlc.states > 0);
+  }
+  const proc = invoke(dest, extra);
   assert.ifError(proc.error);
   assert.equal(proc.status, 1, name + " unexpectedly passed");
   const result = JSON.parse(proc.stdout);
   assert.deepEqual(JSON.parse(read(join(dest, "report.json"))), result);
   assert.equal(result.status, status, name + ": " + result.message);
   assert.match(result.message, finding, name);
-  if (status === "counterexample") assert.ok(result.tlc.states > 0 && result.trace.length > 0);
+  if (status === "counterexample") {
+    assert.ok(result.tlc.states > 0 && result.trace.length > 0);
+    assert.equal(result.replayedPrefix, result.trace.length, result.replayError);
+  }
+  if (shared) {
+    assert.equal(result.deployment, "independent");
+    assert.equal(shared.deployment, "shared");
+    assert.deepEqual(result.inputs, shared.inputs);
+    assert.deepEqual(result.properties, shared.properties);
+    assert.deepEqual(result.progress, shared.progress);
+    assert.deepEqual(JSON.parse(read(join(dest, "transitions.json"))),
+      JSON.parse(read(join(dest + "-shared", "transitions.json"))));
+    if (name === "batch-as-key") {
+      const writes = result.trace.filter(s => s.event.startsWith("Storage.write::"));
+      assert.equal(writes.length, 2);
+      assert.notEqual(writes[0].caller, writes[1].caller);
+      assert.equal(writes[1].event, "Storage.write::Submitted");
+      assert.ok(result.trace.some(s => s.caller === writes[1].caller && s.event === "Storage.watch::TimedOut"));
+    } else {
+      const winner = result.trace.findIndex(s => s.event === "Repository.find::Known/won");
+      assert.ok(winner >= 0);
+      assert.ok(result.trace.slice(0, winner).some(s => s.event === "Repository.current::Head/empty" &&
+        s.caller !== result.trace[winner].caller));
+      assert.ok(result.trace.slice(winner + 1).some(s => s.event.startsWith("Repository.apply::") &&
+        s.caller !== result.trace[winner].caller));
+    }
+  }
   if (status === "sample-mismatch") assert.ok(result.trace.length > 0);
   if (status === "unverified") assert.ok(result.tlc.states > 0 && !result.tlc.violated);
-  const entry = { name, file, edit, status, message: result.message, steps: result.trace?.length ?? 0 };
+  const entry = { name, file, edit, status, message: result.message, steps: result.trace?.length ?? 0,
+    sharedStates: shared?.tlc.states, replayed: result.replayedPrefix };
   results.push(entry);
   console.log("PASS", name, status, entry.message, entry.steps);
 }
@@ -67,6 +105,12 @@ try {
     ["CASE event =", 'CASE event = "Objects.inspect::Present" -> {}\n      [] event ='],
     "unverified", /^Missing reachable prefix Batch12$/);
 
+  run("stale-update", true, "recipient.tla.in", ["THEN {}\n           ELSE IF event", "THEN {Record(InitialWorld,i)}\n           ELSE IF event"],
+    "counterexample", /^PublishedHasRevision$/, ["--independent"]);
+  run("batch-as-key", false, "recipient.tla.in",
+    ["{Write(w,ids,batch)}", String.raw`IF batch \in w.batches THEN (IF event = "Storage.write::Submitted" THEN {w} ELSE {}) ELSE {Write(w,ids,batch)}`],
+    "counterexample", /^Completes$/, ["--independent"]);
+
   // Change the coordination model, holding both applications fixed.
   const fixture = join(out, "false-winner");
   const dir = join(out, "reverse-queue");
@@ -74,7 +118,8 @@ try {
   const file = join(dir, "Pair.tla");
   copyFileSync(join(fixture, "Pair.tla"), file);
   replace(file, String.raw`Allowed(i \in w.recorded,w)`, String.raw`Allowed(i \in w.recorded /\ w.head = i,w)`);
-  const edit = ["active' = waiting", "active' = (IF Len(waiting) = 2 THEN <<waiting[2],waiting[1]>> ELSE waiting)"];
+  const edit = ["active' = [active EXCEPT ![k] = waiting[k]]",
+    "active' = [active EXCEPT ![k] = IF Len(waiting[k]) = 2 THEN <<waiting[k][2],waiting[k][1]>> ELSE waiting[k]]"];
   replace(file, ...edit);
   const checkResult = check(dir, "Pair", read(join(fixture, "Pair.cfg")));
   assert.equal(checkResult.violated, "Ownership");

@@ -23,9 +23,18 @@ export function check(out, name, cfg) {
     if (field("last") == null) continue;
     const [event, caller, answer, at] = list("last");
     if (event === "Start") continue;
-    const worker = Number(/\/\\ worker = (\d+)/.exec(block)?.[1]);
-    requireThat(Number.isSafeInteger(worker), "Missing worker in TLC trace");
-    trace.push({ event, caller, answer, at, pc: list("pc"), active: list("active"), waiting: list("waiting"), worker });
+    // TLC prints functions over 1..N as sequences. Only these numeric
+    // fields may be nested. The event record above contains text.
+    const numbers = key => {
+      const raw = new RegExp("/\\\\ " + key + " = (<<[<>0-9,\\s]+>>)").exec(block)?.[1];
+      requireThat(raw, "Missing " + key + " in TLC trace");
+      return JSON.parse(raw.replaceAll("<<", "[").replaceAll(">>", "]"));
+    };
+    const workers = numbers("worker"), waiting = numbers("waiting"), active = numbers("active");
+    requireThat([1, 2].includes(workers.length) && waiting.length === workers.length &&
+      active.length === workers.length && workers.every(Number.isSafeInteger), "Bad stores in TLC trace");
+    const stores = workers.map((worker, k) => ({ worker, active: active[k], waiting: waiting[k] }));
+    trace.push({ event, caller, answer, at, pc: list("pc"), ...(stores.length === 1 ? stores[0] : { stores }) });
   }
   const success = run.status === 0 && log.includes("Model checking completed. No error has been found.") &&
     /0 states left on queue/.test(log) && !log.includes("Error:") && states > 0;

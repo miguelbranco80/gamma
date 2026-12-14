@@ -5,11 +5,10 @@ import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { expand, option, requireThat, same, tag } from "./load.mjs";
 import { display, identify } from "./observe.mjs";
 
-export async function replay(trace, model, writer, config, tables) {
+function openStore(ids, model, writer, config, tables) {
   const { service, clients } = model;
   const client = i => clients[i - 1];
   const key = i => client(i).env.operation;
-  const ids = [1, 2];
   const db = new SqliteGammaStore({ dbPath: ":memory:", nowMs: () => 0, bootId: "witness" });
   let batch, current, prior, consumed;
   const effects = {
@@ -52,11 +51,15 @@ export async function replay(trace, model, writer, config, tables) {
     const callers = createRunner(service.machine, db, effects);
     const helper = createRunner(writer.machine, db, effects);
     prior = { active: [], waiting: [], pc: [0, 0], worker: 0 };
-    for (const step of trace) {
+    async function take(step) {
       current = step;
       consumed = 0;
       const { event, caller, active, waiting, pc, worker } = step;
-      if (event === "Submit") callers.create(key(caller), client(caller).inputs);
+      const taking = ids.includes(caller);
+      if (!taking) {
+        requireThat(same(prior.waiting, waiting) && same(prior.active, active) && prior.worker === worker &&
+          ids.every(i => pc[i - 1] === prior.pc[i - 1]), "Another store changed during a local step");
+      } else if (event === "Submit") callers.create(key(caller), client(caller).inputs);
       else if (event === "Cancel") {
         requireThat(callers.getState(key(caller)).state.tag === service.cancelAt, "Unavailable cancellation");
         requireThat(callers.dispatch(key(caller), { kind: "Cancel" }).accepted, "Cancel failed");
@@ -69,7 +72,7 @@ export async function replay(trace, model, writer, config, tables) {
         requireThat(batch && prior.active[0] === caller, "Wrong worker owner");
         requireThat((await helper.pump(batch)).intentsDispatched === 1, "Worker did not dispatch");
       }
-      requireThat(consumed === Number(!!step.answer), "Local delivery disagrees with model");
+      requireThat(consumed === Number(taking && !!step.answer), "Local delivery disagrees with model");
       const routes = db.db.prepare("SELECT caller,batch,subject_json FROM local_calls WHERE answer_json IS NULL ORDER BY seq").all();
       requireThat(same(routes.map(r => r.caller), [...active, ...waiting].map(key)), "Queue differs from model");
       for (const [j, r] of routes.entries()) {
@@ -88,10 +91,31 @@ export async function replay(trace, model, writer, config, tables) {
       if (batch) {
         const frame = helper.getState(batch);
         requireThat(frame && writer.machine.terminalTags.has(frame.state.tag) === (worker === 0), "Worker completion differs");
+        if (worker) requireThat(JSON.parse(batch)[2] === tables.worker.nodes[worker].seq, "Unexpected batch number");
         checkCommand(batch, tables.worker.nodes[worker].effect, worker ? workerExamples(active) : {});
       }
       prior = step;
     }
+    return { take, close: () => db.close() };
+  } catch (e) {
+    db.close();
+    throw e;
+  }
+}
+
+export async function replay(trace, model, writer, config, tables, independent) {
+  const stores = [];
+  try {
+    for (const ids of independent ? [[1], [2]] : [[1, 2]]) {
+      stores.push(openStore(ids, model, writer, config, tables));
+    }
+    for (const step of trace) {
+      requireThat([1, 2].includes(step.caller) && step.pc.length === 2, "Bad caller in history");
+      requireThat(independent ? step.stores?.length === 2 : step.stores === undefined, "Wrong deployment in history");
+      for (const [k, store] of stores.entries()) {
+        await store.take(independent ? { ...step, ...step.stores[k] } : step);
+      }
+    }
     return trace.length;
-  } finally { db.close(); }
+  } finally { for (const store of stores) store.close(); }
 }

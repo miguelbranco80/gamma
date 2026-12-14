@@ -5,6 +5,7 @@
   "policy": "public.tla.in",
   "invariants": ["OneWinner", "PublishedHasRevision", "ConflictHasWinner"],
   "witnesses": ["FirstWins", "SecondWins"],
+  "independentWitnesses": ["StaleProposal"],
   "progress": [
     ["Objects.inspect::Present", "Objects.inspect::Absent"],
     ["Repository.current::Head/empty", "Repository.current::Head/peer"],

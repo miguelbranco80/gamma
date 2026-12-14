@@ -8,3 +8,9 @@ ConflictHasWinner ==
 
 FirstWins == View(1) = "Published" /\ View(2) = "Conflict"
 SecondWins == View(1) = "Conflict" /\ View(2) = "Published"
+
+\* Deployment coverage only. A reader is still poised to commit from
+\* the empty base after its peer has publicly acknowledged success.
+StaleProposal ==
+    \E i,j \in Clients :
+        i # j /\ WorkerDue(Owner(i)) = "Repository.apply/empty" /\ View(j) = "Published"

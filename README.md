@@ -16,7 +16,7 @@ Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#
 
 Check [public promises](compiler/README.md#checking-the-public-promise) against the compiled task with `gamma observe`. A counterexample shows the sequence of replies an existing client would see.
 
-[Check both halves together](compiler/README.md#checking-a-task-and-a-worker-together) with `gamma compose`. It generates a TLA+ model from two compiled participants, checks it against a supplied recipient model and replays required histories in SQLite.
+[Check both halves together](compiler/README.md#checking-a-task-and-a-worker-together) with `gamma compose`. It generates a TLA+ model from two compiled participants, checks it against a supplied recipient model and replays required histories in SQLite. Add `--independent` to give each client its own worker and store.
 
 ## Layout
 
@@ -53,7 +53,7 @@ npm run verify:tla        # TLC safety and progress checks plus SQLite trace rep
 
 The [payment proof suite](04-bench/exp4-payments/README.md#prove-the-payment-calculation) checks the calculation and the arguments supplied to approval, posting, lookup and the ledger for every admitted amount in both releases. Its generated definitions, proofs, axiom audits and concrete bank orders are under `proofs/`. Each `npm run verify` writes a fresh `gamma-reports/verify-*/` directory with the gate summary, models, [bounded results](compiler/README.md#checking-a-contract) and available counterexamples. The [combined payment model](04-bench/exp4-payments/README.md#model-the-participants-together) and its required failure controls run alongside single-machine checks. Find their reports under `payments/`. Start with `summary.md` in the results directory or the GitHub job summary. [The evidence check](scripts/evidence.mjs) reads each archived single-machine report and checks its source path, bounds, property names, required [runtime rules](QUICKSTART.md#enforcing-an-exchange) and verdicts. Runtime rules are counted separately from model properties. The required names live outside the examples. The [verification script](scripts/verify.mjs) also checks the hashes of the public contracts and data in `public-*/report.json`. Review changes to those hashes as changes to the promise or its coverage. Review changes to the formulas separately.
 
-[Shared composition checks](compiler/README.md#checking-a-task-and-a-worker-together) run [payment and publication](04-bench/generalization.md) through the same queue, TLC and SQLite path. Each `pair-*/` report contains a verdict, reachability traces, progress assumptions and replay counts. The [evidence checks](scripts/pairs.mjs) pin recipient, policy and input files. The [negative controls](04-bench/pair-controls.mjs) must reproduce specific failures, including the case where neither editor can ever win.
+[Shared composition checks](compiler/README.md#checking-a-task-and-a-worker-together) run [payment and publication](04-bench/generalization.md) through the same queue, TLC and SQLite path. CI checks one store with a shared worker and two stores with independent workers. Each `pair-*/` report contains a verdict, reachability traces, progress assumptions and replay counts. The [evidence checks](scripts/pairs.mjs) pin recipient, policy and input files. The [negative controls](04-bench/pair-controls.mjs) must reproduce specific failures, including the case where neither editor can ever win.
 
 
 ## Where to start

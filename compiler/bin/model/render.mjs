@@ -13,7 +13,7 @@ function samples(callers, worker, port) {
   const frames = callers.map(c => table(c.nodes.map(n =>
     "ClientInfo(" + quote(n.view) + "," + quote(n.effect) + "," + (n.terminal ? "TRUE" : "FALSE") + ")")));
   const replies = callers.map(c => table(c.rows.map(rows => set(rows.map(row)))));
-  const workerFrames = table(worker.nodes.map(n => "WorkerInfo(" + seq(n.ids) + "," + quote(n.effect) + ")"));
+  const workerFrames = table(worker.nodes.map(n => "WorkerInfo(" + seq(n.ids) + "," + quote(n.effect) + "," + n.seq + ")"));
   const workerReplies = table(worker.rows.map(rows => set(rows.map(row))));
   const starts = worker.starts.map(s => "ids = " + seq(s.ids) + " /\\ k = " + s.seq + " -> " + set([row(s)]));
   return [
@@ -26,7 +26,7 @@ function samples(callers, worker, port) {
   ].join("\n\n");
 }
 
-export function render(template, model, tables, config, recipient, policy) {
+export function render(template, model, tables, config, recipient, policy, independent) {
   const events = new Set([...tables.worker.events, ...tables.callers.flatMap(c => c.rows.flat().map(r => r.event))]);
   for (const group of config.progress) {
     requireThat(Array.isArray(group) && group.length && group.every(e =>
@@ -34,15 +34,17 @@ export function render(template, model, tables, config, recipient, policy) {
     "Progress requires external answers only");
     requireThat(new Set(group.map(e => e.split("::")[0])).size === 1, "One progress group must cover one operation");
   }
-  const progress = config.progress.map(group => "    /\\ SF_vars(Step(" + set(group.map(quote)) + "))").join("\n");
+  const progress = config.progress.map(group => "    /\\ \\A k \\in Stores : SF_vars(Step(k," + set(group.map(quote)) + "))").join("\n");
   const labels = ["Ownership", "Enabled", ...config.invariants];
   requireThat(config.invariants.length && new Set(labels).size === labels.length &&
     labels.every(name => typeof name === "string" && /^[A-Za-z][A-Za-z0-9_]*$/.test(name)), "Need distinct named invariants");
-  const witnesses = ["Batch12", "Batch21", "SeparateBatches", ...config.witnesses];
+  const coordination = independent ? ["Overlap", ...(config.independentWitnesses ?? [])] : ["Batch12", "Batch21", "SeparateBatches"];
+  const witnesses = [...coordination, ...config.witnesses];
   requireThat(config.witnesses.length && new Set(witnesses).size === witnesses.length &&
     witnesses.every(name => typeof name === "string" && name !== "Pair" && /^[A-Za-z][A-Za-z0-9_]*$/.test(name)),
     "Need distinct named reachability witnesses");
   const replacements = {
+    INDEPENDENT: independent ? "TRUE" : "FALSE",
     SAMPLES: samples(tables.callers, tables.worker, model.service.machine.local.operation),
     PROGRESS: progress || "    TRUE",
     RECIPIENT: recipient.trim(), POLICY: policy.trim(),

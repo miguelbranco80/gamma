@@ -2,6 +2,8 @@
 
 [The payout task](payout.gamma) and [Writer](writer.gamma) are standalone Gamma programs. Both import [the same local call](protocol.gamma). The executable fee, recovery decisions and reply routing come from the compiler and SQLite runtime. [The earlier comparison](../exp3-embedding/README.md) remains an independent implementation.
 
+[Check both deployments](../../compiler/README.md#checking-a-task-and-a-worker-together) against [the same recipient](recipient.tla.in). Add `--independent --require SameBatch` to the composition command to exercise two stores submitting entries with the same local batch number.
+
 ## Run from the repository root
 
 Use Node 24, npm and Rust. For model checking, supply a JDK and `tools/tla2tools.jar` or an absolute `TLC_JAR`.

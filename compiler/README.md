@@ -122,18 +122,23 @@ compiler/bin/gamma compose 04-bench/exp4-payments/payout-v2.gamma \
 compiler/bin/gamma compose 04-bench/exp5-publish/publish.gamma \
   --writer 04-bench/exp5-publish/indexer.gamma \
   --model 04-bench/exp5-publish/pair.json --require OneWinner --require SecondWins
+compiler/bin/gamma compose 04-bench/exp5-publish/publish.gamma \
+  --writer 04-bench/exp5-publish/indexer.gamma \
+  --model 04-bench/exp5-publish/pair.json --independent --require StaleProposal
 ```
 
 Create the parent directory first if using `--out`. Omit the flag for temporary output. `--json` prints the same verdict as `report.json`. `--require` accepts a named invariant, `Completes` or a reachability witness. A missing requirement fails.
+
+The default is one store, one queue, one active worker and two clients. `--independent` gives each client its own database, queue and instance of the same worker. Both still use the same recipient. The sampled transitions, policies and recipient file stay unchanged. Compare [the two deployment experiments](../journal/2026-12-14-deployment-checks.md).
 
 ### What the input means
 
 The [publisher model](../04-bench/exp5-publish/pair.json) links its [public promise](../04-bench/exp5-publish/promises.json) to worker examples, a [recipient](../04-bench/exp5-publish/recipient.tla.in) and [owner requirements](../04-bench/exp5-publish/public.tla.in). These are trusted review inputs. The TLA+ files provide operator definitions inside the generated module. Review them like code.
 
 - `commands` uses the same request and answer examples as [the public observer](#checking-the-public-promise). `$subject`, `$tail` and `$batch` are the current head, optional second request and actual batch key. Named request alternatives let the recipient distinguish complete argument tuples.
-- `InitialWorld` defines the external facts before the first submission. `Receive(w,i,ids,request,event)` returns a set of possible next worlds. The empty set disables that answer. `i` is client 1 or 2. `ids` lists assigned clients in order. A command is delivered at the modeled answer step. The receipt may survive a lost acknowledgment.
-- `progress` groups answers that must eventually occur if enabled infinitely often. The scheduler uses weak fairness. The [shared model](bin/model/Pair.tla.in) makes local delivery depend on the worker's actual answer. It does not inherit `fair` from the caller in isolation.
-- `invariants` name predicates over public `View(i)`, `Due(i)`, `Done(i)` and recipient facts in `world`. `witnesses` name situations the model must be able to reach. Private checkpoint names need never appear in these files.
+- `InitialWorld` defines the external facts before the first submission. `Receive(w,i,ids,batch,request,event)` returns a set of possible next worlds. The empty set disables that answer. `i` is client 1 or 2. `ids` lists assigned clients in order. `batch` is the sequence number from the current local worker key or zero for a direct caller. It can repeat across stores. A command is delivered at the modeled answer step. The receipt may survive a lost acknowledgment.
+- `progress` groups answers that must eventually occur if enabled infinitely often in a given store. The scheduler uses weak fairness. The [shared model](bin/model/Pair.tla.in) makes local delivery depend on the worker's actual answer. It does not inherit `fair` from the caller in isolation.
+- `invariants` name predicates over public `View(i)`, `Due(i)`, `Done(i)` and recipient facts in `world`. `witnesses` name situations the model must be able to reach. Private checkpoint names need never appear in these files. With one owner, both batch orders and two separate flushes are required. Two owners require overlapping work and the optional `independentWitnesses`, for example a stale proposal after a peer has published.
 
 ### What the result covers
 
@@ -141,7 +146,7 @@ The [sampler](bin/model/worker.mjs) runs both compiled participants, including t
 
 [The generator](bin/model/render.mjs) writes a single TLA+ product. TLC explores schedules, queue ownership, enabled work, public invariants and conditional completion. Separate runs negate each requested witness. Only an actual violation with a trace establishes reachability. [Replay](bin/model/replay.mjs) follows those prefixes through the real SQLite store with the example replies. It checks stored requests, caller views, cancellation, unresolved local calls, transfers and worker completion after each step.
 
-`bounded` requires the main TLC pass and every replay. `sample-mismatch` means a compiled decision disagreed with a supplied example or enforcement rule. `counterexample` is a TLC violation. `invalid` and `unverified` give no assurance. The evidence directory includes `Pair.tla`, `Pair.cfg`, transition tables, raw logs and concrete trace indices. A witness proves a reachable finite prefix. No claim covers arbitrary values, time, competing service owners, multiple stores or arbitrary adapter code. The older [payment model](../04-bench/exp4-payments/README.md#model-the-participants-together) separately checks upgrades and additional malformed receipts.
+`bounded` requires the main TLC pass and every replay. `sample-mismatch` means a compiled decision disagreed with a supplied example or enforcement rule. `counterexample` is a TLC violation. The report records how many steps of its finite prefix SQLite reproduced or why it diverged. Replaying a prefix cannot reproduce an infinite wait. `invalid` and `unverified` give no assurance. The evidence directory includes `Pair.tla`, `Pair.cfg`, transition tables, raw logs and concrete trace indices. A witness proves a reachable finite prefix. No claim covers arbitrary values, time, two owners of the same database, more than two stores or arbitrary adapter code. The older [payment model](../04-bench/exp4-payments/README.md#model-the-participants-together) separately checks upgrades and additional malformed receipts.
 
 ## Checking the public promise
 

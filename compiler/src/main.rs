@@ -32,7 +32,7 @@ fn print_usage() {
            gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
-           gamma compose <task.gamma> --writer <file.gamma> --model <pair.json> [--require NAME] [--json] [--out NEW_DIR]\n  \
+           gamma compose <task.gamma> --writer <file.gamma> --model <pair.json> [--independent] [--require NAME] [--json] [--out NEW_DIR]\n  \
            gamma observe <task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]\n  \
            gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
            gamma tla   <file.gamma> <out_dir>",
