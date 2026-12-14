@@ -157,4 +157,4 @@ Both writes use the same host transaction. A dispatcher retries the original req
 
 Use the [verification plan’s coverage check](gamma-verification.md#where-i-would-use-tla). If the public answer gains a field like the R5 reference and the model cannot represent it, mark that claim unverified by TLC. Keep external observations in CI even when graph comparison and local proofs pass.
 
-The [application milestone](standalone-gamma.md#next-application-milestone) now runs the same source in both modes. [Compare the interrupted executions](../04-bench/exp4-payments/README.md#compare-both-entry-points). In future [maintenance trials](../04-bench/agent-maintenance.md), count adapter edits, proof repairs and review time alongside the Gamma changes.
+The [application milestone](standalone-gamma.md#running-payout-and-writer) now runs the same source in both modes. [Compare the interrupted executions](../04-bench/exp4-payments/README.md#compare-both-entry-points). In future [maintenance trials](../04-bench/agent-maintenance.md), count adapter edits, proof repairs and review time alongside the Gamma changes.

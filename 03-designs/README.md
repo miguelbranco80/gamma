@@ -1,6 +1,6 @@
 # Designs & Prototypes (`03-designs/`)
 
-**[Standalone Gamma](standalone-gamma.md)** records the language decision, both directions of integration and the first compiler and CI milestone.
+**[Standalone Gamma](standalone-gamma.md)** records the language decision, both working entry points, current evidence and the next recovery question.
 
 **[Composition and embedding](composition-and-embedding.md)** shows the proposed Gamma application beside the TypeScript host and follows two callers through one shared Writer batch. [The recommendation](composition-and-embedding.md#what-i-would-build-next) follows the SQLite, proof and upgrade experiments.
 
