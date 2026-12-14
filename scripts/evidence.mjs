@@ -27,6 +27,13 @@ export function renderSummary(results) {
   for (const r of results.filter(r => r.program && r.ok)) {
     summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} |`);
   }
+  const owners = results.filter(r => r.owner && r.ok);
+  if (owners.length) {
+    summary.push("", "### Owner policies", "",
+      "These runs add a separately reviewed policy to the same program. Inspect `policy-*/owner.policy` and the positive paths in `report.json`. A reachable model path can still depend on abstract data.",
+      "", "| Program | States | Added properties | Required paths |", "|---|---:|---:|---:|");
+    for (const r of owners) summary.push(`| ${r.owner} | ${r.states} | ${r.checks} | ${r.paths} |`);
+  }
   const combined = results.filter(r => r.pair && r.ok);
   if (combined.length) {
     summary.push("", "### Two clients and a shared recipient", "",

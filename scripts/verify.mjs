@@ -2,6 +2,7 @@
 // implementation. Verification must fail when a promised rule disappears.
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { modelCoverage, renderSummary } from "./evidence.mjs";
+import { policies, policyCoverage } from "./policies.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -166,6 +167,24 @@ function sharedComposition() {
   }
 }
 
+function verifyPolicy({ name, file, required, rules }, policy) {
+  const dest = path.join(out, "policy-" + name);
+  const named = [...required, ...policy.required];
+  const ok = gate("Owner policy " + name, gamma, "verify", file, "--policy", policy.file, "--out", dest,
+    ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
+  const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
+  if (!ok) {
+    for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
+    return;
+  }
+  const archived = createHash("sha256").update(readFileSync(path.join(dest, "owner.policy"))).digest("hex");
+  const valid = modelCoverage({ name, file, required: named, rules }, report).ok &&
+    policyCoverage(policy, report, archived);
+  results.push({ name: "Owner evidence " + name, ok: valid, owner: name, states: report.distinctStates,
+    checks: policy.required.length, paths: Object.keys(policy.paths).length });
+  if (!valid) annotate(policy.file, 1, "Changed external contract, missing claim or unconfirmed witness");
+}
+
 function checkSnapshot(file, compiled) {
   const ok = readFileSync(file).equals(readFileSync(compiled));
   results.push({ name: file, ok });
@@ -310,12 +329,15 @@ try {
     observations();
     calculations();
     for (const program of programs) verify(program);
+    for (const [name, policy] of Object.entries(policies)) {
+      verifyPolicy(programs.find(p => p.name === name), policy);
+    }
     composition();
     sharedComposition();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
-    gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "scripts/evidence.test.mjs");
+    gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "scripts/evidence.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {

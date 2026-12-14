@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { replayCoverage } from "./pairs.mjs";
+import { policies, policyCoverage } from "./policies.mjs";
 import assert from "node:assert/strict";
 import { modelCoverage, renderSummary } from "./evidence.mjs";
 
@@ -71,4 +72,24 @@ test("two-owner histories must reproduce the actual race", () => {
     step(2, seq, 2, "Storage.write::Submitted"), step(0, seq, 1, "reply", [1, 0])];
   assert.ok(check("SameBatch", data(2)));
   assert.ok(!check("SameBatch", data(3)));
+});
+
+test("a required witness and rule must come from the separately reviewed file", () => {
+  const p = policies.PayoutFlow;
+  const w = { name: "Reach_can_issue_payment", line: 6, file: p.file, status: "reached",
+    trace: ["init", "Approve", "Checks.run_compliance::Pass", "Checks.run_budget::Pass"].map(event => ({ event })) };
+  const good = { policy: p.file, status: "bounded", claims: [{ name: p.required[0], file: p.file }], witnesses: [w] };
+  assert.ok(policyCoverage(p, good, p.hash));
+  assert.ok(!policyCoverage(p, good, "new hash"));
+  for (const change of [
+    r => { r.claims[0].file = "program.gamma"; },
+    r => { r.witnesses[0].file = "program.gamma"; },
+    r => { r.witnesses[0].trace.pop(); },
+    r => { r.witnesses[0].status = "unreachable"; },
+    r => { r.witnesses.push(w); },
+  ]) {
+    const r = structuredClone(good);
+    change(r);
+    assert.equal(policyCoverage(p, r, p.hash), false);
+  }
 });
