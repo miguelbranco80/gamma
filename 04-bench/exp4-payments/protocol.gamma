@@ -1,0 +1,15 @@
+module Protocol
+version 1
+
+type Cents = Int where self > 0 && self <= 1000000000000
+type Payment {
+  operation: String, payee: String, currency: String
+  gross: Cents, fee: Int, net: Cents
+}
+type Entry { payment: Payment, posting: String }
+type Evidence { operation: String, posting: String, entry: String }
+
+// The caller and Writer share one local interface.
+external Ledger {
+  call record(item: Entry) -> Recorded(Evidence)
+}

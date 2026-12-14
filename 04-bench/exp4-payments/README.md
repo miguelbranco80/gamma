@@ -1,0 +1,30 @@
+# Two payments and one Writer
+
+[The payout task](payout.gamma) and [Writer](writer.gamma) are standalone Gamma programs. Both import [the same local call](protocol.gamma). The executable fee, recovery decisions and reply routing come from the compiler and SQLite runtime. [The earlier comparison](../exp3-embedding/README.md) remains an independent implementation.
+
+## Run from the repository root
+
+Use Node 24, npm and Rust. For model checking, supply a JDK and `tools/tla2tools.jar` or an absolute `TLC_JAR`.
+
+```bash
+npm ci
+npm run build:compiler
+npm --workspace gamma-exp4-payments run check:ts
+npm --workspace gamma-exp4-payments test
+npx gamma explain 04-bench/exp4-payments/payout.gamma Posting
+npx gamma verify 04-bench/exp4-payments/payout.gamma
+npx gamma verify 04-bench/exp4-payments/writer.gamma
+```
+
+Both workspace commands build fresh TypeScript bindings in `generated/`. No external service or bank account is used.
+
+## What the handoff test checks
+
+The [test](handoff.test.ts) submits 10,001 cents under the same local ID for two customers. The [recipients](providers.ts) compute the fee independently. They keep every invocation in a second SQLite database so deduplication cannot hide an extra write.
+
+1. A's bank posts the order and loses its acknowledgment. B reaches Writer before A.
+2. Reopen the database. A recovers by lookup. Flush the ordered batch B, A. Confirm B and stop with A still waiting.
+3. Reopen again. First replay B's receipt. Then replace only the ledger entry under A's correct operation and posting. The first fails the Gamma predicate. The second reaches the trusted evidence check and rolls back.
+4. Reclaim the abandoned readonly watch after restart. The authoritative answer finishes A. The test requires two post calls, one lookup, one batch write and both clients' own receipts.
+
+The local interface accepts one or two items per batch and one batch at a time. Source-level TLC checks cover progress out of the initial payment and storage writes separately. They leave lookup and readback availability to the environment. The independent database check supplies the association between a receipt and an entry. This example assumes trusted approval and bank services, one recovery owner and durable replay of an accepted batch. An operation never accepted by a remote service can remain unresolved.

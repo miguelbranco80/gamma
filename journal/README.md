@@ -75,3 +75,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 9. [A fractional cent in an integer](2026-12-14-computed-amounts.md) follows two arithmetic mistakes to a transaction boundary.
 10. [A wait is a schema name](2026-12-14-named-waits.md) records the first task compiled through the machine checker.
 11. [Which worker wakes up?](2026-12-14-shared-store.md) records ownership and transaction boundaries for shared recovery.
+12. [A receipt reached the wrong layer](2026-12-14-source-handoff.md) separates a locally checked posting from authoritative ledger evidence.

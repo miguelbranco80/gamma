@@ -8,6 +8,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 ## Controlled experiments
 
+- [Two payments and one compiled Writer](exp4-payments/README.md) runs both halves from Gamma source and tests who receives a partial confirmation.
+
 - [One Writer serving two payouts](exp3-embedding/README.md) compares Rust and TypeScript decisions through SQLite restarts, checks the composed model with TLC and uses Lean and Z3 for smaller claims. [Five scripted releases](exp3-embedding/README.md#five-scripted-releases) expose a client error invisible to that model.
 
 - [Ordinary functions and module boundaries](writer-module.md) tests Writer attribution, effect restrictions and SQLite receipt decoding. Includes the runnable experiment.

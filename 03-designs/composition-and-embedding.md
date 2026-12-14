@@ -1,6 +1,6 @@
 # One payment service inside a TypeScript application
 
-**Design sketch · 14 December 2026.** The question is whether a developer can move a risky operation into Gamma without rewriting their service. Read the public promise and both sides of the call first. These are proposed interfaces. The [current compiler](../QUICKSTART.md) does not accept this application. [Jump to the findings and recommendation](#what-i-would-build-next).
+**Design sketch · 14 December 2026.** The question is whether a developer can move a risky operation into Gamma without rewriting their service. Read the public promise and both sides of the call first. These are proposed interfaces. The [executable version](../04-bench/exp4-payments/README.md) now compiles the task and Writer with explicit waits, lookup and a local reply. The exact syntax below remains a sketch. [Jump to the findings and recommendation](#what-i-would-build-next).
 
 ## What does the caller get?
 
@@ -140,7 +140,7 @@ An existing orders table introduces a **second commit**. Suppose the host sets `
 
 **[Standalone Gamma](standalone-gamma.md) owns the payment logic.** Generate bindings for the TypeScript host and run the same service from a Gamma entry point with external adapters. The [executable study](../04-bench/exp3-embedding/README.md) identifies obligations at both boundaries. It used handwritten Rust decisions.
 
-- **Inside the application**, a task can read as a sequence while Writer arbitrates several callers. The crucial shared update is the transfer of the head on a partial confirmation. Forget it and one task can wait forever. TLC caught that edit. A small Lean proof checks the order of the remaining callers for an arbitrary list. The application source above still needs a checked lowering.
+- **Inside the application**, a task can read as a sequence while Writer arbitrates several callers. The crucial shared update is the transfer of the head on a partial confirmation. Forget it and one task can wait forever. TLC caught that edit. A small Lean proof checks the order of the remaining callers for an arbitrary list. The [source experiment](../04-bench/exp4-payments/README.md) now runs both components through the compiler.
 - **At admission**, placing a task call beside an existing database commit leaves two independent failure windows. Both occurred in the [host probe](../04-bench/exp3-embedding/README.md#what-still-breaks-outside-the-model). Offer two explicit integration paths. Let Gamma own acceptance and issue the ticket directly, or let the existing host persist a delivery in the same transaction as its order. A host-owned submission gets a local acknowledgment first. It only gets a Gamma ticket once delivery succeeds.
 - **At completion**, the adapter handed A the wrong ledger entry despite matching the operation and posting. [Five scripted releases](../04-bench/exp3-embedding/README.md#five-scripted-releases) changed what callers received while leaving the Rust graph identical. Require a checked, opaque confirmation at the worker boundary. Keep raw confirmation private. Validate the full evidence against an authoritative source, or document exactly which provider statement must be trusted. If the evidence is inconclusive, keep the obligation live.
 

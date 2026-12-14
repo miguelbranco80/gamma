@@ -1,0 +1,61 @@
+module Writer
+version 1
+use "./protocol.gamma"
+
+fn matches(item: Entry, receipt: Evidence) -> Bool {
+  item.payment.operation == receipt.operation && item.posting == receipt.posting
+}
+
+external Storage {
+  send write(batch: String, head: Entry, tail: Option<Entry>, timeout: Duration)
+    -> Submitted | TimedOut | UncertainCrash
+  send readonly watch(batch: String, item: Entry, timeout: Duration)
+    -> Confirmed(Evidence) | TimedOut
+}
+
+states v1 {
+  Writing { head: Entry, tail: Option<Entry> }
+  Watching { head: Entry, tail: Option<Entry> }
+  terminal Complete
+}
+
+machine Writer(batch: String) uses Storage, Ledger {
+  init(head: Entry, tail: Option<Entry>) => {
+    send Storage.write(batch, head, tail, timeout: 5s)
+    enter Writing { head: head, tail: tail }
+  }
+
+  state Writing(s) {
+    on Storage.write::{Submitted | TimedOut | UncertainCrash} => {
+      send Storage.watch(batch, s.head, timeout: 5s)
+      enter Watching { head: s.head, tail: s.tail }
+    }
+  }
+
+  state Watching(s) {
+    on Storage.watch::Confirmed(receipt) =>
+      if matches(s.head, receipt) {
+        reply Ledger.record(s.head, receipt)
+        match s.tail {
+          Some(next) => {
+            send Storage.watch(batch, next, timeout: 5s)
+            enter Watching { head: next, tail: None }
+          }
+          None => enter Complete
+        }
+      } else {
+        send Storage.watch(batch, s.head, timeout: 5s)
+        enter Watching(s)
+      }
+
+    on Storage.watch::TimedOut => {
+      send Storage.watch(batch, s.head, timeout: 5s)
+      enter Watching(s)
+    }
+  }
+}
+
+contract {
+  liveness find_receipt: always (in Writing ~> in Watching)
+  assumes prefix: "Storage can replay the authoritative receipt for each committed entry."
+}

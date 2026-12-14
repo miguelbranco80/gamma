@@ -12,6 +12,16 @@ const out = mkdtempSync(path.join(dir, "verify-"));
 const gamma = "compiler/bin/gamma";
 const programs = [
   {
+    file: "04-bench/exp4-payments/payout.gamma",
+    name: "Payout",
+    required: ["Live_resolve_post"],
+  },
+  {
+    file: "04-bench/exp4-payments/writer.gamma",
+    name: "Writer",
+    required: ["Live_find_receipt"],
+  },
+  {
     file: "04-bench/exp1-scheduler/scheduler.gamma",
     name: "TaskScheduler",
     binding: "task-scheduler.ts",

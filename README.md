@@ -18,7 +18,7 @@ gamma/
 ├── QUICKSTART.md       # Implemented γ language concepts & syntax in isolation
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
-├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`)
+├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`, `04-bench/exp4-payments`)
 ├── compiler/           # Rust crate & `gamma` CLI (`gamma check | explain | build | tla | verify`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
@@ -34,7 +34,7 @@ gamma/
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
 npm run verify            # full local and CI checks, needs Java and TLC (see below)
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
-npm test                  # Rust compiler and both TypeScript benchmark suites
+npm test                  # compiler, runtime and application tests
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
 npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_approval
 npm run verify:tla        # TLC safety and progress checks plus SQLite trace replay (JDK + tools/tla2tools.jar)
@@ -44,6 +44,8 @@ npm run verify:tla        # TLC safety and progress checks plus SQLite trace rep
 
 
 ## Where to start
+
+[Two payments and one Writer](04-bench/exp4-payments/README.md) compiles a payout task and a shared machine from Gamma source. The [receipt test](04-bench/exp4-payments/handoff.test.ts) restarts after a partial confirmation and deliberately returns a different customer's entry.
 
 [A first executable task](04-bench/exp2-payout/tests/fixtures/transfer.gamma) uses named waits for approval, payment and recovery. [The test](04-bench/exp2-payout/README.md#task-suspension) loses an acknowledgment and restarts twice.
 
