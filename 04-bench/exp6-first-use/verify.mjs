@@ -29,7 +29,7 @@ const cases = [
     detects: "a lost acknowledgment",
   },
   {
-    app: "rooms", test: "rooms.test.mjs", count: 7,
+    app: "rooms", test: "rooms.test.mjs", count: 8,
     change: ['Unknown => return ResultView { status: "Unknown room", detail: room }', "Unknown => resume room"],
     violation: "Inv_known_room", rules: ["same_room", "same_request", "same_slot"],
     host: ["adapters.mjs", "insert.run(room, slot, customer, key)", 'insert.run(room, slot, "wrong customer", key)'],
@@ -81,7 +81,7 @@ try {
     const dir = join(work, app);
     cpSync(join(import.meta.dirname, app), dir, {
       recursive: true,
-      filter: file => basename(file) === app || /^(fixtures|package\.json|main\.(gamma|policy)|[\w.-]+\.mjs)$/.test(basename(file)),
+      filter: file => basename(file) === app || /^(fixtures|package\.json|main\.(gamma|policy|outcomes\.json)|[\w.-]+\.mjs)$/.test(basename(file)),
     });
     run(dir, 0, "npm", "run", "build");
     const tests = run(dir, 0, process.execPath, "--test", "--test-reporter=tap", test);
@@ -93,6 +93,13 @@ try {
     };
     const good = check(app, 0);
     assert.equal(good.status, "bounded");
+    if (app === "rooms") {
+      assert.equal(good.outcomes.name, "Outcome_Reservation");
+      assert.equal(good.outcomes.status, "bounded");
+      assert.equal(good.outcomes.writeBound.status, "at-most-one");
+      const saved = good.outcomes.forwarding.find(c => c.op === "Calendar.lookup" && c.field === "room");
+      assert.deepEqual(saved.sites.map(s => s.source), ["room", "room"]);
+    }
     assert.deepEqual(good.runtimeOnly.map(r => r.name).sort(), [...trial.rules].sort());
     assert.ok(good.witnesses.length && good.witnesses.every(w => w.status === "reached" && w.trace.length));
 

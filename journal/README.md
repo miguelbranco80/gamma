@@ -158,3 +158,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 92. [The unseen second write](2026-12-14-the-unseen-second-write.md) records which guarantee survives a change of example orders.
 93. [Before the second call](2026-12-14-before-the-second-call.md) runs the guard across process death and an independently edited ledger.
 94. [What a fresh project checks](2026-12-14-what-a-fresh-project-checks.md) adds the receipt comparison to the generated project's normal test command.
+95. [The calendar disagrees](2026-12-14-the-calendar-disagrees.md) uses a reservation to separate the stored booking from a successful public ticket.

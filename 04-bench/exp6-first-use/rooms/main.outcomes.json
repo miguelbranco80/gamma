@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "name": "Reservation",
+  "recipient": "append",
+  "examples": [
+    {
+      "args": { "operation": "[\"office\",\"r1\"]", "room": "cedar", "slot": "2030-05-02T09:00Z", "customer": "Ada Lovelace" },
+      "receipt": "[\"office\",\"r1\"]",
+      "values": { "detail": "cedar 2030-05-02T09:00Z for Ada Lovelace" }
+    },
+    {
+      "args": { "operation": "[\"office\",\"r3\"]", "room": "elm", "slot": "2030-05-02T11:00Z", "customer": "Lee" },
+      "receipt": "[\"office\",\"r3\"]",
+      "values": { "detail": "elm 2030-05-02T11:00Z for Lee" }
+    }
+  ],
+  "before": [
+    { "op": "Calendar.check", "request": { "room": "$args.room" }, "reply": { "tag": "Known" } }
+  ],
+  "write": {
+    "op": "Calendar.claim",
+    "request": { "key": "$args.operation", "room": "$args.room", "slot": "$args.slot", "customer": "$args.customer" },
+    "ok": { "tag": "Holder", "value": "$receipt" }
+  },
+  "lookup": {
+    "op": "Calendar.lookup",
+    "request": { "room": "$args.room", "slot": "$args.slot" },
+    "found": { "tag": "Holder", "value": "$receipt" },
+    "missing": { "tag": "Empty" }
+  },
+  "view": "v1",
+  "confirmed": { "done": true, "status": "Booked", "detail": "$values.detail" },
+  "unresolved": [{ "done": true, "status": "Unconfirmed", "detail": "No reservation recorded" }]
+}

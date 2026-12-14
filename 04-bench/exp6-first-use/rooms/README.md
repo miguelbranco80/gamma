@@ -39,4 +39,13 @@ Exit codes are 0 for success or a successful read, 1 for an input or system erro
 
 Keep all `tickets.sqlite*` files together in the same private working directory. This is a trusted local CLI with one office and no authentication. Each invocation waits briefly if another process owns recovery. SQLite enforces one row per room and slot. [Gamma](main.gamma) checks the room, compares the stored owner with the ticket key and handles uncertain writes.
 
-With Java and TLC available, `npm run verify` checks [the policy](main.policy) for one ticket. A claim requires a known room and an uncertain claim cannot be reissued. The [tests](rooms.test.mjs) separately check real process races, SQLite writes and abrupt exits on either side of the commit.
+With Java and TLC available, `npm run verify` checks [the policy](main.policy) for one ticket. A claim requires a known room and an uncertain claim cannot be reissued. The [outcome file](main.outcomes.json) checks that the room, customer, slot and operation reach the calendar, both lookups preserve the slot and room, and the caller sees the authorized booking. It assumes an initially free slot and one request. Each example uses a scoped ticket key as its receipt. The append model requires the client to issue at most one claim even though this database also enforces uniqueness.
+
+From this directory, after installing TLC in the Gamma checkout, use a new directory for the evidence.
+
+```sh
+npm run verify -- --out evidence
+gamma audit main.outcomes.json evidence/outcomes/example-2-recovery.json
+```
+
+The [tests](rooms.test.mjs) separately check real process races, conflicts, SQLite writes and abrupt exits on either side of the commit. One test books a third room, reopens the public ticket and audits the real calendar. Changing only the stored customer or replacing the operation makes that audit fail while the ticket still reports `Booked`.

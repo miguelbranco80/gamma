@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFile, spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { openReserve } from "./generated.ts";
+import { createAdapters } from "./adapters.mjs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -48,7 +50,7 @@ function fixture(t) {
     return () => calendar(sql => sql.prepare("SELECT COUNT(*) AS n FROM attempts").get().n);
   }
 
-  return { run, cwd, rows, countInserts };
+  return { run, cwd, db, rows, calendar, countInserts };
 }
 
 test("simultaneous CLI requests produce one durable winner and one visible conflict", async t => {
@@ -136,3 +138,43 @@ for (const when of ["before", "after"]) {
     assert.deepEqual(rows(), expected);
   });
 }
+
+test("a successful public ticket can hide a changed booking in the calendar", async t => {
+  const { cwd, db, run, calendar } = fixture(t);
+  const id = "independent";
+  const operation = JSON.stringify(["office", id]);
+  const args = { operation, room: "maple", slot, customer: "Isa" };
+  const { room, customer } = args;
+  assert.equal((await run("book", id, room, slot, customer, "--lose-reply")).code, 3);
+  assert.equal((await run("resume", id)).code, 0);
+
+  const adapter = createAdapters({ db });
+  const service = openReserve({ db, externals: adapter.externals });
+  try {
+    const ticket = service.for("office").resume(id);
+    function audit(exit) {
+      const entries = calendar(sql => sql.prepare("SELECT * FROM reservations").all())
+        .map(({ operation, room, slot, customer }) => ({
+          operation, body: { key: operation, room, slot, customer }, receipt: operation,
+        }));
+      const value = ticket.status("v1");
+      assert.equal(value.status, "Booked");
+      const file = join(cwd, "observed.json");
+      const orders = [{ operation, args, values: { detail: "maple " + slot + " for Isa" } }];
+      writeFileSync(file, JSON.stringify({ orders, statement: { complete: true, entries }, results: [{ operation, value }] }));
+      const check = spawnSync("gamma", ["audit", "main.outcomes.json", file, "--json", "--require", "Outcome_Reservation"],
+        { encoding: "utf8", cwd: import.meta.dirname, timeout: 10000 });
+      assert.ifError(check.error);
+      assert.equal(check.status, exit, check.stdout + check.stderr);
+      return JSON.parse(check.stdout);
+    }
+    assert.equal(audit(0).status, "matched");
+    calendar(sql => sql.exec("UPDATE reservations SET customer='Lin'"), true);
+    assert.equal(audit(1).problems[0].reason, "wrong-request");
+    calendar(sql => sql.exec("UPDATE reservations SET operation='unrelated'"), true);
+    assert.equal(audit(1).problems[0].reason, "unauthorized-commit");
+  } finally {
+    await service.close();
+    adapter.close();
+  }
+});

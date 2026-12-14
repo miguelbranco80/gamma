@@ -51,6 +51,8 @@ Three fresh agents started with separate clean source trees at `afcc7b0`. They h
 
 The assignments and verification requirements differed between groups. The times cannot measure an improvement attributable to the docs. The useful observation is that all three second attempts worked without inspecting any generated binding. The agents still had to decide what a successful command meant.
 
+The table records the original trials. A later [eighth room test](rooms/rooms.test.mjs) checks a recovered public ticket against the actual calendar. [The outcome file](rooms/main.outcomes.json) also lets the verifier check the claim and both lookup sites across task checkpoints.
+
 ## Repeat the checks
 
 From the root after building the compiler, with Java 21 and curl, run
