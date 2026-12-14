@@ -1,9 +1,10 @@
 // Experiment 2 Single-Source TLA+ / TLC Verification + Runtime Trace Validation (B_impl <= B_spec):
-//   1. Clean `payout.gamma` passes TLC (0 deadlocks, TypeOK, 2 safety invariants, 4 temporal liveness properties).
-//   2. 3 TLC mutant groups (PT1–PT3) pass `gamma check` statically, then are CAUGHT by TLC from the same `.gamma` AST:
+//   1. Clean `payout.gamma` passes TLC (0 deadlocks, TypeOK, 5 safety invariants, 4 temporal liveness properties).
+//   2. 4 TLC mutant groups (PT1–PT4) pass `gamma check` statically, then are CAUGHT by TLC from the same `.gamma` AST:
 //        - PT1: Deadline polarity and removal -> `NoLateRetry`. Repeated lookup -> `Live_settling_eventually_finishes`.
 //        - PT2: Approval bypass (`Checking` jumps directly to `Paid` after second `Pass`) -> `Inv_paid_requires_approval` fails
 //        - PT3: `Draining` livelock (re-sends cancel and stays in `Draining` on `Drained`) -> `Live_draining_eventually_finishes` fails
+//        - PT4: Re-entry loses the pending sibling. A redundant send outlives its handle.
 //   3. Runtime Trace Validation (`B_impl <= B_spec`): 5 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
 //      in TLC, verifying `state`, `lin_budget`, `lin_compliance`, `outbox` (set), and `slot_target` at every transition.
 //   4. Real `SqliteGammaStore` adapter mutant dropping outbox insert on `Budget::Fail` -> REJECTED by TLC (`Deadlock reached`).
@@ -209,6 +210,9 @@ CHECK_DEADLOCK TRUE
 INVARIANT TypeOK
 INVARIANT Inv_no_terminal_with_live_check
 INVARIANT Inv_paid_requires_approval
+INVARIANT Inv_checks_keep_requests
+INVARIANT Inv_drains_keep_requests
+INVARIANT Inv_requests_have_handles
 `;
 
     fs.writeFileSync(path.join(workDir, "PayoutFlowTrace.tla"), traceTla, "utf8");
@@ -241,7 +245,7 @@ INVARIANT Inv_paid_requires_approval
 describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace validation", () => {
   const origGamma = fs.readFileSync(PAYOUT_SRC, "utf8");
 
-  it("clean payout.gamma passes TLC: 0 deadlocks, TypeOK, 2 safety invariants, and 4 temporal liveness properties", () => {
+  it("clean payout.gamma passes TLC: 0 deadlocks, TypeOK, 5 safety invariants, and 4 temporal liveness properties", () => {
     const res = compileAndRunTlc(origGamma);
     assert.equal(res.checkStatus, 0, res.checkOutput);
     assert.equal(res.tlcStatus, 0, `Expected TLC to pass cleanly, got:\n${res.tlcOutput}`);
@@ -352,6 +356,81 @@ external Host {`)
       assert.match(unknown.stderr, /E0802.*line \d+.*Draining\.target/);
       const build = spawnSync(GAMMA_BIN, ["build", input, path.join(work, "drain.ts")]);
       assert.equal(build.status, 0, String(build.stderr));
+    } finally { fs.rmSync(work, { recursive: true, force: true }); }
+  });
+
+  it("PT4: re-entry keeps a live sibling but loses its SQLite request in both phases and reply orders", async () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-sibling-"));
+    const src = path.join(work, "payout.gamma");
+    fs.copyFileSync(APPROVAL_SRC, path.join(work, "approval.gamma"));
+    function counterexample(source: string, claim: string, event: string) {
+      assert.notEqual(source, origGamma);
+      fs.writeFileSync(src, source);
+      const proc = spawnSync(GAMMA_BIN, ["verify", src, "--json", "--require", claim], { encoding: "utf8" });
+      assert.equal(proc.status, 1, proc.stdout + proc.stderr);
+      const report = JSON.parse(proc.stdout);
+      assert.equal(report.status, "counterexample", JSON.stringify(report.diagnostics));
+      assert.equal(report.diagnostics[0].message, "Invariant " + claim + " is violated.");
+      const last = report.trace.at(-1);
+      assert.equal(last.event, event);
+      assert.equal(last.source, source.split("\n")[last.line - 1]!.trim());
+      return last.source;
+    }
+    try {
+      for (const draining of [false, true]) {
+        const phase = draining ? "Draining" : "Checking";
+        const op = draining ? "Checks.cancel_" : "Checks.run_";
+        const reply = draining ? "::Drained" : "::Pass";
+        const claim = draining ? "Inv_drains_keep_requests" : "Inv_checks_keep_requests";
+        for (const first of ["budget", "compliance"]) {
+          const sibling = first === "budget" ? "compliance" : "budget";
+          const line = "Some(" + sibling[0] + "h) => stay " + phase + " {";
+          const changed = origGamma.replace(line, line.replace("stay", "enter"));
+          const event = op + first + reply;
+          assert.match(counterexample(changed, claim, event), /=> enter /);
+          const binding = path.join(work, phase + "-" + first + ".ts");
+          const built = spawnSync(GAMMA_BIN, ["build", src, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+            { encoding: "utf8" });
+          assert.equal(built.status, 0, built.stderr);
+          const mutant: typeof import("../src/generated/payout-flow.ts") = await import(pathToFileURL(binding).href);
+          for (const machine of [payoutFlowMachine, mutant.payoutFlowMachine]) {
+            const original = machine === payoutFlowMachine;
+            let now = 100;
+            const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "probe", nowMs: () => now });
+            try {
+              store.createInstance(machine, "a", { req: "a", amount: 500 });
+              if (draining) store.dispatchEvent(machine, "a", { kind: "Cancel" });
+              const claims = store.claimPendingOutbox("a", now);
+              const early = claims.find(c => c.kind === op + first)!;
+              const late = claims.find(c => c.kind === op + sibling)!;
+              now += 5_000;
+              const step = store.dispatchEvent(machine, "a", {
+                kind: event, attemptId: early.attemptId, claimGen: early.claimGen,
+              });
+              assert.equal(step.accepted, true);
+              assert.equal(step.state.tag, phase);
+              assert.deepEqual(extractLinearFlags(step.state.value), {
+                linBudget: sibling === "budget", linCompliance: sibling === "compliance",
+              });
+              const row = store.db.prepare("SELECT status FROM outbox WHERE attempt_id = ?").get(late.attemptId);
+              assert.equal(row?.status, original ? "Dispatched" : "Cancelled");
+              if (!draining) {
+                const timer = store.db.prepare("SELECT due_at_ms FROM timers WHERE status = 'Active'").get();
+                assert.equal(timer?.due_at_ms, original ? 30_100 : 35_100);
+              }
+              const second = store.dispatchEvent(machine, "a", {
+                kind: op + sibling + reply, attemptId: late.attemptId, claimGen: late.claimGen,
+              });
+              assert.equal(second.accepted, original);
+              assert.equal(second.state.tag, original ? (draining ? "Cancelled" : "WaitingApproval") : phase);
+            } finally { store.close(); }
+          }
+        }
+      }
+      // A request for an already closed handle breaks only the converse implication.
+      const keep = "stay Checking { budget: None, compliance: Some(ch) }";
+      const extra = origGamma.replace(keep, "{ send Checks.run_budget(req, amount, timeout: 10s) " + keep + " }");
+      counterexample(extra, "Inv_requests_have_handles", "Checks.run_budget::Pass");
     } finally { fs.rmSync(work, { recursive: true, force: true }); }
   });
 

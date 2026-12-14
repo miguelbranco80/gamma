@@ -1307,6 +1307,12 @@ Spec == Init /\ [][Next]_vars /\ Fairness
 \* --- Human-owned contract properties (from `contract { ... }`) ---
 Inv_no_terminal_with_live_check == ((state \in TerminalStates) => (~linear_live))
 
+Inv_checks_keep_requests == ((((state = "Checking") /\ lin_budget) => ("Checks.run_budget" \in outbox)) /\ (((state = "Checking") /\ lin_compliance) => ("Checks.run_compliance" \in outbox)))
+
+Inv_drains_keep_requests == ((((state = "Draining") /\ lin_budget) => ("Checks.cancel_budget" \in outbox)) /\ (((state = "Draining") /\ lin_compliance) => ("Checks.cancel_compliance" \in outbox)))
+
+Inv_requests_have_handles == ((((("Checks.run_budget" \in outbox) => ((state = "Checking") /\ lin_budget)) /\ (("Checks.run_compliance" \in outbox) => ((state = "Checking") /\ lin_compliance))) /\ (("Checks.cancel_budget" \in outbox) => ((state = "Draining") /\ lin_budget))) /\ (("Checks.cancel_compliance" \in outbox) => ((state = "Draining") /\ lin_compliance)))
+
 Inv_paid_requires_approval == ((state = "Paid") => (("Approve" \in seen) /\ (~linear_live)))
 
 Live_checking_eventually_progresses == ((state = "Checking") ~> (((state = "WaitingApproval") \/ (state = "Rejected")) \/ (state = "Cancelled")))

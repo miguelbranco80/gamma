@@ -375,6 +375,20 @@ contract {
   invariant no_terminal_with_live_check:
     always (is_terminal ==> !linear_live)
 
+  invariant checks_keep_requests:
+    always ((holds(Checking.budget) ==> pending(Checks.run_budget)) &&
+            (holds(Checking.compliance) ==> pending(Checks.run_compliance)))
+
+  invariant drains_keep_requests:
+    always ((holds(Draining.budget) ==> pending(Checks.cancel_budget)) &&
+            (holds(Draining.compliance) ==> pending(Checks.cancel_compliance)))
+
+  invariant requests_have_handles:
+    always ((pending(Checks.run_budget) ==> holds(Checking.budget)) &&
+            (pending(Checks.run_compliance) ==> holds(Checking.compliance)) &&
+            (pending(Checks.cancel_budget) ==> holds(Draining.budget)) &&
+            (pending(Checks.cancel_compliance) ==> holds(Draining.compliance)))
+
   invariant paid_requires_approval:
     always (in Paid ==> seen(Approve) && !linear_live)
 

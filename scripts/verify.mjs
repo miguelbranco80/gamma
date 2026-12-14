@@ -40,6 +40,7 @@ const programs = [
     name: "PayoutFlow",
     binding: "payout-flow.ts",
     required: ["Inv_no_terminal_with_live_check", "Inv_paid_requires_approval",
+      "Inv_checks_keep_requests", "Inv_drains_keep_requests", "Inv_requests_have_handles",
       "Live_checking_eventually_progresses", "Live_draining_eventually_finishes",
       "Live_approval_eventually_finishes", "Live_settling_eventually_finishes"],
   },
