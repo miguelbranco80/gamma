@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tlcSummary } from "../compiler/tlc.mjs";
+import { declarations } from "../04-bench/exp7-pi/driver/model/observations.mjs";
 import { forecasts, graph } from "../04-bench/exp7-pi/driver/model/graph.mjs";
 
 const text = file => readFileSync(file, "utf8");
@@ -160,5 +161,19 @@ export function scheduleEvidence(dir) {
     assert.deepEqual([row.baseline, row.observed], answers);
     assert.ok(audit(join(dir, name), row, "witness").includes("theorem witness : ¬sound ["));
   }
-  return { schedule: report.theorem, witnesses: Object.keys(exceptions).length };
+  const folder = join(dir, "observed");
+  const table = join(folder, "observations.json");
+  const statement = join(model, "Observations.lean.in");
+  const observations = JSON.parse(text(table));
+  const changed = observations.filter(s => s.original !== s.truncated);
+  assert.equal(hash(statement), "cb31a7d19d4663fd037e099873c3f545d52b3ebd3cbeb550a04917d24e80865f");
+  assert.equal(hash(table), "4def2176c48438c8ed70bd1de6c12ee90a8c443a24160346984c02d03110ab30");
+  assert.equal(report.observed.inputHash, hash(table));
+  assert.deepEqual([report.observed.count, report.observed.mismatches], [observations.length, changed.length]);
+  const actual = audit(folder, report.observed, "sqlite_evidence");
+  const evidence = text(statement).replace("-- @SAMPLES@", declarations(observations));
+  assert.equal(actual, source.replace("#print axioms schedule_sound", evidence), "SQLite observations or theorem changed");
+  assert.ok(actual.includes("theorem sqlite_evidence : certificates observed := certify observed"));
+  return { schedule: report.theorem, witnesses: Object.keys(exceptions).length,
+    samples: observations.length, truncated: changed.length };
 }

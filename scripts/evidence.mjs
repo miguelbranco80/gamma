@@ -58,6 +58,9 @@ export function renderSummary(results) {
     summary.push("", "### Wake selection", "",
       `Lean checked ${r.schedule} for fixed row sets and arbitrary integer times. SQLite reproduced ${r.witnesses} proved counterexamples to changed rules. This trusts the translation and excludes callback delivery. See wake/report.json.`);
   }
+  for (const r of results.filter(r => r.schedule && r.ok && r.samples)) {
+    summary.push("", `Lean checked ${r.samples} captured SQLite answers against full row sets. Limiting the query to one dispatched call left the abstract predicates unchanged but made ${r.truncated} answers incorrect. See wake/observed/observations.json. The fixture and row encoding remain trusted.`);
+  }
   const owners = results.filter(r => r.owner && r.ok);
   if (owners.length) {
     summary.push("", "### Owner policies", "",

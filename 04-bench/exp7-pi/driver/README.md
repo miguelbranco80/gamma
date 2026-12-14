@@ -2,7 +2,15 @@
 
 The [Pi restart experiment](../README.md#pi-scheduler-on-cold-open) required a second program to decide when to resume work. Does every Gamma author have to write one too?
 
-**I would put scheduling in the runtime.** Gamma already lets the author say what to do when the outcome of a write is unknown. No handler can help if the host never calls it. In three live-worker tests, the store could identify runnable work while the managed client was idle or awaiting unrelated I/O.
+**The runtime now schedules recovery.** Gamma code decides what to do when the outcome of a write is unknown. No handler can help if the host never calls it. In three original tests the store identified runnable work while the managed client was idle or awaiting unrelated I/O.
+
+| Question | What we can check |
+|---|---|
+| Can it run while another call is unresolved? | [Controlled schedules](#current-results) and [three clients on a real clock](#one-store-with-a-wall-clock) |
+| Does it recover after a process dies? | [49 histories with a separate recipient ledger](#restart-matrix) |
+| Which environmental promises does progress require? | [Four generated models, seven groups of assumptions](model/README.md#whose-cooperation-is-needed) |
+| Does SQLite agree with the model? | [Projected decisions agree even when the payment ID is wrong](model/README.md#does-sqlite-agree) |
+| What did Lean prove? | [When work becomes eligible](model/README.md#which-deadline-should-the-worker-report) and [which recorded answers meet the rule](model/README.md#can-the-query-give-lean-the-wrong-rows) |
 
 ## Run locally
 

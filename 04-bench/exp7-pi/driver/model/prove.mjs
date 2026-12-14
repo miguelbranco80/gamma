@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { observations, declarations } from "./observations.mjs";
 
 const here = import.meta.dirname;
 const root = resolve(here, "../../../..");
@@ -144,6 +145,15 @@ async function observe(runtime, test) {
   }
 }
 
+async function variant(dir, source, run) {
+  const copy = join(dir, "runtime");
+  cpSync(src, copy, { recursive: true });
+  try {
+    writeFileSync(join(copy, "sqlite-store.ts"), source);
+    return await run(await import(join(copy, "index.ts")));
+  } finally { rmSync(copy, { recursive: true, force: true }); }
+}
+
 if (process.argv[2]) mkdirSync(out);
 try {
   const drift = store.replace("this.findDueTimers(instanceId, now)[0]", "this.findDueTimers(instanceId, now - 1)[0]");
@@ -160,18 +170,29 @@ try {
     assert.notEqual(mutated, store);
     const counter = extract(mutated).replace("-- @CHECK@", witness(c));
     const checked = audit(dir, "witness", counter);
-    const copy = join(dir, "runtime");
-    cpSync(src, copy, { recursive: true });
-    let observed;
-    try {
-      writeFileSync(join(copy, "sqlite-store.ts"), mutated);
-      observed = await observe(await import(join(copy, "index.ts")), name);
-    } finally { rmSync(copy, { recursive: true, force: true }); }
+    const observed = await variant(dir, mutated, runtime => observe(runtime, name));
     const baseline = await observe(original, name);
     assert.equal(baseline, "." + c.correct);
     assert.equal(observed, c.wrong);
     result.controls[name] = { baseline, observed, ...checked };
     console.log(name, baseline, "→", observed);
   }
+  const dir = join(out, "observed");
+  mkdirSync(dir);
+  const fragment = "status = 'Dispatched' ORDER BY attempt_id";
+  const truncated = store.replace(fragment, fragment + " LIMIT 1");
+  assert.notEqual(truncated, store);
+  // The abstract row predicates cannot see that a query dropped a sibling.
+  assert.equal(extract(truncated), extract(store));
+  const samples = await variant(dir, truncated, runtime => observations(original, runtime));
+  const samplesFile = join(dir, "observations.json");
+  writeFileSync(samplesFile, JSON.stringify(samples, null, 2) + "\n");
+  const wrong = samples.filter(s => s.original !== s.truncated);
+  console.log("SQLite observations", samples.length, "truncation disagreements", wrong.length);
+  assert.ok(wrong.some(s => s.original === ".recover" && s.truncated === ".blocked"));
+  const evidence = read(join(here, "Observations.lean.in")).replace("-- @SAMPLES@", declarations(samples));
+  const certificate = code.replace("#print axioms schedule_sound", evidence);
+  result.observed = { count: samples.length, mismatches: wrong.length, inputHash: hash(read(samplesFile)),
+    ...audit(dir, "sqlite_evidence", certificate) };
   writeFileSync(join(out, "report.json"), JSON.stringify(result, null, 2) + "\n");
 } finally { if (!process.argv[2]) rmSync(out, { recursive: true, force: true }); }

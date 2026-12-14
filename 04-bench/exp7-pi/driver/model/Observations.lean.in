@@ -1,0 +1,33 @@
+-- The query can return a partial row set even when the predicates are right.
+-- Certify the observed action against the entire fixture in each run.
+theorem unique_choice (rs : List Row) (t : Int) (a b : Action)
+    (ha : sound rs t a) (hb : sound rs t b) : a = b := by
+  have early (u : Int) : ¬ready rs u →
+      (¬ ∃ r ∈ rs, needsRecovery u r) ∧ (¬ ∃ r ∈ rs, needsTimer u r) ∧ (¬ ∃ r ∈ rs, needsSend r) := by
+    intro h
+    exact ⟨fun ⟨r, hr, p⟩ => h ⟨r, hr, .inl p⟩, fun ⟨r, hr, p⟩ => h ⟨r, hr, .inr (.inl p)⟩,
+      fun ⟨r, hr, p⟩ => h ⟨r, hr, .inr (.inr p)⟩⟩
+  cases a <;> cases b <;> simp only [sound] at * <;> first | rfl | grind
+
+structure Sample where
+  time : Int
+  rows : List Row
+  original : Action
+  truncated : Action
+
+def certificates (data : List Sample) : Prop :=
+  ∀ s ∈ data, sound s.rows s.time s.original ∧
+    (sound s.rows s.time s.truncated ↔ s.original = s.truncated)
+
+def check (s : Sample) := decide (choose s.time s.rows = s.original)
+
+theorem certify (data : List Sample) (h : data.all check = true) : certificates data := by
+  intro s hs
+  have same : choose s.time s.rows = s.original := of_decide_eq_true (List.all_eq_true.mp h s hs)
+  have valid := schedule_sound s.rows s.time
+  rw [same] at valid
+  exact ⟨valid, fun other => unique_choice s.rows s.time _ _ valid other, fun eq => eq ▸ valid⟩
+
+-- @SAMPLES@
+
+#print axioms sqlite_evidence

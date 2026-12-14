@@ -121,6 +121,21 @@ I changed each of five rules independently. Lean proved a concrete violation in 
 
 The translator is trusted. It represents ordered SQL scans by a minimum, assumes valid integer fields, correct parameter binding, an accurate live-token set and one owner. It omits timer names, claim identity, JavaScript arithmetic, the transaction that follows the choice and the mechanism that wakes the worker. A proof of the first eligible time says nothing about whether a callback runs then.
 
+## Can the query give Lean the wrong rows?
+
+Yes. Limiting the dispatched query to its first row preserved **every translated predicate**. The extractor produced identical Lean code for both stores. A live call at the front can now hide an expired claim, or a later lease can hide an earlier one.
+
+[The capture harness](observations.mjs) runs a second, different check. It stages two calls independently in eight conditions each. They can be closed, pending, from another boot, overdue, due now, due in 3 ms, due in 80 ms or still executing. Seven timer arrangements include ties, reversed insertion order and an inactive timer. The 448 fixtures rotate through three clock values, including one near JavaScript's largest safe integer. Live calls use held transports. Other rows include synthetic combinations.
+
+A separate unfiltered query reads the complete fixture. The test records local calls at adapter entry, captures both versions of `wake()` and verifies that their inputs agree. [Lean](Observations.lean.in) proves that there is at most one sound action for each such input, ignoring names and retaining the numeric wake instant. Its kernel checks the following claim about the recorded data.
+
+- All 448 original answers are sound.
+- For the modified store an answer is sound exactly when it matches the original. **68 changed answers were wrong.** In three cases the worker reported `Blocked` when recovery was due. In three others it picked a later deadline.
+
+I substituted `Blocked` for one original recovery answer. Lean rejected the certificate. The CI archive includes the sample table and proof under `wake/observed/`. [The audit](../../../../scripts/worker-evidence.mjs) checks the input hash and regenerates the Lean declarations from the archived observations.
+
+This gives finite evidence about query results that the general theorem cannot supply. It depends on the fixture, measurements and encoding of each answer and row. The proof covers the recorded data. SQLite itself runs outside Lean.
+
 ## What we still assume
 
 Weak fairness applies to the drive loop, alarm delivery, restart, passage of modeled time and a response or local timeout for each continuously live call. A separate fair action eventually disables crashes and adapter rejections. Any finite number may occur before then. Fairness makes no promise of a particular successful response. The approach follows the distinction between environmental assumptions and progress in [our Anvil review](../../../../02-studies/protocols-recovery-and-progress.md#tla-and-anvil--why-does-anything-happen-next).
