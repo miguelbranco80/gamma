@@ -1,0 +1,47 @@
+module Reserve
+version 1
+
+type ResultView { status: String, detail: String }
+type TicketView { status: String, detail: String, done: Bool }
+
+external Calendar {
+  send readonly check(room: String, timeout: Duration) -> Known | Unknown | TimedOut
+  send claim(key: String, room: String, slot: String, customer: String, timeout: Duration)
+    -> Holder(String) | TimedOut | UncertainCrash
+  send readonly lookup(room: String, slot: String, timeout: Duration) -> Holder(String) | Empty | TimedOut
+}
+
+task Reserve(operation: String, room: String, slot: String, customer: String) -> ResultView key operation uses Calendar {
+  let checked: String = await Calendar.check(room, timeout: 5s) as Checking {
+    Known => resume room
+    Unknown => return ResultView { status: "Unknown room", detail: room }
+    TimedOut => retry
+  }
+  let owner: String = await Calendar.claim(operation, checked, slot, customer, timeout: 5s) as Reserving {
+    Holder(id) => resume id
+    TimedOut | UncertainCrash => await Calendar.lookup(checked, slot, timeout: 5s) as Recovering {
+      Holder(id) => resume id
+      Empty => return ResultView { status: "Unconfirmed", detail: "No reservation recorded" }
+      TimedOut => retry
+    }
+  }
+  return if owner == operation {
+    ResultView { status: "Booked", detail: room + " " + slot + " for " + customer }
+  } else {
+    ResultView { status: "Conflict", detail: room + " " + slot + " is already taken" }
+  }
+}
+
+view v1 -> TicketView {
+  Checking => TicketView { done: false, status: "Checking", detail: "Checking room" }
+  Reserving => TicketView { done: false, status: "Reserving", detail: "Waiting for the calendar" }
+  Recovering => TicketView { done: false, status: "Recovering", detail: "Looking up the recorded owner" }
+  Returned(answer) => TicketView { done: true, status: answer.status, detail: answer.detail }
+}
+
+contract {
+  enforce same_room on Calendar.check(place) => place == room
+  enforce same_request on Calendar.claim(sent, place, time, who) =>
+    sent == operation && place == room && time == slot && who == customer
+  enforce same_slot on Calendar.lookup(place, time) => place == room && time == slot
+}

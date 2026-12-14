@@ -1,0 +1,76 @@
+module Archive
+version 1
+
+external Vault {
+  send readonly inspect(ticket: String, timeout: Duration) -> Vacant | Occupied | Unavailable | TimedOut
+  send publish(ticket: String, body: String, digest: String, timeout: Duration) -> Stored(String) | Occupied | Unavailable | TimedOut | UncertainCrash
+  send readonly lookup(ticket: String, digest: String, timeout: Duration) -> Found(String) | Different | Absent | Unavailable | TimedOut
+}
+
+type Status { phase: String, digest: String }
+
+states v1 {
+  Checking(String)
+  Publishing(String)
+  Reconciling(String)
+  terminal Archived(String)
+  terminal Conflict(String)
+}
+
+machine Archive(id: String, data: String, sha256: String) uses Vault {
+  init() => {
+    send Vault.inspect(id, timeout: 5s)
+    enter Checking(sha256)
+  }
+
+  state Checking(current) {
+    on Vault.inspect::Vacant => {
+      send Vault.publish(id, data, sha256, timeout: 5s)
+      enter Publishing(sha256)
+    }
+    on Vault.inspect::Occupied => { enter Conflict(sha256) }
+    on Vault.inspect::{Unavailable | TimedOut} => {
+      send Vault.inspect(id, timeout: 5s)
+      enter Checking(sha256)
+    }
+  }
+
+  state Publishing(current) {
+    on Vault.publish::Stored(result) => { enter Archived(sha256) }
+    on Vault.publish::Occupied => { enter Conflict(sha256) }
+    on Vault.publish::{TimedOut | UncertainCrash | Unavailable} => {
+      send Vault.lookup(id, sha256, timeout: 5s)
+      enter Reconciling(sha256)
+    }
+  }
+
+  state Reconciling(current) {
+    on Vault.lookup::Found(result) => { enter Archived(sha256) }
+    on Vault.lookup::Different => { enter Conflict(sha256) }
+    on Vault.lookup::Absent => {
+      send Vault.publish(id, data, sha256, timeout: 5s)
+      enter Publishing(sha256)
+    }
+    on Vault.lookup::{Unavailable | TimedOut} => {
+      send Vault.lookup(id, sha256, timeout: 5s)
+      enter Reconciling(sha256)
+    }
+  }
+}
+
+view v1 -> Status {
+  Checking(value) => Status { phase: "checking", digest: value }
+  Publishing(value) => Status { phase: "publishing", digest: value }
+  Reconciling(value) => Status { phase: "reconciling", digest: value }
+  Archived(value) => Status { phase: "archived", digest: value }
+  Conflict(value) => Status { phase: "conflict", digest: value }
+}
+
+contract {
+  invariant archive_evidence: always (in Archived ==> (seen(Vault.publish::Stored) || seen(Vault.lookup::Found)))
+  enforce inspect_target on Vault.inspect(ticket) => ticket == id
+  enforce lookup_target on Vault.lookup(ticket, digest) => ticket == id && digest == sha256
+  enforce destination on Vault.publish(ticket, body, digest) => ticket == id && body == data && digest == sha256
+  enforce stored_digest on Vault.publish::Stored(ticket, body, digest, result) => result == sha256
+  enforce recovered_digest on Vault.lookup::Found(ticket, digest, result) => result == sha256
+}

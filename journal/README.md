@@ -125,3 +125,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 59. [First run without a package install](2026-12-14-first-desk.md) starts a fresh project, loses a label reply and detects an empty test run.
 60. [The first error in a new project](2026-12-14-first-error.md) records a failed help command and an environmental error hidden by TLC.
 61. [Which input comes next?](2026-12-14-two-first-programs.md) follows two agents who left the task starter for a machine and documents the generated client.
+62. [The starter was easy to run and harder to leave](2026-12-14-first-use-trials.md) records three independent applications, their first mistakes and six controls.

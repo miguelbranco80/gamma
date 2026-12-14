@@ -1,0 +1,6 @@
+contract {
+  invariant known_room: always (pending(Calendar.claim) ==> seen(Calendar.check::Known))
+  invariant no_rewrite: always ((seen(Calendar.claim::TimedOut) || seen(Calendar.claim::UncertainCrash)) ==> !pending(Calendar.claim))
+  witness can_claim: pending(Calendar.claim)
+  witness can_recover: pending(Calendar.lookup)
+}

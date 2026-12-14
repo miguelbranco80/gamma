@@ -1,0 +1,79 @@
+module Repair
+version 1
+
+type Text = String where self != ""
+type Cents = Nat where self > 0
+
+type Job {
+  customer: Text,
+  bike: Text,
+  problem: Text,
+  openedAt: Instant,
+  changedAt: Instant,
+  estimateCents: Option<Cents>,
+  work: Option<Text>
+}
+
+event {
+  Estimate { cents: Cents }
+  Approve
+  Decline
+  Finish { work: Text }
+}
+
+states v1 {
+  Open(Job)
+  AwaitingApproval(Job)
+  Approved(Job)
+  terminal Declined(Job)
+  terminal Finished(Job)
+}
+
+machine Repair(customer: Text, bike: Text, problem: Text) {
+  init() => {
+    enter Open(Job {
+      customer: customer, bike: bike, problem: problem,
+      openedAt: now, changedAt: now,
+      estimateCents: None, work: None
+    })
+  }
+
+  state Open(job) {
+    on Estimate(e) => {
+      enter AwaitingApproval(job with { estimateCents: Some(e.cents), changedAt: now })
+    }
+    ignore Approve
+    ignore Decline
+    ignore Finish
+  }
+
+  state AwaitingApproval(job) {
+    ignore Estimate
+    on Approve => { enter Approved(job with { changedAt: now }) }
+    on Decline => { enter Declined(job with { changedAt: now }) }
+    ignore Finish
+  }
+
+  state Approved(job) {
+    ignore Estimate
+    ignore Approve
+    ignore Decline
+    on Finish(e) => {
+      enter Finished(job with { work: Some(e.work), changedAt: now })
+    }
+  }
+}
+
+type Status { phase: String, next: String, job: Job }
+view v1 -> Status {
+  Open(j) => Status { phase: "open", next: "estimate", job: j }
+  AwaitingApproval(j) => Status { phase: "awaiting approval", next: "approve or decline", job: j }
+  Approved(j) => Status { phase: "approved", next: "finish", job: j }
+  Declined(j) => Status { phase: "declined", next: "closed", job: j }
+  Finished(j) => Status { phase: "finished", next: "closed", job: j }
+}
+
+contract {
+  invariant finished_with_approval: always (in Finished ==> seen(Approve))
+  invariant decline_recorded: always (in Declined ==> seen(Decline))
+}

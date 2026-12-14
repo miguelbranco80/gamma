@@ -30,6 +30,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
+- [First use from public documentation](exp6-first-use/README.md) runs a workshop, room desk and file archive outside the workspace. It checks deliberate changes to the Gamma code and its callers.
+
 - [Request predicates and publication histories](request-proofs/README.md) proves which values the command checks permit, including a history of arbitrary finite length and two counterexamples.
 
 - [Payout and publishing](generalization.md) compares operation identity, independent policies and two deployments. It includes a verdict on each question, the cost of writing the checks and the [remaining recovery problem](generalization.md#what-i-would-build-next).

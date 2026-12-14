@@ -1,0 +1,11 @@
+{
+  "name": "bike-workshop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gamma check main.gamma && gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node cli.mjs",
+    "test": "npm run build && node --test repair.test.mjs",
+    "verify": "gamma verify main.gamma --policy main.policy --require Inv_finished_with_approval --require Inv_decline_recorded --require Inv_estimate_first --require Inv_approve_before_finish --require Reach_can_finish --require Reach_can_decline"
+  }
+}

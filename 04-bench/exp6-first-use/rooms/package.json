@@ -1,0 +1,11 @@
+{
+  "name": "room-reservations",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node cli.mjs",
+    "test": "npm run build && node --test rooms.test.mjs",
+    "verify": "gamma verify main.gamma --policy main.policy --require Inv_known_room --require Inv_no_rewrite --require Reach_can_claim --require Reach_can_recover"
+  }
+}

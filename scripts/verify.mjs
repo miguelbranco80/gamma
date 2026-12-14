@@ -346,6 +346,7 @@ try {
     sharedComposition();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
+    gate("Applications built from the guides", process.execPath, "04-bench/exp6-first-use/verify.mjs", path.join(out, "first-use"));
     gate("Process recovery", "npm", "run", "test:app");
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs",

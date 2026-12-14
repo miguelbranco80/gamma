@@ -1,0 +1,14 @@
+contract {
+  invariant check_first: always (pending(Vault.publish) ==> seen(Vault.inspect::Vacant))
+  invariant reconcile_before_retry: always (pending(Vault.publish) ==> (
+    (seen_since(Vault.inspect::Vacant, Vault.publish::TimedOut) || seen_since(Vault.lookup::Absent, Vault.publish::TimedOut)) &&
+    (seen_since(Vault.inspect::Vacant, Vault.publish::UncertainCrash) || seen_since(Vault.lookup::Absent, Vault.publish::UncertainCrash)) &&
+    (seen_since(Vault.inspect::Vacant, Vault.publish::Unavailable) || seen_since(Vault.lookup::Absent, Vault.publish::Unavailable))
+  ))
+  invariant reject_conflicts: always (
+    (seen(Vault.inspect::Occupied) || seen(Vault.publish::Occupied) || seen(Vault.lookup::Different)) ==> is_terminal
+  )
+  witness can_archive: seen(Vault.publish::Stored) && is_terminal
+  witness can_recover: seen(Vault.publish::UncertainCrash) && seen(Vault.lookup::Found) && is_terminal
+  witness can_retry: seen(Vault.lookup::Absent) && pending(Vault.publish)
+}

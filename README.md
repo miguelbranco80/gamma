@@ -80,6 +80,8 @@ The [owner policy checks](scripts/policies.mjs) cover the original parallel payo
 
 ## Where to start
 
+[Three small independent applications](04-bench/exp6-first-use/README.md) exercise booking conflicts, file publication and repair approvals. Each has a CLI, tests and recorded onboarding problems.
+
 [Two payments and one Writer](04-bench/exp4-payments/README.md) compiles a payout task and a shared machine from Gamma source. The [receipt test](04-bench/exp4-payments/handoff.test.ts) restarts after a partial confirmation and deliberately returns a different customer's entry.
 
 [A first executable task](04-bench/exp2-payout/tests/fixtures/transfer.gamma) uses named waits for approval, payment and recovery. [The test](04-bench/exp2-payout/README.md#task-suspension) loses an acknowledgment and restarts twice.

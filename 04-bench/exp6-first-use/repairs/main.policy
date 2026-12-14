@@ -1,0 +1,6 @@
+contract {
+  invariant estimate_first: always ((seen(Approve) || seen(Decline)) ==> seen(Estimate))
+  invariant approve_before_finish: always (seen(Finish) ==> seen(Approve))
+  witness can_finish: is_terminal && seen(Finish)
+  witness can_decline: is_terminal && seen(Decline)
+}

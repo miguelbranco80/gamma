@@ -1,0 +1,12 @@
+{
+  "name": "gamma-file-archive",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.3.0" },
+  "scripts": {
+    "build": "gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node archive.mjs",
+    "test": "npm run build && node --test archive.test.mjs",
+    "verify": "gamma verify main.gamma --policy main.policy --require Inv_archive_evidence --require Inv_check_first --require Inv_reject_conflicts --require Inv_reconcile_before_retry --require Reach_can_archive --require Reach_can_recover --require Reach_can_retry"
+  }
+}
