@@ -140,6 +140,8 @@ Create the parent directory first if using `--out`. Omit the flag for temporary 
 
 The default is one store, one queue, one active worker and two clients. `--independent` gives each client its own database, queue and instance of the same worker. Both still use the same recipient. The sampled transitions, policies and recipient file stay unchanged. Compare [the two deployment experiments](../journal/2026-12-14-deployment-checks.md).
 
+**Placement is an assumption.** Both modes require two distinct (scope, request ID) pairs. The `placement` field in `report.json` lists one fixed store per client. The `Ownership` invariant checks queued work *after* placement. [Submitting the same ticket to different stores or restoring stale copies](../journal/2026-12-14-one-owner.md) is outside this model.
+
 ### What the input means
 
 The [publisher model](../04-bench/exp5-publish/pair.json) links its [public promise](../04-bench/exp5-publish/promises.json) to worker examples, a [recipient](../04-bench/exp5-publish/recipient.tla.in) and [owner requirements](../04-bench/exp5-publish/public.tla.in). These are trusted review inputs. The TLA+ files provide operator definitions inside the generated module. Review them like code.

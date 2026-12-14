@@ -41,7 +41,7 @@ export function renderSummary(results) {
   const combined = results.filter(r => r.pair && r.ok);
   if (combined.length) {
     summary.push("", "### Two clients and a shared recipient", "",
-      "Each store has one worker. TLC explores interleavings. SQLite replays selected histories with sampled recipient answers. The recipient model and progress assumptions live under `pair-*/`.",
+      "Two distinct tickets have fixed owners. Reassignment and rollback are outside the model. Each store has one worker. TLC explores interleavings. SQLite replays selected histories with sampled recipient answers. The recipient model and progress assumptions live under `pair-*/`.",
       "", "| Application | Stores | States | Histories | Replayed steps |", "|---|---:|---:|---:|---:|");
     for (const r of combined) summary.push(`| ${r.pair} | ${r.workers} | ${r.states} | ${r.histories} | ${r.steps} |`);
   }

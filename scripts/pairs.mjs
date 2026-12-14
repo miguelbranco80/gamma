@@ -30,6 +30,8 @@ export const pairs = applications.flatMap(pair => [pair, {
 export const controls = {
   "wrong-head": ["sample-mismatch", "queued_item"],
   "wrong-channel": ["sample-mismatch", "write_queued"],
+  "duplicate-ticket": ["invalid", "distinct scoped request"],
+  "duplicate-ticket-independent": ["invalid", "distinct scoped request"],
   "missing-property": ["invalid", "Unstated"],
   "lost-write": ["counterexample", "Completes"],
   "false-winner": ["counterexample", "OneWinner"],
@@ -88,6 +90,7 @@ export function evidence(pair, dir, owner) {
   const properties = ["Ownership", "Enabled", ...pair.invariants, "Completes"];
   const workers = pair.independent ? 2 : 1;
   const ok = report.schema === 1 && report.deployment === (pair.independent ? "independent" : "shared") &&
+    isDeepStrictEqual(report.placement, { distinctTickets: 2, ownerByClient: [1, workers], reassignment: false }) &&
     isDeepStrictEqual(report.bounds, { clients: 2, callsPerClient: 1, workers, batchSize: 2 / workers, time: 0, attempt: 1 }) &&
     report.status === "bounded" && report.tlc.states > 0 && !report.tlc.violated &&
     report.file === join(pair.dir, pair.caller + ".gamma") && report.writer === join(pair.dir, pair.worker + ".gamma") &&

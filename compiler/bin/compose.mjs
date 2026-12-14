@@ -17,6 +17,7 @@ const report = {
   bounds: { clients: 2, callsPerClient: 1, workers: 1, batchSize: 2, time: 0, attempt: 1 },
   limits: [
     "Two concrete clients, at most one local call each. Sampled replies, one pending operation per participant.",
+    "Each scoped request has one fixed owner. Duplicate tickets, reassignment and rollback are outside the model.",
     "One atomic FIFO handoff per store. No timers, deferred events, upgrades, storage faults or adapter code.",
     "The recipient and public policy are explicit TLA+ inputs. Scheduling is weakly fair.",
     "Each progress group assumes strong fairness of the listed external answers per store. No assumed local delivery.",
@@ -37,6 +38,7 @@ try {
     report.bounds.batchSize = 1;
   }
   report.deployment = independent ? "independent" : "shared";
+  report.placement = { distinctTickets: 2, ownerByClient: independent ? [1, 2] : [1, 1], reassignment: false };
   report.writer = values.writer;
   const base = dirname(values.model);
   const config = JSON.parse(read(values.model));
@@ -104,6 +106,7 @@ if (output && !temporary) writeFileSync(join(output, "report.json"), data + "\n"
 if (args.includes("--json")) console.log(data);
 else {
   console.log(report.status.toUpperCase(), file, report.writer ?? "", report.message ?? "");
+  if (report.placement) console.log("  Assumed stores for two distinct tickets:", report.placement.ownerByClient.join(", "));
   if (report.tlc) console.log(" ", report.tlc.states, "distinct states.", report.properties.join(", "));
   for (const [name, trace] of Object.entries(report.witnesses ?? {})) console.log("  Reached", name, "in", trace.length, "steps. SQLite replayed", report.replayed?.[name] ?? 0);
   for (const step of report.trace ?? []) console.log(" ", step.at, "client", step.caller, step.event, step.answer ?? "");

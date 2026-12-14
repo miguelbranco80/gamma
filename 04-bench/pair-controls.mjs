@@ -36,7 +36,7 @@ function run(name, publisher, file, edit, status, finding, extra = []) {
     ["compose", task, "--writer", worker, "--model", "pair.json", "--json", "--out", where, ...args],
     { cwd: dir, encoding: "utf8", timeout: 120000 });
   let shared;
-  if (extra.includes("--independent")) {
+  if (extra.includes("--independent") && status === "counterexample") {
     const control = invoke(dest + "-shared", []);
     assert.ifError(control.error);
     assert.equal(control.status, 0, name + " should be invisible with a single worker: " + control.stdout);
@@ -93,6 +93,10 @@ try {
   run("wrong-channel", true, "indexer.gamma",
     ["Repository.apply(s.head, revision,", 'Repository.apply(s.head with { channel: "other" }, revision,'],
     "sample-mismatch", /write_queued/);
+  for (const independent of [false, true]) {
+    run("duplicate-ticket" + (independent ? "-independent" : ""), true, "examples.json",
+      ['"scope": "B"', '"scope": "A"'], "invalid", /distinct scoped request/, independent ? ["--independent"] : []);
+  }
   run("missing-property", true, "pair.json", null, "invalid", /Missing required check/, ["--require", "Unstated"]);
   run("lost-write", false, "recipient.tla.in",
     ['[] request = "Storage.write" ->', '[] event = "Storage.write::TimedOut" -> {w}\n      [] request = "Storage.write" ->'], "counterexample", /^Completes$/);
