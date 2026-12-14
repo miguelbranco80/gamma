@@ -11,7 +11,26 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("build", "<file.gamma> <out.ts> [--local | --runtime-import <specifier>]",
      "Generate TypeScript. Use --local for a project outside the checkout.\nDefault import: @gamma/runtime. Rebuild --local bindings after moving the project.\nExample: gamma build main.gamma generated.ts --local"),
     ("run", "<task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]",
-     "Serve a keyed task with a public view. The adapter must export createAdapters({ db }).\nRead one JSON command per line on stdin. Commands: submit, status, cancel.\nWith --manual, step drives one sweep and flush starts a local batch. EOF closes the service.\nExample: gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual"),
+     r#"Serve a keyed task with a public view. The adapter must export createAdapters({ db }).
+Read one JSON command per line. EOF closes the service. Keep this local channel private.
+The trusted caller supplies scope and id. The service derives the task key.
+With --manual, step drives one sweep and flush starts a local batch.
+
+From the task starter run
+  gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual
+
+After ready, send each line. Use a fresh id with a new request.
+{"op":"submit","scope":"shop","id":"11","args":{"parcel":"P42"}}
+{"op":"step"}
+{"op":"step"}
+{"op":"status","scope":"shop","id":"11","view":"v1"}
+{"op":"step"}
+{"op":"status","scope":"shop","id":"11","view":"v1"}
+
+To request cancellation during a cancellable wait send
+{"op":"cancel","scope":"shop","id":"11"}
+
+For explicit machines see gamma new --machine pickup."#),
     ("verify", "<file.gamma> [--policy <file.policy>] [--require NAME] [--json] [--out NEW_DIR]",
      "Check the finite TLA+ model with Java and TLC. From the checkout install TLC with npm run tools:tlc. Repeat --require for each Inv_, Live_ or Reach_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
     ("compat", "<previous.gamma> <candidate.gamma> [--json]",

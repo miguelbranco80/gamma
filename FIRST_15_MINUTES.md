@@ -64,7 +64,7 @@ If verification says `UNVERIFIED`, read `gamma verify --help` and retry with `np
 
 ## Minutes 10–13 · Be the caller
 
-Start a service with persistent local files.
+Start a service with persistent local files. You can also find a complete sequence of messages in `gamma run --help`.
 
 ```sh
 gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual

@@ -112,3 +112,22 @@ test("the runtime guide opens the same machine twice from a separate program", t
     assert.match(execute(dir, process.execPath, ["counter.mjs"]), /^B12$/m);
   }
 });
+
+test("the JSON in gamma run --help works against the parcel starter", t => {
+  const dir = project(t);
+  const help = execute(dir, "gamma", ["run", "--help"]);
+  const args = help.split("\n").find(line => line.startsWith("  gamma run ")).trim().split(" ").slice(1);
+  const lines = help.split("\n").filter(line => line.startsWith("{"));
+  const child = spawnSync("gamma", args, {
+    cwd: dir, env, encoding: "utf8", input: lines.join("\n") + "\n", timeout: 10000,
+  });
+  assert.ifError(child.error);
+  assert.equal(child.status, 0, child.stderr);
+  const [startup, ...responses] = child.stdout.trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(startup.ready, true);
+  assert.equal(responses.length, 7);
+  for (const response of responses) assert.equal(response.ok, true, JSON.stringify(response));
+  assert.equal(responses[3].value, "Looking up label");
+  assert.equal(responses[5].value, "Label P42");
+  assert.equal(responses[6].value, false);
+});
