@@ -84,3 +84,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 18. [The hour elapsed immediately](2026-12-14-timer-name.md) records a collision between a public event and a timer.
 19. [Which version did we compare?](2026-12-14-actual-previous-release.md) distinguishes a declared history from the actual release.
 20. [The approval was a number](2026-12-14-approval-shape.md) separates runtime decoding from checking a provider's claim.
+21. [A valid string arrived for the wrong customer](2026-12-14-same-string.md) follows a crossed bank receipt into a public view.
