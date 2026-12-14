@@ -15,6 +15,14 @@ Zero external runtime dependencies; requires Node.js >= 24.
 
 A managed client races each send against its declared timeout even if the adapter ignores `AbortSignal`. A late answer cannot dispatch a second event. Closing the client instead leaves the active claim for restart recovery. The provider can still finish a request after the local timeout, so a write may need reconciliation.
 
+### When is a claim recoverable?
+
+Runners sharing one `SqliteGammaStore` [reserve the whole group](src/execution.ts) before calling any adapter. Each reservation identifies one instance, attempt and generation. While a call is live, neither `wake()` nor a manual `pump()` treats its lease as abandoned. Other eligible work remains visible. `Blocked` can therefore mean a local call is the only outstanding work. The runner releases each reservation after reply handling or rejection. A failed call without a recorded answer can then be recovered at lease expiry. A raw runner needs a bounded transport lifetime.
+
+Reservations disappear on restart. Use a fresh boot ID and a single recovery owner. Another store cannot see this process's active calls. Opening the same database under a new boot while the old worker runs can reclaim its work immediately. The [ticket service](#ticket-services) enforces exclusive opening for cooperating processes. Neither a timeout nor a lease prevents a remote write from finishing.
+
+From the repo root on Node 24 run `node --test runtime/tests/live.test.ts` for the two-job, reentrant and shared-runner cases.
+
 ## Using a generated client
 
 From the Gamma checkout on Node 24 with Rust and npm, try

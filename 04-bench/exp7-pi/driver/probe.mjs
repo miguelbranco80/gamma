@@ -180,10 +180,12 @@ try {
     assert.deepEqual(await deadline(guarded[version].createDeadline, mode, 29), early);
     assert.deepEqual(await deadline(guarded[version].createDeadline, mode, 31), guard);
     assert.deepEqual(guard, [timer[0], timer[1], "Expired"]);
-    assert.equal(begin, timer[0] === "Waiting" ? "Starting" : "NeedsReview");
-    assert.equal(final, mode === "managed" ? "Recording" : "Done");
+    // An active call has no lease alarm. These experimental hosts only
+    // scan on claim or commit and miss the new wake on rejection.
+    assert.equal(begin, "Starting");
+    assert.equal(final, "Recording");
     assert.equal(sibling, ["managed", "claims-only"].includes(mode) ? "Waiting" : "Done");
-    assert.deepEqual(short, mode === "managed" ? ["Recording", "Done"] : ["NeedsReview", "NeedsReview"]);
+    assert.deepEqual(short, ["Recording", "Done"]);
   }
   await compare(tmp);
 } finally {

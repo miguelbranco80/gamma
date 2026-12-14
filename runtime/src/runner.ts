@@ -1,3 +1,4 @@
+import { reserve } from "./execution.ts";
 import type { SqliteGammaStore } from "./sqlite-store.ts";
 import type {
   DurableAcceptance,
@@ -134,9 +135,11 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them concurrently
     //    so multi-send states (e.g. parallel Budget + Compliance) never head-of-line block each other.
     const claims = store.claimPendingOutbox(instanceId, store.nowMs(), machine.protocol?.command);
-    // Keep ownership of the round until the last sibling has finished. A
-    // transport failure must not let close() or a new pump race its replies.
-    const results = await Promise.allSettled(claims.map((claim) => executeClaim(claim)));
+    // Keep ownership of the round for close(), but release each reservation
+    // as soon as its own call and reply handling finish, even on rejection.
+    const release = claims.map(claim => reserve(store, claim));
+    const results = await Promise.allSettled(claims.map((claim, i) =>
+      executeClaim(claim).finally(release[i]!)));
     for (const result of results) {
       if (result.status === "rejected") throw result.reason;
       if (result.value.expired) intentsExpired += 1;

@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
@@ -787,31 +788,32 @@ export class SqliteGammaStore {
     };
   }
 
-  /** Find Dispatched rows abandoned by a prior bootId or whose lease expired. */
-  findAbandonedDispatched(instanceId: string, now: number): AbandonedClaim[] {
-    const rows = this.db
-      .prepare(
-        `SELECT instance_id, attempt_id, claim_gen, kind, readonly
-         FROM outbox
-         WHERE instance_id = ?
-           AND status = 'Dispatched'
-           AND (boot_id != ? OR lease_until_ms <= ?)
-         ORDER BY attempt_id ASC`,
-      )
-      .all(instanceId, this.bootId, now) as Array<{
-      instance_id: string;
-      attempt_id: number;
-      claim_gen: number;
-      kind: string;
-      readonly: number;
+  // A lease is a recovery trigger only when no local call still owns the
+  // exact generation. An older boot is immediately recoverable on restart.
+  private recovery(instanceId: string, now: number) {
+    const rows = this.db.prepare(
+      `SELECT attempt_id, claim_gen, kind, readonly, boot_id, lease_until_ms
+       FROM outbox WHERE instance_id = ? AND status = 'Dispatched' ORDER BY attempt_id`,
+    ).all(instanceId) as Array<{
+      attempt_id: number; claim_gen: number; kind: string; readonly: number;
+      boot_id: string; lease_until_ms: number;
     }>;
-    return rows.map((r) => ({
-      instanceId: r.instance_id,
-      attemptId: r.attempt_id,
-      claimGen: r.claim_gen,
-      kind: r.kind,
-      readonly: r.readonly === 1,
-    }));
+    const abandoned: AbandonedClaim[] = [];
+    let due: number | undefined;
+    for (const row of rows) {
+      if (row.boot_id === this.bootId && executing(this, instanceId, row.attempt_id, row.claim_gen)) continue;
+      if (row.boot_id !== this.bootId || row.lease_until_ms <= now) {
+        abandoned.push({ instanceId, attemptId: row.attempt_id, claimGen: row.claim_gen,
+          kind: row.kind, readonly: row.readonly === 1 });
+      } else if (due === undefined || row.lease_until_ms < due) {
+        due = row.lease_until_ms;
+      }
+    }
+    return { abandoned, due };
+  }
+
+  findAbandonedDispatched(instanceId: string, now: number): AbandonedClaim[] {
+    return this.recovery(instanceId, now).abandoned;
   }
 
   /**
@@ -825,6 +827,7 @@ export class SqliteGammaStore {
     expectedClaimGen: ClaimGen,
     now: number,
   ): boolean {
+    if (executing(this, instanceId, attemptId, expectedClaimGen)) return false;
     const info = this.db
       .prepare(
         `UPDATE outbox
@@ -938,15 +941,8 @@ export class SqliteGammaStore {
       .get(instanceId);
     if (pending) return { kind: "RunnableNow", reason: "pending_outbox" };
 
-    // 2. Any abandoned Dispatched outbox intent -> RunnableNow
-    const abandoned = this.db
-      .prepare(
-        `SELECT 1 FROM outbox
-         WHERE instance_id = ? AND status = 'Dispatched' AND (boot_id != ? OR lease_until_ms <= ?)
-         LIMIT 1`,
-      )
-      .get(instanceId, this.bootId, now);
-    if (abandoned) return { kind: "RunnableNow", reason: "abandoned_dispatched" };
+    const { abandoned, due: lease } = this.recovery(instanceId, now);
+    if (abandoned.length) return { kind: "RunnableNow", reason: "abandoned_dispatched" };
 
     // 3. Any due Active timer -> RunnableNow
     const dueTimer = this.db
@@ -969,22 +965,10 @@ export class SqliteGammaStore {
       )
       .get(instanceId) as { name: string; due_at_ms: number } | undefined;
 
-    const nextLease = this.db
-      .prepare(
-        `SELECT lease_until_ms FROM outbox
-         WHERE instance_id = ? AND status = 'Dispatched' AND lease_until_ms IS NOT NULL
-         ORDER BY lease_until_ms ASC LIMIT 1`,
-      )
-      .get(instanceId) as { lease_until_ms: number } | undefined;
-
-    if (nextTimer && nextLease) {
-      return nextTimer.due_at_ms <= nextLease.lease_until_ms
-        ? { kind: "DueAt", dueAtMs: nextTimer.due_at_ms, timerName: nextTimer.name }
-        : { kind: "DueAt", dueAtMs: nextLease.lease_until_ms, timerName: "outbox_lease" };
+    if (nextTimer && (lease === undefined || nextTimer.due_at_ms <= lease)) {
+      return { kind: "DueAt", dueAtMs: nextTimer.due_at_ms, timerName: nextTimer.name };
     }
-    if (nextTimer) return { kind: "DueAt", dueAtMs: nextTimer.due_at_ms, timerName: nextTimer.name };
-    if (nextLease) return { kind: "DueAt", dueAtMs: nextLease.lease_until_ms, timerName: "outbox_lease" };
-
+    if (lease !== undefined) return { kind: "DueAt", dueAtMs: lease, timerName: "outbox_lease" };
     return { kind: "Blocked" };
   }
 }

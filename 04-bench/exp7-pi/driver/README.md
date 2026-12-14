@@ -15,7 +15,7 @@ npm run tools:tlc
 node 04-bench/exp7-pi/driver/verify.mjs
 ```
 
-These are local characterization tests against `a65e8d0`. A passing run reproduces the failures below, including two expected TLC counterexamples. Revisit the assertions when the runtime changes. The [probe](probe.mjs) compiles real programs, runs their TypeScript clients with in-memory SQLite, controls time and holds replies open. It edits disposable copies for the experimental variants. One worker, one instance per test. The [parent experiment](../README.md) covers process death.
+The tables describe the initial study at `acd8443`. The current [live-call tests](../../../runtime/tests/live.test.ts) cover an unrelated second job at lease expiry. With that protection, all five hosts wait for the live write. The two experimental rescan triggers alone no longer schedule a scan after an adapter rejects. The model checks still include two expected TLC counterexamples. The [probe](probe.mjs) compiles real programs, runs their TypeScript clients with in-memory SQLite, controls time and holds replies open. It edits disposable copies for the experimental variants. One worker, one instance per test. The [parent experiment](../README.md) covers process death.
 
 ## Can application code fix a missed alarm?
 
@@ -47,17 +47,17 @@ I added two opportunities to ask `wake()` again. One follows a claim, when the r
 
 | When to rescan | [Alarm](deadline.gamma) before response | [First call](../proposal.gamma) threw | [Final call](../proposal.gamma) saved then threw | [Fast reply](parallel.gamma) queued another request |
 |---|---|---|---|---|
-| Current managed client | Waiting | Starting | Recording | Waiting |
+| Original managed client | Waiting | Starting | Recording | Waiting |
 | Add transitions only | Waiting | Starting | Done | Done |
 | Add claims only | Expired | NeedsReview | Done | Waiting |
 | Add both | Expired | NeedsReview | Done | Done |
 | Runtime prototype | Expired | NeedsReview | Done | Done |
 
-The table samples the unguarded timer at 30 ms, errors at the 200 ms lease boundary and parallel work while the slow reply is withheld. For both errors, the current client reported the exception and then had runnable abandoned work at expiry. One manual `pump()` reached `NeedsReview` for the first call and `Done` for the final call. The latter found the receipt with exactly one final record. The transitions-only host also got this case right because the timer transition just before the final call happened to schedule a scan. The first call has no such transition after startup.
+The table samples the unguarded timer at 30 ms, errors at the 200 ms lease boundary and parallel work while the slow reply is withheld. For both errors, the original client reported the exception and then had runnable abandoned work at expiry. One manual `pump()` reached `NeedsReview` for the first call and `Done` for the final call. The latter found the receipt with exactly one final record. The transitions-only host also got this case right because the timer transition just before the final call happened to schedule a scan. The first call has no such transition after startup.
 
 ## Why the prototype stays here
 
-Hold the final write open instead of throwing. With a 200 ms lease and a five-second request timeout, every extra-scan variant queried the receipt at 200 ms, got `Missing` and entered `NeedsReview`. I then let the write succeed. One record existed, yet the machine stayed in review. The current client happened to wait and reached `Done`. With a six-second lease all five reached `Done`.
+Hold the final write open instead of throwing. With a 200 ms lease and a five-second request timeout, every extra-scan variant queried the receipt at 200 ms, got `Missing` and entered `NeedsReview`. I then let the write succeed. One record existed, yet the machine stayed in review. The original client happened to wait and reached `Done`. With a six-second lease all five reached `Done`.
 
 An expired lease says the worker's reservation ran out. The external operation may still finish. A production driver needs to distinguish a still-running local attempt from a lost one and handle changes of ownership. A longer lease alone gives no guarantee about a remote commit. The application still chooses how to handle uncertainty based on the recipient's guarantees.
 
