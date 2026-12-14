@@ -143,6 +143,12 @@ function calculations() {
     original: "payment_preserved", upgrade: "payment_preserved", "plus-zero": "payment_preserved",
     "off-sample": "off_sample", overflow: "unsafe_intermediate", "wrong-call": "payment_preserved",
   };
+  const requiredSites = {
+    "Approvals.check.order": 2, "Bank.post.order": 1, "Bank.lookup.order": 2, "Ledger.record.item.payment": 2,
+  };
+  const audited = (entry, theorem, file) => entry?.theorem === theorem && entry.axioms.length > 0 &&
+    entry.axioms.every(a => ["propext", "Classical.choice", "Quot.sound"].includes(a)) &&
+    entry.proofHash === createHash("sha256").update(readFileSync(file)).digest("hex");
   for (const [name, theorem] of Object.entries(required)) {
     const found = report.results.filter(e => e.name === name);
     const e = found[0], obs = e?.observation;
@@ -152,11 +158,21 @@ function calculations() {
       name === "wrong-call" ? obs?.orders === 1 && obs.rejectedBeforePost === true &&
         e.projection === report.results.find(r => r.name === "upgrade")?.projection :
       obs?.orders === 16 && obs.rejectedBeforePost === false;
-    const ok = report.ok === true && found.length === 1 && e.theorem === theorem &&
-      e.axioms.length > 0 && e.axioms.every(a => ["propext", "Classical.choice", "Quot.sound"].includes(a)) &&
-      witnesses && e.proofHash === createHash("sha256").update(readFileSync(path.join(dest, name, "Payment.lean"))).digest("hex");
+    const ok = report.ok === true && found.length === 1 && witnesses &&
+      audited(e, theorem, path.join(dest, name, "Payment.lean"));
     results.push({ name: "Lean " + name + " (" + theorem + ")", ok });
     if (!ok) annotate(app + "verify-proof.ts", 1, "Missing required proof or observation for " + name);
+    if (!["original", "upgrade", "wrong-call"].includes(name)) continue;
+    for (const [key, count] of Object.entries(requiredSites)) {
+      const args = e?.argumentsChecked?.filter(item => item.argument === key) ?? [];
+      const item = args[0];
+      const claim = name === "wrong-call" && key === "Bank.post.order" ? "wrong_argument" : "payment_preserved";
+      const covered = args.length === 1 && item.sourceHash === e.sourceHash &&
+        item.edges.length === count && item.edges.every(edge => edge.from > 0 && edge.send > 0) &&
+        audited(item, claim, path.join(dest, name, key, "Payment.lean"));
+      results.push({ name: "Lean " + name + " " + key + " (" + claim + ")", ok: covered });
+      if (!covered) annotate(app + "verify-proof.ts", 1, "Missing argument proof for " + name + " " + key);
+    }
   }
 }
 

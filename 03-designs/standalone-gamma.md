@@ -34,7 +34,7 @@ The [process comparison](../04-bench/exp4-payments/README.md#compare-both-entry-
 
 The [combined check](../04-bench/exp4-payments/README.md#model-the-participants-together) detects a broken transfer between participants. It samples compiled decisions for this application and provides the composition in TLA+. The single-machine checks still treat a local reply as an external input.
 
-The [payment calculation](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) is exported separately from the checked Gamma function. Lean checks the fee rule over the full admitted range. A changed call site still passes that proof. The verification command also checks stored bank requests against the original order.
+The [payment calculation](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) is exported separately from the checked Gamma function. Lean checks the fee rule over the full admitted range. A changed call site still passes that helper proof. [Argument export](../compiler/README.md#checking-an-outgoing-argument) now covers the four outgoing order constructions against the original task inputs. The verification command also checks stored bank requests against the original order.
 
 ## What CI must tell the developer
 

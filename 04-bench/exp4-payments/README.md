@@ -64,7 +64,7 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 [Run the Lean check](../../compiler/README.md#exporting-a-pure-function) against the source helper. The [rule](proof/Rule.lean.in) requires the original operation, customer-selected payee, currency and gross. It requires a fee of exactly one percent rounded down, a positive net and conservation of cents. The [proof](proof/Preserve.lean.in) also checks the exported safety conditions for every amount from 1 to 1,000,000,000,000 cents. See [why the model missed a one-cent change](../../journal/2026-12-14-unsampled-fee.md).
 
-After building the CLI, run the complete calculation experiment from the root with Lean 4.22.0 installed by [`npm run tools:lean`](../../README.md#quickstart), available on PATH or via `LEAN`. This suite also runs under `npm run verify`. The root command pins the [business rule](proof/Rule.lean.in) by SHA-256 and requires all six outcomes.
+After building the CLI, run the complete calculation experiment from the root with Lean 4.22.0 installed by [`npm run tools:lean`](../../README.md#quickstart), available on PATH or via `LEAN`. This suite also runs under `npm run verify`. The root command pins the [business rule](proof/Rule.lean.in) by SHA-256 and requires all six outcomes. For each real release and the wrong-call control, [argument proofs](../../compiler/README.md#checking-an-outgoing-argument) cover two approval edges, one post, two lookups and two local handoffs. Each directory includes the matched Gamma lines in `Payment.lean`. The four argument selectors have separate entries in the report.
 
 ```bash
 npm --workspace gamma-exp4-payments run verify:proof
@@ -77,9 +77,9 @@ npm --workspace gamma-exp4-payments run verify:proof
 | Release 1, release 2 and adding zero to net | Prove the full rule. For each program compare 16 real SQLite orders with independently computed amounts, check actual bank invocations and finish the tickets. |
 | Add `gross / 20000` to the fee | The sampled decision table stays identical. Prove the rule at 10,001 and its negation at 20,000. The binding must charge 201 instead of 200 at the latter amount. |
 | Add a mathematically zero term using `gross * 1000000` | Prove the exact net is unchanged and an intermediate is outside the safe range. The [lost-cent regression](../../journal/2026-12-14-intermediate-cent.md) requires refusal before admission. |
-| Pass `gross + 1` only at `Bank.post` | The helper and its proof are unchanged. Observe 20,001 cents queued for a 20,000-cent request and require the independent adapter to refuse it before transport. |
+| Pass `gross + 1` only at `Bank.post` | The helper and its proof are unchanged. [Prove the wrong argument](proof/WrongCall.lean.in) at the bank while the other three selectors still pass. Observe 20,001 cents queued for a 20,000-cent request and require the independent adapter to refuse it before transport. |
 
-These are proofs about the exported pure calculation and observations of specific executions. They do not verify the compiler or all callers.
+These proofs cover the exported pure calculation and selected argument expressions under the original task inputs. They leave the compiler, invocation and serialization to separate checks. Matching the expression says nothing about the identity of a permit or receipt.
 
 ## Model the participants together
 

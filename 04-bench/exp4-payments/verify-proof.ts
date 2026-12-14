@@ -39,13 +39,22 @@ function run(program: string, args: string[], cwd: string) {
 // Independently restate each required type. Lean rejects a weaker statement
 // even if it has the right name and an allowed transitive axiom set.
 const required = {
+  wrong_argument: '(compute "order" "Ann" "CHF" 20000).f_gross = 20001 ∧ ¬ correctPayment "order" "Ann" "CHF" 20000',
   payment_preserved: "∀ (id payee currency : String) (n : Int), 1 ≤ n → n ≤ 1000000000000 → correctPayment id payee currency n",
   off_sample: 'correctPayment "order" "Ann" "CHF" 10001 ∧ ¬ correctPayment "order" "Ann" "CHF" 20000',
   unsafe_intermediate: '(compute "order" "Ann" "CHF" 1000000000000).f_net = 990000000000 ∧ ¬ safe "order" "Ann" "CHF" 1000000000000',
 };
 
-function proof(work: string, dir: string, source: string, template: string, theorem: keyof typeof required) {
-  const body = run(gamma, ["lean", source, "payment"], work);
+function proof(work: string, dir: string, source: string, template: string, theorem: keyof typeof required, argument?: string) {
+  const args = argument ? ["--argument", argument] : ["payment"];
+  const body = run(gamma, ["lean", source, ...args], work);
+  const edges: { from: number; send: number }[] = [];
+  if (argument) {
+    const header = body.split("\n", 1)[0]!;
+    assert.ok(header.startsWith("-- Argument " + argument + " at "));
+    for (const m of header.matchAll(/L(\d+)->L(\d+)/g)) edges.push({ from: Number(m[1]), send: Number(m[2]) });
+    assert.ok(edges.length, "Missing argument sites for " + argument);
+  }
   const goal = text(join(app, "proof", template + ".lean.in"));
   const signature = "example : " + required[theorem] + " := " + theorem + "\n";
   const file = body + "\n\n" + rule + "\n" + goal + "\n" + signature;
@@ -56,6 +65,13 @@ function proof(work: string, dir: string, source: string, template: string, theo
     log = run(lean, ["-DwarningAsError=true", "Payment.lean"], dir);
   } catch (error) {
     writeFileSync(join(dir, "failure.txt"), String(error) + "\n");
+    const line = edges[0]?.send ?? Number(/Gamma line (\d+)/.exec(body)?.[1] ?? 1);
+    const at = source + ":" + line;
+    console.error(at, "Proof failed for", argument ?? "payment", "replay with", replay);
+    if (process.env.GITHUB_ACTIONS === "true") {
+      console.log("::error file=04-bench/exp4-payments/" + source + ",line=" + line +
+        "::Lean failed for " + (argument ?? "payment") + ". Replay with " + replay);
+    }
     throw error;
   }
   writeFileSync(join(dir, "audit.txt"), log + "\n");
@@ -63,7 +79,7 @@ function proof(work: string, dir: string, source: string, template: string, theo
   assert.equal(match?.[1], theorem, "Missing theorem audit for " + theorem);
   const axioms = match![2]!.split(", ");
   for (const axiom of axioms) assert.ok(allowed.includes(axiom), "Unexpected axiom " + axiom);
-  return { theorem, axioms, projection: hash(body), sourceHash: hash(text(join(work, source))),
+  return { theorem, argument, edges, axioms, projection: hash(body), sourceHash: hash(text(join(work, source))),
     proofHash: hash(file) };
 }
 
@@ -152,6 +168,18 @@ try {
     console.log("Checking", source, c.name);
     const audit = proof(work, dir, source, c.witness ?? "Preserve",
       c.witness === "OffSample" ? "off_sample" : c.witness === "Overflow" ? "unsafe_intermediate" : "payment_preserved");
+    const argumentsChecked = [];
+    if (c.name === "original" || c.name === "upgrade" || c.name === "wrong-call") {
+      for (const argument of ["Approvals.check.order", "Bank.post.order", "Bank.lookup.order", "Ledger.record.item.payment"]) {
+        const location = join(dir, argument);
+        mkdirSync(location);
+        const wrong = c.name === "wrong-call" && argument === "Bank.post.order";
+        const result = proof(work, location, source, wrong ? "WrongCall" : "Preserve",
+          wrong ? "wrong_argument" : "payment_preserved", argument);
+        argumentsChecked.push(result);
+        console.log("  ", argument, result.edges.length, "edges", result.theorem);
+      }
+    }
     let observation: object;
     if (c.witness === "OffSample") {
       assert.equal(c.module, "payout-v2");
@@ -183,7 +211,7 @@ try {
       writeFileSync(join(dir, "orders.json"), JSON.stringify(orders, null, 2) + "\n");
       observation = { orders: orders.length, rejectedBeforePost: c.name === "wrong-call" };
     }
-    results.push({ ...c, ...audit, observation });
+    results.push({ ...c, ...audit, argumentsChecked, observation });
     console.log("PASS", c.name, audit.theorem, audit.axioms.join(", "));
   }
   ok = results.length === cases.length;

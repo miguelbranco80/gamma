@@ -1,0 +1,7 @@
+-- The helper is correct. The bank is given a different gross.
+theorem wrong_argument :
+    (compute "order" "Ann" "CHF" 20000).f_gross = 20001 ∧
+    ¬ correctPayment "order" "Ann" "CHF" 20000 := by
+  simp [correctPayment, safe, inRange, compute]
+
+#print axioms wrong_argument
