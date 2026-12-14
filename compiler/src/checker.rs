@@ -150,6 +150,7 @@ impl<'a> Checker<'a> {
         c.check_type_rules();
         c.check_functions();
         c.check_externals();
+        c.check_views();
         if prog.machine.is_some() {
             c.check_terminal_and_context_linearity();
             c.check_migrations();
@@ -848,6 +849,51 @@ impl<'a> Checker<'a> {
             }
         }
         env
+    }
+
+    fn check_views(&mut self) {
+        let mut names = BTreeSet::new();
+        for view in &self.prog.views {
+            if self.prog.machine.is_none() || !names.insert(&view.name)
+                || !view.name.strip_prefix('v').and_then(|v| v.parse::<u32>().ok()).is_some_and(|n| n > 0) {
+                self.err("E0702", view.line, "a machine or task view needs a unique version name such as `v1`", None);
+            }
+            self.check_type_ref(&view.result);
+            if self.is_type_ref_linear(&view.result) {
+                self.err("E0702", view.line, "a public view cannot return a linear resource", None);
+            }
+            let expected = self.resolve_type_ref(&view.result);
+            let mut covered = BTreeSet::new();
+            for arm in &view.arms {
+                let Some(st) = self.cur_states.get(&arm.tag).copied() else {
+                    self.err("E0702", arm.line, format!("unknown view state `{}`", arm.tag), None);
+                    continue;
+                };
+                if !covered.insert(&arm.tag) {
+                    self.err("E0702", arm.line, format!("duplicate view state `{}`", arm.tag), None);
+                }
+                // Views can be called repeatedly. They may observe a tag without
+                // destructuring its handles, and have no access to the clock.
+                let mut env = BTreeMap::new();
+                if let Some(b) = &arm.binding {
+                    if self.is_variant_payload_linear(&st.payload) || matches!(st.payload, VariantPayload::Unit) || b == "now" {
+                        self.err("E0702", arm.line, format!("cannot bind `{}` in this view", arm.tag), None);
+                        continue;
+                    }
+                    env.insert(b.clone(), self.resolve_variant_payload_ty(&st.payload));
+                }
+                let actual = self.check_expr(&arm.value, &env, &mut BTreeMap::new(), &mut BTreeMap::new(), None, None, arm.line);
+                if !types_compatible(&expected, &actual) {
+                    self.err("E0110", arm.line, format!("view `{}` expects `{}`, found `{}`", view.name, expected.display(), actual.display()), None);
+                }
+                self.check_refinement_const(&view.result, &arm.value, arm.line);
+            }
+            for tag in self.cur_states.keys().cloned().collect::<Vec<_>>() {
+                if !covered.contains(&tag) {
+                    self.err("E0702", view.line, format!("view `{}` omits state `{}`", view.name, tag), None);
+                }
+            }
+        }
     }
 
     fn check_migrations(&mut self) {

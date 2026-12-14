@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGammaStore } from "@gamma/runtime";
-import { payoutMachine, createPayout, fee } from "./generated/payout.ts";
+import { payoutMachine, createPayout, fee, payoutViews } from "./generated/payout.ts";
 import { writerMachine, createWriter } from "./generated/writer.ts";
 import { Recipients } from "./providers.ts";
 
@@ -37,6 +37,8 @@ test("two compiled callers, a lost response, partial confirmation, a poisoned re
     await one.payout.runner.pump(B);
     assert.equal(one.payout.get(B)?.state.tag, "Recording");
     assert.equal(one.payout.get(A)?.state.tag, "Posting");
+    assert.equal(payoutViews.v2(one.payout.get(A)!.state).status, "Pending");
+    assert.deepEqual(payoutViews.v1(one.payout.get(B)!.state), { status: "Pending", receipt: { tag: "None" } });
   } finally { await one.close(); }
 
   const two = open("b");
@@ -57,6 +59,11 @@ test("two compiled callers, a lost response, partial confirmation, a poisoned re
   const three = open("c");
   try {
     assert.equal(three.queue.flush(), null);
+    const waiting = three.payout.get(A)!.state;
+    assert.deepEqual(payoutViews.v1(waiting), { status: "Pending", receipt: { tag: "None" } });
+    assert.deepEqual(payoutViews.v2(waiting), {
+      status: "Posted", receipt: { tag: "Some", value: "bank/" + A }, entry: { tag: "None" },
+    });
     three.remote.deliver = () => ({ operation: B, posting: "bank/" + B, entry: "entry/" + B });
     await three.writer.runner.pump(batch);
     assert.equal(three.payout.get(A)?.state.tag, "Recording");
@@ -72,6 +79,14 @@ test("two compiled callers, a lost response, partial confirmation, a poisoned re
     assert.deepEqual(four.payout.get(A)?.state, { tag: "Returned", value: {
       tag: "Paid", value: { operation: A, posting: "bank/" + A, entry: "entry/" + A },
     } });
+    for (const id of [A, B]) {
+      const complete = four.payout.get(id)!.state;
+      const bank = { tag: "Some", value: "bank/" + id };
+      assert.deepEqual(payoutViews.v1(complete), { status: "Paid", receipt: bank });
+      assert.deepEqual(payoutViews.v2(complete), {
+        status: "Paid", receipt: bank, entry: { tag: "Some", value: "entry/" + id },
+      });
+    }
     assert.equal(four.writer.get(batch)?.state.tag, "Complete");
     assert.deepEqual(four.db.listActiveInstanceIds(), []);
     assert.equal(four.remote.calls("post").length, 2);

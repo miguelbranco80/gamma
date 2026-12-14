@@ -84,3 +84,31 @@ fn local_ports_reject_wrong_direction_shape_and_answer_type() {
         assert!(errors.iter().any(|d| d.code == code), "{source} {errors:?}");
     }
 }
+
+#[test]
+fn public_views_cover_every_state_and_produce_typed_pure_results() {
+    let valid = format!("{TASK}\nview v1 -> Int {{ Waiting => 0 Returned(n) => n }}");
+    let clean = Parser::parse_source(&valid).unwrap();
+    assert!(Checker::check(&clean).is_empty());
+    for (variant, code) in [
+        (valid.replace("Waiting => 0", ""), "E0702"),
+        (
+            valid.replace("Waiting => 0", "Waiting | Waiting => 0"),
+            "E0702",
+        ),
+        (valid.replace("Waiting => 0", "Waiting => now"), "E0104"),
+        (valid.replace("=> n }", "=> true }"), "E0110"),
+        (
+            valid.replace("Waiting => 0", "Waiting(noValue) => 0"),
+            "E0702",
+        ),
+        (valid.replace("v1 ->", "internal ->"), "E0702"),
+    ] {
+        let prog = Parser::parse_source(&variant).unwrap();
+        let errors = Checker::check(&prog);
+        assert!(
+            errors.iter().any(|e| e.code == code),
+            "{variant} {errors:?}"
+        );
+    }
+}

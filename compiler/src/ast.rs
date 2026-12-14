@@ -20,6 +20,7 @@ pub struct Program {
     pub events: Vec<VariantDecl>,
     pub state_versions: Vec<StateVersionDecl>,
     pub migrations: Vec<MigrateDecl>,
+    pub views: Vec<ViewDecl>,
     /// Optional so pure verified library modules (e.g. `sealed type` + `fn`) need no `machine`.
     pub machine: Option<MachineDecl>,
     pub contract: Option<ContractDecl>,
@@ -196,6 +197,22 @@ pub struct MigrateArm {
     pub from_tag: String,
     pub binding: Option<String>,
     pub body: Expr,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct ViewDecl {
+    pub name: String,
+    pub result: TypeRef,
+    pub arms: Vec<ViewArm>,
+    pub line: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct ViewArm {
+    pub tag: String,
+    pub binding: Option<String>,
+    pub value: Expr,
     pub line: usize,
 }
 

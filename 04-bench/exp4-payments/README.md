@@ -18,6 +18,10 @@ npx gamma verify 04-bench/exp4-payments/writer.gamma
 
 Both workspace commands build fresh TypeScript bindings in `generated/`. No external service or bank account is used.
 
+## Two client versions
+
+`payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.
+
 ## What the handoff test checks
 
 The [test](handoff.test.ts) submits 10,001 cents under the same local ID for two customers. The [recipients](providers.ts) compute the fee independently. They keep every invocation in a second SQLite database so deduplication cannot hide an extra write.

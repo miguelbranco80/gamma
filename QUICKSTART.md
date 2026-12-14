@@ -173,6 +173,21 @@ Here `Bank.lookup` is a declared `send readonly` with replies `Found(String) | T
 
 Handle every reply. `retry` repeats a readonly operation. After an uncertain write, a nested readonly `await` can look up the original operation and resume the same task. A timeout, expiry or uncertain crash cannot supply a successful result. Caller events can interrupt the first readonly wait with `on Cancel => return Cancelled`. Later waits can `ignore Cancel`. [See the complete example](04-bench/exp2-payout/tests/fixtures/transfer.gamma).
 
+### Public views
+
+```gamma
+view v1 -> String {
+  Authorizing | Posting | Looking | Recording => "Pending"
+  Returned(result) => match result {
+    Cancelled => "Cancelled"
+    Declined => "Declined"
+    Paid(r) => r.posting
+  }
+}
+```
+
+A `view` reads the current state and returns a value. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
+
 ## Layer 4 — Safety & verification
 
 ### 9. `linear type` + `closes` / `close` ("cannot forget open work")

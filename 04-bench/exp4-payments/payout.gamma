@@ -60,3 +60,26 @@ contract {
   assumes authority: "The approval and bank bind the exact order to the same operation."
   assumes evidence: "The local verifier checks the ledger reference against an independent record."
 }
+
+// Stable tickets. The saved authorization is private in both versions.
+type Legacy { status: String, receipt: Option<String> }
+type Current { status: String, receipt: Option<String>, entry: Option<String> }
+
+view v1 -> Legacy {
+  Authorizing | Posting | Looking | Recording => Legacy { status: "Pending", receipt: None }
+  Returned(result) => match result {
+    Cancelled => Legacy { status: "Cancelled", receipt: None }
+    Declined => Legacy { status: "Declined", receipt: None }
+    Paid(r) => Legacy { status: "Paid", receipt: Some(r.posting) }
+  }
+}
+
+view v2 -> Current {
+  Authorizing | Posting | Looking => Current { status: "Pending", receipt: None, entry: None }
+  Recording(s) => Current { status: "Posted", receipt: Some(s.posting), entry: None }
+  Returned(result) => match result {
+    Cancelled => Current { status: "Cancelled", receipt: None, entry: None }
+    Declined => Current { status: "Declined", receipt: None, entry: None }
+    Paid(r) => Current { status: "Paid", receipt: Some(r.posting), entry: Some(r.entry) }
+  }
+}

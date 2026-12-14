@@ -260,6 +260,29 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         cur_state_ty.clone()
     };
 
+    if !prog.views.is_empty() {
+        let _ = writeln!(out, "export const {}Views = {{", to_lower_camel(&machine.name));
+        for view in &prog.views {
+            let _ = writeln!(out, "  {}($snapshot: {}): {} {{", view.name, cur_state_ty, ts_type(&view.result));
+            let _ = writeln!(out, "    switch ($snapshot.tag) {{");
+            for arm in &view.arms {
+                let _ = writeln!(out, "      case \"{}\": {{", arm.tag);
+                if let Some(b) = &arm.binding {
+                    let _ = writeln!(out, "        const {} = $snapshot.value;", to_camel(b));
+                }
+                let body = emit_expr(&arm.value, &sealed_records);
+                if refined_aliases.contains_key(&view.result.name) {
+                    let _ = writeln!(out, "        return assert{}({});", view.result.name, body);
+                } else {
+                    let _ = writeln!(out, "        return {body};");
+                }
+                let _ = writeln!(out, "      }}");
+            }
+            let _ = writeln!(out, "    }}\n  }},");
+        }
+        let _ = writeln!(out, "}};\n");
+    }
+
     // Emit migration function if present
     if let Some(mig) = prog.migrations.iter().find(|m| m.to_ver == prog.version) {
         let _ = writeln!(out, "// {}:{}", source_filename, mig.line);
@@ -669,7 +692,8 @@ fn emit_fn_body(out: &mut String, expr: &Expr, indent: usize, sealed_records: &B
 fn uses_result(prog: &Program) -> bool {
     let check_tr = |tr: &TypeRef| -> bool { type_ref_mentions(tr, "Result") };
     let check_mod = |p: &Program| -> bool {
-        p.functions.iter().any(|f| check_tr(&f.ret_ty) || f.params.iter().any(|x| check_tr(&x.ty)))
+        p.views.iter().any(|v| check_tr(&v.result))
+            || p.functions.iter().any(|f| check_tr(&f.ret_ty) || f.params.iter().any(|x| check_tr(&x.ty)))
             || p.types.iter().any(|td| match td {
                 TypeDecl::Record { fields, .. } => fields.iter().any(|f| check_tr(&f.ty)),
                 TypeDecl::Enum { variants, .. } => variants.iter().any(|v| vp_mentions(&v.payload, "Result")),
@@ -682,7 +706,8 @@ fn uses_result(prog: &Program) -> bool {
 fn uses_option(prog: &Program) -> bool {
     let check_tr = |tr: &TypeRef| -> bool { type_ref_mentions(tr, "Option") };
     let check_mod = |p: &Program| -> bool {
-        p.functions.iter().any(|f| check_tr(&f.ret_ty) || f.params.iter().any(|x| check_tr(&x.ty)))
+        p.views.iter().any(|v| check_tr(&v.result))
+            || p.functions.iter().any(|f| check_tr(&f.ret_ty) || f.params.iter().any(|x| check_tr(&x.ty)))
             || p.types.iter().any(|td| match td {
                 TypeDecl::Record { fields, .. } => fields.iter().any(|f| check_tr(&f.ty)),
                 TypeDecl::Enum { variants, .. } => variants.iter().any(|v| vp_mentions(&v.payload, "Option")),

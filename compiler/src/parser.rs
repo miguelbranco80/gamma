@@ -260,6 +260,7 @@ impl Parser {
         let mut events = Vec::new();
         let mut state_versions = Vec::new();
         let mut migrations = Vec::new();
+        let mut views = Vec::new();
         let mut machine = None;
         let mut task = None;
         let mut contract = None;
@@ -290,6 +291,8 @@ impl Parser {
                 ));
             } else if self.is_kw("migrate") {
                 migrations.push(self.parse_migrate_decl()?);
+            } else if self.is_kw("view") {
+                views.push(self.parse_view()?);
             } else if self.is_kw("task") {
                 if task.is_some() || machine.is_some() {
                     return Err(format!("line {}: a module can define one task or machine", self.peek().line));
@@ -330,6 +333,7 @@ impl Parser {
             events,
             state_versions,
             migrations,
+            views,
             machine,
             contract,
         })
@@ -582,6 +586,36 @@ impl Parser {
         }
         self.expect(TokKind::RBrace)?;
         Ok(StateVersionDecl { version, states, line })
+    }
+
+    fn parse_view(&mut self) -> Result<ViewDecl, String> {
+        let line = self.expect_kw("view")?;
+        let (name, _) = self.expect_ident()?;
+        self.expect(TokKind::Arrow)?;
+        let result = self.parse_type_ref()?;
+        self.expect(TokKind::LBrace)?;
+        let mut arms = Vec::new();
+        while !self.eat(TokKind::RBrace) {
+            let mut tags = vec![self.expect_ident()?];
+            while self.eat(TokKind::Pipe) {
+                tags.push(self.expect_ident()?);
+            }
+            let binding = if self.eat(TokKind::LParen) {
+                if tags.len() != 1 {
+                    return Err(format!("line {}: bind a single view state at a time", self.peek().line));
+                }
+                let b = self.expect_ident()?.0;
+                self.expect(TokKind::RParen)?;
+                Some(b)
+            } else { None };
+            self.expect(TokKind::FatArrow)?;
+            let value = self.parse_expr()?;
+            for (tag, line) in tags {
+                arms.push(ViewArm { tag, binding: binding.clone(), value: value.clone(), line });
+            }
+            self.eat(TokKind::Comma);
+        }
+        Ok(ViewDecl { name, result, arms, line })
     }
 
     fn parse_migrate_decl(&mut self) -> Result<MigrateDecl, String> {

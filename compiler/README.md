@@ -14,6 +14,8 @@ The [decision tree](src/decision.rs) resolves each command argument to a declare
 
 [Local calls](../QUICKSTART.md#calling-a-local-writer) compile to ordered transfers. Both ends carry the same operation, response tag and structural payload signature. The host cannot implement the channel by supplying an ordinary external callback. The [compiler tests](src/local_tests.rs) check direction, arity, payload types and the emitted interface. A single-machine TLC invocation treats a local reply as an environmental input.
 
+[Public views](../QUICKSTART.md#public-views) cover the current schema with read-only expressions. Their result types and generated functions define the supported answers. The checker detects missing and repeated cases. Compare the actual values across releases in tests.
+
 ## Build & invoke
 
 From the repository root:
