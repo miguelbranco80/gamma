@@ -1,10 +1,10 @@
-//! Emit small runtime shape tables beside each machine. Keep named references
+//! Share one type table among pure functions and the machine. Keep named references
 //! instead of recursively inlining records so recursive types stay finite.
 use super::{to_camel, ts_type};
 use crate::ast::*;
 use std::fmt::Write;
 
-fn shape(t: &TypeRef) -> String {
+pub(super) fn shape(t: &TypeRef) -> String {
     if t.args.is_empty() {
         return format!("{:?}", t.name);
     }
@@ -35,9 +35,8 @@ fn variants(values: &[VariantDecl]) -> String {
     format!("{{ {} }}", entries.join(", "))
 }
 
-pub(super) fn emit(out: &mut String, prog: &Program, machine: &MachineDecl) {
-    let _ = writeln!(out, "  protocol: defineProtocol({{");
-    let _ = writeln!(out, "    types: {{");
+pub(super) fn emit_types(out: &mut String, prog: &Program) {
+    let _ = writeln!(out, "const $values = defineValues({{");
     for module in prog.imported_modules.iter().chain(std::iter::once(prog)) {
         for t in &module.types {
             match t {
@@ -49,28 +48,33 @@ pub(super) fn emit(out: &mut String, prog: &Program, machine: &MachineDecl) {
                 } => {
                     let _ = writeln!(
                         out,
-                        "      {name}: [\"refined\", {}, value => assert{name}(value as {})],",
+                        "  {name}: [\"refined\", {}, value => assert{name}(value as {})],",
                         shape(base),
                         ts_type(base)
                     );
                 }
                 TypeDecl::Alias { name, base, .. } => {
-                    let _ = writeln!(out, "      {name}: {},", shape(base));
+                    let _ = writeln!(out, "  {name}: {},", shape(base));
                 }
                 TypeDecl::Record {
                     name, fields: fs, ..
                 } => {
-                    let _ = writeln!(out, "      {name}: [\"record\", {}],", fields(fs.iter()));
+                    let _ = writeln!(out, "  {name}: [\"record\", {}],", fields(fs.iter()));
                 }
                 TypeDecl::Enum {
                     name, variants: vs, ..
                 } => {
-                    let _ = writeln!(out, "      {name}: [\"variants\", {}],", variants(vs));
+                    let _ = writeln!(out, "  {name}: [\"variants\", {}],", variants(vs));
                 }
             }
         }
     }
-    let _ = writeln!(out, "    }},");
+    let _ = writeln!(out, "}});\n");
+}
+
+pub(super) fn emit(out: &mut String, prog: &Program, machine: &MachineDecl) {
+    let _ = writeln!(out, "  protocol: defineProtocol({{");
+    let _ = writeln!(out, "    types: $values.types,");
     let _ = writeln!(
         out,
         "    args: {},",

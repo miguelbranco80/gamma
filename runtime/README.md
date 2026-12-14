@@ -53,6 +53,8 @@ Call `start()` to recover and drive pending work, then `await close()` to interr
 
 ## Protocol decoding
 
+`gamma build` creates a single type table with `defineValues`. Pure functions check arguments and results with it even in modules without a machine. The payment [direct-call tests](../04-bench/exp4-payments/boundary.test.ts) exercise the same range as the Lean proof.
+
 `gamma build` supplies `machine.protocol` from the program declarations using `defineProtocol`. Handwritten machines can supply their own. The store then checks arguments, context, current and migrated frames, consumed events, local transfers, queued commands and emitted messages before committing. A keyed service checks existing owned envelopes and outstanding commands on startup. The runner checks the entire pending claim group before transport, then checks a detached copy of the adapter reply before dispatch.
 
 The [decoder tests](tests/protocol.test.ts) corrupt the second of two pending commands. Neither is sent. A malformed external reply leaves the original claim dispatched so its existing recovery policy applies. A malformed record throws `ProtocolError` with the failing field path. Predicates can also raise `RefinementError`. Shape and type checks cannot establish the authenticity of well-formed evidence. Raw database writes, hand-built machines without protocols and direct calls to pure machine methods bypass some or all of these checks.

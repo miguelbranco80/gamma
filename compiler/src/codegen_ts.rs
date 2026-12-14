@@ -32,6 +32,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     let has_refinements = !refined_aliases.is_empty();
     let has_result = uses_result(prog);
+    let has_functions = !prog.functions.is_empty() || prog.imported_modules.iter().any(|m| !m.functions.is_empty());
     let local = prog.externals.iter().find(|e| e.is_local() &&
         prog.machine.as_ref().is_some_and(|m| m.uses.contains(&e.name)));
 
@@ -39,7 +40,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  arithmetic as $arith,");
         let _ = writeln!(out, "  createManagedMachine,");
-        let _ = writeln!(out, "  defineProtocol,");
+        let _ = writeln!(out, "  defineProtocol, defineValues,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
             let _ = writeln!(out, "  openTaskService, type ServiceOptions,");
             if local.is_some() {
@@ -68,10 +69,10 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "  type StepResult,");
         let _ = writeln!(out, "  type TimerSpec,");
         let _ = writeln!(out, "}} from {};\n", crate::json::string(runtime_import));
-    } else if has_refinements || has_result || uses_option(prog) || !prog.functions.is_empty() ||
-        prog.imported_modules.iter().any(|m| !m.functions.is_empty()) {
+    } else if has_refinements || has_result || uses_option(prog) || has_functions {
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  arithmetic as $arith,");
+        if has_functions { let _ = writeln!(out, "  defineValues,"); }
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
         }
@@ -82,6 +83,10 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             let _ = writeln!(out, "  type Result,");
         }
         let _ = writeln!(out, "}} from {};\n", crate::json::string(runtime_import));
+    }
+
+    if has_functions || prog.machine.is_some() {
+        protocol::emit_types(&mut out, prog);
     }
 
     // 1. Emit imported modules (types + namespaced `export const ModuleName = { ... }`)
@@ -97,7 +102,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     .map(|p| format!("{}: {}", to_camel(&p.name), ts_type(&p.ty)))
                     .collect();
                 let _ = writeln!(out, "  {}({}): {} {{", to_lower_camel(&f.name), params_s.join(", "), ts_type(&f.ret_ty));
-                emit_fn_body(&mut out, &f.body, 4, &sealed_records);
+                emit_checked_fn(&mut out, f, 4, &sealed_records);
                 let _ = writeln!(out, "  }},");
             }
             let _ = writeln!(out, "}};\n");
@@ -122,7 +127,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             params_s.join(", "),
             ts_type(&f.ret_ty)
         );
-        emit_fn_body(&mut out, &f.body, 2, &sealed_records);
+        emit_checked_fn(&mut out, f, 2, &sealed_records);
         let _ = writeln!(out, "}}\n");
     }
 
@@ -758,24 +763,35 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
     }
 }
 
-fn emit_fn_body(out: &mut String, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>) {
+fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: &BTreeSet<String>) {
+    let pad = " ".repeat(indent);
+    for param in &f.params {
+        let name = to_camel(&param.name);
+        let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{name}\");",
+            protocol::shape(&param.ty), f.name);
+    }
+    emit_fn_body(out, f, &f.body, indent, sealed_records);
+}
+
+fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>) {
     let pad = " ".repeat(indent);
     match expr {
         Expr::Block { lets, tail, .. } => {
             for l in lets {
                 let _ = writeln!(out, "{}const {} = {};", pad, to_camel(&l.name), emit_expr(&l.value, sealed_records));
             }
-            emit_fn_body(out, tail, indent, sealed_records);
+            emit_fn_body(out, f, tail, indent, sealed_records);
         }
         Expr::If { cond, then_expr, else_expr, .. } => {
             let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_fn_body(out, then_expr, indent + 2, sealed_records);
+            emit_fn_body(out, f, then_expr, indent + 2, sealed_records);
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_fn_body(out, else_expr, indent + 2, sealed_records);
+            emit_fn_body(out, f, else_expr, indent + 2, sealed_records);
             let _ = writeln!(out, "{}}}", pad);
         }
         other => {
-            let _ = writeln!(out, "{}return {};", pad, emit_expr(other, sealed_records));
+            let _ = writeln!(out, "{pad}return $values.value<{}>({}, {}, \"{}.result\");",
+                ts_type(&f.ret_ty), protocol::shape(&f.ret_ty), emit_expr(other, sealed_records), f.name);
         }
     }
 }

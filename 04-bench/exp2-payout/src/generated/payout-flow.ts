@@ -4,7 +4,7 @@
 import {
   arithmetic as $arith,
   createManagedMachine,
-  defineProtocol,
+  defineProtocol, defineValues,
   RefinementError,
   type AttemptId,
   type DispatchOptions,
@@ -23,6 +23,18 @@ import {
   type TimerSpec,
 } from "@gamma/runtime";
 
+const $values = defineValues({
+  ApprovalToken: ["record", { req: "String", approver: "String", epoch: "Nat" }],
+  RequestId: "String",
+  ReceiptId: "String",
+  Amount: ["refined", "Int", value => assertAmount(value as number)],
+  BudgetCheckHandle: ["record", { checkId: "String" }],
+  ComplianceCheckHandle: ["record", { checkId: "String" }],
+  DrainTarget: ["variants", { ToCancelled: null, ToRejected: "String" }],
+  PaymentV1: ["record", { token: "ApprovalToken", attempts: "Nat", safeUntil: "Instant" }],
+  PaymentV2: ["record", { token: "ApprovalToken", key: "String", attempts: "Nat", safeUntil: "Instant" }],
+});
+
 // --- imported module Approval (v1) ---
 // Approval:10
 declare const _ApprovalTokenBrand: unique symbol;
@@ -35,11 +47,15 @@ export interface ApprovalToken {
 
 export const Approval = {
   verify(req: string, who: string, sig: string, epoch: number): Result<ApprovalToken, string> {
+    req = $values.value("String", req, "verify.req");
+    who = $values.value("String", who, "verify.who");
+    sig = $values.value("String", sig, "verify.sig");
+    epoch = $values.value("Nat", epoch, "verify.epoch");
     const expected = $arith("+", $arith("+", $arith("+", "sig:", req), ":"), who);
     if ((((sig === expected) && (who !== "")) && (epoch > 0))) {
-      return ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const);
+      return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const), "verify.result");
     } else {
-      return ({ tag: "Err", value: "invalid_approval_signature" } as const);
+      return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Err", value: "invalid_approval_signature" } as const), "verify.result");
     }
   },
 };
@@ -90,7 +106,9 @@ export interface PaymentV2 {
 
 // payout.gamma:40
 export function upgradePayment(req: RequestId, p: PaymentV1): PaymentV2 {
-  return { token: p.token, key: $arith("+", "payout:", req), attempts: p.attempts, safeUntil: p.safeUntil };
+  req = $values.value("RequestId", req, "upgrade_payment.req");
+  p = $values.value("PaymentV1", p, "upgrade_payment.p");
+  return $values.value<PaymentV2>("PaymentV2", { token: p.token, key: $arith("+", "payout:", req), attempts: p.attempts, safeUntil: p.safeUntil }, "upgrade_payment.result");
 }
 
 export type PayoutFlowStateV1 =
@@ -290,17 +308,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   } },
 
   protocol: defineProtocol({
-    types: {
-      ApprovalToken: ["record", { req: "String", approver: "String", epoch: "Nat" }],
-      RequestId: "String",
-      ReceiptId: "String",
-      Amount: ["refined", "Int", value => assertAmount(value as number)],
-      BudgetCheckHandle: ["record", { checkId: "String" }],
-      ComplianceCheckHandle: ["record", { checkId: "String" }],
-      DrainTarget: ["variants", { ToCancelled: null, ToRejected: "String" }],
-      PaymentV1: ["record", { token: "ApprovalToken", attempts: "Nat", safeUntil: "Instant" }],
-      PaymentV2: ["record", { token: "ApprovalToken", key: "String", attempts: "Nat", safeUntil: "Instant" }],
-    },
+    types: $values.types,
     args: { req: "RequestId", amount: "Amount" },
     context: { req: "RequestId", amount: "Amount" },
     events: { Approve: ["record", { who: "String", sig: "String", epoch: "Nat" }], Cancel: null },

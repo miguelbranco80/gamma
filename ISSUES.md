@@ -36,7 +36,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **A proved helper can be called with the wrong amount.** [Changing the bank argument](journal/2026-12-14-which-amount.md) keeps the helper proof green. Require argument coverage for approval, post, lookup and the local ledger in both releases.
+- [x] **A proved helper can be called with the wrong amount (`d01abd1`, `a008a67`).** [Changing the bank argument](journal/2026-12-14-which-amount.md) keeps the helper proof green. CI now separately checks the arguments to approval, post, lookup and the local ledger in both releases. General frame-dependent arguments remain outside this fragment.
+- [ ] **Direct functions bypass declared input and output refinements.** [A JavaScript call](journal/2026-12-14-direct-function.md) supplied zero cents and a numeric payee to a pure function without opening a task service.
 - [x] **A fixed payment misses fee changes above the sample (`0a3d366`, `c1a0e2c`).** [An extra cent at 20,000](journal/2026-12-14-unsampled-fee.md) passes the composed payment model. [Calculation proofs and observed orders](04-bench/exp4-payments/README.md#prove-the-payment-calculation) now cover both releases and require audited counterexamples. Proving the translation itself remains open.
 
 - [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.

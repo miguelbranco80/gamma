@@ -20,6 +20,16 @@ Both workspace commands build fresh TypeScript bindings in `generated/`. No exte
 
 ## Call from TypeScript
 
+If you only need a calculation, import the checked helper directly. Calls validate arguments and results at runtime. They do not submit an order.
+
+```ts
+import { payment } from "./generated/payout.ts";
+const order = payment("preview-1", "Ann", "CHF", 10001);
+// order.fee is 100 and order.net is 9901
+```
+
+For durable work, open the compiled service and use its ticket API.
+
 ```ts
 import { openPayout } from "./generated/payout.ts";
 import { writerProgram } from "./generated/writer.ts";

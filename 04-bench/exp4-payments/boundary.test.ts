@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { InstanceNotFoundError, ProtocolError, RefinementError } from "@gamma/runtime";
-import { openPayout } from "./generated/payout.ts";
+import { fee, payment, openPayout } from "./generated/payout.ts";
 import { writerProgram } from "./generated/writer.ts";
 import { compile } from "./compile.ts";
 import { Recipients } from "./providers.ts";
@@ -170,4 +170,14 @@ test("losing the local waiting address blocks reopening the affected release", a
     assert.equal(inspect.prepare("DELETE FROM local_calls WHERE caller = ?").run(id).changes, 1);
     assert.throws(() => openPayout(opts), /outstanding requests/);
   } finally { inspect.close(); }
+});
+
+test("the pure payment binding checks the domain of the proof even without opening a service", () => {
+  for (const invalid of [0, -1, 1.5, 1e12 + 1, Infinity, NaN]) {
+    assert.throws(() => fee(invalid), RefinementError);
+    assert.throws(() => payment(id, "Ann", "CHF", invalid), RefinementError);
+  }
+  // @ts-expect-error a JavaScript caller can pass the wrong payee type
+  assert.throws(() => payment(id, 123, "CHF", 10001), { name: "ProtocolError", path: "payment.payee" });
+  assert.deepEqual(payment(id, "Ann", "CHF", 10001), { operation: id, ...order, fee: 100, net: 9901 });
 });

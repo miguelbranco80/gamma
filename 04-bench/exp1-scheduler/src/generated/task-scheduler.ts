@@ -4,7 +4,7 @@
 import {
   arithmetic as $arith,
   createManagedMachine,
-  defineProtocol,
+  defineProtocol, defineValues,
   type AttemptId,
   type DispatchOptions,
   type DurableAcceptance,
@@ -20,6 +20,11 @@ import {
   type StepResult,
   type TimerSpec,
 } from "@gamma/runtime";
+
+const $values = defineValues({
+  ChildHandle: ["record", { childId: "String" }],
+  DrainTarget: ["variants", { ToCancelled: null, ToTimedOut: null }],
+});
 
 // scheduler.gamma:31
 export interface ChildHandle {
@@ -163,10 +168,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   } },
 
   protocol: defineProtocol({
-    types: {
-      ChildHandle: ["record", { childId: "String" }],
-      DrainTarget: ["variants", { ToCancelled: null, ToTimedOut: null }],
-    },
+    types: $values.types,
     args: { taskId: "String", childId: "String", safeWindowMs: ["Option", "Duration"] },
     context: { taskId: "String" },
     events: { Cancel: null, Approve: "String", RetryChild: null, Ping: null },

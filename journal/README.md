@@ -91,3 +91,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 25. [The missing cent](2026-12-14-intermediate-cent.md) follows an out-of-range temporary back to an incorrect but valid payment.
 26. [A name changed while compiling](2026-12-14-string-roundtrip.md) checks Unicode from a Gamma literal to a reopened record.
 27. [Which amount reached the helper?](2026-12-14-which-amount.md) checks the actual command against the original task inputs.
+28. [A pure call had a different input domain](2026-12-14-direct-function.md) exercises JavaScript bindings without starting recovery.

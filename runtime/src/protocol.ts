@@ -46,7 +46,7 @@ function object(value: unknown, path: string): Record<string, unknown> {
 /** Check the same declared shapes at admission, persistence and delivery.
  * Exact record keys prevent JSON serialization from silently dropping fields.
  * Callers decode external data into detached values before passing it here. */
-export function defineProtocol(layout: Layout) {
+export function defineValues(types: Fields) {
   function record(fields: Fields, value: unknown, path: string) {
     const obj = object(value, path);
     for (const [key, type] of Object.entries(fields)) {
@@ -78,8 +78,8 @@ export function defineProtocol(layout: Layout) {
           if (Number.isSafeInteger(value) && Number(value) >= 0) return;
           break;
         default:
-          if (!Object.hasOwn(layout.types, type)) fail(path, "a known type");
-          return check(layout.types[type]!, value, path);
+          if (!Object.hasOwn(types, type)) fail(path, "a known type");
+          return check(types[type]!, value, path);
       }
       fail(path, type);
     }
@@ -111,6 +111,21 @@ export function defineProtocol(layout: Layout) {
       }
     }
   }
+
+  return {
+    types, record, variant, check,
+    value<T>(type: Shape, value: T, path: string): T {
+      // Snapshot data before validation. A JavaScript caller may supply
+      // getters which return different values on subsequent reads.
+      const data = value !== null && typeof value === "object" ? structuredClone(value) : value;
+      check(type, data, path);
+      return data;
+    },
+  };
+}
+
+export function defineProtocol(layout: Layout) {
+  const { record, variant, check } = defineValues(layout.types);
 
   function operation(kind: string) {
     if (!Object.hasOwn(layout.operations, kind)) fail(kind, "a declared operation");

@@ -163,3 +163,32 @@ machine Labels {
     assert.match(check.stderr, reason);
   }
 });
+
+test("a pure library validates direct JavaScript arguments, helper calls and computed results", async t => {
+  const { input } = fixture(t);
+  const binding = path.join(path.dirname(input), "orders.ts");
+  writeFileSync(input, `module Orders
+version 1
+type Cents = Int where self > 0 && self <= 1000000000000
+type Order { payee: String, gross: Cents }
+fn amount(order: Order) -> Cents { order.gross }
+fn format(gross: Cents) -> Order { Order { payee: "Ann", gross: gross } }
+fn divide(gross: Cents) -> Cents { gross / 2 }
+fn via(gross: Cents) -> Order { format(gross - gross) }
+fn invalid(gross: Cents) -> Order { Order { payee: "Ann", gross: gross - gross } }`);
+  const run = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+    { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const lib = await import(pathToFileURL(binding).href);
+  assert.equal(lib.amount({ payee: "Ann", gross: 10001 }), 10001);
+  assert.deepEqual(lib.format(1), { payee: "Ann", gross: 1 });
+  assert.throws(() => lib.amount({ payee: 42, gross: 1 }), { name: "ProtocolError", path: "amount.order.payee" });
+  assert.throws(() => lib.amount({ payee: "Ann", gross: 1, more: 2 }), { name: "ProtocolError" });
+  assert.throws(() => lib.format(-1), { name: "RefinementError" });
+  assert.throws(() => lib.divide(1), { name: "RefinementError" });
+  assert.throws(() => lib.via(42), { name: "RefinementError" });
+  assert.throws(() => lib.invalid(42), { name: "RefinementError" });
+  let reads = 0;
+  assert.equal(lib.amount({ payee: "Ann", get gross() { return ++reads === 1 ? 200 : 0; } }), 200);
+  assert.equal(reads, 1);
+});
