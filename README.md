@@ -12,6 +12,8 @@ Named after the **Euler–Mascheroni constant** ($\gamma \approx 0.5772156649\ld
 
 Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#call-from-typescript) or [run Gamma as the main program](04-bench/exp4-payments/README.md#run-gamma-as-the-main-program). Both use the same source and local test recipients.
 
+[Can the same guarantees survive a different application?](04-bench/generalization.md) compares payout with competing edits to a published file.
+
 ## Layout
 
 ```text

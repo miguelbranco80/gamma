@@ -8,6 +8,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 ## Controlled experiments
 
+- [Payout and publishing](generalization.md) tests operation identity, public promises and two callers sharing a worker.
+
 - [Two payments and one compiled Writer](exp4-payments/README.md) runs both halves from Gamma source, compares both deployments and [checks the shared handoff in TLC](exp4-payments/README.md#model-the-participants-together).
 
 - [One Writer serving two payouts](exp3-embedding/README.md) compares Rust and TypeScript decisions through SQLite restarts, checks the composed model with TLC and uses Lean and Z3 for smaller claims. [Five scripted releases](exp3-embedding/README.md#five-scripted-releases) expose a client error invisible to that model.

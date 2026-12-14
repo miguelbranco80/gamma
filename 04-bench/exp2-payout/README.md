@@ -28,6 +28,8 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
 | `tests/language-mutants.test.ts` | Mutants `P1`–`P6`: `sealed type` (`E0503`), expression type-checker (`E0110`), `where` refinements (`E0109` + `RefinementError`), deciding parallel leak (`E0204` vs `tsc`), cross-type close (`E0207`), borrowing `if let` soundness (`E0209` + `E0606`) |
 | `tests/verify-tla.test.ts` | Drain refactor, clean TLC run, 4 TLC mutant groups (`PT1`–`PT4`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
 
+The [correlation tests](tests/correlation.test.ts) also check what is still running at an idempotent recipient after `Cancel`. This caught a [wrong-job edit](../../journal/2026-12-14-wrong-cancellation.md) that left the generated model unchanged.
+
 ## How to Run
 
 From the repository root (after `npm install` and `npm run build:compiler`):

@@ -52,3 +52,39 @@ test("an early timer or a worker running an older version cannot change the enve
   assert.deepEqual(store.getState("a")?.state, before);
   assert.equal(send({ kind: "Cancel" }).state.tag, "Draining");
 });
+
+test("Cancelled leaves no job running at an idempotent checks service", t => {
+  for (const first of ["budget", "compliance"]) {
+    for (const retry of [false, true]) {
+      const { store, send } = fixture(t);
+      const active = new Set(["a:budget", "a:compliance", "other:compliance"]);
+      assert.equal(send({ kind: "Cancel" }).state.tag, "Draining");
+      const requests = store.claimPendingOutbox("a", 1001);
+      assert.equal(requests.length, 2);
+      const ordered = [first, first === "budget" ? "compliance" : "budget"];
+      for (const [index, check] of ordered.entries()) {
+        const kind = "Checks.cancel_" + check;
+        let request = requests.find(c => c.kind === kind)!;
+        assert.ok(request);
+        if (retry) {
+          assert.equal(send({ kind: kind + "::UncertainCrash", attemptId: request.attemptId,
+            claimGen: request.claimGen }).state.tag, "Draining");
+          const again = store.claimPendingOutbox("a", 1002);
+          assert.equal(again.length, 1);
+          assert.equal(again[0]!.kind, kind);
+          assert.deepEqual(again[0]!.payload, request.payload);
+          request = again[0]!;
+        }
+        // A real idempotent recipient may confirm absence even for an unknown ID.
+        const { req, checkId } = request.payload as { req: string; checkId: string };
+        assert.equal(req, "a");
+        active.delete(checkId);
+        const { state } = send({ kind: kind + "::Drained", attemptId: request.attemptId,
+          claimGen: request.claimGen });
+        assert.equal(state.tag, index === 0 ? "Draining" : "Cancelled");
+        assert.ok(!active.has("a:" + check), "recipient still running " + check);
+      }
+      assert.deepEqual([...active], ["other:compliance"]);
+    }
+  }
+});
