@@ -95,9 +95,34 @@ function verify({ name, binding, file, required }) {
   }
 }
 
+// Keep required witnesses outside the generator. A passing report for a
+// subset of the controls cannot replace the complete composition check.
+function composition() {
+  const dest = path.join(out, "payments");
+  const required = {
+    reference: "bounded", "preserve-amount": "bounded", "forget-head": "Ownership",
+    "wrong-net": "Arguments", "skip-posting": "Reply", "expose-posted": "Views",
+    "wrong-wait": "UpgradePreserves", "absent-ack": "Admits", "no-verifier": "Reply",
+    "no-progress-assumption": "Completes",
+  };
+  if (!gate("Combined payout and Writer", process.execPath, "04-bench/exp4-payments/verify-composition.ts",
+      "--out", dest)) return;
+  const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
+  for (const [control, claim] of Object.entries(required)) {
+    const evidence = report.results.find(entry => entry.control === control);
+    const ok = report.ok === true && evidence?.ok === true && evidence?.actual === claim && evidence.states > 0 &&
+      (claim === "bounded" || (evidence.trace.length > 0 &&
+        report.properties.includes((claim === "Completes" ? "PROPERTY " : "INVARIANT ") + claim)));
+    results.push({ name: "Payments " + control + " (" + claim + ")", ok, states: evidence?.states });
+    if (!ok) annotate("04-bench/exp4-payments/verify-composition.ts", 1,
+      "Missing required evidence for " + control + " (" + claim + ")");
+  }
+}
+
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
     for (const program of programs) verify(program);
+    composition();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Process recovery", "npm", "run", "test:app");
@@ -110,7 +135,7 @@ try {
 } finally {
   const ok = results.every(r => r.ok);
   writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ok, results }, null, 2) + "\n");
-  const summary = ["## Gamma verification", "", ...results.map(r => "- " + (r.ok ? "PASS" : "FAIL") + "  " + r.name)].join("\n") + "\n";
+  const summary = ["## Gamma verification", "", ...results.map(r => "- " + (r.ok ? "PASS" : "FAIL") + "  " + r.name + (r.states ? " (" + r.states + " states explored)" : ""))].join("\n") + "\n";
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   console.log("\n" + summary + "\nEvidence in " + out);
   if (!ok) process.exitCode = 1;

@@ -42,7 +42,7 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_a
 npm run verify:tla        # TLC safety and progress checks plus SQLite trace replay (JDK + tools/tla2tools.jar)
 ```
 
-[Local and hosted verification](scripts/verify.mjs) uses Node 24, Rust, a JDK and `tools/tla2tools.jar` or an absolute `TLC_JAR`. The [workflow](.github/workflows/verify.yml) pins the TLC download and checks its SHA-256. Each `npm run verify` writes a fresh `gamma-reports/verify-*/` directory with the gate summary, models, [bounded results](compiler/README.md#checking-a-contract) and available counterexamples. The required property names live outside the examples. Review changes to their formulas separately.
+[Local and hosted verification](scripts/verify.mjs) uses Node 24, Rust, a JDK and `tools/tla2tools.jar` or an absolute `TLC_JAR`. The [workflow](.github/workflows/verify.yml) pins the TLC download and checks its SHA-256. Each `npm run verify` writes a fresh `gamma-reports/verify-*/` directory with the gate summary, models, [bounded results](compiler/README.md#checking-a-contract) and available counterexamples. The [combined payment model](04-bench/exp4-payments/README.md#model-the-participants-together) and its required failure controls run alongside single-machine checks. Find their reports under `payments/`. The required property names live outside the examples. Review changes to their formulas separately.
 
 
 ## Where to start

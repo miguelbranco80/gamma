@@ -59,7 +59,7 @@ npm --workspace gamma-exp4-payments run verify:composition
 npm --workspace gamma-exp4-payments run verify:composition -- --only forget-head
 ```
 
-Use the root prerequisites above. The [driver](verify-composition.ts) recompiles all three source files in fresh directories. It prints a results directory containing `report.json`, Gamma source, `Payments.tla`, its [configuration](Payments.cfg), and the TLC log for each case. Specify `--out NEW_DIR` to keep the report at a chosen path.
+The root `npm run verify` requires every control below. Each result includes its own replay command in `payments/report.json` alongside the per-case directories. Use the root prerequisites above. The [driver](verify-composition.ts) recompiles all three source files in fresh directories. It prints a results directory containing `report.json`, Gamma source, `Payments.tla`, its [configuration](Payments.cfg), and the TLC log for each case. Specify `--out NEW_DIR` to keep the report at a chosen path.
 
 [The finite environment](samples.ts) calls the compiled initializers, handlers, migration and both views on two specific payments. Both are for 10,001 CHF cents with fee 100. They have different payees, operation IDs, permits, postings and ledger entries. The projection compares the concrete values with independent expectations and carries the result, the command kind, source line and caller identities into TLA+. A new unsupported handler or saved frame fails projection.
 
