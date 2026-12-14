@@ -44,6 +44,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Intermittent tool error on unreachable payment.** [A hosted run](https://github.com/miguelbranco80/gamma/actions/runs/49285479427) reported `E0808` in place of `E0814`. Six consecutive local runs with the same TLC jar produced both expected unreachable witnesses. Keep the full search and each witness log in `policy-refusal/`. A tool failure must still block the run.
 - [x] **Incomplete reports could count as completed (`1334fbf`).** A synthetic TLC success message with ten states still queued passed both CLI readers. Require a final zero queue after completion and keep partial state counts only for diagnosis.
 - [x] **The composed model hid an infinite poll (`d5ffc8c`).** [Repeated identical replies](journal/2026-12-14-identical-replies.md) could look like the worker had never run. Removing the ledger confirmation promise should invalidate completion in both deployments.
 - [x] **Closing a handle and guaranteeing progress are different (`8393afa`).** The generated single-machine model used to give closing and expiry replies special fairness. [The cancellation experiment](journal/2026-12-14-an-answer-isnt-a-promise.md) separates permission to close from delivery progress.

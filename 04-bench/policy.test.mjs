@@ -20,9 +20,10 @@ function app(t, folder, file, policy) {
   copyFileSync(join(origin, dependency), join(dir, dependency));
   const input = join(dir, file);
   const rules = join(origin, policy);
-  function verify(code, expected, withPolicy = true) {
+  function verify(code, expected, withPolicy = true, out) {
     writeFileSync(input, code);
     const args = ["verify", input, "--json", ...(withPolicy ? ["--policy", rules] : [])];
+    if (out) args.push("--out", out);
     const cli = spawnSync(gamma, args, { encoding: "utf8" });
     assert.ifError(cli.error);
     const report = JSON.parse(cli.stdout);
@@ -81,13 +82,17 @@ for (const name of ["budget", "compliance"]) {
 }
 
 test("an implementation that rejects every payment cannot pass by avoiding the bank", t => {
-  const { source, verify, rules } = app(t, "exp2-payout", "payout.gamma", "payout.policy");
+  const { source, verify, rules, dir } = app(t, "exp2-payout", "payout.gamma", "payout.policy");
   const refusal = source.replace(/Ok\(token\) => \{[\s\S]+?\n        \}/, 'Ok(token) => enter Rejected("closed")');
   assert.notEqual(refusal, source);
-  const result = verify(refusal, "unverified");
-  assert.equal(result.diagnostics[0].code, "E0814");
-  assert.equal(result.diagnostics[0].file, rules);
-  assert.equal(result.witnesses[0].name, "Reach_can_issue_payment");
+  const out = process.env.GAMMA_REFUSAL_EVIDENCE ?? join(dir, "refusal");
+  const result = verify(refusal, "unverified", true, out);
+  const why = JSON.stringify(result.diagnostics);
+  assert.deepEqual(result.diagnostics.map(d => [d.code, d.file]),
+    [["E0814", rules], ["E0814", rules]], why);
+  assert.deepEqual(result.witnesses.map(w => [w.name, w.status]), [
+    ["Reach_can_issue_payment", "unreachable"], ["Reach_retry_after_crash", "unreachable"],
+  ], why);
 });
 
 test("a grant is required, but a lie in one client view is invisible to a protocol-only check", t => {

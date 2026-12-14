@@ -22,7 +22,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal and skip a second payout lookup. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.
 
-[Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC.
+[Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC. The full verification archive keeps the refusal model and both unreachable searches under `policy-refusal/`. Both must be unreachable. A missing verdict or a tool failure fails this test.
 
 [Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
 

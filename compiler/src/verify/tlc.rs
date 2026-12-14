@@ -207,7 +207,8 @@ impl Outcome {
             .log
             .lines()
             .find(|l| l.starts_with("Error: "))
-            .or_else(|| self.log.lines().next())
+            .or_else(|| self.log.lines().rev().find(|l| l.contains(" distinct states found")))
+            .or_else(|| self.log.lines().next_back())
             .unwrap_or("no output");
         format!("TLC did not finish successfully. {message}")
     }
@@ -275,6 +276,7 @@ mod tests {
         }
         let counterexample = Outcome::read(false, unfinished);
         assert_eq!(counterexample.distinct, Some(2));
+        assert!(counterexample.error().contains("10 states left on queue."));
         assert!(!Outcome::read(false, good.into()).complete);
         assert!(!Outcome::read(true, String::new()).complete);
         assert!(!Outcome::read(true, format!("{good}\nError: Java exception")).complete);
