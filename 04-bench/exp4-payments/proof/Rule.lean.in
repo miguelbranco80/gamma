@@ -1,0 +1,9 @@
+-- Business rule. The two inequalities specify rounding independently of division.
+open Gamma
+
+def correctPayment (operation payee currency : String) (gross : Int) : Prop :=
+  let p := compute operation payee currency gross
+  safe operation payee currency gross ∧
+  p.f_operation = operation ∧ p.f_payee = payee ∧ p.f_currency = currency ∧
+  p.f_gross = gross ∧ 100 * p.f_fee ≤ gross ∧ gross < 100 * (p.f_fee + 1) ∧
+  0 < p.f_net ∧ p.f_fee + p.f_net = gross

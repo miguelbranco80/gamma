@@ -47,6 +47,8 @@ fn double(x: Int) -> Int { x * 2 }
 ```
 Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Integer division truncates toward zero. Division by zero aborts execution. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
+For a small straight-line subset, [`gamma lean`](compiler/README.md#exporting-a-pure-function) emits the function and separate conditions for safe arithmetic. A proof must establish both the conditions and a requirement for the result.
+
 ---
 
 ## Layer 2 — Wall to the outside world

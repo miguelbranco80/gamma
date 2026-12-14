@@ -2,6 +2,7 @@ mod ambiguity;
 mod ast;
 mod checker;
 mod compat;
+mod codegen_lean;
 mod codegen_tla;
 mod codegen_ts;
 mod decision;
@@ -21,11 +22,12 @@ use std::time::Instant;
 
 fn print_usage() {
     eprintln!(
-        "gamma {} — flat Bet 1 static checker, TypeScript compiler, and TLA+ exporter\n\n\
+        "gamma {} — standalone compiler, TLA+ and pure Lean exporter\n\n\
          usage:\n  \
            gamma check <file.gamma>\n  \
            gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
+           gamma lean <file.gamma> <function>\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
            gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
@@ -148,6 +150,19 @@ fn main() {
                     prog.functions.len(),
                     started.elapsed().as_secs_f64() * 1000.0
                 );
+            }
+        }
+        "lean" => {
+            if args.len() != 4 {
+                print_usage();
+                process::exit(2);
+            }
+            match codegen_lean::emit(&module, &args[3]) {
+                Ok(text) => print!("{text}"),
+                Err(d) => {
+                    eprintln!("{input_path}: {d}");
+                    process::exit(1);
+                }
             }
         }
         "explain" => {

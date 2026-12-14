@@ -6,6 +6,7 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
+- **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
@@ -36,6 +37,22 @@ npx gamma --version       # verifies workspace CLI wrapper (`compiler/bin/gamma`
 ```
 
 Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on `PATH` inside npm scripts (`gamma check ...`, `gamma build ...`, `gamma tla ...`).
+
+## Exporting a pure function
+
+From the repository root after building, with Lean 4.22.0 on PATH or an absolute `LEAN` path, reproduce the payment proof in a fresh directory.
+
+```bash
+app=04-bench/exp4-payments
+out=$(mktemp -d)
+compiler/bin/gamma lean "$app/payout.gamma" payment > "$out/Payment.lean" &&
+  cat "$app/proof/Rule.lean.in" "$app/proof/Preserve.lean.in" >> "$out/Payment.lean" &&
+  "${LEAN:-lean}" -DwarningAsError=true "$out/Payment.lean"
+```
+
+The [exporter](src/codegen_lean.rs) emits `Gamma.compute` and `Gamma.safe` in positional parameter order. Prove `safe` **as part of the conclusion** under an independently specified input domain. It checks input and output refinements, integer range at each intermediate step and nonnegative dividends for agreement with truncating division. A successful export alone makes no claim about the result.
+
+The fragment includes integer and string parameters, simple integer bounds on aliases, lexical lets, local nonrecursive scalar helpers, `+`, `-`, `*`, division by a positive integer literal and a scalar or flat record result. Only string passthrough is supported. Unhandled syntax, recursion, excessive unfolding and unsupported types fail with `E0810`. The exporter uses the checked syntax and trusts the parser and translation. There is no proof of equivalence with generated TypeScript, use at a particular call site, or external side effects.
 
 ## Comparing releases
 

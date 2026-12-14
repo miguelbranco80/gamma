@@ -60,6 +60,10 @@ cd 04-bench/exp4-payments
 
 Repeat the status line until `Paid`. Send EOF and run the same command to reopen the saved ticket. `--manual` turns off background work for reproducible steps. The [process tests](process.test.ts) exercise startup, rejection of raw dispatch, recovery, ownership and shutdown. See [the command reference](../../compiler/README.md#running-a-service) for the trusted input boundary. This example uses an independent local database for the fake recipients.
 
+## Prove the payment calculation
+
+[Run the Lean check](../../compiler/README.md#exporting-a-pure-function) against the source helper. The [rule](proof/Rule.lean.in) requires the original operation, customer-selected payee, currency and gross. It requires a fee of exactly one percent rounded down, a positive net and conservation of cents. The [proof](proof/Preserve.lean.in) also checks the exported safety conditions for every amount from 1 to 1,000,000,000,000 cents. See [why the model missed a one-cent change](../../journal/2026-12-14-unsampled-fee.md).
+
 ## Model the participants together
 
 ```bash

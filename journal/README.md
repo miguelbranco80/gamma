@@ -85,3 +85,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 19. [Which version did we compare?](2026-12-14-actual-previous-release.md) distinguishes a declared history from the actual release.
 20. [The approval was a number](2026-12-14-approval-shape.md) separates runtime decoding from checking a provider's claim.
 21. [A valid string arrived for the wrong customer](2026-12-14-same-string.md) follows a crossed bank receipt into a public view.
+22. [The extra cent that passed 862 states](2026-12-14-unsampled-fee.md) compares the finite model with a Lean proof over all admitted amounts.

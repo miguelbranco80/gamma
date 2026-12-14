@@ -1,0 +1,7 @@
+theorem payment_preserved (operation payee currency : String) (gross : Int)
+    (low : 1 ≤ gross) (high : gross ≤ 1000000000000) :
+    correctPayment operation payee currency gross := by
+  simp only [correctPayment, safe, inRange, compute, true_and]
+  omega
+
+#print axioms payment_preserved
