@@ -40,6 +40,14 @@ export function renderSummary(results) {
     summary.push("", "### Request proofs", "",
       `Lean checked ${r.goals} theorems over ${r.checks} command projections and ${r.controls} paired controls. Each control proves rejection before and admission after one change. Compiled predicates and Lean agree in ${r.cases} comparisons. Pairing the changed publisher with the original proof exposes ${r.disagreements} different answers. See requests/report.json. The history theorem assumes a current base comparison and fresh revisions.`);
   }
+  for (const r of results.filter(r => r.workerModels && r.ok)) {
+    summary.push("", "### Managed worker", "",
+      `TLC checked ${r.workerModels} finite applications and ${r.controls} model controls. SQLite agreed on ${r.snapshots} projected snapshots and ${r.deliveries} separate deliveries. A changed payment ID passed the projection and failed the independent request check. See worker/results.json and each comparison.json.`);
+  }
+  for (const r of results.filter(r => r.schedule && r.ok)) {
+    summary.push("", "### Wake selection", "",
+      `Lean checked ${r.schedule} for fixed row sets and arbitrary integer times. SQLite reproduced ${r.witnesses} proved counterexamples to changed rules. This trusts the translation and excludes callback delivery. See wake/report.json.`);
+  }
   const owners = results.filter(r => r.owner && r.ok);
   if (owners.length) {
     summary.push("", "### Owner policies", "",

@@ -139,3 +139,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 73. [Can one worker drive four models?](2026-12-14-can-one-worker-drive-four-models.md) gives the worker responsibility for progress and checks its failure modes.
 74. [One hundred and eleven snapshots](2026-12-14-one-hundred-eleven-snapshots.md) replays worker decisions and shows what changing a payment ID does to the comparison.
 75. [What a wake proof covers](2026-12-14-what-a-wake-proof-covers.md) separates the earliest eligible instant from delivery of the wake.
+76. [What the worker evidence needs to say](2026-12-14-evidence-for-the-worker.md) checks the archived claims, projections and counterexamples as well as the exit codes.

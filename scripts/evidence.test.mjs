@@ -134,3 +134,16 @@ test("a progress report or ten remaining states cannot establish completion", ()
   ]) assert.equal(tlcSummary(log, 0).success, false, log);
   assert.equal(tlcSummary(good, 1).success, false);
 });
+
+test("summary keeps host-model and scheduling evidence separate from their limits", () => {
+  const worker = { name: "Worker", ok: true, workerModels: 4, snapshots: 111, deliveries: 185, controls: 9 };
+  const wake = { name: "Wake", ok: true, schedule: "schedule_sound", witnesses: 5 };
+  const good = renderSummary([worker, wake]);
+  assert.match(good, /111 projected snapshots and 185 separate deliveries/);
+  assert.match(good, /changed payment ID passed/);
+  assert.match(good, /5 proved counterexamples/);
+  assert.match(good, /excludes callback delivery/);
+  const bad = renderSummary([{ ...worker, ok: false }, { ...wake, ok: false }]);
+  assert.match(bad, /Failed/);
+  assert.doesNotMatch(bad, /SQLite agreed|Lean checked schedule_sound/);
+});

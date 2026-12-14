@@ -4,6 +4,7 @@ import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mj
 import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
+import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -327,6 +328,24 @@ function composition() {
   }
 }
 
+function workerChecks() {
+  const folder = "04-bench/exp7-pi/driver/model/";
+  for (const [name, file, target, audit] of [
+    ["Shared worker models and SQLite replay", "check.mjs", "worker", workerEvidence],
+    ["Lean wake selector and SQLite witnesses", "prove.mjs", "wake", scheduleEvidence],
+  ]) {
+    const dest = path.join(out, target);
+    if (!gate(name, process.execPath, folder + file, dest)) continue;
+    const entry = { name: "Evidence for " + target, ok: false };
+    try {
+      Object.assign(entry, audit(dest), { ok: true });
+    } catch (error) {
+      annotate("scripts/worker-evidence.mjs", 1, target + " evidence incomplete or inconsistent. " + String(error).slice(0, 700));
+    }
+    results.push(entry);
+  }
+}
+
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
     compatibility();
@@ -344,6 +363,7 @@ try {
     }
     composition();
     sharedComposition();
+    workerChecks();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Applications built from the guides", process.execPath, "04-bench/exp6-first-use/verify.mjs", path.join(out, "first-use"));

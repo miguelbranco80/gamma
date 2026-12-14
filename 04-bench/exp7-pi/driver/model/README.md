@@ -15,6 +15,8 @@ node 04-bench/exp7-pi/driver/model/tiny.mjs
 
 Give `check.mjs` an unused directory as its sole argument to keep the generated models, configurations, logs, DOT graphs and `results.json`. Without an argument it works in temporary storage. The separate [two-state probe](Tiny.tla) compares versions of TLC.
 
+The repository's [CI checks](../../../../scripts/README.md#read-a-result) run `check.mjs` and `prove.mjs`, audit the graphs and proofs and retain the results under `worker/` and `wake/`.
+
 ## What was checked
 
 [The builder](build.mjs) runs `gamma tla` and `gamma build` on the same source. It reads timer names, handlers and possible replies from the binding and extracts literal read and write modes from the emitted protocol layout. It checks those names against the exported event relation. The worker extends the generated module and uses `Init`, `StepForEvent`, `TypeOK` and the named claims. Its configuration selects `ManagedSpec`. The application's `Spec` and `Fairness` are never conjoined with it.
