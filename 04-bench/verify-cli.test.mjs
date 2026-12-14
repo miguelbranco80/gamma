@@ -94,3 +94,30 @@ test("static errors, unmodeled decisions, missing claims and missing tools never
   assert.equal(noJar.status, "unverified");
   assert.equal(noJar.diagnostics[0].code, "E0808");
 });
+
+test("compat compares actual releases including each tree's own imports", t => {
+  const { input } = fixture(t);
+  const app = path.join(import.meta.dirname, "exp4-payments");
+  const prior = path.join(app, "payout.gamma");
+  const next = readFileSync(path.join(app, "payout-v2.gamma"), "utf8");
+  const protocol = readFileSync(path.join(app, "protocol.gamma"), "utf8");
+  function compare(candidate, library = protocol, original = prior) {
+    writeFileSync(input, candidate);
+    writeFileSync(path.join(path.dirname(input), "protocol.gamma"), library);
+    const proc = spawnSync(gamma, ["compat", original, input, "--json"], { encoding: "utf8" });
+    assert.ifError(proc.error);
+    const report = JSON.parse(proc.stdout);
+    assert.equal(proc.status, report.status === "compatible" ? 0 : 1);
+    return report;
+  }
+  assert.equal(compare(next).status, "compatible");
+  const wrong = compare(next.replace("Posting(s) => Posting", "Posting(s) => Looking"));
+  assert.equal(wrong.status, "incompatible");
+  assert.ok(wrong.diagnostics.some(d => d.file === input && d.code === "E0415" && /Bank.post::Posted/.test(d.message)));
+  const dependency = compare(next, protocol.replace("self > 0", "self > 10"));
+  assert.ok(dependency.diagnostics.some(d => d.code === "E0412"));
+  assert.equal(compare(next.replace("view v1", "view v3")).diagnostics[0].code, "E0416");
+  assert.equal(compare(next, protocol, input + ".missing").status, "invalid");
+  assert.equal(compare("module Unfinished").status, "invalid");
+  assert.equal(compare(next.replace('status: "Posted"', 'status: "Pending"')).status, "compatible");
+});

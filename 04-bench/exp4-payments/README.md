@@ -100,6 +100,8 @@ The two faithful executions reach the end of 12 observations plus the initial st
 
 [The upgrade test](release.test.ts) stops release 1 at each of the five saved states. Release 2 must produce the same two client answers before recovery, preserve every active outbox command and finish the original request with one post and one storage write. Reopening the upgraded store with release 1 must fail. Run `node --test 04-bench/exp4-payments/release.test.ts` after building the bindings.
 
+Run `npx gamma compat 04-bench/exp4-payments/payout.gamma 04-bench/exp4-payments/payout-v2.gamma --json` for the [structural checks](../../compiler/README.md#comparing-releases). The root CI command pins the original source and its protocol import to the SHA-256 digests from `2d1479e`. A future version that changes the shared declarations needs its own copy of the dependency. See `compatibility.json` in the verification artifacts for both expected and actual digests. A change to these pins still needs human review.
+
 ## Compare both entry points
 
 Run `node --test 04-bench/exp4-payments/parity.test.ts` after the workspace build. [The comparison](parity.test.ts) withholds a bank acknowledgment until the other caller is waiting for storage. The parent checks both durable bank rows and the outstanding claim, then kills the Gamma process with SIGKILL. It kills the next process after only one caller has received ledger evidence. The TypeScript host closes its service at the corresponding points. The OS and the local filesystems stay running.

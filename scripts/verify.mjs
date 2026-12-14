@@ -1,5 +1,6 @@
 // Local and CI use the same gates. Pin the required contract outside the
 // implementation. Verification must fail when a promised rule disappears.
+import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -95,6 +96,33 @@ function verify({ name, binding, file, required }) {
   }
 }
 
+// The historical fixture and its only import are shared with the experiment.
+// Pin their released bytes so a changed dependency cannot silently appear on
+// both sides of a compatibility comparison in a shallow CI checkout.
+function compatibility() {
+  const base = "04-bench/exp4-payments/";
+  const previous = base + "payout.gamma", candidate = base + "payout-v2.gamma";
+  const release = "2d1479ea7eae37e36ae96ab4642d4f1085cbfbe9";
+  const expected = {
+    "payout.gamma": "8a11174f5fb42238b58600251d36645ef8c9e50b48452a7cef187f8286dafb03",
+    "protocol.gamma": "211fb80060ed833ce4ab6ce087f92a50cef8e17b21fc8129e939d1856bda96cf",
+  };
+  const hashes = {};
+  for (const [file, hash] of Object.entries(expected)) {
+    const actual = createHash("sha256").update(readFileSync(base + file)).digest("hex");
+    hashes[file] = actual;
+    results.push({ name: "Released input " + file, ok: actual === hash });
+    if (actual !== hash) annotate(base + file, 1, "Fixture differs from release " + release);
+  }
+  const run = spawnSync(gamma, ["compat", previous, candidate, "--json"], { encoding: "utf8" });
+  if (run.error) throw run.error;
+  const report = JSON.parse(run.stdout);
+  const ok = run.status === 0 && report.status === "compatible" && report.diagnostics.length === 0;
+  writeFileSync(path.join(out, "compatibility.json"), JSON.stringify({ release, expected, hashes, report }, null, 2) + "\n");
+  results.push({ name: "Payout release compatibility", ok });
+  for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
+}
+
 // Keep required witnesses outside the generator. A passing report for a
 // subset of the controls cannot replace the complete composition check.
 function composition() {
@@ -124,6 +152,7 @@ function composition() {
 
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
+    compatibility();
     for (const program of programs) verify(program);
     composition();
     gate("TypeScript", "npm", "run", "check:ts");
