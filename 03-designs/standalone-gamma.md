@@ -34,6 +34,8 @@ The [process comparison](../04-bench/exp4-payments/README.md#compare-both-entry-
 
 The [combined check](../04-bench/exp4-payments/README.md#model-the-participants-together) detects a broken transfer between participants. It samples compiled decisions for this application and provides the composition in TLA+. The single-machine checks still treat a local reply as an external input.
 
+The [payment calculation](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) is exported separately from the checked Gamma function. Lean checks the fee rule over the full admitted range. A changed call site still passes that proof. The verification command also checks stored bank requests against the original order.
+
 ## What CI must tell the developer
 
 Use one verification command locally and in CI. A failure should name the promise, show the relevant Gamma source and the shortest available sequence of events, and provide a replay command. Publish machine-readable results for editors and pull requests alongside the human report.

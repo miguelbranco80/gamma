@@ -123,6 +123,43 @@ function compatibility() {
   for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
 }
 
+// A proof of a smaller input domain or a different calculation cannot
+// replace an approved statement. Changes to the rule need an explicit review.
+function calculations() {
+  const dest = path.join(out, "proofs");
+  const app = "04-bench/exp4-payments/";
+  const approved = "b44969e94a6f869eca88b6c95ce176b17ec9f17ebebdf7b3746b15a15ca8737e";
+  if (!gate("Lean payment proofs and bank orders", process.execPath, app + "verify-proof.ts", "--out", dest)) {
+    annotate(app + "proof/Rule.lean.in", 1, "Payment verification failed. Replay with npm --workspace gamma-exp4-payments run verify:proof");
+    return;
+  }
+  const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
+  const rule = app + "proof/Rule.lean.in";
+  const approvedRule = report.ruleHash === approved &&
+    createHash("sha256").update(readFileSync(rule)).digest("hex") === approved;
+  results.push({ name: "Approved payment rule", ok: approvedRule });
+  if (!approvedRule) annotate(rule, 1, "The payment rule differs from the independently required rule.");
+  const required = {
+    original: "payment_preserved", upgrade: "payment_preserved", "plus-zero": "payment_preserved",
+    "off-sample": "off_sample", overflow: "unsafe_intermediate", "wrong-call": "payment_preserved",
+  };
+  for (const [name, theorem] of Object.entries(required)) {
+    const found = report.results.filter(e => e.name === name);
+    const e = found[0], obs = e?.observation;
+    const witnesses = name === "off-sample" ? obs?.gross === 20000 && obs.expected === 200 && obs.actual === 201
+        && !!obs.identicalTable :
+      name === "overflow" ? obs?.gross === 1e12 && obs.net === 990000000000 :
+      name === "wrong-call" ? obs?.orders === 1 && obs.rejectedBeforePost === true &&
+        e.projection === report.results.find(r => r.name === "upgrade")?.projection :
+      obs?.orders === 16 && obs.rejectedBeforePost === false;
+    const ok = report.ok === true && found.length === 1 && e.theorem === theorem &&
+      e.axioms.length > 0 && e.axioms.every(a => ["propext", "Classical.choice", "Quot.sound"].includes(a)) &&
+      witnesses && e.proofHash === createHash("sha256").update(readFileSync(path.join(dest, name, "Payment.lean"))).digest("hex");
+    results.push({ name: "Lean " + name + " (" + theorem + ")", ok });
+    if (!ok) annotate(app + "verify-proof.ts", 1, "Missing required proof or observation for " + name);
+  }
+}
+
 // Keep required witnesses outside the generator. A passing report for a
 // subset of the controls cannot replace the complete composition check.
 function composition() {
@@ -153,6 +190,7 @@ function composition() {
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
     compatibility();
+    calculations();
     for (const program of programs) verify(program);
     composition();
     gate("TypeScript", "npm", "run", "check:ts");

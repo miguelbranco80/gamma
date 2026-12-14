@@ -40,7 +40,7 @@ Inside any workspace package (such as `04-bench/exp1-scheduler/`), `gamma` is on
 
 ## Exporting a pure function
 
-From the repository root after building, with Lean 4.22.0 on PATH or an absolute `LEAN` path, reproduce the payment proof in a fresh directory.
+From the repository root after building, with Lean 4.22.0 on PATH or an absolute `LEAN` path, reproduce the payment proof in a fresh directory. If you used `npm run tools:lean`, set `export LEAN="$PWD/tools/lean-4.22.0/bin/lean"` first. The [complete verification suite](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) finds this local installation automatically.
 
 ```bash
 app=04-bench/exp4-payments

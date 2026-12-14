@@ -28,6 +28,8 @@ jobs:
           mkdir -p tools
           curl --fail --location --retry 3 --output tools/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar
           echo '936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  tools/tla2tools.jar' | sha256sum --check
+      - name: Check the Lean 4.22.0 archive and install it locally
+        run: npm run tools:lean
       - name: Check Gamma programs and independently replay their behavior
         run: npm run verify
       - name: Retain verdicts, models, traces and tool output

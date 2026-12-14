@@ -34,7 +34,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **A fixed payment misses fee changes above the sample.** [An extra cent at 20,000](journal/2026-12-14-unsampled-fee.md) passes the composed payment model. Require a separate calculation proof for both releases, an audited counterexample and checks of the compiled values.
+- [x] **A fixed payment misses fee changes above the sample (`0a3d366`, `c1a0e2c`).** [An extra cent at 20,000](journal/2026-12-14-unsampled-fee.md) passes the composed payment model. [Calculation proofs and observed orders](04-bench/exp4-payments/README.md#prove-the-payment-calculation) now cover both releases and require audited counterexamples. Proving the translation itself remains open.
 
 - [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.
 - [x] **One checked decision for the drain regression (`3e5fee0`, `f623181`, `a1b5cc7`).** [First compiler milestone](03-designs/standalone-gamma.md#first-compiler-change). Keep the inline and extracted payout rejection paths equivalent, distinguish a real destination change and report unsupported checks against Gamma source in CI.

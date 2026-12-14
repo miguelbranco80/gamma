@@ -64,7 +64,7 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 [Run the Lean check](../../compiler/README.md#exporting-a-pure-function) against the source helper. The [rule](proof/Rule.lean.in) requires the original operation, customer-selected payee, currency and gross. It requires a fee of exactly one percent rounded down, a positive net and conservation of cents. The [proof](proof/Preserve.lean.in) also checks the exported safety conditions for every amount from 1 to 1,000,000,000,000 cents. See [why the model missed a one-cent change](../../journal/2026-12-14-unsampled-fee.md).
 
-After building the CLI, run the complete calculation experiment from the root with Lean 4.22.0 available on PATH or via `LEAN`.
+After building the CLI, run the complete calculation experiment from the root with Lean 4.22.0 installed by [`npm run tools:lean`](../../README.md#quickstart), available on PATH or via `LEAN`. This suite also runs under `npm run verify`. The root command pins the [business rule](proof/Rule.lean.in) by SHA-256 and requires all six outcomes.
 
 ```bash
 npm --workspace gamma-exp4-payments run verify:proof
