@@ -494,8 +494,9 @@ impl Parser {
                 let (op_name, _) = self.expect_ident()?;
                 let params = self.parse_param_list()?;
                 ops.push(ExternalOp::Emit { name: op_name, params, line: oline });
-            } else if self.is_kw("send") {
-                let oline = self.expect_kw("send")?;
+            } else if self.is_kw("send") || self.is_kw("call") {
+                let local = self.is_kw("call");
+                let oline = self.bump().line;
                 let readonly = if self.is_kw("readonly") {
                     self.bump();
                     true
@@ -522,9 +523,9 @@ impl Parser {
                         break;
                     }
                 }
-                ops.push(ExternalOp::Send { name: op_name, readonly, params, replies, line: oline });
+                ops.push(ExternalOp::Send { local, name: op_name, readonly, params, replies, line: oline });
             } else {
-                return Err(format!("line {}: expected 'emit' or 'send' inside external '{}'", self.peek().line, name));
+                return Err(format!("line {}: expected 'emit', 'send' or 'call' inside external '{}'", self.peek().line, name));
             }
         }
         self.expect(TokKind::RBrace)?;
@@ -950,6 +951,13 @@ impl Parser {
                 let value = self.parse_expr()?;
                 Ok(Stmt::Let { name, annotation: None, value, line: sline })
             }
+        } else if self.is_kw("reply") {
+            let line = self.bump().line;
+            let (external, op, args) = self.parse_qualified_call()?;
+            let [(None, subject), (None, value)] = args.as_slice() else {
+                return Err(format!("line {line}: expected reply Interface.operation(original, answer)"));
+            };
+            Ok(Stmt::Reply { external, op, subject: subject.clone(), value: value.clone(), line })
         } else if self.is_kw("emit") {
             let sline = self.bump().line;
             let (ext, op, args) = self.parse_qualified_call()?;

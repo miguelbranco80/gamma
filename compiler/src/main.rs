@@ -41,6 +41,14 @@ fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Resu
     for imp in &prog.imports {
         let imp_path = base_dir.join(&imp.path);
         let imp_prog = load_program_recursive(&imp_path, visiting)?;
+        // Local calls are shared declarations. Remote transports stay private
+        // to the machine that actually sends them.
+        for port in imp_prog.externals.iter().filter(|ext| ext.is_local()) {
+            if prog.externals.iter().any(|other| other.name == port.name) {
+                return Err(format!("line {}: duplicate local interface {}", imp.line, port.name));
+            }
+            prog.externals.push(port.clone());
+        }
         loaded_mods.push(imp_prog);
     }
     prog.imported_modules = loaded_mods;
@@ -213,3 +221,6 @@ fn main() {
 
 #[cfg(test)]
 mod ownership_tests;
+
+#[cfg(test)]
+mod local_tests;

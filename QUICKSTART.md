@@ -45,7 +45,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 ```gamma
 fn double(x: Int) -> Int { x * 2 }
 ```
-Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Integer division truncates toward zero. Division by zero aborts execution. Pure functions cannot do I/O, read the wall clock, or touch randomness.
+Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Integer division truncates toward zero. Division by zero aborts execution. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
 ---
 
@@ -72,6 +72,20 @@ external Bank {
 - **`emit`** — one-way fire-and-forget (no reply).
 - **`send`** — two-way outbox request. Requires an explicit `timeout:` argument (`E0311`) and lists every possible reply (including `TimedOut` and `UncertainCrash`).
 - **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
+
+---
+
+### Calling a local Writer
+
+```gamma
+external Ledger {
+  call record(item: Entry) -> Recorded(Evidence)
+}
+```
+
+Put this declaration and its types in a shared module. Import it with `use` in a task and a machine. Both list `Ledger` in `uses`. A task waits with `await Ledger.record(item) as Recording { Recorded(r) => resume r }`. The machine answers with `reply Ledger.record(original, evidence)`. The argument and reply must match the declared types (`E0110`). A local interface has a single operation with one input and one valued reply (`E0319`).
+
+The [runtime](runtime/README.md#one-local-writer) stores this call and checks the head of a batch before resuming its caller. There is no transport timeout for a local call. A remote `send` inside Writer still needs one.
 
 ---
 

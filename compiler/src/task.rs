@@ -255,13 +255,16 @@ impl Lower<'_> {
                     .iter()
                     .find(|o| matches!(o, ExternalOp::Send { name, .. } if name == &wait.op))
             });
-        let Some(ExternalOp::Send { readonly, .. }) = op else {
-            return Err(format!(
-                "line {at}: unknown task operation {}.{}",
-                wait.external, wait.op
-            ));
-        };
-        let readonly = *readonly;
+        // Local interfaces arrive from `use` after parsing. Only an explicit
+        // readonly declaration grants retry. The checker resolves every call.
+        let readonly = matches!(
+            op,
+            Some(ExternalOp::Send {
+                readonly: true,
+                local: false,
+                ..
+            })
+        );
         if recovering && !readonly {
             return Err(format!("line {at}: a recovery await must be readonly"));
         }

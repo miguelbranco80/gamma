@@ -54,7 +54,14 @@ pub enum Step<'a> {
         args: Vec<Argument<'a>>,
         line: usize,
     },
+    Reply {
+        key: String,
+        subject: &'a Expr,
+        value: &'a Expr,
+        line: usize,
+    },
     Send {
+        local: bool,
         key: String,
         bind: Option<&'a str>,
         readonly: bool,
@@ -241,6 +248,18 @@ impl<'a> Lower<'a> {
                         no: self.steps(else_stmts)?,
                         line: *line,
                     },
+                    Stmt::Reply {
+                        external,
+                        op,
+                        subject,
+                        value,
+                        line,
+                    } => Step::Reply {
+                        key: format!("{external}.{op}"),
+                        subject,
+                        value,
+                        line: *line,
+                    },
                     Stmt::Emit {
                         external,
                         op,
@@ -275,15 +294,19 @@ impl<'a> Lower<'a> {
                             });
                         }
                         match (stmt, declaration) {
-                            (Stmt::Send { bind, .. }, ExternalOp::Send { readonly, .. }) => {
-                                Step::Send {
-                                    key,
-                                    bind: bind.as_deref(),
-                                    readonly: *readonly,
-                                    args: resolved,
-                                    line: *line,
-                                }
-                            }
+                            (
+                                Stmt::Send { bind, .. },
+                                ExternalOp::Send {
+                                    readonly, local, ..
+                                },
+                            ) => Step::Send {
+                                local: *local,
+                                key,
+                                bind: bind.as_deref(),
+                                readonly: *readonly,
+                                args: resolved,
+                                line: *line,
+                            },
                             (Stmt::Emit { .. }, ExternalOp::Emit { .. }) => Step::Emit {
                                 key,
                                 args: resolved,

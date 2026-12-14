@@ -28,6 +28,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Task frames and migration.** Named waits preserve all earlier typed results. Check whether a deployment can resume every live wait and validate its saved fields and pending command. Avoid retaining secrets beyond their last use.
 
+- [ ] **Local call limits.** One typed port, one returned value, a two-entry batch and one recovery owner. The signature covers payload shape. Changed refinement predicates, whole-protocol evolution, general per-entry resource identities and unbounded batches still need separate work.
+
 ## Verification & Backends
 
 - [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.

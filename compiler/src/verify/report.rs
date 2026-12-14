@@ -5,7 +5,7 @@ use std::fmt::Write;
 const LIMITS: &[&str] = &[
     "One machine instance. Outbox entries use operation names. Event payloads and request identity are abstracted.",
     "At most one persisted cutoff. Numeric limits, elapsed durations and unmodeled guards may take either branch.",
-    "External answers, storage, adapter behavior and upgrades need separate checks.",
+    "Local replies are environmental inputs. Queue ownership, external answers, storage, adapters and upgrades need separate checks.",
 ];
 
 // The compiler is std-only. Escape every source-derived string, including

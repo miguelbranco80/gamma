@@ -28,6 +28,8 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     let has_refinements = !refined_aliases.is_empty();
     let has_result = uses_result(prog);
+    let local = prog.externals.iter().find(|e| e.is_local() &&
+        prog.machine.as_ref().is_some_and(|m| m.uses.contains(&e.name)));
 
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
@@ -40,6 +42,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "  type DurableAcceptance,");
         let _ = writeln!(out, "  type EmitCmd,");
         let _ = writeln!(out, "  type GammaRunner,");
+        if local.is_some() { let _ = writeln!(out, "  type LocalTransfer,"); }
         let _ = writeln!(out, "  type MachineClientOptions,");
         let _ = writeln!(out, "  type MachineDefinition,");
         let _ = writeln!(out, "  type MachineSnapshot,");
@@ -200,7 +203,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let used_externals: Vec<&ExternalDecl> = prog
         .externals
         .iter()
-        .filter(|e| machine.uses.contains(&e.name))
+        .filter(|e| machine.uses.contains(&e.name) && !e.is_local())
         .collect();
 
     for ext in &used_externals {
@@ -298,6 +301,16 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "  version: {},", prog.version);
     let _ = writeln!(out, "  terminalTags: new Set([{}]),\n", terminal_tags.join(", "));
 
+    if let Some(port) = local {
+        let ExternalOp::Send { name, params, replies, .. } = &port.ops[0] else { unreachable!() };
+        let operation = format!("{}.{}", port.name, name);
+        let reply = format!("{operation}::{}", replies[0].tag);
+        let VariantPayload::Single(ty) = &replies[0].payload else { unreachable!() };
+        let signature = format!("{} -> {}", wire_type(prog, &params[0].ty), wire_type(prog, ty));
+        let role = if machine.is_task { "task" } else { "writer" };
+        let _ = writeln!(out, "  local: {{ role: \"{role}\", operation: \"{operation}\", reply: \"{reply}\", signature: {signature:?} }},");
+    }
+
     // Separate public inputs, persisted timer firings and outbox replies.
     let mut replies = Vec::new();
     for ext in &used_externals {
@@ -352,10 +365,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
     let _ = writeln!(out, "    void args;");
     let _ = writeln!(out, "    void nowMs;");
+    if local.is_some() { let _ = writeln!(out, "    const transfers: LocalTransfer[] = [];"); }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
-    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records);
+    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records, local.is_some());
     let _ = writeln!(out, "  }},\n");
 
     // migrate()
@@ -374,6 +388,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "    void {};", camel);
     }
     let _ = writeln!(out, "    void nowMs;");
+    if local.is_some() { let _ = writeln!(out, "    const transfers: LocalTransfer[] = [];"); }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
@@ -409,7 +424,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     .unwrap_or("unknown");
                 let _ = writeln!(out, "            const {} = event.payload as {};", to_camel(b), payload_ty);
             }
-            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records);
+            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records, local.is_some());
             let _ = writeln!(out, "          }}");
         }
 
@@ -765,6 +780,14 @@ fn emit_stmts(
                 }).collect();
                 let _ = writeln!(out, "{}emits.push({{ kind: \"{}\", payload: {{ {} }} }});", pad, key, fields.join(", "));
             }
+            Step::Reply { key, subject, value, .. } => {
+                let _ = writeln!(out, "{}transfers.push({{ kind: \"reply\", operation: \"{}\", subject: {}, value: {} }});",
+                    pad, key, emit_expr(subject, sealed_records), emit_expr(value, sealed_records));
+            }
+            Step::Send { key, args, local: true, .. } => {
+                let _ = writeln!(out, "{}transfers.push({{ kind: \"call\", operation: \"{}\", attemptId: allocAttemptId(), subject: {} }});",
+                    pad, key, emit_argument(&args[0], sealed_records));
+            }
             Step::Send { bind, key, readonly, args, .. } => {
                 let mut timeout_expr = None;
                 let mut safe_until_expr = None;
@@ -832,9 +855,10 @@ fn emit_block(
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
+    local: bool,
 ) {
     emit_stmts(out, &block.steps, indent, src, sealed_records);
-    emit_transition(out, &block.exit, indent, src, sealed_records);
+    emit_transition(out, &block.exit, indent, src, sealed_records, local);
 }
 
 fn emit_transition(
@@ -843,6 +867,7 @@ fn emit_transition(
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
+    local: bool,
 ) {
     let pad = " ".repeat(indent);
     match tr {
@@ -856,15 +881,15 @@ fn emit_transition(
             let _ = writeln!(out, "{}// {}:{}", pad, src, line);
             let _ = writeln!(
                 out,
-                "{}return {{ nextState: {}, entered: {}, emits, outboxCmds, cancelledAttempts, timers: {} }};",
-                pad, next_expr, entered, timers
+                "{}return {{ nextState: {}, entered: {}, emits, outboxCmds, cancelledAttempts, {}timers: {} }};",
+                pad, next_expr, entered, if local { "transfers, " } else { "" }, timers
             );
         }
         Exit::Branch { cond, yes: then_block, no: else_block } => {
             let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_block(out, then_block, indent + 2, src, sealed_records);
+            emit_block(out, then_block, indent + 2, src, sealed_records, local);
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_block(out, else_block, indent + 2, src, sealed_records);
+            emit_block(out, else_block, indent + 2, src, sealed_records, local);
             let _ = writeln!(out, "{}}}", pad);
         }
         Exit::Case { scrutinee, arms, line } => {
@@ -876,7 +901,7 @@ fn emit_transition(
                 if let Some(b) = &arm.binding {
                     let _ = writeln!(out, "{}    const {} = {}.value;", pad, to_camel(b), mvar);
                 }
-                emit_block(out, &arm.body, indent + 4, src, sealed_records);
+                emit_block(out, &arm.body, indent + 4, src, sealed_records, local);
                 let _ = writeln!(out, "{}  }}", pad);
             }
             let _ = writeln!(out, "{}}}", pad);
@@ -1029,4 +1054,45 @@ fn to_pascal(s: &str) -> String {
         None => String::new(),
         Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
     }
+}
+
+// A stable structural description of the values crossing the local interface.
+// Locations and comments deliberately do not participate in compatibility.
+fn wire_type(prog: &Program, ty: &TypeRef) -> String {
+    fn fields(p: &Program, fs: &[FieldDecl], seen: &mut BTreeSet<String>) -> String {
+        let entries: Vec<_> = fs.iter().map(|f| format!("{}:{}", f.name, describe(p, &f.ty, seen))).collect();
+        format!("{{{}}}", entries.join(","))
+    }
+    fn describe(p: &Program, ty: &TypeRef, seen: &mut BTreeSet<String>) -> String {
+        let name = &ty.name;
+        if !ty.args.is_empty() {
+            let args: Vec<_> = ty.args.iter().map(|arg| describe(p, arg, seen)).collect();
+            return format!("{name}<{}>", args.join(","));
+        }
+        if !seen.insert(name.clone()) { return name.clone(); }
+        let types = p.types.iter().chain(p.imported_modules.iter().flat_map(|m| &m.types));
+        let mut result = name.clone();
+        for t in types {
+            match t {
+                TypeDecl::Alias { name: n, base, .. } if n == name =>
+                    result.push_str(&format!("={}", describe(p, base, seen))),
+                TypeDecl::Record { name: n, fields: fs, .. } if n == name =>
+                    result.push_str(&fields(p, fs, seen)),
+                TypeDecl::Enum { name: n, variants, .. } if n == name => {
+                    for v in variants {
+                        let payload = match &v.payload {
+                            VariantPayload::Unit => String::new(),
+                            VariantPayload::Fields(fs) => fields(p, fs, seen),
+                            VariantPayload::Single(t) => format!("({})", describe(p, t, seen)),
+                        };
+                        result.push_str(&format!("|{}{payload}", v.tag));
+                    }
+                }
+                _ => {}
+            }
+        }
+        seen.remove(name);
+        result
+    }
+    describe(prog, ty, &mut BTreeSet::new())
 }

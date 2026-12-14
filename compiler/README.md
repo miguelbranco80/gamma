@@ -12,6 +12,8 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 
 The [decision tree](src/decision.rs) resolves each command argument to a declared parameter, each commit to a destination in the current schema and each entry to its timer. Both backends traverse the same branches. Pure expressions still refer to checked syntax. The finite projection has [known coverage limits](../ISSUES.md#verification--backends). `gamma explain` also shows the origin of named enum fields. `gamma tla` fails with `E0802` when it cannot resolve an assigned tag, including data-dependent helpers with different outcomes. Ordinary compilation remains available. Reading an explanation does not run TLC.
 
+[Local calls](../QUICKSTART.md#calling-a-local-writer) compile to ordered transfers. Both ends carry the same operation, response tag and structural payload signature. The host cannot implement the channel by supplying an ordinary external callback. The [compiler tests](src/local_tests.rs) check direction, arity, payload types and the emitted interface. A single-machine TLC invocation treats a local reply as an environmental input.
+
 ## Build & invoke
 
 From the repository root:

@@ -45,6 +45,22 @@ fn steps(out: &mut String, list: &[Step], pad: &str) {
                 args: values,
                 line,
             } => (*line, format!("emit {key}({})", args(values))),
+            Step::Reply {
+                key,
+                subject: item,
+                value,
+                line,
+            } => (
+                *line,
+                format!("reply {key}({}, {})", subject(item), subject(value)),
+            ),
+            Step::Send {
+                key,
+                args: values,
+                line,
+                local: true,
+                ..
+            } => (*line, format!("call {key}({})", args(values))),
             Step::Send {
                 key,
                 args: values,

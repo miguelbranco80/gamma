@@ -150,6 +150,7 @@ pub enum ExternalOp {
         line: usize,
     },
     Send {
+        local: bool,
         name: String,
         readonly: bool,
         params: Vec<FieldDecl>,
@@ -259,6 +260,13 @@ pub struct Block {
 
 #[derive(Debug, Clone)]
 pub enum Stmt {
+    Reply {
+        external: String,
+        op: String,
+        subject: Expr,
+        value: Expr,
+        line: usize,
+    },
     Let {
         annotation: Option<TypeRef>,
         name: String,
@@ -433,5 +441,12 @@ impl Expr {
             | Expr::Call { line, .. }
             | Expr::SendExpr { line, .. } => *line,
         }
+    }
+}
+
+
+impl ExternalDecl {
+    pub fn is_local(&self) -> bool {
+        self.ops.iter().any(|o| matches!(o, ExternalOp::Send { local: true, .. }))
     }
 }

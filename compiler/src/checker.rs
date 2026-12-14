@@ -610,9 +610,27 @@ impl<'a> Checker<'a> {
     }
 
     fn check_externals(&mut self) {
+        let mut names = BTreeSet::new();
+        let mut has_channel = false;
         for ext in &self.prog.externals {
+            if !names.insert(&ext.name) {
+                self.err("E0319", ext.line, format!("duplicate external interface `{}`", ext.name), None);
+            }
             for op in &ext.ops {
-                if let ExternalOp::Send { name, readonly, params, replies, line } = op {
+                if let ExternalOp::Send { name, local, readonly, params, replies, line } = op {
+                    if *local {
+                        let active = self.prog.machine.as_ref().is_some_and(|m| m.uses.contains(&ext.name));
+                        if (active && has_channel) || *readonly || ext.ops.len() != 1 || params.len() != 1
+                            || !matches!(replies.as_slice(), [ReplyVariant { payload: VariantPayload::Single(_), closes_type: None, .. }]) {
+                            self.err("E0319", *line, "a local interface has one call, one input and one reply with a value", None);
+                        }
+                        if params.iter().any(|p| self.is_type_ref_linear(&p.ty))
+                            || replies.iter().any(|r| self.is_variant_payload_linear(&r.payload)) {
+                            self.err("E0319", *line, "local call data cannot copy a linear resource", None);
+                        }
+                        has_channel |= active;
+                        continue;
+                    }
                     let has_timeout = params.iter().any(|p| p.name == "timeout");
                     if !has_timeout {
                         self.err(
@@ -1282,6 +1300,29 @@ impl<'a> Checker<'a> {
                     self.enforce_borrowed_linear(prot, live, consumed, *line);
                 }
             }
+            Stmt::Reply { external, op, subject, value, line } => {
+                let key = format!("{external}.{op}");
+                if !uses.contains(external) || self.prog.machine.as_ref().is_some_and(|m| m.is_task) {
+                    self.err("E0319", *line, "a reply must be issued by a machine using the local interface", None);
+                }
+                let Some(ExternalOp::Send { local: true, params, replies, .. }) = self.ext_ops.get(&key).copied() else {
+                    self.err("E0319", *line, format!("`{key}` is not a local call"), None);
+                    return;
+                };
+                let ([input], [ReplyVariant { payload: VariantPayload::Single(answer), .. }]) =
+                    (params.as_slice(), replies.as_slice()) else { return; };
+                for (ty, expr) in [(&input.ty, subject), (answer, value)] {
+                    let expected = self.resolve_type_ref(ty);
+                    let actual = self.check_expr(expr, env, live, consumed, state_binding, state_fields, *line);
+                    if !types_compatible(&expected, &actual) {
+                        self.err("E0110", *line, format!("reply `{key}` expects `{}`, found `{}`", expected.display(), actual.display()), None);
+                    }
+                    self.check_refinement_const(ty, expr, *line);
+                }
+                if let Some(prot) = protected_linear {
+                    self.enforce_borrowed_linear(prot, live, consumed, *line);
+                }
+            }
             Stmt::Emit { external, op, args, line } => {
                 if !uses.contains(external) {
                     self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
@@ -1308,6 +1349,10 @@ impl<'a> Checker<'a> {
                     self.err("E0102", *line, format!("external `{}` is not listed in `machine ... uses ...`", external), None);
                 }
                 let key = format!("{}.{}", external, op);
+                let local = matches!(self.ext_ops.get(&key), Some(ExternalOp::Send { local: true, .. }));
+                if local && !self.prog.machine.as_ref().is_some_and(|m| m.is_task) {
+                    self.err("E0319", *line, "a local call must be awaited in a task", None);
+                }
                 match self.ext_ops.get(&key).copied() {
                     Some(ExternalOp::Send { params, .. }) => {
                         let ps = params.clone();
@@ -1321,7 +1366,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 let has_timeout = args.iter().any(|(l, _)| l.as_deref() == Some("timeout"));
-                if !has_timeout {
+                if !local && !has_timeout {
                     self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
                 }
                 if let Some(b) = bind {
@@ -2164,20 +2209,8 @@ impl<'a> Checker<'a> {
                     Ty::Any
                 }
             }
-            Expr::SendExpr { external, op, args, line } => {
-                let key = format!("{}.{}", external, op);
-                match self.ext_ops.get(&key).copied() {
-                    Some(ExternalOp::Send { params, .. }) => {
-                        let ps = params.clone();
-                        self.check_call_args("send", &key, &ps, args, env, live, consumed, state_binding, state_fields, *line);
-                    }
-                    _ => {
-                        self.err("E0101", *line, format!("undeclared send `{}`", key), None);
-                        for (_, a) in args {
-                            self.check_expr(a, env, live, consumed, state_binding, state_fields, *line);
-                        }
-                    }
-                }
+            Expr::SendExpr { line, .. } => {
+                self.err("E0101", *line, "send must be a command or a statement binding, never a pure expression", None);
                 Ty::Int
             }
         }
