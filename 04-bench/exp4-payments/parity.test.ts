@@ -54,12 +54,18 @@ async function open(mode: Mode, db: string, version: 1 | 2, fault = "") {
 
 // Omit boot UUID and lease timestamps. Everything else, including attempt
 // generations, payloads, recipient invocations and ordered routes, must agree.
-function snapshot(db: string) {
+function snapshot(db: string, afterEnvelopes?: () => void) {
   const local = new DatabaseSync(db, { readOnly: true });
   const remote = new DatabaseSync(db + ".recipients.sqlite", { readOnly: true });
   try {
+    // Each file has its own read transaction. A writer may commit between
+    // queries. A read in either file must keep seeing its own first snapshot.
+    local.exec("BEGIN");
+    remote.exec("BEGIN");
+    const envelopes = local.prepare("SELECT * FROM envelopes ORDER BY id").all();
+    afterEnvelopes?.();
     return {
-      envelopes: local.prepare("SELECT * FROM envelopes ORDER BY id").all(),
+      envelopes,
       commands: local.prepare(`SELECT instance_id, attempt_id, claim_gen, status, kind, payload_json, readonly,
         timeout_ms, safe_until_ms FROM outbox ORDER BY instance_id, attempt_id`).all(),
       routes: local.prepare("SELECT * FROM local_calls ORDER BY seq").all(),
@@ -69,6 +75,25 @@ function snapshot(db: string) {
     };
   } finally { local.close(); remote.close(); }
 }
+
+test("a commit between reads cannot splice a new outbox onto an old envelope snapshot", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-observer-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, "observer.sqlite");
+  const adapters = createAdapters({ db, fault: "" });
+  const host = original({ db, writer: writerProgram, ...adapters });
+  try {
+    const before = snapshot(db, () => host.for("A").submit(id, order("A")));
+    assert.deepEqual(before.envelopes, []);
+    assert.deepEqual(before.commands, []);
+    const after = snapshot(db);
+    assert.deepEqual(after.envelopes.map(row => row.id), [key("A")]);
+    assert.deepEqual(after.commands.map(row => row.instance_id), [key("A")]);
+  } finally {
+    await host.close();
+    adapters.close();
+  }
+});
 
 async function scenario(mode: Mode, db: string, lost: Customer) {
   const first = lost === "A" ? "B" : "A";

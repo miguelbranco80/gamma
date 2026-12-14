@@ -149,7 +149,7 @@ Both modes reopen with release 2. Retry, cancellation, both client versions, rep
 
 A separate test transfers the same SQLite file between process owners. Release 1 starts under `gamma run`. It stops at each of six points from submission through confirmation. A TypeScript host opens release 2, resubmits the original ticket, checks the saved view and finishes any outstanding work. The CLI then reopens release 2. Each run must record just one approval, post, write and watch, with no outstanding step. Only one process owns the file at a time.
 
-The test reverses which caller loses the bank acknowledgment. In each order the two modes must agree on all compared answers, envelope fields, stored commands (excluding boot IDs and lease timestamps), ordered routes, every recipient invocation and both recipient tables. Each side independently must see two post calls, one lookup, one batch and four watches. Sharing a runtime makes agreement alone insufficient.
+The two-caller test reverses which caller loses the bank acknowledgment. The observer reads each database in its own transaction. Those snapshots can differ in time across files. A regression commits a new submission through a second connection between two local reads. Both reads must still show the original state. In each order the two modes must agree on all compared answers, envelope fields, stored commands (excluding boot IDs and lease timestamps), ordered routes, every recipient invocation and both recipient tables. Each side independently must see two post calls, one lookup, one batch and four watches. Sharing a runtime makes agreement alone insufficient.
 
 ## What the handoff test checks
 
