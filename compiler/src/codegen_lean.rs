@@ -55,6 +55,7 @@ fn predicate(e: &Expr, x: &str) -> Check<String> {
 struct Export<'a> {
     program: &'a Program,
     active: BTreeSet<String>,
+    strings: BTreeSet<String>,
     statements: String,
     obligations: BTreeSet<String>,
     remaining: usize,
@@ -139,6 +140,9 @@ impl<'a> Export<'a> {
                 let id = format!("_v{}", 1024 - self.remaining);
                 let a = self.term(lhs, env)?;
                 let b = self.term(rhs, env)?;
+                if self.strings.contains(&a) || self.strings.contains(&b) {
+                    return Err(unsupported(*line, "string arithmetic"));
+                }
                 match op.as_str() {
                     "+" | "-" | "*" => {}
                     "/" if matches!(**rhs, Expr::IntLit(1..=MAX, _)) => {
@@ -189,6 +193,7 @@ pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
     let mut export = Export {
         program: module.program,
         active: BTreeSet::from([name.to_string()]),
+        strings: BTreeSet::new(),
         statements: String::new(),
         obligations: BTreeSet::new(),
         remaining: 1024,
@@ -199,6 +204,9 @@ pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
     for (i, param) in function.params.iter().enumerate() {
         let id = format!("_p{i}");
         let ty = export.scalar(&param.ty, &id)?;
+        if ty == "String" {
+            export.strings.insert(id.clone());
+        }
         let _ = write!(params, " ({id} : {ty})");
         if env.insert(param.name.clone(), id).is_some() {
             return Err(unsupported(param.line, "duplicate parameters"));
@@ -300,14 +308,24 @@ fn calculate(name: String, input: Units) -> R {
 
     #[test]
     fn unsupported_inputs_do_not_produce_a_partial_projection() {
-        for body in [
-            "x / x",
-            "x / 0",
-            "if x > 0 { x } else { 1 }",
-            "9007199254740992",
-        ] {
+        for body in ["x / x", "x / 0", "if x > 0 { x } else { 1 }", "-x"] {
             let d = translate(&format!("fn calculate(x: Int) -> Int {{ {body} }}")).unwrap_err();
             assert_eq!((d.code, d.line), ("E0810", 3));
+        }
+    }
+    #[test]
+    fn string_concatenation_stays_outside_integer_lean_terms() {
+        let d = translate("fn calculate(a: String, b: String) -> String { a + b }").unwrap_err();
+        assert_eq!(d.code, "E0810");
+    }
+    #[test]
+    fn unsafe_literals_are_rejected_before_any_backend() {
+        for input in ["9007199254740992", "9007199254740991d", "9007199254741s"] {
+            let err = Parser::parse_source(&format!(
+                "module Test\nversion 1\nfn f() -> Int {{ {input} }}"
+            ))
+            .unwrap_err();
+            assert!(err.contains("outside the safe"), "{err}");
         }
     }
     #[test]

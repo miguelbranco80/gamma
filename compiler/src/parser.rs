@@ -94,6 +94,10 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
             }
             let num_str: String = src[start..i].chars().filter(|ch| *ch != '_').collect();
             let val: i64 = num_str.parse().map_err(|e| format!("line {}: bad int: {}", line, e))?;
+            const MAX_INTEGER: u64 = 9_007_199_254_740_991;
+            if val as u64 > MAX_INTEGER {
+                return Err(format!("line {line}: integer literal outside the safe integer range"));
+            }
             // Optional duration suffix: ms, s, m, h, d
             let suf_start = i;
             while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
@@ -111,7 +115,9 @@ fn lex(src: &str) -> Result<Vec<Tok>, String> {
                     "d" => 86_400_000,
                     _ => return Err(format!("line {}: unknown duration unit '{}'", line, suf)),
                 };
-                out.push(Tok { kind: TokKind::Duration((val as u64) * mult), line });
+                let ms = (val as u64).checked_mul(mult).filter(|&n| n <= MAX_INTEGER)
+                    .ok_or_else(|| format!("line {line}: duration outside the safe millisecond range"))?;
+                out.push(Tok { kind: TokKind::Duration(ms), line });
             }
             continue;
         }

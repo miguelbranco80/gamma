@@ -35,6 +35,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
+        let _ = writeln!(out, "  arithmetic as $arith,");
         let _ = writeln!(out, "  createManagedMachine,");
         let _ = writeln!(out, "  defineProtocol,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
@@ -65,8 +66,10 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "  type StepResult,");
         let _ = writeln!(out, "  type TimerSpec,");
         let _ = writeln!(out, "}} from \"{}\";\n", runtime_import);
-    } else if has_refinements || has_result || uses_option(prog) {
+    } else if has_refinements || has_result || uses_option(prog) || !prog.functions.is_empty() ||
+        prog.imported_modules.iter().any(|m| !m.functions.is_empty()) {
         let _ = writeln!(out, "import {{");
+        let _ = writeln!(out, "  arithmetic as $arith,");
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
         }
@@ -1079,13 +1082,16 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
             format!("(() => {{ {} }})()", body)
         }
         Expr::UnaryOp { op, expr, .. } => {
-            format!("({}({}))", op, emit_expr(expr, sealed_records))
+            if op == "-" {
+                format!("$arith(\"-\", 0, {})", emit_expr(expr, sealed_records))
+            } else {
+                format!("({}({}))", op, emit_expr(expr, sealed_records))
+            }
         }
         Expr::BinOp { op, lhs, rhs, .. } => {
-            // Gamma constant folding uses truncating integer division. Converting
-            // the operands once also makes a zero divisor abort the transaction.
-            if op == "/" {
-                return format!("Number(BigInt({}) / BigInt({}))",
+            // Check even discarded intermediate results. Preserve evaluation order.
+            if matches!(op.as_str(), "+" | "-" | "*" | "/") {
+                return format!("$arith({op:?}, {}, {})",
                     emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
             }
             let ts_op = match op.as_str() {

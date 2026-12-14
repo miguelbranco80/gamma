@@ -76,7 +76,7 @@ npm --workspace gamma-exp4-payments run verify:proof
 |---|---|
 | Release 1, release 2 and adding zero to net | Prove the full rule. For each program compare 16 real SQLite orders with independently computed amounts, check actual bank invocations and finish the tickets. |
 | Add `gross / 20000` to the fee | The sampled decision table stays identical. Prove the rule at 10,001 and its negation at 20,000. The binding must charge 201 instead of 200 at the latter amount. |
-| Compute and discard `gross * 1000000` | At one trillion cents, prove the final net is unchanged and the intermediate is outside the safe range. |
+| Add a mathematically zero term using `gross * 1000000` | Prove the exact net is unchanged and an intermediate is outside the safe range. The [lost-cent regression](../../journal/2026-12-14-intermediate-cent.md) requires refusal before admission. |
 | Pass `gross + 1` only at `Bank.post` | The helper and its proof are unchanged. Observe 20,001 cents queued for a 20,000-cent request and require the independent adapter to refuse it before transport. |
 
 These are proofs about the exported pure calculation and observations of specific executions. They do not verify the compiler or all callers.

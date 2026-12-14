@@ -45,7 +45,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 ```gamma
 fn double(x: Int) -> Int { x * 2 }
 ```
-Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Integer division truncates toward zero. Division by zero aborts execution. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
+Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Every numeric literal and duration in milliseconds must fit the safe integer range from −9,007,199,254,740,991 to 9,007,199,254,740,991. Generated arithmetic checks operands and intermediate results. Integer division truncates toward zero. Overflow or division by zero raises `ArithmeticError` and rolls back the current decision. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
 For a small straight-line subset, [`gamma lean`](compiler/README.md#exporting-a-pure-function) emits the function and separate conditions for safe arithmetic. A proof must establish both the conditions and a requirement for the result.
 

@@ -148,7 +148,7 @@ function calculations() {
     const e = found[0], obs = e?.observation;
     const witnesses = name === "off-sample" ? obs?.gross === 20000 && obs.expected === 200 && obs.actual === 201
         && !!obs.identicalTable :
-      name === "overflow" ? obs?.gross === 1e12 && obs.net === 990000000000 :
+      name === "overflow" ? obs?.gross === 1e12 && obs.mathematicalNet === 990000000000 && obs.rejectedBeforeAdmission === true :
       name === "wrong-call" ? obs?.orders === 1 && obs.rejectedBeforePost === true &&
         e.projection === report.results.find(r => r.name === "upgrade")?.projection :
       obs?.orders === 16 && obs.rejectedBeforePost === false;

@@ -2,6 +2,7 @@
 // Pure compiled flat Bet 1 machine + typed client backed by `@gamma/runtime`.
 
 import {
+  arithmetic as $arith,
   createManagedMachine,
   defineProtocol,
   RefinementError,
@@ -34,7 +35,7 @@ export interface ApprovalToken {
 
 export const Approval = {
   verify(req: string, who: string, sig: string, epoch: number): Result<ApprovalToken, string> {
-    const expected = ((("sig:" + req) + ":") + who);
+    const expected = $arith("+", $arith("+", $arith("+", "sig:", req), ":"), who);
     if ((((sig === expected) && (who !== "")) && (epoch > 0))) {
       return ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const);
     } else {
@@ -89,7 +90,7 @@ export interface PaymentV2 {
 
 // payout.gamma:40
 export function upgradePayment(req: RequestId, p: PaymentV1): PaymentV2 {
-  return { token: p.token, key: ("payout:" + req), attempts: p.attempts, safeUntil: p.safeUntil };
+  return { token: p.token, key: $arith("+", "payout:", req), attempts: p.attempts, safeUntil: p.safeUntil };
 }
 
 export type PayoutFlowStateV1 =
@@ -229,7 +230,7 @@ export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): P
       return ({ tag: "Cancelled" } as const);
     }
     case "NeedsReconciliation": {
-      return ({ tag: "NeedsReconciliation", value: ("payout:" + req) } as const);
+      return ({ tag: "NeedsReconciliation", value: $arith("+", "payout:", req) } as const);
     }
   }
 }
@@ -363,8 +364,8 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
-    const bh = { checkId: (req + ":budget") };
-    const ch = { checkId: (req + ":compliance") };
+    const bh = { checkId: $arith("+", req, ":budget") };
+    const ch = { checkId: $arith("+", req, ":compliance") };
     outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_budget", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
     outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
     emits.push({ kind: "Host.log", payload: { event: "payout_started", req: req } });
@@ -714,8 +715,8 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             switch (_m288.tag) {
               case "Ok": {
                 const token = _m288.value;
-                const key = ("payout:" + req);
-                const safeUntil = (nowMs + 518400000);
+                const key = $arith("+", "payout:", req);
+                const safeUntil = $arith("+", nowMs, 518400000);
                 emits.push({ kind: "Host.log", payload: { event: "approval_accepted", req: req } });
                 outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: token, amount: assertAmount(amount), key: key }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntil });
                 // payout.gamma:294
@@ -911,7 +912,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: p.token, amount: assertAmount(amount), key: p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: p.safeUntil });
               emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: req } });
               // payout.gamma:369
-              return { nextState: { tag: "Paying", value: { ...p, attempts: (p.attempts + 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+              return { nextState: { tag: "Paying", value: { ...p, attempts: $arith("+", p.attempts, 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             }
           }
           case "Cancel":

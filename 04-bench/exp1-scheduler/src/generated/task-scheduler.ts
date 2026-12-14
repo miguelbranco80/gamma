@@ -2,6 +2,7 @@
 // Pure compiled flat Bet 1 machine + typed client backed by `@gamma/runtime`.
 
 import {
+  arithmetic as $arith,
   createManagedMachine,
   defineProtocol,
   type AttemptId,
@@ -218,7 +219,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
     const cancelledAttempts: AttemptId[] = [];
     const child = { childId: childId };
     const windowMs = (() => { const _m = safeWindowMs; switch (_m.tag) { case "Some": { const w = _m.value; return w; } case "None": { return 3600000; } } })();
-    const safeUntilMs = (nowMs + windowMs);
+    const safeUntilMs = $arith("+", nowMs, windowMs);
     outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntilMs });
     emits.push({ kind: "Host.log", payload: { event: "task_started", taskId: taskId } });
     // scheduler.gamma:129
@@ -257,7 +258,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: r.safeUntilMs });
             emits.push({ kind: "Host.log", payload: { event: "child_retried", taskId: taskId } });
             // scheduler.gamma:144
-            return { nextState: { tag: "Running", value: { ...r, retries: (r.retries + 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
+            return { nextState: { tag: "Running", value: { ...r, retries: $arith("+", r.retries, 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RunTimeout", delayMs: 30000 }] as TimerSpec[] };
           }
           // scheduler.gamma:149
           case "Cancel":
@@ -332,7 +333,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "ChildRuntime.run_child", payload: { taskId: taskId, childId: r.child.childId }, readonly: false, timeoutMs: 10000, safeUntilMs: r.safeUntilMs });
               emits.push({ kind: "Host.log", payload: { event: "child_retry_after_probe", taskId: taskId } });
               // scheduler.gamma:201
-              return { nextState: { tag: "Running", value: { ...r, retries: (r.retries + 1) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+              return { nextState: { tag: "Running", value: { ...r, retries: $arith("+", r.retries, 1) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
             }
           }
           case "ApprovalExpired":

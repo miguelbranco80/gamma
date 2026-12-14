@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { parseArgs } from "node:util";
+import { ArithmeticError, InstanceNotFoundError } from "@gamma/runtime";
 import { compile, type Edit } from "./compile.ts";
 import { Recipients } from "./providers.ts";
 import { sample } from "./samples.ts";
@@ -123,7 +124,7 @@ const cases: Case[] = [
   { name: "off-sample", module: "payout-v2", witness: "OffSample",
     edit: ["gross / 100 }", "gross / 100 + gross / 20000 }"] },
   { name: "overflow", module: "payout-v2", witness: "Overflow",
-    edit: ["let charge = fee(gross)", "let unused = gross * 1000000\n  let charge = fee(gross)"] },
+    edit: ["net: gross - charge", "net: gross - charge + ((gross * 1000000 + 1) - gross * 1000000) - 1"] },
   { name: "wrong-call", module: "payout-v2",
     edit: ["gross), authorization, timeout: 5s", "gross + 1), authorization, timeout: 5s"] },
 ];
@@ -160,9 +161,21 @@ try {
       assert.equal(program.fee(20000), 201);
       observation = { identicalTable: hash(table), gross: 20000, expected: 200, actual: program.fee(20000) };
     } else if (c.witness === "Overflow") {
-      const current = program.payment("order", "Ann", "CHF", 1000000000000);
-      assert.equal(current.net, 990000000000);
-      observation = { gross: current.gross, net: current.net, intermediate: "1000000000000000000" };
+      const gross = 1000000000000;
+      assert.equal(program.payment("order", "Ann", "CHF", 10001).net, 9901);
+      assert.throws(() => program.payment("order", "Ann", "CHF", gross), ArithmeticError);
+      const bank = new Recipients(":memory:");
+      const service = program.openPayout({ db: ":memory:", externals: bank.externals,
+        writer: writer.writerProgram, verify: bank.verify });
+      try {
+        const client = service.for("test");
+        assert.throws(() => client.submit("unsafe", { gross, payee: "Ann", currency: "CHF" }),
+          { name: "ArithmeticError", operator: "*" });
+        assert.throws(() => client.resume("unsafe"), InstanceNotFoundError);
+        assert.equal(await service.step(), 0);
+        assert.deepEqual(bank.calls("approve"), []);
+      } finally { await service.close(); bank.close(); }
+      observation = { gross, mathematicalNet: 990000000000, rejectedBeforeAdmission: true };
     } else {
       if (c.name === "upgrade") reference = audit.projection;
       if (c.name === "wrong-call") assert.equal(audit.projection, reference);
