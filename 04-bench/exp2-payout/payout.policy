@@ -3,5 +3,16 @@ contract {
     always (pending(Bank.bank_payout) ==>
       seen(Checks.run_budget::Pass) && seen(Checks.run_compliance::Pass) && seen(Approve))
 
+  invariant lookup_after_timeout:
+    always ((pending(Bank.bank_payout) && seen(Bank.bank_payout::TimedOut)) ==>
+      seen_since(Bank.bank_lookup::NotFound, Bank.bank_payout::TimedOut) ||
+      seen_since(Bank.bank_lookup::TimedOut, Bank.bank_payout::TimedOut))
+
+  invariant lookup_after_crash:
+    always ((pending(Bank.bank_payout) && seen(Bank.bank_payout::UncertainCrash)) ==>
+      seen_since(Bank.bank_lookup::NotFound, Bank.bank_payout::UncertainCrash) ||
+      seen_since(Bank.bank_lookup::TimedOut, Bank.bank_payout::UncertainCrash))
+
   witness can_issue_payment: pending(Bank.bank_payout)
+  witness retry_after_crash: seen(Bank.bank_payout::UncertainCrash) && pending(Bank.bank_payout)
 }

@@ -77,19 +77,38 @@ test("two-owner histories must reproduce the actual race", () => {
 test("a required witness and rule must come from the separately reviewed file", () => {
   const p = policies.PayoutFlow;
   const w = { name: "Reach_can_issue_payment", line: 6, file: p.file, status: "reached",
-    trace: ["init", "Approve", "Checks.run_compliance::Pass", "Checks.run_budget::Pass"].map(event => ({ event })) };
-  const good = { policy: p.file, status: "bounded", claims: [{ name: p.required[0], file: p.file }], witnesses: [w] };
+    trace: ["init", "Checks.run_compliance::Pass", "Checks.run_budget::Pass", "Approve"].map(event => ({ event })) };
+  const retry = { ...w, name: "Reach_retry_after_crash", trace: [...w.trace,
+    { event: "Bank.bank_payout::UncertainCrash" }, { event: "Bank.bank_lookup::NotFound" }, { event: "RetryNow" }] };
+  const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })), witnesses: [w, retry] };
   assert.ok(policyCoverage(p, good, p.hash));
   assert.ok(!policyCoverage(p, good, "new hash"));
   for (const change of [
     r => { r.claims[0].file = "program.gamma"; },
     r => { r.witnesses[0].file = "program.gamma"; },
     r => { r.witnesses[0].trace.pop(); },
+    r => { r.witnesses[0].trace.at(-1).action = "Defer_Checking_Approve"; },
+    r => { r.witnesses[1].trace.splice(-2, 1); },
+    r => { r.witnesses[1].trace.splice(1, 0, ...r.witnesses[1].trace.splice(-2, 1)); },
     r => { r.witnesses[0].status = "unreachable"; },
     r => { r.witnesses.push(w); },
   ]) {
     const r = structuredClone(good);
     change(r);
+    assert.equal(policyCoverage(p, r, p.hash), false);
+  }
+});
+
+test("the stored evidence must contain a fresh read after each reset", () => {
+  const p = policies.Indexer;
+  const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })),
+    witnesses: Object.entries(p.paths).map(([name, events]) => ({
+      name, line: 9, file: p.file, status: "reached", trace: ["init", ...events].map(event => ({ event })),
+    })) };
+  assert.ok(policyCoverage(p, good, p.hash));
+  for (const i of [0, 1]) {
+    const r = structuredClone(good);
+    r.witnesses[i].trace.pop();
     assert.equal(policyCoverage(p, r, p.hash), false);
   }
 });

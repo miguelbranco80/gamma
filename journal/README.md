@@ -113,3 +113,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 47. [Who can still answer after a restore?](2026-12-14-one-owner.md) races two admissions and restores older copies of each database separately.
 48. [Four out of 48, twice](2026-12-14-six-disagreements.md) compares compiled predicates and Lean on individual requests, then swaps one side.
 49. [A read that happened once](2026-12-14-a-read-once.md) compares a local progress result with a retry that stays stuck against Git.
+50. [An observation that expires](2026-12-14-again.md) checks the next Git edit and payout retry with the same temporal predicate.

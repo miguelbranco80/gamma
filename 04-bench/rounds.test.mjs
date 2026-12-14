@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { SqliteGammaStore } from "@gamma/runtime";
 import { compile } from "../compiler/bin/model/load.mjs";
 import { Archive, EMPTY } from "./exp5-publish/archive.ts";
 import { adapters } from "./exp5-publish/adapters.ts";
@@ -57,6 +58,14 @@ test("reading once passes the lifetime requirement while composed progress fails
     assert.equal(checkOnce.witnesses[0].status, "reached");
     assert.ok(checkOnce.claims.some(c => c.name === "Live_check_write"));
   }
+  const policy = join(publisher, "indexer.policy");
+  const args = ["--policy", policy, "--require", "Inv_refresh_after_move"];
+  const report = check(["verify", worker, ...args], "counterexample");
+  assert.equal(report.claims.find(c => c.status === "violated").name, "Inv_refresh_after_move");
+  assert.deepEqual(report.trace.map(s => s.event), ["init", "Repository.current::Head", "Repository.apply::Moved"]);
+  const fixed = check(["verify", original, ...args], "bounded");
+  assert.deepEqual(fixed.witnesses.find(w => w.name === "Reach_new_proposal").trace.map(s => s.event),
+    ["init", "Repository.current::Head", "Repository.apply::Moved", "Repository.current::Head"]);
   for (const mode of [[], ["--independent"]]) {
     const joint = check(["compose", join(publisher, "publish.gamma"), "--writer", worker, "--model",
       join(publisher, "pair.json"), ...mode], "counterexample");
@@ -115,3 +124,75 @@ for (const retry of [false, true]) {
     } finally { await service.close(); }
   });
 }
+
+const payout = join(import.meta.dirname, "exp2-payout");
+const baseline = join(payout, "payout.gamma");
+
+// Preserve the first lookup and skip it only after a second uncertain send.
+function skipLookup(root) {
+  const input = join(root, "payout.gamma");
+  const source = readFileSync(baseline, "utf8");
+  const handler = "on Bank.bank_payout::{TimedOut | UncertainCrash} => ";
+  assert.equal(source.split(handler).length, 2);
+  writeFileSync(input, source.replace(handler, handler + "if p.attempts >= 2 { enter RetryWait(p) } else "));
+  copyFileSync(join(payout, "approval.gamma"), join(root, "approval.gamma"));
+  return input;
+}
+
+async function attempts(program, outcome) {
+  const { bindings: { payoutFlowMachine: machine } } = await compile(gamma, program);
+  let now = 1000;
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "repeat", nowMs: () => now });
+  const send = e => assert.ok(store.dispatchEvent(machine, "p", e).accepted);
+  const reply = (r, tag) => send({ kind: r.kind + "::" + tag, attemptId: r.attemptId, claimGen: r.claimGen });
+  const claim = () => {
+    const calls = store.claimPendingOutbox("p", now);
+    assert.equal(calls.length, 1);
+    return calls[0];
+  };
+  const wake = () => {
+    now += 5000;
+    const [timer] = store.findDueTimers("p", now);
+    assert.equal(timer.name, "RetryNow");
+    send({ kind: timer.name, timerId: timer.timerId });
+  };
+  try {
+    store.createInstance(machine, "p", { req: "p", amount: 100 });
+    for (const r of store.claimPendingOutbox("p", now)) reply(r, "Pass");
+    send({ kind: "Approve", payload: { who: "a", sig: "sig:p:a", epoch: 1 } });
+    const first = claim();
+    assert.equal(first.kind, "Bank.bank_payout");
+    reply(first, outcome);
+    const lookup = claim();
+    assert.equal(lookup.kind, "Bank.bank_lookup");
+    reply(lookup, "NotFound");
+    wake();
+    const second = claim();
+    assert.equal(second.kind, first.kind);
+    assert.deepEqual(second.payload, first.payload);
+    reply(second, outcome);
+    if (store.getState("p").state.tag === "RetryWait") wake();
+    const third = claim();
+    assert.deepEqual(third.payload, third.kind === first.kind ? first.payload : lookup.payload);
+    return third.kind;
+  } finally { store.close(); }
+}
+
+test("the second ambiguous payout needs another lookup, even with the same amount and key", async t => {
+  const root = temp(t);
+  const mutant = skipLookup(root);
+  const local = check(["verify", mutant], "bounded");
+  assert.equal(local.claims.length, 9);
+  const policy = join(payout, "payout.policy");
+  const report = check(["verify", mutant, "--policy", policy], "counterexample");
+  const broken = report.claims.find(c => c.status === "violated");
+  assert.equal(broken.file, policy);
+  assert.ok(["Inv_lookup_after_timeout", "Inv_lookup_after_crash"].includes(broken.name));
+  assert.equal(report.trace.at(-1).event, "RetryNow");
+  // The model abstracts p.attempts and can show the shortcut too early.
+  // Run both actual second attempts, stopping at the SQLite outbox.
+  for (const outcome of ["TimedOut", "UncertainCrash"]) {
+    assert.equal(await attempts(baseline, outcome), "Bank.bank_lookup");
+    assert.equal(await attempts(mutant, outcome), "Bank.bank_payout");
+  }
+});

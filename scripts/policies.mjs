@@ -14,12 +14,25 @@ const payment = {
 export const policies = {
   PayoutFlow: {
     file: "04-bench/exp2-payout/payout.policy",
-    hash: "d6192c3a35f8a3448996bcdba7ed0b6079ba8c9e7a0f2053c1d437e8e28a737d",
-    required: ["Inv_payment_needs_both_checks"],
-    paths: { Reach_can_issue_payment: ["Checks.run_budget::Pass", "Checks.run_compliance::Pass", "Approve"] },
+    hash: "798402e860c5146ba1e119c74b463435c8f1324a49e388f555c8dad8f1f809ee",
+    required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash"],
+    paths: {
+      Reach_can_issue_payment: ["Checks.run_budget::Pass", "Checks.run_compliance::Pass", "Approve"],
+      Reach_retry_after_crash: ["Bank.bank_payout::UncertainCrash",
+        ["Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"], "RetryNow"],
+    },
   },
   Payout: payment,
   PayoutV2: payment,
+  Indexer: {
+    file: "04-bench/exp5-publish/indexer.policy",
+    hash: "027080cd6cdc77aaf852d9341495e177900b26c53e84bafc25b4748fad2c3760",
+    required: ["Inv_refresh_after_move", "Inv_refresh_after_missing", "Inv_refresh_for_next_edit"],
+    paths: {
+      Reach_new_proposal: ["Repository.current::Head", "Repository.apply::Moved", "Repository.current::Head"],
+      Reach_second_edit: ["Repository.current::Head", "Repository.find::Known", "Repository.current::Head"],
+    },
+  },
   Publish: {
     file: "04-bench/exp5-publish/publish.policy",
     hash: "61abc5f340cd1473a5a892e02b4d4c6517015a4320889829f8d6e3daaf592b87",
@@ -37,9 +50,21 @@ export function policyCoverage(policy, report, archivedHash) {
       !isDeepStrictEqual(names(report.claims), [...policy.required].sort()) ||
       !isDeepStrictEqual(names(report.witnesses), Object.keys(policy.paths).sort())) return false;
   return report.witnesses.every(w => {
-    const events = w.trace.map(s => s.event);
+    const events = w.trace.filter(s => !/^(Defer_|ReplayIgnore_)/.test(s.action)).map(s => s.event);
     if (w.status !== "reached" || events[0] !== "init" || !w.line) return false;
     if (w.file !== policy.file) return w.file === report.file;
-    return policy.paths[w.name].every(e => events.includes(e));
+    // Budget and compliance may finish in either order. All the other
+    // requirements are ordered subsequences. A nested array means either reply.
+    const path = policy.paths[w.name];
+    if (w.name === "Reach_can_issue_payment") {
+      const last = events.lastIndexOf(path[2]);
+      return last > 0 && path.slice(0, 2).every(e => events.slice(0, last).includes(e));
+    }
+    let index = 0;
+    for (const event of events) {
+      const wanted = path[index];
+      if (Array.isArray(wanted) ? wanted.includes(event) : wanted === event) index++;
+    }
+    return index === path.length;
   });
 }

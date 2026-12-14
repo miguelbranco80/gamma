@@ -28,7 +28,7 @@ gamma/
 ├── QUICKSTART.md       # Implemented γ language concepts & syntax in isolation
 ├── AGENTS.md           # Rules for coding agents maintaining this repository
 ├── ISSUES.md           # Open compiler, language, verification, and runtime gaps
-├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`, `04-bench/exp4-payments`)
+├── package.json        # Root npm workspace (`compiler`, `runtime`, `04-bench/exp1-scheduler`, `04-bench/exp2-payout`, `04-bench/exp4-payments`, `04-bench/exp5-publish`)
 ├── compiler/           # Rust crate & `gamma` CLI (`gamma check | compat | explain | build | run | tla | lean | verify | observe | compose`)
 ├── runtime/            # `@gamma/runtime` transactional-outbox SQLite runtime
 ├── journal/            # Short dated notes capturing shifts in thinking and findings
@@ -57,7 +57,7 @@ The [payment proof suite](04-bench/exp4-payments/README.md#prove-the-payment-cal
 
 [Request proofs](04-bench/request-proofs/README.md) check the executable predicates for the original payout and publisher. The history theorem identifies the two recipient guarantees needed to keep a base revision from winning twice.
 
-The [owner policy checks](scripts/policies.mjs) cover the original parallel payout, both payment releases and the publisher. The `policy-*/` directories retain the checked rules, source locations, witness traces and TLC logs. Read those results alongside the client views and the runtime checks.
+The [owner policy checks](scripts/policies.mjs) cover the original parallel payout, both payment releases, the publisher and its indexer. The `policy-*/` directories retain the checked rules, source locations, witness traces and TLC logs. Read those results alongside the client views and the runtime checks.
 
 [Shared composition checks](compiler/README.md#checking-a-task-and-a-worker-together) run [payment and publication](04-bench/generalization.md) through the same queue, TLC and SQLite path. CI checks one store with a shared worker and two stores with independent workers. Each `pair-*/` report contains a verdict, reachability traces, progress assumptions and replay counts. The [evidence checks](scripts/pairs.mjs) pin recipient, policy and input files. The [negative controls](04-bench/pair-controls.mjs) must reproduce specific failures, including the case where neither editor can ever win.
 

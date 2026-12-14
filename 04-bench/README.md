@@ -18,7 +18,7 @@ npm --workspace gamma-exp2-payout run build:gamma
 node --test 04-bench/authority.test.mjs
 ```
 
-[Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.
+[Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal and skip a second payout lookup. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.
 
 [Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC.
 

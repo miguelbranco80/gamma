@@ -32,7 +32,7 @@ The [correlation tests](tests/correlation.test.ts) also check what is still runn
 
 Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two order amounts and owners, cancellation IDs, the approval request, payout amount and bank key, and the lookup key. Run `node --test --test-name-pattern=same-typed 04-bench/verify-cli.test.mjs` from the root after building the compiler to replay the [changes](../../journal/2026-12-14-enforcing-the-subject.md). The source alone has five invariants and four liveness properties.
 
-The [separate policy](payout.policy) requires both successful checks before requesting payment, plus a reachable payment. Dropping an entire check and its handle passed every source-only property. [The regression](../policy.test.mjs) reproduces this in SQLite. See the [study](../../journal/2026-12-14-unasked-question.md).
+The [separate policy](payout.policy) requires both successful checks before requesting payment, plus a reachable payment. It also requires a new lookup between an ambiguous result and another send. A lookup timeout counts as a lookup attempt. [The second-attempt control](../rounds.test.mjs) leaves the amount and key unchanged and skips only the later lookup. Dropping an entire check and its handle passed every source-only property. [The regression](../policy.test.mjs) reproduces this in SQLite. See the [study](../../journal/2026-12-14-unasked-question.md).
 
 ## How to Run
 

@@ -53,10 +53,12 @@ With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run 
 
 ```sh
 ../../compiler/bin/gamma verify publish.gamma --policy publish.policy --require Live_finish_commit
-../../compiler/bin/gamma verify indexer.gamma --require Live_check_write
+../../compiler/bin/gamma verify indexer.gamma --policy indexer.policy --require Live_check_write --require Reach_new_proposal
 ```
 
 The [public policy](publish.policy) requires a positive inspection before the catalog decision and a reachable trace for the decision and missing-object cases. [A control](../policy.test.mjs) changes the private checkpoint and then publishes despite a missing object.
+
+The [worker policy](indexer.policy) requires a handled head read after the repository moves, a lookup returns absent or the previous queued item is resolved. It requires examples of both retrying and handling a second edit. The policy observes reply order. The CAS at publication still has to check that the observed head is current.
 
 The caller assumes [weak fairness of local replies](../../journal/2026-12-14-whose-progress.md). The worker checks that applying an edit leads to looking up the outcome or rereading the head. Neither single-machine model establishes that two editors finish together.
 

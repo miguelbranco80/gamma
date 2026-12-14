@@ -1,0 +1,11 @@
+contract {
+  invariant refresh_after_move:
+    always (pending(Repository.apply) ==> seen_since(Repository.current::Head, Repository.apply::Moved))
+  invariant refresh_after_missing:
+    always (pending(Repository.apply) ==> seen_since(Repository.current::Head, Repository.find::Absent))
+  invariant refresh_for_next_edit:
+    always (pending(Repository.apply) ==> seen_since(Repository.current::Head, Repository.find::Known))
+
+  witness new_proposal: seen(Repository.apply::Moved) && pending(Repository.apply)
+  witness second_edit: seen(Repository.find::Known) && pending(Repository.apply)
+}
