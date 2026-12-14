@@ -7,7 +7,7 @@
 
 use crate::ast::*;
 use crate::checker::Diagnostic;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Module<'a> {
     pub program: &'a Program,
@@ -39,6 +39,7 @@ pub struct Decision<'a> {
 
 pub struct Argument<'a> {
     pub param: &'a FieldDecl,
+    pub refined: bool,
     pub value: &'a Expr,
 }
 
@@ -108,6 +109,7 @@ struct Lower<'a> {
     states: BTreeMap<&'a str, &'a StateVariantDecl>,
     timers: BTreeMap<&'a str, &'a TimerDecl>,
     ops: BTreeMap<String, &'a ExternalOp>,
+    refinements: BTreeSet<&'a str>,
 }
 
 type Result<T> = std::result::Result<T, Diagnostic>;
@@ -163,6 +165,20 @@ impl<'a> Lower<'a> {
                 .filter_map(|s| Some((s.state_tag.as_str(), s.timer.as_ref()?)))
                 .collect(),
             ops,
+            refinements: prog
+                .imported_modules
+                .iter()
+                .chain(std::iter::once(prog))
+                .flat_map(|p| &p.types)
+                .filter_map(|t| match t {
+                    TypeDecl::Alias {
+                        name,
+                        refinement: Some(_),
+                        ..
+                    } => Some(name.as_str()),
+                    _ => None,
+                })
+                .collect(),
         };
         let mut states = Vec::new();
         for source in &decl.handlers {
@@ -239,7 +255,11 @@ impl<'a> Lower<'a> {
                                 None => positional.next(),
                             }
                             .ok_or_else(err)?;
-                            resolved.push(Argument { param, value });
+                            resolved.push(Argument {
+                                param,
+                                value,
+                                refined: self.refinements.contains(param.ty.name.as_str()),
+                            });
                         }
                         match (stmt, declaration) {
                             (Stmt::Send { bind, .. }, ExternalOp::Send { readonly, .. }) => {

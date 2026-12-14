@@ -34,7 +34,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
   ```gamma
   type Amount = Int where self > 0
   ```
-  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and host inputs are checked at the boundary (`RefinementError`) before anything commits.
+  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and generated code checks refined arguments at initialization and before a `send` or `emit` commits. A failing check raises `RefinementError` and rolls back the transaction. Refined `Int` and `Nat` inputs must fit a JavaScript safe integer.
 - **`sealed type` (module firewall):**
   ```gamma
   sealed type ApprovalToken { who: String }
@@ -45,7 +45,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 ```gamma
 fn double(x: Int) -> Int { x * 2 }
 ```
-Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Cannot do I/O, read the wall clock, or touch randomness.
+Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Integer division truncates toward zero. Division by zero aborts execution. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
 ---
 

@@ -13,8 +13,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 
-import { RefinementError } from "@gamma/runtime";
+import { RefinementError, SqliteGammaStore } from "@gamma/runtime";
 import { createPayoutFlow } from "../src/generated/payout-flow.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -173,6 +174,43 @@ describe("Experiment 2: Language feature & mutant gate (P1-P6)", () => {
     } finally {
       await client.close();
     }
+  });
+
+  it("checks a computed amount before committing either outbox row and uses integer fees", async () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-command-"));
+    try {
+      fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(work, "node_modules"));
+      fs.copyFileSync(APPROVAL_SRC, path.join(work, "approval.gamma"));
+      for (const [name, amount] of [["good", "amount + 0"], ["bad", "amount - amount"]] as const) {
+        const file = path.join(work, name + ".gamma");
+        const ts = path.join(work, name + ".ts");
+        const program = origGamma.replace("Checks.run_compliance(req, amount,", "Checks.run_compliance(req, " + amount + ",");
+        assert.notEqual(program, origGamma);
+        fs.writeFileSync(file, program + "\nfn ratio(n: Int, d: Int) -> Int { n / d }\n");
+        const gen = spawnSync(GAMMA_BIN, ["build", file, ts], { encoding: "utf8" });
+        assert.equal(gen.status, 0, gen.stderr);
+        const compiled = await import(pathToFileURL(ts).href);
+        assert.equal(compiled.ratio(10001, 100), 100);
+        assert.equal(compiled.ratio(-101, 100), -1);
+        assert.throws(() => compiled.ratio(1, 0), RangeError);
+        const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: name });
+        try {
+          const submit = (amount: number) => store.createInstance(compiled.payoutFlowMachine, "a", { req: "a", amount });
+          for (const invalid of [NaN, 0.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+            assert.throws(() => submit(invalid), RefinementError);
+          }
+          if (name === "bad") {
+            assert.throws(() => submit(77), RefinementError);
+            assert.equal(store.getState("a"), null);
+            assert.equal(store.db.prepare("SELECT * FROM outbox").all().length, 0);
+          } else {
+            submit(77);
+            assert.deepEqual(store.claimPendingOutbox("a", 0).map(c => c.payload),
+              [{ req: "a", amount: 77 }, { req: "a", amount: 77 }]);
+          }
+        } finally { store.close(); }
+      }
+    } finally { fs.rmSync(work, { recursive: true, force: true }); }
   });
 
   it("P4 (Deciding parallel obligation leak): dropping hanging `compliance` on `Budget::Fail` compiles in strict tsc, REJECTED by gamma check (E0204)", () => {

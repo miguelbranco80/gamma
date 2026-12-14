@@ -52,8 +52,8 @@ export type ReceiptId = string;
 export type Amount = number;
 export function assertAmount(value: number): Amount {
   const self = value;
-  if (!((self > 0))) {
-    throw new RefinementError("Amount", "(self > 0)", value);
+  if (!(Number.isSafeInteger(self) && ((self > 0)))) {
+    throw new RefinementError("Amount", "Number.isSafeInteger(self) && ((self > 0))", value);
   }
   return value;
 }
@@ -262,8 +262,8 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     const cancelledAttempts: AttemptId[] = [];
     const bh = { checkId: (req + ":budget") };
     const ch = { checkId: (req + ":compliance") };
-    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_budget", payload: { req: req, amount: amount }, readonly: false, timeoutMs: 10000 });
-    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: req, amount: amount }, readonly: false, timeoutMs: 10000 });
+    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_budget", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
+    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
     emits.push({ kind: "Host.log", payload: { event: "payout_started", req: req } });
     // payout.gamma:134
     return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "Some", value: ch } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "CheckTimedOut", delayMs: 30000 }] as TimerSpec[] };
@@ -614,7 +614,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
                 const key = ("payout:" + req);
                 const safeUntil = (nowMs + 518400000);
                 emits.push({ kind: "Host.log", payload: { event: "approval_accepted", req: req } });
-                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: token, amount: amount, key: key }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntil });
+                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: token, amount: assertAmount(amount), key: key }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntil });
                 // payout.gamma:294
                 return { nextState: { tag: "Paying", value: { token: token, key: key, attempts: 1, safeUntil: safeUntil } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               }
@@ -805,7 +805,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               // payout.gamma:365
               return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: p.token, amount: amount, key: p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: p.safeUntil });
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: p.token, amount: assertAmount(amount), key: p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: p.safeUntil });
               emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: req } });
               // payout.gamma:369
               return { nextState: { tag: "Paying", value: { ...p, attempts: (p.attempts + 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };

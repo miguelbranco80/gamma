@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
-use crate::decision::{Module, Decision, Step, Exit};
+use crate::decision::{Module, Decision, Step, Exit, Argument};
 
 /// Emits clean, human-readable, breakpoint-friendly TypeScript implementing:
 /// - imported library modules (namespaced pure `fn` + `sealed type` branded interfaces)
@@ -609,6 +609,11 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
                 let _ = writeln!(out, "export type {} = {};", name, base_ts);
                 if let Some(pred) = refinement {
                     let pred_ts = emit_expr(pred, sealed_records);
+                    let pred_ts = match base.name.as_str() {
+                        "Int" => format!("Number.isSafeInteger(self) && ({pred_ts})"),
+                        "Nat" => format!("Number.isSafeInteger(self) && self >= 0 && ({pred_ts})"),
+                        _ => pred_ts,
+                    };
                     let pred_display = pred_ts.replace('"', "\\\"");
                     let _ = writeln!(out, "export function assert{}(value: {}): {} {{", name, base_ts, name);
                     let _ = writeln!(out, "  const self = value;");
@@ -727,6 +732,15 @@ fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &B
     }
 }
 
+fn emit_argument(arg: &Argument, sealed_records: &BTreeSet<String>) -> String {
+    let value = emit_expr(arg.value, sealed_records);
+    if arg.refined {
+        format!("assert{}({})", arg.param.ty.name, value)
+    } else {
+        value
+    }
+}
+
 fn emit_stmts(
     out: &mut String,
     stmts: &[Step],
@@ -742,7 +756,7 @@ fn emit_stmts(
             }
             Step::Emit { key, args, .. } => {
                 let fields: Vec<_> = args.iter().map(|a| {
-                    format!("{}: {}", to_camel(&a.param.name), emit_expr(a.value, sealed_records))
+                    format!("{}: {}", to_camel(&a.param.name), emit_argument(a, sealed_records))
                 }).collect();
                 let _ = writeln!(out, "{}emits.push({{ kind: \"{}\", payload: {{ {} }} }});", pad, key, fields.join(", "));
             }
@@ -751,7 +765,7 @@ fn emit_stmts(
                 let mut safe_until_expr = None;
                 let mut payload_fields = Vec::new();
                 for arg in args {
-                    let value = emit_expr(arg.value, sealed_records);
+                    let value = emit_argument(arg, sealed_records);
                     match arg.param.name.as_str() {
                         "timeout" => timeout_expr = Some(value),
                         "safe_until" => safe_until_expr = Some(value),
@@ -927,6 +941,12 @@ fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
             format!("({}({}))", op, emit_expr(expr, sealed_records))
         }
         Expr::BinOp { op, lhs, rhs, .. } => {
+            // Gamma constant folding uses truncating integer division. Converting
+            // the operands once also makes a zero divisor abort the transaction.
+            if op == "/" {
+                return format!("Number(BigInt({}) / BigInt({}))",
+                    emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
+            }
             let ts_op = match op.as_str() {
                 "==" => "===",
                 "!=" => "!==",
