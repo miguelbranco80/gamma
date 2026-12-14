@@ -4,6 +4,8 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 
 ## What it does
 
+Use `gamma --help` for the command list, then `gamma verify --help` or `gamma help verify` for one command. Help works without a program or proof tools.
+
 - **`gamma new <new-directory>`** creates a [parcel desk](starter/README.md) with a task, SQLite adapter, executable tests and separate policy. It refuses existing directories.
 
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`, `E0704`).

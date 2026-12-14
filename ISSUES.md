@@ -44,6 +44,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **The starter hides a blocked Java listener.** Three fresh projects saw a generic TLC exception. Expose the actual RMI error, keep the verdict unverified and tell the caller how to retain the log.
+
 - [x] **Concurrent checkers shared temporary module files (`0d2b5ce`).** [Four parallel searches](journal/2026-12-14-shared-modules.md) reproduced a standard module parse failure with TLC 2.19. Give each checker a private Java temporary directory.
 - [ ] **Intermittent tool error on unreachable payment.** [A hosted run](https://github.com/miguelbranco80/gamma/actions/runs/49285479427) reported `E0808` in place of `E0814`. Six consecutive local runs with the same TLC jar produced both expected unreachable witnesses. The [reproduced module race](journal/2026-12-14-shared-modules.md) is a plausible explanation. That run lacked the log needed to confirm it. CI now keeps all three searches in `policy-refusal/` (`02c60e8`) and requires both missing paths.
 - [x] **Incomplete reports could count as completed (`1334fbf`).** A synthetic TLC success message with ten states still queued passed both CLI readers. Require a final zero queue after completion and keep partial state counts only for diagnosis.

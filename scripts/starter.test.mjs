@@ -18,6 +18,14 @@ function execute(cwd, name, args, expected = 0) {
   return run.stdout + run.stderr;
 }
 
+test("per-command help needs neither a program nor a running verifier", () => {
+  for (const cmd of ["new", "check", "explain", "build", "run", "compat", "verify", "compose", "observe", "tla", "lean"]) {
+    const first = execute(bin, "gamma", [cmd, "--help"]);
+    assert.ok(first.startsWith("gamma " + cmd + " "));
+    assert.equal(first, execute(bin, "gamma", ["help", cmd]));
+  }
+});
+
 function project(t) {
   const path = mkdtempSync(join(tmpdir(), "gamma first "));
   t.after(() => rmSync(path, { recursive: true, force: true }));

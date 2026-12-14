@@ -58,6 +58,8 @@ The static check passes. The task has an answer for every reply, and the types s
 
 **Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. This model checks event order. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
 
+If verification says `UNVERIFIED`, read `gamma verify --help` and retry with `npm run verify -- --out evidence`. Use a **new** output directory each time. Read `evidence/tlc.log` if TLC started. Some restricted environments block Java's RMI listener. Run the same check where local sockets are permitted, such as the CI runner. A tool error leaves the claim unchecked.
+
 ## Minutes 10–13 · Be the caller
 
 Start a service with persistent local files.

@@ -1,0 +1,47 @@
+//! Shared synopsis for top-level and per-command help.
+use std::process;
+
+const COMMANDS: &[(&str, &str, &str)] = &[
+    ("new", "<new-directory>",
+     "Create a parcel desk. Choose a fresh directory. Inside it run npm start and npm test.\nRequires Node 24 with npm and gamma on PATH. No package install is needed."),
+    ("check", "<file.gamma>",
+     "Check syntax, types and obligations without running the program.\nTry gamma check main.gamma. Use verify for model checking."),
+    ("explain", "<file.gamma> [state]",
+     "Inspect saved states, sends and reply handlers with source locations.\nTry gamma explain main.gamma Printing in a new parcel desk."),
+    ("build", "<file.gamma> <out.ts> [--local | --runtime-import <specifier>]",
+     "Generate TypeScript. Use --local for a project outside the checkout.\nDefault import: @gamma/runtime. Rebuild --local bindings after moving the project.\nExample: gamma build main.gamma generated.ts --local"),
+    ("run", "<task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]",
+     "Serve a keyed task with a public view. The adapter must export createAdapters({ db }).\nRead one JSON command per line on stdin. Commands: submit, status, cancel.\nWith --manual, step drives one sweep and flush starts a local batch. EOF closes the service.\nExample: gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual"),
+    ("verify", "<file.gamma> [--policy <file.policy>] [--require NAME] [--json] [--out NEW_DIR]",
+     "Check the finite TLA+ model with Java and TLC. Repeat --require for each Inv_, Live_ or Reach_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
+    ("compat", "<previous.gamma> <candidate.gamma> [--json]",
+     "Compare declared schemas, public views, pending commands and their handlers across releases."),
+    ("observe", "<task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]",
+     "Check a keyed task's public views, cancellation and next operations on the supplied examples."),
+    ("compose", "<task.gamma> --writer <file.gamma> --model <pair.json> [--independent] [--require NAME] [--json] [--out NEW_DIR]",
+     "Check two sampled callers and their worker with TLC. Replay required histories in SQLite.\nUse --independent to give each caller its own store and worker."),
+    ("tla", "<file.gamma> <out_dir>",
+     "Generate a TLA+ module and configuration. Use verify to run TLC and explain counterexamples."),
+    ("lean", "<file.gamma> <function> | --enforce External.operation | --argument External.method.parameter[.field]",
+     "Export a pure function, a request predicate or a task argument to standard output.\nThe command prints a Lean definition. Run Lean separately to check theorems."),
+];
+
+pub fn print_usage() {
+    eprintln!(
+        "gamma {} — standalone compiler and verification tools",
+        env!("CARGO_PKG_VERSION")
+    );
+    eprintln!("\nStart with gamma new my-desk. See gamma <command> --help for details.\n");
+    for (name, args, _) in COMMANDS {
+        eprintln!("  gamma {name} {args}");
+    }
+}
+
+pub fn command(name: &str) {
+    if let Some((_, args, text)) = COMMANDS.iter().find(|(cmd, _, _)| *cmd == name) {
+        println!("gamma {name} {args}\n\n{text}");
+    } else {
+        eprintln!("Unknown command {name}. Run gamma --help.");
+        process::exit(2);
+    }
+}

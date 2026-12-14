@@ -210,6 +210,11 @@ impl Outcome {
         self.failure.as_deref() == Some("Temporal properties were violated.")
     }
     pub fn error(&self) -> String {
+        if self.log.contains("java.rmi.server.ExportException: Listen failed") {
+            let cause = self.log.lines().map(str::trim)
+                .find(|line| line.starts_with("java.net.")).unwrap_or("Listen failed");
+            return format!("TLC could not open its Java RMI listener ({cause}). Run verification in a permitted environment or CI. Use --out NEW_DIR to retain tlc.log.");
+        }
         let message = self
             .log
             .lines()
@@ -266,6 +271,14 @@ impl Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explain_listener_failure_without_claiming_a_counterexample() {
+        let result = Outcome::read(false, "Error: TLC threw an unexpected exception.\n: java.rmi.server.ExportException: Listen failed on port: 0\n\tjava.net.SocketException: Operation not permitted".into());
+        assert!(!result.complete && result.failure.is_none());
+        assert!(result.error().contains("Operation not permitted"));
+        assert!(result.error().contains("--out NEW_DIR"));
+    }
+
     #[test]
     fn incomplete_or_crashed_runs_never_pass() {
         let good = "Model checking completed. No error has been found.\n4 states generated, 2 distinct states found, 0 states left on queue.";

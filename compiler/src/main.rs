@@ -13,6 +13,7 @@ mod parser;
 mod shape;
 mod starter;
 mod projection;
+mod usage;
 mod verify;
 
 use std::collections::BTreeSet;
@@ -22,26 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process;
 use std::time::Instant;
 
-fn print_usage() {
-    eprintln!(
-        "gamma {} — standalone compiler, TLA+ and pure Lean exporter\n\n\
-         usage:\n  \
-           gamma new <new-directory>\n  \
-           gamma check <file.gamma>\n  \
-           gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
-           gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]\n  \
-           gamma lean <file.gamma> <function>\n  \
-           gamma lean <file.gamma> --enforce <External.operation>\n  \
-           gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
-           gamma explain <file.gamma> [state]\n  \
-           gamma verify <file.gamma> [--policy <file.policy>] [--require Inv_name | Live_name | Reach_name] [--json] [--out NEW_DIR]\n  \
-           gamma compose <task.gamma> --writer <file.gamma> --model <pair.json> [--independent] [--require NAME] [--json] [--out NEW_DIR]\n  \
-           gamma observe <task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]\n  \
-           gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
-           gamma tla   <file.gamma> <out_dir>",
-        env!("CARGO_PKG_VERSION")
-    );
-}
+use usage::print_usage;
 
 fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Result<ast::Program, String> {
     let canonical = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -88,6 +70,10 @@ fn main() {
 
     let cmd = args[1].as_str();
     let input_path = &args[2];
+    if args.len() == 3 && (cmd == "help" || matches!(input_path.as_str(), "--help" | "-h")) {
+        usage::command(if cmd == "help" { input_path } else { cmd });
+        return;
+    }
     if cmd == "new" {
         if args.len() != 3 || input_path.starts_with('-') {
             eprintln!("usage: gamma new <new-directory>");

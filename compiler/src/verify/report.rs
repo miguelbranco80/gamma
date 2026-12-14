@@ -108,7 +108,11 @@ impl Report<'_> {
         for d in &self.diagnostics {
             let (file, line, _) = self.origin(d.line);
             let located = Diagnostic { line, ..d.clone() };
-            println!("{file}:{line}  {located}");
+            if line == 0 {
+                println!("  error[{}] {}", d.code, d.message);
+            } else {
+                println!("{file}:{line}  {located}");
+            }
             if let Some(code) = self.snippet(d.line) {
                 println!("  {code}");
             }

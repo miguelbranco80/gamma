@@ -123,3 +123,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 57. [A shared copy of the standard library](2026-12-14-shared-modules.md) reproduces a concurrent TLC parse failure and separates the evidence from a suspected CI failure.
 58. [What transferred from payments to publishing](2026-12-14-what-transferred.md) records the design verdict, its cost and the limit imposed by who can make a final promise.
 59. [First run without a package install](2026-12-14-first-desk.md) starts a fresh project, loses a label reply and detects an empty test run.
+60. [The first error in a new project](2026-12-14-first-error.md) records a failed help command and an environmental error hidden by TLC.
