@@ -1,0 +1,84 @@
+--------------------------- MODULE Payments ---------------------------
+EXTENDS Naturals, Sequences, FiniteSets
+
+\* Each row comes from an actual compiled step on a named input. Source
+\* locations identify the deciding handlers. OK refers to concrete arguments.
+Call(event, dest, effect, ok, loc) ==
+    [event |-> event, dest |-> dest, effect |-> effect, ok |-> ok, loc |-> loc]
+Write(event, dest, ids, effect, answer, ok, loc) ==
+    [event |-> event, dest |-> dest, ids |-> ids, effect |-> effect,
+     answer |-> answer, ok |-> ok, loc |-> loc]
+
+@SAMPLES@
+
+\* Composition models one transaction per action. SQL routes are independent
+\* of the cursor carried by Writer. Either may be wrong after a code change.
+VARIABLES rev, p, waiting, batch, phase, cursor, last
+vars == <<rev, p, waiting, batch, phase, cursor, last>>
+Ids == 1..2
+Init ==
+    /\ rev = 1 /\ p = <<"New", "New">>
+    /\ waiting = <<>> /\ batch = <<>> /\ cursor = <<>> /\ phase = "Idle"
+    /\ last = <<"Start", 0, "None", TRUE, "-">>
+
+Client(i) ==
+    \E r \in Calls(rev,i,p[i]) :
+        /\ r.event # "Ledger.record::Recorded"
+        /\ p' = [p EXCEPT ![i] = r.dest]
+        /\ waiting' = IF r.effect = "Ledger.record" THEN Append(waiting,i) ELSE waiting
+        /\ last' = <<r.event, i, r.effect, r.ok, r.loc>>
+        /\ UNCHANGED <<rev, batch, phase, cursor>>
+
+Flush ==
+    /\ phase = "Idle" /\ waiting # <<>>
+    /\ \E r \in Writes("Idle",waiting) :
+        /\ batch' = waiting /\ waiting' = <<>>
+        /\ phase' = r.dest /\ cursor' = r.ids
+        /\ last' = <<r.event, Head(waiting), r.effect, r.ok /\ r.answer = 0, r.loc>>
+        /\ UNCHANGED <<rev, p>>
+
+\* Invalid evidence or a mismatched reply address rolls back the commit.
+\* A matching reply executes the suspended caller in the same transaction.
+Deliver(r,i) ==
+    IF r.answer # 0 /\ r.answer # i
+    THEN /\ last' = <<r.event, i, "Veto", TRUE, r.loc>>
+         /\ UNCHANGED <<rev, p, waiting, batch, phase, cursor>>
+    ELSE /\ phase' = r.dest /\ cursor' = r.ids
+         /\ UNCHANGED <<rev, waiting>>
+         /\ IF r.answer = 0
+            THEN /\ UNCHANGED <<p,batch>>
+                 /\ last' = <<r.event, i, r.effect, r.ok, r.loc>>
+            ELSE \E c \in Calls(rev,i,p[i]) :
+                  /\ c.event = "Ledger.record::Recorded"
+                  /\ batch' = Tail(batch)
+                  /\ p' = [p EXCEPT ![i] = c.dest]
+                  /\ last' = <<r.event, i, r.effect, r.ok /\ c.ok /\ c.effect = "None", r.loc>>
+
+Worker ==
+    /\ batch # <<>>
+    /\ \E r \in Writes(phase,cursor) : Deliver(r,Head(batch))
+
+Upgrade ==
+    /\ rev = 1 /\ rev' = 2
+    /\ p' = [i \in Ids |-> Migrate(i,p[i])]
+    /\ last' = <<"Upgrade", 0, "None", p' = p, "payout-v2.gamma:@MIGRATION_LINE@">>
+    /\ UNCHANGED <<waiting,batch,phase,cursor>>
+
+Finished == \A i \in Ids : p[i] \in {"Cancelled","Paid","Declined"}
+Next ==
+    \/ \E i \in Ids : Client(i)
+    \/ Flush
+    \/ Worker
+    \/ Upgrade
+    \/ Finished /\ UNCHANGED vars
+
+\* Every advancing step consumes part of this finite workload. A perpetually
+\* missing bank posting or inaccessible storage record violates this assumption.
+Advance == Next /\ last'[1] \in {
+    "Submit", "Approvals.check::Granted", "Approvals.check::Denied", "Cancel",
+    "Bank.post::Posted", "Bank.post::TimedOut", "Bank.post::UncertainCrash",
+    "Bank.lookup::Found", "Flush", "Submitted", "WriteCrash", "WriteTimeout", "Confirmed"}
+Spec == Init /\ [][Next]_vars /\ WF_vars(Advance)
+
+@POLICY@
+=========================================================================

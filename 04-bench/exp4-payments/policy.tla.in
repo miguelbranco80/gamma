@@ -1,0 +1,48 @@
+\* Independent requirements. No generated transition table defines a promise.
+Routes == batch \o waiting
+Ownership ==
+    /\ cursor = batch
+    /\ (phase = "Idle") = (batch = <<>>)
+    /\ Len(Routes) = Cardinality({i \in Ids : p[i] = "Recording"})
+    /\ \A i \in Ids : (p[i] = "Recording") = (\E j \in DOMAIN Routes : Routes[j] = i)
+
+Views == \A i \in Ids : ViewsOK(rev,i,p[i])
+UpgradePreserves == last[1] # "Upgrade" \/ last[4]
+Arguments == last[1] = "Upgrade" \/ last[4]
+
+Required(s) ==
+    CASE s = "New" -> {"Submit"}
+      [] s = "Authorizing" -> {"Approvals.check::Granted","Approvals.check::Denied","Approvals.check::TimedOut","Cancel"}
+      [] s = "Posting" -> {"Bank.post::Posted","Bank.post::TimedOut","Bank.post::UncertainCrash"}
+      [] s = "Looking" -> {"Bank.lookup::Found","Bank.lookup::NotFound","Bank.lookup::TimedOut"}
+      [] OTHER -> {}
+
+Can(e,i) == ENABLED (Next /\ last'[1] = e /\ last'[2] = i)
+Admits ==
+    /\ \A i \in Ids : \A e \in Required(p[i]) : Can(e,i)
+    /\ (rev = 1 => Can("Upgrade",0))
+    /\ (phase = "Idle" /\ waiting # <<>> => Can("Flush",Head(waiting)))
+    /\ (phase = "Writing" => \A e \in {"Submitted","WriteTimeout","WriteCrash"} : Can(e,Head(batch)))
+    /\ (phase = "Watching" => \A e \in {"Confirmed","Replay","Cross","Poison","WatchTimeout"} : Can(e,Head(batch)))
+
+Reply ==
+    LET e == last[1]
+        i == last[2]
+        out == last[3]
+    IN CASE e = "Start" \/ e = "Upgrade" -> TRUE
+         [] e = "Submit" \/ e = "Approvals.check::TimedOut" -> p[i] = "Authorizing" /\ out = "Approvals.check"
+         [] e = "Approvals.check::Granted" -> p[i] = "Posting" /\ out = "Bank.post"
+         [] e = "Approvals.check::Denied" -> p[i] = "Declined" /\ out = "None"
+         [] e = "Cancel" -> p[i] = "Cancelled" /\ out = "None"
+         [] e \in {"Bank.post::UncertainCrash","Bank.post::TimedOut","Bank.lookup::NotFound","Bank.lookup::TimedOut"}
+            -> p[i] = "Looking" /\ out = "Bank.lookup"
+         [] e \in {"Bank.post::Posted","Bank.lookup::Found"} -> p[i] = "Recording" /\ out = "Ledger.record"
+         [] e = "Flush" -> phase = "Writing" /\ out = "Storage.write"
+         [] e \in {"Submitted","WriteTimeout","WriteCrash","Replay","Cross","WatchTimeout"}
+            -> p[i] = "Recording" /\ phase = "Watching" /\ out = "Storage.watch"
+         [] e = "Poison" -> p[i] = "Recording" /\ out = "Veto"
+         [] e = "Confirmed" -> p[i] = "Paid" /\ IF batch = <<>> THEN phase = "Idle" /\ out = "None"
+                                                              ELSE phase = "Watching" /\ out = "Storage.watch"
+         [] OTHER -> FALSE
+
+Completes == <>Finished

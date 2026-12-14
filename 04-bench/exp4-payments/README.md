@@ -52,6 +52,32 @@ cd 04-bench/exp4-payments
 
 Repeat the status line until `Paid`. Send EOF and run the same command to reopen the saved ticket. `--manual` turns off background work for reproducible steps. The [process tests](process.test.ts) exercise startup, rejection of raw dispatch, recovery, ownership and shutdown. See [the command reference](../../compiler/README.md#running-a-service) for the trusted input boundary. This example uses an independent local database for the fake recipients.
 
+## Model the participants together
+
+```bash
+npm --workspace gamma-exp4-payments run verify:composition
+npm --workspace gamma-exp4-payments run verify:composition -- --only forget-head
+```
+
+Use the root prerequisites above. The [driver](verify-composition.ts) recompiles all three source files in fresh directories. It prints a results directory containing `report.json`, Gamma source, `Payments.tla`, its [configuration](Payments.cfg), and the TLC log for each case. Specify `--out NEW_DIR` to keep the report at a chosen path.
+
+[The finite environment](samples.ts) calls the compiled initializers, handlers, migration and both views on two specific payments. Both are for 10,001 CHF cents with fee 100. They have different payees, operation IDs, permits, postings and ledger entries. The projection compares the concrete values with independent expectations and carries the result, the command kind, source line and caller identities into TLA+. A new unsupported handler or saved frame fails projection.
+
+[The composition](composition.tla.in) models a FIFO queue, one active batch of one or two and the separate cursor in Writer. It permits either caller order, interrupted writes, repeated timeouts, a mismatched posting, a replay, a substituted entry and an optional upgrade. Input checks use `ENABLED` on the actual `Next`. [The independent policy](policy.tla.in) specifies required inputs, ownership, effect and answer rules. The original program and adding zero to the payment explored 862 distinct states each in TLC 2.19.
+
+| Deliberate change | Required finding |
+|---|---|
+| Keep the old head after the first confirmation | `Ownership` |
+| Add one cent to the net payment | `Arguments` |
+| Check only the operation on a storage receipt | `Reply`. The verifier vetoes it, but the expected retry is lost. |
+| Expose Posted in the old client after upgrade | `Views` |
+| Migrate a payment command to the lookup wait | `UpgradePreserves` |
+| Keep the successful bank decision but exclude it from `Next` | `Admits` |
+| Remove the independent verifier in the composition | `Reply` |
+| Remove weak fairness of advancing work | `Completes` fails |
+
+These are bounded observations of generated TypeScript decisions, with a hand-written composition. The compiler's single-machine `gamma verify` command remains separate. Atomic commits and effect routing are assumptions here. The model omits SQLite encoding, the clock, individual claim generations and the interval between a remote call and a local commit. It cannot prove that the recipients will supply authoritative evidence. The completion property assumes advancing work cannot be starved indefinitely, including at lookup and readback. Compare the [process tests](#compare-both-entry-points) for the concrete failure windows.
+
 ## Two client versions
 
 `payoutViews.v1` reports `Pending` until both receipts exist. `payoutViews.v2` can report `Posted` with the bank receipt while Writer still owes its answer. Both report `Paid` with the original bank receipt when the ledger confirms. Only the second view includes an entry. The [test](handoff.test.ts) checks the complete shaped values on both sides of a restart.

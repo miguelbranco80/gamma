@@ -32,7 +32,7 @@ We compiled the [payout and shared Writer example](composition-and-embedding.md)
 
 The [process comparison](../04-bench/exp4-payments/README.md#compare-both-entry-points) runs both orders through the generated TypeScript binding and `gamma run`. It loses one bank acknowledgment, confirms the other entry first, restarts, upgrades and retries the original ticket. The two paths agree on public answers, saved commands and recipient histories. Injecting the other customer's ledger entry under the right bank posting reaches the independent evidence check and rolls back.
 
-The remaining verification question is whether the formal model can detect a mistake in the transfer between these participants. The single-machine checks treat a local reply as an external input.
+The [combined check](../04-bench/exp4-payments/README.md#model-the-participants-together) detects a broken transfer between participants. It samples compiled decisions for this application and provides the composition in TLA+. The single-machine checks still treat a local reply as an external input.
 
 ## What CI must tell the developer
 
