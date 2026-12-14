@@ -17,6 +17,12 @@ import {
   type WakeStatus,
 } from "./types.ts";
 
+// The same predicates select work and guard the mutation that takes it.
+// The caller supplies a fresh observation time on each pass.
+const pendingRow = "status = 'Pending'";
+const lostLease = "(boot_id != ? OR lease_until_ms <= ?)";
+const dueTimerRow = "status = 'Active' AND due_at_ms <= ?";
+
 export interface TraceStep {
   readonly instanceId?: string;
   readonly phase: "Init" | "Step" | "Replay";
@@ -399,7 +405,7 @@ export class SqliteGammaStore {
     const info = this.db
       .prepare(
         `UPDATE timers SET status = 'Fired'
-         WHERE timer_id = ? AND instance_id = ? AND status = 'Active' AND name = ? AND due_at_ms <= ?`,
+         WHERE timer_id = ? AND instance_id = ? AND name = ? AND ${dueTimerRow}`,
       )
       .run(timerId, instanceId, name, now);
     return Number(info.changes) === 1;
@@ -800,17 +806,17 @@ export class SqliteGammaStore {
   // exact generation. An older boot is immediately recoverable on restart.
   private recovery(instanceId: string, now: number) {
     const rows = this.db.prepare(
-      `SELECT attempt_id, claim_gen, kind, readonly, boot_id, lease_until_ms
+      `SELECT attempt_id, claim_gen, kind, readonly, boot_id, lease_until_ms, ${lostLease} AS lost
        FROM outbox WHERE instance_id = ? AND status = 'Dispatched' ORDER BY attempt_id`,
-    ).all(instanceId) as Array<{
+    ).all(this.bootId, now, instanceId) as Array<{
       attempt_id: number; claim_gen: number; kind: string; readonly: number;
-      boot_id: string; lease_until_ms: number;
+      boot_id: string; lease_until_ms: number; lost: number;
     }>;
     const abandoned: AbandonedClaim[] = [];
     let due: number | undefined;
     for (const row of rows) {
       if (row.boot_id === this.bootId && executing(this, instanceId, row.attempt_id, row.claim_gen)) continue;
-      if (row.boot_id !== this.bootId || row.lease_until_ms <= now) {
+      if (row.lost) {
         abandoned.push({ instanceId, attemptId: row.attempt_id, claimGen: row.claim_gen,
           kind: row.kind, readonly: row.readonly === 1 });
       } else if (due === undefined || row.lease_until_ms < due) {
@@ -845,7 +851,7 @@ export class SqliteGammaStore {
            AND claim_gen = ?
            AND status = 'Dispatched'
            AND readonly = 1
-           AND (boot_id != ? OR lease_until_ms <= ?)`,
+           AND ${lostLease}`,
       )
       .run(instanceId, attemptId, expectedClaimGen, this.bootId, now);
     if (Number(info.changes) !== 1) return false;
@@ -861,7 +867,7 @@ export class SqliteGammaStore {
         .prepare(
           `SELECT attempt_id, claim_gen, kind, payload_json, readonly, timeout_ms, safe_until_ms
            FROM outbox
-           WHERE instance_id = ? AND status = 'Pending'
+           WHERE instance_id = ? AND ${pendingRow}
            ORDER BY attempt_id ASC`,
         )
         .all(instanceId) as Array<{
@@ -880,7 +886,7 @@ export class SqliteGammaStore {
       const updateStmt = this.db.prepare(
         `UPDATE outbox
          SET status = 'Dispatched', claim_gen = ?, boot_id = ?, lease_until_ms = ?
-         WHERE instance_id = ? AND attempt_id = ? AND status = 'Pending'`,
+         WHERE instance_id = ? AND attempt_id = ? AND ${pendingRow}`,
       );
 
       for (const row of pending) {
@@ -917,7 +923,7 @@ export class SqliteGammaStore {
       .prepare(
         `SELECT timer_id, instance_id, name, due_at_ms
          FROM timers
-         WHERE instance_id = ? AND status = 'Active' AND due_at_ms <= ?
+         WHERE instance_id = ? AND ${dueTimerRow}
          ORDER BY due_at_ms ASC, timer_id ASC`,
       )
       .all(instanceId, now) as Array<{
@@ -947,33 +953,26 @@ export class SqliteGammaStore {
       .get(instanceId) as { is_terminal: number } | undefined;
     if (!env) return { kind: "Blocked" };
 
-    // 1. Any Pending outbox intent -> RunnableNow
-    const pending = this.db
-      .prepare(`SELECT 1 FROM outbox WHERE instance_id = ? AND status = 'Pending' LIMIT 1`)
-      .get(instanceId);
-    if (pending) return { kind: "RunnableNow", reason: "pending_outbox" };
-
+    // Report the first phase of a pump. Each phase selects again because
+    // an earlier transition may cancel or replace subsequent work.
     const { abandoned, due: lease } = this.recovery(instanceId, now);
     if (abandoned.length) return { kind: "RunnableNow", reason: "abandoned_dispatched" };
 
-    // 3. Any due Active timer -> RunnableNow
-    const dueTimer = this.db
-      .prepare(
-        `SELECT name FROM timers
-         WHERE instance_id = ? AND status = 'Active' AND due_at_ms <= ?
-         ORDER BY due_at_ms ASC LIMIT 1`,
-      )
-      .get(instanceId, now) as { name: string } | undefined;
-    if (dueTimer) return { kind: "RunnableNow", reason: `due_timer:${dueTimer.name}` };
+    const timer = this.findDueTimers(instanceId, now)[0];
+    if (timer) return { kind: "RunnableNow", reason: `due_timer:${timer.name}` };
+
+    const pending = this.db.prepare(`SELECT 1 FROM outbox WHERE instance_id = ? AND ${pendingRow} LIMIT 1`)
+      .get(instanceId);
+    if (pending) return { kind: "RunnableNow", reason: "pending_outbox" };
 
     if (env.is_terminal === 1) return { kind: "Blocked" };
 
-    // 4. Earliest future Active timer OR active Dispatched lease expiry -> DueAt
+    // No work is ready. Prefer the timer name when two deadlines coincide.
     const nextTimer = this.db
       .prepare(
         `SELECT name, due_at_ms FROM timers
          WHERE instance_id = ? AND status = 'Active'
-         ORDER BY due_at_ms ASC LIMIT 1`,
+         ORDER BY due_at_ms ASC, timer_id ASC LIMIT 1`,
       )
       .get(instanceId) as { name: string; due_at_ms: number } | undefined;
 

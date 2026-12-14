@@ -66,6 +66,12 @@ A rejected send leaves the claim for recovery. When its lease expires, a read ca
 
 Run `node --test runtime/tests/driver.test.ts` from the repo root on Node 24. The [compiled examples](../04-bench/exp7-pi/driver/README.md) exercise the same decisions in Gamma.
 
+### Choosing the next action
+
+`wake(id)` reports the first eligible phase of `pump(id)`. Recovery of abandoned attempts comes first, then due timers, then pending commands. Previously the reason string preferred pending commands even if a timer would cancel them. Use `kind` to decide whether to pump. A reason describes a snapshot and grants no right to execute a particular request.
+
+The [store](src/sqlite-store.ts) shares the row conditions for wake advice and execution. Each phase selects again and checks the appropriate row identity when taking work. At equal future deadlines a timer name wins the display tie. At actual expiry the pump checks recovery first. Run `node --test runtime/tests/eligibility.test.ts` for the 72 combinations and a timer that cancels a pending write.
+
 ### Reading after a timer is due
 
 `get(id)` returns a snapshot. A pending timer can already be due while the snapshot still says `Waiting`. An incoming event can run before the timer. To catch up on reopening, use `await client.runner.pump(id)` before reading. The clock can advance again before dispatch. If late arrivals must be rejected, put `if now >= deadline` inside the [Gamma handler](../04-bench/exp6-first-use/appointments/main.gamma) too.

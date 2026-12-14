@@ -11,24 +11,20 @@ async function variant(tmp, mode) {
   mkdirSync(dir);
   const src = join(dir, "runtime");
   cpSync(root, src, { recursive: true });
-  const file = join(src, "sqlite-store.ts");
-  let store = readFileSync(file, "utf8");
-  const start = store.indexOf("  findDueTimers(instanceId:");
-  const wake = store.indexOf("  deriveWake(instanceId:");
-  const timer = store.indexOf("    const dueTimer =", wake);
-  const end = store.indexOf("    if (dueTimer)", timer);
-  assert.ok(start > 0 && start < wake && wake < timer && timer < end);
-  const late = s => {
-    assert.equal(s.split("due_at_ms <= ?").length, 2);
-    return s.replace("due_at_ms <= ?", "due_at_ms < ?");
+  // A stale clock on either call site can still split the observations.
+  // Moving the shared boundary breaks both together.
+  const edits = {
+    "wake-only": ["sqlite-store.ts", "this.findDueTimers(instanceId, now)[0]", "this.findDueTimers(instanceId, now - 1)[0]"],
+    "pump-only": ["runner.ts", "store.findDueTimers(instanceId, store.nowMs())", "store.findDueTimers(instanceId, store.nowMs() - 1)"],
+    "shared-late": ["sqlite-store.ts", "due_at_ms <= ?", "due_at_ms < ?"],
   };
-  const shared = "    const dueTimer = this.findDueTimers(instanceId, now)[0];\n";
-  const query = store.slice(timer, end);
-  const advice = mode === "wake-only" ? late(query) : mode.startsWith("shared") ? shared : query;
-  const selection = store.slice(start, wake);
-  const action = ["pump-only", "shared-late"].includes(mode) ? late(selection) : selection;
-  store = store.slice(0, start) + action + store.slice(wake, timer) + advice + store.slice(end);
-  writeFileSync(file, store);
+  if (mode !== "current") {
+    const [name, from, to] = edits[mode];
+    const file = join(src, name);
+    const code = readFileSync(file, "utf8");
+    assert.equal(code.split(from).length, 2);
+    writeFileSync(file, code.replace(from, to));
+  }
   const binding = join(dir, "proposal.ts");
   cpSync(join(tmp, "proposal.ts"), binding);
   return (await relink(binding)).createProposal;
@@ -57,7 +53,7 @@ async function at(create, offset) {
 export async function compare(tmp) {
   for (const [mode, equality] of [
     ["current", [true, true]], ["wake-only", [false, true]], ["pump-only", [true, false]],
-    ["shared", [true, true]], ["shared-late", [false, false]],
+    ["shared-late", [false, false]],
   ]) {
     const create = await variant(tmp, mode);
     assert.deepEqual(await at(create, 29), [false, false]);

@@ -77,19 +77,18 @@ An expired lease says the worker's reservation ran out. The external operation m
 
 ## Can the next action be derived once?
 
-The [SQLite store](../../../runtime/src/sqlite-store.ts) has separate queries for advising the host and selecting due timers. [I changed the comparison](eligibility.mjs) and asked two independent questions at the exact deadline. Does `wake()` advertise work? Does a forced `pump()` fire the timer?
+The [SQLite store](../../../runtime/src/sqlite-store.ts) now shares the timer selector, lease test and pending condition between advice and execution. The [comparison](eligibility.mjs) asks two independent questions at the exact deadline. Does `wake()` advertise work? Does a forced `pump()` fire the timer?
 
 | Timer comparison at 30 ms | Advertised | Fired |
 |---|---|---|
-| Current `<=` | Yes | Yes |
-| Only advice uses `<` | No | Yes |
-| Only execution uses `<` | Yes | No |
-| Both call `findDueTimers` with `<=` | Yes | Yes |
-| Both call `findDueTimers` with `<` | No | No |
+| Both use `<=` | Yes | Yes |
+| Advice samples a millisecond early | No | Yes |
+| Execution samples a millisecond early | Yes | No |
+| Shared `<` | No | No |
 
-All five gave two noes at 29 ms and two yeses at 31 ms. Sharing the query removes one way to disagree. A separately written expectation at 30 ms still matters.
+All four gave two noes at 29 ms and two yeses at 31 ms. Sharing the query removes one way to disagree. A separately written expectation at 30 ms still matters.
 
-I would make the runtime derive the next action and its reason from the same persisted work selection it executes, then recheck ownership when acting. Notify the driver on claims, committed transitions and failed attempts. A host must arrange a wake, deliver it and rescan on restart. The experiment shares only the timer query. It leaves concurrent owners, retries after repeated store errors and reliable alarm delivery open.
+The [combination tests](../../../runtime/tests/eligibility.test.ts) force a sweep even if advice says to wait. They check both paths against the initial conditions. A host must still deliver alarms and rescan on restart. These tests assume a single recovery owner.
 
 ## What does TLC see?
 
