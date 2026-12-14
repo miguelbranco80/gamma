@@ -13,6 +13,8 @@ Import directly from `"@gamma/runtime"`:
 
 Zero external runtime dependencies; requires Node.js >= 24.
 
+A managed client races each send against its declared timeout even if the adapter ignores `AbortSignal`. A late answer cannot dispatch a second event. Closing the client instead leaves the active claim for restart recovery. The provider can still finish a request after the local timeout, so a write may need reconciliation.
+
 ## Shared stores and hooks
 
 New instances record the owning machine alongside the envelope. A managed pump scans its own instances and rejects attempts to drive another machine. Rows from older stores without an owner still support the original single-machine deployment. Identify their owners before combining machines in an existing store.

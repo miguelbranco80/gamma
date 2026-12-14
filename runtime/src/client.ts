@@ -90,8 +90,10 @@ export function createManagedMachine<
       if (shutdownController.signal.aborted) {
         throw new ShutdownAbortError();
       }
-      const timeoutSignal = AbortSignal.timeout(claim.timeoutMs);
-      const signal = AbortSignal.any([timeoutSignal, shutdownController.signal]);
+      // Keep a pending manual pump alive until the declared deadline. An
+      // adapter may ignore AbortSignal, so race its answer with that deadline.
+      const deadline = new AbortController();
+      const signal = AbortSignal.any([deadline.signal, shutdownController.signal]);
       const ctx: SendContext = {
         instanceId: claim.instanceId,
         attemptId: claim.attemptId,
@@ -101,19 +103,26 @@ export function createManagedMachine<
         signal,
         isShuttingDown: () => shutdownController.signal.aborted,
       };
-      let reply: SendReply;
+      const timer = setTimeout(() => deadline.abort(), claim.timeoutMs);
+      let stop: () => void;
+      const interrupted = new Promise<SendReply>((resolve, reject) => {
+        stop = () => shutdownController.signal.aborted
+          ? reject(new ShutdownAbortError())
+          : resolve({ tag: "TimedOut" });
+        signal.addEventListener("abort", stop, { once: true });
+      });
       try {
-        reply = await handlers.execSend(claim, ctx);
+        const reply = await Promise.race([interrupted, handlers.execSend(claim, ctx)]);
+        if (shutdownController.signal.aborted) throw new ShutdownAbortError();
+        return reply;
       } catch (err) {
-        if (shutdownController.signal.aborted) {
-          throw new ShutdownAbortError();
-        }
+        if (shutdownController.signal.aborted) throw new ShutdownAbortError();
+        if (deadline.signal.aborted) return { tag: "TimedOut" };
         throw err;
+      } finally {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop!);
       }
-      if (shutdownController.signal.aborted) {
-        throw new ShutdownAbortError();
-      }
-      return reply;
     },
   });
 

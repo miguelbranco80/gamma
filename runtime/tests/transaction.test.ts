@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRunner, SqliteGammaStore, type MachineDefinition } from "../src/index.ts";
+import { createManagedMachine, createRunner, SqliteGammaStore, type MachineDefinition } from "../src/index.ts";
 
 const example: MachineDefinition<{ tag: string; value: { n: number } }, number> = {
   name: "Example",
@@ -72,4 +72,27 @@ test("a pump cannot claim another machine's work in a shared store", async t => 
   await assert.rejects(runner.pump("a"), /different machine/);
   assert.throws(() => runner.dispatch("a", { kind: "Fail" }), /different machine/);
   assert.equal(store.claimPendingOutbox("a", 1).length, 1);
+});
+
+test("an uncooperative adapter cannot extend the deadline or answer twice", { timeout: 3000 }, async t => {
+  const events: string[] = [];
+  const machine: typeof example = {
+    ...example,
+    step(state, event) {
+      events.push(event.kind);
+      return { nextState: state, entered: false, outboxCmds: [], timers: [], emits: [], cancelledAttempts: [] };
+    },
+  };
+  let late: (r: { tag: string }) => void = () => assert.fail();
+  const client = createManagedMachine(machine, { db: ":memory:", externals: {} }, {
+    execEmit() { assert.fail(); },
+    execSend() { return new Promise(resolve => { late = resolve; }); },
+  });
+  t.after(() => client.close());
+  client.create("a", 1);
+  await client.runner.pump("a");
+  assert.deepEqual(events, ["Work.run::TimedOut"]);
+  late({ tag: "Success" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ["Work.run::TimedOut"]);
 });
