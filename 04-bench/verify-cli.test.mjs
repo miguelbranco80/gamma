@@ -495,3 +495,50 @@ test("a reachability witness needs a named trace, including an initial or timed-
   assert.equal(unsafe.status, "counterexample");
   assert.ok(unsafe.witnesses.every(w => w.status === "unverified"));
 });
+
+test("an independent policy can add public obligations but cannot alter scheduling or replace a claim", t => {
+  const { input, verify, out } = fixture(t);
+  const policy = path.join(path.dirname(input), "operator's rules.policy");
+  const run = (rules, args = []) => {
+    writeFileSync(policy, "contract {\n" + rules + "\n}\n");
+    return verify(source, ["--policy", policy, ...args]);
+  };
+  const ok = run("invariant exit: always (is_terminal ==> seen(Compliance.cancel::Drained))\n" +
+    "witness request: pending(Compliance.cancel)", ["--out", out, "--require", "Reach_request"]);
+  assert.equal(ok.status, "bounded", JSON.stringify(ok.diagnostics));
+  assert.equal(ok.policy, policy);
+  assert.deepEqual(ok.claims.map(c => c.file), [input, input, input, policy]);
+  assert.equal(ok.witnesses[0].file, policy);
+  assert.equal(ok.witnesses[0].line, 3);
+  assert.match(ok.replay, /--policy/);
+  assert.deepEqual(readFileSync(policy), readFileSync(path.join(out, "owner.policy")));
+  const bad = run("invariant exit: always !seen(Compliance.cancel::Drained)");
+  assert.equal(bad.status, "counterexample");
+  assert.equal(bad.diagnostics[0].file, policy);
+  assert.equal(bad.diagnostics[0].line, 2);
+  assert.match(bad.diagnostics[0].source, /invariant exit/);
+  assert.match(bad.trace.at(-1).source, /enter Rejected/);
+  const cli = spawnSync(gamma, ["verify", input, "--policy", policy], { encoding: "utf8" });
+  assert.equal(cli.status, 1);
+  assert.ok(cli.stdout.includes(policy + ":2  error[E0807] (line 2)"));
+  assert.ok(cli.stdout.includes(input + ":" + bad.trace.at(-1).line));
+  for (const [rules, code] of [
+    ["", "E0708"], ["invariant exit: always in Checking", "E0708"],
+    ["witness leak: is_terminal && !linear_live", "E0708"], ["witness hidden: holds(Draining.job)", "E0708"],
+    ["fair Compliance.cancel", "E0708"], ['assumes fake: "win"', "E0708"],
+    ["enforce changed on Compliance.cancel(id) => true", "E0708"],
+    ["witness request: seen(Compliance.cancel::Wrong)", "E0607"],
+    ["invariant no_early_exit: always is_terminal", "E0707"],
+    ["witness invalid: seen(Failed) ~> is_terminal", "E0701"],
+    ["witness leaked: is_terminal } contract { witness more: is_terminal", "E0708"],
+  ]) {
+    const r = run(rules);
+    assert.equal(r.status, "invalid", rules);
+    assert.equal(r.diagnostics[0].code, code, JSON.stringify(r.diagnostics));
+    assert.equal(r.diagnostics[0].file, policy);
+    assert.ok(r.diagnostics[0].line <= 3);
+  }
+  const missing = verify(source, ["--policy", policy + ".missing"]);
+  assert.equal(missing.status, "unverified");
+  assert.equal(missing.diagnostics[0].code, "E0808");
+});

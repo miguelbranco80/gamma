@@ -1,5 +1,6 @@
-//! One source file, one bounded verification report. Unknown coverage and
+//! One program, optional owner policy and a bounded verification report. Unknown coverage and
 //! infrastructure errors both block the build. Only a complete run passes.
+mod policy;
 mod report;
 mod tlc;
 
@@ -14,6 +15,7 @@ use std::path::{Path, PathBuf};
 struct Options {
     json: bool,
     out: Option<PathBuf>,
+    policy: Option<String>,
     required: Vec<String>,
 }
 
@@ -22,6 +24,7 @@ impl Options {
         let mut opts = Self {
             json: false,
             out: None,
+            policy: None,
             required: vec![],
         };
         let mut rest = args.iter();
@@ -34,6 +37,7 @@ impl Options {
             match arg.as_str() {
                 "--json" => opts.json = true,
                 "--out" if opts.out.is_none() => opts.out = Some(PathBuf::from(value()?)),
+                "--policy" if opts.policy.is_none() => opts.policy = Some(value()?.clone()),
                 "--require" => opts.required.push(value()?.clone()),
                 _ => return Err(format!("invalid verification option {arg}")),
             }
@@ -58,6 +62,7 @@ struct Witness {
 struct Report<'a> {
     file: &'a str,
     source: String,
+    policy: Option<policy::Policy>,
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
     claims: Vec<(String, usize)>,
@@ -84,7 +89,7 @@ impl Report<'_> {
 
     fn check(&mut self, opts: &Options) -> Result<(), String> {
         let path = Path::new(self.file);
-        let program = match crate::load_program_recursive(path, &mut BTreeSet::new()) {
+        let mut program = match crate::load_program_recursive(path, &mut BTreeSet::new()) {
             Ok(p) => p,
             Err(e) => {
                 self.status = "invalid";
@@ -93,6 +98,25 @@ impl Report<'_> {
             }
         };
         self.source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        if let Some(file) = &opts.policy {
+            self.diagnostics = Checker::check(&program);
+            if !self.diagnostics.is_empty() {
+                self.status = "invalid";
+                return Ok(());
+            }
+            let source = fs::read_to_string(file).map_err(|e| format!("cannot read policy {file}: {e}"))?;
+            if let Some(out) = &opts.out {
+                fs::write(out.join("owner.policy"), &source).map_err(|e| e.to_string())?;
+            }
+            let policy = policy::Policy { file: file.clone(), source, base: self.source.lines().count() + 1 };
+            let result = policy.attach(&mut program);
+            self.policy = Some(policy);
+            if let Err(e) = result {
+                self.status = "invalid";
+                self.diagnostics.push(e);
+                return Ok(());
+            }
+        }
         if let Some(contract) = &program.contract {
             for item in &contract.items {
                 match item {
@@ -257,12 +281,16 @@ pub fn run(file: &str, args: &[String]) -> i32 {
     };
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let mut replay = format!("gamma verify {}", quote(file));
+    if let Some(policy) = &opts.policy {
+        replay.push_str(&format!(" --policy {}", quote(policy)));
+    }
     for claim in &opts.required {
         replay.push_str(&format!(" --require {}", quote(claim)));
     }
     let mut report = Report {
         file,
         source: String::new(),
+        policy: None,
         status: "unverified",
         diagnostics: vec![],
         claims: vec![],

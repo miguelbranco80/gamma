@@ -206,6 +206,15 @@ impl Parser {
         p.parse_program()
     }
 
+    pub fn parse_policy(src: &str) -> Result<ContractDecl, String> {
+        let mut p = Parser { toks: lex(src)?, pos: 0 };
+        let contract = p.parse_contract_decl()?;
+        if p.peek().kind != TokKind::Eof {
+            return Err(format!("line {}: expected a single contract block", p.peek().line));
+        }
+        Ok(contract)
+    }
+
     fn peek(&self) -> &Tok {
         &self.toks[self.pos]
     }

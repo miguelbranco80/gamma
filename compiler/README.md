@@ -195,7 +195,24 @@ All stated properties run. Repeat `--require` to fail if an expected property di
 | `bounded` | The finite model passed TLC with at least one declared property. This is the only successful exit. |
 | `counterexample` | A safety, progress or deadlock check failed. Follow the trace and rerun the command printed in the report. Other claims remain unverified. |
 | `invalid` | Source loading or static checking failed. |
-| `unverified` | A required claim, model feature or tool was missing, or checking did not complete. |
+| `unverified` | A required claim, reachable witness, model feature or tool was missing, or checking did not complete. |
+
+### Keeping a public policy outside the implementation
+
+`gamma verify task.gamma --policy caller.policy --require Inv_authorized --require Reach_can_post` applies a second file containing just a contract. For a program that declares the corresponding operations the file can read as follows.
+
+```gamma
+contract {
+  invariant authorized: always (pending(Bank.post) ==> seen(Approvals.check::Granted))
+  witness can_post: pending(Bank.post)
+}
+```
+
+[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events and replies, pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
+
+This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, repeat attempts and client views need the separate execution and observation checks.
+
+### Assumptions and bounds
 
 A grammar-level `fair Store.save` adds weak fairness for the local reply at each waiting checkpoint. The exporter groups the whole handler, including all its branches. The local call must actually be awaited in this task. Prose `assumes` clauses never add actions. The [CLI test](../04-bench/verify-cli.test.mjs) keeps the same liveness claim with and without the explicit delivery assumption. Only the conditional model passes. A separate composition check has to justify that assumption.
 

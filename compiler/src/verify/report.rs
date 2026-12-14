@@ -17,7 +17,8 @@ fn optional(s: Option<&str>) -> String {
 
 impl Report<'_> {
     fn snippet(&self, line: usize) -> Option<&str> {
-        self.source.lines().nth(line.checked_sub(1)?).map(str::trim)
+        let (_, n, source) = self.origin(line);
+        source.lines().nth(n.checked_sub(1)?).map(str::trim)
     }
 
     fn trace_json(&self, trace: &[super::Trace]) -> String {
@@ -43,9 +44,10 @@ impl Report<'_> {
             } else {
                 "unverified"
             };
+            let (file, line, _) = self.origin(*line);
             format!(
-                r#"{{"name":{},"line":{line},"status":"{status}"}}"#,
-                string(name)
+                r#"{{"name":{},"file":{},"line":{line},"status":"{status}"}}"#,
+                string(name), string(file)
             )
         }));
         let enforced = list(self.enforced.iter().map(|(name, target, line)| {
@@ -59,27 +61,31 @@ impl Report<'_> {
             )
         }));
         let diagnostics = list(self.diagnostics.iter().map(|d| {
+            let (file, line, _) = self.origin(d.line);
             format!(
-                r#"{{"code":{},"line":{},"message":{},"help":{},"source":{}}}"#,
-                string(d.code),
-                d.line,
+                r#"{{"code":{},"file":{},"line":{},"message":{},"help":{},"source":{}}}"#,
+                string(d.code), string(file), line,
                 string(&d.message),
                 optional(d.help.as_deref()),
                 optional(self.snippet(d.line))
             )
         }));
         let trace = self.trace_json(&self.trace);
-        let witnesses = list(self.witnesses.iter().map(|w| format!(
-            r#"{{"name":{},"line":{},"status":{},"trace":{}}}"#,
-            string(&w.name), w.line, string(w.status), self.trace_json(&w.trace)
-        )));
+        let witnesses = list(self.witnesses.iter().map(|w| {
+            let (file, line, _) = self.origin(w.line);
+            format!(
+                r#"{{"name":{},"file":{},"line":{},"status":{},"trace":{}}}"#,
+                string(&w.name), string(file), line, string(w.status), self.trace_json(&w.trace)
+            )
+        }));
         format!(
             concat!(
-                r#"{{"schema":1,"file":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
+                r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
                 r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{}}}"#
             ),
             string(self.file),
+            optional(self.policy.as_ref().map(|p| p.file.as_str())),
             string(self.status),
             claims,
             diagnostics,
@@ -99,7 +105,9 @@ impl Report<'_> {
     pub(super) fn print(&self) {
         println!("{}  {}", self.status.to_uppercase(), self.file);
         for d in &self.diagnostics {
-            println!("{}:{}  {d}", self.file, d.line);
+            let (file, line, _) = self.origin(d.line);
+            let located = Diagnostic { line, ..d.clone() };
+            println!("{file}:{line}  {located}");
             if let Some(code) = self.snippet(d.line) {
                 println!("  {code}");
             }
@@ -123,10 +131,13 @@ impl Report<'_> {
             println!("{n} distinct states explored");
         }
         for (name, line) in &self.claims {
-            println!("  L{line} {name}");
+            let (file, local, _) = self.origin(*line);
+            if file == self.file { println!("  L{line} {name}"); }
+            else { println!("  {file}:{local} {name}"); }
         }
         for w in &self.witnesses {
-            println!("  L{} {} ({})", w.line, w.name, w.status);
+            let (file, line, _) = self.origin(w.line);
+            println!("  {file}:{line} {} ({})", w.name, w.status);
             for step in &w.trace {
                 println!("    {} -> {}", step.location.as_ref().map_or(&step.action, |l| &l.event),
                     step.state.as_deref().unwrap_or(""));
