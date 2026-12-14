@@ -1,9 +1,11 @@
 //! Export one straight-line pure function for an independently written theorem.
 //! The theorem must prove `safe` too. Every arithmetic intermediate, including
 //! an unused let or helper argument, contributes to that obligation.
+mod argument;
 use crate::ast::*;
 use crate::checker::Diagnostic;
 use crate::decision::Module;
+pub use argument::emit_argument;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
@@ -190,8 +192,16 @@ impl<'a> Export<'a> {
 }
 
 pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
+    project(module.program, name, None)
+}
+
+fn project(
+    program: &Program,
+    name: &str,
+    call: Option<(&[FieldDecl], &[Expr], &TypeRef)>,
+) -> Check<String> {
     let mut export = Export {
-        program: module.program,
+        program,
         active: BTreeSet::from([name.to_string()]),
         strings: BTreeSet::new(),
         statements: String::new(),
@@ -201,7 +211,10 @@ pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
     let function = export.function(name, 1)?;
     let mut env = Env::new();
     let mut params = String::new();
-    for (i, param) in function.params.iter().enumerate() {
+    let inputs = call
+        .map(|(context, _, _)| context)
+        .unwrap_or(&function.params);
+    for (i, param) in inputs.iter().enumerate() {
         let id = format!("_p{i}");
         let ty = export.scalar(&param.ty, &id)?;
         if ty == "String" {
@@ -211,6 +224,24 @@ pub fn emit(module: &Module<'_>, name: &str) -> Check<String> {
         if env.insert(param.name.clone(), id).is_some() {
             return Err(unsupported(param.line, "duplicate parameters"));
         }
+    }
+    if let Some((_, actual, ty)) = call {
+        if function.params.len() != actual.len()
+            || function.ret_ty.name != ty.name
+            || !function.ret_ty.args.is_empty()
+            || !ty.args.is_empty()
+        {
+            return Err(unsupported(ty.line, "a non-exact call signature"));
+        }
+        let mut frame = Env::new();
+        for (param, expr) in function.params.iter().zip(actual) {
+            let value = export.term(expr, &env)?;
+            export.scalar(&param.ty, &value)?;
+            if frame.insert(param.name.clone(), value).is_some() {
+                return Err(unsupported(param.line, "duplicate parameters"));
+            }
+        }
+        env = frame;
     }
     let mut out = format!("-- Gamma line {}. Prove both safe and the required property of compute.\nnamespace Gamma\n\
         def inRange (x : Int) : Prop := -{MAX} ≤ x ∧ x ≤ {MAX}\n\n", function.line);

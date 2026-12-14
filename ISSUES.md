@@ -9,7 +9,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Conflicting handler and migration names (`9b68330`).** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
 
 - [x] **A rounded intermediate can silently lose a cent (`3afe828`, `e2ce101`).** A [calculation](journal/2026-12-14-intermediate-cent.md) returned a valid but incorrect net. Operands, intermediate results and literals are now checked.
-- [ ] **Non-ASCII literals can change or crash compilation.** A [UTF-8 round trip](journal/2026-12-14-string-roundtrip.md) checks the compiled helper and the SQLite value across a restart.
+- [x] **Non-ASCII literals can change or crash compilation (`e87f381`).** A [UTF-8 round trip](journal/2026-12-14-string-roundtrip.md) checks the compiled helper and the SQLite value across a restart.
 - [ ] **Starting work without a tracked obligation.** Both checks can be sent with no compliance handle. Budget success then looks sufficient to advance. [Paired edits](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught) distinguish this from dropping an already created handle. Require evidence of both successes for the same intent even if a check is omitted entirely.
 - [x] **Computed refinements at sends (`210f924`).** Direct refined parameters are checked before committing a command. [Two amount controls](journal/2026-12-14-computed-amounts.md) distinguish a computed zero from an unchanged amount. Generated decoders cover nested fields (`ff6d180`). Arithmetic intermediates now have range checks (`e2ce101`).
 
@@ -36,6 +36,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **A proved helper can be called with the wrong amount.** [Changing the bank argument](journal/2026-12-14-which-amount.md) keeps the helper proof green. Require argument coverage for approval, post, lookup and the local ledger in both releases.
 - [x] **A fixed payment misses fee changes above the sample (`0a3d366`, `c1a0e2c`).** [An extra cent at 20,000](journal/2026-12-14-unsampled-fee.md) passes the composed payment model. [Calculation proofs and observed orders](04-bench/exp4-payments/README.md#prove-the-payment-calculation) now cover both releases and require audited counterexamples. Proving the translation itself remains open.
 
 - [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.

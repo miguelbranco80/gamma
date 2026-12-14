@@ -7,6 +7,7 @@ Zero-crate Rust compiler for standalone `.gamma` programs. A [task](src/task.rs)
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts & argument checks (`E0311`/`E0312`/`E0318`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`).
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
+- **[`gamma lean <task.gamma> --argument External.method.parameter[.field]`](#checking-an-outgoing-argument)** — Exports the selected argument at its actual task call sites.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
@@ -55,6 +56,22 @@ compiler/bin/gamma lean "$app/payout.gamma" payment > "$out/Payment.lean" &&
 The [exporter](src/codegen_lean.rs) emits `Gamma.compute` and `Gamma.safe` in positional parameter order. Prove `safe` **as part of the conclusion** under an independently specified input domain. It checks input and output refinements, integer range at each intermediate step and nonnegative dividends for agreement with truncating division. A successful export alone makes no claim about the result.
 
 The fragment includes integer and string parameters, simple integer bounds on aliases, lexical lets, local nonrecursive scalar helpers, `+`, `-`, `*`, division by a positive integer literal and a scalar or flat record result. Only string passthrough is supported. Unhandled syntax, recursion, excessive unfolding and unsupported types fail with `E0810`. The exporter uses the checked syntax and trusts the parser and translation. There is no proof of equivalence with generated TypeScript, use at a particular call site, or external side effects.
+
+### Checking an outgoing argument
+
+A proof of `payment` uses the function's parameters. To check the order sent to the bank against the **original task inputs**, use the same business rule on a different export. Run from the root with the same prerequisites as above.
+
+```bash
+app=04-bench/exp4-payments
+out=$(mktemp -d)
+compiler/bin/gamma lean "$app/payout-v2.gamma" --argument Bank.post.order > "$out/Order.lean" &&
+  cat "$app/proof/Rule.lean.in" "$app/proof/Preserve.lean.in" >> "$out/Order.lean" &&
+  "${LEAN:-lean}" -DwarningAsError=true "$out/Order.lean"
+```
+
+The first line shows the matched edges as `L<handler>->L<send>`, including initialization, retries and local calls. Other payment selectors are `Approvals.check.order`, `Bank.lookup.order` and `Ledger.record.item.payment`. The [exporter](src/codegen_lean/argument.rs) checks every matching construction in the lowered task. It requires one uniform direct helper call, optionally inside a record literal. Arguments may depend on immutable task parameters. Missing operations or fields, nonuniform constructions, shadowed parameters, general machine branches and unsupported expressions fail with `E0811` or `E0810`.
+
+This is a conditional guarantee about the value constructed if a selected send runs. It omits reachability, timing, serialization, other fields and adapter behavior. [The experiment](../journal/2026-12-14-which-amount.md) changes just the argument to one send.
 
 ## Comparing releases
 

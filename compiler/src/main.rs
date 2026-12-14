@@ -28,6 +28,7 @@ fn print_usage() {
            gamma compat <previous.gamma> <candidate.gamma> [--json]\n  \
            gamma build <file.gamma> <out.ts> [--runtime-import <specifier>]\n  \
            gamma lean <file.gamma> <function>\n  \
+           gamma lean <task.gamma> --argument <External.method.parameter[.field]>\n  \
            gamma explain <file.gamma> [state]\n  \
            gamma verify <file.gamma> [--require Inv_name | Live_name] [--json] [--out NEW_DIR]\n  \
            gamma run <task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]\n  \
@@ -153,11 +154,15 @@ fn main() {
             }
         }
         "lean" => {
-            if args.len() != 4 {
-                print_usage();
-                process::exit(2);
-            }
-            match codegen_lean::emit(&module, &args[3]) {
+            let projection = match &args[3..] {
+                [function] => codegen_lean::emit(&module, function),
+                [flag, argument] if flag == "--argument" => codegen_lean::emit_argument(&module, argument),
+                _ => {
+                    print_usage();
+                    process::exit(2);
+                }
+            };
+            match projection {
                 Ok(text) => print!("{text}"),
                 Err(d) => {
                     eprintln!("{input_path}: {d}");
