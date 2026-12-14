@@ -94,7 +94,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Host Integration & Runtime (`runtime/`)
 
 - [x] **The managed client can leave work unscheduled (`3f3992b`).** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#current-results) now progress after a claim, a thrown adapter and a single reply in a parallel round.
-- [ ] **Wake and execution can disagree.** Use the same eligibility rules for both, with independent [boundary tests](04-bench/exp7-pi/driver/eligibility.mjs).
+- [x] **Wake and execution can disagree (`68e622c`).** The [same row conditions](runtime/src/sqlite-store.ts) govern advice and action, with [independent expectations](runtime/tests/eligibility.test.ts) and [mutants](04-bench/exp7-pi/driver/eligibility.mjs).
 - [x] **A lease can expire during an active write (`832dddc`).** [Local reservations](runtime/tests/live.test.ts) keep an exact generation out of recovery until the call ends. This assumes a single recovery owner. A remote commit after a local timeout still requires application reconciliation.
 - [ ] **Justify host delivery assumptions.** Which of the [progress checks](04-bench/exp7-pi/driver/README.md#what-does-tlc-see) survive replacing assumed answer delivery with an explicit scheduling model?
 

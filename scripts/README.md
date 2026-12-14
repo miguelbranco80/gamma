@@ -28,6 +28,8 @@ npm test
 npm run test:app
 npm run verify:tla
 node --test scripts/starter.test.mjs
+node 04-bench/exp7-pi/driver/probe.mjs
+node 04-bench/exp7-pi/driver/restart.mjs
 node 04-bench/exp6-first-use/verify.mjs
 npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment
 ```
@@ -43,6 +45,7 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 | Do previous callers see the same behavior? | [Public observations](../compiler/README.md#checking-the-public-promise) in `public-*/report.json` | Finite request and reply examples. Review any change to the pinned contract or example hashes. |
 | Can two clients both win? | [Composition](../compiler/README.md#checking-a-task-and-a-worker-together) in `pair-*/` and [pair inputs](pairs.mjs) | The supplied recipient model is an assumption. Required histories are also replayed through SQLite. |
 | Are payment amounts calculated and supplied correctly? | [Lean payment proofs](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) and [request proofs](../04-bench/request-proofs/README.md) | Check the generated definitions, axiom audits, actual arguments and named assumptions. A proof about a helper alone cannot establish which value was sent. |
+| Does the managed worker make progress after a kill? | [Schedules and restarts](../04-bench/exp7-pi/driver/README.md#restart-matrix) archive 49 histories plus a blind retry in `managed-restarts.json`. | One worker at a time, independent SQLite recipient, scripted replies and clock. |
 | Do adapters store the right value? | [First-use controls](../04-bench/exp6-first-use/verify.mjs), local database checks and independent test expectations | Actual runs cover the tested cases. Model checking a protocol cannot detect every host error. |
 
 For a counterexample, start at the reported source line and replay the listed command. Use `--out NEW_DIR` with an unused directory to keep the full trace. Review changes to required names, formulas and fairness assumptions separately from changes to implementation. See [the missing cancellation promise](../journal/2026-12-14-an-answer-isnt-a-promise.md) and [the two-store comparison](../04-bench/generalization.md).

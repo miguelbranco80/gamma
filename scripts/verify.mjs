@@ -348,6 +348,9 @@ try {
     gate("Static and runtime tests", "npm", "test");
     gate("Applications built from the guides", process.execPath, "04-bench/exp6-first-use/verify.mjs", path.join(out, "first-use"));
     gate("Process recovery", "npm", "run", "test:app");
+    gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
+    gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",
+      path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");

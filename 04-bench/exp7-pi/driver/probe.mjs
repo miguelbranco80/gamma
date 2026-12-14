@@ -139,6 +139,41 @@ async function parallel(create, mode) {
   } finally { slow.resolve({ tag: "Ready" }); fast.resolve({ tag: "Ready" }); await d.close(); }
 }
 
+// All release orders, including a response already available when Next starts.
+// Cross the short claim lease while the two initial calls are still live.
+function orders(xs) {
+  return xs.length ? xs.flatMap(x => orders(xs.filter(y => y !== x)).map(t => [x, ...t])) : [[]];
+}
+async function releaseOrder(create, order) {
+  const gates = { slow: Promise.withResolvers(), fast: Promise.withResolvers(), next: Promise.withResolvers() };
+  const calls = [];
+  const Api = Object.fromEntries(Object.entries(gates).map(([key, gate]) => [
+    key, () => { calls.push(key); return gate.promise; },
+  ]));
+  const d = setup(create, "managed", { Api }, {}, 10);
+  try {
+    d.start();
+    await turn();
+    await d.tick(10);
+    const prefix = [];
+    for (const event of order) {
+      if (event === "alarm") await d.tick(20);
+      else { gates[event].resolve({ tag: "Ready" }); await turn(); }
+      prefix.push(event);
+      const alarm = prefix.indexOf("alarm");
+      const active = alarm < 0 ? prefix : prefix.slice(0, alarm);
+      const done = active.includes("fast") && active.includes("next");
+      assert.equal(d.snapshot().state.tag, done ? "Done" : alarm < 0 ? "Waiting" : "Failed", prefix.join(","));
+      assert.deepEqual(calls, active.includes("fast") ? ["slow", "fast", "next"] : ["slow", "fast"]);
+    }
+    assert.deepEqual(d.errors, []);
+    assert.equal(d.snapshot().wake.kind, "Blocked");
+  } finally {
+    for (const gate of Object.values(gates)) gate.resolve({ tag: "Ready" });
+    await d.close();
+  }
+}
+
 try {
   const source = read("deadline.gamma");
   missRelease(tmp);
@@ -186,6 +221,12 @@ try {
     assert.equal(sibling, mode === "claims-only" ? "Waiting" : "Done");
     assert.deepEqual(short, ["Recording", "Done"]);
   }
+  const timed = await build("timed", read("parallel.gamma")
+    .replace("state Waiting {", "state Waiting after 30ms => Alarm {\n    on Alarm => { enter Failed }"));
+  const cases = orders(["slow", "fast", "next", "alarm"]);
+  assert.equal(cases.length, 24);
+  for (const order of cases) await releaseOrder(timed.original.createParallel, order);
+  console.log("checked", cases.length, "orders of three replies and one timer");
   await compare(tmp);
 } finally {
   rmSync(tmp, { recursive: true, force: true });

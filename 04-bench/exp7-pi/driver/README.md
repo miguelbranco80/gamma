@@ -6,11 +6,12 @@ The [Pi restart experiment](../README.md#pi-scheduler-on-cold-open) required a s
 
 ## Run locally
 
-From the repo root with Node 24.3+ in the 24 series, npm, Rust and Cargo, run the first two commands. For the model checks add Java 21 and [TLC](../../../scripts/README.md#tools). Skip the download if `TLC_JAR` points to a local jar. No Pi checkout or model provider is required.
+From the repo root with Node 24.3+ in the 24 series, npm, Rust and Cargo, run the first three commands. The restart test uses SIGKILL on its own child processes on macOS or Linux. For the model checks add Java 21 and [TLC](../../../scripts/README.md#tools). Skip the download if `TLC_JAR` points to a local jar. No Pi checkout or model provider is required.
 
 ```sh
 npm run build:compiler
 node 04-bench/exp7-pi/driver/probe.mjs
+node 04-bench/exp7-pi/driver/restart.mjs
 npm run tools:tlc
 node 04-bench/exp7-pi/driver/verify.mjs
 ```
@@ -30,6 +31,23 @@ The [managed client](../../../runtime/src/client.ts) observes commits, claims an
 | Managed without release notification | Expired | Starting | Recording | Done | Done |
 
 A live call no longer advertises a lease alarm. Its end can make a future lease relevant even if no reply was committed. The [mutation](prototype.mjs) removes that notification. The table samples the errors at lease expiry, before the fallback error retry. A manual sweep after sampling the four controls recovered the first and final calls.
+
+The probe also adds a 30 ms alarm to [Parallel](parallel.gamma) and runs every order of the three reply releases and the alarm. All 24 start with both reads alive past a 10 ms lease. If the next reply was released before its call started, it resolves immediately upon dispatch. Each prefix checks the state and actual calls. A completion requires both the fast and the next answers before the alarm.
+
+## Restart matrix
+
+[The restart test](restart.mjs) kills the managed client at a committed transition or inside an adapter. Each fresh process opens the same database and calls `start()`. There is no manual pump. An independent SQLite file records calls, effects and receipt queries without deduplication. In addition to the final tag, the test checks the entire operation sequence, text, elapsed time since approval and absence of outstanding timers or commands.
+
+| Cuts per history | Histories | Worker kills |
+|---|---:|---:|
+| None | 1 | 0 |
+| One at each normal cut | 10 | 10 |
+| Two at every reachable pair of listed cuts | 36 | 72 |
+| Three including two interruptions during receipt lookup | 2 | 6 |
+
+Of these 49 histories, 32 reached `Done` with one final record and 17 reached `NeedsReview` with none. The 88 kills are counts of processes, not distinct protocols. A separate edit sends the final command again after a lost reply. It reaches `Done` and writes twice. CI keeps the histories in `managed-restarts.json`. To generate a local copy, pass an unused output filename to `restart.mjs`.
+
+The clock advances 31 ms per restart. The tester delivers approval on reaching the wait. These results cover the listed cut points and a single owner. Power loss, concurrent owners and an independent remote service that outlives the caller require other tests.
 
 ## Can application code fix a missed alarm?
 
