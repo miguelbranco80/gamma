@@ -1,0 +1,51 @@
+# Publish a file without overwriting somebody else's edit
+
+An editor reads the current revision of a channel, edits a file and submits it against that base. A competing publisher can win first. In that case the editor gets `Conflict` and the revision observed at the decision. Reusing the original author and request ID returns that same decision, even after the channel changes again.
+
+## Run it
+
+Use Node 24, npm, Rust and Git with `git init --initial-branch`. From the repository root, use a new temporary directory for the private bare repository and the SQLite ticket database.
+
+```sh
+npm ci
+npm run build:compiler
+npm --workspace gamma-exp5-publish run check:ts
+npm --workspace gamma-exp5-publish test
+cd 04-bench/exp5-publish
+store=$(mktemp -d)
+node file.ts init "$store"
+printf 'first edition\n' > "$store/a"
+printf 'second edition\n' > "$store/b"
+node file.ts put "$store" alice 1 guide - "$store/a"
+node file.ts put "$store" bob 1 guide - "$store/b"
+base=$(node file.ts head "$store" guide)
+node file.ts put "$store" bob 2 guide "$base" "$store/b"
+node file.ts resume "$store" alice 1
+node file.ts read "$store" guide
+```
+
+Expect `Published`, `Conflict`, `Published` and the first publication's original receipt. The final read prints `second edition`. Use `-` as the base of an empty channel. `read` writes raw bytes to stdout. `put` drives up to 64 rounds of outstanding work. If it exits with code 2, use `resume` with the same author and ID. `cancel` takes those same two arguments. Cancellation is possible only before committing to the local queue.
+
+## How it works
+
+1. [The CLI](file.ts) stages bytes under a Git blob ID. [Publish](publish.gamma) checks the object, then hands the exact edit to the shared [Catalog interface](protocol.gamma).
+2. [Indexer](indexer.gamma) reads the head and decides whether the requested base matches. On a race it reads again. With an uncertain outcome it looks up the operation before attempting another conditional update.
+3. [The Git recipient](archive.ts) stores the decision and file together in one commit. One conditional ref update publishes both. A conflict gets its own log entry and leaves the published channel unchanged. A successful publication gets a new revision even when old bytes return.
+4. [The adapters](adapters.ts) read back the authoritative receipt and verify the file in an accepted commit. Gamma checks the original caller, the edit and the observed result. A fresh client can reopen the same database.
+
+[The ref race](archive.test.ts) interleaves another commit between reading and updating the ref, then checks the saved bytes independently with Git. [The CLI test](file.test.ts) uses `gamma run` and the host binding on the same ticket database. It publishes bytes A, B and A again. The first revision of A is stale.
+
+## Check the models
+
+With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.
+
+```sh
+../../compiler/bin/gamma verify publish.gamma --require Live_finish_commit
+../../compiler/bin/gamma verify indexer.gamma --require Live_check_write
+```
+
+The caller assumes [weak fairness of local replies](../../journal/2026-12-14-whose-progress.md). The worker checks that applying an edit leads to looking up the outcome or rereading the head. Neither single-machine model establishes that two editors finish together.
+
+## Scope
+
+This is a local tool for a trusted directory. Author names are caller-supplied namespaces. The private history retains staged bytes and rejected submissions. Do not use it as a public Git repository. One process owns recovery of each SQLite database at a time. Independent clients can contend for the same Git ref. The recipient replays the history on reads, uses synchronous Git subprocesses with a 32 MiB output limit and keeps all objects. The tests target small files and short histories. They do not simulate power loss or establish filesystem durability.

@@ -1,0 +1,51 @@
+module Publish
+version 1
+use "./protocol.gamma"
+
+external Objects {
+  send readonly inspect(blob: String, timeout: Duration)
+    -> Present(String) | Absent | TimedOut
+}
+event { Cancel }
+type Outcome = Missing | Cancelled | Published(String) | Conflict(String)
+
+task Publish(operation: String, channel: String, base: String, blob: String)
+    -> Outcome key operation uses Objects, Catalog {
+  let checked: String = await Objects.inspect(blob, timeout: 5s) as Inspecting {
+    Present(digest) => resume digest
+    Absent => return Missing
+    TimedOut => retry
+    on Cancel => return Cancelled
+  }
+  let decision: Receipt = await Catalog.publish(Change {
+      operation: operation, channel: channel, base: base, blob: checked
+  }) as Committing {
+    ignore Cancel
+    Decided(result) => resume result
+  }
+  return if decision.accepted { Published(decision.revision) } else { Conflict(decision.revision) }
+}
+
+contract {
+  enforce inspect_input on Objects.inspect(requested) => requested == blob
+  enforce inspect_result on Objects.inspect::Present(requested, found) => found == requested
+  enforce original_edit on Catalog.publish(edit) =>
+    edit == Change { operation: operation, channel: channel, base: base, blob: blob }
+  enforce own_revision on Catalog.publish::Decided(edit, answer) => answer.change == edit
+  enforce decision_matches on Catalog.publish::Decided(edit, answer) =>
+    answer.accepted == (edit.base == answer.previous) &&
+    (answer.accepted == (answer.revision != answer.previous))
+  liveness finish_commit: always (in Committing ~> in Returned)
+  fair Catalog.publish
+}
+
+type Status { status: String, revision: Option<String> }
+view v1 -> Status {
+  Inspecting | Committing => Status { status: "Pending", revision: None }
+  Returned(result) => match result {
+    Cancelled => Status { status: "Cancelled", revision: None }
+    Missing => Status { status: "Missing", revision: None }
+    Published(rev) => Status { status: "Published", revision: Some(rev) }
+    Conflict(rev) => Status { status: "Conflict", revision: Some(rev) }
+  }
+}

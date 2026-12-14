@@ -14,6 +14,21 @@ const out = mkdtempSync(path.join(dir, "verify-"));
 const gamma = "compiler/bin/gamma";
 const programs = [
   {
+    file: "04-bench/exp5-publish/publish.gamma", name: "Publish",
+    required: ["Live_finish_commit"],
+    rules: {
+      inspect_input: "Objects.inspect", inspect_result: "Objects.inspect::Present", original_edit: "Catalog.publish",
+      own_revision: "Catalog.publish::Decided", decision_matches: "Catalog.publish::Decided",
+    },
+  },
+  {
+    file: "04-bench/exp5-publish/indexer.gamma", name: "Indexer",
+    required: ["Live_check_write"],
+    rules: {
+      compare_base: "Repository.apply", located_edit: "Repository.find::Known", answered_edit: "Catalog.publish::Decided",
+    },
+  },
+  {
     file: "04-bench/exp4-payments/payout.gamma",
     name: "Payout",
     required: ["Live_resolve_post"],

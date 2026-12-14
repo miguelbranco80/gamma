@@ -1,0 +1,13 @@
+{
+  "name": "gamma-exp5-publish",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@gamma/runtime": "0.1.0" },
+  "devDependencies": { "@gamma/cli": "0.1.0" },
+  "scripts": {
+    "build:gamma": "gamma build publish.gamma generated/publish.ts && gamma build indexer.gamma generated/indexer.ts",
+    "check:ts": "npm run build:gamma && tsc --noEmit -p tsconfig.json",
+    "test": "npm run build:gamma && node --test *.test.ts"
+  }
+}

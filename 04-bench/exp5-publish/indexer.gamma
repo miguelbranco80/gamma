@@ -1,0 +1,75 @@
+module Indexer
+version 1
+use "./protocol.gamma"
+
+external Repository {
+  send readonly current(edit: Change, timeout: Duration) -> Head(String) | TimedOut
+  send apply(edit: Change, observed: String, accept: Bool, timeout: Duration)
+    -> Stored | Moved | TimedOut | UncertainCrash
+  send readonly find(edit: Change, timeout: Duration) -> Known(Receipt) | Absent | TimedOut
+}
+
+states v1 {
+  Reading { head: Change, tail: Option<Change> }
+  Applying { head: Change, tail: Option<Change> }
+  Looking { head: Change, tail: Option<Change> }
+  terminal Complete
+}
+
+machine Indexer(batch: String) uses Catalog, Repository {
+  init(head: Change, tail: Option<Change>) => {
+    send Repository.current(head, timeout: 5s)
+    enter Reading { head: head, tail: tail }
+  }
+
+  state Reading(s) {
+    on Repository.current::Head(revision) => {
+      send Repository.apply(s.head, revision, s.head.base == revision, timeout: 5s)
+      enter Applying { head: s.head, tail: s.tail }
+    }
+    on Repository.current::TimedOut => {
+      send Repository.current(s.head, timeout: 5s)
+      stay Reading(s)
+    }
+  }
+
+  state Applying(s) {
+    on Repository.apply::Moved => {
+      send Repository.current(s.head, timeout: 5s)
+      enter Reading { head: s.head, tail: s.tail }
+    }
+    on Repository.apply::{Stored | TimedOut | UncertainCrash} => {
+      send Repository.find(s.head, timeout: 5s)
+      enter Looking { head: s.head, tail: s.tail }
+    }
+  }
+
+  state Looking(s) {
+    on Repository.find::Known(receipt) => {
+      reply Catalog.publish(s.head, receipt)
+      match s.tail {
+        Some(next) => {
+          send Repository.current(next, timeout: 5s)
+          enter Reading { head: next, tail: None }
+        }
+        None => enter Complete
+      }
+    }
+    on Repository.find::Absent => {
+      send Repository.current(s.head, timeout: 5s)
+      enter Reading { head: s.head, tail: s.tail }
+    }
+    on Repository.find::TimedOut => {
+      send Repository.find(s.head, timeout: 5s)
+      stay Looking(s)
+    }
+  }
+}
+
+contract {
+  enforce compare_base on Repository.apply(edit, observed, accept) => accept == (edit.base == observed)
+  enforce located_edit on Repository.find::Known(edit, answer) => answer.change == edit
+  enforce answered_edit on Catalog.publish::Decided(edit, answer) => answer.change == edit
+  liveness check_write: always (in Applying ~> (in Looking || in Reading))
+  assumes history: "The repository atomically remembers the first decision for each operation, including conflicts."
+}

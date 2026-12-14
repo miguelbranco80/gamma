@@ -1,0 +1,9 @@
+module Publishing
+version 1
+
+type Change { operation: String, channel: String, base: String, blob: String }
+type Receipt { change: Change, previous: String, accepted: Bool, revision: String }
+
+external Catalog {
+  call publish(change: Change) -> Decided(Receipt)
+}
