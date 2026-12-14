@@ -685,7 +685,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             let _ = writeln!(out, "  return openTaskService({base}Service, opts);");
         }
         let _ = writeln!(out, "}}\nexport default open{name};");
-        let _ = writeln!(out, "export const gammaEntry = {{ open: open{name}, writer: {}, views: Object.keys({base}Views) }};", local.is_some());
+        let _ = writeln!(out, "export const gammaEntry = {{ open: open{name}, writer: {}, views: Object.keys({base}Views), model: {base}Service }};", local.is_some());
     } else if local.is_some() && !machine.is_task {
         let _ = writeln!(out, "\nexport const {base}Program = {{ machine: {machine_const}, create: create{name}, operations: [{adapters}] }} as const;");
         let _ = writeln!(out, "export default {base}Program;");

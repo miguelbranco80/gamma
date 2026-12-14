@@ -72,6 +72,8 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 [Delayed delivery tests](delivery.test.ts) withhold the original bank post or ledger write for 100 lookups or watches. Both cases need eventual delivery for progress. An indefinitely missing ledger write can block another client. Compare [recovery in the file publisher](../../journal/2026-12-14-missing-write.md).
 
+Run [`gamma observe`](../../compiler/README.md#checking-the-public-promise) with the same [public promise](promises.json) and [orders](examples.json) for `payout.gamma` and `payout-v2.gamma`. Both versions must preserve the two client views, conditional cancellation and the arguments expected by each recipient.
+
 ## Which operation is this for?
 
 [Release two](payout-v2.gamma) compares each approval, post, lookup and ledger request to the order computed from the original ticket. It also compares the returned operation and posting to that ticket and ledger request. [Two controls](boundary.test.ts) change a local call before assignment and a reply after the Writer checks it, even allowing the final evidence hook to accept anything. The first leaves the call unassigned. The second leaves the ticket at `Posted` with no committed local answer. A fabricated but correctly addressed ledger reference still needs the independent record check. The worker checks the full batch on write and the current item on watch. The [handoff controls](../../journal/2026-12-14-the-next-caller.md) drop the second item and watch the first one twice. Release one of the caller remains pinned to its historical source.

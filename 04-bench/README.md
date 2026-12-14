@@ -6,6 +6,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Command tests](verify-cli.test.mjs) exercise success, counterexamples, missing coverage and missing tools. Run `node --test 04-bench/verify-cli.test.mjs` from the root after building the compiler and installing TLC.
 
+[Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
+
 ## Controlled experiments
 
 - [Payout and publishing](generalization.md) tests operation identity, public promises and two callers sharing a worker.

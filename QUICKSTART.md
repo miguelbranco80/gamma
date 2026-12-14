@@ -199,6 +199,8 @@ view v1 -> String {
 
 A `view` reads the current state and returns a value. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
 
+Use [`gamma observe`](compiler/README.md#checking-the-public-promise) on a keyed task to compare all its published views, next operations and cancellation windows with an independent table of examples. The table needs no private checkpoint names.
+
 ### Keyed tickets
 
 ```gamma

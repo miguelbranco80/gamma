@@ -110,6 +110,22 @@ The first output is `{"ready":true,"views":[...]}`. Send one JSON object per lin
 
 Use a trusted local caller that has already authenticated each scope. This channel grants administrative access to every supplied scope. Keep it private. The worker drives recovery automatically unless `--manual` is present. End of input, SIGINT and SIGTERM close the service and the adapter. Accepted work remains on disk. Programs and adapters execute with the permissions of the process. Use only trusted source.
 
+## Checking the public promise
+
+Run these commands at the repository root after `npm ci` and `npm run build:compiler`.
+
+```sh
+compiler/bin/gamma observe 04-bench/exp4-payments/payout-v2.gamma --contract 04-bench/exp4-payments/promises.json
+compiler/bin/gamma observe 04-bench/exp5-publish/publish.gamma --contract 04-bench/exp5-publish/promises.json
+node --test 04-bench/observations.test.mjs
+```
+
+The [public contract](../04-bench/exp5-publish/promises.json) is a reviewable table keyed by incoming events. Each pair names the complete public observation and the next operation, or `Done`. All published view versions must match. `cancelWhile` lists the operations during which cancellation must be accepted. The [examples](../04-bench/exp5-publish/examples.json) supply independent inputs, expected arguments, local subjects and returned values. A slash distinguishes two payloads of one reply. A whole value like `"$args.channel"` refers to earlier data. Use `"$$"` for a literal dollar. `$operation` is the scoped request key. `$none` is an absent optional value.
+
+The command walks the actual compiled task breadth first, comparing snapshots and the pending request to detect repeats. It checks every declared reply variant and supplied payload example for each reachable command, refusing incomplete event tables, ambiguous labels and examples exceeding 128 frames per caller. It exercises the generated type and exchange checks too. A disagreement reports a shortest public path for the affected client and a source location. `--json` prints the verdict. `--out NEW_DIR` keeps the report and successful transition tables.
+
+`sampled` applies only to the examples. The clock stays at zero, allocation returns one, and durations are outside the promise. There is one pending request at a time. Local answers are inputs here. The [controls](../04-bench/observations.test.mjs) include a fee error these examples miss. Review the independent contract and its examples separately from the program. Changing all three together can hide a regression.
+
 ## Enforcing an exchange
 
 A [named predicate](../QUICKSTART.md#enforcing-an-exchange) observes a send, emit, local call or declared reply. A reply predicate receives the original request arguments and then the answer payload if any. The compiler shares argument selection between type checking and code generation. `E0705` flags a missing operation, wrong binding count, shadowed parameter or non-Boolean result. A failed predicate throws `ContractError` in the [SQLite runner](../runtime/README.md#checking-a-request-and-its-answer).

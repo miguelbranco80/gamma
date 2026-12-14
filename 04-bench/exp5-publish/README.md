@@ -39,6 +39,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject a changed destination before any file is published, including on reopened commands.
 
+[`gamma observe`](../../compiler/README.md#checking-the-public-promise) checks the [public promise](promises.json) against [two edits](examples.json). The symbolic blob and revision labels represent distinct values in the finite model. The Git tests above use actual object IDs.
+
 ## Check the models
 
 With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.

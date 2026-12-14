@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "examples": "examples.json",
+  "cancelWhile": ["Objects.inspect"],
+  "views": {
+    "Pending":   { "v1": { "status": "Pending", "revision": "$none" } },
+    "Cancelled": { "v1": { "status": "Cancelled", "revision": "$none" } },
+    "Missing":   { "v1": { "status": "Missing", "revision": "$none" } },
+    "Published": { "v1": { "status": "Published", "revision": { "tag": "Some", "value": "$revision" } } },
+    "Conflict":  { "v1": { "status": "Conflict", "revision": { "tag": "Some", "value": "$peer" } } }
+  },
+  "after": {
+    "Submit":                            ["Pending", "Objects.inspect"],
+    "Cancel":                            ["Cancelled", "Done"],
+    "Objects.inspect::Present":          ["Pending", "Catalog.publish"],
+    "Objects.inspect::Absent":           ["Missing", "Done"],
+    "Objects.inspect::TimedOut":         ["Pending", "Objects.inspect"],
+    "Catalog.publish::Decided/won":      ["Published", "Done"],
+    "Catalog.publish::Decided/conflict": ["Conflict", "Done"]
+  }
+}

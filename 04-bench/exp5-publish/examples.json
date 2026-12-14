@@ -1,0 +1,23 @@
+{
+  "clients": [
+    {
+      "scope": "A", "id": "1", "args": { "channel": "guide", "base": "-", "blob": "blob-A" },
+      "values": { "revision": "edition-A", "peer": "edition-B" }
+    },
+    {
+      "scope": "B", "id": "1", "args": { "channel": "guide", "base": "-", "blob": "blob-B" },
+      "values": { "revision": "edition-B", "peer": "edition-A" }
+    }
+  ],
+  "values": {
+    "edit": { "operation": "$operation", "channel": "$args.channel", "base": "$args.base", "blob": "$args.blob" },
+    "won": { "change": "$edit", "previous": "-", "accepted": true, "revision": "$revision" },
+    "conflict": { "change": "$edit", "previous": "$peer", "accepted": false, "revision": "$peer" }
+  },
+  "subject": "$edit",
+  "local": { "Catalog.publish::Decided/won": "$won", "Catalog.publish::Decided/conflict": "$conflict" },
+  "commands": {
+    "Objects.inspect": { "read": true, "request": { "blob": "$args.blob" },
+      "replies": { "Present": "$args.blob", "Absent": null, "TimedOut": null } }
+  }
+}

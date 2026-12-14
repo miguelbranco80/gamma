@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "examples": "examples.json",
+  "cancelWhile": ["Approvals.check"],
+  "views": {
+    "Pending": {
+      "v1": { "status": "Pending", "receipt": "$none" },
+      "v2": { "status": "Pending", "receipt": "$none", "entry": "$none" }
+    },
+    "Posted": {
+      "v1": { "status": "Pending", "receipt": "$none" },
+      "v2": { "status": "Posted", "receipt": "$postingRef", "entry": "$none" }
+    },
+    "Paid": {
+      "v1": { "status": "Paid", "receipt": "$postingRef" },
+      "v2": { "status": "Paid", "receipt": "$postingRef", "entry": "$entryRef" }
+    },
+    "Cancelled": {
+      "v1": { "status": "Cancelled", "receipt": "$none" },
+      "v2": { "status": "Cancelled", "receipt": "$none", "entry": "$none" }
+    },
+    "Declined": {
+      "v1": { "status": "Declined", "receipt": "$none" },
+      "v2": { "status": "Declined", "receipt": "$none", "entry": "$none" }
+    }
+  },
+  "after": {
+    "Submit":                    ["Pending", "Approvals.check"],
+    "Cancel":                    ["Cancelled", "Done"],
+    "Approvals.check::Denied":   ["Declined", "Done"],
+    "Approvals.check::Granted":  ["Pending", "Bank.post"],
+    "Approvals.check::TimedOut": ["Pending", "Approvals.check"],
+    "Bank.post::Posted":         ["Posted", "Ledger.record"],
+    "Bank.post::TimedOut":       ["Pending", "Bank.lookup"],
+    "Bank.post::UncertainCrash": ["Pending", "Bank.lookup"],
+    "Bank.lookup::NotFound":     ["Pending", "Bank.lookup"],
+    "Bank.lookup::TimedOut":     ["Pending", "Bank.lookup"],
+    "Bank.lookup::Found":        ["Posted", "Ledger.record"],
+    "Ledger.record::Recorded":   ["Paid", "Done"]
+  }
+}

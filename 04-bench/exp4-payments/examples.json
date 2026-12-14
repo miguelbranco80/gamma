@@ -1,0 +1,29 @@
+{
+  "clients": [
+    {
+      "scope": "A", "id": "same", "args": { "payee": "Ann", "currency": "CHF", "gross": 10001 },
+      "values": { "fee": 100, "net": 9901, "permit": "permit-A", "posting": "post-A", "entry": "ledger-A" }
+    },
+    {
+      "scope": "B", "id": "same", "args": { "payee": "Bob", "currency": "EUR", "gross": 20000 },
+      "values": { "fee": 200, "net": 19800, "permit": "permit-B", "posting": "post-B", "entry": "ledger-B" }
+    }
+  ],
+  "values": {
+    "order": { "operation": "$operation", "payee": "$args.payee", "currency": "$args.currency",
+               "gross": "$args.gross", "fee": "$fee", "net": "$net" },
+    "proof": { "operation": "$operation", "posting": "$posting", "entry": "$entry" },
+    "postingRef": { "tag": "Some", "value": "$posting" },
+    "entryRef": { "tag": "Some", "value": "$entry" }
+  },
+  "subject": { "payment": "$order", "posting": "$posting" },
+  "local": { "Ledger.record::Recorded": "$proof" },
+  "commands": {
+    "Approvals.check": { "read": true, "request": { "order": "$order" },
+      "replies": { "Granted": "$permit", "Denied": null, "TimedOut": null } },
+    "Bank.post": { "read": false, "request": { "order": "$order", "permit": "$permit" },
+      "replies": { "Posted": "$posting", "TimedOut": null, "UncertainCrash": null } },
+    "Bank.lookup": { "read": true, "request": { "order": "$order" },
+      "replies": { "Found": "$posting", "NotFound": null, "TimedOut": null } }
+  }
+}

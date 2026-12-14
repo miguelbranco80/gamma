@@ -14,6 +14,8 @@ Try the [same payment service from TypeScript](04-bench/exp4-payments/README.md#
 
 [Can the same guarantees survive a different application?](04-bench/generalization.md) compares payout with [a local Git-backed file publisher](04-bench/exp5-publish/README.md).
 
+Check [public promises](compiler/README.md#checking-the-public-promise) against the compiled task with `gamma observe`. A counterexample shows the sequence of replies an existing client would see.
+
 ## Layout
 
 ```text
