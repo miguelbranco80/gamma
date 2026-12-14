@@ -1,0 +1,48 @@
+# Checking Gamma programs in CI
+
+Start with the [parcel project](../FIRST_15_MINUTES.md) for a single policy. Use the full suite here when changing the compiler, runtime or benchmark applications. Run every command in this guide at the root of a checkout.
+
+## Tools
+
+Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
+
+- [TLC](prepare-tlc.mjs) downloads the checksum-pinned TLA+ tools release v1.7.4 with TLC 2.19. A local file in `TLC_ARCHIVE` also works. The installer refuses to replace a different `tools/tla2tools.jar`. To use an existing jar, set `TLC_JAR` to its absolute path and skip the install step. Java needs permission to open a local listener.
+- [Lean](prepare-lean.sh) uses Bash, curl, shasum, zstd and tar on Apple silicon or Linux x86-64. It verifies a roughly 380 MB archive and installs under the ignored `tools/` directory. Use `LEAN_ARCHIVE` for an offline archive. To skip installation, provide Lean 4.22.0 on PATH or set `LEAN` to its absolute executable path.
+
+```sh
+npm ci
+npm run tools:tlc
+npm run tools:lean
+npm run verify
+```
+
+[The workflow](../.github/workflows/verify.yml) uses the same [verification script](verify.mjs). Each run writes a fresh `gamma-reports/verify-*/` directory. Read `summary.md` locally or in the GitHub job summary. The uploaded artifact also includes reports, models, traces and available logs. A missing tool or an incomplete search leaves the claim unverified.
+
+## Run a smaller check
+
+After `npm ci` and the tool setup, choose the relevant command.
+
+```sh
+npm run build:compiler
+npm test
+npm run test:app
+npm run verify:tla
+node --test scripts/starter.test.mjs
+node 04-bench/exp6-first-use/verify.mjs
+npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment
+```
+
+`npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) run in new directories and exercise the documented mistakes and the JSON copied from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.
+
+## Read a result
+
+| Question | Evidence | Boundary |
+|---|---|---|
+| Can a forbidden step happen? | [Model checks](../compiler/README.md#checking-a-contract) and [required rules](evidence.mjs) | `BOUNDED` covers the finite model and its assumptions. Runtime checks are reported separately. |
+| Could an implementation pass by never doing useful work? | [Owner policies](policies.mjs) in `policy-*/` require reachable paths. | A check-in event can still end in a [no-show](../journal/2026-12-14-late-arrival.md). Read the end of the trace. |
+| Do previous callers see the same behavior? | [Public observations](../compiler/README.md#checking-the-public-promise) in `public-*/report.json` | Finite request and reply examples. Review any change to the pinned contract or example hashes. |
+| Can two clients both win? | [Composition](../compiler/README.md#checking-a-task-and-a-worker-together) in `pair-*/` and [pair inputs](pairs.mjs) | The supplied recipient model is an assumption. Required histories are also replayed through SQLite. |
+| Are payment amounts calculated and supplied correctly? | [Lean payment proofs](../04-bench/exp4-payments/README.md#prove-the-payment-calculation) and [request proofs](../04-bench/request-proofs/README.md) | Check the generated definitions, axiom audits, actual arguments and named assumptions. A proof about a helper alone cannot establish which value was sent. |
+| Do adapters store the right value? | [First-use controls](../04-bench/exp6-first-use/verify.mjs), local database checks and independent test expectations | Actual runs cover the tested cases. Model checking a protocol cannot detect every host error. |
+
+For a counterexample, start at the reported source line and replay the listed command. Use `--out NEW_DIR` with an unused directory to keep the full trace. Review changes to required names, formulas and fairness assumptions separately from changes to implementation. See [the missing cancellation promise](../journal/2026-12-14-an-answer-isnt-a-promise.md) and [the two-store comparison](../04-bench/generalization.md).

@@ -2,7 +2,7 @@
 
 Start with [your first 15 minutes](FIRST_15_MINUTES.md) and the [runnable parcel desk](compiler/starter/README.md) from `npm run hello -- ../my-desk` at the repository root. Use this page as a syntax reference while editing the task.
 
-Inspect a machine with `npx gamma explain 04-bench/exp2-payout/payout.gamma Checking` from the repository root after building the compiler. The command shows the branches, operations and destinations in one state. Omit `Checking` to include initialization and all handlers. An enum field such as `target=ToRejected` can come from a pure helper. `target=old.target` means the decision carries a saved field. If the model cannot determine a tag, `gamma tla` reports `E0802`. Put the choice in separate handler branches to expose both outcomes.
+Inspect a machine with `compiler/bin/gamma explain 04-bench/exp2-payout/payout.gamma Checking` from the repository root after building the compiler. The command shows the branches, operations and destinations in one state. Omit `Checking` to include initialization and all handlers. An enum field such as `target=ToRejected` can come from a pure helper. `target=old.target` means the decision carries a saved field. If the model cannot determine a tag, `gamma tla` reports `E0802`. Put the choice in separate handler branches to expose both outcomes.
 
 > **Scope:** Only features **actually implemented** in `compiler/` (`gamma check | explain | build | tla | verify`) right now. Kept short and concept-by-concept — no big end-to-end example mixed in.
 

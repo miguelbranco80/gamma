@@ -127,3 +127,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 61. [Which input comes next?](2026-12-14-two-first-programs.md) follows two agents who left the task starter for a machine and documents the generated client.
 62. [The starter was easy to run and harder to leave](2026-12-14-first-use-trials.md) records three independent applications, their first mistakes and six controls.
 63. [A check-in can end in a no-show](2026-12-14-late-arrival.md) separates a due timer from a deadline and checks what a reachable path actually demonstrates.
+64. [What to try first](2026-12-14-what-to-try-first.md) puts the first run ahead of full verification and records an installation failure.
