@@ -40,3 +40,11 @@ This check establishes routing. A provider can still return the wrong receipt wi
 `store.upgrade(machine)` migrates all owned envelopes for a machine, including completed instances. It rejects a downgrade, a missing migration, a removed timer, operation or deferred event, and a changed outstanding local wait. An error rolls the group back before the first read or send. Call it within an outer `withTransaction` to migrate both participants together. Dispatch uses the same checks for older single-machine clients.
 
 These checks use declared channel names. A retained operation name alone cannot establish compatibility of its arguments, replies or handling in a particular state. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
+
+## Ticket services
+
+`openTaskService` backs the generated binding for a public task. `service.for(scope)` accepts a scope established by a trusted application. It derives the operation from the scope and request ID. Identical submissions reopen a ticket. A changed body gives `RequestConflictError`. The caller can read a declared view or request cancellation at the allowed wait. The server owns authentication. Keep the service handle, database and adapters private.
+
+A service takes one SQLite write lock in `<database>.owner.sqlite` until close or process exit. Keep this file beside the database, with the same access controls. All service owners must use the same path and locking protocol. This excludes competing service processes on one local filesystem. Raw runners bypass the lock. Use a dedicated database and keep each startup migration in one transaction.
+
+Call `start()` to recover and drive pending work, then `await close()` to interrupt adapters and leave unfinished claims recoverable. Tests can instead drive individual sweeps with `step()` and enqueue a ready batch with `flush()`. Trace events omit state values. Event metadata still includes operation identifiers and warrants appropriate access controls. [The runtime test](tests/service.test.ts) closes a worker blocked inside an adapter and reclaims the same request.

@@ -87,6 +87,7 @@ export class SqliteGammaStore {
     const port = task.local;
     const peer = writer.local;
     if (this.#queue) throw new Error("A Writer is already bound to this store");
+    if (typeof verify !== "function") throw new TypeError("A Writer needs a synchronous evidence verifier");
     if (task.name === writer.name || port?.role !== "task" || peer?.role !== "writer" ||
         port.operation !== peer.operation || port.reply !== peer.reply || port.signature !== peer.signature) {
       throw new Error("Task and Writer must implement the same local interface");
