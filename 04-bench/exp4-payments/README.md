@@ -62,6 +62,14 @@ Repeat the status line until `Paid`. Send EOF and run the same command to reopen
 
 [The upgrade test](release.test.ts) stops release 1 at each of the five saved states. Release 2 must produce the same two client answers before recovery, preserve every active outbox command and finish the original request with one post and one storage write. Reopening the upgraded store with release 1 must fail. Run `node --test 04-bench/exp4-payments/release.test.ts` after building the bindings.
 
+## Compare both entry points
+
+Run `node --test 04-bench/exp4-payments/parity.test.ts` after the workspace build. [The comparison](parity.test.ts) withholds a bank acknowledgment until the other caller is waiting for storage. The parent checks both durable bank rows and the outstanding claim, then kills the Gamma process with SIGKILL. It kills the next process after only one caller has received ledger evidence. The TypeScript host closes its service at the corresponding points. The OS and the local filesystems stay running.
+
+Both modes reopen with release 2. Retry, cancellation, both client versions, replay of the first customer's receipt and a wrong entry under the right posting exercise the same pending ticket. After another restart, the correct receipt completes it. The [faults](faults.ts) operate on delivery alone.
+
+The test reverses which caller loses the bank acknowledgment. In each order the two modes must agree on all compared answers, envelope fields, stored commands (excluding boot IDs and lease timestamps), ordered routes, every recipient invocation and both recipient tables. Each side independently must see two post calls, one lookup, one batch and four watches. Sharing a runtime makes agreement alone insufficient.
+
 ## What the handoff test checks
 
 The [test](handoff.test.ts) submits 10,001 cents under the same local ID for two customers. The [recipients](providers.ts) compute the fee independently. They keep every invocation in a second SQLite database so deduplication cannot hide an extra write.

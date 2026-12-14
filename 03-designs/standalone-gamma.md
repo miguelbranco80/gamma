@@ -28,9 +28,11 @@ The [regression](../journal/2026-12-14-drain-decision.md) and [verification repo
 
 ## Next application milestone
 
-Compile the [payout and shared Writer example](composition-and-embedding.md) from Gamma source. Add enough `task` and `await` support to suspend a payout while an explicit `machine` handles overlapping writes. Preserve the identity of the waiting caller across a restart. Keep the existing [Rust rules and TypeScript control](../04-bench/exp3-embedding/README.md) as independent comparisons.
+We compiled the [payout and shared Writer example](composition-and-embedding.md) from Gamma source. A `task` suspends at `await` while an explicit `machine` handles overlapping writes. Each caller has a durable reply address. Keep the existing [Rust rules and TypeScript control](../04-bench/exp3-embedding/README.md) as independent comparisons.
 
-Run the same scenario through generated TypeScript bindings and a Gamma entry point. Lose A's bank acknowledgment, confirm B's ledger entry first, restart, upgrade and retry A. Compare real client answers, stored commands and the fake recipients' records in both modes. Inject a bad receipt in an adapter even when the Gamma source is unchanged.
+The [process comparison](../04-bench/exp4-payments/README.md#compare-both-entry-points) runs both orders through the generated TypeScript binding and `gamma run`. It loses one bank acknowledgment, confirms the other entry first, restarts, upgrades and retries the original ticket. The two paths agree on public answers, saved commands and recipient histories. Injecting the other customer's ledger entry under the right bank posting reaches the independent evidence check and rolls back.
+
+The remaining verification question is whether the formal model can detect a mistake in the transfer between these participants. The single-machine checks treat a local reply as an external input.
 
 ## What CI must tell the developer
 
