@@ -8,6 +8,27 @@ import { basename, delimiter, join, resolve } from "node:path";
 
 const cases = [
   {
+    app: "appointments", test: "appointments.test.mjs", count: 4,
+    change: ["now >= deadline", "now > deadline"], rules: [],
+    dataTest: "arrival before the deadline",
+    host: ["cli.mjs", "await client.runner.pump(id);", "// Forgot to process due timers."],
+    detects: "one-shot CLI preserves outcomes",
+  },
+  {
+    app: "library", test: "library.test.mjs", count: 2,
+    change: ["e.patron == loan.patron", "e.patron == e.patron"], rules: [],
+    dataTest: "loans survive restarts",
+    host: ["library.mjs", "client.issue(book, { patron })", 'client.issue(book, { patron: "wrong patron" })'],
+    detects: "loans survive restarts",
+  },
+  {
+    app: "print", test: "desk.test.mjs", count: 7,
+    change: ['\n    Unreadable => return "Conflict"', "\n    Unreadable => resume operation"],
+    violation: "Inv_check_first", rules: ["correct_job", "correct_lookup"],
+    host: ["adapters.mjs", "JSON.stringify({ key, content })", 'JSON.stringify({ key, content: "other order" })'],
+    detects: "a lost acknowledgment",
+  },
+  {
     app: "rooms", test: "rooms.test.mjs", count: 7,
     change: ['Unknown => return ResultView { status: "Unknown room", detail: room }', "Unknown => resume room"],
     violation: "Inv_known_room", rules: ["same_room", "same_request", "same_slot"],
@@ -60,7 +81,7 @@ try {
     const dir = join(work, app);
     cpSync(join(import.meta.dirname, app), dir, {
       recursive: true,
-      filter: file => /^(rooms|files|repairs|fixtures|package\.json|main\.(gamma|policy)|[\w.-]+\.mjs)$/.test(basename(file)),
+      filter: file => basename(file) === app || /^(fixtures|package\.json|main\.(gamma|policy)|[\w.-]+\.mjs)$/.test(basename(file)),
     });
     run(dir, 0, "npm", "run", "build");
     const tests = run(dir, 0, process.execPath, "--test", "--test-reporter=tap", test);
@@ -75,19 +96,32 @@ try {
     assert.deepEqual(good.runtimeOnly.map(r => r.name).sort(), [...trial.rules].sort());
     assert.ok(good.witnesses.length && good.witnesses.every(w => w.status === "reached" && w.trace.length));
 
+    function rejectedByTest(name) {
+      const failed = run(dir, 1, process.execPath, "--test", "--test-reporter=tap", "--test-name-pattern", name, test);
+      assert.match(failed, new RegExp("^not ok [0-9]+ - " + name, "m"));
+      assert.match(failed, /ERR_ASSERTION/);
+    }
     const restore = edit(dir, "main.gamma", ...trial.change);
     run(dir, 0, "gamma", "check", "main.gamma");
-    const bad = check(app + "-changed", 1);
-    assert.equal(bad.status, "counterexample");
-    assert.ok(bad.trace.length && bad.claims.some(c => c.name === trial.violation && c.status === "violated"));
+    if (trial.dataTest) {
+      // The policy does not capture patron identity or the instant of arrival.
+      const changed = check(app + "-changed", 0);
+      assert.equal(changed.status, "bounded");
+      run(dir, 0, "npm", "run", "build");
+      rejectedByTest(trial.dataTest);
+    } else {
+      const bad = check(app + "-changed", 1);
+      assert.equal(bad.status, "counterexample");
+      assert.ok(bad.trace.length && bad.claims.some(c => c.name === trial.violation && c.status === "violated"));
+    }
     restore();
 
-    // Use the original compiled program. Only the adapter or CLI has changed.
+    // Only the adapter or CLI changes for this control.
+    if (trial.dataTest) run(dir, 0, "npm", "run", "build");
     edit(dir, ...trial.host);
-    const failed = run(dir, 1, process.execPath, "--test", "--test-reporter=tap", "--test-name-pattern", trial.detects, test);
-    assert.match(failed, new RegExp("^not ok [0-9]+ - " + trial.detects, "m"));
-    assert.match(failed, /ERR_ASSERTION/);
-    console.log(app, count, "tests passed,", good.distinctStates, "states. Caught", trial.violation, "and the host edit.");
+    rejectedByTest(trial.detects);
+    console.log(app, count, "tests passed,", good.distinctStates, "states. Caught",
+      trial.violation ?? "a data error outside the policy", "and the host edit.");
   }
 } finally {
   rmSync(work, { recursive: true, force: true });

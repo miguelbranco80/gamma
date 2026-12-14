@@ -144,7 +144,7 @@ machine Billing(id: String) uses Bank {
 ```
 - **Immutable config:** parameters on `machine Name(id: String)` are saved once and readable in every handler.
 - **`init() => { ... }`** runs once on creation and enters the starting state.
-- **`state Name(binding)`** handles events while paused in `Name`; optional `after <duration> => <TimerEvent>` arms a durable timer.
+- **`state Name(binding)`** handles events while paused in `Name`; optional `after <duration> => <TimerEvent>` arms a durable timer. The duration is a literal such as `3s`.
 - A timer cannot share its name with a public event. Each state has one block and at most one rule per input, including `ignore` and `defer`. Event, operation and reply names must be distinct within their own declarations (`E0608`).
 - **Total event coverage:** inside every non-terminal `state`, every global event, state timer, and in-flight `send` reply must be accounted for (`E0602`) using one of three keywords:
   - **`on Event => ...`** — handle it now (replies match as `Bank.charge::Paid` or grouped `Bank.charge::{TimedOut | UncertainCrash}`).
@@ -175,6 +175,24 @@ machine Billing(id: String) uses Bank {
     3. Cannot `enter`/`stay` inside `if let`, and any `linear` value inside is read-only (`E0209`) — you can read plain fields (`h.job_id`), but use `match` to `close` or move it.
 
 ---
+
+### A timer and a deadline
+
+A timer lets a machine act even when nobody sends an event. It becomes eligible at its due time. A caller event can still arrive before the timer runs. If that event has a deadline, check the clock in its handler too.
+
+```gamma
+init() => { enter Waiting(now + 3s) }
+
+state Waiting(deadline) after 3s => Expired {
+  on Expired => { enter NoShow(deadline) }
+  on CheckIn => {
+    if now >= deadline { enter NoShow(deadline) }
+    else { enter Present(deadline) }
+  }
+}
+```
+
+The [appointment](04-bench/exp6-first-use/appointments/README.md) accepts the last millisecond **before** the deadline. Its tests verify that the two durations agree and exercise equality explicitly.
 
 ### Sequential work with `task` and `await`
 

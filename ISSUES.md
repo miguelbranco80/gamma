@@ -91,6 +91,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **Timed eligibility and cutoff can drift.** A due timer does not prevent another event running first. A [real check-in](04-bench/exp6-first-use/appointments/main.gamma) needs both an absolute cutoff for eligibility and an `after` timer for progress. `after` currently takes a literal. The [boundary test](04-bench/exp6-first-use/appointments/appointments.test.mjs) checks that the two durations agree. Investigate deriving the wake time and handler guard from one saved instant.
+- [ ] **Event acknowledgment is ambiguous for callers.** An [ignored repair event](04-bench/exp6-first-use/repairs/cli.mjs) can be accepted. A state comparison only works for protocols in which every valid event changes phase. [The library](04-bench/exp6-first-use/library/main.gamma) persists an error so a caller can distinguish rejection. Investigate explicit per-command outcomes independent of stored state.
+
 - [x] **Missing instance ID leaks a SQLite binding error (`0fd9a20`).** A JavaScript caller following the runtime overview invoked `runner.pump()`. Both pump entry points now identify the required argument in the error message.
 
 - [x] **A failed transport releases its pump early (`44d77eb`).** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. The pump now keeps routing private and waits for the final local outcome.

@@ -123,4 +123,6 @@ npm test
 
 [The caller](compiler/starter/machine/demo.mjs) sends `client.arrive(id, { shelf: "B12" })`. [The handler](compiler/starter/machine/main.gamma) binds that object with `on Arrive(e)` and saves `e.shelf`. An early `Collect` is accepted and ignored. Look at the view to see whether collection happened. [Using a generated client](runtime/README.md#using-a-generated-client) covers reopening, snapshots and driving external requests.
 
+See how others adapted the starters. [A booking desk](04-bench/exp6-first-use/rooms/README.md) compares the caller with the actual slot owner. [An archive](04-bench/exp6-first-use/files/README.md) retries only with a create-only destination. [A library](04-bench/exp6-first-use/library/main.gamma) gives a reason for rejecting an action. [An appointment](04-bench/exp6-first-use/appointments/main.gamma) handles arrivals at the exact deadline.
+
 Use the [syntax reference](QUICKSTART.md) for tasks, explicit machines and contracts. [Service commands](compiler/README.md#running-a-service) describe the JSON interface. [Ticket services](runtime/README.md#ticket-services) covers background execution and recovery. For the optional tools see the [repository setup](README.md#quickstart).

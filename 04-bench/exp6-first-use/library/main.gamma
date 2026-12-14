@@ -1,0 +1,57 @@
+module Lending
+version 1
+
+type Patron = String where self != ""
+type Loan { patron: Patron, error: String }
+type Reply { status: String, error: String }
+
+event {
+  Hold { patron: Patron }
+  Issue { patron: Patron }
+  Checkin
+}
+
+states v1 {
+  Available(String)
+  Held(Loan)
+  Issued(Loan)
+}
+
+machine Lending() {
+  init() => { enter Available("") }
+
+  state Available(error) {
+    on Hold(e) => { enter Held(Loan { patron: e.patron, error: "" }) }
+    on Issue(e) => { stay Available("Place a hold before issuing this book.") }
+    on Checkin => { stay Available("This book is already available.") }
+  }
+
+  state Held(loan) {
+    on Hold(e) => { stay Held(loan with { error: "This book already has a hold." }) }
+    on Issue(e) => {
+      if e.patron == loan.patron {
+        enter Issued(loan with { error: "" })
+      } else {
+        stay Held(loan with { error: "Only the patron on the hold can borrow this book." })
+      }
+    }
+    on Checkin => { stay Held(loan with { error: "This book has not been issued." }) }
+  }
+
+  state Issued(loan) {
+    on Hold(e) => { stay Issued(loan with { error: "Wait for this book to be returned." }) }
+    on Issue(e) => { stay Issued(loan with { error: "This book is already on loan." }) }
+    on Checkin => { enter Available("") }
+  }
+}
+
+view v1 -> Reply {
+  Available(error) => Reply { status: "Available", error: error }
+  Held(loan) => Reply { status: "Held for " + loan.patron, error: loan.error }
+  Issued(loan) => Reply { status: "Issued to " + loan.patron, error: loan.error }
+}
+
+contract {
+  invariant issued_after_a_hold: always (in Issued ==> seen(Hold))
+  witness can_issue: in Issued
+}

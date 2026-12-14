@@ -1,0 +1,49 @@
+module PrintJob
+version 1
+
+type Document = String where self != ""
+type Job { key: String, content: String }
+
+fn outcome(request: String, body: String, job: Job) -> String {
+  if job.key == request && job.content == body { "Queued" } else { "Conflict" }
+}
+
+external Spool {
+  send readonly inspect(key: String, timeout: Duration) -> Empty | Found(Job) | Unreadable | TimedOut
+  send create(key: String, content: String, timeout: Duration) -> Saved | Occupied | TimedOut | UncertainCrash
+}
+
+event { Cancel }
+
+task PrintJob(operation: String, content: Document) -> String key operation uses Spool {
+  let destination: String = await Spool.inspect(operation, timeout: 5s) as Checking {
+    Empty => resume operation
+    Found(existing) => return outcome(operation, content, existing)
+    Unreadable => return "Conflict"
+    TimedOut => retry
+    on Cancel => return "Cancelled"
+  }
+  let result: String = await Spool.create(destination, content, timeout: 5s) as Submitting {
+    ignore Cancel
+    Saved => resume "Queued"
+    Occupied | TimedOut | UncertainCrash => await Spool.inspect(operation, timeout: 5s) as Reconciling {
+      ignore Cancel
+      Found(stored) => resume outcome(operation, content, stored)
+      Unreadable => return "Conflict"
+      Empty | TimedOut => retry
+    }
+  }
+  return result
+}
+
+view v1 -> String {
+  Checking => "Checking spool"
+  Submitting => "Writing job"
+  Reconciling => "Checking receipt"
+  Returned(result) => result
+}
+
+contract {
+  enforce correct_job on Spool.create(sent, body) => sent == operation && body == content
+  enforce correct_lookup on Spool.inspect(sent) => sent == operation
+}

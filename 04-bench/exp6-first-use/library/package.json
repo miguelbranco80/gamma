@@ -1,0 +1,11 @@
+{
+  "name": "lending-library",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node library.mjs",
+    "test": "npm run build && node --test library.test.mjs",
+    "verify": "gamma verify main.gamma --require Inv_issued_after_a_hold --require Reach_can_issue"
+  }
+}

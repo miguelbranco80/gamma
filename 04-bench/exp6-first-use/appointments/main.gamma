@@ -1,0 +1,40 @@
+module Appointment
+version 1
+
+type Visit { status: String, deadline: Instant, finished: Bool }
+
+event {
+  CheckIn
+}
+
+states v1 {
+  Waiting(Instant)
+  terminal Present(Instant)
+  terminal NoShow(Instant)
+}
+
+machine Appointment() {
+  init() => { enter Waiting(now + 3s) }
+
+  state Waiting(deadline) after 3s => Expired {
+    on Expired => { enter NoShow(deadline) }
+    on CheckIn => {
+      if now >= deadline {
+        enter NoShow(deadline)
+      } else {
+        enter Present(deadline)
+      }
+    }
+  }
+}
+
+view v1 -> Visit {
+  Waiting(d) => Visit { status: "waiting", deadline: d, finished: false }
+  Present(d) => Visit { status: "checked-in", deadline: d, finished: true }
+  NoShow(d) => Visit { status: "no-show", deadline: d, finished: true }
+}
+
+contract {
+  witness can_attend: in Present
+  witness can_miss: in NoShow
+}

@@ -1,0 +1,4 @@
+contract {
+  invariant check_first: always (pending(Spool.create) ==> seen(Spool.inspect::Empty))
+  witness can_queue: pending(Spool.create)
+}

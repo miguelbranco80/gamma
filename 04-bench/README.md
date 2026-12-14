@@ -30,7 +30,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
-- [First use from public documentation](exp6-first-use/README.md) runs a workshop, room desk and file archive outside the workspace. It checks deliberate changes to the Gamma code and its callers.
+- [First use from public documentation](exp6-first-use/README.md) runs six small applications outside the workspace, including a deadline, competing bookings and a file archive. It checks deliberate changes to the Gamma code and its callers.
 
 - [Request predicates and publication histories](request-proofs/README.md) proves which values the command checks permit, including a history of arbitrary finite length and two counterexamples.
 

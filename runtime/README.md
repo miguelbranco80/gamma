@@ -50,6 +50,12 @@ Save this as `counter.mjs` and run `node counter.mjs` twice. Both calls print `B
 - For machines with sends or timers, call `client.start()` once to drive background work. To control progress yourself, use `await client.runner.pump(id)` for one sweep or `await client.runner.pumpUntilQuiescent(id, 32)` for up to 32 sweeps. Check `client.get(id).wake` afterwards. A future timer, pending reply or the round limit can leave work outstanding.
 - Close the client with `await client.close()`. When you supplied a store, close it separately after all clients finish. A keyed task also has a higher-level [ticket service](#ticket-services).
 
+### Reading after a timer is due
+
+`get(id)` returns a snapshot. A pending timer can already be due while the snapshot still says `Waiting`. An incoming event can run before the timer. To catch up on reopening, use `await client.runner.pump(id)` before reading. The clock can advance again before dispatch. If late arrivals must be rejected, put `if now >= deadline` inside the [Gamma handler](../04-bench/exp6-first-use/appointments/main.gamma) too.
+
+The `wake` object can be `{ kind: "RunnableNow", reason }`, `{ kind: "DueAt", dueAtMs, timerName }` or `{ kind: "Blocked" }`. A future wake time is in milliseconds since the Unix epoch. The [appointment test](../04-bench/exp6-first-use/appointments/appointments.test.mjs) advances the clock without running the timer.
+
 ## Checking a request and its answer
 
 Compiled protocols can attach named predicates to a command and to a particular answer. The [store](src/sqlite-store.ts) evaluates them against the instance context when saving work, opening saved work, claiming a command through the runner and settling the corresponding attempt. Local calls are checked when queued, assigned to a batch and answered. A `ContractError` rolls back that SQLite transaction. The [protocol tests](tests/protocol.test.ts) change a stored destination and return a different, well-typed destination.

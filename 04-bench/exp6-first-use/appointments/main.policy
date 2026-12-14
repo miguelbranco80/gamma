@@ -1,0 +1,4 @@
+contract {
+  witness finishes_without_check_in: is_terminal && !seen(CheckIn)
+  witness finishes_with_check_in: is_terminal && seen(CheckIn)
+}

@@ -39,7 +39,19 @@ A single model represents one instance. The tests supply the competing process, 
 | `view finished` failed. | [Views](../../QUICKSTART.md#public-views) use versions like `v1`. Put `finished` inside a returned record. |
 | Simultaneous room commands sometimes saw a busy database before reaching Gamma. | [The CLI](rooms/cli.mjs) briefly retries opening the service. That loop never repeats a booking command. |
 
-### Repeat the checks
+## Second group
+
+Three fresh agents started with separate clean source trees at `afcc7b0`. They had Node 24.3, npm and Rust already installed. They began at the root README and could use the guides, their own scaffolded project and CLI output. This time they could **never open the generated TypeScript**. They installed no packages and received no hints. They did not run proof tools. The applications and tests are theirs. I adjusted paths for this repository, added the library contract and explicit appointment witnesses, checked the due-but-unprocessed snapshot, and ran the model checks and mutations after collection.
+
+| Project | Starter including build | Custom run | Tests | Main observation |
+|---|---:|---:|---:|---|
+| [Appointment check-in](appointments/README.md) | 8 s | 28 s | 4 | An expired timer could still be waiting in SQLite. The full restart scenario took 32 s. |
+| [Print shop](print/README.md) | 11 s | 49 s | 7 | The same task handled JavaScript calls and the JSON interface. Losing the write reply left a file that another process could find. |
+| [Lending library](library/README.md) | 16 s | 54 s | 2 | The agent used a public view for the reason a book could not be issued to the wrong patron. |
+
+The assignments and verification requirements differed between groups. The times cannot measure an improvement attributable to the docs. The useful observation is that all three second attempts worked without inspecting any generated binding. The agents still had to decide what a successful command meant.
+
+## Repeat the checks
 
 From the root after building the compiler, with Java 21 and curl, run
 
@@ -50,10 +62,13 @@ node 04-bench/exp6-first-use/verify.mjs
 
 An optional argument names a new directory for the reports. The [runner](verify.mjs) copies only project inputs to a temporary directory. It checks the test counts and policy results, changes one decision in each program, then checks the original compiled program against a changed adapter or CLI. An arbitrary failure is insufficient.
 
-| Project | Compiles, then fails TLC | Fails an independent assertion |
+| Project | Program edit and how it was caught | Host edit caught by an assertion |
 |---|---|---|
-| Rooms | Allow an unknown room to be booked. | Save the wrong customer. |
-| Files | Republish after a timeout before checking the destination. | Omit the first byte. |
-| Repairs | Finish before the customer approves. | Add one cent to the quote in the host. |
+| Rooms | TLC caught booking an unknown room. | Save the wrong customer. |
+| Files | TLC caught republishing after a timeout before checking the destination. | Omit the first byte. |
+| Repairs | TLC caught finishing before the customer approves. | Add one cent to the quote in the host. |
+| Print | TLC caught writing after an unreadable receipt. | Save another document. |
+| Appointments | Both `>` and `>=` passed TLC. The equality test caught `>`. | Read without driving an overdue timer. |
+| Library | Comparing the patron with itself passed TLC. The wrong-patron test caught it. | Issue to a different patron. |
 
-The [journal](../../journal/2026-12-14-first-use-trials.md) records what this changes about the product.
+Read [the first trial](../../journal/2026-12-14-first-use-trials.md) and [the check-in counterexample](../../journal/2026-12-14-late-arrival.md). A trace containing a check-in event can end in a no-show.

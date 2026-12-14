@@ -1,0 +1,12 @@
+{
+  "name": "appointment-check-in",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "gamma build main.gamma generated.ts --local",
+    "start": "npm run build && node cli.mjs",
+    "demo": "npm run build && node demo.mjs",
+    "test": "npm run build && node --test appointments.test.mjs",
+    "verify": "gamma verify main.gamma --policy main.policy --require Reach_can_attend --require Reach_can_miss --require Reach_finishes_without_check_in --require Reach_finishes_with_check_in"
+  }
+}
