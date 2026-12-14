@@ -48,6 +48,8 @@ All four finite searches passed. `Settles` means eventual arrival in any termina
 | Disable restart or allow faults forever, in separate Payout runs | One run stays offline. The other can keep cycling. Both violate `Settles`. |
 | Stop alarm delivery for Proposal | The generated `Live_settles` fails. |
 
+The [managed Payout experiment](../README.md#what-if-both-notifications-disappear) links the same generated application to three runtime variants and records when the worker actually notices a rejection.
+
 ## Does SQLite agree?
 
 [The graph reader](graph.mjs) groups TLC states by the fields visible to one sweep. It keeps the state tag, outstanding operation names, live calls, lost claims, expired leases and whether the application timer is due. For every online group it follows the worker edges from scan-ready states. It checks that those representatives agree, even when two lost reads can be requeued in either order.

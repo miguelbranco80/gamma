@@ -7,7 +7,7 @@ import { mock } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { drive } from "./host.mjs";
 import { compare } from "./eligibility.mjs";
-import { missRelease, relink } from "./prototype.mjs";
+import { missRelease, relink, silentPayout } from "./prototype.mjs";
 
 const here = import.meta.dirname;
 const gamma = resolve(here, "../../../compiler/bin/gamma");
@@ -81,11 +81,59 @@ async function interrupted(create, mode, begin) {
     const before = d.snapshot();
     if (before.wake.kind === "RunnableNow") {
       assert.equal(before.wake.reason, "abandoned_dispatched");
-      await d.client.runner.pump(id);
+      if (mode === "missed-release") {
+        await d.tick(799);
+        assert.equal(d.snapshot().state.tag, before.state.tag);
+        await d.tick(1); // separate retry for the failed round at 1000 ms
+      } else {
+        await d.client.runner.pump(id);
+      }
     }
     assert.deepEqual(ledger, begin ? [] : ["after:ONE,TWO"]);
     assert.equal(d.snapshot().state.tag, begin ? "NeedsReview" : "Done");
     return before.state.tag;
+  } finally { await d.close(); }
+}
+
+// Compare the Payout worker model's normal, fallback and silent cases
+// against the same generated client linked to three real runtime variants.
+async function rejection(create, mode) {
+  const calls = [], ledger = [];
+  const Bank = {
+    async pay({ id, cents }) {
+      calls.push(["pay", id, cents]);
+      ledger.push({ id, cents, receipt: "receipt" });
+      throw Error("lost reply");
+    },
+    async lookup({ id }) {
+      calls.push(["lookup", id]);
+      const payment = ledger.find(entry => entry.id === id);
+      return payment ? { tag: "Found", value: payment.receipt } : { tag: "Missing" };
+    },
+  };
+  const d = setup(create, "managed", { Bank }, { id, cents: 4200 });
+  try {
+    d.start();
+    await turn();
+    assert.deepEqual(d.errors, ["lost reply"]);
+    const at = mode === "normal" ? 200 : mode === "fallback" ? 1000 : Infinity;
+    let elapsed = 0;
+    for (const ms of [199, 200, 999, 1000, 5000]) {
+      await d.tick(ms - elapsed);
+      elapsed = ms;
+      const { state, wake } = d.snapshot();
+      assert.equal(state.tag, ms >= at ? "Paid" : "Paying");
+      assert.equal(wake.kind, ms >= at ? "Blocked" : ms < 200 ? "DueAt" : "RunnableNow");
+      assert.equal(calls.length, ms >= at ? 2 : 1);
+    }
+    if (mode === "silent") {
+      await d.client.runner.pump(id);
+      assert.equal(d.snapshot().state.tag, "Paid");
+    }
+    assert.deepEqual(calls, [["pay", id, 4200], ["lookup", id]]);
+    assert.deepEqual(ledger, [{ id, cents: 4200, receipt: "receipt" }]);
+    assert.deepEqual(d.errors, ["lost reply"]);
+    console.log("Payout", mode, Number.isFinite(at) ? "recovered at " + at + "ms" : "needed a manual sweep at 5000ms");
   } finally { await d.close(); }
 }
 
@@ -188,6 +236,10 @@ try {
   // Withhold the host alarm to exercise the application cutoff independently.
   assert.deepEqual(await deadline(strict.original.createDeadline, "commits-only", 30),
     ["Waiting", "RunnableNow", "Received"]);
+  const payout = await build("payout", read("../../exp2-payout/intro/payout.gamma"));
+  await rejection(payout.original.createPayout, "normal");
+  await rejection(payout.candidate.createPayout, "fallback");
+  await rejection(await silentPayout(tmp), "silent");
   const proposal = await build("proposal", read("../proposal.gamma"));
   const parallelCode = await build("parallel", read("parallel.gamma"));
   for (const mode of ["managed", "commits-only", "claims-only", "both", "missed-release"]) {
@@ -215,7 +267,7 @@ try {
     assert.deepEqual(await deadline(guarded[version].createDeadline, mode, 31), guard);
     assert.deepEqual(guard, [timer[0], timer[1], "Expired"]);
     // The production scheduler observes the call ending on rejection.
-    // The other hosts miss that signal and need the probe's manual pump.
+    // The fallback retry comes later. The three test hosts need a manual pump.
     assert.equal(begin, mode === "managed" ? "NeedsReview" : "Starting");
     assert.equal(final, mode === "managed" ? "Done" : "Recording");
     assert.equal(sibling, mode === "claims-only" ? "Waiting" : "Done");

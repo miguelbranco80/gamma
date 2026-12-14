@@ -30,9 +30,21 @@ The [managed client](../../../runtime/src/client.ts) observes commits, claims an
 | Both | Expired | Starting | Recording | Done | Done |
 | Managed without release notification | Expired | Starting | Recording | Done | Done |
 
-A live call no longer advertises a lease alarm. Its end can make a future lease relevant even if no reply was committed. The [mutation](prototype.mjs) removes that notification. The table samples the errors at lease expiry, before the fallback error retry. A manual sweep after sampling the four controls recovered the first and final calls.
+A live call no longer advertises a lease alarm. Its end can make a future lease relevant even if no reply was committed. The [mutation](prototype.mjs) removes that notification. The table samples errors at lease expiry (200 ms). Without the release notification, the two failed calls were still waiting at 999 ms. A separate error retry recovered both at 1000 ms. The three small test hosts required a manual sweep.
 
 The probe also adds a 30 ms alarm to [Parallel](parallel.gamma) and runs every order of the three reply releases and the alarm. All 24 start with both reads alive past a 10 ms lease. If the next reply was released before its call started, it resolves immediately upon dispatch. Each prefix checks the state and actual calls. A completion requires both the fast and the next answers before the alarm.
+
+## What if both notifications disappear?
+
+[The same probe](probe.mjs) runs the [introductory Payout](../../exp2-payout/intro/payout.gamma) against three copies of the managed runtime. The bank records one payment and throws before returning the answer. The lookup reports a receipt. I sampled at 199, 200, 999, 1000 and 5000 ms with a controlled clock.
+
+| Signals after the exception | At 200 ms | At 1000 ms | At 5000 ms |
+|---|---|---|---|
+| Both | Paid | Paid | Paid |
+| Only the delayed retry | Paying | Paid | Paid |
+| Neither | Paying | Paying | Paying |
+
+Whenever Payout stayed in `Paying` after expiry, `wake()` already said `RunnableNow`. One manual sweep at 5000 ms recovered the last variant. All three paths made exactly one payment call and one lookup. [The shared TLA+ worker](model/README.md#try-to-break-it) predicts eventual recovery in the first two cases and permits the third to stutter forever. The live test measures a finite wait. It cannot establish an infinite execution.
 
 ## Restart matrix
 
