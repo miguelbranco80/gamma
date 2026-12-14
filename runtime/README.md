@@ -15,6 +15,12 @@ Zero external runtime dependencies; requires Node.js >= 24.
 
 A managed client races each send against its declared timeout even if the adapter ignores `AbortSignal`. A late answer cannot dispatch a second event. Closing the client instead leaves the active claim for restart recovery. The provider can still finish a request after the local timeout, so a write may need reconciliation.
 
+## Checking a request and its answer
+
+Compiled protocols can attach named predicates to a command and to a particular answer. The [store](src/sqlite-store.ts) evaluates them against the instance context when saving work, opening saved work, claiming a command through the runner and settling the corresponding attempt. Local calls are checked when queued, assigned to a batch and answered. A `ContractError` rolls back that SQLite transaction. The [protocol tests](tests/protocol.test.ts) change a stored destination and return a different, well-typed destination.
+
+The checks assume a trustworthy context and compiler. They cannot retract an effect already sent or force a provider to tell the truth. A host that claims rows directly must pass the compiled `machine.protocol.command` validator. The managed runner does so automatically.
+
 ## Shared stores and hooks
 
 New instances record the owning machine alongside the envelope. A managed pump scans its own instances and rejects attempts to drive another machine. Rows from older stores without an owner still support the original single-machine deployment. Identify their owners before combining machines in an existing store.

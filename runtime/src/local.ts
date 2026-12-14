@@ -32,6 +32,7 @@ interface Endpoints {
   task: string;
   writer: string;
   start(batch: string, input: WriterInput<unknown>): void;
+  check(caller: string, subject: unknown, reply?: { tag: string; value: unknown }): void;
   resume(caller: string, wait: string, reply: string, value: unknown): void;
   verify(subject: unknown, evidence: unknown): boolean;
 }
@@ -102,6 +103,7 @@ export class LocalQueue {
     if (!first) return null;
     const batch = JSON.stringify(["writer", operation, first.seq]);
     for (const row of rows) {
+      this.endpoints.check(row.caller, JSON.parse(row.subject_json));
       const assigned = this.db.prepare("UPDATE local_calls SET batch = ? WHERE seq = ? AND batch IS NULL")
         .run(batch, row.seq);
       if (assigned.changes !== 1) throw new Error("Lost a queued request while creating the batch");
@@ -141,6 +143,8 @@ export class LocalQueue {
       if (item.kind !== "reply" || !isDeepStrictEqual(item.subject, original)) {
         throw new Error("Reply does not belong to the original batch head");
       }
+      const tag = this.port.reply.split("::")[1]!;
+      this.endpoints.check(first.caller, original, { tag, value: item.value });
       // Check detached values. A hook cannot replace the value after validation.
       if (this.endpoints.verify(original, structuredClone(item.value)) !== true) {
         throw new Error("Unconfirmed local evidence");

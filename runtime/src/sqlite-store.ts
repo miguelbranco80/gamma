@@ -103,6 +103,11 @@ export class SqliteGammaStore {
         const acc = this.createInstance(writer, batch, args as WriterInput<T>);
         if (acc.emits.length) throw new Error("A Writer initializer cannot emit notifications");
       },
+      check: (id, subject, reply) => {
+        if (!task.protocol) return;
+        const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id)!;
+        task.protocol.exchange(port.operation, subject, JSON.parse(String(row.context_json)), reply);
+      },
       resume: (id, wait, kind, payload) => {
         const before = this.getState(id);
         if (before?.state.tag !== wait) throw new Error("Local caller is no longer waiting at its saved checkpoint");
@@ -429,7 +434,7 @@ export class SqliteGammaStore {
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
       machine.protocol?.context(ctx);
       const res = machine.init(args, alloc, now, ctx);
-      machine.protocol?.decision(machine.version, res);
+      machine.protocol?.decision(machine.version, res, ctx);
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
       this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
@@ -493,7 +498,7 @@ export class SqliteGammaStore {
         kind: op, payload: JSON.parse(String(row.payload_json)), readonly: row.readonly === 1,
         timeoutMs: Number(row.timeout_ms), attemptId: Number(row.attempt_id),
         safeUntilMs: row.safe_until_ms == null ? undefined : Number(row.safe_until_ms),
-      });
+      }, ctx);
     }
     for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
       const timer = String(row.name);
@@ -508,11 +513,12 @@ export class SqliteGammaStore {
           (!handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
     }
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_calls'").get()) {
-      const waiting = this.db.prepare("SELECT wait_tag FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
+      const waiting = this.db.prepare("SELECT wait_tag, operation, subject_json FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
       if (waiting && (terminal || machine.local?.role !== "task" ||
           waiting.wait_tag !== state.tag || !handles(machine.local.reply))) {
         unavailable("local wait " + waiting.wait_tag);
       }
+      if (waiting) machine.protocol?.exchange(String(waiting.operation), JSON.parse(String(waiting.subject_json)), ctx);
       if (terminal && this.db.prepare("SELECT 1 FROM local_calls WHERE batch = ? AND answer_json IS NULL").get(id)) {
         unavailable("active batch");
       }
@@ -666,8 +672,14 @@ export class SqliteGammaStore {
       const alloc = () => nextAttemptId++;
       const prevTag = curState.tag;
       machine.protocol?.event(event);
+      if (machine.protocol?.guarded && event.attemptId !== undefined) {
+        const [kind, tag] = event.kind.split("::");
+        const request = this.db.prepare("SELECT payload_json FROM outbox WHERE instance_id = ? AND attempt_id = ?")
+          .get(instanceId, event.attemptId)!;
+        machine.protocol.exchange(kind!, JSON.parse(String(request.payload_json)), ctx, { tag: tag!, value: event.payload });
+      }
       const res = machine.step(curState, event, alloc, now, ctx);
-      machine.protocol?.decision(machine.version, res);
+      machine.protocol?.decision(machine.version, res, ctx);
 
       if (event.eventId !== undefined) {
         this.db
@@ -708,7 +720,7 @@ export class SqliteGammaStore {
           const dPrevTag = curState.tag;
           machine.protocol?.event(dEv);
           const dRes = machine.step(curState, dEv, alloc, now, ctx);
-          machine.protocol?.decision(machine.version, dRes);
+          machine.protocol?.decision(machine.version, dRes, ctx);
           if (dRes.deferred) {
             stillDeferred.push(dEv);
           } else {
@@ -824,7 +836,7 @@ export class SqliteGammaStore {
   }
 
   /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */
-  claimPendingOutbox(instanceId: string, now: number, validate?: (claim: OutboxClaim) => void): OutboxClaim[] {
+  claimPendingOutbox(instanceId: string, now: number, validate?: (claim: OutboxClaim, context: unknown) => void): OutboxClaim[] {
     return this.withTransaction(() => {
       const pending = this.db
         .prepare(
@@ -869,7 +881,11 @@ export class SqliteGammaStore {
         }
       }
       // Roll back this entire claim group on a malformed saved command.
-      if (validate) for (const claim of claims) validate(claim);
+      if (validate) {
+        const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(instanceId)!;
+        const ctx: unknown = JSON.parse(String(row.context_json));
+        for (const claim of claims) validate(claim, ctx);
+      }
       return claims;
     });
   }

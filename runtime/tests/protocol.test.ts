@@ -90,3 +90,52 @@ test("a bad reply preserves the dispatched claim and a corrupt frame fails a rea
   store.db.prepare("UPDATE envelopes SET state_json=?").run('{"tag":"Done","value":1}');
   assert.throws(() => client.getState("a"), /state v1.Done/);
 });
+
+test("contract uses the original context at commit, upgrade, dispatch and reply", async t => {
+  const protocol = defineProtocol({
+    types: {}, args: { target: "String", sent: "String" }, context: { target: "String" },
+    states: { 1: { Waiting: null, Done: null } }, events: {},
+    operations: {
+      "Index.save": { mode: "write", payload: ["record", { path: "String" }], replies: { Saved: "String" } },
+    },
+    rules: [
+      { name: "path", line: 12, operation: "Index.save",
+        test: (context, request) => (context as { target: string }).target === (request as { path: string }).path },
+      { name: "same_file", line: 13, operation: "Index.save", reply: "Saved",
+        test: (_, request, value) => (request as { path: string }).path === value },
+    ],
+  });
+  const m: MachineDefinition<{ tag: string }, { target: string; sent: string }> = {
+    name: "Save", protocol, version: 1, terminalTags: new Set(["Done"]),
+    extractContext: args => ({ target: args.target }),
+    init: (args, next) => ({
+      entered: true, nextState: { tag: "Waiting" }, timers: [], emits: [], cancelledAttempts: [],
+      outboxCmds: [{ attemptId: next(), kind: "Index.save", readonly: false, timeoutMs: 10, payload: { path: args.sent } }],
+    }),
+    step: () => ({ entered: true, nextState: { tag: "Done" }, timers: [], emits: [], cancelledAttempts: [], outboxCmds: [] }),
+  };
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
+  t.after(() => store.close());
+  let dispatches = 0;
+  const client = createRunner(m, store, {
+    execEmit: () => assert.fail(),
+    execSend: async () => { dispatches++; return { tag: "Saved", value: "b" }; },
+  });
+  const mismatch = /Contract path failed on Index.save at line 12/;
+  assert.throws(() => client.create("job", { target: "a", sent: "b" }), mismatch);
+  assert.equal(store.db.prepare("SELECT 1 FROM envelopes").get(), undefined);
+  client.create("job", { target: "a", sent: "a" });
+  const replace = store.db.prepare("UPDATE outbox SET payload_json = ?");
+  replace.run('{"path":"b"}');
+  assert.throws(() => store.upgrade(m), mismatch);
+  await assert.rejects(client.pump("job"), mismatch);
+  assert.equal(dispatches, 0);
+  replace.run('{"path":"a"}');
+  await assert.rejects(client.pump("job"), /Contract same_file failed on Index.save::Saved at line 13/);
+  assert.equal(dispatches, 1);
+  assert.equal(store.db.prepare("SELECT status FROM outbox").get()?.status, "Dispatched");
+  assert.equal(client.getState("job")!.state.tag, "Waiting");
+  const saved = { kind: "Index.save::Saved", payload: "a", attemptId: 1, claimGen: 1 };
+  assert.equal(client.dispatch("job", saved).state.tag, "Done");
+  assert.equal(client.dispatch("job", { ...saved, payload: "b" }).accepted, false);
+});

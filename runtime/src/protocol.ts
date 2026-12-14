@@ -15,7 +15,24 @@ type Operation =
   | { readonly mode: "emit"; readonly payload: Shape }
   | { readonly mode: "read" | "write" | "local"; readonly payload: Shape; readonly replies: Variants };
 
+interface Rule {
+  readonly name: string;
+  readonly line: number;
+  readonly operation: string;
+  readonly reply?: string;
+  test(context: unknown, request: unknown, value: unknown): boolean;
+}
+
+export class ContractError extends Error {
+  constructor(rule: Rule) {
+    super("Contract " + rule.name + " failed on " + rule.operation +
+      (rule.reply ? "::" + rule.reply : "") + " at line " + rule.line);
+    this.name = "ContractError";
+  }
+}
+
 interface Layout {
+  readonly rules?: readonly Rule[];
   readonly types: Fields;
   readonly args: Fields;
   readonly context: Fields;
@@ -138,18 +155,36 @@ export function defineProtocol(layout: Layout) {
     variant(shapes, snapshot, "state v" + version);
   }
 
-  function command(cmd: OutboxIntent | OutboxClaim) {
+  // The compiler emits pure predicates. Recheck the request at delivery too,
+  // using the persisted payload from the same attempt as the reply.
+  function exchange(kind: string, subject: unknown, ctx: unknown, result?: SendReply) {
+    const op = operation(kind);
+    check(op.payload, subject, kind);
+    if (result) {
+      if (op.mode === "emit" || !Object.hasOwn(op.replies, result.tag)) fail(kind, "a declared reply");
+      const type = op.replies[result.tag];
+      if (type != null) check(type, result.value, kind + "::" + result.tag);
+    }
+    if (!layout.rules?.length) return;
+    record(layout.context, ctx, "context");
+    for (const rule of layout.rules) {
+      if (rule.operation !== kind || (rule.reply !== undefined && rule.reply !== result?.tag)) continue;
+      if (rule.test(ctx, subject, result?.value) !== true) throw new ContractError(rule);
+    }
+  }
+
+  function command(cmd: OutboxIntent | OutboxClaim, ctx?: unknown) {
     const op = operation(cmd.kind);
     if (op.mode !== (cmd.readonly ? "read" : "write")) fail(cmd.kind, "the declared send mode");
     if (!Number.isSafeInteger(cmd.timeoutMs) || cmd.timeoutMs < 1 || cmd.timeoutMs > 2147483647) {
       fail(cmd.kind + ".timeout", "a valid Node timer in milliseconds");
     }
     if (cmd.safeUntilMs != null) check("Instant", cmd.safeUntilMs, cmd.kind + ".safe_until");
-    check(op.payload, cmd.payload, cmd.kind);
+    exchange(cmd.kind, cmd.payload, ctx);
   }
 
   return {
-    state, command,
+    state, command, exchange, guarded: !!layout.rules?.length,
     arguments(args: unknown) { record(layout.args, args, "arguments"); },
     context(ctx: unknown) { record(layout.context, ctx, "context"); },
     reply(kind: string, result: SendReply) {
@@ -175,23 +210,20 @@ export function defineProtocol(layout: Layout) {
         fail(event.kind, "no payload");
       }
     },
-    decision(version: number, step: StepResult<StateTag>) {
+    decision(version: number, step: StepResult<StateTag>, ctx?: unknown) {
       state(version, step.nextState);
-      for (const cmd of step.outboxCmds) command(cmd);
+      for (const cmd of step.outboxCmds) command(cmd, ctx);
       for (const emit of step.emits) {
         const op = operation(emit.kind);
         if (op.mode !== "emit") fail(emit.kind, "an emit");
-        check(op.payload, emit.payload, emit.kind);
+        exchange(emit.kind, emit.payload, ctx);
       }
       for (const item of step.transfers ?? []) {
         const op = operation(item.operation);
         if (op.mode !== "local") fail(item.operation, "a local transfer");
-        check(op.payload, item.subject, item.operation);
-        if (item.kind === "reply") {
-          const result = Object.values(op.replies)[0];
-          if (result == null) fail(item.operation, "one local reply type");
-          check(result, item.value, item.operation + ".answer");
-        }
+        const tag = Object.keys(op.replies)[0]!;
+        if (op.replies[tag] == null) fail(item.operation, "one local reply type");
+        exchange(item.operation, item.subject, ctx, item.kind === "reply" ? { tag, value: item.value } : undefined);
       }
     },
   };
