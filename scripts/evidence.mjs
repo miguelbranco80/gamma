@@ -29,7 +29,7 @@ export function renderSummary(results) {
   }
   for (const r of results.filter(r => r.goals && r.ok)) {
     summary.push("", "### Request proofs", "",
-      `Lean checked ${r.goals} theorems over ${r.checks} command projections and ${r.controls} paired controls. Each control proves rejection before and admission after one change. See requests/report.json. The history theorem assumes a current base comparison and fresh revisions.`);
+      `Lean checked ${r.goals} theorems over ${r.checks} command projections and ${r.controls} paired controls. Each control proves rejection before and admission after one change. Compiled predicates and Lean agree in ${r.cases} comparisons. Pairing the changed publisher with the original proof exposes ${r.disagreements} different answers. See requests/report.json. The history theorem assumes a current base comparison and fresh revisions.`);
   }
   const owners = results.filter(r => r.owner && r.ok);
   if (owners.length) {

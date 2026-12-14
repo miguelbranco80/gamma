@@ -14,6 +14,12 @@ The last line gives a fresh evidence directory. Pass `--out NEW_DIR` to keep it 
 
 The [CI evidence check](../../scripts/request-evidence.mjs) pins the statement file and history definition. It requires the original sources and the proof files for every command and negative control. The `requests/` directory in the CI artifact contains 15 theorem audits for the original projections and six audits for the paired controls.
 
+## Compare the executable and the proof
+
+[Concrete cases](cases.mjs) cover all eleven targets. The driver compiles each program, calls its generated `protocol.exchange` and records the result. A normal return means accepted. Only `ContractError` counts as a rejected predicate. Each result becomes a proposition about the same values in `Cases.lean`. Lean checks it with `decide`. The input records, outcomes and diagnostics are in `cases.json`.
+
+On 14 December the two paths agreed in 169 comparisons on the original programs and 114 on altered programs. These are comparisons, including reuse of inputs across variants. They cover shapes that already passed validation. The runner also pairs the original Lean definition with the altered stale-base executable. Each version accepts four of 48 requests. [Six decisions differ](../../journal/2026-12-14-six-disagreements.md). CI requires exactly those refutations at the corresponding lines of `Crossed.lean`. See `crossed.txt`.
+
 ## A history of any finite length
 
 [History](History.lean.in) records successful committed edits on a single channel. The head is the current revision. The list contains the bases consumed by accepted edits. The program checks that the edit matches the queued change and that the worker's decision agrees with its observation. Two conditions come from the recipient.

@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { execute, examples, proposition } from "./cases.mjs";
 import { parseArgs } from "node:util";
 import { claims, controls } from "./claims.mjs";
 
@@ -35,7 +37,7 @@ function source(target) {
 }
 
 const originals = new Map();
-function prove(id, target, control) {
+async function prove(id, target, control) {
   const dir = join(out, id);
   mkdirSync(dir);
   const [app, program, dependency] = source(target);
@@ -74,8 +76,54 @@ function prove(id, target, control) {
     assert.deepEqual(axioms, ["propext"], line);
     return { name, axioms };
   });
-  console.log("PASS", id, names.join(", "));
-  return { id, target, source: app + "/" + program, sourceHash: sha(code), proofHash: sha(file), proofs };
+  const { bindings } = await compile(gamma, join(dir, program));
+  const machine = bindings.payoutFlowMachine ?? bindings.publishMachine ?? bindings.indexerMachine;
+  const results = execute(machine.protocol, target);
+  const accepted = results.filter(r => r.accepted).length;
+  assert.ok(accepted && accepted < results.length, "Need accepted and rejected requests on " + id);
+  for (const [name, c] of Object.entries(controls)) {
+    if (target !== c.target || (control && name !== id)) continue;
+    const match = results.filter(r => proposition(target, r) === c.admits);
+    assert.equal(match.length, 1, c.admits);
+    assert.equal(match[0].accepted, !!control, name + " disagrees with the concrete Lean theorem");
+  }
+  const comparison = exported + "\nopen Gamma\n\n" + examples(target, results);
+  write(dir, "cases.json", json(results));
+  write(dir, "Cases.lean", comparison);
+  run(lean, ["-DwarningAsError=true", "Cases.lean"], dir, "comparison.txt");
+  console.log("PASS", id, names.join(", "), results.length, "compiled requests");
+  return { id, target, source: app + "/" + program, sourceHash: sha(code), proofHash: sha(file), proofs,
+    cases: results.length, accepted, casesHash: sha(json(results)), comparisonHash: sha(comparison) };
+}
+
+// Pair the changed executable with the original Lean projection. A
+// timeout or any error other than refuting these exact rows is a failure.
+function crossed() {
+  const target = "Repository.apply";
+  const before = JSON.parse(text(join(out, target, "cases.json")));
+  const after = JSON.parse(text(join(out, "stale_base", "cases.json")));
+  assert.equal(before.filter(r => r.accepted).length, after.filter(r => r.accepted).length);
+  const goals = after.map(r => examples(target, [r]));
+  let file = originals.get(target) + "\nopen Gamma\n\n";
+  const lines = [];
+  for (const [i, row] of after.entries()) {
+    assert.equal(proposition(target, row), proposition(target, before[i]));
+    if (row.accepted !== before[i].accepted) lines.push(file.split("\n").length + 2);
+    file += goals[i] + "\n";
+  }
+  assert.equal(lines.length, 6);
+  write(out, "Crossed.lean", file);
+  const proc = spawnSync(lean, ["-DwarningAsError=true", "Crossed.lean"],
+    { cwd: out, timeout: 30_000, encoding: "utf8" });
+  assert.ifError(proc.error);
+  const log = proc.stdout + proc.stderr;
+  write(out, "crossed.txt", log);
+  assert.equal(proc.status, 1, log);
+  const errors = [...log.matchAll(/^Crossed\.lean:(\d+):\d+: error: tactic 'decide' proved that the proposition$/gm)];
+  assert.deepEqual(errors.map(m => Number(m[1])), lines, log);
+  assert.equal(log.match(/^is false$/gm)?.length, lines.length, log);
+  assert.equal(log.match(/error:/g)?.length, lines.length, log);
+  return { lines, hash: sha(file), logHash: sha(log) };
 }
 
 const evidence = { checked: [], controls: [], ok: false };
@@ -83,8 +131,9 @@ try {
   evidence.lean = run(lean, ["--version"], here).trim();
   assert.match(evidence.lean, /version 4\.22\.0\b/);
   evidence.claims = sha(text(join(here, "claims.mjs")));
+  evidence.cases = sha(text(join(here, "cases.mjs")));
   evidence.history = sha(text(join(here, "History.lean.in")));
-  for (const target of Object.keys(claims)) evidence.checked.push(prove(target, target));
+  for (const target of Object.keys(claims)) evidence.checked.push(await prove(target, target));
   // Prove the concrete wrong request is refused first, then that the
   // changed rule admits exactly the same request.
   for (const [name, control] of Object.entries(controls)) {
@@ -100,8 +149,10 @@ try {
     const audit = run(lean, ["-DwarningAsError=true", name + ".lean"], dir, name + ".txt").trim();
     assert.ok(audit === "'" + rejected + "' depends on axioms: [propext]" ||
       audit === "'" + rejected + "' does not depend on any axioms", audit);
-    evidence.controls.push({ ...prove(name, control.target, control), rejected, rejectionHash: sha(test) });
+    evidence.controls.push({ ...await prove(name, control.target, control), rejected, rejectionHash: sha(test) });
   }
+  evidence.crossed = crossed();
+  console.log("PASS original Lean versus altered executable", evidence.crossed.lines.length, "disagreements");
   evidence.ok = true;
 } finally {
   write(out, "report.json", json(evidence));
