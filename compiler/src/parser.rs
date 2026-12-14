@@ -850,12 +850,19 @@ impl Parser {
                     Formula::Pending(owner, member, line)
                 })
             }
-            TokKind::Ident(ref s) if s == "seen" => {
+            TokKind::Ident(ref s) if s == "seen" || s == "seen_since" => {
                 let line = self.bump().line;
                 self.expect(TokKind::LParen)?;
                 let (ev, _) = self.parse_event_key()?;
+                let fact = if s == "seen_since" {
+                    self.expect(TokKind::Comma)?;
+                    let (reset, _) = self.parse_event_key()?;
+                    Formula::SeenSince(ev, reset, line)
+                } else {
+                    Formula::Seen(ev, line)
+                };
                 self.expect(TokKind::RParen)?;
-                Ok(Formula::Seen(ev, line))
+                Ok(fact)
             }
             _ => Err(format!("line {}: unexpected token in contract formula: {:?}", t.line, t.kind)),
         }

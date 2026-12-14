@@ -2452,6 +2452,16 @@ impl<'a> Checker<'a> {
                     self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), None);
                 }
             }
+            Formula::SeenSince(ev, reset, line) => {
+                for tag in [ev, reset] {
+                    if !event_tags.contains(tag) {
+                        self.err("E0607", *line, format!("unknown event `{tag}` in contract `seen_since(...)`"), None);
+                    }
+                }
+                if ev == reset {
+                    self.err("E0607", *line, "`seen_since` needs two distinct events", None);
+                }
+            }
             Formula::Not(inner, _) => self.check_formula(inner, event_tags, allow_temporal),
             Formula::And(a, b, _) | Formula::Or(a, b, _) | Formula::Implies(a, b, _) => {
                 self.check_formula(a, event_tags, allow_temporal);

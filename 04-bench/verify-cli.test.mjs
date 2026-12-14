@@ -542,3 +542,70 @@ test("an independent policy can add public obligations but cannot alter scheduli
   assert.equal(missing.status, "unverified");
   assert.equal(missing.diagnostics[0].code, "E0808");
 });
+
+test("seen_since forgets only the selected fact, while the lifetime memory survives", t => {
+  const { verify, out, input } = fixture(t);
+  const file = path.join(path.dirname(input), "rounds.policy");
+  const timeout = "Compliance.cancel::TimedOut", crash = "Compliance.cancel::UncertainCrash";
+  const exited = "Compliance.cancel::Drained";
+  const condition = "seen_since(Failed, " + timeout + ")";
+  const facts = "invariant before: always (!seen(Failed) ==> !" + condition + ")\n" +
+    "invariant previous: always (seen(" + timeout + ") ==> (seen(Failed) && !" + condition + "))\n" +
+    "invariant after: always (is_terminal ==> seen_since(" + exited + ", Failed))\n" +
+    "witness keep: seen(" + crash + ") && " + condition + "\n" +
+    "witness changed: seen(" + timeout + ") && seen_since(" + crash + ", " + timeout + ")\n" +
+    "witness cleared: seen_since(" + timeout + ", " + crash + ") && !seen_since(" + crash + ", " + timeout + ")";
+  const inline = source.replace("contract {", "contract {\n" + facts);
+  const result = verify(inline, ["--out", out]);
+  assert.equal(result.status, "bounded", JSON.stringify(result.diagnostics));
+  assert.deepEqual(result.witnesses[1].trace.map(s => s.event), ["init", "Failed", timeout, crash]);
+  assert.equal(result.witnesses[2].trace.at(-1).event, timeout);
+  writeFileSync(file, "contract {\n" + facts + "\n}");
+  const external = verify(source, ["--policy", file]);
+  assert.equal(external.status, "bounded");
+  assert.equal(external.distinctStates, result.distinctStates);
+  for (const pair of ["Failed, Failed", "Failed, Other", "Other, Failed", "Failed, Compliance.cancel::Bad"]) {
+    writeFileSync(file, "contract {\n witness wrong: seen_since(" + pair + ")\n}");
+    const bad = verify(source, ["--policy", file]);
+    assert.equal(bad.status, "invalid");
+    assert.equal(bad.diagnostics[0].code, "E0607");
+    assert.equal(bad.diagnostics[0].line, 2);
+    assert.equal(bad.diagnostics[0].file, file);
+  }
+});
+
+test("seen_since counts deferred input only upon handling and skips ignored replay", t => {
+  const { verify, out } = fixture(t);
+  const code = `module Inbox
+version 1
+event { Early IgnoreThis Activate }
+states v1 {
+  Cold
+  Ready
+  terminal Done
+}
+machine Inbox() {
+  init() => enter Cold
+  state Cold {
+    defer Early, IgnoreThis
+    on Activate => enter Ready
+  }
+  state Ready {
+    ignore IgnoreThis, Activate
+    on Early => enter Done
+  }
+}
+contract {
+  invariant not_yet: always (in Cold ==> !seen_since(Early, Activate))
+  invariant skipped: always !seen_since(IgnoreThis, Activate)
+  invariant at_exit: always (in Done ==> seen_since(Early, Activate))
+  witness complete: is_terminal
+}`;
+  const report = verify(code, ["--out", out]);
+  assert.equal(report.status, "bounded", JSON.stringify(report.diagnostics));
+  const tla = readFileSync(path.join(out, "Inbox.tla"), "utf8");
+  const action = name => tla.split(name + " ==\n")[1].split("\n\n")[0];
+  assert.match(action("Defer_Cold_Early"), /UNCHANGED <<.*recent/);
+  assert.match(action("ReplayIgnore_Ready_IgnoreThis"), /UNCHANGED <<.*recent/);
+  assert.match(action("Replay_Ready_Early"), /recent' = .*"Early since Activate"/);
+});

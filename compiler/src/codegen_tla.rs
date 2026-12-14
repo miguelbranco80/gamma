@@ -1,3 +1,4 @@
+mod history;
 mod outbox;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -92,14 +93,15 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
 
     // Avoid a power set of histories for every declared reply. Record
     // exactly the reply tags mentioned in a checked property.
-    let mut observed = BTreeSet::new();
+    let mut memory = history::History::default();
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::Invariant { formula, .. } | ContractItem::Liveness { formula, .. } |
             ContractItem::Witness { formula, .. } = item {
-            collect_seen(formula, &mut observed);
+            memory.collect(formula);
         }
     }
-    observed.retain(|key| all_reply_keys.contains(key));
+    memory.lifetime.retain(|key| all_reply_keys.contains(key));
+    let observed = &memory.lifetime;
 
     let user_enums = crate::projection::enums(prog);
 
@@ -218,6 +220,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         "seen".into(),
         "past_safe_until".into(),
     ]);
+    if memory.active() { var_names.push("recent".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
     for sf in &slot_fields {
         var_names.push(format!("slot_{}", sf));
@@ -244,6 +247,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "States == {{{}}}", quote_set(&all_states));
     let _ = writeln!(tla, "TerminalStates == {{{}}}", quote_set(&terminal_states));
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
+    if memory.active() {
+        let _ = writeln!(tla, "RecentFacts == {{{}}}", memory.domain());
+    }
     if !observed.is_empty() {
         let keys = observed.iter().cloned().collect::<Vec<_>>();
         let _ = writeln!(tla, "ObservedReplies == {{{}}}", quote_set(&keys));
@@ -298,6 +304,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla, "  /\\ deferred \\in Seq(DeferrableEvents) /\\ Len(deferred) <= MaxDeferred");
     let _ = writeln!(tla, "  /\\ replay_pending \\in BOOLEAN");
+    if memory.active() {
+        let _ = writeln!(tla, "  /\\ recent \\subseteq RecentFacts");
+    }
     let domain = if observed.is_empty() { "GlobalEvents" } else { "(GlobalEvents \\cup ObservedReplies)" };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
@@ -336,6 +345,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ deferred = <<>>");
     let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
     let _ = writeln!(tla, "  /\\ seen = {{}}");
+    if memory.active() {
+        let _ = writeln!(tla, "  /\\ recent = {{}}");
+    }
     let _ = writeln!(tla, "  /\\ past_safe_until = FALSE");
     for sf in &slot_fields {
         let init_val = match init_leaf.enum_updates.get(sf) {
@@ -443,6 +455,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         s_tag,
                         ev_key,
                         is_global || observed.contains(ev_key),
+                        &memory,
                         false,
                         reply_op.as_deref(),
                         is_expired_reply,
@@ -466,6 +479,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             s_tag,
                             ev_key,
                             true,
+                            &memory,
                             true,
                             None,
                             false,
@@ -606,6 +620,7 @@ fn emit_action(
     from_state: &str,
     ev_key: &str,
     remember: bool,
+    memory: &history::History,
     is_replay: bool,
     reply_op: Option<&str>,
     is_expired_reply: bool,
@@ -698,6 +713,7 @@ fn emit_action(
         }
     }
 
+    memory.update(out, ev_key);
     if remember {
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{\"{}\"}}", ev_key);
     } else {
@@ -717,20 +733,6 @@ fn emit_action(
     let _ = writeln!(out);
 }
 
-fn collect_seen(f: &Formula, tags: &mut BTreeSet<String>) {
-    match f {
-        Formula::Seen(tag, _) => { tags.insert(tag.clone()); }
-        Formula::Not(inner, _) => collect_seen(inner, tags),
-        Formula::And(a, b, _) | Formula::Or(a, b, _) |
-        Formula::Implies(a, b, _) | Formula::LeadsTo(a, b, _) => {
-            collect_seen(a, tags);
-            collect_seen(b, tags);
-        }
-        Formula::InState(..) | Formula::IsTerminal(_) | Formula::LinearLive(_) |
-        Formula::Holds(..) | Formula::Pending(..) => {}
-    }
-}
-
 fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
     let emit = |child: &Formula| emit_formula(child, multi_outbox);
     match f {
@@ -741,6 +743,7 @@ fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
         Formula::Pending(ext, op, _) if multi_outbox => format!("(\"{ext}.{op}\" \\in outbox)"),
         Formula::Pending(ext, op, _) => format!("(outbox = \"{ext}.{op}\")"),
         Formula::Seen(ev, _) => format!("(\"{}\" \\in seen)", ev),
+        Formula::SeenSince(ev, reset, _) => format!("(\"{}\" \\in recent)", history::label(ev, reset)),
         Formula::Not(inner, _) => format!("(~{})", emit(inner)),
         Formula::And(a, b, _) => format!("({} /\\ {})", emit(a), emit(b)),
         Formula::Or(a, b, _) => format!("({} \\/ {})", emit(a), emit(b)),
