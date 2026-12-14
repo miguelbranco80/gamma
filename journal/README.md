@@ -115,3 +115,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 49. [A read that happened once](2026-12-14-a-read-once.md) compares a local progress result with a retry that stays stuck against Git.
 50. [An observation that expires](2026-12-14-again.md) checks the next Git edit and payout retry with the same temporal predicate.
 51. [A timed request can always get a prompt answer](2026-12-14-timeout-again.md) shows two ways a generated progress check can erase an infinite retry.
+52. [A reply type cannot promise delivery](2026-12-14-an-answer-isnt-a-promise.md) separates permission to close a handle from progress at the recipient.

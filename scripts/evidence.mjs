@@ -1,5 +1,7 @@
 // The source checker and the archive must agree before CI reports coverage.
-export function modelCoverage({ name, file, required, rules = {} }, report) {
+import { isDeepStrictEqual } from "node:util";
+
+export function modelCoverage({ name, file, required, rules = {}, fair = [] }, report) {
   const ok = report?.schema === 1 && report.status === "bounded" && report.file === file &&
     Number.isSafeInteger(report.distinctStates) && report.distinctStates > 0 &&
     report.bounds?.instances === 1 && report.bounds.maxDeferred === 2 &&
@@ -8,12 +10,14 @@ export function modelCoverage({ name, file, required, rules = {} }, report) {
     Array.isArray(report.runtimeOnly) && Object.entries(rules).every(([name, target]) =>
       report.runtimeOnly.filter(r => r.name === name && r.target === target && r.line > 0).length === 1) &&
     report.diagnostics?.length === 0 && report.limitations?.length > 0 &&
-    Array.isArray(report.assumptions) && Array.isArray(report.weakFairness);
+    Array.isArray(report.assumptions) && Array.isArray(report.weakFairness) &&
+    isDeepStrictEqual(report.assumptions.map(a => a.name).filter(n => n.startsWith("fair ")).sort(),
+      fair.map(name => "fair " + name).sort());
   if (!ok) return { name: "Evidence " + name, ok: false };
   return {
     name: "Evidence " + name, ok, program: name, states: report.distinctStates,
     rules: report.runtimeOnly.length, claims: report.claims.length, assumptions: report.assumptions.length, fairness: report.weakFairness.length,
-    report: name + "/report.json",
+    fair, report: name + "/report.json",
   };
 }
 
@@ -26,6 +30,11 @@ export function renderSummary(results) {
     "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules |", "|---|---:|---:|---:|---:|---:|"];
   for (const r of results.filter(r => r.program && r.ok)) {
     summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} |`);
+  }
+  const promises = results.filter(r => r.ok && r.fair?.length);
+  if (promises.length) {
+    summary.push("", "### Replies assumed to arrive while continuously enabled", "");
+    for (const r of promises) summary.push("- " + r.program + " requires " + r.fair.join(" and ") + ".");
   }
   for (const r of results.filter(r => r.goals && r.ok)) {
     summary.push("", "### Request proofs", "",

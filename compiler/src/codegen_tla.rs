@@ -71,21 +71,18 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let global_events: Vec<String> = prog.events.iter().map(|e| e.tag.clone()).collect();
     let global_event_set: BTreeSet<String> = global_events.iter().cloned().collect();
 
-    // Collect all declared send op keys and which replies declare `closes ...`
+    // `closes` tells us what a reply permits, never that it will arrive.
     let mut send_ops: Vec<String> = Vec::new();
-    let mut reply_closes: BTreeSet<String> = BTreeSet::new();
+    let mut remote_ops = BTreeSet::new();
     let mut all_reply_keys: BTreeSet<String> = BTreeSet::new();
     for ext in &prog.externals {
         for op in &ext.ops {
-            if let ExternalOp::Send { name, replies, .. } = op {
+            if let ExternalOp::Send { name, replies, local, .. } = op {
                 let op_key = format!("{}.{}", ext.name, name);
                 send_ops.push(op_key.clone());
+                if !local { remote_ops.insert(op_key.clone()); }
                 for r in replies {
-                    let rkey = format!("{}::{}", op_key, r.tag);
-                    all_reply_keys.insert(rkey.clone());
-                    if r.closes_type.is_some() {
-                        reply_closes.insert(rkey);
-                    }
+                    all_reply_keys.insert(format!("{}::{}", op_key, r.tag));
                 }
             }
         }
@@ -152,12 +149,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     };
     // A transport deadline bounds one attempt. A prompt answer can cancel
     // it and start a fresh attempt forever. Only require *some* answer for
-    // an ordinary remote operation, never a particular timeout result.
-    let ordinary_reply = |op: &str| {
-        all_reply_keys.contains(&format!("{op}::TimedOut"))
-            && !all_reply_keys.contains(&format!("{op}::Expired"))
-            && !reply_closes.iter().any(|key| key.starts_with(&format!("{op}::")))
-    };
+    // a remote operation, never a particular outcome by default.
     let mut renewals = BTreeSet::new();
     let mut deadlines = BTreeSet::new();
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
@@ -167,9 +159,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
                 outbox.record(l, on.patterns, &mut errors);
-                if sb.timer.is_none() && l.next_state == sb.state_tag {
+                if l.next_state == sb.state_tag {
                     for op in &l.sent_ops {
-                        if ordinary_reply(op) && on.patterns.iter().any(|p|
+                        if remote_ops.contains(op) && on.patterns.iter().any(|p|
                             p.event_key.split_once("::").is_some_and(|(source, _)| source == op)) {
                             renewals.insert(op.clone());
                         }
@@ -468,7 +460,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     None
                 };
                 let is_expired_reply = ev_key.ends_with("::Expired");
-                let is_closing_reply = reply_closes.contains(ev_key);
 
                 let mut steps = Vec::new();
                 let mut replays = Vec::new();
@@ -529,10 +520,11 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // handler branch. Keep post-cutoff timeout progress independent
                 // of whether the source inspects the clock.
                 let fair_local = reply_op.as_ref().is_some_and(|op| fair_calls.contains(op));
-                if is_timer || fair_local || (!has_timer && (is_closing_reply || is_expired_reply)) {
+                if is_timer || fair_local || fair_calls.contains(ev_key) {
                     fair_actions.push(steps.join(" \\/ "));
-                } else if let Some(op) = &reply_op {
-                    if !has_timer && ordinary_reply(op) {
+                }
+                if let Some(op) = &reply_op {
+                    if !has_timer && remote_ops.contains(op) {
                         deliveries.entry(op.clone()).or_default().extend(steps);
                     }
                 }
@@ -602,7 +594,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     cfg_properties.push(tname);
                 }
                 ContractItem::FairCall { operation, .. } => {
-                    let _ = writeln!(tla, "\\* ASSUMES weak fairness for the local reply to {operation}");
+                    let kind = if operation.contains("::") { "remote reply" } else { "local reply to" };
+                    let _ = writeln!(tla, "\\* ASSUMES weak fairness for the {kind} {operation}");
                 }
                 ContractItem::Enforce(rule) => {
                     let _ = writeln!(tla, "\\* Runtime only (outside this model): {} on {}", rule.name, rule.target());

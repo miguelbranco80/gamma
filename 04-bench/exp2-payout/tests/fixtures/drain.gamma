@@ -57,4 +57,5 @@ contract {
   invariant failure_is_not_cancellation: always !(in Cancelled)
   liveness finish_drain: always (in Draining ~> in Rejected)
   assumes cancellation_progress: "A retried cancellation eventually receives Drained."
+  fair Compliance.cancel::Drained
 }

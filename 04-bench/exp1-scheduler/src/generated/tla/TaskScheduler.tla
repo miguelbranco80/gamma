@@ -12,13 +12,16 @@ VARIABLES
   replay_pending,
   seen,
   past_safe_until,
+  retryTurns,
   slot_target
 
-vars == <<state, linear_live, outbox, deferred, replay_pending, seen, past_safe_until, slot_target>>
+vars == <<state, linear_live, outbox, deferred, replay_pending, seen, past_safe_until, retryTurns, slot_target>>
 
 States == {"Running", "Draining", "WaitingApproval", "Completed", "Cancelled", "TimedOut"}
 TerminalStates == {"Completed", "Cancelled", "TimedOut"}
 GlobalEvents == {"Cancel", "Approve", "RetryChild", "Ping"}
+\* Per-operation bit makes a same-state retry visible to weak fairness.
+Renewable == {"ChildRuntime.cancel_child"}
 OutboxOps == {"NONE", "ChildRuntime.run_child", "ChildRuntime.probe_child", "ChildRuntime.cancel_child"}
 DeferrableEvents == {"Approve"}
 \* Bound event count for TLC only. The SQLite inbox is unbounded.
@@ -43,6 +46,7 @@ TypeOK ==
   /\ outbox \in OutboxOps
   /\ deferred \in Seq(DeferrableEvents) /\ Len(deferred) <= MaxDeferred
   /\ replay_pending \in BOOLEAN
+  /\ retryTurns \subseteq Renewable
   /\ seen \subseteq GlobalEvents
   /\ past_safe_until \in BOOLEAN
   /\ slot_target \in Slot_target_Values
@@ -54,6 +58,7 @@ Init ==
   /\ deferred = <<>>
   /\ replay_pending = FALSE
   /\ seen = {}
+  /\ retryTurns = {}
   /\ past_safe_until = FALSE
   /\ slot_target = "NONE"
 
@@ -64,14 +69,14 @@ ClockAdvancePastSafe ==
   /\ state \notin TerminalStates
   /\ state \in {"Running"}
   /\ past_safe_until' = TRUE
-  /\ UNCHANGED <<state, linear_live, outbox, deferred, replay_pending, seen, slot_target>>
+  /\ UNCHANGED <<state, linear_live, outbox, deferred, replay_pending, seen, retryTurns, slot_target>>
 
 Defer_Running_Approve ==
   /\ state = "Running"
   /\ ~replay_pending
   /\ Len(deferred) < MaxDeferred
   /\ deferred' = Append(deferred, "Approve")
-  /\ UNCHANGED <<state, linear_live, outbox, replay_pending, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, linear_live, outbox, replay_pending, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Running_Ping ==
   /\ state = "Running"
@@ -81,6 +86,7 @@ Step_Running_Ping ==
   /\ UNCHANGED outbox
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Ping"}
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -93,6 +99,7 @@ Step_Running_RetryChild ==
   /\ outbox' = "ChildRuntime.run_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Running) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"RetryChild"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -105,6 +112,7 @@ Step_Running_Cancel ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToCancelled"
@@ -117,6 +125,7 @@ Step_Running_RunTimeout ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToTimedOut"
@@ -130,6 +139,7 @@ Step_Running_ChildRuntime_run_child__Done ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_WaitingApproval) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -143,6 +153,7 @@ Step_Running_ChildRuntime_run_child__Failed ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -157,6 +168,7 @@ Step_Running_ChildRuntime_run_child__Expired ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToTimedOut"
@@ -170,6 +182,7 @@ Step_Running_ChildRuntime_run_child__TimedOut ==
   /\ outbox' = "ChildRuntime.probe_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -183,6 +196,7 @@ Step_Running_ChildRuntime_run_child__UncertainCrash ==
   /\ outbox' = "ChildRuntime.probe_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -196,6 +210,7 @@ Step_Running_ChildRuntime_probe_child__Found ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_WaitingApproval) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -210,6 +225,7 @@ Step_Running_ChildRuntime_probe_child__NotFound_0 ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToTimedOut"
@@ -224,6 +240,7 @@ Step_Running_ChildRuntime_probe_child__NotFound_1 ==
   /\ outbox' = "ChildRuntime.run_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -238,6 +255,7 @@ Step_Running_ChildRuntime_probe_child__TimedOut_0 ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToTimedOut"
@@ -252,6 +270,7 @@ Step_Running_ChildRuntime_probe_child__TimedOut_1 ==
   /\ outbox' = "ChildRuntime.run_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -262,7 +281,7 @@ ReplayIgnore_Draining_Approve ==
   /\ deferred[FirstReady(deferred, ReplayableIn_Draining)] = "Approve"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_Draining))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Draining) /= {})
-  /\ UNCHANGED <<state, linear_live, outbox, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, linear_live, outbox, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Draining_ChildRuntime_cancel_child__Drained_0 ==
   /\ state = "Draining"
@@ -274,6 +293,7 @@ Step_Draining_ChildRuntime_cancel_child__Drained_0 ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ retryTurns' = retryTurns \ {"ChildRuntime.cancel_child"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -288,6 +308,7 @@ Step_Draining_ChildRuntime_cancel_child__Drained_1 ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_TimedOut) /= {})
+  /\ retryTurns' = retryTurns \ {"ChildRuntime.cancel_child"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -301,6 +322,8 @@ Step_Draining_ChildRuntime_cancel_child__TimedOut ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "ChildRuntime.cancel_child" \in retryTurns
+       THEN retryTurns \ {"ChildRuntime.cancel_child"} ELSE retryTurns \cup {"ChildRuntime.cancel_child"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -314,6 +337,8 @@ Step_Draining_ChildRuntime_cancel_child__UncertainCrash ==
   /\ outbox' = "ChildRuntime.cancel_child"
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "ChildRuntime.cancel_child" \in retryTurns
+       THEN retryTurns \ {"ChildRuntime.cancel_child"} ELSE retryTurns \cup {"ChildRuntime.cancel_child"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -326,6 +351,7 @@ Step_WaitingApproval_Approve ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Completed) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -339,6 +365,7 @@ Replay_WaitingApproval_Approve ==
   /\ outbox' = "NONE"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_WaitingApproval))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Completed) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -351,6 +378,7 @@ Step_WaitingApproval_Cancel ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -363,6 +391,7 @@ Step_WaitingApproval_ApprovalExpired ==
   /\ outbox' = "NONE"
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_TimedOut) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -427,6 +456,7 @@ Fairness ==
   /\ WF_vars(Step_Running_RunTimeout)
   /\ WF_vars(ReplayIgnore_Draining_Approve)
   /\ WF_vars(Step_Draining_ChildRuntime_cancel_child__Drained_0 \/ Step_Draining_ChildRuntime_cancel_child__Drained_1)
+  /\ WF_vars(Step_Draining_ChildRuntime_cancel_child__Drained_0 \/ Step_Draining_ChildRuntime_cancel_child__Drained_1 \/ Step_Draining_ChildRuntime_cancel_child__TimedOut \/ Step_Draining_ChildRuntime_cancel_child__UncertainCrash)
   /\ WF_vars(Replay_WaitingApproval_Approve)
   /\ WF_vars(Step_WaitingApproval_ApprovalExpired)
 
@@ -444,6 +474,7 @@ Live_draining_eventually_finishes == ((state = "Draining") ~> ((state = "Cancell
 Live_approval_eventually_finishes == ((state = "WaitingApproval") ~> (((state = "Completed") \/ (state = "Cancelled")) \/ (state = "TimedOut")))
 
 \* ASSUMES A1_atomic_db: Host SQLite store commits state, timers, deferred inbox, and outbox atomically.
-\* ASSUMES A2_timer_progress: Host timers and external send timeouts eventually fire.
+\* ASSUMES A2_timer_progress: Active timers eventually fire and each outstanding send receives a reply or times out.
 \* ASSUMES A3_drain_progress: External cancel_child eventually confirms Drained under retry.
+\* ASSUMES weak fairness for the remote reply ChildRuntime.cancel_child::Drained
 ====

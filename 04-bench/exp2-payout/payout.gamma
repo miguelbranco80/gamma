@@ -418,7 +418,9 @@ contract {
     bank_key == "payout:" + req
 
   assumes A1_atomic_db:       "SQLite store commits state, timers, deferred inbox, and outbox atomically."
-  assumes A2_timer_progress:  "Host timers and external send timeouts/expiries eventually fire."
+  assumes A2_timer_progress:  "Active timers eventually fire and each outstanding send receives a reply, timeout or expiry."
   assumes A3_drain_progress:  "External cancel_budget/cancel_compliance eventually confirm Drained under retry."
   assumes A4_bank_retention:  "Bank retains idempotency keys >= 7d; safe_until = now + 6d stays strictly inside retention."
+  fair Checks.cancel_budget::Drained
+  fair Checks.cancel_compliance::Drained
 }

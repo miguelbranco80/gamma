@@ -2391,6 +2391,16 @@ impl<'a> Checker<'a> {
             }
             match item {
                 ContractItem::FairCall { operation, line } => {
+                    if let Some((op, _)) = operation.split_once("::") {
+                        let handled = self.prog.machine.as_ref().is_some_and(|m|
+                            m.handlers.iter().flat_map(|s| &s.ons).flat_map(|h| &h.patterns)
+                                .any(|p| p.event_key == *operation));
+                        if !matches!(self.ext_ops.get(op), Some(ExternalOp::Send { local: false, .. }))
+                            || !event_tags.contains(operation) || !handled || !fair.insert(operation) {
+                            self.err("E0706", *line, format!("`fair {operation}` needs one handled remote reply and cannot repeat"), None);
+                        }
+                        continue;
+                    }
                     let prefix = format!("{operation}::");
                     let handled = self.prog.machine.as_ref().is_some_and(|m| m.is_task &&
                         m.handlers.iter().flat_map(|s| &s.ons).flat_map(|h| &h.patterns)

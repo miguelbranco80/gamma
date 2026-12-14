@@ -40,7 +40,7 @@ type DrainTarget = ToCancelled | ToTimedOut
 // - `emit`: fire-and-forget (logs, metrics); runs after commit, no timeout/crash handling.
 // - `send`: persisted atomically in the outbox; every argument must be declared (E0312);
 //   requires `timeout` (E0311) + `TimedOut` + `UncertainCrash` (unless `readonly`, E0318).
-// - `closes ChildHandle`: marks replies that PROVE the remote child stopped, authorizing
+// - `closes ChildHandle`: marks replies the adapter must verify before authorizing
 //   `close r.child` inside that reply's handler (E0207 prevents cheating in `on Cancel`).
 external Host {
   emit log(event: String, task_id: String)
@@ -268,6 +268,7 @@ contract {
     always (in WaitingApproval ~> (in Completed || in Cancelled || in TimedOut))
 
   assumes A1_atomic_db:      "Host SQLite store commits state, timers, deferred inbox, and outbox atomically."
-  assumes A2_timer_progress: "Host timers and external send timeouts eventually fire."
+  assumes A2_timer_progress: "Active timers eventually fire and each outstanding send receives a reply or times out."
   assumes A3_drain_progress: "External cancel_child eventually confirms Drained under retry."
+  fair ChildRuntime.cancel_child::Drained
 }

@@ -231,3 +231,49 @@ test("the isolated worker detects a retry loop unless the model forces timeouts 
     assert.match(proc.stdout, /[1-9]\d* distinct states found, 0 states left on queue\./);
   }
 });
+
+test("each cancellation must have its own progress promise", async t => {
+  const root = temp(t);
+  const { bindings: { payoutFlowMachine: machine } } = await compile(gamma, baseline);
+  copyFileSync(join(payout, "approval.gamma"), join(root, "approval.gamma"));
+  for (const job of ["budget", "compliance"]) {
+    const op = "Checks.cancel_" + job;
+    const input = join(root, job + ".gamma");
+    const text = readFileSync(baseline, "utf8");
+    assert.equal(text.split("fair " + op + "::Drained").length, 2);
+    writeFileSync(input, text.replace("fair " + op + "::Drained", ""));
+    const report = check(["verify", input], "counterexample");
+    assert.ok(report.claims.some(c => c.status === "violated" && c.name.startsWith("Live_")));
+    assert.ok(report.trace.some(e => e.event === op + "::TimedOut" || e.event === op + "::UncertainCrash"),
+      JSON.stringify(report.trace));
+
+    // The promise does not change how the program executes. Resolve the
+    // other job and let this recipient withhold a final answer for 100 tries.
+    const store = new SqliteGammaStore({ dbPath: ":memory:", nowMs: () => 1000, bootId: "precondition" });
+    try {
+      store.createInstance(machine, "p", { req: "p", amount: 100 });
+      const send = e => {
+        const after = store.dispatchEvent(machine, "p", e);
+        assert.ok(after.accepted);
+        return after.state.tag;
+      };
+      const reply = (r, tag) => send({ kind: r.kind + "::" + tag, attemptId: r.attemptId, claimGen: r.claimGen });
+      assert.equal(send({ kind: "Cancel" }), "Draining");
+      const first = store.claimPendingOutbox("p", 1000);
+      assert.equal(first.length, 2);
+      assert.equal(reply(first.find(r => r.kind !== op), "Drained"), "Draining");
+      let current = first.find(r => r.kind === op);
+      for (let n = 0; n < 100; n++) {
+        assert.equal(reply(current, n % 2 ? "UncertainCrash" : "TimedOut"), "Draining");
+        const next = store.claimPendingOutbox("p", 1000);
+        assert.equal(next.length, 1);
+        assert.equal(next[0].kind, op);
+        assert.notEqual(next[0].attemptId, current.attemptId);
+        assert.deepEqual(next[0].payload, { req: "p", checkId: "p:" + job });
+        current = next[0];
+      }
+      assert.equal(reply(current, "Drained"), "Cancelled");
+      assert.equal(store.claimPendingOutbox("p", 1000).length, 0);
+    } finally { store.close(); }
+  }
+});

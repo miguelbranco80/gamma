@@ -433,7 +433,7 @@ contract {
   assert.equal(fair.status, "bounded", JSON.stringify(fair.diagnostics));
   assert.ok(fair.weakFairness.some(action => action.includes("Step_Waiting_Store_save__Stored")));
   assert.ok(fair.assumptions.some(a => a.name === "fair Store.save"));
-  for (const invalid of [add("fair Store.missing"), add("fair Store.save fair Store.save"),
+  for (const invalid of [add("fair Store.missing"), add("fair Store.save::Stored"), add("fair Store.save fair Store.save"),
     source.replace("contract {", "contract { fair Compliance.cancel")]) {
     assert.ok(verify(invalid).diagnostics.some(d => d.code === "E0706"));
   }
@@ -525,7 +525,7 @@ test("an independent policy can add public obligations but cannot alter scheduli
   for (const [rules, code] of [
     ["", "E0708"], ["invariant exit: always in Checking", "E0708"],
     ["witness leak: is_terminal && !linear_live", "E0708"], ["witness hidden: holds(Draining.job)", "E0708"],
-    ["fair Compliance.cancel", "E0708"], ['assumes fake: "win"', "E0708"],
+    ["fair Compliance.cancel", "E0708"], ["fair Compliance.cancel::Drained", "E0708"], ['assumes fake: "win"', "E0708"],
     ["enforce changed on Compliance.cancel(id) => true", "E0708"],
     ["witness request: seen(Compliance.cancel::Wrong)", "E0607"],
     ["invariant no_early_exit: always is_terminal", "E0707"],
@@ -608,4 +608,24 @@ contract {
   assert.match(action("Defer_Cold_Early"), /UNCHANGED <<.*recent/);
   assert.match(action("ReplayIgnore_Ready_IgnoreThis"), /UNCHANGED <<.*recent/);
   assert.match(action("Replay_Ready_Early"), /recent' = .*"Early since Activate"/);
+});
+
+test("a closing reply permits a release without promising progress", t => {
+  const { verify } = fixture(t);
+  const fair = "fair Compliance.cancel::Drained";
+  const base = source.replace(fair, "");
+  const missing = verify(base);
+  assert.equal(missing.status, "counterexample");
+  assert.equal(missing.claims.find(c => c.status === "violated").name, "Live_finish_drain");
+  assert.ok(missing.assumptions.some(a => a.name === "cancellation_progress"));
+  const ok = verify(source);
+  assert.equal(ok.status, "bounded");
+  assert.ok(ok.assumptions.some(a => a.name === fair));
+  assert.equal(ok.distinctStates, missing.distinctStates);
+  assert.deepEqual(ok.weakFairness.filter(f => !missing.weakFairness.includes(f)).length, 1);
+  for (const other of [fair + " " + fair, "fair Compliance.cancel::NoSuchReply", "fair No.cancel::Drained"]) {
+    const result = verify(source.replace(fair, other));
+    assert.equal(result.status, "invalid");
+    assert.ok(result.diagnostics.some(d => d.code === "E0706"));
+  }
 });

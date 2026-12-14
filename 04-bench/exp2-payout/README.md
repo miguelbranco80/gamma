@@ -34,6 +34,8 @@ Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two
 
 The [separate policy](payout.policy) requires both successful checks before requesting payment, plus a reachable payment. It also requires a new lookup between an ambiguous result and another send. A lookup timeout counts as a lookup attempt. [The second-attempt control](../rounds.test.mjs) leaves the amount and key unchanged and skips only the later lookup. Dropping an entire check and its handle passed every source-only property. [The regression](../policy.test.mjs) reproduces this in SQLite. See the [study](../../journal/2026-12-14-unasked-question.md).
 
+Cancellation progress depends on both `fair Checks.cancel_budget::Drained` and `fair Checks.cancel_compliance::Drained`. [The retry experiment](../rounds.test.mjs) removes each commitment independently. The safety checks still apply while the ticket waits.
+
 ## How to Run
 
 From the repository root (after `npm install` and `npm run build:compiler`):

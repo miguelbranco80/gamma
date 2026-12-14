@@ -132,8 +132,12 @@ impl Report<'_> {
                         })
                     }
                     ContractItem::FairCall { operation, line } => {
-                        self.assumptions.push((format!("fair {operation}"),
-                            "A continuously enabled local reply eventually arrives.".into(), *line))
+                        let description = if operation.contains("::") {
+                            "A continuously enabled handler for this remote reply eventually runs."
+                        } else {
+                            "A continuously enabled local reply eventually arrives."
+                        };
+                        self.assumptions.push((format!("fair {operation}"), description.into(), *line))
                     }
                     ContractItem::Enforce(rule) => {
                         self.enforced.push((rule.name.clone(), rule.target(), rule.line))

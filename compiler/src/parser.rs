@@ -713,7 +713,12 @@ impl Parser {
                 let (ext, _) = self.expect_ident()?;
                 self.expect(TokKind::Dot)?;
                 let (op, _) = self.expect_ident()?;
-                items.push(ContractItem::FairCall { operation: format!("{ext}.{op}"), line });
+                let mut operation = format!("{ext}.{op}");
+                if self.eat(TokKind::ColonColon) {
+                    let (tag, _) = self.expect_ident()?;
+                    operation.push_str(&format!("::{tag}"));
+                }
+                items.push(ContractItem::FairCall { operation, line });
             } else if self.is_kw("enforce") {
                 let line = self.bump().line;
                 let (name, _) = self.expect_ident()?;

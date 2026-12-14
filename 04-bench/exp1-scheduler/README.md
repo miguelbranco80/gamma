@@ -2,6 +2,8 @@
 
 An **isolated consumer** of the packaged [`gamma` CLI](../../compiler/README.md) (`@gamma/cli`) and [`@gamma/runtime`](../../runtime/README.md). Zero compiler or runner source code lives in this folder.
 
+The scheduler explicitly assumes `fair ChildRuntime.cancel_child::Drained`. Its eventual exit from Draining depends on a recipient that will eventually confirm the stop under repeated cancellation. [Why the type alone is insufficient](../../journal/2026-12-14-an-answer-isnt-a-promise.md).
+
 ## How the pieces flow
 
 ```text

@@ -13,15 +13,18 @@ VARIABLES
   replay_pending,
   seen,
   past_safe_until,
+  retryTurns,
   slot_target
 
-vars == <<state, lin_budget, lin_compliance, outbox, deferred, replay_pending, seen, past_safe_until, slot_target>>
+vars == <<state, lin_budget, lin_compliance, outbox, deferred, replay_pending, seen, past_safe_until, retryTurns, slot_target>>
 
 linear_live == (lin_budget \/ lin_compliance)
 
 States == {"Checking", "Draining", "WaitingApproval", "Paying", "Reconciling", "RetryWait", "Paid", "Rejected", "Cancelled", "NeedsReconciliation"}
 TerminalStates == {"Paid", "Rejected", "Cancelled", "NeedsReconciliation"}
 GlobalEvents == {"Approve", "Cancel"}
+\* Per-operation bit makes a same-state retry visible to weak fairness.
+Renewable == {"Checks.cancel_budget", "Checks.cancel_compliance"}
 OutboxOps == {"Checks.run_budget", "Checks.cancel_budget", "Checks.run_compliance", "Checks.cancel_compliance", "Bank.bank_payout", "Bank.bank_lookup"}
 DeferrableEvents == {"Approve"}
 \* Bound event count for TLC only. The SQLite inbox is unbounded.
@@ -51,6 +54,7 @@ TypeOK ==
   /\ outbox \subseteq OutboxOps
   /\ deferred \in Seq(DeferrableEvents) /\ Len(deferred) <= MaxDeferred
   /\ replay_pending \in BOOLEAN
+  /\ retryTurns \subseteq Renewable
   /\ seen \subseteq GlobalEvents
   /\ past_safe_until \in BOOLEAN
   /\ slot_target \in Slot_target_Values
@@ -63,6 +67,7 @@ Init ==
   /\ deferred = <<>>
   /\ replay_pending = FALSE
   /\ seen = {}
+  /\ retryTurns = {}
   /\ past_safe_until = FALSE
   /\ slot_target = "NONE"
 
@@ -73,14 +78,14 @@ ClockAdvancePastSafe ==
   /\ state \notin TerminalStates
   /\ state \in {"Paying", "Reconciling", "RetryWait"}
   /\ past_safe_until' = TRUE
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, deferred, replay_pending, seen, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, deferred, replay_pending, seen, retryTurns, slot_target>>
 
 Defer_Checking_Approve ==
   /\ state = "Checking"
   /\ ~replay_pending
   /\ Len(deferred) < MaxDeferred
   /\ deferred' = Append(deferred, "Approve")
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, replay_pending, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, replay_pending, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Checking_Checks_run_budget__Pass_0 ==
   /\ state = "Checking"
@@ -93,6 +98,7 @@ Step_Checking_Checks_run_budget__Pass_0 ==
   /\ outbox' = outbox \ {"Checks.run_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -108,6 +114,7 @@ Step_Checking_Checks_run_budget__Pass_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_WaitingApproval) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -123,6 +130,7 @@ Step_Checking_Checks_run_budget__Pass_2 ==
   /\ outbox' = outbox \ {"Checks.run_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -138,6 +146,7 @@ Step_Checking_Checks_run_compliance__Pass_0 ==
   /\ outbox' = outbox \ {"Checks.run_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -153,6 +162,7 @@ Step_Checking_Checks_run_compliance__Pass_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_WaitingApproval) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -168,6 +178,7 @@ Step_Checking_Checks_run_compliance__Pass_2 ==
   /\ outbox' = outbox \ {"Checks.run_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -183,6 +194,7 @@ Step_Checking_Checks_run_budget__Fail_0 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -198,6 +210,7 @@ Step_Checking_Checks_run_budget__Fail_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -213,6 +226,7 @@ Step_Checking_Checks_run_budget__Fail_2 ==
   /\ outbox' = outbox \ {"Checks.run_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -228,6 +242,7 @@ Step_Checking_Checks_run_compliance__Fail_0 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -243,6 +258,7 @@ Step_Checking_Checks_run_compliance__Fail_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -258,6 +274,7 @@ Step_Checking_Checks_run_compliance__Fail_2 ==
   /\ outbox' = outbox \ {"Checks.run_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -273,6 +290,7 @@ Step_Checking_Checks_run_budget__TimedOut_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -288,6 +306,7 @@ Step_Checking_Checks_run_budget__TimedOut_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -303,6 +322,7 @@ Step_Checking_Checks_run_budget__TimedOut_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -318,6 +338,7 @@ Step_Checking_Checks_run_budget__TimedOut_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -333,6 +354,7 @@ Step_Checking_Checks_run_budget__UncertainCrash_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -348,6 +370,7 @@ Step_Checking_Checks_run_budget__UncertainCrash_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -363,6 +386,7 @@ Step_Checking_Checks_run_budget__UncertainCrash_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -378,6 +402,7 @@ Step_Checking_Checks_run_budget__UncertainCrash_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -393,6 +418,7 @@ Step_Checking_Checks_run_compliance__TimedOut_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -408,6 +434,7 @@ Step_Checking_Checks_run_compliance__TimedOut_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -423,6 +450,7 @@ Step_Checking_Checks_run_compliance__TimedOut_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -438,6 +466,7 @@ Step_Checking_Checks_run_compliance__TimedOut_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -453,6 +482,7 @@ Step_Checking_Checks_run_compliance__UncertainCrash_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -468,6 +498,7 @@ Step_Checking_Checks_run_compliance__UncertainCrash_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -483,6 +514,7 @@ Step_Checking_Checks_run_compliance__UncertainCrash_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -498,6 +530,7 @@ Step_Checking_Checks_run_compliance__UncertainCrash_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -512,6 +545,7 @@ Step_Checking_CheckTimedOut_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -526,6 +560,7 @@ Step_Checking_CheckTimedOut_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -540,6 +575,7 @@ Step_Checking_CheckTimedOut_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -554,6 +590,7 @@ Step_Checking_CheckTimedOut_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToRejected"
@@ -568,6 +605,7 @@ Step_Checking_Cancel_0 ==
   /\ outbox' = {"Checks.cancel_budget", "Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToCancelled"
@@ -582,6 +620,7 @@ Step_Checking_Cancel_1 ==
   /\ outbox' = {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToCancelled"
@@ -596,6 +635,7 @@ Step_Checking_Cancel_2 ==
   /\ outbox' = {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToCancelled"
@@ -610,6 +650,7 @@ Step_Checking_Cancel_3 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Draining) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "ToCancelled"
@@ -620,7 +661,7 @@ ReplayIgnore_Draining_Approve ==
   /\ deferred[FirstReady(deferred, ReplayableIn_Draining)] = "Approve"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_Draining))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Draining) /= {})
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Draining_Checks_cancel_budget__Drained_0 ==
   /\ state = "Draining"
@@ -633,6 +674,7 @@ Step_Draining_Checks_cancel_budget__Drained_0 ==
   /\ outbox' = outbox \ {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -648,6 +690,7 @@ Step_Draining_Checks_cancel_budget__Drained_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -663,6 +706,7 @@ Step_Draining_Checks_cancel_budget__Drained_2 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -678,6 +722,7 @@ Step_Draining_Checks_cancel_budget__Drained_3 ==
   /\ outbox' = outbox \ {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -693,6 +738,7 @@ Step_Draining_Checks_cancel_compliance__Drained_0 ==
   /\ outbox' = outbox \ {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -708,6 +754,7 @@ Step_Draining_Checks_cancel_compliance__Drained_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -723,6 +770,7 @@ Step_Draining_Checks_cancel_compliance__Drained_2 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -738,6 +786,7 @@ Step_Draining_Checks_cancel_compliance__Drained_3 ==
   /\ outbox' = outbox \ {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -753,6 +802,8 @@ Step_Draining_Checks_cancel_budget__TimedOut_0 ==
   /\ outbox' = (outbox \ {"Checks.cancel_budget"}) \cup {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "Checks.cancel_budget" \in retryTurns
+       THEN retryTurns \ {"Checks.cancel_budget"} ELSE retryTurns \cup {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -768,6 +819,7 @@ Step_Draining_Checks_cancel_budget__TimedOut_1 ==
   /\ outbox' = outbox \ {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -783,6 +835,8 @@ Step_Draining_Checks_cancel_budget__UncertainCrash_0 ==
   /\ outbox' = (outbox \ {"Checks.cancel_budget"}) \cup {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "Checks.cancel_budget" \in retryTurns
+       THEN retryTurns \ {"Checks.cancel_budget"} ELSE retryTurns \cup {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -798,6 +852,7 @@ Step_Draining_Checks_cancel_budget__UncertainCrash_1 ==
   /\ outbox' = outbox \ {"Checks.cancel_budget"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_budget"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -813,6 +868,8 @@ Step_Draining_Checks_cancel_compliance__TimedOut_0 ==
   /\ outbox' = (outbox \ {"Checks.cancel_compliance"}) \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "Checks.cancel_compliance" \in retryTurns
+       THEN retryTurns \ {"Checks.cancel_compliance"} ELSE retryTurns \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -828,6 +885,7 @@ Step_Draining_Checks_cancel_compliance__TimedOut_1 ==
   /\ outbox' = outbox \ {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -843,6 +901,8 @@ Step_Draining_Checks_cancel_compliance__UncertainCrash_0 ==
   /\ outbox' = (outbox \ {"Checks.cancel_compliance"}) \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = IF "Checks.cancel_compliance" \in retryTurns
+       THEN retryTurns \ {"Checks.cancel_compliance"} ELSE retryTurns \cup {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -858,6 +918,7 @@ Step_Draining_Checks_cancel_compliance__UncertainCrash_1 ==
   /\ outbox' = outbox \ {"Checks.cancel_compliance"}
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ retryTurns' = retryTurns \ {"Checks.cancel_compliance"}
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -871,6 +932,7 @@ Step_WaitingApproval_Approve_0 ==
   /\ outbox' = {"Bank.bank_payout"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Paying) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -885,6 +947,7 @@ Replay_WaitingApproval_Approve_0 ==
   /\ outbox' = {"Bank.bank_payout"}
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_WaitingApproval))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Paying) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -898,6 +961,7 @@ Step_WaitingApproval_Approve_1 ==
   /\ UNCHANGED outbox
   /\ UNCHANGED deferred
   /\ replay_pending' = FALSE
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -912,6 +976,7 @@ Replay_WaitingApproval_Approve_1 ==
   /\ UNCHANGED outbox
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_WaitingApproval))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_WaitingApproval) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Approve"}
   /\ UNCHANGED past_safe_until
   /\ UNCHANGED slot_target
@@ -925,6 +990,7 @@ Step_WaitingApproval_Cancel ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Cancelled) /= {})
+  /\ UNCHANGED retryTurns
   /\ seen' = seen \cup {"Cancel"}
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -938,6 +1004,7 @@ Step_WaitingApproval_ApprovalExpired ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -948,7 +1015,7 @@ ReplayIgnore_Paying_Approve ==
   /\ deferred[FirstReady(deferred, ReplayableIn_Paying)] = "Approve"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_Paying))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Paying) /= {})
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Paying_Bank_bank_payout__Paid ==
   /\ state = "Paying"
@@ -960,6 +1027,7 @@ Step_Paying_Bank_bank_payout__Paid ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Paid) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -974,6 +1042,7 @@ Step_Paying_Bank_bank_payout__Fatal ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Rejected) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -989,6 +1058,7 @@ Step_Paying_Bank_bank_payout__Expired ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1003,6 +1073,7 @@ Step_Paying_Bank_bank_payout__TimedOut ==
   /\ outbox' = {"Bank.bank_lookup"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Reconciling) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1017,6 +1088,7 @@ Step_Paying_Bank_bank_payout__UncertainCrash ==
   /\ outbox' = {"Bank.bank_lookup"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Reconciling) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1027,7 +1099,7 @@ ReplayIgnore_Reconciling_Approve ==
   /\ deferred[FirstReady(deferred, ReplayableIn_Reconciling)] = "Approve"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_Reconciling))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_Reconciling) /= {})
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_Reconciling_Bank_bank_lookup__Found ==
   /\ state = "Reconciling"
@@ -1039,6 +1111,7 @@ Step_Reconciling_Bank_bank_lookup__Found ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Paid) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1054,6 +1127,7 @@ Step_Reconciling_Bank_bank_lookup__NotFound_0 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1069,6 +1143,7 @@ Step_Reconciling_Bank_bank_lookup__NotFound_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1084,6 +1159,7 @@ Step_Reconciling_Bank_bank_lookup__NotFound_2 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_RetryWait) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1099,6 +1175,7 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_0 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1114,6 +1191,7 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_1 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1129,6 +1207,7 @@ Step_Reconciling_Bank_bank_lookup__TimedOut_2 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_RetryWait) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1139,7 +1218,7 @@ ReplayIgnore_RetryWait_Approve ==
   /\ deferred[FirstReady(deferred, ReplayableIn_RetryWait)] = "Approve"
   /\ deferred' = RemoveAt(deferred, FirstReady(deferred, ReplayableIn_RetryWait))
   /\ replay_pending' = (Eligible(deferred', ReplayableIn_RetryWait) /= {})
-  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, slot_target>>
+  /\ UNCHANGED <<state, lin_budget, lin_compliance, outbox, seen, past_safe_until, retryTurns, slot_target>>
 
 Step_RetryWait_RetryNow_0 ==
   /\ state = "RetryWait"
@@ -1151,6 +1230,7 @@ Step_RetryWait_RetryNow_0 ==
   /\ outbox' = {}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1165,6 +1245,7 @@ Step_RetryWait_RetryNow_1 ==
   /\ outbox' = {"Bank.bank_payout"}
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Paying) /= {})
+  /\ UNCHANGED retryTurns
   /\ UNCHANGED seen
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
@@ -1293,10 +1374,12 @@ Fairness ==
   /\ WF_vars(ReplayIgnore_Draining_Approve)
   /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_0 \/ Step_Draining_Checks_cancel_budget__Drained_1 \/ Step_Draining_Checks_cancel_budget__Drained_2 \/ Step_Draining_Checks_cancel_budget__Drained_3)
   /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_0 \/ Step_Draining_Checks_cancel_compliance__Drained_1 \/ Step_Draining_Checks_cancel_compliance__Drained_2 \/ Step_Draining_Checks_cancel_compliance__Drained_3)
+  /\ WF_vars(Step_Draining_Checks_cancel_budget__Drained_0 \/ Step_Draining_Checks_cancel_budget__Drained_1 \/ Step_Draining_Checks_cancel_budget__Drained_2 \/ Step_Draining_Checks_cancel_budget__Drained_3 \/ Step_Draining_Checks_cancel_budget__TimedOut_0 \/ Step_Draining_Checks_cancel_budget__TimedOut_1 \/ Step_Draining_Checks_cancel_budget__UncertainCrash_0 \/ Step_Draining_Checks_cancel_budget__UncertainCrash_1)
+  /\ WF_vars(Step_Draining_Checks_cancel_compliance__Drained_0 \/ Step_Draining_Checks_cancel_compliance__Drained_1 \/ Step_Draining_Checks_cancel_compliance__Drained_2 \/ Step_Draining_Checks_cancel_compliance__Drained_3 \/ Step_Draining_Checks_cancel_compliance__TimedOut_0 \/ Step_Draining_Checks_cancel_compliance__TimedOut_1 \/ Step_Draining_Checks_cancel_compliance__UncertainCrash_0 \/ Step_Draining_Checks_cancel_compliance__UncertainCrash_1)
   /\ WF_vars(Replay_WaitingApproval_Approve_0 \/ Replay_WaitingApproval_Approve_1)
   /\ WF_vars(Step_WaitingApproval_ApprovalExpired)
   /\ WF_vars(ReplayIgnore_Paying_Approve)
-  /\ WF_vars(Step_Paying_Bank_bank_payout__Expired)
+  /\ WF_vars(Step_Paying_Bank_bank_payout__Paid \/ Step_Paying_Bank_bank_payout__Fatal \/ Step_Paying_Bank_bank_payout__Expired \/ Step_Paying_Bank_bank_payout__TimedOut \/ Step_Paying_Bank_bank_payout__UncertainCrash)
   /\ WF_vars(ReplayIgnore_Reconciling_Approve)
   /\ WF_vars(Step_Reconciling_Bank_bank_lookup__Found \/ Step_Reconciling_Bank_bank_lookup__NotFound_0 \/ Step_Reconciling_Bank_bank_lookup__NotFound_1 \/ Step_Reconciling_Bank_bank_lookup__NotFound_2 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2)
   /\ WF_vars(ReplayIgnore_RetryWait_Approve)
@@ -1330,7 +1413,9 @@ Live_settling_eventually_finishes == ((((state = "Paying") \/ (state = "Reconcil
 \* Runtime only (outside this model): authorized_payment on Bank.bank_payout
 \* Runtime only (outside this model): lookup_target on Bank.bank_lookup
 \* ASSUMES A1_atomic_db: SQLite store commits state, timers, deferred inbox, and outbox atomically.
-\* ASSUMES A2_timer_progress: Host timers and external send timeouts/expiries eventually fire.
+\* ASSUMES A2_timer_progress: Active timers eventually fire and each outstanding send receives a reply, timeout or expiry.
 \* ASSUMES A3_drain_progress: External cancel_budget/cancel_compliance eventually confirm Drained under retry.
 \* ASSUMES A4_bank_retention: Bank retains idempotency keys >= 7d; safe_until = now + 6d stays strictly inside retention.
+\* ASSUMES weak fairness for the remote reply Checks.cancel_budget::Drained
+\* ASSUMES weak fairness for the remote reply Checks.cancel_compliance::Drained
 ====

@@ -12,6 +12,12 @@ test("CI requires the named claims in the evidence it publishes", () => {
     assumptions: [], weakFairness: ["timer"], limitations: ["single"], bounds: { instances: 1, maxDeferred: 2 } };
   const good = modelCoverage(program, report);
   assert.equal(good.ok, true);
+  const promised = { ...program, fair: ["Store.save::Done"] };
+  const assumes = { ...report, assumptions: [{ name: "fair Store.save::Done" }] };
+  assert.equal(modelCoverage(promised, assumes).ok, true);
+  assert.equal(modelCoverage(program, assumes).ok, false);
+  assert.equal(modelCoverage(promised, report).ok, false);
+  assert.equal(modelCoverage(promised, { ...assumes, assumptions: [{ name: "fair Store.save::Lost" }] }).ok, false);
   assert.match(renderSummary([good]), /\| Probe \| 12 \| 1 \| 0 \| 1 \|/);
   for (const patch of [
     { file: "other.gamma" }, { status: "unverified" }, { distinctStates: 0 },
