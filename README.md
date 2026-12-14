@@ -35,7 +35,7 @@ npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` wo
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/
 npm test                  # Rust compiler and both TypeScript benchmark suites
 npm run test:app          #  3/3 HTTP + SQLite + real OS `kill -9` integration tests (exp1-scheduler)
-npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation (7 exp1 + 6 exp2; requires JDK + tools/tla2tools.jar)
+npm run verify:tla        # TLC safety and progress checks plus SQLite trace replay (JDK + tools/tla2tools.jar)
 ```
 
 ## Where to start
@@ -51,7 +51,7 @@ npm run verify:tla        # 13/13 TLC safety/liveness + SQLite trace validation 
 - **Language quickstart:** [QUICKSTART.md](QUICKSTART.md) — all 10 implemented `γ` language concepts & syntax in isolation (no big examples mixed in).
 - **Compiler & Runtime packages:** [compiler/](compiler/README.md) (`gamma` CLI: `check`, `build`, `tla`) · [runtime/](runtime/README.md) (`@gamma/runtime`: `SqliteGammaStore`, `createRunner`, `createManagedMachine`).
 - **Experiment 1 — Isolated Scheduler App & Benchmark (verified):** [04-bench/exp1-scheduler/](04-bench/exp1-scheduler/README.md) — pure consumer of `gamma` CLI + `@gamma/runtime` with `scheduler.gamma`, `sqlc`-style generated `createTaskScheduler(...)` client, live HTTP service + worker (`src/`), exhaustive TS baseline, and **43/43 passing tests** (incl. boundary-drift `tsc` tests, TLC + SQLite trace validation, and real `kill -9` recovery).
-- **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation:** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), borrowing `if let` (`E0209`) on parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), and TLC + SQLite trace validation (**20/20 passing tests**). [Two wrong-amount edits also pass all 20](04-bench/safety-attribution.md).
+- **Experiment 2 — `PayoutFlow` Stress Test & Core Language Evaluation:** [04-bench/exp2-payout/](04-bench/exp2-payout/README.md) — multi-module `use "./approval.gamma"` (`sealed type ApprovalToken`), `where` refinements (`E0109` + `RefinementError`), pure `fn` + expression type-checking (`E0110`), borrowing `if let` (`E0209`) on parallel `Checking`/`Draining`, Torture Tests A/A2/B (`v1 -> v2` mid-flight upgrade + 8-day outage cutoff), and TLC + SQLite trace validation including the [drain helper regression](04-bench/exp2-payout/README.md#drain-destination). [Two wrong-amount edits passed the original 20 tests](04-bench/safety-attribution.md).
 - **Open issues & known gaps:** [ISSUES.md](ISSUES.md) — live checklist of missing type-checker, language, verification, and host-integration pieces.
 - **[One payout, three ways to write it](03-designs/payout-languages/README.md)** compares functions with contracts, declarative rules and dependent types through the same payout decisions. [Review the same changes side by side](03-designs/payout-languages/side-by-side.md).
 - **Type system proposal.** [Should Gamma be rebuilt around dependent types?](03-designs/protocol-core-decision.md) Read the [payout contract](03-designs/payout-contract.md) and [language sketch](03-designs/gamma-payout-protocol.md) together. These are proposals.

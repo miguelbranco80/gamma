@@ -5,6 +5,7 @@ mod codegen_ts;
 mod decision;
 mod explain;
 mod parser;
+mod projection;
 
 use std::collections::BTreeSet;
 use std::env;
@@ -166,6 +167,12 @@ fn main() {
             }
             if prog.machine.is_none() {
                 eprintln!("error: `gamma tla` requires a `machine` block in {}", input_path);
+                process::exit(1);
+            }
+            if !module.model_errors.is_empty() {
+                for error in &module.model_errors {
+                    eprintln!("{input_path}: {error}");
+                }
                 process::exit(1);
             }
             let out_dir = Path::new(&args[3]);

@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 pub struct Module<'a> {
     pub program: &'a Program,
     pub machine: Option<Machine<'a>>,
+    pub model_errors: Vec<Diagnostic>,
 }
 
 pub struct Machine<'a> {
@@ -86,6 +87,7 @@ pub enum Exit<'a> {
     Commit {
         target: &'a StateVariantDecl,
         payload: &'a TransitionPayload,
+        tags: BTreeMap<String, crate::projection::Tag>,
         entered: bool,
         timer: Option<&'a TimerDecl>,
         line: usize,
@@ -122,12 +124,20 @@ fn invalid(line: usize, message: String) -> Diagnostic {
 impl<'a> Module<'a> {
     /// The driver calls this only after all modules have passed the checker.
     pub fn lower(program: &'a Program) -> Result<Self> {
-        let machine = program
+        let mut machine = program
             .machine
             .as_ref()
             .map(|m| Lower::machine(program, m))
             .transpose()?;
-        Ok(Self { program, machine })
+        let model_errors = machine
+            .as_mut()
+            .map(|m| crate::projection::annotate(program, m))
+            .unwrap_or_default();
+        Ok(Self {
+            program,
+            machine,
+            model_errors,
+        })
     }
 }
 
@@ -281,6 +291,7 @@ impl<'a> Lower<'a> {
                 Exit::Commit {
                     target,
                     payload,
+                    tags: BTreeMap::new(),
                     entered,
                     timer,
                     line: *line,

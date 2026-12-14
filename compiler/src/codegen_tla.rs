@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
+use crate::projection::Tag;
 use crate::decision::{Decision, Exit, Module, Step};
 
 pub struct TlaOutput {
@@ -15,7 +16,7 @@ struct LeafTransition {
     entered: bool,
     facts: PathFacts,
     sent_ops: Vec<String>,
-    enum_updates: BTreeMap<String, String>,
+    enum_updates: BTreeMap<String, Tag>,
     /// For `Option<Linear>` fields: field_name -> Some(true) for Some(...), Some(false) for None.
     opt_lin_updates: BTreeMap<String, bool>,
 }
@@ -66,13 +67,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
         }
     }
 
-    // Collect all declared user enums (tracking variant tag names even when variants carry payloads)
-    let mut user_enums: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for td in &prog.types {
-        if let TypeDecl::Enum { name, variants, .. } = td {
-            user_enums.insert(name.clone(), variants.iter().map(|v| v.tag.clone()).collect());
-        }
-    }
+    let user_enums = crate::projection::enums(prog);
 
     // Collect all linear type names (across imported + current modules)
     let mut linear_types: BTreeSet<String> = BTreeSet::new();
@@ -83,15 +78,16 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> TlaOutput {
 
     // Find every state field whose type is a user enum (`slot_<field>`) or `Option<Linear>` (`lin_<field>`)
     let mut enum_slots: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut state_enum_fields: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut opt_lin_slots: BTreeSet<String> = BTreeSet::new();
 
     for st in &cur_sv.states {
         if let VariantPayload::Fields(fs) = &st.payload {
             for f in fs {
                 if let Some(variants) = user_enums.get(&f.ty.name) {
-                    enum_slots.insert(f.name.clone(), variants.clone());
-                    state_enum_fields.entry(st.tag.clone()).or_default().insert(f.name.clone());
+                    let domain = enum_slots.entry(f.name.clone()).or_default();
+                    for tag in variants {
+                        if !domain.contains(tag) { domain.push(tag.clone()); }
+                    }
                 }
                 if f.ty.name == "Option" {
                     if let Some(inner) = f.ty.args.first() {
@@ -294,7 +290,11 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     let _ = writeln!(tla, "  /\\ past_safe_until = FALSE");
     for sf in &slot_fields {
-        let init_val = init_leaf.enum_updates.get(sf).map(|s| s.as_str()).unwrap_or("NONE");
+        let init_val = match init_leaf.enum_updates.get(sf) {
+            Some(Tag::Literal(tag)) => tag.as_str(),
+            Some(Tag::Saved(_)) => unreachable!("init has no saved state"),
+            None => "NONE",
+        };
         let _ = writeln!(tla, "  /\\ slot_{} = \"{}\"", sf, init_val);
     }
     let _ = writeln!(tla);
@@ -395,7 +395,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         leaf,
                         &opt_lin_list,
                         &slot_fields,
-                        &state_enum_fields,
                     );
                     all_actions.push(act.clone());
                     actions_by_event.entry(ev_key.clone()).or_default().push(act.clone());
@@ -418,7 +417,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             leaf,
                             &opt_lin_list,
                             &slot_fields,
-                            &state_enum_fields,
                         );
                         all_actions.push(ract.clone());
                         replays.push(ract.clone());
@@ -554,7 +552,6 @@ fn emit_action(
     leaf: &LeafTransition,
     opt_lin_list: &[String],
     slot_fields: &[String],
-    state_enum_fields: &BTreeMap<String, BTreeSet<String>>,
 ) {
     let _ = writeln!(out, "{} ==", act_name);
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
@@ -648,20 +645,11 @@ fn emit_action(
     let _ = writeln!(out, "  /\\ UNCHANGED past_safe_until");
 
     for sf in slot_fields {
-        if let Some(val) = leaf.enum_updates.get(sf) {
-            let _ = writeln!(out, "  /\\ slot_{}' = \"{}\"", sf, val);
-        } else if leaf.entered {
-            let kept = state_enum_fields
-                .get(&leaf.next_state)
-                .map(|fs| fs.contains(sf))
-                .unwrap_or(false);
-            if kept {
-                let _ = writeln!(out, "  /\\ UNCHANGED slot_{}", sf);
-            } else {
-                let _ = writeln!(out, "  /\\ slot_{}' = \"NONE\"", sf);
-            }
-        } else {
-            let _ = writeln!(out, "  /\\ UNCHANGED slot_{}", sf);
+        match leaf.enum_updates.get(sf) {
+            Some(Tag::Literal(val)) => { let _ = writeln!(out, "  /\\ slot_{}' = \"{}\"", sf, val); }
+            Some(Tag::Saved(src)) if sf != src => { let _ = writeln!(out, "  /\\ slot_{}' = slot_{}", sf, src); }
+            None if leaf.entered => { let _ = writeln!(out, "  /\\ slot_{}' = \"NONE\"", sf); }
+            _ => { let _ = writeln!(out, "  /\\ UNCHANGED slot_{}", sf); }
         }
     }
     let _ = writeln!(out);
@@ -850,14 +838,14 @@ fn collect_leaf_transitions(
     let mut out = Vec::new();
     for (path_guard, flow, sends) in paths {
         match &block.exit {
-            Exit::Commit { target, payload, entered, .. } => {
+            Exit::Commit { target, payload, entered, tags, .. } => {
                 out.push(LeafTransition {
                     guard: path_guard,
                     next_state: target.tag.clone(),
                     entered: *entered,
                     facts: flow,
                     sent_ops: sends,
-                    enum_updates: extract_enum_updates(payload, enum_slots),
+                    enum_updates: tags.clone(),
                     opt_lin_updates: extract_opt_lin_updates(payload, opt_lin_slots),
                 });
             }
@@ -903,29 +891,6 @@ fn collect_leaf_transitions(
         }
     }
     out
-}
-
-fn extract_enum_updates(payload: &TransitionPayload, enum_slots: &BTreeMap<String, Vec<String>>) -> BTreeMap<String, String> {
-    let mut updates = BTreeMap::new();
-    let check_fields = |fs: &[(String, Expr)], out: &mut BTreeMap<String, String>| {
-        for (k, v) in fs {
-            if enum_slots.contains_key(k) {
-                if let Expr::Variant { tag, .. } = v {
-                    out.insert(k.clone(), tag.clone());
-                }
-            }
-        }
-    };
-    match payload {
-        TransitionPayload::Fields(fs) => check_fields(fs, &mut updates),
-        TransitionPayload::Expr(e) => match e.as_ref() {
-            Expr::RecordLit { fields, .. } => check_fields(fields, &mut updates),
-            Expr::RecordWith { updates: up, .. } => check_fields(up, &mut updates),
-            _ => {}
-        },
-        TransitionPayload::Unit => {}
-    }
-    updates
 }
 
 fn extract_opt_lin_updates(payload: &TransitionPayload, opt_lin_slots: &BTreeSet<String>) -> BTreeMap<String, bool> {

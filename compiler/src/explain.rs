@@ -1,6 +1,7 @@
 //! Human view of the actual lowered decisions, independent of either backend.
 use crate::ast::{Expr, TypeRef};
 use crate::decision::{Argument, Decision, Exit, Machine, Step};
+use crate::projection::Tag;
 use std::fmt::Write;
 
 fn ty(t: &TypeRef) -> String {
@@ -84,11 +85,18 @@ fn decision(out: &mut String, d: &Decision, pad: &str) {
             target,
             entered,
             timer,
+            tags,
             line,
             ..
         } => {
             let mode = if *entered { "enter" } else { "stay" };
             write!(out, "{pad}L{line} {mode} {}", target.tag).unwrap();
+            for (key, value) in tags {
+                match value {
+                    Tag::Literal(name) => write!(out, " {key}={name}").unwrap(),
+                    Tag::Saved(name) => write!(out, " {key}=old.{name}").unwrap(),
+                }
+            }
             if let Some(t) = timer {
                 write!(out, " + timer {} ({} ms)", t.event_name, t.duration_ms).unwrap();
             }

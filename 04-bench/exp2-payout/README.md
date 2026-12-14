@@ -26,7 +26,7 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
 | `ts-baseline/payout-flow.ts` | Fair exhaustive TypeScript baseline (590 lines) with `assertNever` and `migrateBaselineV1ToV2` on the exact same `@gamma/runtime` runner |
 | `tests/torture-and-parity.test.ts` | Torture Tests A, A2, B, fail-fast parallel cancel, bank retries, FIFO replay and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | Mutants `P1`–`P6`: `sealed type` (`E0503`), expression type-checker (`E0110`), `where` refinements (`E0109` + `RefinementError`), deciding parallel leak (`E0204` vs `tsc`), cross-type close (`E0207`), borrowing `if let` soundness (`E0209` + `E0606`) |
-| `tests/verify-tla.test.ts` | Clean TLC run, 3 TLC mutant groups (`PT1`–`PT3`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
+| `tests/verify-tla.test.ts` | Drain refactor, clean TLC run, 3 TLC mutant groups (`PT1`–`PT3`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
 
 ## How to Run
 
@@ -44,19 +44,25 @@ npm --workspace gamma-exp2-payout run tla:gamma
 npm --workspace gamma-exp2-payout run check:ts
 npm --workspace gamma-exp2-payout test
 
-# 4. Real TLC model checking + 3 TLC mutant groups + SQLite trace validation (6 tests; requires Java + tools/tla2tools.jar)
+# 4. Real TLC model checking + 3 TLC mutant groups + SQLite trace validation (8 tests, requires Java + tools/tla2tools.jar)
 npm --workspace gamma-exp2-payout run verify:tla
 ```
 
-## Verified Results (20/20 Tests Passing)
+## Verified Results (22/22 Tests Passing)
 
 | Suite | Count | Verified Outcome |
 |---|---:|---|
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 6 / 6 | `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
-| `tests/verify-tla.test.ts` | 6 / 6 | Clean TLC (no deadlocks, 2 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
+| `tests/verify-tla.test.ts` | 8 / 8 | Two drain regressions, clean TLC (no deadlocks, 2 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT3` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
 
 - Compiler latencies on `payout.gamma`: `gamma check` `~1.0ms`, `gamma build` `~1.3ms`, `gamma tla` `~1.3ms`.
+
+## Drain destination
+
+[The small machine](tests/fixtures/drain.gamma) records why a failed budget check must wait for compliance. Inlining `after_failure` must produce an identical TLA+ model. Changing the helper to return `ToCancelled` must violate the independent invariant. Leaving the job live on return must fail `gamma check` with `E0204`. A data-dependent destination beyond the projection must fail `gamma tla` with `E0802`.
+
+The second case compiles a helper and a local alias in the full payout, runs strict TypeScript, dispatches budget failure on SQLite, reopens the database and checks the saved compliance cancellation and rejection reason. TLC replays that trace against the freshly generated model. Run both cases with the `verify:tla` command above.
 
 ## Request identity across instances
 

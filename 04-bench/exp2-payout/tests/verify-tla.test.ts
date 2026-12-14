@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 
 import {
@@ -168,13 +169,13 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
   return out;
 }
 
-function validatePayoutTraceInTlc(label: string, rawTrace: readonly TraceStep[]): { ok: boolean; output: string } {
+function validatePayoutTraceInTlc(label: string, rawTrace: readonly TraceStep[], modelDir = TLA_DIR): { ok: boolean; output: string } {
   assert.ok(fs.existsSync(TLC_JAR), `tla2tools.jar not found at ${TLC_JAR}`);
   const entries = normalizePayoutTrace(rawTrace);
   assert.ok(entries.length >= 2, `trace ${label} must have at least 2 states`);
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-exp2-trace-"));
-  fs.copyFileSync(path.join(TLA_DIR, "PayoutFlow.tla"), path.join(workDir, "PayoutFlow.tla"));
+  fs.copyFileSync(path.join(modelDir, "PayoutFlow.tla"), path.join(workDir, "PayoutFlow.tla"));
 
   try {
     const tlaRecords = entries
@@ -262,6 +263,113 @@ describe("Experiment 2: Single-source TLA+ / TLC verification + SQLite trace val
     assert.equal(res.checkStatus, 0, res.checkOutput);
     assert.equal(res.tlcStatus, 0, `Expected TLC to pass cleanly, got:\n${res.tlcOutput}`);
     assert.match(res.tlcOutput, /Model checking completed\. No error has been found\./);
+  });
+
+  it("a helper preserves rejection through SQLite reopen, cancellation and TLC replay", async () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-refactor-"));
+    const src = path.join(work, "payout.gamma");
+    const generated = path.join(work, "payout.ts");
+    const dbPath = path.join(work, "payout.sqlite");
+    const trace: TraceStep[] = [];
+    const source = origGamma
+      .replace("external Host {", `fn destination(d: DrainTarget) -> DrainTarget { d }
+fn after_failure(why: String) -> DrainTarget {
+  let result = ToRejected(why)
+  destination(result)
+}
+
+external Host {`)
+      .replaceAll("target: ToRejected(why)", "target: after_failure(why)");
+    assert.match(source, /target: after_failure/);
+    try {
+      fs.writeFileSync(src, source);
+      fs.copyFileSync(APPROVAL_SRC, path.join(work, "approval.gamma"));
+      fs.symlinkSync(path.join(REPO_ROOT, "node_modules"), path.join(work, "node_modules"));
+      fs.writeFileSync(path.join(work, "package.json"), JSON.stringify({ type: "module" }));
+      for (const args of [["build", src, generated], ["tla", src, work]]) {
+        const proc = spawnSync(GAMMA_BIN, args, { encoding: "utf8" });
+        assert.equal(proc.status, 0, proc.stderr);
+      }
+      assert.equal(fs.readFileSync(path.join(work, "PayoutFlow.tla"), "utf8"),
+        fs.readFileSync(path.join(TLA_DIR, "PayoutFlow.tla"), "utf8"));
+      const typecheck = spawnSync(path.join(REPO_ROOT, "node_modules/.bin/tsc"),
+        ["--strict", "--noEmit", "--target", "ES2023", "--module", "NodeNext",
+         "--types", "node", "--allowImportingTsExtensions", "--skipLibCheck", generated],
+        { encoding: "utf8", cwd: work });
+      assert.equal(typecheck.status, 0, typecheck.stdout + typecheck.stderr);
+      const { payoutFlowMachine: machine }: typeof import("../src/generated/payout-flow.ts") =
+        await import(pathToFileURL(generated).href);
+      const open = (bootId: string) => {
+        const store = new SqliteGammaStore({ dbPath, bootId, nowMs: () => 100, onTrace: step => trace.push(step) });
+        const runner = createRunner(machine, store, {
+          execEmit: () => {},
+          execSend: async () => { throw new Error("manual delivery only"); },
+        });
+        return { store, runner };
+      };
+      const a = open("before");
+      try {
+        a.runner.create("job", { req: "order", amount: 307 });
+        const budget = a.store.claimPendingOutbox("job", 100).find(c => c.kind === "Checks.run_budget")!;
+        a.runner.dispatch("job", { kind: "Checks.run_budget::Fail", payload: "insufficient",
+          attemptId: budget.attemptId, claimGen: budget.claimGen });
+        assert.deepEqual(a.runner.getState("job")?.state, {
+          tag: "Draining", value: { budget: { tag: "None" },
+            compliance: { tag: "Some", value: { checkId: "order:compliance" } },
+            target: { tag: "ToRejected", value: "insufficient" } },
+        });
+      } finally { a.store.close(); }
+      const b = open("after");
+      try {
+        const outstanding = b.store.claimPendingOutbox("job", 100);
+        assert.deepEqual(outstanding.map(c => [c.kind, c.payload]),
+          [["Checks.cancel_compliance", { req: "order", checkId: "order:compliance" }]]);
+        const cancel = outstanding[0]!;
+        b.runner.dispatch("job", { kind: "Checks.cancel_compliance::Drained",
+          attemptId: cancel.attemptId, claimGen: cancel.claimGen });
+        assert.deepEqual(b.runner.getState("job")?.state, { tag: "Rejected", value: "insufficient" });
+      } finally { b.store.close(); }
+      const replay = validatePayoutTraceInTlc("extracted-helper", trace, work);
+      assert(replay.ok, replay.output);
+    } finally { fs.rmSync(work, { recursive: true, force: true }); }
+  });
+
+  it("drain helper, changed destination, dropped wait and unsupported return have distinct verdicts", () => {
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-drain-"));
+    const source = fs.readFileSync(path.join(ROOT, "tests/fixtures/drain.gamma"), "utf8");
+    const input = path.join(work, "drain.gamma");
+    const generate = (text: string) => {
+      fs.writeFileSync(input, text);
+      return spawnSync(GAMMA_BIN, ["tla", input, work], { encoding: "utf8" });
+    };
+    const tlc = () => spawnSync("java", ["-XX:+UseParallelGC", "-cp", TLC_JAR,
+      "tlc2.TLC", "-workers", "1", "-cleanup", "Drain"], { encoding: "utf8", cwd: work });
+    try {
+      const ref = generate(source);
+      assert.equal(ref.status, 0, ref.stderr);
+      const model = () => fs.readFileSync(path.join(work, "Drain.tla"), "utf8");
+      const expected = model();
+      assert.match(expected, /slot_target' = "ToRejected"/);
+      const good = tlc();
+      assert.equal(good.status, 0, good.stdout + good.stderr);
+      const inline = generate(source.replace("target: after_failure(why)", "target: ToRejected(why)"));
+      assert.equal(inline.status, 0, inline.stderr);
+      assert.equal(model(), expected);
+      const changed = generate(source.replace("ToRejected(why)", "ToCancelled"));
+      assert.equal(changed.status, 0, changed.stderr);
+      const broken = tlc();
+      assert.notEqual(broken.status, 0);
+      assert.match(broken.stdout, /Invariant Inv_failure_is_not_cancellation is violated/);
+      const leak = generate(source.replace(/enter Draining \{[^\n]+/, "enter Rejected(why)"));
+      assert.equal(leak.status, 1);
+      assert.match(leak.stderr, /E0204/);
+      const unknown = generate(source.replace("ToRejected(why)",
+        'if why == "special" { ToCancelled } else { ToRejected(why) }'));
+      assert.equal(unknown.status, 1);
+      assert.match(unknown.stderr, /E0802.*line \d+.*Draining\.target/);
+      const build = spawnSync(GAMMA_BIN, ["build", input, path.join(work, "drain.ts")]);
+      assert.equal(build.status, 0, String(build.stderr));
+    } finally { fs.rmSync(work, { recursive: true, force: true }); }
   });
 
   it("PT1: deadline aliases preserve the model, removed or reversed cutoffs fail the retry policy", () => {

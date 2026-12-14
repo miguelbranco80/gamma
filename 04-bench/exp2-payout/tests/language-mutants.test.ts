@@ -185,7 +185,7 @@ describe("Experiment 2: Language feature & mutant gate (P1-P6)", () => {
 
     // 2. Exact same bug in payout.gamma: close `bh`, jump straight to `enter Rejected(why)` forgetting `s.compliance`!
     const leakyGamma = origGamma.replace(
-      `    on Checks.run_budget::Fail(why) =>\n      match s.budget {\n        Some(bh) => {\n          close bh\n          emit Host.log_reason("budget_failed", why)\n          match s.compliance {\n            Some(ch) => {\n              send Checks.cancel_compliance(req, ch.check_id, timeout: 5s)\n              enter Draining { budget: None, compliance: Some(ch), target: ToRejected(why) }\n            }\n            None => enter Rejected(why)\n          }\n        }\n        None => stay Checking(s)\n      }`,
+      /^    on Checks\.run_budget::Fail\(why\) =>[\s\S]*?(?=\n\n    on Checks\.run_compliance::Fail)/m,
       `    on Checks.run_budget::Fail(why) =>\n      match s.budget {\n        Some(bh) => {\n          close bh\n          emit Host.log_reason("budget_failed", why)\n          enter Rejected(why)\n        }\n        None => stay Checking(s)\n      }`,
     );
     assert.notEqual(leakyGamma, origGamma, "P4 gamma mutation must change source");

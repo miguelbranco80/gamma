@@ -69,3 +69,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 3. [Two places to accept one order](2026-12-14-two-commits.md) records both crash windows and the cost of embedding a task.
 4. [The graph stayed identical](2026-12-14-same-graph.md) records the adapter finding and the earlier library proposal.
 5. [Standalone Gamma and the meaning of embedding](2026-12-14-standalone-gamma.md) confirms the decision and returns to the compiler.
+6. [The refactor now survives a restart](2026-12-14-drain-decision.md) follows the same payout decision through both backends.

@@ -1,0 +1,60 @@
+// A budget failure while a compliance obligation is outstanding.
+module Drain
+version 1
+
+linear type Check { id: String }
+type Destination = ToRejected(String) | ToCancelled
+
+fn after_failure(why: String) -> Destination {
+  ToRejected(why)
+}
+
+external Compliance {
+  send cancel(id: String, timeout: Duration)
+    -> Drained closes Check | TimedOut | UncertainCrash
+}
+
+event { Failed(String) }
+
+states v1 {
+  Checking { job: Check }
+  Draining { job: Check, target: Destination }
+  terminal Rejected(String)
+  terminal Cancelled
+}
+
+machine Drain(id: String) uses Compliance {
+  init() => {
+    let job = Check { id: id }
+    enter Checking { job: job }
+  }
+
+  state Checking(s) {
+    on Failed(why) => {
+      send Compliance.cancel(s.job.id, timeout: 5s)
+      enter Draining { job: s.job, target: after_failure(why) }
+    }
+  }
+
+  state Draining(d) {
+    ignore Failed
+    on Compliance.cancel::{TimedOut | UncertainCrash} => {
+      send Compliance.cancel(d.job.id, timeout: 5s)
+      stay Draining(d)
+    }
+    on Compliance.cancel::Drained => {
+      close d.job
+      match d.target {
+        ToRejected(reason) => enter Rejected(reason)
+        ToCancelled => enter Cancelled
+      }
+    }
+  }
+}
+
+contract {
+  invariant no_early_exit: always (is_terminal ==> !linear_live)
+  invariant failure_is_not_cancellation: always !(in Cancelled)
+  liveness finish_drain: always (in Draining ~> in Rejected)
+  assumes cancellation_progress: "A retried cancellation eventually receives Drained."
+}
