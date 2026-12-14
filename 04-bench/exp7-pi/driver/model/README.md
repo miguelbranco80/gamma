@@ -34,6 +34,25 @@ All four finite searches passed. `Settles` means eventual arrival in any termina
 
 `NoEarlyRecovery` forbids recovering an active call. `Covered` says that when the online driver has no scan pending it cannot leave a pending command and must be watching any timer or lost call. The consistency check includes the application's types, the separation of live and lost calls and the absence of local activity while offline.
 
+## Whose cooperation is needed?
+
+The [fairness experiment](fairness.mjs) holds `Start`, `Run`, the application and the claim `Settles` fixed. It removes groups of weak fairness promises. A continuously enabled action with such a promise must eventually run. Without it, the action remains available but the worker can wait forever. This asks which promises are sufficient *within each model*. It gives no time bound.
+
+All four need the driver to run (`Drive`), notifications to arrive (`Notify`), an offline worker to restart (`Restart`) and crashes and adapter rejections eventually to stop (`Stabilize`). The other three groups cover the application timer becoming due (`TimerDue`), claim leases expiring (`LeaseDue`) and a live call eventually returning or timing out locally (`Reply`). The last two each group all operations.
+
+| Program | Additional promises needed to settle | Sufficient combinations out of 128 |
+|---|---|---:|
+| Deadline | Timer alone, **or** lease expiry together with a reply or timeout | 5 |
+| Proposal | Timer, lease expiry and a reply or timeout | 1 |
+| Payout | Lease expiry and a reply or timeout | 2 |
+| Parallel | Lease expiry and a reply or timeout | 2 |
+
+For Deadline every single omission of the three additional groups passes. Removing timer progress **together with** reply progress leaves a live request that can wait forever. Removing timer progress and lease progress leaves a lost request whose lease never expires. For Proposal the claim starts only in `Delaying`, `Recording` or `Looking`. No promise makes a human approve.
+
+TLC ran 12 additional searches for Deadline and eight each for the other programs. The remaining answers follow from inclusion. Adding fairness can only remove behaviors. Every superset of a passing set passes, and a counterexample remains possible under every subset of its assumptions. Each minimal passing set and each maximal failing set has a direct run. Both TLC versions produced identical classifications. For the earlier control experiments below, we instead changed the worker steps.
+
+The `cooperation/` directory under each application contains `report.json`, the individual specifications, configurations and logs. For example, `Deadline/cooperation/Fair55.log` shows the waiting live request and `Fair87.log` the lost one. The [CI audit](../../../../scripts/worker-evidence.mjs) checks the expected minimal sets and requires a supporting verdict for all 512 combinations across the four programs.
+
 ## Try to break it
 
 [The harness](check.mjs) checks failed property names or temporal verdicts and the final counterexample states. All nine additional runs gave their expected results.
@@ -112,4 +131,4 @@ These four programs have no deferred replay, local calls, numeric guards control
 
 ## A toolchain control
 
-TLC 2.19 (the pinned release) reported a temporal violation for `FALSE ~> TRUE` in [Tiny](Tiny.tla). It passed the equivalent expression using an impossible predicate over a variable. The local build `2026.12.06.053005` passed both. Both rejected `TRUE ~> FALSE`. The [probe](tiny.mjs) prints the observed result for the constant case. For worker models we wrote the timer condition as membership of the state in the set of timed states, including when that set is empty. The same property then ran across all four programs. Both tools agreed on all 13 searches.
+TLC 2.19 (the pinned release) reported a temporal violation for `FALSE ~> TRUE` in [Tiny](Tiny.tla). It passed the equivalent expression using an impossible predicate over a variable. The local build `2026.12.06.053005` passed both. Both rejected `TRUE ~> FALSE`. The [probe](tiny.mjs) prints the observed result for the constant case. For worker models we wrote the timer condition as membership of the state in the set of timed states, including when that set is empty. The same property then ran across all four programs. Both tools agreed on the original 13 searches and the 36 fairness searches.

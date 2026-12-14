@@ -7,6 +7,7 @@ import { apps, build } from "./build.mjs";
 import { graph, forecasts } from "./graph.mjs";
 import { compare } from "./conform.mjs";
 import { controls as mutations } from "./controls.mjs";
+import { fairness } from "./fairness.mjs";
 
 const root = resolve(import.meta.dirname, "../../../..");
 const jar = resolve(process.env.TLC_JAR ?? join(root, "tools/tla2tools.jar"));
@@ -83,7 +84,8 @@ try {
     const controlsSeen = await mutations(dir, machine, predictions);
     writeFileSync(join(dir, "comparison.json"), JSON.stringify({ predictions, observed, controls: controlsSeen }, null, 2) + "\n");
     console.log(name, snapshots, "snapshots,", deliveries, "deliveries, controls", Object.keys(controlsSeen));
-    results.push({ ...normal, snapshots, deliveries, controls: Object.keys(controlsSeen) });
+    const { minimal } = fairness(dir, name, jar, normal.states);
+    results.push({ ...normal, snapshots, deliveries, controls: Object.keys(controlsSeen), minimal });
     for (const [app, mode, claim, expected] of controls) {
       if (name === app) results.push(check(dir, name, mode, claim, expected));
     }

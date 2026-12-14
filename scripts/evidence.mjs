@@ -44,6 +44,16 @@ export function renderSummary(results) {
     summary.push("", "### Managed worker", "",
       `TLC checked ${r.workerModels} finite applications and ${r.controls} model controls. SQLite agreed on ${r.snapshots} projected snapshots and ${r.deliveries} separate deliveries. A changed payment ID passed the projection and failed the independent request check. See worker/results.json and each comparison.json.`);
   }
+  for (const r of results.filter(r => r.fairnessRuns && r.ok)) {
+    summary.push("", "### What eventual termination depends on", "",
+      `In ${r.fairnessRuns} additional TLC runs we varied seven groups of weak fairness assumptions. Every tested program needs the driver to run, notifications to arrive, the worker to restart and faults eventually to stop. See each worker/*/cooperation/report.json for the minimal sets for Settles.`,
+      "", "| Application | Starting states | Additional progress assumptions |", "|---|---|---|",
+      "| Deadline | Waiting | Timer becomes due, or the lease expires and a live call returns or times out |",
+      "| Proposal | Delaying, Recording, Looking | Timer becomes due, lease expires, reply or local timeout |",
+      "| Payout | Paying, Checking | Lease expires and a reply or local timeout |",
+      "| Parallel | Waiting | Lease expires and a reply or local timeout |",
+      "", "Each promise concerns continuously enabled actions. Human approval and successful business outcomes remain optional.");
+  }
   for (const r of results.filter(r => r.schedule && r.ok)) {
     summary.push("", "### Wake selection", "",
       `Lean checked ${r.schedule} for fixed row sets and arbitrary integer times. SQLite reproduced ${r.witnesses} proved counterexamples to changed rules. This trusts the translation and excludes callback delivery. See wake/report.json.`);

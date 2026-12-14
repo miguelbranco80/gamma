@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { tlcSummary } from "../compiler/tlc.mjs";
 import { forecasts, graph } from "../04-bench/exp7-pi/driver/model/graph.mjs";
 
 const text = file => readFileSync(file, "utf8");
@@ -41,12 +42,64 @@ function claims(dir, rows, name, mode, invariants, properties, result) {
   return row;
 }
 
+// Review the expected cooperation separately from the search. A failing
+// stronger contract or a passing weaker one must cover every inferred row.
+function cooperation(dir, row) {
+  const group = ["Drive", "Notify", "Restart", "TimerDue", "Stabilize", "LeaseDue", "Reply"];
+  const clock = ["Drive", "Notify", "Restart", "TimerDue", "Stabilize"];
+  const calls = ["Drive", "Notify", "Restart", "Stabilize", "LeaseDue", "Reply"];
+  const required = row.name === "Deadline" ? [clock, calls] : row.name === "Proposal" ? [group] : [calls];
+  const file = key => join(dir, row.name, "cooperation", key);
+  const report = JSON.parse(text(file("report.json")));
+  assert.deepEqual([report.property, report.groups, report.minimal, row.minimal], ["Settles", group, required, required]);
+  for (const module of ["Managed", row.name]) {
+    assert.equal(hash(file(module + ".tla")), hash(join(dir, row.name, module + ".tla")));
+  }
+  const names = mask => group.filter((_, i) => mask & (1 << i));
+  const contains = (set, sub) => sub.every(s => set.includes(s));
+  const trials = new Map();
+  for (const t of report.trials) {
+    assert.ok(Number.isInteger(t.mask) && t.mask >= 0 && t.mask < 128 && !trials.has(t.mask));
+    trials.set(t.mask, t);
+    assert.deepEqual(t.keep, names(t.mask));
+    const id = "Fair" + t.mask;
+    const spec = text(file(id + ".tla"));
+    assert.deepEqual([...spec.matchAll(/WF_allVars\((\w+)/g)].map(m => m[1]), t.keep);
+    assert.equal(text(file(id + ".cfg")), 'SPECIFICATION Trial\nCHECK_DEADLOCK FALSE\nCONSTANT Mode = "normal"\nPROPERTY Settles\n');
+    assert.ok(spec.includes("Start /\\ [][Run]_allVars"));
+    const log = text(file(id + ".log"));
+    const pass = required.some(set => contains(t.keep, set));
+    assert.equal(t.result, pass ? "bounded" : "temporal");
+    assert.equal(t.states, row.states);
+    assert.equal(tlcSummary(log, 0).states, row.states);
+    if (pass) assert.ok(tlcSummary(log, 0).success);
+    else {
+      assert.match(log, /Temporal (properties were|property Settles was) violated/);
+      assert.match(log, /Stuttering|Back to state/i);
+    }
+  }
+  assert.ok(trials.has(127) && group.every((_, i) => trials.has(127 ^ (1 << i))));
+  let passing = 0;
+  const maximal = [];
+  for (let mask = 0; mask < 128; mask++) {
+    const keep = names(mask);
+    const pass = required.some(set => contains(keep, set));
+    if (pass) passing++;
+    else if (group.every(g => keep.includes(g) || required.some(set => contains([...keep, g], set)))) maximal.push(keep);
+    assert.ok(report.trials.some(t => pass ? t.result === "bounded" && contains(keep, t.keep)
+      : t.result === "temporal" && contains(t.keep, keep)), "missing trial for " + row.name + " " + keep);
+  }
+  assert.deepEqual([report.passing, report.failing], [passing, 128 - passing]);
+  assert.deepEqual(report.maximal, maximal.sort((a, b) => a.length - b.length));
+  return trials.size;
+}
+
 export function workerEvidence(dir) {
   const template = join(model, "Managed.tla.in");
   assert.equal(hash(template), "176b136bf083b6137f5f26aaa49685f7899d064f5baff8467e9da0e7c7a4c1ff");
   const rows = JSON.parse(text(join(dir, "results.json")));
   assert.equal(rows.length, checks.length + Object.keys(examples).length);
-  let snapshots = 0, deliveries = 0;
+  let snapshots = 0, deliveries = 0, fairnessRuns = 0;
   for (const [name, [size, count, events, phases, edits]] of Object.entries(examples)) {
     const file = part => join(dir, name, part);
     const worker = text(file("Managed.tla"));
@@ -57,6 +110,7 @@ export function workerEvidence(dir) {
       ["Consistent", "NoEarlyRecovery", "Covered", ...(name === "Proposal" ? ["Inv_has_receipt"] : [])],
       ["Clears", "Settles", ...(["Deadline", "Proposal"].includes(name) ? ["Live_settles"] : [])], "bounded");
     assert.deepEqual([row.states, row.snapshots, row.deliveries, row.controls], [size, count, events, edits]);
+    fairnessRuns += cooperation(dir, row);
     const { predictions, observed, controls } = JSON.parse(text(file("comparison.json")));
     assert.deepEqual(predictions, forecasts(graph(file("graph.dot"), size)), name + " graph projections");
     assert.deepEqual(observed, predictions.map(({ expected, ...rest }) => ({ ...rest, actual: expected })), name + " SQLite replay");
@@ -77,7 +131,7 @@ export function workerEvidence(dir) {
     const inv = result === "invariant";
     claims(dir, rows, name, mode, inv ? ["Consistent", claim] : ["Consistent"], inv ? [] : [claim], result);
   }
-  return { workerModels: Object.keys(examples).length, snapshots, deliveries, controls: checks.length };
+  return { workerModels: Object.keys(examples).length, snapshots, deliveries, controls: checks.length, fairnessRuns };
 }
 
 const exceptions = {
