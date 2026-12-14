@@ -155,3 +155,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 89. [One rule for the bank and its lookup](2026-12-14-one-rule-for-the-bank-and-its-lookup.md) moves the outcome check into the runtime and CLI.
 90. [Two verdicts, one build](2026-12-14-two-verdicts-one-build.md) records why a single durable record can coexist with a failing progress check.
 91. [The order that matches a constant](2026-12-14-the-order-that-matches-a-constant.md) compares two passing executions with an input that the program discarded.
+92. [The unseen second write](2026-12-14-the-unseen-second-write.md) records which guarantee survives a change of example orders.

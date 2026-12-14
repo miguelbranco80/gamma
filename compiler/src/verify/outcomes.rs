@@ -6,12 +6,38 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+fn strings(items: &[String]) -> String {
+    items
+        .iter()
+        .map(|s| string(s))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn routes_json(routes: &[crate::codegen_tla::Route]) -> String {
+    let items = routes
+        .iter()
+        .map(|r| {
+            format!(
+                r#"{{"from":{},"to":{},"events":[{}],"line":{},"sends":[{}]}}"#,
+                r.from.as_ref().map_or_else(|| "null".into(), |s| string(s)),
+                string(&r.to),
+                strings(&r.events),
+                r.line,
+                strings(&r.sends)
+            )
+        })
+        .collect::<Vec<_>>();
+    format!("[{}]", items.join(","))
+}
+
 impl Report<'_> {
     pub(super) fn check_outcomes(
         &mut self,
         opts: &Options,
         module: &Module,
         file_name: &str,
+        routes: &[crate::codegen_tla::Route],
     ) -> Result<(), String> {
         let Some(file) = opts.outcomes.as_ref() else {
             return Ok(());
@@ -27,9 +53,10 @@ impl Report<'_> {
         let machine = module.machine.as_ref().ok_or("missing outcome machine")?;
         let client = codegen_ts::emit_typescript(module, file_name, "@gamma/runtime");
         let input = format!(
-            r#"{{"client":{},"origins":{}}}"#,
+            r#"{{"client":{},"origins":{},"routes":{}}}"#,
             string(&client),
-            super::forward::sites(machine)
+            super::forward::sites(machine),
+            routes_json(routes)
         );
         let mut child = Command::new("node")
             .arg("--disable-warning=ExperimentalWarning")

@@ -9,22 +9,7 @@ import { hash, read, requireThat } from "./model/load.mjs";
 import { Mismatch } from "./model/observe.mjs";
 import { context, explore, witness } from "./model/outcome-client.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
-
-// Direct top-level references are a request to preserve an input, including
-// at sites no example visited. Computed values keep their sampled scope.
-function forwarding(spec, origins) {
-  const checks = [];
-  for (const { op, request } of [spec.write, spec.lookup]) {
-    for (const [field, template] of Object.entries(request)) {
-      if (typeof template !== "string" || !/^\$args\.[A-Za-z_]\w*$/.test(template)) continue;
-      const arg = template.slice(6);
-      const sites = origins.filter(s => s.op === op)
-        .map(s => ({ line: s.line, source: Object.hasOwn(s.fields, field) ? s.fields[field] : null }));
-      checks.push({ op, field, arg, sites });
-    }
-  }
-  return checks;
-}
+import { forwarding, writeBound } from "./model/outcome-static.mjs";
 
 const [file, out, ...required] = process.argv.slice(2);
 const report = {
@@ -40,7 +25,7 @@ const json = value => JSON.stringify(value, null, 2) + "\n";
 const message = value => JSON.stringify(value)?.slice(0, 350);
 let scratch, dir;
 try {
-  const { client, origins } = JSON.parse(readFileSync(0, "utf8"));
+  const { client, origins, routes } = JSON.parse(readFileSync(0, "utf8"));
   scratch = mkdtempSync(join(tmpdir(), "gamma-outcomes-"));
   if (out) mkdirSync(out);
   dir = out || scratch;
@@ -56,9 +41,12 @@ try {
   const entry = join(scratch, "entry.ts");
   writeFileSync(join(dir, "client.ts"), client);
   writeFileSync(join(dir, "origins.json"), json(origins));
+  writeFileSync(join(dir, "routes.json"), json(routes));
   writeFileSync(entry, client.replace(/^} from "@gamma\/runtime";$/m, () => "} from " + JSON.stringify(runtime) + ";"));
   const bindings = await import(pathToFileURL(entry).href);
-  report.inputs = { owner: hash(text), compiled: hash(client), origins: hash(json(origins)), template: hash(template) };
+  report.inputs = { owner: hash(text), compiled: hash(client), origins: hash(json(origins)),
+    routes: hash(json(routes)), template: hash(template) };
+  report.writeBound = writeBound(spec, routes);
   report.forwarding = forwarding(spec, origins);
   const clients = rule.examples.map(example => context(bindings, rule, example));
   report.status = "unverified";
@@ -95,6 +83,12 @@ try {
         " at line " + site.line + ". " + (site.source === null ? "Unknown origin." : "Observed args." + site.source + ".") +
         " The tested examples alone are insufficient.");
     }
+    if (report.writeBound.status === "unverified") {
+      const steps = report.writeBound.trace.map(e => e.to + " (L" + e.line + ")");
+      throw Error("Cannot exclude a second " + report.writeBound.op +
+        " on an unguarded control path. " + steps.join(" -> ") +
+        ". This check includes branches the examples did not visit and may include infeasible paths.");
+    }
     report.status = "bounded";
   }
 } catch (error) {
@@ -112,7 +106,8 @@ try {
 
 const summary = report.message ?? (report.states + " outcome states, " + report.examples.length +
   " examples. Direct and restart witnesses matched in SQLite. " +
-  report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically.");
+  report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
+  report.writeBound.op + " sends " + report.writeBound.status + ".");
 process.stderr.write((report.name ?? file) + "  " + summary + "\n");
 process.stdout.write(JSON.stringify(report) + "\n");
 process.exitCode = { bounded: 0, counterexample: 11, invalid: 12, unverified: 13 }[report.status];

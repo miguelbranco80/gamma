@@ -85,6 +85,7 @@ test("verify automatically checks the companion and saves independently auditabl
   assert.match(read(join(out, "outcomes/Outcome.cfg")), /INVARIANT AtMostOnce/);
   assert.match(read(join(out, "outcomes/tlc.log")), /Model checking completed/);
   assert.equal(report.outcomes.name, "Outcome_Payment");
+  assert.deepEqual(report.outcomes.writeBound, { op: "Bank.pay", status: "at-most-one" });
 });
 
 test("a wrong ID and lookup, a second debit and a fabricated result fail the installed CLI", t => {
@@ -132,6 +133,7 @@ test("Pi crosses approval and a real SQLite timer, then the repeated write depen
   assert.equal(protectedRun.outcomes.status, "bounded");
   assert.deepEqual(protectedRun.outcomes.examples[0].recovery.calls.map(r => r.op), ["Tools.finish", "Tools.finish"]);
   assert.equal(protectedRun.outcomes.recipient, "idempotent");
+  assert.equal(protectedRun.outcomes.writeBound.status, "requires-idempotence");
 });
 
 test("a missing or weakened promise and a failure to demonstrate recovery cannot turn green", t => {
@@ -184,4 +186,35 @@ test("an argument copy must hold beyond the examples, even at unvisited sends", 
   const alias = source.replace("send Bank.pay(id, cents", "let original = id\n    send Bank.pay(original, cents");
   const report = verify(t, alias, file);
   assert.equal(report.outcomes.forwarding[0].sites[0].source, "id");
+});
+
+test("a repeated write outside both samples blocks an append-only recipient", t => {
+  const source = read(join(intro, "payout.gamma"));
+  const edit = source.replace("      enter Paid(receipt)", `      if cents == 42 {
+        send Bank.pay(id, cents, timeout: 5s)
+        enter Paying
+      } else {
+        enter Paid(receipt)
+      }`);
+  assert.notEqual(edit, source);
+  const report = verify(t, edit, contract, [], 1);
+  assert.equal(report.controlStatus, "bounded", JSON.stringify(report.diagnostics));
+  assert.equal(report.status, "unverified");
+  const { writeBound, examples } = report.outcomes;
+  assert.equal(writeBound.status, "unverified");
+  assert.deepEqual(writeBound.trace.map(e => e.sends), [["Bank.pay"], ["Bank.pay"]]);
+  for (const example of examples) {
+    assert.equal(example.direct.verdict, "matched");
+    assert.equal(example.recovery.verdict, "matched");
+  }
+  // Give TLC the exact same program with the omitted amount. Now there
+  // is evidence for a real violation of the recipient model.
+  const rule = json(contract);
+  rule.examples[0].args.cents = 42;
+  const file = join(temp(t), "trigger.json");
+  writeFileSync(file, JSON.stringify(rule));
+  const observed = verify(t, edit, file, [], 1);
+  assert.equal(observed.status, "counterexample");
+  assert.equal(observed.outcomes.violation, "AtMostOnce");
+  assert.deepEqual(observed.outcomes.trace.map(s => s.action), ["Start", "Commit", "Acknowledge", "Commit"]);
 });

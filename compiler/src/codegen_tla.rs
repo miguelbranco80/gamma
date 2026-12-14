@@ -23,6 +23,29 @@ pub struct TlaOutput {
     pub witnesses: BTreeMap<String, String>,
     pub locations: BTreeMap<String, Location>,
     pub fair_actions: Vec<String>,
+    pub routes: Vec<Route>,
+}
+
+/// All branch alternatives, before guards and reply enabling conditions.
+/// Used only as an upper bound on how often the client may send.
+pub struct Route {
+    pub from: Option<String>,
+    pub events: Vec<String>,
+    pub to: String,
+    pub line: usize,
+    pub sends: Vec<String>,
+}
+
+impl Route {
+    fn new(from: Option<&str>, patterns: &[EventPattern], leaf: &LeafTransition) -> Self {
+        Self {
+            from: from.map(str::to_owned),
+            events: patterns.iter().map(|p| p.event_key.clone()).collect(),
+            to: leaf.next_state.clone(),
+            line: leaf.line,
+            sends: leaf.sent_ops.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -135,7 +158,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         });
     }
     let mut outbox = outbox::Outbox::default();
+    let mut routes = Vec::new();
     for leaf in &init_leaves {
+        routes.push(Route::new(None, &[], leaf));
         outbox.record(leaf, &[], &mut errors);
     }
     // Learn the cutoff from actual safe_until arguments, keyed by the persisted
@@ -158,6 +183,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         for on in &state.reactions {
             let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
+                routes.push(Route::new(Some(&sb.state_tag), on.patterns, l));
                 outbox.record(l, on.patterns, &mut errors);
                 if l.next_state == sb.state_tag {
                     for op in &l.sent_ops {
@@ -623,7 +649,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     for key in witnesses.keys() {
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions })
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.

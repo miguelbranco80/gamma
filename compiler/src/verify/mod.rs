@@ -282,7 +282,7 @@ impl Report<'_> {
         }
         if opts.outcomes.is_some() {
             self.control_status = Some(self.status);
-            if let Err(e) = self.check_outcomes(opts, &module, file_name) {
+            if let Err(e) = self.check_outcomes(opts, &module, file_name, &model.routes) {
                 if self.status == "bounded" { self.status = "unverified"; }
                 return Err(e);
             }
