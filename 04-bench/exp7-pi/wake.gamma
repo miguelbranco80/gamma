@@ -1,7 +1,7 @@
 module Wake
 version 1
 
-// One live task at cold open. Only ordinary tasks in the four Pi fixtures.
+// One live task at cold open. Only ordinary tasks in the Pi fixtures.
 type Snapshot {
   abandon: Bool,
   pending: Bool,
@@ -19,4 +19,9 @@ fn plan(s: Snapshot) -> Plan {
   else if s.migrationFailed { Report }
   else if s.blocked { Park }
   else { Run }
+}
+
+// Pi also knows about timers and other work missing from Snapshot.
+fn active(native: Bool, choice: Plan) -> Bool {
+  native || choice != Park
 }

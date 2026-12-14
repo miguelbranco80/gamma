@@ -43,7 +43,7 @@ Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothin
 
 ## Pi scheduler on cold open
 
-[This driver](scheduler.mjs) first runs the pinned SQLite reproduction unchanged. In a disposable second run it inserts the compiled [startup plan](wake.gamma) at the four unconditional `resume()` sites, retaining Pi's original assertions. It reads actual task records and inspection results. A host with only `Park` decisions would fail before resuming.
+[This driver](scheduler.mjs) first runs the pinned SQLite reproduction unchanged. In a disposable second run it inserts the compiled [startup plan](wake.gamma) at the four unconditional `resume()` sites, retaining Pi's original assertions. It reads actual task records and inspection results. The [host](cold-open.mjs) keeps Pi’s own wake and alarm time and adds a pass if any Gamma plan requests one.
 
 | Saved situation | Pi wake before resume | Gamma decision | Result of Pi resume |
 |---|---|---|---|
@@ -52,7 +52,26 @@ Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothin
 | Missing definition, restart limit reached | inactive | Fault | Faulted at restart limit |
 | Missing migration | active | Report | One report, then inactive |
 
-The last row preserves a report on cold open. It is a policy choice. This function only covers ordinary tasks in these fixtures. An unconditional startup pass worked too. Pi still reconciles ownership, chooses actual outcomes, runs abort handlers and publishes wake notifications. Six additional pure inputs include an ordinary sleeper and a blocked task below its restart limit. A general host also needs timers, waiting tasks, special task kinds, read-only sessions and registry changes.
+The last row preserves a report on cold open. It is a policy choice. An unconditional startup pass also worked for these four cases. Pi still reconciles ownership, chooses actual outcomes, runs abort handlers and publishes wake notifications.
+
+### The first Gamma rule also missed a wake
+
+I tried eight more SQLite cases. A task scheduled for 2,000 ms still had a saved status of `sleeping` at 2,000. Gamma's `plan` returned `Park` at both 1,999 and 2,000. Pi correctly distinguished the cases. Replacing native wake with that plan would strand the timer.
+
+The revised `active` function combines the decisions. Keep the native alarm time. Wake when Pi requests work **or** the extra startup pass finds a reason. To check this, the test forces a pass on every database, including the ones where both signals say to park.
+
+| Additional case | Pi active | Gamma plan | Combined active | Result after forced pass |
+|---|---|---|---|---|
+| Timer one millisecond early | No, alarm at 2,000 | Park | No, alarm retained | Sleeping |
+| Timer due now | Yes | Park | Yes | Completed |
+| Ordinary signal wait | No | Park | No | Sleeping |
+| Missing task after one restart, limit two | No | Park | No | Pending |
+| Same task, limit one | No | Fault | Yes | Faulted |
+| Ready with a definition | Yes | Run | Yes | Sleeping at next checkpoint |
+| Ready without a definition | No | Park | No | Pending |
+| Abandoned sleeper | No | Abandon | Yes | Aborted |
+
+I would use this comparison to test a scheduler. The separate planner takes a snapshot that can age before the host acts. The run covers ordinary tasks at cold open. It leaves concurrent registry changes, waiting trees, special task kinds, read-only sessions and ongoing notifications to Pi.
 
 ## Run locally
 

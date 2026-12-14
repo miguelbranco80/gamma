@@ -20,7 +20,7 @@ function run(exe, args) {
 
 try {
   run(gamma, ["build", join(here, "wake.gamma"), "wake.ts", "--local"]);
-  const { plan } = await import(join(dir, "wake.ts"));
+  const { plan, active } = await import(join(dir, "wake.ts"));
   const sleeping = { pending: false, abandon: false, restarts: 0, limit: 1, blocked: false, migrationFailed: false };
   for (const [changes, expected] of [
     [{}, "Park"],
@@ -30,6 +30,8 @@ try {
     [{ pending: true, blocked: true, migrationFailed: true }, "Report"],
     [{ abandon: true }, "Abandon"],
   ]) assert.equal(plan({ ...sleeping, ...changes }).tag, expected);
+  assert.equal(active(true, plan(sleeping)), true);
+  assert.equal(active(false, plan(sleeping)), false);
   console.log("Gamma cold-open decisions passed six controls");
 
   if (env.PI_STUDY || env.PI_ROOT) {
@@ -42,33 +44,30 @@ try {
     console.log(baseline.trim());
     copyFileSync(join(study, "pi-full-loader.mjs"), join(dir, "pi-full-loader.mjs"));
 
+    copyFileSync(join(here, "cold-open.mjs"), join(dir, "cold-open.mjs"));
     // Insert at the four existing resume sites, after the native wake assertions.
-    // A Park decision for every live record would strand the original waiter.
     const inspect = String.raw`
-      const tasks = (await h2.harness.inspect(CTX)).tasks;
-      const plans = tasks.map(({ record, state }) => plan({
-        abandon: record.abandonOnRestart === true,
-        pending: record.state.status === "pending",
-        restarts: record.restarts ?? 0,
-        limit: h2.limit,
-        blocked: state.kind === "blocked",
-        migrationFailed: state.reason === "migration_failed"
-      }).tag);
-      console.log("Gamma", JSON.stringify(plans));
-      assert.ok(plans.some(p => p !== "Park"), "no resume scheduled");
+      const decision = await coldOpen(h2, CTX);
+      console.log("Gamma", JSON.stringify(decision.plans));
+      assert.ok(decision.wake.active, "no resume scheduled");
       h2.harness.resume();`;
     const original = readFileSync(file, "utf8");
     assert.equal(original.split("h2.harness.resume();").length, 5);
-    const instrumented = 'import { plan } from "./wake.ts";\n' + original
+    const instrumented = 'import { coldOpen, controls } from "./cold-open.mjs";\n' + original
       .replace("return { harness, storage, wakes, reports };",
         "return { harness, storage, wakes, reports, limit: opts.settings?.restartLimit ?? 5 };")
-      .replaceAll("h2.harness.resume();", inspect);
+      .replace("models: createModels(),", "models: createModels(), ...(opts.now ? { now: opts.now } : {}),")
+      .replaceAll("h2.harness.resume();", inspect) +
+      "\nawait controls({ CTX, ROOT_CONVERSATION_ID, defineTask, SleepSignal, HoldForever, openSqliteHarness, waitUntil, flush });";
     writeFileSync(join(dir, "guarded.mjs"), instrumented);
     const out = run(process.execPath, ["guarded.mjs"]);
     const plans = [...out.matchAll(/^Gamma (.*)$/gm)].map(m => JSON.parse(m[1]));
     assert.deepEqual(plans, [["Abandon"], ["Abandon", "Park"], ["Fault"], ["Report"]]);
     assert.equal(out.match(/REPRODUCED/g)?.length, 4);
     console.log("Gamma cold-open plans on real Pi tasks", plans);
+    const observations = out.split("\n").filter(line => line.includes(" combined "));
+    assert.equal(observations.length, 8);
+    console.log(observations.join("\n"));
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
