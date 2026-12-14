@@ -65,3 +65,4 @@ The [current recommendation](../03-designs/safe-changes.md) separates the case f
 ## 14 December — One application
 
 1. [What pending means](2026-12-14-what-pending-means.md) fixes the client contract and identifies a second commit in the host.
+2. [Who gets the next receipt?](2026-12-14-writer-head.md) records what a shared batch adds to the model.

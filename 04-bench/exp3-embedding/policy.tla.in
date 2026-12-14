@@ -1,0 +1,45 @@
+\* Independently authored policy. The Writer can own two suspended calls.
+Busy(i) == p[i] \in {"Writing", "Watching"}
+Safe ==
+    /\ (head = 0) = (~Busy(1) /\ ~Busy(2))
+    /\ \A i \in 1..2 :
+        /\ (head = i => Busy(i))
+        /\ (p[i] = "Watching" => head = i)
+
+Required(i) ==
+    CASE p[i] = "Empty" -> {"Submit"}
+      [] p[i] = "Accepted" -> {"Cancel", "Open"}
+      [] p[i] = "Sent" -> {"Ack", "Lost"}
+      [] p[i] = "Looking" -> {"Found"}
+      [] p[i] = "Queued" /\ head = 0 -> {"Flush"}
+      [] p[i] = "Writing" /\ head = i -> {"Confirm", "Uncertain"}
+      [] p[i] = "Watching" /\ head = i -> {"Confirm"}
+      [] OTHER -> {}
+
+Can(i, e) == ENABLED (Next /\ last'[1] = e /\ last'[2] = i)
+Admits == \A i \in 1..2 : \A e \in Required(i) : Can(i, e)
+
+StepOK ==
+    LET e == last'[1]
+        i == last'[2]
+        j == 3 - i
+        out == last'[3]
+        pair == e = "Flush" /\ p[j] = "Queued"
+    IN
+        /\ e \in Required(i)
+        /\ p'[j] = (IF pair THEN "Writing" ELSE p[j])
+        /\ head' = (CASE e = "Flush" -> i
+                      [] e = "Confirm" -> IF Busy(j) THEN j ELSE 0
+                      [] OTHER -> head)
+        /\ <<p'[i], out>> =
+            CASE e = "Submit" -> <<"Accepted", "Start">>
+              [] e = "Open" -> <<"Sent", "Pay">>
+              [] e = "Cancel" -> <<"Cancelled", "Stop">>
+              [] e \in {"Ack", "Found"} -> <<"Queued", "Enqueue">>
+              [] e = "Lost" -> <<"Looking", "Lookup">>
+              [] e = "Flush" -> <<"Writing", IF pair THEN "WriteBoth" ELSE "Write">>
+              [] e = "Uncertain" -> <<"Watching", "Watch">>
+              [] e = "Confirm" -> <<"Paid", "Answer">>
+
+Correct == [][StepOK]_vars
+Live == <>(\A i \in 1..2 : p[i] \in {"Paid", "Cancelled"})
