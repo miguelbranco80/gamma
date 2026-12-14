@@ -30,7 +30,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 ## Controlled experiments
 
-- [What did the recipient do?](exp8-outcomes/README.md) changes payment identity and repeats writes in Payout and the Pi parent. It compares owner policies with checks on actual commands.
+- [What did the recipient do?](exp8-outcomes/README.md) changes payment identity and repeats writes in Payout and the Pi parent. It compares policies and command checks with recipient commits, caller receipts and an independent audit.
 
 - [Pi Durable on restart](exp7-pi/README.md) replays the original QuickJS and djs approval workflow, kills a worker inside the final tool, and runs a Gamma startup decision against Pi’s four SQLite scheduler fixtures. [Who wakes the worker?](exp7-pi/driver/README.md) tests Gamma’s own scheduler while a call is in flight. A [worker model](exp7-pi/driver/model/README.md) drives four generated applications.
 

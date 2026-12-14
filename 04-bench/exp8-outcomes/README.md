@@ -54,7 +54,7 @@ For each operation the audit rejects a second commit, an unrequested effect or a
 Run the following from the root after building the compiler. These checks need Node 24.3+ in the 24 series and macOS or Linux. They use temporary SQLite files and kill only their own test workers. No proof tools are needed.
 
 ```sh
-node --test 04-bench/exp8-outcomes/audit.test.mjs
+node --test 04-bench/exp8-outcomes/*.test.mjs
 out=$(mktemp -d)
 node 04-bench/exp8-outcomes/histories.mjs "$out/runs"
 node 04-bench/exp8-outcomes/audit.mjs "$out/runs/recovered/evidence.json"
@@ -62,9 +62,9 @@ node 04-bench/exp8-outcomes/audit.mjs "$out/runs/recovered/evidence.json"
 
 Try `pi-repeat/evidence.json` or `wrong-id/evidence.json` in the last command. Each should fail. The independent audit exits 0 for a match, 1 for a contradiction, 2 for insufficient evidence and 3 for an invalid input. [The suite](histories.mjs) expects specific counterexamples and also checks the controls that must succeed.
 
-### Results from 20 histories
+### Results from 23 histories
 
-Both Node 24.3.0 and 24.22.1 produced four matches, fifteen violations and one inconclusive outcome. Six histories included a real process kill. [The worker](worker.mjs) opens the compiled client, starts it and supplies the Pi approval when needed. The parent checks what reached the independent database before any restart.
+Both Node 24.3.0 and 24.22.1 produced seven matches, fifteen violations and one inconclusive outcome. Eight histories included a real process kill. [The worker](worker.mjs) opens the compiled client, starts it and supplies the Pi approval when needed. The parent checks what reached the independent database before any restart.
 
 | Case | Write calls | Commits | Audit |
 |---|---:|---:|---|
@@ -73,6 +73,7 @@ Both Node 24.3.0 and 24.22.1 produced four matches, fifteen violations and one i
 | One Gamma call, recipient inserts twice | 1 | 2 | Duplicate commit |
 | Wrong payment ID in Gamma, the caller or the adapter | 1 | 1 | Wrong ID |
 | Two jobs for the same authorization | 2 | 2 | Duplicate commit |
+| Same retries or two jobs with a keyed recipient | 2 | 1 | Matched |
 | Two good payments, one caller gets the other's receipt | 2 | 2 | Wrong receipt |
 | Payment adapter reports success without writing | 1 | 0 | Missing commit |
 | Crash before the write, lookup misses, caller sees review | 1 | 0 | Inconclusive |
@@ -84,3 +85,13 @@ I authorized `case-1` and `case-2` for 4,200 cents each. One run processed B bef
 A separate link from each debit to its authorization exposed both wrong IDs. Without that link, the receipts reported to callers still contradicted the bank entries in the swapped run. Compare `pair/unlinked.json` and `swap/unlinked.json`. The audit conservatively leaves unattributed rows unresolved even when the receipt values agree.
 
 The experiment gives the recipient an independent operation reference through its test connection. The caller decides the instruction before launch. In a real deployment those facts require a trusted source. Copying the ID from an outbound request into both columns would erase the distinction. A matching statement establishes what had happened through the observation. A later delivery can invalidate it.
+
+### Can the recipient prevent both errors?
+
+I replayed the broken Pi and Payout handlers against [a second recipient](recipient.mjs). It knows the approved body for each operation before any client starts. Inserting a row **is** the external effect here. A single SQLite statement inserts a matching approval at most once. The unique key is the authorization, independent of the job, process, retry number and submitted ID. A replay with the exact same body gets the original receipt. An unknown or conflicting request gets no receipt, even if another request already succeeded.
+
+Both broken handlers made two calls across a kill and restart. Each left one row. Two Payout jobs using the same authorization also got the same receipt. Compare `retry` with `keyed-retry`, `pi-repeat` with `keyed-pi` and `two-jobs` with `keyed-jobs`. Counting calls alone misclassifies each of these three pairs.
+
+In [the direct recipient tests](recipient.test.mjs), eight workers opened separate connections and waited for a common start signal. Six submitted the approved payment and two submitted another valid payment against the same authorization. The six got the same receipt, the other two got none and there was one debit. A changed amount, an unknown authorization and a conflicting first request were also refused.
+
+These tests assume a trusted mapping to the operation and retained, append-only approvals and effects. A local deduplication record in front of an unrelated bank call would leave a crash window. The bank would need to supply equivalent semantics itself. The example applications have no explicit refusal result, so the rejection tests call the recipient directly. A production integration must handle that case.

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { audit } from "./audit.mjs";
 import { compile } from "./programs.mjs";
+import { install } from "./recipient.mjs";
 
 const here = import.meta.dirname;
 const a = { operation: "approval-A", body: { id: "case-1", cents: 4200 } };
@@ -13,11 +14,13 @@ const b = { operation: "approval-B", body: { id: "case-2", cents: 4200 } };
 const pi = { operation: "approval-P", body: { id: "case-7", text: "after:ONE,TWO" } };
 const save = (file, data) => writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
 
-function database(file) {
+function database(file, orders, keyed) {
   const db = new DatabaseSync(file);
-  db.exec("CREATE TABLE calls(operation TEXT, method TEXT, body TEXT) STRICT;" +
-    "CREATE TABLE entries(operation TEXT, body TEXT) STRICT;");
-  db.close();
+  try {
+    db.exec("CREATE TABLE calls(operation TEXT, method TEXT, body TEXT) STRICT");
+    if (keyed) install(db, orders);
+    else db.exec("CREATE TABLE entries(operation TEXT, body TEXT) STRICT");
+  } finally { db.close(); }
 }
 
 function read(file) {
@@ -25,8 +28,8 @@ function read(file) {
   try {
     const calls = db.prepare("SELECT * FROM calls ORDER BY rowid").all()
       .map(r => ({ ...r, body: JSON.parse(r.body) }));
-    const entries = db.prepare("SELECT rowid, * FROM entries ORDER BY rowid").all()
-      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: "receipt-" + r.rowid }));
+    const entries = db.prepare("SELECT rowid AS seq, operation, body FROM entries ORDER BY rowid").all()
+      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: "receipt-" + r.seq }));
     return { calls, entries };
   } finally { db.close(); }
 }
@@ -39,14 +42,14 @@ const compiled = new Map();
 const summary = {};
 let pairStatement;
 
-function trial(name, { subject = "guarded", orders = [a], fault = "", cut = "", repeat = false } = {},
+function trial(name, { subject = "guarded", orders = [a], fault = "", cut = "", repeat = false, keyed = false } = {},
                issue = null, writes = 1, commits = 1, reviews = 0) {
   const dir = join(root, name);
   mkdirSync(dir);
   const db = join(dir, "recipient.sqlite");
   const input = orders.map(o => ({ ...o, body: { ...o.body } }));
   save(join(dir, "orders.json"), input);
-  database(db);
+  database(db, input, keyed);
   if (fault === "duplicate") {
     // A real extra insertion at the recipient, with only one transport call.
     const recipient = new DatabaseSync(db);
@@ -59,7 +62,7 @@ function trial(name, { subject = "guarded", orders = [a], fault = "", cut = "", 
   function launch(order, index, crash) {
     const args = order === pi ? { id: order.body.id } : order.body;
     const p = spawnSync(process.execPath, [join(here, "worker.mjs"), compiled.get(subject), order.operation,
-      "job-" + index, fault, crash, JSON.stringify(args)], { cwd: dir, timeout: 10000, encoding: "utf8" });
+      "job-" + index, fault, crash, JSON.stringify(args), keyed ? "keyed" : "plain"], { cwd: dir, timeout: 10000, encoding: "utf8" });
     assert.ifError(p.error);
     assert.equal(p.signal ?? p.status, crash ? "SIGKILL" : 0, name + " " + p.stderr + p.stdout);
     if (crash) {
@@ -102,7 +105,11 @@ function trial(name, { subject = "guarded", orders = [a], fault = "", cut = "", 
   }
   if (["swap", "adapter", "fee", "duplicate", "fiction"].includes(name))
     assert.deepEqual(calls.map(c => c.body), input.map(o => o.body));
-  summary[name] = { subject, fault, cut, sent, commits: entries.length, ...verdict };
+  if (keyed && repeat) {
+    assert.equal(outcomes.length, 2);
+    assert.deepEqual(outcomes.map(o => o.receipt), ["receipt-1", "receipt-1"]);
+  }
+  summary[name] = { subject, fault, cut, keyed, sent, commits: entries.length, ...verdict };
   console.log(name.padEnd(17), "sent", sent, "committed", entries.length, verdict.status, problems.join(","));
 }
 
@@ -127,6 +134,9 @@ try {
   trial("pi-repeat", { orders: [pi], subject: "repeatFinish", cut: "after" }, "duplicate-commit", 2, 2);
   trial("pi-recipient", { orders: [pi], subject: "proposal", fault: "duplicate" }, "duplicate-commit", 1, 2);
   trial("pi-text", { orders: [pi], subject: "proposal", fault: "text" }, "wrong-text");
+  trial("keyed-retry", { subject: "retry", cut: "after", keyed: true }, null, 2, 1);
+  trial("keyed-pi", { orders: [pi], subject: "repeatFinish", cut: "after", keyed: true }, null, 2, 1);
+  trial("keyed-jobs", { repeat: true, keyed: true }, null, 2, 1);
   save(join(root, "results.json"), summary);
 } finally {
   if (!process.argv[2]) rmSync(root, { recursive: true, force: true });

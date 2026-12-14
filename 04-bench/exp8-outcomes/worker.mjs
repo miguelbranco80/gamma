@@ -4,10 +4,12 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { mock } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
+import { writer } from "./recipient.mjs";
 
-const [binding, operation, job, fault, cut, input] = process.argv.slice(2);
+const [binding, operation, job, fault, cut, input, mode] = process.argv.slice(2);
 const { createPayout, createProposal } = await import(binding);
 const recipient = new DatabaseSync("recipient.sqlite");
+const post = mode === "keyed" ? writer(recipient) : null;
 const log = (method, body) => recipient.prepare("INSERT INTO calls VALUES (?, ?, ?)").run(operation, method, JSON.stringify(body));
 function crash(at) {
   if (cut === at) process.kill(process.pid, "SIGKILL");
@@ -22,6 +24,12 @@ function commit(request) {
   if (fault === "fee") body.cents += 1;
   if (fault === "text") body.text = "after:other";
   if (fault === "fiction") return "receipt-missing";
+  if (post) {
+    const receipt = post(operation, body);
+    assert.ok(receipt, "Recipient refused the write");
+    crash("after");
+    return receipt;
+  }
   const added = recipient.prepare("INSERT INTO entries VALUES (?, ?)").run(operation, JSON.stringify(body));
   crash("after");
   return "receipt-" + (fault === "sibling" ? 1 : added.lastInsertRowid);
@@ -29,12 +37,12 @@ function commit(request) {
 
 function lookup(body) {
   log("lookup", body);
-  const row = recipient.prepare("SELECT rowid, body FROM entries WHERE operation=? ORDER BY rowid").all(operation)
+  const row = recipient.prepare("SELECT rowid AS seq, body FROM entries WHERE operation=? ORDER BY rowid").all(operation)
     .find(r => {
       const saved = JSON.parse(r.body);
       return saved.id === body.id && (body.text === undefined || saved.text === body.text);
     });
-  return row ? "receipt-" + row.rowid : null;
+  return row ? "receipt-" + row.seq : null;
 }
 
 const Bank = {
