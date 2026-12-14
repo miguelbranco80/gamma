@@ -1,0 +1,117 @@
+// A retry never checks the branch again. Every send agrees with the
+// queued edit and its claimed observation, even when that claim is old.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compile } from "../compiler/bin/model/load.mjs";
+import { Archive, EMPTY } from "./exp5-publish/archive.ts";
+import { adapters } from "./exp5-publish/adapters.ts";
+
+const gamma = join(import.meta.dirname, "../compiler/bin/gamma");
+const publisher = join(import.meta.dirname, "exp5-publish");
+const original = join(publisher, "indexer.gamma");
+const ever = `contract {
+  invariant needs_read: always (pending(Repository.apply) ==> seen(Repository.current::Head))
+  witness retry: seen(Repository.apply::Moved) && pending(Repository.apply)
+}`;
+
+function temp(t) {
+  const root = mkdtempSync(join(tmpdir(), "gamma-rounds-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function changed(root) {
+  const path = join(root, "indexer.gamma");
+  const source = readFileSync(original, "utf8");
+  const old = `on Repository.apply::Moved => {
+      send Repository.current(s.head, timeout: 5s)
+      enter Reading { head: s.head, tail: s.tail }`;
+  assert.equal(source.split(old).length, 2);
+  writeFileSync(path, source.replace(old, `on Repository.apply::Moved => {
+      send Repository.apply(s.head, s.head.base, true, timeout: 5s)
+      enter Applying { head: s.head, tail: s.tail }`));
+  copyFileSync(join(publisher, "protocol.gamma"), join(root, "protocol.gamma"));
+  return path;
+}
+
+function check(args, status) {
+  const proc = spawnSync(gamma, [...args, "--json"], { encoding: "utf8", timeout: 90_000 });
+  assert.ifError(proc.error);
+  assert.equal(proc.status, status === "bounded" ? 0 : 1, proc.stderr + proc.stdout);
+  const report = JSON.parse(proc.stdout);
+  assert.equal(report.status, status, JSON.stringify(report.diagnostics ?? report.message));
+  return report;
+}
+
+test("reading once passes the lifetime requirement while composed progress fails", t => {
+  const root = temp(t);
+  const worker = changed(root);
+  const file = join(root, "ever.policy");
+  writeFileSync(file, ever);
+  for (const w of [original, worker]) {
+    const checkOnce = check(["verify", w, "--policy", file, "--require", "Inv_needs_read", "--require", "Reach_retry"], "bounded");
+    assert.equal(checkOnce.witnesses[0].status, "reached");
+    assert.ok(checkOnce.claims.some(c => c.name === "Live_check_write"));
+  }
+  for (const mode of [[], ["--independent"]]) {
+    const joint = check(["compose", join(publisher, "publish.gamma"), "--writer", worker, "--model",
+      join(publisher, "pair.json"), ...mode], "counterexample");
+    assert.equal(joint.message, "Completes");
+    assert.ok(joint.trace.some(s => s.event === "Repository.apply::Moved"));
+    assert.equal(joint.replayedPrefix, joint.trace.length);
+  }
+});
+
+for (const retry of [false, true]) {
+  test("a moved Git ref " + (retry ? "leaves a blind retry pending" : "causes a fresh read and a conflict"), async t => {
+    const root = temp(t);
+    const { bindings: { indexerProgram } } = await compile(gamma, retry ? changed(root) : original);
+    const { bindings: { openPublish } } = await compile(gamma, join(publisher, "publish.gamma"));
+    const archive = Archive.init(root);
+    const io = adapters(archive);
+    const channel = "guide";
+    const peer = { operation: "other", channel, base: EMPTY, blob: archive.stage(Buffer.from("other")) };
+    const answers = [], reads = [];
+    io.externals.Repository.current = async ({ edit }) => {
+      const value = archive.head(edit.channel);
+      reads.push(value);
+      return { tag: "Head", value };
+    };
+    io.externals.Repository.apply = async ({ edit, observed, accept }) => {
+      if (!answers.length) assert.equal(archive.apply(peer, EMPTY, true), "Stored");
+      const tag = archive.apply(edit, observed, accept);
+      answers.push(tag);
+      return { tag };
+    };
+    const db = join(root, "tasks.sqlite");
+    const open = () => openPublish({ db, writer: indexerProgram, ...io });
+    let service = open();
+    try {
+      const args = { channel, base: EMPTY, blob: archive.stage(Buffer.from("mine")) };
+      service.for("A").submit("1", args);
+      for (let i = 0; i < 16; i++) {
+        service.flush();
+        if (await service.step() === 0) break;
+      }
+      await service.close();
+      service = open();
+      for (let i = 0; i < 8; i++) if (await service.step() === 0) break;
+      const status = service.for("A").resume("1").status("v1");
+      assert.equal(archive.read(channel).toString(), "other");
+      if (retry) {
+        assert.equal(status.status, "Pending");
+        assert.deepEqual(reads, [EMPTY]);
+        assert.ok(answers.length >= 20 && answers.every(t => t === "Moved"), answers.join(","));
+      } else {
+        assert.deepEqual(reads, [EMPTY, archive.head(channel)]);
+        assert.deepEqual(answers, ["Moved", "Stored"]);
+        assert.equal(status.status, "Conflict");
+        assert.equal(status.revision.value, archive.head(channel));
+      }
+    } finally { await service.close(); }
+  });
+}

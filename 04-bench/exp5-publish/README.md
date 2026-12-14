@@ -41,6 +41,8 @@ Expect `Published`, `Conflict`, `Published` and the first publication's original
 
 [Two equal submissions](recovery.test.ts) exercise a plausible false winner. Both clients can receive an answer about the right bytes and the right revision. Only one operation owns the decision. The normal verifier checks the stored Git decision and a control accepts every answer to show what breaks.
 
+[A blind retry](../rounds.test.mjs) keeps proposing the original base after the branch moves. The worker saw a valid head once. Its own progress check passes, but composing both halves or running against Git uncovers the problem.
+
 The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject a changed destination before any file is published, including on reopened commands.
 
 [`gamma observe`](../../compiler/README.md#checking-the-public-promise) checks the [public promise](promises.json) against [two edits](examples.json). The symbolic blob and revision labels represent distinct values in the finite model. The Git tests above use actual object IDs.
