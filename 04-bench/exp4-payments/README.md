@@ -2,6 +2,8 @@
 
 [The payout task](payout.gamma) and [Writer](writer.gamma) are standalone Gamma programs. Both import [the same local call](protocol.gamma). The executable fee, recovery decisions and reply routing come from the compiler and SQLite runtime. [The earlier comparison](../exp3-embedding/README.md) remains an independent implementation.
 
+[One owner policy](payout.policy) requires a grant before posting, a positive posting or lookup before the recorded reply and a reachable prefix for each route. The [controls](../policy.test.mjs) show why these rules also need the legacy view check.
+
 [Check both deployments](../../compiler/README.md#checking-a-task-and-a-worker-together) against [the same recipient](recipient.tla.in). Add `--independent --require SameBatch` to the composition command to exercise two stores submitting entries with the same local batch number.
 
 ## Run from the repository root
@@ -14,7 +16,8 @@ npm run build:compiler
 npm --workspace gamma-exp4-payments run check:ts
 npm --workspace gamma-exp4-payments test
 npx gamma explain 04-bench/exp4-payments/payout.gamma Posting
-npx gamma verify 04-bench/exp4-payments/payout.gamma
+npx gamma verify 04-bench/exp4-payments/payout.gamma --policy 04-bench/exp4-payments/payout.policy
+npx gamma verify 04-bench/exp4-payments/payout-v2.gamma --policy 04-bench/exp4-payments/payout.policy
 npx gamma verify 04-bench/exp4-payments/writer.gamma
 ```
 

@@ -6,6 +6,8 @@ The original experiments compare explicit Gamma and TypeScript state machines on
 
 [Command tests](verify-cli.test.mjs) exercise success, counterexamples, missing coverage and missing tools. Run `node --test 04-bench/verify-cli.test.mjs` from the root after building the compiler and installing TLC.
 
+[Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC.
+
 [Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
 
 [Composition controls](pair-controls.mjs) change a command, queue order, recipient result or progress assumption and check the exact failure. Run `node 04-bench/pair-controls.mjs` with Node 24, installed dependencies, the built compiler and TLC as above. The last line gives the evidence directory.

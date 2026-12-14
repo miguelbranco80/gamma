@@ -50,9 +50,11 @@ The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject 
 With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.
 
 ```sh
-../../compiler/bin/gamma verify publish.gamma --require Live_finish_commit
+../../compiler/bin/gamma verify publish.gamma --policy publish.policy --require Live_finish_commit
 ../../compiler/bin/gamma verify indexer.gamma --require Live_check_write
 ```
+
+The [public policy](publish.policy) requires a positive inspection before the catalog decision and a reachable trace for the decision and missing-object cases. [A control](../policy.test.mjs) changes the private checkpoint and then publishes despite a missing object.
 
 The caller assumes [weak fairness of local replies](../../journal/2026-12-14-whose-progress.md). The worker checks that applying an edit leads to looking up the outcome or rereading the head. Neither single-machine model establishes that two editors finish together.
 

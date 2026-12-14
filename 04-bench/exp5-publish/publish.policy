@@ -1,0 +1,10 @@
+contract {
+  invariant present_before_decision:
+    always (seen(Catalog.publish::Decided) ==> seen(Objects.inspect::Present))
+
+  invariant no_missing_file_decision:
+    always (seen(Objects.inspect::Absent) ==> !seen(Catalog.publish::Decided))
+
+  witness complete: seen(Catalog.publish::Decided) && is_terminal
+  witness missing: seen(Objects.inspect::Absent) && is_terminal
+}

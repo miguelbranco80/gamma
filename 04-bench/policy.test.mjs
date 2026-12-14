@@ -1,0 +1,109 @@
+// Keep the promise fixed while editing the implementation. Run the same
+// omission on SQLite to distinguish a real issue from an abstract trace.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { SqliteGammaStore } from "@gamma/runtime";
+
+const gamma = join(import.meta.dirname, "../compiler/bin/gamma");
+
+function app(t, folder, file, policy) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma policies "));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const origin = join(import.meta.dirname, folder);
+  const source = readFileSync(join(origin, file), "utf8");
+  const dependency = folder === "exp2-payout" ? "approval.gamma" : "protocol.gamma";
+  copyFileSync(join(origin, dependency), join(dir, dependency));
+  const input = join(dir, file);
+  const rules = join(origin, policy);
+  function verify(code, expected, withPolicy = true) {
+    writeFileSync(input, code);
+    const args = ["verify", input, "--json", ...(withPolicy ? ["--policy", rules] : [])];
+    const cli = spawnSync(gamma, args, { encoding: "utf8" });
+    assert.ifError(cli.error);
+    const report = JSON.parse(cli.stdout);
+    assert.equal(report.status, expected, JSON.stringify(report.diagnostics));
+    assert.equal(cli.status, expected === "bounded" ? 0 : 1);
+    assert.equal(report.policy, withPolicy ? rules : null);
+    return report;
+  }
+  return { source, input, rules, dir, verify };
+}
+
+function edit(text, before, after) {
+  assert.equal(text.split(before).length, 2, "edit no longer applies exactly once: " + before);
+  return text.replace(before, () => after);
+}
+
+for (const name of ["budget", "compliance"]) {
+  test("missing " + name + " reaches the bank with one pass and a deferred approval", async t => {
+    const { source, input, rules, dir, verify } = app(t, "exp2-payout", "payout.gamma", "payout.policy");
+    const handle = name === "budget" ? "bh" : "ch";
+    const other = name === "budget" ? "compliance" : "budget";
+    const untracked = edit(source, source.split("\n").find(line => line.includes("let " + handle + " = ")), "")
+      .replace(name + ": Some(" + handle + ")", name + ": None");
+    const lone = verify(untracked, "counterexample", false);
+    assert.equal(lone.claims.find(c => c.status === "violated").name, "Inv_requests_have_handles");
+
+    const missing = edit(untracked, "send Checks.run_" + name + "(req, amount, timeout: 10s)", "");
+    const local = verify(missing, "bounded", false);
+    assert.ok(local.claims.length >= 9 && local.runtimeOnly.length >= 6);
+    const caught = verify(missing, "counterexample");
+    const violation = caught.claims.find(c => c.status === "violated");
+    assert.equal(violation.file, rules);
+    assert.equal(violation.name, "Inv_payment_needs_both_checks");
+    assert.deepEqual(caught.trace.map(s => s.event), ["init", "Checks.run_" + other + "::Pass", "Approve"]);
+
+    const binding = join(dir, "omitted.ts");
+    const built = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+      { encoding: "utf8" });
+    assert.equal(built.status, 0, built.stderr);
+    const { payoutFlowMachine: machine } = await import(pathToFileURL(binding).href);
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "missing", nowMs: () => 700 });
+    try {
+      store.createInstance(machine, "p", { req: "p", amount: 200 });
+      const claims = store.claimPendingOutbox("p", 700);
+      assert.deepEqual(claims.map(c => c.kind), ["Checks.run_" + other]);
+      const send = event => store.dispatchEvent(machine, "p", event);
+      assert.ok(send({ kind: "Approve", payload: { who: "a", sig: "sig:p:a", epoch: 1 } }).accepted);
+      const { kind, attemptId, claimGen } = claims[0];
+      assert.ok(send({ kind: kind + "::Pass", attemptId, claimGen }).accepted);
+      const requests = store.claimPendingOutbox("p", 700);
+      assert.deepEqual(requests.map(r => r.kind), ["Bank.bank_payout"]);
+      assert.equal(requests[0].payload.key, "payout:p");
+      assert.equal(requests[0].payload.amount, 200);
+    } finally { store.close(); }
+  });
+}
+
+test("an implementation that rejects every payment cannot pass by avoiding the bank", t => {
+  const { source, verify, rules } = app(t, "exp2-payout", "payout.gamma", "payout.policy");
+  const refusal = source.replace(/Ok\(token\) => \{[\s\S]+?\n        \}/, 'Ok(token) => enter Rejected("closed")');
+  assert.notEqual(refusal, source);
+  const result = verify(refusal, "unverified");
+  assert.equal(result.diagnostics[0].code, "E0814");
+  assert.equal(result.diagnostics[0].file, rules);
+  assert.equal(result.witnesses[0].name, "Reach_can_issue_payment");
+});
+
+test("a grant is required, but a lie in one client view is invisible to a protocol-only check", t => {
+  const { source, verify } = app(t, "exp4-payments", "payout-v2.gamma", "payout.policy");
+  const denial = verify(edit(source, "Denied => return Declined", 'Denied => resume "incorrect"'), "counterexample");
+  assert.equal(denial.claims.find(c => c.status === "violated").name, "Inv_authorized_post");
+  assert.equal(denial.trace.at(-1).event, "Approvals.check::Denied");
+  verify(edit(source, 'Legacy { status: "Paid"', 'Legacy { status: "Declined"'), "bounded");
+});
+
+test("publishing needs a present object under either private checkpoint name", t => {
+  const { source, verify } = app(t, "exp5-publish", "publish.gamma", "publish.policy");
+  const renamed = source.replaceAll("Committing", "AwaitingDecision");
+  assert.notEqual(source, renamed);
+  verify(renamed, "bounded");
+  const skipped = verify(edit(renamed, "Absent => return Missing", "Absent => resume blob"), "counterexample");
+  assert.equal(skipped.claims.find(c => c.status === "violated").name, "Inv_present_before_decision");
+  assert.deepEqual(skipped.trace.map(s => s.event), ["init", "Objects.inspect::Absent", "Catalog.publish::Decided"]);
+});

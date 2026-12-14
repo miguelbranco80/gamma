@@ -30,7 +30,9 @@ This package (`gamma-exp2-payout`) is a standalone consumer of `@gamma/cli` (`ga
 
 The [correlation tests](tests/correlation.test.ts) also check what is still running at an idempotent recipient after `Cancel`. This caught a [wrong-job edit](../../journal/2026-12-14-wrong-cancellation.md) that left the generated model unchanged.
 
-Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two order amounts and owners, cancellation IDs, the approval request, payout amount and bank key, and the lookup key. Run `node --test --test-name-pattern=same-typed 04-bench/verify-cli.test.mjs` from the root after building the compiler to replay the [changes](../../journal/2026-12-14-enforcing-the-subject.md). The model still has five invariants and four liveness properties.
+Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two order amounts and owners, cancellation IDs, the approval request, payout amount and bank key, and the lookup key. Run `node --test --test-name-pattern=same-typed 04-bench/verify-cli.test.mjs` from the root after building the compiler to replay the [changes](../../journal/2026-12-14-enforcing-the-subject.md). The source alone has five invariants and four liveness properties.
+
+The [separate policy](payout.policy) requires both successful checks before requesting payment, plus a reachable payment. Dropping an entire check and its handle passed every source-only property. [The regression](../policy.test.mjs) reproduces this in SQLite. See the [study](../../journal/2026-12-14-unasked-question.md).
 
 ## How to Run
 
@@ -44,20 +46,23 @@ npm --workspace gamma-exp2-payout run check:gamma
 npm --workspace gamma-exp2-payout run build:gamma
 npm --workspace gamma-exp2-payout run tla:gamma
 
-# 3. Strict TypeScript check + torture, parity, and language and delivery tests (20 tests)
+# 3. Strict TypeScript check + torture, parity, and language and delivery tests (21 tests)
 npm --workspace gamma-exp2-payout run check:ts
 npm --workspace gamma-exp2-payout test
 
 # 4. Real TLC model checking + 4 TLC mutant groups + SQLite trace validation (9 tests, requires Java + tools/tla2tools.jar)
 npm --workspace gamma-exp2-payout run verify:tla
+
+# 5. Apply the owner policy in addition to the source contract.
+npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment
 ```
 
-## Verified Results (29/29 Tests Passing)
+## Verified Results (30/30 Tests Passing)
 
 | Suite | Count | Verified Outcome |
 |---|---:|---|
 | [Task suspension](tests/task.test.ts) | 2 / 2 | Named checkpoints, restart after posting, lookup timeout, resume, cancellation and ten invalid programs |
-| [Delivery checks](tests/correlation.test.ts) | 3 / 3 | Wrong operation, missing generation, mixed channels, early or renamed timer, older worker and subsequent valid replies |
+| [Delivery checks](tests/correlation.test.ts) | 4 / 4 | Cancellation at the recipient, wrong operation, missing generation, mixed channels, early or renamed timer, older worker and subsequent valid replies |
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 7 / 7 | Computed amount rollback and integer fees, `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
 | `tests/verify-tla.test.ts` | 9 / 9 | Two drain regressions, clean TLC (no deadlocks, 5 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT4` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |

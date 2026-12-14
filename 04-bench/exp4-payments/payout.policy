@@ -1,0 +1,11 @@
+contract {
+  invariant authorized_post:
+    always (pending(Bank.post) ==> seen(Approvals.check::Granted))
+
+  invariant posting_before_record:
+    always (seen(Ledger.record::Recorded) ==>
+      (seen(Bank.post::Posted) || seen(Bank.lookup::Found)))
+
+  witness direct: seen(Bank.post::Posted) && seen(Ledger.record::Recorded)
+  witness recovered: seen(Bank.lookup::Found) && seen(Ledger.record::Recorded)
+}

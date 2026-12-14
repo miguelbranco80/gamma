@@ -1,0 +1,7 @@
+contract {
+  invariant payment_needs_both_checks:
+    always (pending(Bank.bank_payout) ==>
+      seen(Checks.run_budget::Pass) && seen(Checks.run_compliance::Pass) && seen(Approve))
+
+  witness can_issue_payment: pending(Bank.bank_payout)
+}
