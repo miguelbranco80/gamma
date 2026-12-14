@@ -221,6 +221,53 @@ export function verifyOutcomes(dest, annotate) {
   });
 }
 
+// Exercise the public CLI against the original experiment's databases.
+// The earlier experiment keeps its own independent auditor and verdicts.
+export function verifyCapturedHistories(dir, dest) {
+  mkdirSync(dest);
+  const reference = json(dir, "results.json");
+  const counts = { matched: 0, violated: 0, inconclusive: 0 };
+  for (const [name, { status, problems }] of Object.entries(reference)) {
+    const sub = join(dir, name);
+    const instructions = json(sub, "orders.json");
+    const pi = instructions[0].operation === "approval-P";
+    const project = projects.find(p => p.name === (pi ? "ApprovedRecord" : "Payment"));
+    const orders = instructions.map(({ operation, body }) => pi ?
+      { operation, args: { id: body.id }, values: { approved: body.text, review: { first: "ONE", second: "TWO" } } } :
+      { operation, args: body });
+    // The control pair starts B first. Two jobs can also share one order.
+    // Derive the mapping from launch order, never from the payment body.
+    const jobs = ["two-jobs", "keyed-jobs"].includes(name) ? [orders[0], orders[0]] :
+      name === "pair" ? orders.toReversed() : orders;
+    const states = rows(join(sub, "machine.sqlite"), "SELECT id, state_json, is_terminal FROM envelopes ORDER BY id");
+    assert.equal(states.length, jobs.length);
+    const results = states.map((r, i) => {
+      assert.equal(r.id, "job-" + i);
+      assert.equal(r.is_terminal, 1);
+      return { operation: jobs[i].operation, value: JSON.parse(r.state_json) };
+    });
+    const entries = rows(join(sub, "recipient.sqlite"), "SELECT rowid AS seq, operation, body FROM entries ORDER BY rowid")
+      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: "receipt-" + r.seq }));
+    const file = join(dest, name + ".json");
+    writeFileSync(file, JSON.stringify({ orders, statement: { complete: true, entries }, results }, null, 2) + "\n");
+    const run = spawnSync("compiler/bin/gamma", ["audit", project.base + ".outcomes.json", file,
+      "--require", "Outcome_" + project.name, "--json"], { encoding: "utf8", timeout: 10000 });
+    assert.ifError(run.error);
+    const verdict = JSON.parse(run.stdout);
+    writeFileSync(join(dest, name + ".verdict.json"), run.stdout);
+    assert.equal(run.status, { matched: 0, violated: 1, inconclusive: 2 }[status], name);
+    assert.equal(verdict.status, status, name);
+    for (const [fault, operation] of problems) {
+      const reason = { "wrong-id": "wrong-request", "wrong-amount": "wrong-request",
+        "wrong-text": "wrong-request", "wrong-receipt": "wrong-result" }[fault] ?? fault;
+      assert.ok(verdict.problems.some(p => p.reason === reason && p.operation === operation), name + " " + reason);
+    }
+    counts[status]++;
+  }
+  assert.deepEqual(counts, { matched: 7, violated: 15, inconclusive: 1 });
+  return Object.keys(reference).length;
+}
+
 if (import.meta.main) {
   if (process.argv.length !== 3) {
     console.error("Usage: node scripts/verify-outcomes.mjs NEW_DIR");

@@ -5,7 +5,7 @@ import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
-import { verifyOutcomes } from "./verify-outcomes.mjs";
+import { verifyCapturedHistories, verifyOutcomes } from "./verify-outcomes.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -348,7 +348,10 @@ async function outcomeChecks() {
       // that failure local so unrelated checks still run and report.
       const { outcomeEvidence } = await import("./outcome-evidence.mjs");
       const { outcomeControls } = await import("./outcome-controls.mjs");
-      Object.assign(entry, outcomeEvidence(dest), { rejectedArchives: outcomeControls(dest), ok: true });
+      const checked = outcomeEvidence(dest);
+      const rejectedArchives = outcomeControls(dest);
+      const auditedHistories = verifyCapturedHistories(path.join(dest, "histories"), path.join(dest, "cli"));
+      Object.assign(entry, checked, { rejectedArchives, auditedHistories, ok: true });
     } catch (error) {
       annotate("scripts/outcome-evidence.mjs", 1, "Review outcome evidence. " + String(error).slice(0, 700));
     }

@@ -51,6 +51,13 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 CI pins the owner files, control policies and recipient model template. For each order it compares the submitted request, the live claim at interruption, the committed row, the recovery boot and the terminal result. It rechecks both TLC logs, the argument origins, the write bound and each archived history. Six changes to private copies of each archive must fail, including a missing pre-restart row and a lookup attributed to the original boot.
 
+CI also builds `outcomes/cli/` from the original experiment's orders, terminal states and recipient rows. It uses the job launch order to identify each caller, even when two orders have the same amount or one order has two jobs. The public `gamma audit` command must reproduce all 23 verdicts and attribute every violation to the expected operation. To replay two expected failures, set `REPORT` to the evidence directory printed by `npm run verify`. Both commands should exit with status 1.
+
+```sh
+compiler/bin/gamma audit 04-bench/exp2-payout/intro/payout.outcomes.json "$REPORT/outcomes/cli/wrong-id.json" --json
+compiler/bin/gamma audit 04-bench/exp7-pi/proposal.outcomes.json "$REPORT/outcomes/cli/pi-repeat.json" --json
+```
+
 [Two independent controls](../04-bench/outcome-controls.test.mjs) compare the audit with a small ledger oracle and the write bound with transitive closure over three-state graphs.
 
 The evidence includes the example inputs and SQLite files. Each model assumes one authorization and the supplied recipient behavior. [The process tests](../04-bench/outcomes.test.mjs) also exercise a real worker exit and changes to a local ledger. A live service still needs trustworthy evidence from its own recipient.
