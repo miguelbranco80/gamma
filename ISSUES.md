@@ -64,6 +64,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **A failed transport releases its pump early.** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. Keep routing private and wait for the final local outcome before releasing recovery ownership.
+
 - [x] **Multiple machines in a store (`52ee7bc`).** Filter recovery by machine owner, reject a cross-machine pump and report only committed traces. The [regressions](runtime/tests/transaction.test.ts) include nested rollback and a failing observer.
 
 - [x] **One Gamma program in both integration modes (`3392e07`, `362c82a`).** [The same service](04-bench/exp4-payments/README.md#compare-both-entry-points) runs through generated bindings and a Gamma entry point. The tests compare typed external calls, recovery after interruption, client results and hook behavior.

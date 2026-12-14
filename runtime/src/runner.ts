@@ -78,7 +78,8 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
       return { expired: true };
     }
 
-    const response = await effects.execSend(claim);
+    // A transport may mutate its argument. Keep the claimed route private.
+    const response = await effects.execSend(structuredClone(claim));
     const reply = machine.protocol ? structuredClone(response) : response;
     machine.protocol?.reply(claim.kind, reply);
     dispatch(claim.instanceId, {
@@ -132,9 +133,12 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them concurrently
     //    so multi-send states (e.g. parallel Budget + Compliance) never head-of-line block each other.
     const claims = store.claimPendingOutbox(instanceId, store.nowMs(), machine.protocol?.command);
-    const results = await Promise.all(claims.map((claim) => executeClaim(claim)));
-    for (const { expired } of results) {
-      if (expired) intentsExpired += 1;
+    // Keep ownership of the round until the last sibling has finished. A
+    // transport failure must not let close() or a new pump race its replies.
+    const results = await Promise.allSettled(claims.map((claim) => executeClaim(claim)));
+    for (const result of results) {
+      if (result.status === "rejected") throw result.reason;
+      if (result.value.expired) intentsExpired += 1;
       else intentsDispatched += 1;
     }
 
