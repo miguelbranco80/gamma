@@ -110,6 +110,12 @@ The first output is `{"ready":true,"views":[...]}`. Send one JSON object per lin
 
 Use a trusted local caller that has already authenticated each scope. This channel grants administrative access to every supplied scope. Keep it private. The worker drives recovery automatically unless `--manual` is present. End of input, SIGINT and SIGTERM close the service and the adapter. Accepted work remains on disk. Programs and adapters execute with the permissions of the process. Use only trusted source.
 
+## Enforcing an exchange
+
+A [named predicate](../QUICKSTART.md#enforcing-an-exchange) observes a send, emit, local call or declared reply. A reply predicate receives the original request arguments and then the answer payload if any. The compiler shares argument selection between type checking and code generation. `E0705` flags a missing operation, wrong binding count, shadowed parameter or non-Boolean result. A failed predicate throws `ContractError` in the [SQLite runner](../runtime/README.md#checking-a-request-and-its-answer).
+
+A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, passes TLC and fails execution before the first cancellation is queued. `gamma verify --json` separates `runtimeOnly` from `claims`. Requiring an invariant with the same name still fails if the invariant is absent. Direct calls to a pure transition require the caller to run `protocol.decision(version, step, context)` separately.
+
 ## Checking a contract
 
 Install a JDK and supply `TLC_JAR` as an absolute path or place the jar at `tools/tla2tools.jar`. Run the following after building the compiler at the root.

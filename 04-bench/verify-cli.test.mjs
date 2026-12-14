@@ -342,3 +342,28 @@ fn different(a: Option<Address>, b: Option<Address>) -> Bool { a != b }
   assert.ok(different(value, { tag: "Some", value: { ...address, key: "b" } }));
   assert.ok(different(value, { tag: "None" }));
 });
+
+test("a runtime guard can stop a command that the bounded model admits", async t => {
+  const { input, verify, out } = fixture(t);
+  const guarded = source.replace("contract {", "contract {\n  enforce same_job on Compliance.cancel(job) => job == id");
+  const edited = guarded.replace("cancel(s.job.id,", 'cancel("other",');
+  assert.notEqual(edited, guarded);
+  const report = verify(edited, ["--out", out]);
+  assert.equal(report.status, "bounded", JSON.stringify(report.diagnostics));
+  assert.equal(report.claims.length, 3);
+  assert.deepEqual(report.runtimeOnly.map(({ name, target }) => [name, target]), [["same_job", "Compliance.cancel"]]);
+  const binding = input + ".ts";
+  const build = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+    { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  const { drainMachine: m } = await import(pathToFileURL(binding).href);
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "guard" });
+  t.after(() => store.close());
+  store.createInstance(m, "job", { id: "expected" });
+  assert.throws(() => store.dispatchEvent(m, "job", { kind: "Failed", payload: "aborted" }),
+    /Contract same_job failed on Compliance.cancel/);
+  assert.equal(store.getState("job").state.tag, "Checking");
+  assert.equal(store.db.prepare("SELECT 1 FROM outbox").get(), undefined);
+  assert.equal(verify(edited, ["--require", "Inv_same_job"]).status, "unverified");
+});

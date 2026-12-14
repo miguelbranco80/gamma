@@ -50,6 +50,7 @@ pub struct ContractDecl {
 
 #[derive(Debug, Clone)]
 pub enum ContractItem {
+    Enforce(BoundaryRule),
     Invariant {
         name: String,
         formula: Formula,
@@ -494,4 +495,15 @@ impl Program {
         }
         None
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct BoundaryRule {
+    pub name: String,
+    pub ext: String,
+    pub operation: String,
+    pub reply: Option<String>,
+    pub bindings: Vec<String>,
+    pub predicate: Expr,
+    pub line: usize,
 }

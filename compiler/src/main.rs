@@ -1,4 +1,5 @@
 mod ambiguity;
+mod boundary;
 mod ast;
 mod checker;
 mod compat;

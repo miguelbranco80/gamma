@@ -236,6 +236,19 @@ linear type JobHandle { job_id: String }
   ```
 - Inside **`if let`**, linear values are **borrowed read-only** from a variable or field (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
 
+### Enforcing an exchange
+
+For a task with an immutable `file_id: String` and a local `Store.save(id: String) -> Stored(String)`, check the actual arguments and answer.
+
+```gamma
+contract {
+  enforce destination on Store.save(sent) => sent == file_id
+  enforce receipt on Store.save::Stored(sent, got) => got == sent
+}
+```
+
+Bind the request arguments in order, omitting send timeouts and cutoffs. A reply with data adds its payload last. Predicates return `Bool` and can use pure functions and machine parameters. Private states, local variables and the clock are out of scope. `gamma check` checks types and bindings. The SQLite runner checks the values, rolling back a failing transaction. These rules do not require a call to occur. `gamma verify` lists them under `runtimeOnly`, outside TLC's claims.
+
 ### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {

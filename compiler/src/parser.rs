@@ -693,6 +693,26 @@ impl Parser {
                 self.expect_kw("always")?;
                 let formula = self.parse_formula()?;
                 items.push(ContractItem::Liveness { name, formula, line: lline });
+            } else if self.is_kw("enforce") {
+                let line = self.bump().line;
+                let (name, _) = self.expect_ident()?;
+                self.expect_kw("on")?;
+                let (ext, _) = self.expect_ident()?;
+                self.expect(TokKind::Dot)?;
+                let (operation, _) = self.expect_ident()?;
+                let reply = if self.eat(TokKind::ColonColon) { Some(self.expect_ident()?.0) } else { None };
+                self.expect(TokKind::LParen)?;
+                let mut bindings = Vec::new();
+                while self.peek().kind != TokKind::RParen {
+                    bindings.push(self.expect_ident()?.0);
+                    if !self.eat(TokKind::Comma) { break; }
+                }
+                self.expect(TokKind::RParen)?;
+                self.expect(TokKind::FatArrow)?;
+                let predicate = self.parse_expr()?;
+                items.push(ContractItem::Enforce(BoundaryRule {
+                    name, ext, operation, reply, bindings, predicate, line,
+                }));
             } else if self.is_kw("assumes") {
                 let aline = self.bump().line;
                 let (name, _) = self.expect_ident()?;
@@ -704,7 +724,7 @@ impl Parser {
                 };
                 items.push(ContractItem::Assumes { name, text, line: aline });
             } else {
-                return Err(format!("line {}: expected 'invariant', 'liveness', or 'assumes' inside contract", self.peek().line));
+                return Err(format!("line {}: expected 'invariant', 'liveness', 'enforce', or 'assumes' inside contract", self.peek().line));
             }
         }
         self.expect(TokKind::RBrace)?;

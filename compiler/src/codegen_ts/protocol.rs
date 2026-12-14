@@ -72,7 +72,12 @@ pub(super) fn emit_types(out: &mut String, prog: &Program) {
     let _ = writeln!(out, "}});\n");
 }
 
-pub(super) fn emit(out: &mut String, prog: &Program, machine: &MachineDecl) {
+pub(super) fn emit(
+    out: &mut String,
+    prog: &Program,
+    machine: &MachineDecl,
+    sealed: &std::collections::BTreeSet<String>,
+) {
     let _ = writeln!(out, "  protocol: defineProtocol({{");
     let _ = writeln!(out, "    types: $values.types,");
     let _ = writeln!(
@@ -144,5 +149,64 @@ pub(super) fn emit(out: &mut String, prog: &Program, machine: &MachineDecl) {
             }
         }
     }
-    let _ = writeln!(out, "    }},\n  }}),\n");
+    let _ = writeln!(out, "    }},");
+    let rules = prog
+        .contract
+        .iter()
+        .flat_map(|c| &c.items)
+        .filter_map(|item| match item {
+            ContractItem::Enforce(rule) => Some(rule),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    if !rules.is_empty() {
+        let _ = writeln!(out, "    rules: [");
+        for rule in rules {
+            let sig = rule.signature(prog).expect("checked boundary rule");
+            let op = format!("{}.{}", rule.ext, rule.operation);
+            let _ = writeln!(
+                out,
+                "      {{ name: {:?}, line: {}, operation: {op:?},",
+                rule.name, rule.line
+            );
+            if let Some(tag) = &rule.reply {
+                let _ = writeln!(out, "        reply: {tag:?},");
+            }
+            let _ = writeln!(out, "        test($ctx, $request, $answer) {{");
+            for arg in &machine.params {
+                let name = to_camel(&arg.name);
+                let _ = writeln!(
+                    out,
+                    "          const {name} = ($ctx as {}Context).{name};",
+                    machine.name
+                );
+            }
+            for (binding, param) in rule.bindings.iter().zip(&sig.request) {
+                let bind = to_camel(binding);
+                let ty = ts_type(&param.ty);
+                if sig.local {
+                    let _ = writeln!(out, "          const {bind} = $request as {ty};");
+                } else {
+                    let field = to_camel(&param.name);
+                    let _ = writeln!(
+                        out,
+                        "          const {bind} = ($request as {{ {field}: {ty} }}).{field};"
+                    );
+                }
+            }
+            if let Some(answer) = sig.answer {
+                let ty = super::variant_payload_ts(answer).unwrap();
+                let bind = to_camel(rule.bindings.last().unwrap());
+                let _ = writeln!(out, "          const {bind} = $answer as {ty};");
+            }
+            let _ = writeln!(
+                out,
+                "          return {};",
+                super::emit_expr(&rule.predicate, sealed)
+            );
+            let _ = writeln!(out, "        }} }},");
+        }
+        let _ = writeln!(out, "    ],");
+    }
+    let _ = writeln!(out, "  }}),\n");
 }

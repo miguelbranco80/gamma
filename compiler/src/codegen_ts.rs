@@ -390,7 +390,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
     let _ = writeln!(out, "  }} }},\n");
 
-    protocol::emit(&mut out, prog, machine);
+    protocol::emit(&mut out, prog, machine, &sealed_records);
 
     // extractContext()
     let ctx_fields: Vec<String> = machine
@@ -1157,7 +1157,7 @@ fn ts_type(ty: &TypeRef) -> String {
     }
 }
 
-fn to_camel(s: &str) -> String {
+pub(crate) fn to_camel(s: &str) -> String {
     let mut out = String::new();
     let mut upper_next = false;
     for ch in s.chars() {

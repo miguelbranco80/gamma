@@ -54,6 +54,7 @@ struct Report<'a> {
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
     claims: Vec<(String, usize)>,
+    enforced: Vec<(String, String, usize)>,
     assumptions: Vec<(String, String, usize)>,
     fairness: Vec<String>,
     distinct: Option<usize>,
@@ -92,6 +93,9 @@ impl Report<'_> {
                     }
                     ContractItem::Liveness { name, line, .. } => {
                         self.claims.push((format!("Live_{name}"), *line))
+                    }
+                    ContractItem::Enforce(rule) => {
+                        self.enforced.push((rule.name.clone(), rule.target(), rule.line))
                     }
                     ContractItem::Assumes { name, text, line } => {
                         self.assumptions.push((name.clone(), text.clone(), *line))
@@ -223,6 +227,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         status: "unverified",
         diagnostics: vec![],
         claims: vec![],
+        enforced: vec![],
         assumptions: vec![],
         fairness: vec![],
         distinct: None,

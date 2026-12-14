@@ -527,6 +527,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_properties.push(tname);
                 }
+                ContractItem::Enforce(rule) => {
+                    let _ = writeln!(tla, "\\* Runtime only (outside this model): {} on {}", rule.name, rule.target());
+                }
                 ContractItem::Assumes { name, text, .. } => {
                     let _ = writeln!(tla, "\\* ASSUMES {}: {}", name, text.replace(['\r', '\n'], " "));
                 }

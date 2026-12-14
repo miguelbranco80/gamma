@@ -158,6 +158,8 @@ impl<'a> Checker<'a> {
             c.check_migrations();
             c.check_machine();
             c.check_contract();
+        } else if let Some(contract) = &prog.contract {
+            c.err("E0705", contract.line, "a contract requires a task or machine", None);
         }
         all_errors.extend(c.errors);
         all_errors
@@ -2310,13 +2312,51 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn check_rule(&mut self, rule: &BoundaryRule) {
+        let Some(sig) = rule.signature(self.prog) else {
+            self.err("E0705", rule.line, format!("unknown or unused operation or reply `{}`", rule.target()), None);
+            return;
+        };
+        let mut types: Vec<_> = sig.request.iter().map(|p| self.resolve_type_ref(&p.ty)).collect();
+        if let Some(payload) = sig.answer {
+            types.push(self.resolve_variant_payload_ty(payload));
+        }
+        if types.len() != rule.bindings.len() {
+            self.err("E0705", rule.line, format!("`{}` requires {} bindings for request and answer, found {}",
+                rule.target(), types.len(), rule.bindings.len()), None);
+            return;
+        }
+        let mut env = self.base_machine_env();
+        env.remove("now");
+        let mut names: BTreeSet<_> = env.keys().map(|name| crate::codegen_ts::to_camel(name)).collect();
+        for (binding, ty) in rule.bindings.iter().zip(types) {
+            let mapped = crate::codegen_ts::to_camel(binding);
+            if binding == "now" || mapped.is_empty() || !names.insert(mapped) || self.is_ty_linear(&ty) {
+                self.err("E0705", rule.line, format!("invalid or shadowing rule binding `{binding}`"), None);
+                return;
+            }
+            env.insert(binding.clone(), ty);
+        }
+        let ty = self.check_expr(&rule.predicate, &env, &mut BTreeMap::new(), &mut BTreeMap::new(), None, None, rule.line);
+        if ty != Ty::Bool {
+            self.err("E0705", rule.line, format!("rule `{}` must return Bool, found `{}`", rule.name, ty.display()), None);
+        }
+    }
+
     fn check_contract(&mut self) {
         let Some(contract) = &self.prog.contract else {
             return;
         };
         let event_tags: BTreeSet<String> = self.prog.events.iter().map(|e| e.tag.clone()).collect();
+        let mut names = BTreeSet::new();
         for item in &contract.items {
             match item {
+                ContractItem::Enforce(rule) => {
+                    if !names.insert(&rule.name) {
+                        self.err("E0705", rule.line, format!("duplicate enforcement rule `{}`", rule.name), None);
+                    }
+                    self.check_rule(rule);
+                }
                 ContractItem::Invariant { formula, .. } => {
                     self.check_formula(formula, &event_tags, false);
                 }

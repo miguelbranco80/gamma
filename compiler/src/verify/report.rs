@@ -34,6 +34,9 @@ impl Report<'_> {
                 string(name)
             )
         }));
+        let enforced = list(self.enforced.iter().map(|(name, target, line)| {
+            format!(r#"{{"name":{},"target":{},"line":{line}}}"#, string(name), string(target))
+        }));
         let assumptions = list(self.assumptions.iter().map(|(name, text, line)| {
             format!(
                 r#"{{"name":{},"text":{},"line":{line}}}"#,
@@ -65,7 +68,7 @@ impl Report<'_> {
         format!(
             concat!(
                 r#"{{"schema":1,"file":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
-                r#""assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
+                r#""runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
                 r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{}}}"#
             ),
             string(self.file),
@@ -73,6 +76,7 @@ impl Report<'_> {
             claims,
             diagnostics,
             trace,
+            enforced,
             assumptions,
             list(self.fairness.iter().map(|s| string(s))),
             MAX_DEFERRED,
@@ -111,6 +115,9 @@ impl Report<'_> {
         }
         for (name, line) in &self.claims {
             println!("  L{line} {name}");
+        }
+        for (name, target, line) in &self.enforced {
+            println!("  L{line} {name} on {target} (runtime only)");
         }
         for (name, text, _) in &self.assumptions {
             println!("  Assumes {name}  {text}");
