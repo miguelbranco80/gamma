@@ -151,6 +151,78 @@ test("static errors, unmodeled decisions, missing claims and missing tools never
   assert.equal(noJar.diagnostics[0].code, "E0808");
 });
 
+test("a set cannot represent two requests of one kind or a cancellation by attempt ID", async t => {
+  const { input, verify } = fixture(t);
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const app = path.join(import.meta.dirname, "exp2-payout");
+  const source = readFileSync(path.join(app, "payout.gamma"), "utf8");
+  writeFileSync(path.join(path.dirname(input), "approval.gamma"), readFileSync(path.join(app, "approval.gamma")));
+  const keep = "stay Checking { budget: None, compliance: Some(ch) }";
+  for (const [edit, code, expected] of [
+    ["cancel 2", "E0813", []],
+    ["send Checks.run_compliance(req, amount, timeout: 10s)", "E0804", [2, 3]],
+  ]) {
+    const report = verify(source.replace(keep, "{ " + edit + " " + keep + " }"));
+    assert.equal(report.status, "unverified", JSON.stringify(report.diagnostics));
+    assert.equal(report.diagnostics[0].code, code);
+    assert.ok(report.diagnostics[0].source.includes(edit));
+    assert.ok(report.claims.every(c => c.status === "unverified"));
+
+    // Observe actual rows. The normalized set of operation names erases multiplicity.
+    const binding = path.join(path.dirname(input), code + ".ts");
+    const result = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+      { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    const { payoutFlowMachine: machine } = await import(pathToFileURL(binding).href);
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: code, nowMs: () => 100 });
+    try {
+      store.createInstance(machine, "p", { req: "p", amount: 200 });
+      const first = store.claimPendingOutbox("p", 100).find(c => c.kind === "Checks.run_budget");
+      const step = store.dispatchEvent(machine, "p", {
+        kind: "Checks.run_budget::Pass", attemptId: first.attemptId, claimGen: first.claimGen,
+      });
+      assert.equal(step.accepted, true);
+      assert.equal(step.state.value.compliance.tag, "Some");
+      const rows = store.db.prepare(`SELECT attempt_id FROM outbox WHERE kind = 'Checks.run_compliance'
+        AND status IN ('Pending','Dispatched') ORDER BY attempt_id`).all();
+      assert.deepEqual(rows.map(r => r.attempt_id), expected);
+    } finally { store.close(); }
+  }
+});
+
+test("outbox coverage follows a surviving sibling through successive replacements", t => {
+  const { verify } = fixture(t);
+  const program = `module Requests
+version 1
+external API {
+  send readonly a(timeout: Duration) -> TimedOut
+  send readonly b(timeout: Duration) -> TimedOut
+  send readonly c(timeout: Duration) -> TimedOut
+}
+event { Again }
+states v1 { Open terminal Done }
+machine Requests uses API {
+  init() => { send API.a(timeout: 1s) send API.b(timeout: 1s) enter Open }
+  state Open {
+    ignore Again
+    on API.a::TimedOut => { send API.c(timeout: 1s) stay Open }
+    on API.b::TimedOut => enter Done
+    on API.c::TimedOut => { send API.a(timeout: 1s) stay Open }
+  }
+}
+contract { invariant kept: always (in Open ==> pending(API.b)) }`;
+  const good = verify(program);
+  assert.equal(good.status, "bounded", JSON.stringify(good.diagnostics));
+  for (const bad of [
+    program.replace("send API.a(timeout: 1s) stay", "send API.b(timeout: 1s) stay"),
+    program.replace("ignore Again", "on Again => { send API.a(timeout: 1s) stay Open }"),
+  ]) {
+    const report = verify(bad);
+    assert.equal(report.status, "unverified", JSON.stringify(report.diagnostics));
+    assert.equal(report.diagnostics[0].code, "E0804");
+  }
+});
+
 test("compat compares actual releases including each tree's own imports", t => {
   const { input } = fixture(t);
   const app = path.join(import.meta.dirname, "exp4-payments");

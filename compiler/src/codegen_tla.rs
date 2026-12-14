@@ -1,3 +1,5 @@
+mod outbox;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
@@ -121,8 +123,9 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             help: Some("Expose the choice in a handler after a single initial commit.".into()),
         });
     }
+    let mut outbox = outbox::Outbox::default();
     for leaf in &init_leaves {
-        check_multiplicity(leaf, &mut errors);
+        outbox.record(leaf, &[], &mut errors);
     }
     // Learn the cutoff from actual safe_until arguments, keyed by the persisted
     // payload type. Reconciling and RetryWait can share one payment record.
@@ -140,7 +143,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         for on in &state.reactions {
             let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
             for l in &ls {
-                check_multiplicity(l, &mut errors);
+                outbox.record(l, on.patterns, &mut errors);
                 for field in &l.facts.sent_deadlines {
                     deadlines.insert((payload_key(&sb.state_tag), field.clone()));
                 }
@@ -150,6 +153,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             }
         }
     }
+    outbox.check(&mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -546,21 +550,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     Ok(TlaOutput { tla, cfg, locations, fair_actions })
 }
 
-// OutboxOps represents operation presence. Two sends under the same name
-// on a single path would erase a live request before TLC even started.
-fn check_multiplicity(leaf: &LeafTransition, errors: &mut Vec<Diagnostic>) {
-    let mut seen = BTreeSet::new();
-    for op in &leaf.sent_ops {
-        if !seen.insert(op) {
-            errors.push(Diagnostic {
-                code: "E0804", line: leaf.line,
-                message: format!("unverified repeated send of `{op}` before this commit"),
-                help: Some("The model tracks operation names and would collapse these requests.".into()),
-            });
-        }
-    }
-}
-
 // A still-deferred item keeps its position but does not block later eligible items.
 fn emit_replay_guard(out: &mut String, state: &str, event: &str) {
     let _ = writeln!(out, "  /\\ replay_pending");
@@ -740,6 +729,7 @@ struct PathFacts {
     cutoff: Option<String>,
     closed: BTreeSet<String>,
     any_close: bool,
+    cancelled_at: Option<usize>,
 }
 
 impl PathFacts {
@@ -795,6 +785,11 @@ fn collect_stmt_paths(
                     } else {
                         flow.origins.remove(*name);
                     }
+                }
+            }
+            Step::Cancel { line, .. } => {
+                for (_, flow, _) in &mut paths {
+                    flow.cancelled_at = Some(*line);
                 }
             }
             Step::Close { target, .. } => {
