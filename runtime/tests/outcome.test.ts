@@ -19,13 +19,18 @@ function fixture() {
   const policy = defineOutcome(spec);
   const history = { orders: [order], results: [{ operation: "A", value: "live" }], statement };
   const calls: string[] = [];
+  let onSend = () => {};
   const source = { order(id: string) { assert.equal(id, "job"); return order; },
     statement(id: string) { assert.equal(id, order.operation); return statement; } };
   const guarded = policy.guard({ Office: {
-    async send(_: { id: string }, _ctx: SendContext) { calls.push("send"); return { tag: "Sent", value: "live" }; },
+    async send(_: { id: string }, _ctx: SendContext) { calls.push("send"); onSend(); return { tag: "Sent", value: "live" }; },
     async read(_: { id: string }, _ctx: SendContext) { calls.push("read"); return { tag: "Found", value: "live" }; },
   } }, source);
-  return { ...history, entry, order, calls, source, Office: guarded.Office, audit: () => policy.audit(history) };
+  function commit(entries: OutcomeStatement["entries"]) {
+    statement.entries = [];
+    onSend = () => { statement.entries = entries; };
+  }
+  return { ...history, entry, order, calls, source, commit, Office: guarded.Office, audit: () => policy.audit(history) };
 }
 
 test("the live order, not the example case, determines the expected result", () => {
@@ -71,6 +76,7 @@ test("guard both paths before transport and before accepting an answer", async (
   for (const op of [f.Office.send, f.Office.read])
     await assert.rejects(op({ id: "wrong" }, ctx), { name: "EvidenceError", phase: "request" });
   assert.deepEqual(f.calls, []);
+  f.commit([f.entry]);
   await f.Office.send(f.order.args, ctx);
   await f.Office.read(f.order.args, ctx);
   assert.deepEqual(f.calls, ["send", "read"]);
@@ -78,7 +84,7 @@ test("guard both paths before transport and before accepting an answer", async (
     [], [f.entry, f.entry], [{ ...f.entry, operation: "B" }], [{ ...f.entry, body: { id: "other" } }],
     [{ ...f.entry, receipt: "unrelated" }],
   ]) {
-    f.statement.entries = entries;
+    f.commit(entries);
     for (const op of [f.Office.send, f.Office.read])
       await assert.rejects(op(f.order.args, ctx), { name: "EvidenceError", phase: "reply" });
   }
@@ -93,10 +99,12 @@ test("an in-flight request cannot quietly change owners and missing must be subs
     async send(_: unknown, _ctx: SendContext) {
       f.order.operation = "B";
       f.entry.operation = "B";
+      f.statement.entries = [f.entry];
       return { tag: "Sent", value: "live" };
     },
     async read(_: unknown, _ctx: SendContext) { return { tag: "Absent" }; },
   } }, f.source);
+  f.statement.entries = [];
   await assert.rejects(service.Office.send(f.order.args, ctx), { phase: "reply" });
   await assert.rejects(service.Office.read(f.order.args, ctx), { phase: "reply" });
   f.statement.entries = [];
@@ -111,4 +119,49 @@ test("mistyped contracts, unchecked setup and empty evidence block the check", (
   assert.throws(() => defineOutcome({ ...spec, confirmed: "Pending" }), /confirmed/);
   assert.throws(() => defineOutcome(spec).audit({}), /Missing/);
   assert.throws(() => defineOutcome(spec).guard({ Office: {} }, fixture().source), /Missing adapter/);
+});
+
+test("an existing append, an incomplete statement or an overlapping call blocks the transport", async () => {
+  const f = fixture();
+  const denied = () => assert.rejects(f.Office.send(f.order.args, ctx), { name: "EvidenceError", phase: "request" });
+  await denied();
+  f.statement.entries = [];
+  f.statement.complete = false;
+  await denied();
+  assert.deepEqual(f.calls, []);
+  f.statement.complete = true;
+  const first = f.Office.send(f.order.args, ctx);
+  const racing = denied();
+  await assert.rejects(first, { phase: "reply" });
+  await racing;
+  assert.deepEqual(f.calls, ["send"]);
+  f.commit([f.entry]);
+  await f.Office.send(f.order.args, ctx);
+  await denied();
+  assert.deepEqual(f.calls, ["send", "send"]);
+});
+
+test("the generated method for an idempotent operation may repeat a matching request only", async () => {
+  const f = fixture();
+  const idempotent = defineOutcome({ ...spec, recipient: "idempotent", write: { ...spec.write, op: "Office.send_label" } });
+  const office = idempotent.guard({ Office: {
+    async sendLabel(_: unknown, _ctx: SendContext) { f.calls.push("sendLabel"); return { tag: "Sent", value: "live" }; },
+    async read() { return { tag: "Found", value: "live" }; },
+  } }, f.source).Office;
+  await office.sendLabel(f.order.args, ctx);
+  f.entry.body.id = "different";
+  await assert.rejects(office.sendLabel(f.order.args, ctx), { phase: "request" });
+  assert.deepEqual(f.calls, ["sendLabel"]);
+  f.entry.body.id = "unseen";
+  const changed = idempotent.guard({ Office: {
+    async sendLabel(_: unknown, _ctx: SendContext) {
+      f.entry.receipt = "replacement";
+      return { tag: "Sent", value: "replacement" };
+    },
+    async read() { return { tag: "Found", value: "live" }; },
+  } }, f.source);
+  await assert.rejects(changed.Office.sendLabel(f.order.args, ctx), { phase: "reply" });
+  const collision = defineOutcome({ ...spec, write: { ...spec.write, op: "Office.send_label" },
+    lookup: { ...spec.lookup, op: "Office.sendLabel" } });
+  assert.throws(() => collision.guard({ Office: office }, f.source), /Ambiguous adapter/);
 });

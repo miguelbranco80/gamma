@@ -218,3 +218,44 @@ test("a repeated write outside both samples blocks an append-only recipient", t 
   assert.equal(observed.outcomes.violation, "AtMostOnce");
   assert.deepEqual(observed.outcomes.trace.map(s => s.action), ["Start", "Commit", "Acknowledge", "Commit"]);
 });
+
+test("a guarded process reopens the real bank, blocks a second send and checks the lookup independently", async t => {
+  const { DatabaseSync } = await import("node:sqlite");
+  const source = read(join(intro, "payout.gamma"));
+  const retry = source.replace("send Bank.lookup(id,", "send Bank.pay(id, cents,").replace("enter Checking", "enter Paying");
+  const wrong = source.replace("send Bank.pay(id,", 'send Bank.pay("other",');
+  for (const [program, fault, expected] of [
+    [source, null, "matched"], [wrong, null, "inconclusive"], [retry, null, "inconclusive"],
+    [source, "UPDATE ledger SET cents = 218", "violated"],
+    [source, "INSERT INTO ledger SELECT * FROM ledger", "violated"],
+  ]) {
+    const cwd = temp(t);
+    writeFileSync(join(cwd, "client.gamma"), program);
+    const options = { cwd, timeout: 15000, encoding: "utf8" };
+    const build = spawnSync(gamma, ["build", "client.gamma", "generated.ts", "--local"], options);
+    assert.equal(build.status, 0, build.stderr);
+    function worker(phase, exit) {
+      const p = spawnSync(process.execPath, [join(intro, "guarded.mjs"), phase], options);
+      assert.ifError(p.error);
+      assert.equal(p.status, exit, p.stderr + p.stdout);
+      return p.stdout && JSON.parse(p.stdout);
+    }
+    const first = worker("first", program === wrong ? 1 : 42);
+    const ledger = new DatabaseSync(join(cwd, "bank.sqlite"));
+    try {
+      const count = () => ledger.prepare("SELECT COUNT(*) AS n FROM ledger").get().n;
+      assert.equal(count(), program === wrong ? 0 : 1);
+      if (fault) ledger.exec(fault);
+      const answer = first || worker("restart", expected === "matched" ? 0 : 1);
+      assert.equal(answer.audit.status, expected);
+      assert.deepEqual(answer.calls, program === source ? ["lookup"] : []);
+      assert.equal(count(), fault?.startsWith("INSERT") ? 2 : program === wrong ? 0 : 1);
+      assert.equal(answer.blocked, fault ? "reply" : program !== source ? "request" : undefined);
+      assert.equal(answer.value.tag, expected === "matched" ? "Paid" : fault ? "Checking" : "Paying");
+      const history = join(cwd, "observed.json");
+      writeFileSync(history, JSON.stringify(answer.history));
+      const code = { matched: 0, violated: 1, inconclusive: 2 }[expected];
+      assert.equal(run(["audit", contract, history], code).status, expected);
+    } finally { ledger.close(); }
+  }
+});

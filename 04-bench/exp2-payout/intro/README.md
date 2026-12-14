@@ -37,6 +37,12 @@ compiler/bin/gamma audit "$app/payout.outcomes.json" "$app/history.json"
 
 The [outcome rule](payout.outcomes.json) checks which order the client sent, which debit committed and which receipt the caller saw. The [control policy](payout.policy) also prohibits a blind retry. Change just the payment ID to `"other"` to see the difference. The same sequence of states now fails `AuthorizedWrite`. [Limits and evidence](../../../compiler/README.md#checking-a-business-outcome).
 
+## Stop a bad request before it reaches the bank
+
+`npm run --silent demo -- --verify` also audits both bank histories and repeats the two bad requests with [a guarded adapter](guarded.mjs). Its independent instruction maps ticket `job-8` to order `order-7` and payment `invoice-93`. The first mutation supplies the wrong payment ID. No bank call occurs. The second reopens after a successful debit and attempts another payment. The statement already contains a row for the order, so the second call is blocked. The job still requires recovery.
+
+From the checkout root after building the compiler, run `node --test --test-name-pattern="guarded process" 04-bench/outcomes.test.mjs`. The test also changes the actual bank ledger between process launches. A second debit or an extra cent prevents `Paid` through the lookup. An atomic key at the bank is still needed to exclude concurrent writers and late deliveries. [How the guard works](../../../runtime/README.md#guarding-both-routes-to-success).
+
 ## Read the machine
 
 The first command above built the compiler. From the checkout root, inspect which handlers can run in `Paying`.
@@ -96,7 +102,7 @@ Already have TLC? [Point Gamma at your jar](../../../scripts/README.md#tools) an
 mkdir -p gamma-reports
 compiler/bin/gamma verify 04-bench/exp2-payout/intro/payout.gamma \
   --policy 04-bench/exp2-payout/intro/payout.policy \
-  --require Inv_no_blind_retry --require Reach_recovered \
+  --require Inv_no_blind_retry --require Reach_recovered --require Outcome_Payment \
   --out gamma-reports/payout
 ```
 

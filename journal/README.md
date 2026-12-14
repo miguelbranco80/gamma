@@ -156,3 +156,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 90. [Two verdicts, one build](2026-12-14-two-verdicts-one-build.md) records why a single durable record can coexist with a failing progress check.
 91. [The order that matches a constant](2026-12-14-the-order-that-matches-a-constant.md) compares two passing executions with an input that the program discarded.
 92. [The unseen second write](2026-12-14-the-unseen-second-write.md) records which guarantee survives a change of example orders.
+93. [Before the second call](2026-12-14-before-the-second-call.md) runs the guard across process death and an independently edited ledger.

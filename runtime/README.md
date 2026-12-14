@@ -160,7 +160,11 @@ const client = createPayout({ db: "worker.sqlite", externals });
 
 Supply the generated constructor, your transport and two synchronous readers. `order` returns `{ operation, args }` from trusted intake. `statement` returns `{ complete, entries }` for just that operation. Each entry has the same operation, the actual committed body and a unique nonempty receipt string. Return plain JSON objects. Keep the authorization stable across restarts. Use a binding independent of the request ID being checked.
 
-The wrapper rejects a changed request before calling either method. Before admitting a positive reply it requires one matching committed row and compares the reply to that row. A missing reply variant requires a complete empty statement. Timeouts and uncertain outcomes pass through to the program. A failed check leaves recovery to Gamma. It cannot undo a write or prevent a later delivery. For a bank without synchronous evidence, collect its statement separately and call `rule.audit(history)`. The examples in the contract never authorize live traffic.
+The wrapper compares the request with the live instruction before calling either method. An append requires a complete, empty statement. With `recipient: "idempotent"`, a retry can also reuse a single matching row and must preserve its receipt. While the transport is outstanding the same wrapper rejects another write for that operation.
+
+Before admitting a positive reply the wrapper requires one matching committed row and compares the reply to that row. A missing reply variant requires a complete empty statement. Timeouts and uncertain outcomes pass through to the program. A failed check raises `EvidenceError` and leaves recovery to Gamma. The [executable example](../04-bench/exp2-payout/intro/guarded.mjs) uses separate ticket, order and payment IDs.
+
+A read before a write cannot exclude another process racing the read or an earlier request arriving later. Use an atomic uniqueness constraint at the recipient for that guarantee. The guard cannot undo a provider's commit. For a bank without synchronous evidence, collect its statement separately and call `rule.audit(history)`. The examples in the contract never authorize live traffic.
 
 [Tests](tests/outcome.test.ts) exercise the integration and the strict JSON format. See [checking an archived history](../compiler/README.md#checking-an-archived-history) for an offline command.
 

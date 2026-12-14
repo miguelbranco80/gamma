@@ -135,6 +135,8 @@ Lookup  BOUNDED · 16 states · witness reached
 Retry   COUNTEREXAMPLE · Inv_no_blind_retry
         init → Paying
         Bank.pay::UncertainCrash → Paying
+Audit   matched the lookup · caught two debits on retry
+Guard   blocked the wrong ID before payment · blocked the retry after 1 debit
 ```
 
 TLC found a way back to `Paying` with another payment queued. [See the crash handler in TLA+](04-bench/exp2-payout/intro/README.md#from-a-handler-to-tla) or [inspect the trace](04-bench/exp2-payout/intro/README.md#inspect-the-counterexample). TLC checks event order in a [finite model](compiler/README.md#assumptions-and-bounds). The bank’s behavior and the [actual amount](04-bench/exp4-payments/README.md#prove-the-payment-calculation) need their own checks.

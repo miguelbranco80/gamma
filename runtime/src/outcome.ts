@@ -1,7 +1,7 @@
 // One owner's promise, shared by the model checker, provider checks and
 // the after-the-fact audit. All substitutions copy a whole JSON value.
 import { isDeepStrictEqual as same } from "node:util";
-import { checkedSend } from "./checked-send.ts";
+import { checkedSend, EvidenceError } from "./checked-send.ts";
 import type { SendContext, SendReply } from "./types.ts";
 
 type Dict = Record<string, unknown>;
@@ -214,8 +214,22 @@ export type OutcomeSource = {
 function protect<T extends object>(spec: Contract, externals: T, source: OutcomeSource): T {
   const providers = externals as Provider;
   const wrapped: Provider = { ...providers };
+  const pending = new Set<string>();
+  const bound = new Set<string>();
+  function rows(operation: string) {
+    const records = source.statement(operation);
+    data(records);
+    statement(records);
+    return records;
+  }
   for (const field of ["write", "lookup"] as const) {
-    const [service, method] = spec[field].op.split(".") as [string, string];
+    const [service, operation] = spec[field].op.split(".") as [string, string];
+    // Match the generated TypeScript adapter method, including snake_case.
+    const method = operation.replace(/_+([A-Za-z0-9])?/g, (_, c) => c?.toUpperCase() ?? "")
+      .replace(/^[A-Z]/, c => c.toLowerCase());
+    const route = service + "." + method;
+    need(!bound.has(route), "Ambiguous adapter method " + route);
+    bound.add(route);
     const host = providers[service];
     const send = host?.[method];
     need(host && Object.hasOwn(host, method) && typeof send === "function", "Missing adapter " + spec[field].op);
@@ -224,24 +238,41 @@ function protect<T extends object>(spec: Contract, externals: T, source: Outcome
       data(item);
       order(item);
       const vars = { args: item.args, values: item.values ?? {} };
-      return checkedSend(send!.bind(host), {
-        authorize: request => same(request, expand(spec[field].request, vars)),
+      let existing: string | undefined;
+      const attempt = checkedSend(send!.bind(host), {
+        authorize(request) {
+          if (!same(request, expand(spec[field].request, vars))) return false;
+          if (field === "lookup") return true;
+          const records = rows(item.operation);
+          if (!records.complete) return false;
+          if (!records.entries.length) return true;
+          const [row] = records.entries;
+          existing = row?.receipt;
+          return spec.recipient === "idempotent" && records.entries.length === 1 &&
+            row?.operation === item.operation && same(row.body, request);
+        },
         verify(_, result, { instanceId }) {
           if (result.tag === "TimedOut" || result.tag === "UncertainCrash") return true;
           if (!same(item, source.order(instanceId))) return false;
-          const records = source.statement(item.operation);
-          data(records);
-          statement(records);
+          const records = rows(item.operation);
           if (!records.complete) return false;
           if (!records.entries.length) return field === "lookup" && !!spec.lookup.missing &&
             same(result, expand(spec.lookup.missing, vars));
           const [row] = records.entries;
           if (!row || records.entries.length !== 1 || row.operation !== item.operation) return false;
+          if (existing !== undefined && existing !== row.receipt) return false;
           const expected = instantiate(spec, { ...item, receipt: row.receipt });
           return same(row.body, expected.write.request) &&
             same(result, field === "write" ? expected.write.ok : expected.lookup.found);
         },
-      })(args, ctx);
+      });
+      if (field === "lookup") return attempt(args, ctx);
+      // Serial within this wrapper only. Other workers and delayed
+      // requests still need a unique constraint at the recipient.
+      if (pending.has(item.operation)) throw new EvidenceError("request");
+      pending.add(item.operation);
+      try { return await attempt(args, ctx); }
+      finally { pending.delete(item.operation); }
     }
     wrapped[service] = { ...wrapped[service], [method]: run };
   }
