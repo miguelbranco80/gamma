@@ -40,6 +40,11 @@ export function renderSummary(results) {
     summary.push("", "### Request proofs", "",
       `Lean checked ${r.goals} theorems over ${r.checks} command projections and ${r.controls} paired controls. Each control proves rejection before and admission after one change. Compiled predicates and Lean agree in ${r.cases} comparisons. Pairing the changed publisher with the original proof exposes ${r.disagreements} different answers. See requests/report.json. The history theorem assumes a current base comparison and fresh revisions.`);
   }
+  for (const r of results.filter(r => r.outcomeCases && r.ok)) {
+    summary.push("", "### Observable business outcomes", "",
+      `For Payout and Pi we ran ${r.models} finite model checks and ${r.outcomeCases} local recipient histories with ${r.kills} process kills. The audit found ${r.violations} expected violations. A crash before a debit ended in review and remains inconclusive. The payment ID guard runs in the client. TLC abstracts the ID.`,
+      "", `Lean proved unique, authorized commits for a model with fixed approvals and atomic insertion. SQLite agreed on ${r.comparisons} short payment histories. Weakening receipt lookup kept every ledger unchanged and gave ${r.stale} false acknowledgments. See outcomes/decisions, outcomes/histories and outcomes/proof.`);
+  }
   for (const r of results.filter(r => r.workerModels && r.ok)) {
     summary.push("", "### Managed worker", "",
       `TLC checked ${r.workerModels} finite applications and ${r.controls} model controls. SQLite agreed on ${r.snapshots} projected snapshots and ${r.deliveries} separate deliveries. A changed payment ID passed the projection and failed the independent request check. See worker/results.json and each comparison.json.`);

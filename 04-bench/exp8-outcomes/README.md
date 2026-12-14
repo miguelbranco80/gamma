@@ -132,3 +132,15 @@ The second condition rules out a recipient that silently discards all requests. 
 [The comparison](cases.mjs) ran the SQLite implementation on all 259 histories of length zero through three over six requests. Two are approved, two swap IDs, one changes the amount and one uses an unknown operation. Lean checked the ordered commits and the last reply against each run using `by decide`. I then removed the body comparison **only from the receipt query**. All 259 histories kept the same rows. In 36, the recipient falsely acknowledged a conflicting request. Lean checked all 36 disagreements. For example, A pays `case-1` and then submits `case-2` under A. The broken query returns the receipt for `case-1`.
 
 That last test requires the request paired with its reply. A statement plus a final receipt for the authorized operation can still look correct. Keep per-attempt evidence when the promise includes rejecting conflicting requests.
+
+## What does CI retain?
+
+[The full verification run](../../scripts/README.md) runs all three experiments and the adapter, audit and concurrency tests. Under each `gamma-reports/verify-*/outcomes/` directory, start with `decisions/results.json`, `histories/results.json` and `proof/report.json`. For the three files to compare in a single case, open `orders.json`, `calls.json` and `evidence.json`. The first states the authorization. The second records what reached the adapter. The third contains the recipient statement and caller results.
+
+[The CI audit](../../scripts/outcome-evidence.mjs) pins the reviewed rules, checks the TLC logs and required witnesses, reads each recipient database independently, recomputes the verdict and checks the generated Lean statements against the recorded SQL cases. [Eighteen controls](../../scripts/outcome-controls.mjs) alter private copies of a passing run. A missing caller, a report and order file changed together, an incomplete TLC log or a missing theorem must fail. To repeat the audit locally on the same checkout, supply one run's `outcomes` directory.
+
+```sh
+node scripts/outcome-controls.mjs gamma-reports/verify-EXAMPLE/outcomes
+```
+
+Replace `verify-EXAMPLE` with the run directory printed by `npm run verify`. This checks the consistency of the test evidence. It cannot authenticate a production bank statement or establish whether the caller was authorized to issue the order.

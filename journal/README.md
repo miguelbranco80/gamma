@@ -150,3 +150,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 84. [Two calls, one debit](2026-12-14-two-calls-one-debit.md) replays the broken handlers against a recipient that recognizes the authorization.
 85. [What a receipt answers](2026-12-14-what-a-receipt-answers.md) separates a theorem about committed rows from a claim about the request that got a receipt.
 86. [The unchecked way to Paid](2026-12-14-the-unchecked-way-to-paid.md) checks a recovery path that bypassed the integration's first refusal.
+87. [Two copies of the same mistake](2026-12-14-two-copies-of-the-same-mistake.md) records why the CI check compares orders and caller counts to independent expectations.

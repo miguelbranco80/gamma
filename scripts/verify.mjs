@@ -328,6 +328,32 @@ function composition() {
   }
 }
 
+async function outcomeChecks() {
+  const app = "04-bench/exp8-outcomes/";
+  const dest = path.join(out, "outcomes");
+  mkdirSync(dest);
+  const tests = ["audit", "recipient", "boundary"].map(name => app + name + ".test.mjs");
+  const passed = [
+    gate("Business audit, concurrent deliveries and checked recovery", process.execPath, "--test", ...tests),
+    gate("Payout and Pi command policies", process.execPath, app + "decisions.mjs", path.join(dest, "decisions")),
+    gate("Payout and Pi recipient histories", process.execPath, app + "histories.mjs", path.join(dest, "histories")),
+    gate("Lean payment history and receipt comparisons", process.execPath, app + "prove.mjs", path.join(dest, "proof")),
+  ];
+  const entry = { name: "Observable business outcomes", ok: false };
+  if (passed.every(Boolean)) {
+    try {
+      // A changed example may stop a mutation from applying. Keep
+      // that failure local so unrelated checks still run and report.
+      const { outcomeEvidence } = await import("./outcome-evidence.mjs");
+      const { outcomeControls } = await import("./outcome-controls.mjs");
+      Object.assign(entry, outcomeEvidence(dest), { rejectedArchives: outcomeControls(dest), ok: true });
+    } catch (error) {
+      annotate("scripts/outcome-evidence.mjs", 1, "Review outcome evidence. " + String(error).slice(0, 700));
+    }
+  }
+  results.push(entry);
+}
+
 function workerChecks() {
   const folder = "04-bench/exp7-pi/driver/model/";
   for (const [name, file, target, audit] of [
@@ -363,6 +389,7 @@ try {
     }
     composition();
     sharedComposition();
+    await outcomeChecks();
     workerChecks();
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");

@@ -114,7 +114,7 @@ function trial(name, { subject = "guarded", orders = [a], fault = "", cut = "", 
 }
 
 try {
-  trial("original");
+  trial("original", { subject: "payout" });
   trial("recovered", { cut: "after" });
   trial("unknown", { cut: "before" }, null, 1, 0, 1);
   trial("wrong-id", { subject: "wrongId" }, "wrong-id");
