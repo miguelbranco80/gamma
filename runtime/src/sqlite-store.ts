@@ -561,7 +561,9 @@ export class SqliteGammaStore {
         throw new Error("Only a reply can carry outbox identifiers");
       } else if (machine.inputs) {
         const domain = event.timerId === undefined ? machine.inputs.events : machine.inputs.timers;
-        if (!domain.has(event.kind)) throw new Error("Invalid input channel for " + event.kind);
+        if (!domain.has(event.kind) || (event.timerId === undefined && machine.inputs.timers.has(event.kind))) {
+          throw new Error("Invalid input channel for " + event.kind);
+        }
       }
 
       // 1. Deduplicate external eventId

@@ -146,6 +146,7 @@ impl<'a> Checker<'a> {
             cur_states: BTreeMap::new(),
             errors: Vec::new(),
         };
+        c.errors.extend(crate::ambiguity::check(prog));
         c.index();
         c.check_type_rules();
         c.check_functions();

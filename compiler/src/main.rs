@@ -1,3 +1,4 @@
+mod ambiguity;
 mod ast;
 mod checker;
 mod codegen_tla;

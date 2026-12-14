@@ -110,7 +110,7 @@ migrate v1 -> v2 {
   ...
 }
 ```
-When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing the previous schema or a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error.
+When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing the previous schema or a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error. Each schema, state and migration must be unique. Migration arms can name only real previous states, once each (`E0403`).
 
 ### 8. `machine` (the transition rules)
 ```gamma
@@ -127,6 +127,7 @@ machine Billing(id: String) uses Bank {
 - **Immutable config:** parameters on `machine Name(id: String)` are saved once and readable in every handler.
 - **`init() => { ... }`** runs once on creation and enters the starting state.
 - **`state Name(binding)`** handles events while paused in `Name`; optional `after <duration> => <TimerEvent>` arms a durable timer.
+- A timer cannot share its name with a public event. Each state has one block and at most one rule per input, including `ignore` and `defer`. Event, operation and reply names must be distinct within their own declarations (`E0608`).
 - **Total event coverage:** inside every non-terminal `state`, every global event, state timer, and in-flight `send` reply must be accounted for (`E0602`) using one of three keywords:
   - **`on Event => ...`** — handle it now (replies match as `Bank.charge::Paid` or grouped `Bank.charge::{TimedOut | UncertainCrash}`).
   - **`defer Event`** — queue it durably and replay it automatically when the machine `enter`s a state.

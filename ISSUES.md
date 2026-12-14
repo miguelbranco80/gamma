@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **Conflicting handler and migration names.** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
+
 - [ ] **Starting work without a tracked obligation.** Both checks can be sent with no compliance handle. Budget success then looks sufficient to advance. [Paired edits](04-bench/safety-attribution.md#which-nearby-mistakes-did-get-caught) distinguish this from dropping an already created handle. Require evidence of both successes for the same intent even if a check is omitted entirely.
 - [x] **Computed refinements at sends (`210f924`).** Direct refined parameters are checked before committing a command. [Two amount controls](journal/2026-12-14-computed-amounts.md) distinguish a computed zero from an unchanged amount. Nested fields and arithmetic overflow still need separate checks.
 

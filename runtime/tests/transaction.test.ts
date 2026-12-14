@@ -127,3 +127,27 @@ test("eager upgrades preserve the entire store when one pending delivery is stra
   assert.equal(store.findDueTimers("b", 22).length, 1);
   assert.equal(store.claimPendingOutbox("b", 22).length, 1);
 });
+
+test("a legacy public event cannot bypass a colliding timer deadline", t => {
+  let now = 10;
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => now });
+  t.after(() => store.close());
+  const machine: typeof example = {
+    ...example, terminalTags: new Set(["Done"]),
+    inputs: { events: new Set(["Expired"]), timers: new Set(["Expired"]), replies: new Set() },
+    init(n) {
+      return { entered: true, nextState: { tag: "Waiting", value: { n } }, outboxCmds: [],
+        timers: [{ name: "Expired", delayMs: 3600000 }], emits: [], cancelledAttempts: [] };
+    },
+    step(state) {
+      return { entered: true, nextState: { tag: "Done", value: state.value },
+        timers: [], outboxCmds: [], emits: [], cancelledAttempts: [] };
+    },
+  };
+  store.createInstance(machine, "one", 1);
+  assert.throws(() => store.dispatchEvent(machine, "one", { kind: "Expired" }), /Invalid input channel/);
+  assert.equal(store.getState("one")?.state.tag, "Waiting");
+  now += 3600000;
+  const timer = store.findDueTimers("one", now)[0]!;
+  assert.equal(store.dispatchEvent(machine, "one", { kind: "Expired", timerId: timer.timerId }).state.tag, "Done");
+});
