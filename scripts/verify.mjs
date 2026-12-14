@@ -3,6 +3,7 @@
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
+import { requestEvidence } from "./request-evidence.mjs";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -328,6 +329,12 @@ try {
     compatibility();
     observations();
     calculations();
+    const proofs = path.join(out, "requests");
+    if (gate("Lean request predicates", process.execPath, "04-bench/request-proofs/verify.mjs", "--out", proofs)) {
+      const evidence = requestEvidence(proofs);
+      results.push(evidence);
+      if (!evidence.ok) annotate("04-bench/request-proofs/claims.mjs", 1, "Review request theorems or missing evidence");
+    }
     for (const program of programs) verify(program);
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);

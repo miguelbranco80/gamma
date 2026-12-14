@@ -12,6 +12,8 @@ The last line gives a fresh evidence directory. Pass `--out NEW_DIR` to keep it 
 
 [The command](../../compiler/README.md#checking-request-rules) reads every request-side `enforce` predicate for the selected operation. [The harness](verify.mjs) combines those definitions with [independent statements](claims.mjs). Eleven projections cover every request target in [parallel payout](../exp2-payout/payout.gamma), [the publisher](../exp5-publish/publish.gamma) and [its worker](../exp5-publish/indexer.gamma). Both predicates on `Repository.apply` must hold. A proof uses a separate Lean type check for the required theorem and a `#print axioms` audit. The only allowed axiom for these statements is `propext`.
 
+The [CI evidence check](../../scripts/request-evidence.mjs) pins the statement file and history definition. It requires the original sources and the proof files for every command and negative control. The `requests/` directory in the CI artifact contains 15 theorem audits for the original projections and six audits for the paired controls.
+
 ## A history of any finite length
 
 [History](History.lean.in) records successful committed edits on a single channel. The head is the current revision. The list contains the bases consumed by accepted edits. The program checks that the edit matches the queued change and that the worker's decision agrees with its observation. Two conditions come from the recipient.
