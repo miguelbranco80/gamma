@@ -14,6 +14,7 @@
   "scripts": {
     "hello": "node scripts/hello.mjs",
     "verify": "node scripts/verify.mjs",
+    "tools:tlc": "node scripts/prepare-tlc.mjs",
     "tools:lean": "bash scripts/prepare-lean.sh",
     "build:compiler": "npm --workspace @gamma/cli run build",
     "test": "cargo test --manifest-path compiler/Cargo.toml && npm --workspace @gamma/runtime test && npm --workspace gamma-exp1-scheduler test && npm --workspace gamma-exp2-payout test && npm --workspace gamma-exp4-payments test && npm --workspace gamma-exp5-publish test",

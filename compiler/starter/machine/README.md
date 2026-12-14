@@ -12,7 +12,7 @@ The [machine](main.gamma) reacts to two events. [The caller](demo.mjs) tries to 
 
 ## Change the rules
 
-Replace `ignore Collect` in `Expected` with `on Collect => { enter Collected("unknown") }`. Run `gamma check main.gamma` and `npm test`. The program compiles. The early pickup now fails the test. With Java and TLC installed, `npm run verify` checks the [owner policy](main.policy). It should report `Inv_arrive_first` and show the early `Collect`. Restore the original line. The policy also requires one successful path to collection.
+Replace `ignore Collect` in `Expected` with `on Collect => { enter Collected("unknown") }`. Run `gamma check main.gamma` and `npm test`. The program compiles. The early pickup now fails the test. With Java 21 and TLC installed (`npm run tools:tlc` from the Gamma checkout), `npm run verify` checks the [owner policy](main.policy). It should report `Inv_arrive_first` and show the early `Collect`. Restore the original line. The policy also requires one successful path to collection.
 
 ## Adapt it
 

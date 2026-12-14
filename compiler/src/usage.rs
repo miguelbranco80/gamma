@@ -13,7 +13,7 @@ const COMMANDS: &[(&str, &str, &str)] = &[
     ("run", "<task.gamma> --db <file> --adapters <module> [--writer <file.gamma>] [--manual]",
      "Serve a keyed task with a public view. The adapter must export createAdapters({ db }).\nRead one JSON command per line on stdin. Commands: submit, status, cancel.\nWith --manual, step drives one sweep and flush starts a local batch. EOF closes the service.\nExample: gamma run main.gamma --db jobs.sqlite --adapters adapters.mjs --manual"),
     ("verify", "<file.gamma> [--policy <file.policy>] [--require NAME] [--json] [--out NEW_DIR]",
-     "Check the finite TLA+ model with Java and TLC. Repeat --require for each Inv_, Live_ or Reach_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
+     "Check the finite TLA+ model with Java and TLC. From the checkout install TLC with npm run tools:tlc. Repeat --require for each Inv_, Live_ or Reach_ name.\nOnly BOUNDED passes. UNVERIFIED means a check could not be established.\nUse --out with a new directory to keep report.json, the model, tlc.log and witness logs.\nExample: gamma verify main.gamma --policy main.policy --require Inv_check_first --require Reach_can_print"),
     ("compat", "<previous.gamma> <candidate.gamma> [--json]",
      "Compare declared schemas, public views, pending commands and their handlers across releases."),
     ("observe", "<task.gamma> --contract <promises.json> [--json] [--out NEW_DIR]",

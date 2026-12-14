@@ -231,7 +231,7 @@ impl Report<'_> {
             .unwrap_or_else(|| PathBuf::from("tools/tla2tools.jar"));
         let jar = jar
             .canonicalize()
-            .map_err(|e| format!("cannot open {} ({e}). Set TLC_JAR.", jar.display()))?;
+            .map_err(|e| format!("cannot open {} ({e}). Run npm run tools:tlc from the Gamma checkout or set TLC_JAR to the absolute jar path.", jar.display()))?;
         let workspace = tlc::Workspace::new().map_err(|e| e.to_string())?;
         let outcome = workspace
             .run(&jar, name, &model, opts.out.as_deref())

@@ -12,7 +12,7 @@ gamma explain main.gamma Printing
 
 Try changing `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Run `gamma check main.gamma` and then `npm test`. The change is well typed. The test shows an unknown parcel reaching the printer. Restore the original line before continuing.
 
-If Java and TLC are installed, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The model observes the order of events. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.
+For optional verification, use Java 21 and run `npm run tools:tlc` at the Gamma checkout root. Inside your project, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The model observes the order of events. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.
 
 If several caller events drive the workflow, try `gamma new --machine pickup` in a fresh directory. This starts with named states and a JavaScript caller for the generated event methods.
 

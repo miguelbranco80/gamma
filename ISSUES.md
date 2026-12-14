@@ -91,7 +91,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **Missing instance ID leaks a SQLite binding error.** A JavaScript caller following the runtime overview invoked `runner.pump()`. It needs a string ID. Reject the missing argument at both pump entry points with a useful diagnostic.
+- [x] **Missing instance ID leaks a SQLite binding error (`0fd9a20`).** A JavaScript caller following the runtime overview invoked `runner.pump()`. Both pump entry points now identify the required argument in the error message.
 
 - [x] **A failed transport releases its pump early (`44d77eb`).** [Two raw transports](runtime/tests/siblings.test.ts) also show that mutating an attempt ID can redirect a reply to an active sibling. The pump now keeps routing private and waits for the final local outcome.
 - [x] **Pending tickets can lose their wait (`a12c4a1`).** A [restart probe](journal/2026-12-14-missing-wait.md) reopened mismatched operation keys and stranded a suspended ticket by changing one flag. The service now checks identity, terminal state and outstanding calls before recovery.

@@ -57,6 +57,7 @@ gamma/
 
 ```bash
 npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime` workspaces
+npm run tools:tlc         # once with curl, or point TLC_JAR at an existing jar
 npm run tools:lean        # once on Apple silicon or Linux x86-64, or set LEAN to Lean 4.22.0
 npm run verify            # full local and CI checks, needs Lean, Java and TLC (see below)
 npm run build:compiler    # compiles Rust `gamma` binary in compiler/

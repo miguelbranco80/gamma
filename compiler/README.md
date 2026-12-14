@@ -193,7 +193,7 @@ A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, pas
 
 ## Checking a contract
 
-Install a JDK and supply `TLC_JAR` as an absolute path or place the jar at `tools/tla2tools.jar`. Run the following after building the compiler at the root.
+Install a JDK (CI uses 21) and run `npm run tools:tlc` from the checkout with curl. For offline installation, supply `TLC_ARCHIVE` pointing at the same release. To use another jar, set `TLC_JAR` to its absolute path. Run the following after building the compiler at the root.
 
 ```bash
 npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_approval
