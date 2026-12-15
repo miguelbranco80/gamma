@@ -3,18 +3,24 @@
 mod cycles;
 use super::{claims::Claims, dot, Problem, State, TlaOutput};
 use crate::ast::{ContractItem, ExternalOp, Formula, Program};
+use crate::codegen_tla::{numbers::Update, Route};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 enum Fair<'a> {
-    Clock(bool),
-    Timer(&'a str, u8),
+    Clock,
+    Timer(&'a str),
     Replay(&'a str, &'a str),
-    Answer(&'a str, &'a str, bool),
+    Answer(&'a str, &'a str),
     Specific(&'a str, &'a str),
 }
 
-fn network(p: &Program, m: &TlaOutput, graph: &dot::Graph) -> cycles::Graph {
+fn network(
+    p: &Program,
+    m: &TlaOutput,
+    graph: &dot::Graph,
+    routes: &BTreeMap<&str, &Route>,
+) -> cycles::Graph {
     let mut net = cycles::Graph::new(graph.nodes.len());
     let indices: BTreeMap<_, _> = graph
         .nodes
@@ -57,44 +63,62 @@ fn network(p: &Program, m: &TlaOutput, graph: &dot::Graph) -> cycles::Graph {
     for (i, node) in graph.nodes.values().enumerate() {
         let tag = node.state.tag.as_str();
         for (&label, to) in &node.steps {
+            // Reconstruct the end of a pending obligation directly from
+            // the event and commit. Never read a generation bit or WF
+            // expression to decide which schedules are fair.
             let mut groups = vec![];
             if label == "ClockAdvancePastSafe" {
-                groups.push(Fair::Clock(node.state.cutoff_turn.unwrap_or(false)));
+                groups.push(Fair::Clock);
             } else if let Some(loc) = m.locations.get(label) {
                 let event = loc.event.as_str();
-                if node.state.replay {
+                let s = &node.state;
+                if s.replay {
                     groups.push(Fair::Replay(tag, event));
-                } else if timers.get(tag) == Some(&event) {
-                    groups.push(Fair::Timer(tag, node.state.timer.unwrap_or(1)));
-                } else if let Some((op, _)) = event.split_once("::") {
-                    // A timeout or an ignored answer can settle the same
-                    // request. Progress of a particular reply is stronger.
-                    if remote.contains(op) && !timers.contains_key(tag) {
-                        // Derive this from the actual generation. Where
-                        // only an answer flips it, a flip already fulfills
-                        // fairness. A cancellation can interrupt it instead.
-                        let turn = node
-                            .state
-                            .retry_turns
-                            .as_ref()
-                            .is_some_and(|s| s.contains(op));
-                        groups.push(Fair::Answer(tag, op, turn));
+                } else {
+                    let route = routes.get(label);
+                    let entered = route.is_some_and(|r| r.entered);
+                    let answer = event.split_once("::").map(|pair| pair.0);
+                    if let Some(timer) = timers.get(tag) {
+                        if s.timer != Some(0) && (event == *timer || entered) {
+                            groups.push(Fair::Timer(tag));
+                        }
+                    } else {
+                        for op in &s.pending {
+                            if remote.contains(op) && (entered || answer == Some(op)) {
+                                groups.push(Fair::Answer(tag, op));
+                            }
+                        }
                     }
-                    if label.starts_with("Step_")
-                        && (explicit.contains(event) || explicit.contains(op))
-                    {
-                        groups.push(Fair::Specific(tag, event));
+                    if let (Some(r), Some(field)) = (route, &m.clock.field) {
+                        if !s.past
+                            && m.clock.states.contains(tag)
+                            && m.clock.states.contains(&r.to)
+                            && matches!(r.fields.get(field), Update::After(_))
+                        {
+                            groups.push(Fair::Clock);
+                        }
+                    }
+                    if let Some(op) = answer {
+                        if label.starts_with("Step_")
+                            && (explicit.contains(event) || explicit.contains(op))
+                        {
+                            groups.push(Fair::Specific(tag, event));
+                        }
                     }
                 }
             }
-            net.step(
-                i,
-                indices[to],
-                groups.into_iter().map(|group| {
-                    let next = ids.len();
-                    *ids.entry(group).or_insert(next)
-                }),
-            );
+            let completed = groups.into_iter().map(|group| {
+                let next = ids.len();
+                *ids.entry(group).or_insert(next)
+            });
+            let dest = indices[to];
+            if i == dest {
+                for group in completed {
+                    net.retire(i, group);
+                }
+            } else {
+                net.step(i, dest, completed);
+            }
         }
     }
     net
@@ -176,6 +200,7 @@ pub(super) fn check(
     m: &TlaOutput,
     g: &dot::Graph,
     claims: &Claims,
+    routes: &BTreeMap<&str, &Route>,
 ) -> Result<usize, Problem> {
     let rules: Vec<_> = p
         .contract
@@ -193,7 +218,7 @@ pub(super) fn check(
     if rules.is_empty() {
         return Ok(0);
     }
-    let net = network(p, m, g);
+    let net = network(p, m, g, routes);
     let states: Vec<_> = g.nodes.values().map(|n| &n.state).collect();
     for &(name, f, line) in &rules {
         if let Some(i) = clause(f, claims, &states, &net)

@@ -387,7 +387,10 @@ generations then have separate default delivery conditions. A sibling’s
 answer can interrupt this request by reentering. A sibling retry on `stay`
 leaves the other request alone. [SQLite comparisons](../04-bench/attempts.test.mjs)
 include 100 successes arriving after their requests were cancelled.
-An explicit `fair API.fetch::Ok` still applies to the continuously enabled
+The [progress audit](src/verify/coverage/progress.rs) derives retirement
+from actual trigger and commit data, independently of the generation bits.
+[Lean checks](../04-bench/counter-proofs/README.md#when-one-bit-is-enough)
+when these interpretations agree. An explicit `fair API.fetch::Ok` still applies to the continuously enabled
 handler across replacements and needs its own environmental justification.
 
 A valid remote reply settles its own request even when ignored. The state, timers, other requests and `seen` / `seen_since` facts survive unchanged. A machine that ignores a timeout can run out of ways to finish. The [ignored reply control](../04-bench/verify-cli.test.mjs) checks a single request and a pair of concurrent requests.

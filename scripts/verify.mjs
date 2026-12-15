@@ -193,7 +193,7 @@ function controlMutations() {
       "promotion:", "target:", "startup only:", "source progress Live_finishes admits a fair violation",
       "old fairness:", "lost generation:", "old date:", "coupled expiry:", "cutoff differs",
       "no Step_Open_API_a__Expired successor", "source progress Live_deadline admits a fair violation",
-      "cancelled stream:", "hidden cancellation:", "source progress Live_answer admits a fair violation", "retry generation differs"
+      "cancelled stream:", "hidden cancellation:", "missing analysis:", "source progress Live_answer admits a fair violation", "retry generation differs"
     ].every(message => log.includes(message));
   if (!ok) console.error(log);
   results.push({ name: "Input and transition checks on changed exports", ok });
@@ -420,7 +420,7 @@ try {
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);
     }
-    gate("Lean payment paths and counter arithmetic", process.execPath,
+    gate("Lean payment paths, counters and weak fairness", process.execPath,
       "04-bench/counter-proofs/verify.mjs", path.join(out, "PayoutFlow"),
       path.join(out, "policy-PayoutFlow"), path.join(out, "counter-proof"));
     composition();

@@ -1,5 +1,5 @@
 //! Infinite suffixes in a finite graph with implicit stuttering and
-//! weak fairness on state-changing actions. See the study in
+//! weak fairness on source obligations. See the study in
 //! 02-studies/verification-coverage.md, "Infinite paths in a finite graph".
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) struct Graph {
     next: Vec<Vec<usize>>,
     prev: Vec<Vec<usize>>,
-    // A promise is enabled iff it has a changing successor. Keep all
+    // A changing successor or real retirement can satisfy a promise. Keep all
     // successors here, including exits from the component being tested.
     enabled: Vec<BTreeMap<usize, BTreeSet<usize>>>,
 }
@@ -32,6 +32,13 @@ impl Graph {
         for group in groups {
             self.enabled[from].entry(group).or_default().insert(to);
         }
+    }
+
+    // A source-level delivery or replacement can retire an obligation
+    // even if a faulty export forgets to change the generation bit. A
+    // genuine labelled event is distinct from implicit stuttering.
+    pub fn retire(&mut self, at: usize, group: usize) {
+        self.enabled[at].entry(group).or_default().insert(at);
     }
 
     // Iterative Kosaraju. Restrict the search to states consistent with

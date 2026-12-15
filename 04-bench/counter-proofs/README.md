@@ -68,3 +68,27 @@ For the arithmetic lemmas the allowed standard dependencies are `propext`,
 still report none. The decoder, association of variables to source fields
 and host numeric representation are outside the proof. Negative numbers,
 arbitrary arithmetic and host overflow have no precision claim here.
+
+## When one bit is enough
+
+The [generation theorem](Generation.lean) applies to arbitrary infinite
+sequences of eligible steps, deliveries and cancellations. One expression
+checks weak fairness for each of two marks on a waiting slot. Another
+requires a continuously eligible slot eventually to be served or have its
+current item replaced. [The suffix argument](../../02-studies/verification-coverage.md#fairness-and-replacement)
+explains why these agree under two conditions.
+
+* An eligible item that stays eligible without service or cancellation keeps its mark.
+* Replacing an eligible item without serving it flips the mark if the next item is eligible.
+
+An actual delivery may also flip the mark. A proof of the equivalence and
+two counterexamples to dropping the conditions use no axioms. The command
+above also checks these proofs. CI stores `Generation.lean` and its log
+with the other certificates.
+
+The [Rust progress check](../../compiler/src/verify/coverage/progress.rs)
+uses the actual handler and commit to identify delivery and replacement.
+The [TLA+ generator](../../compiler/src/codegen_tla/attempts.rs) uses turns.
+The [edge audit](../../compiler/src/verify/coverage/effects.rs) separately
+checks the bit updates. The theorem is conditional and does not certify
+the Rust implementation, eligibility calculation or environmental promise.

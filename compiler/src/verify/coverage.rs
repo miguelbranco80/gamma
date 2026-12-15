@@ -263,6 +263,7 @@ pub(super) fn check<'a>(
     }
     let mut inputs = 0;
     let mut open_guards = BTreeSet::new();
+    let mut routes = BTreeMap::new();
     for (&from, node) in &graph.nodes {
         let s = &node.state;
         claims.invariants(s)?;
@@ -278,7 +279,9 @@ pub(super) fn check<'a>(
             let Input { event, line } = &expected[key];
             enabled.insert(key);
             let next = &graph.nodes[&to].state;
-            effects::step(p, model, s, next, key, label, &expected[key])?;
+            if let Some(route) = effects::step(p, model, s, next, key, label, &expected[key])? {
+                routes.insert(label, route);
+            }
             let handled = key.starts_with("Step_") || key.starts_with("Replay_");
             if !claims.history(Some(s), handled.then_some(event), next) {
                 return Err((
@@ -324,7 +327,7 @@ pub(super) fn check<'a>(
             edges: graph.edges,
             inputs,
             invariant_checks: distinct * claims.safety_count(),
-            progress_checks: progress::check(p, model, &graph, &claims)?,
+            progress_checks: progress::check(p, model, &graph, &claims, &routes)?,
             witness_steps: 0,
             open_guards,
         },

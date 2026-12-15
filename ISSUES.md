@@ -50,7 +50,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **A new request can replace the one owed an answer.** A caller reentered the same state, cancelling and recreating a request 100 times. Every previous success was stale. The old model required an answer even across these cancellations.
+- [x] **A new request can replace the one owed an answer (`7952a96`).** A caller reentered the same state, cancelling and recreating a request 100 times. Every previous success was stale. The old model required an answer even across these cancellations.
 - [x] **Clock truth can survive its deadline (`6410b2c`).** Replacing a saved cutoff after expiry left the model’s old `past_safe_until` bit set. SQLite took a path the [exporter](compiler/src/codegen_tla.rs) had ruled out. The [projection](compiler/src/codegen_tla/clock.rs) now distinguishes renewal, preservation and independent queued expiry.
 
 - [x] **A lease acquired after startup (`3c60a03`).** The previous model could certify that no resource was live while a newly acquired lease was durable. [The controls](04-bench/resources.test.mjs) cover direct construction, mixed layouts and replacement.

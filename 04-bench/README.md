@@ -28,7 +28,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Deadline tests](deadlines.test.mjs) check the runner’s automatic replies and reopen pending requests just before, at and after a cutoff. Run `node --test 04-bench/deadlines.test.mjs` with the same tools.
 
-[Payment path proofs](counter-proofs/README.md) use Lean to check a fifth request and rule out a sixth on the ordinary Payout graph without the owner counter.
+[Payment path proofs](counter-proofs/README.md) use Lean to check a fifth request and rule out a sixth on the ordinary Payout graph without the owner counter. A [separate lemma](counter-proofs/README.md#when-one-bit-is-enough) checks when a single bit suffices for weak fairness.
 
 [Send counts](counts.test.mjs) compare the number of commands issued with both the archived graph and the SQLite outbox across seven Payout variants. Separate paging controls compare all six operators before and after the modeled counter saturates. Run `node --test 04-bench/counts.test.mjs` with the same tools.
 

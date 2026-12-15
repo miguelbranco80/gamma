@@ -167,15 +167,15 @@ fn branch<'m>(
         .nth(index)
 }
 
-pub(super) fn step(
+pub(super) fn step<'m>(
     p: &Program,
-    m: &TlaOutput,
+    m: &'m TlaOutput,
     s: &State,
     next: &State,
     key: &str,
     label: &str,
     input: &Input,
-) -> Result<(), Problem> {
+) -> Result<Option<&'m Route>, Problem> {
     let event = &input.event;
     let error = |what: &str| {
         (
@@ -276,7 +276,7 @@ pub(super) fn step(
     if turn != next.timer {
         return Err(error("timer generation"));
     }
-    Ok(())
+    Ok(action)
 }
 
 fn tags(m: &TlaOutput, s: Option<&State>, next: &State, route: Option<&Route>) -> bool {

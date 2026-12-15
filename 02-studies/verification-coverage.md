@@ -250,3 +250,26 @@ A proof of that final implication can coexist with a dropped edge in the
 input decoder. [Namjoshi](https://kedar-namjoshi.github.io/papers/Namjoshi-CAV-2001.pdf)
 studies the corresponding problem of producing independently checkable
 evidence for temporal properties of transition systems.
+
+## Fairness and replacement
+
+[Lamport, Safety, Liveness, and Fairness, section 4](https://lamport.azurewebsites.net/tla/safety-liveness.pdf#page=6)
+defines weak fairness using suffixes of a behavior. If an action remains
+enabled at every position of a suffix, an occurrence is required in that
+suffix. The action is restricted to steps changing the observed variables.
+The [alternating-bit tutorial](https://lamport.azurewebsites.net/tla/tutorial/session11-2.html)
+discusses why recurring availability can require different assumptions.
+
+Consider a slot that can be eligible for service and an input that cancels
+the waiting item and inserts another. Service for every uninterrupted item
+allows a suffix of unending cancellations. Demanding service whenever the
+slot stays occupied would exclude that suffix.
+
+One encoding gives service separate weak fairness conditions for two
+alternating marks. While eligibility continues, a mark must stay constant
+across steps that neither serve nor cancel, and change on cancellation
+without service. A suffix of uninterrupted waiting without service then has
+a constant mark. Conversely a suffix of eligible waiting with a constant
+mark and no service contains no cancellations. Either condition therefore
+excludes exactly the same bad suffixes. This argument does not establish
+anything about the time between two services.

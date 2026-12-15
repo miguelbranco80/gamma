@@ -83,13 +83,18 @@ const badGuard = tla.replaceAll("ELSE ~(num_attempts >= 5)", "ELSE ~(num_attempt
 check("BadGuard", decode(arithmetic, badGuard), /omega could not prove the goal/);
 const badSite = tla.replace("sent_4_Bank_bank_payout + 1", "sent_4_Bank_bank_payout + 2");
 assert.throws(() => decode(arithmetic, badSite), /different expressions at equivalent sites/);
+const generation = readFileSync(join(import.meta.dirname, "Generation.lean"), "utf8");
+assert.equal(sha(generation), "ebb32e0c66a6b86c46784dc5da421f2efb7f88b2d9c9f8fdc4c6723605f69a48", "review progress theorem");
+const fairness = ["one_bit", "missed_replacements", "spurious_replacements"];
+check("Generation", generation, fairness.map(name => "'" + name + "' does not depend on any axioms"));
 const report = {
   states: g.vertices.length, edges: g.edges.length, fifthAt: proof.witness.length,
   dot: sha(input.dot), tla: sha(input.tla), source: sha(code),
   proved: ["atMostFive", "reachesFive"], axioms: [],
   arithmetic: { ownerTla: sha(tla), source: sha(counter), dependencies },
+  generations: { source: sha(generation), proved: fairness, axioms: [] },
   rejected: ["loop", "broken path", "missing edge", "pending replacement", "owner graph",
     "early saturation", "early stop", "inconsistent counter sites"],
 };
 save("report.json", json(report));
-console.log("Lean checked payment paths and the exported arithmetic", report);
+console.log("Lean checked payment paths, exported arithmetic and weak fairness", report);

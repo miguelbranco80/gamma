@@ -492,4 +492,23 @@ contract { liveness answer: always (in Open ~> is_terminal) }"#;
         assert!(reason.contains(message), "{reason}");
         println!("{name}: {n} states, {reason}");
     }
+
+    // Simulate a shared analysis mistake, before rendering. Remove the
+    // entire generation, including the expectation in the edge checker.
+    m.renewals.clear();
+    m.tla = original
+        .replace(",\n  retryTurns\n", "\n")
+        .replace(", retryTurns>>", ">>")
+        .replace(r#"WF_vars("API.a" \in retryTurns /\ ("#, "WF_vars((")
+        .lines()
+        .filter(|line| !line.contains("retryTurns"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (dump, n, total) = run(&m);
+    let reason = check(&p, &m, &dump, n, total).unwrap_err().1;
+    assert!(
+        reason.contains("source progress Live_answer admits a fair violation"),
+        "{reason}"
+    );
+    println!("missing analysis: {n} states, {reason}");
 }
