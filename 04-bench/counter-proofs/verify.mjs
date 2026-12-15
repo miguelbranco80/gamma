@@ -4,9 +4,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { graph, propose, render } from "./graph.mjs";
+import { decode } from "./counter.mjs";
 
-const [src, out] = process.argv.slice(2).map(p => resolve(p));
-assert.ok(src && out, "expected a PayoutFlow archive and a fresh output directory");
+const [src, owner, out] = process.argv.slice(2).map(p => resolve(p));
+assert.ok(src && owner && out, "expected ordinary and owner PayoutFlow archives and a fresh output directory");
 mkdirSync(out);
 const local = join(import.meta.dirname, "../../tools/lean-4.22.0/bin/lean");
 const lean = process.env.LEAN ?? (existsSync(local) ? local : "lean");
@@ -24,7 +25,7 @@ const template = readFileSync(join(import.meta.dirname, "Graph.lean.in"), "utf8"
 assert.equal(sha(template), "0e7625434111f177ba29811e0db271851cef313b761fe9a6cc03fb4738c6eca3", "review the path theorem");
 const code = render(template, g, proof);
 
-function check(name, contents, negative) {
+function check(name, contents, expected) {
   assert.doesNotMatch(contents, /\b(?:axiom|unsafe|native_decide|sorry|admit|assume)\b/);
   save(name + ".lean", contents);
   const result = spawnSync(lean, ["-DwarningAsError=true", name + ".lean"],
@@ -32,19 +33,19 @@ function check(name, contents, negative) {
   assert.ifError(result.error);
   const log = result.stdout + result.stderr;
   save(name + ".log", log);
-  if (negative) {
+  if (expected instanceof RegExp) {
     assert.equal(result.status, 1, log);
     assert.equal(log.match(/error:/g)?.length, 1, log);
-    assert.match(log, negative);
+    assert.match(log, expected);
   } else {
     assert.equal(result.status, 0, log);
-    assert.deepEqual(log.trim().split(/\r?\n/), [
-      "'atMostFive' does not depend on any axioms",
-      "'reachesFive' does not depend on any axioms",
-    ]);
+    assert.deepEqual(log.trim().split(/\r?\n/), expected);
   }
 }
-check("Graph", code);
+check("Graph", code, [
+  "'atMostFive' does not depend on any axioms",
+  "'reachesFive' does not depend on any axioms",
+]);
 
 // Run the kernel on bad evidence, bypassing the search. A return from
 // request five to the preceding state would allow unbounded requests.
@@ -63,11 +64,32 @@ const hidden = input.tla.replace(/(ClockAdvancePastSafe ==[\s\S]*?)UNCHANGED <<.
 assert.throws(() => graph({ ...input, tla: hidden }), /ambiguous replacement/);
 assert.throws(() => graph({ ...input, report: { ...input.report, policy: "owner" } }),
   { code: "ERR_ASSERTION" });
+// The ordinary graph never exercises an increment beyond five. Check the
+// exported functions for every natural input, including the unused region.
+const arithmetic = readFileSync(join(import.meta.dirname, "Counter.lean.in"), "utf8");
+assert.equal(sha(arithmetic), "56c98a9330d7d895d6e4cf6996ba2d136eeaacd5e56a0e8d6433cd872e3c4d70", "review the counter theorems");
+const tla = readFileSync(join(owner, "PayoutFlow.tla"), "utf8");
+const counter = decode(arithmetic, tla);
+const standard = "[propext, Quot.sound]";
+const classical = "[propext, Classical.choice, Quot.sound]";
+const dependencies = {
+  increments: standard, guard_correct: classical, issue_correct: standard,
+  payout_updates: standard, payout_guards: classical,
+};
+check("Counter", counter, Object.entries(dependencies).map(([k, v]) => "'" + k + "' depends on axioms: " + v));
+const badCap = tla.replace("num_attempts >= 5 THEN 6", "num_attempts >= 5 THEN 5");
+check("BadClamp", decode(arithmetic, badCap), /omega could not prove the goal/);
+const badGuard = tla.replaceAll("ELSE ~(num_attempts >= 5)", "ELSE ~(num_attempts >= 4)");
+check("BadGuard", decode(arithmetic, badGuard), /omega could not prove the goal/);
+const badSite = tla.replace("sent_4_Bank_bank_payout + 1", "sent_4_Bank_bank_payout + 2");
+assert.throws(() => decode(arithmetic, badSite), /different expressions at equivalent sites/);
 const report = {
   states: g.vertices.length, edges: g.edges.length, fifthAt: proof.witness.length,
   dot: sha(input.dot), tla: sha(input.tla), source: sha(code),
   proved: ["atMostFive", "reachesFive"], axioms: [],
-  rejected: ["loop", "broken path", "missing edge", "pending replacement", "owner graph"],
+  arithmetic: { ownerTla: sha(tla), source: sha(counter), dependencies },
+  rejected: ["loop", "broken path", "missing edge", "pending replacement", "owner graph",
+    "early saturation", "early stop", "inconsistent counter sites"],
 };
 save("report.json", json(report));
-console.log("Lean checked all finite payment paths and a fifth request", report);
+console.log("Lean checked payment paths and the exported arithmetic", report);

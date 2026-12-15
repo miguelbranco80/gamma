@@ -234,10 +234,6 @@ function verify({ name, binding, file, required, rules, fair }) {
   evidence.ok &&= archivedControl(dest, report);
   results.push(evidence);
   if (!evidence.ok) annotate(file, 1, "Missing or inconsistent evidence in " + name + "/report.json");
-  if (name === "PayoutFlow") {
-    gate("Lean payment bound and fifth request", process.execPath,
-      "04-bench/counter-proofs/verify.mjs", dest, path.join(out, "counter-proof"));
-  }
   if (!binding) return;
   const current = path.join(path.dirname(file), "src/generated");
   const built = path.join(dest, binding);
@@ -421,6 +417,9 @@ try {
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);
     }
+    gate("Lean payment paths and counter arithmetic", process.execPath,
+      "04-bench/counter-proofs/verify.mjs", path.join(out, "PayoutFlow"),
+      path.join(out, "policy-PayoutFlow"), path.join(out, "counter-proof"));
     composition();
     sharedComposition();
     results.push(...verifyOutcomes(path.join(out, "verified-outcomes"), annotate));

@@ -1,0 +1,57 @@
+-- A precise, nonnegative value n is represented by min n c.
+-- c+1 denotes unknown, including inputs with no such interpretation.
+def advance (c x k : Nat) : Nat :=
+  let d := min k c
+  if x = c + 1 then c + 1
+  else if x ≥ c - d then c
+  else x + d
+
+theorem advance_correct (c n k : Nat) :
+    advance c (min n c) k = min (n + k) c := by
+  dsimp [advance]
+  split <;> try omega
+  split <;> omega
+
+theorem increments (c n : Nat) (ks : List Nat) :
+    ks.foldl (advance c) (min n c) = min (ks.foldl Nat.add n) c := by
+  induction ks generalizing n with
+  | nil => rfl
+  | cons k ks ih =>
+    rw [List.foldl_cons, List.foldl_cons, advance_correct]
+    exact ih _
+
+theorem guard_correct (c n t : Nat) (h : t < c) :
+    (min n c < t ↔ n < t) ∧ (min n c ≤ t ↔ n ≤ t) ∧
+    (min n c = t ↔ n = t) ∧ (min n c ≠ t ↔ n ≠ t) ∧
+    (min n c > t ↔ n > t) ∧ (min n c ≥ t ↔ n ≥ t) := by
+  omega
+
+theorem issue_correct (c n : Nat) :
+    (if min n c < c then min n c + 1 else min n c) = min (n + 1) c := by
+  split <;> omega
+
+-- Concrete functions decoded from the owner model. These are separate
+-- from the equations above. Check them even at unreachable arguments.
+/- EXPORTED -/
+
+theorem payout_updates (n : Nat) :
+    updateAttempts (min n 6) = min (n + 1) 6 ∧ updateAttempts 7 = 7 ∧
+    updateSent (min n 6) = min (n + 1) 6 := by
+  unfold updateAttempts updateSent
+  refine ⟨?_, ?_, ?_⟩
+  · split <;> try omega
+    split <;> omega
+  · rfl
+  · split <;> omega
+
+theorem payout_guards (n : Nat) :
+    (stop (min n 6) ↔ n ≥ 5) ∧ (retry (min n 6) ↔ n < 5) ∧
+    stop 7 ∧ retry 7 := by
+  unfold stop retry
+  omega
+
+#print axioms increments
+#print axioms guard_correct
+#print axioms issue_correct
+#print axioms payout_updates
+#print axioms payout_guards

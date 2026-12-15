@@ -117,7 +117,7 @@ export function renderSummary(results) {
     for (const r of combined) summary.push(`| ${r.pair} | ${r.workers} | ${r.states} | ${r.histories} | ${r.steps} |`);
   }
   summary.push("", "### How to read the other checks", "",
-    "- `counter-proof/Graph.lean` counts new pending payments on every finite path of the imported PayoutFlow graph. Graph extraction remains trusted.",
+    "- `counter-proof/Graph.lean` counts new pending payments on every finite path of the imported PayoutFlow graph. Graph extraction remains trusted. `Counter.lean` checks the arithmetic extracted from the owner model for arbitrary natural inputs.",
     "- `proofs/report.json` covers the exported payment calculation and four argument selectors. It trusts the translation to Lean.",
     "- `public-*/report.json` covers finite examples and all declared answer variants for each task. Public contracts, arguments and views are checked separately from TLC.",
     "- `payments/report.json` covers the sampled two-caller model and SQLite replay. A passing negative control means the expected failure was detected.",

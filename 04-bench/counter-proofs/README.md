@@ -16,7 +16,9 @@ npm run tools:tlc
 npm run tools:lean
 out=$(mktemp -d)
 compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma --out "$out/PayoutFlow"
-node 04-bench/counter-proofs/verify.mjs "$out/PayoutFlow" "$out/proof"
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
+  --policy 04-bench/exp2-payout/payout.policy --out "$out/owner"
+node 04-bench/counter-proofs/verify.mjs "$out/PayoutFlow" "$out/owner" "$out/proof"
 cat "$out/proof/report.json"
 ```
 
@@ -42,3 +44,27 @@ The graph, meaning of each payment edge, and translation into Lean remain
 trusted. This check says nothing about elapsed time, the count of adapter
 calls after restarts or how many payments the bank commits. See the
 [SQLite comparisons](../counts.test.mjs) and the [recipient experiment](../exp8-outcomes/README.md).
+
+## Can the generated counter handle a sixth request?
+
+The owner model also has a saved attempt number and a separate send
+counter. Both distinguish 0 through 5 exactly. Code 6 stands for every
+larger value. Code 7 on the saved field means unknown. Both branches of a
+comparison remain possible for that code.
+
+[Counter.lean.in](Counter.lean.in) proves that saturating after each
+nonnegative increment gives the same answer as saturating after the full
+sequence. It proves preservation of the six comparisons below the cap and
+checks the one-step send increment. [The decoder](counter.mjs) additionally
+reads the actual Payout updates and numeric guards from the owner TLA+.
+Lean checks those functions against independent expectations at all natural
+counts, including the values missing from the reachable graph. The decoder
+accepts only these forms and numbers of sites. Refactoring the example can
+require updating it.
+
+CI pins the proof templates and checks the output of `#print axioms`.
+For the arithmetic lemmas the allowed standard dependencies are `propext`,
+`Quot.sound` and, for the comparisons, `Classical.choice`. The graph proofs
+still report none. The decoder, association of variables to source fields
+and host numeric representation are outside the proof. Negative numbers,
+arbitrary arithmetic and host overflow have no precision claim here.
