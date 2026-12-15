@@ -92,7 +92,7 @@ impl Report<'_> {
         format!(
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
-                r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
+                r#""witnesses":{},"runtimeOnly":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
                 r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
@@ -103,6 +103,7 @@ impl Report<'_> {
             trace,
             witnesses,
             enforced,
+            list(self.agreements.iter().map(|a| a.json())),
             assumptions,
             list(self.fairness.iter().map(|s| string(s))),
             MAX_DEFERRED,
@@ -187,7 +188,12 @@ impl Report<'_> {
             }
         }
         for (name, target, line) in &self.enforced {
-            println!("  L{line} {name} on {target} (runtime only)");
+            if let Some(checked) = self.agreements.iter().find(|a| a.name.strip_prefix("Send_") == Some(name)) {
+                println!("  L{line} {name} on {target} (runtime enforced)");
+                println!("    {}",checked.summary());
+            } else {
+                println!("  L{line} {name} on {target} (runtime only)");
+            }
         }
         for (name, text, _) in &self.assumptions {
             println!("  Assumes {name}  {text}");

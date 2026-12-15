@@ -1,11 +1,13 @@
 //! Every incoming path must preserve a fact about a fresh instance.
 //! The pass never assumes anything about an upgraded snapshot.
 mod origin;
+mod rules;
 use crate::ast::{Program, TransitionPayload};
 use crate::codegen_ts::to_camel;
 use crate::decision::{Decision, Exit, Machine, Step};
 use crate::json::string;
 use origin::{Env, Evaluate, Origin};
+pub(super) use rules::{agreements, Agreement};
 
 struct Site {
     op: String,
@@ -144,8 +146,8 @@ pub(super) fn sites(machine: &Machine, program: &Program) -> String {
     format!("[{}]", rows.join(","))
 }
 
-fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
-    let args: Env = machine
+fn arguments(machine: &Machine) -> Env {
+    machine
         .decl
         .params
         .iter()
@@ -153,7 +155,11 @@ fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
             let key = to_camel(&p.name);
             (p.name.clone(), Origin::arg(key))
         })
-        .collect();
+        .collect()
+}
+
+fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
+    let args = arguments(machine);
     let mut init = args.clone();
     for p in &machine.decl.init.params {
         let key = to_camel(&p.name);

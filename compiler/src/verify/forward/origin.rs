@@ -84,7 +84,7 @@ impl Origin {
         }
     }
 
-    fn get(self, field: &str) -> Self {
+    pub(super) fn get(self, field: &str) -> Self {
         let key = to_camel(field);
         match self {
             Self::Record { mut fields, .. } => fields.remove(&key).unwrap_or_default(),

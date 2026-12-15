@@ -284,6 +284,8 @@ contract {
 
 Bind the request arguments in order, omitting send timeouts and cutoffs. A reply with data adds its payload last. Predicates return `Bool` and can use pure functions and machine parameters. Private states, local variables and the clock are out of scope. `gamma check` checks types and bindings. The SQLite runner checks the values, rolling back a failing transaction. These rules do not require a call to occur. `gamma verify` lists them under `runtimeOnly`, outside TLC's claims.
 
+`gamma verify file.gamma --require Send_destination` also checks that **every** construction of `Store.save` supplies the original `file_id`. Use an equality between a request field and an expression of the machine arguments, or a conjunction of them. Missing rules give `E0806`. Missing sends, unsupported rules and unestablished equalities give `E0825`. See [checking the construction](compiler/README.md#checking-each-construction).
+
 Inside a worker, `from` binds the original queued request and optionally the next one as an `Option`. For example, this checks that a write includes both pending entries in order.
 
 ```gamma

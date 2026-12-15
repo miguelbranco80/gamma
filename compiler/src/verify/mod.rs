@@ -85,6 +85,7 @@ struct Report<'a> {
     claims: Vec<(String, usize)>,
     witnesses: Vec<Witness>,
     enforced: Vec<(String, String, usize)>,
+    agreements: Vec<forward::Agreement>,
     assumptions: Vec<(String, String, usize)>,
     fairness: Vec<String>,
     distinct: Option<usize>,
@@ -188,7 +189,15 @@ impl Report<'_> {
             self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
-        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none() && self.windows.is_empty() {
+        self.agreements = match forward::agreements(machine, &program, &opts.required) {
+            Ok(evidence) => evidence,
+            Err(d) => {
+                self.diagnostics.push(d);
+                return Ok(());
+            }
+        };
+        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none()
+            && self.windows.is_empty() && self.agreements.is_empty() {
             self.issue(
                 "E0805",
                 machine.decl.line,
@@ -209,6 +218,7 @@ impl Report<'_> {
         self.projection = projection::Projection::read(&program, &model);
         for required in &opts.required {
             if outcomes::requirement(required) && opts.outcomes.is_some() { continue; }
+            if self.agreements.iter().any(|a| &a.name == required) { continue; }
             if !self.claims.iter().any(|(key, _)| key == required)
                 && !self.witnesses.iter().any(|w| &w.name == required) {
                 self.issue(
@@ -368,6 +378,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         claims: vec![],
         witnesses: vec![],
         enforced: vec![],
+        agreements: vec![],
         assumptions: vec![],
         fairness: vec![],
         distinct: None,

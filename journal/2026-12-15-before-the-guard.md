@@ -1,0 +1,7 @@
+# Before the runtime guard
+
+The [compiled check](../compiler/src/verify/forward/rules.rs) can now be required with `--require Send_compliance_order`. It compares each request construction with the executable equality, including named arguments, aliases and retries. No second implementation of the rule is required. The predicate still runs at the boundary. The claim is conditional on evaluation in a fresh instance.
+
+One [experiment](../04-bench/send-rules.test.mjs) forwards an order, refreshing its saved copy any number of times. One refresh changed the amount to one. With no refresh, both deliveries of 100 worked. With a refresh, the SQLite transaction stopped at the rule. TLC still passed. The new comparison refused to certify the amount before any execution. It could still establish the identifier. A separate change only affected the second send. Unsupported expressions and operations with no construction cannot satisfy a requested check.
+
+Both the approval and the posting in [PayoutV2](../04-bench/exp4-payments/payout-v2.gamma) call the same payment helper as their rules. I changed division by 100 to division by 50. All four request comparisons held, including the lookup and ledger. The [independent fee theorem](../04-bench/exp4-payments/proof/Rule.lean.in) proved the original calculation and failed on the changed `Bank.post.order` export. At a gross of 100 the two fees are one and two. Checking agreement does not tell us which is right.

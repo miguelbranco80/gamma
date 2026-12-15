@@ -75,6 +75,20 @@ Run `compiler/bin/gamma lean 04-bench/exp5-publish/indexer.gamma --enforce Repos
 
 The fragment admits scalar and flat record inputs, field reads, equality, inequality, Boolean conjunction and disjunction, record construction for input types and string concatenation with a simple printable ASCII literal. Parameters of type `String` range over Lean strings. Numeric equality widens integers, naturals and refined types to Lean `Int`. Records include every declared field. The result describes the predicates on already typed inputs. It proves nothing about how a token was obtained or whether a predicate executes. A helper, a tail binding or any unsupported predicate in the selected group prevents the entire export (`E0815`).
 
+### Checking each construction
+
+The [payout](../04-bench/exp2-payout/payout.gamma) says `enforce compliance_order on Checks.run_compliance(owner, units) => owner == req && units == amount`. To check the decision before it reaches the runtime, use
+
+```sh
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma --require Send_compliance_order
+```
+
+For each `--require Send_NAME`, Gamma checks the corresponding `enforce NAME` on **every** construction of that remote send or local call, including retries. A machine or task may use a request field on either side of `==` and combine equalities with `&&`. The other side must resolve to a known expression of immutable machine parameters and literals. Helpers, aliases, complete records, field reads and matching arithmetic expressions are supported. The [analysis](src/verify/forward/rules.rs) follows saved values through joins and loops. A record can have known fields without being known as a whole.
+
+One unmatched field, an unknown value, an operation without a construction, a queue or reply rule, or a condition outside this fragment stops the requested verification with `E0825`. For example, adding zero to one side can defeat the structural comparison. A missing rule gives `E0806`. [Tests](../04-bench/send-rules.test.mjs) compare real executions before and after a refresh and change only the retry.
+
+The claim concerns equal **values when evaluated** on fresh instances. It assumes well-typed inputs, successful evaluation and the saved values produced by the program. It does not establish reachability, absence of arithmetic errors, correctness of a shared helper, migrations, storage or delivery. Use a witness and an independent statement of the business rule where needed. The executable checks still run. `runtimeOnly` continues to list predicates outside TLC. `sendAgreements` lists successful source comparisons with request fields, expanded expressions and source lines. Multiple lowered sends can refer to the same line in a task.
+
 ### Checking an outgoing argument
 
 A proof of `payment` uses the function's parameters. To check the order sent to the bank against the **original task inputs**, use the same business rule on a different export. Run from the root with the same prerequisites as above.
