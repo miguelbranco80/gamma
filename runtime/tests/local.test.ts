@@ -127,3 +127,30 @@ test("an orphaned assignment or Writer blocks startup before a call can be stran
     } finally { restart.close(); }
   }
 });
+
+test("the Writer rechecks each caller before assigning and answering its request", t => {
+  const store = new SqliteGammaStore({
+    dbPath: ":memory:", bootId: "verify", verifyContext(id, ctx) {
+      return id !== "A" || (ctx as { owner: string }).owner === "A";
+    },
+  });
+  t.after(() => store.close());
+  const checked = { ...task, extractContext: (owner: string) => ({ owner }) };
+  const queue = store.linkWriter(checked, writer, (subject, evidence) => evidence === subject + "/ok");
+  const change = (owner: string) => store.db.prepare("UPDATE envelopes SET context_json=? WHERE id='A'")
+    .run(JSON.stringify({ owner }));
+  store.createInstance(checked, "A", "A");
+  change("B");
+  assert.throws(() => queue.flush(), /Unverified instance context/);
+  assert.deepEqual(store.listActiveInstanceIds("Writer"), []);
+  change("A");
+  const batch = queue.flush()!;
+  const answer = () => store.dispatchEvent(writer, batch, { kind: "Answer", payload: "A/ok" });
+  change("B");
+  assert.throws(answer, /Unverified instance context/);
+  assert.equal(store.getState(batch)?.version, 1);
+  assert.equal(store.getState("A")?.state.tag, "Waiting");
+  change("A");
+  assert.equal(answer().state.tag, "Empty");
+  assert.equal(store.getState("A")?.state.tag, "Done");
+});

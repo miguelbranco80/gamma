@@ -86,7 +86,32 @@ Remote requests checked by `defineProtocol` must carry an integer `safeUntilMs` 
 
 A worker's `from` predicate reads the actual ordered requests in `local_calls`. The [queue](src/local.ts) first checks those subjects against their callers. If a decision hands back one answer, its next command is compared with the remaining requests. The caller answer, the worker's new state and the new command still commit or roll back together. On reopening, claim and delivery, the current assigned rows supply the subjects again.
 
-The checks assume a trustworthy context and compiler. They cannot retract an effect already sent or force a provider to tell the truth. A host that claims rows directly must pass the compiled `machine.protocol.command` validator. The managed runner does so automatically.
+The checks rely on the instance context and compiler. They cannot retract an effect already sent or force a provider to tell the truth. A host that claims rows directly must pass the compiled `machine.protocol.command` validator. The managed runner does so automatically.
+
+## Compare the order before claiming work
+
+Supply `verifyContext` when the original request is available independently of the worker and its database. This example uses an in-memory copy for a test.
+
+```ts
+import { isDeepStrictEqual } from "node:util";
+import { SqliteGammaStore } from "@gamma/runtime";
+
+const orders = new Map([["one", { req: "q", amount: 100 }]]);
+const store = new SqliteGammaStore({
+  dbPath: ":memory:", bootId: "test",
+  verifyContext(id, saved) {
+    return orders.has(id) && isDeepStrictEqual(saved, orders.get(id));
+  },
+});
+```
+
+The callback receives a detached copy of the immutable machine parameters. This excludes mutable state and arguments used only at initialization. It must run synchronously, avoid side effects, never reenter the store and return exactly `true`. Use a trusted local snapshot. Do not wait on another service inside a write transaction.
+
+The store checks creation before `init`, upgrades, event decisions, local caller checks and claim groups. `getContext(id)` reads and checks the saved parameters. A failed check rolls back the transaction. The [order experiment](../04-bench/delivery-audit/orders.test.mjs) leaves both requests pending at generation zero. State inspection with `getState` remains available for diagnosis. This check cannot validate other application data, undo a call in progress or authenticate the independent record.
+
+Set the same option on a generated client when passing a database path or on a keyed service. Configure shared stores directly. Cover every instance ID, including Writer batches and completed tickets during upgrade. The [client and service tests](tests/service.test.ts) cover unknown IDs, failed restarts, detached values and a promise used in place of a decision. [Local calls](tests/local.test.ts) recheck the caller before assignment and reply.
+
+Configure the check on every worker and every restart. Opening the same database without the callback currently skips it.
 
 ## Shared stores and hooks
 

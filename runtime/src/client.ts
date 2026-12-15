@@ -5,7 +5,7 @@
 import crypto from "node:crypto";
 import { subscribe } from "./execution.ts";
 import { createRunner, type GammaRunner } from "./runner.ts";
-import { SqliteGammaStore, type TraceStep } from "./sqlite-store.ts";
+import { SqliteGammaStore, type SqliteStoreOptions, type TraceStep } from "./sqlite-store.ts";
 import {
   ShutdownAbortError,
   type DurableAcceptance,
@@ -30,6 +30,9 @@ export interface MachineClientOptions<Externals> {
   readonly leaseDurationMs?: number;
   /** Optional observer for TLA+ runtime trace validation (`B_impl <= B_spec`). */
   readonly onTrace?: (step: TraceStep) => void;
+  /** With a path, check the saved parameters against an independent record.
+   * For a shared store, configure this on the store itself. */
+  readonly verifyContext?: SqliteStoreOptions["verifyContext"];
   /** Typed handlers for every `external` block declared in the `.gamma` module. */
   readonly externals: Externals;
   /** Safety upper bound on background wake timer sleep when active instances exist (ms). */
@@ -64,6 +67,9 @@ export function createManagedMachine<
   },
 ): ManagedMachineRuntime<S, InitArgs> {
   const ownsStore = typeof opts.db === "string";
+  if (!ownsStore && opts.verifyContext !== undefined) {
+    throw new TypeError("Configure verifyContext on the shared store");
+  }
   const store =
     typeof opts.db === "string"
       ? new SqliteGammaStore({
@@ -72,6 +78,7 @@ export function createManagedMachine<
           nowMs: opts.nowMs,
           leaseDurationMs: opts.leaseDurationMs,
           onTrace: opts.onTrace,
+          verifyContext: opts.verifyContext,
         })
       : opts.db;
 

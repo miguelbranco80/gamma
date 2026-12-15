@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { MachineClientOptions } from "./client.ts";
 import type { GammaRunner } from "./runner.ts";
-import { SqliteGammaStore, type TraceStep } from "./sqlite-store.ts";
+import { SqliteGammaStore, type SqliteStoreOptions, type TraceStep } from "./sqlite-store.ts";
 import { InstanceNotFoundError, ShutdownAbortError, type MachineDefinition, type StateTag } from "./types.ts";
 
 interface AdapterList {
@@ -24,6 +24,7 @@ export interface ServiceOptions<E> {
   readonly db: string;
   readonly externals: E;
   readonly onTrace?: (trace: Omit<TraceStep, "stateValue">) => void;
+  readonly verifyContext?: SqliteStoreOptions["verifyContext"];
   readonly onError?: (error: unknown) => void;
   readonly pollMs?: number;
 }
@@ -135,6 +136,7 @@ export function openTaskService<
   };
   const store = new SqliteGammaStore({
     dbPath: options.db, bootId: randomUUID(), onTraceError: problem,
+    verifyContext: options.verifyContext,
     onTrace: options.onTrace && (({ stateValue: _, ...event }) => options.onTrace?.(event)),
   });
   let lock: DatabaseSync | undefined;
@@ -238,13 +240,13 @@ export function openTaskService<
           const key = JSON.stringify([scope, id]);
           const complete = { ...input(args, task.inputs), [task.key]: key } as A;
           store.withTransaction(() => {
-            const prior = store.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(key);
+            const prior = store.db.prepare("SELECT 1 FROM envelopes WHERE id = ?").get(key);
             if (!prior) {
               client.runner.create(key, complete);
               return;
             }
             store.assertOwner(key, task.machine.name);
-            if (!isDeepStrictEqual(JSON.parse(String(prior.context_json)), complete)) throw new RequestConflictError();
+            if (!isDeepStrictEqual(store.getContext(key), complete)) throw new RequestConflictError();
           });
           return ticket(scope, id);
         },

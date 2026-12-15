@@ -50,6 +50,9 @@ export interface SqliteStoreOptions {
   /** Optional observer receiving every committed SQLite transition for TLA+ trace validation (B_impl <= B_spec). */
   readonly onTrace?: (step: TraceStep) => void;
   readonly onTraceError?: (error: unknown) => void;
+  /** Synchronously compare immutable machine parameters to an independent
+   * record inside the transaction. Return exactly true to proceed. */
+  readonly verifyContext?: (instanceId: string, context: unknown) => boolean;
 }
 
 export interface AbandonedClaim {
@@ -74,6 +77,7 @@ export class SqliteGammaStore {
   readonly leaseDurationMs: number;
   private readonly onTrace?: (step: TraceStep) => void;
   private readonly onTraceError?: (error: unknown) => void;
+  readonly #verifyContext: SqliteStoreOptions["verifyContext"];
   #queue?: LocalQueue;
   private transactionDepth = 0;
   private workChanged = false;
@@ -85,8 +89,18 @@ export class SqliteGammaStore {
     this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
     this.onTrace = opts.onTrace;
     this.onTraceError = opts.onTraceError;
+    if (opts.verifyContext !== undefined && typeof opts.verifyContext !== "function") {
+      throw new TypeError("Expected a context verifier");
+    }
+    this.#verifyContext = opts.verifyContext;
     this.db = new DatabaseSync(opts.dbPath);
     this.initPragmasAndSchema();
+  }
+
+  #checkContext(id: string, context: unknown): void {
+    if (this.#verifyContext && this.#verifyContext(id, structuredClone(context)) !== true) {
+      throw new Error("Unverified instance context");
+    }
   }
 
   /** Bind one task and one writer before admitting work or starting recovery. */
@@ -114,9 +128,9 @@ export class SqliteGammaStore {
         if (acc.emits.length) throw new Error("A Writer initializer cannot emit notifications");
       },
       check: (id, subject, reply) => {
-        if (!task.protocol) return;
-        const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id)!;
-        task.protocol.exchange(port.operation, subject, JSON.parse(String(row.context_json)), reply);
+        if (!task.protocol && !this.#verifyContext) return;
+        const context = this.getContext(id);
+        task.protocol?.exchange(port.operation, subject, context, reply);
       },
       resume: (id, wait, kind, payload) => {
         const before = this.getState(id);
@@ -436,6 +450,15 @@ export class SqliteGammaStore {
     return res.entered;
   }
 
+  /** Read the immutable parameters of an existing instance and check them if configured. */
+  getContext(id: string): unknown {
+    const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id);
+    if (!row) throw new InstanceNotFoundError(id);
+    const context: unknown = JSON.parse(String(row.context_json));
+    this.#checkContext(id, context);
+    return context;
+  }
+
   /** Atomically create a new machine instance (persisting immutable context, initial state, timers, and outbox). */
   createInstance<S extends StateTag, InitArgs, OldS extends StateTag, Ctx = unknown>(
     machine: MachineDefinition<S, InitArgs, OldS, Ctx>,
@@ -456,6 +479,7 @@ export class SqliteGammaStore {
       }
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
       machine.protocol?.context(ctx);
+      this.#checkContext(instanceId, ctx);
       const res = machine.init(args, alloc, now, ctx);
       machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
@@ -481,7 +505,7 @@ export class SqliteGammaStore {
       const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json, is_terminal FROM envelopes
         JOIN machine_owners ON instance_id = id
         WHERE machine_name = ? AND (schema_ver != ? OR ?) ORDER BY id`)
-        .all(machine.name, machine.version, machine.protocol ? 1 : 0);
+        .all(machine.name, machine.version, machine.protocol || this.#verifyContext ? 1 : 0);
       for (const row of rows) {
         const state = this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
           JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)));
@@ -497,6 +521,7 @@ export class SqliteGammaStore {
   ): S {
     if (version > machine.version) throw new Error("Refusing to dispatch newer state through an older machine");
     machine.protocol?.context(ctx);
+    this.#checkContext(id, ctx);
     machine.protocol?.state(version, saved);
     let state: S;
     if (version === machine.version) state = saved as unknown as S;
@@ -596,6 +621,7 @@ export class SqliteGammaStore {
 
       if (row.schema_ver === machine.version) {
         machine.protocol?.context(ctx);
+        this.#checkContext(instanceId, ctx);
         machine.protocol?.state(machine.version, curState);
       } else {
         curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx);
@@ -909,12 +935,11 @@ export class SqliteGammaStore {
         }
       }
       if (claims.length) this.workChanged = true;
-      // Roll back this entire claim group on a malformed saved command.
-      if (validate) {
-        const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(instanceId)!;
-        const ctx: unknown = JSON.parse(String(row.context_json));
+      // Roll back the whole group if either the order or any command fails.
+      if (validate || this.#verifyContext) {
+        const ctx = this.getContext(instanceId);
         const queue = this.#queue?.prefix(instanceId);
-        for (const claim of claims) validate(claim, ctx, queue);
+        if (validate) for (const claim of claims) validate(claim, ctx, queue);
       }
       return claims;
     });

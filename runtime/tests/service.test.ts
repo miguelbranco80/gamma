@@ -4,8 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { setImmediate as turn } from "node:timers/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
-  createManagedMachine, openTaskService, RecoveryOwnerError, RequestConflictError,
+  createManagedMachine, openTaskService, RecoveryOwnerError, RequestConflictError, SqliteGammaStore,
   type MachineDefinition, type MachineClientOptions,
 } from "../src/index.ts";
 
@@ -179,4 +180,80 @@ test("manual step waits for all started calls before reporting a wake failure", 
     assert.equal(await service.step(), 1);
     assert.equal(b.status("v1"), "Done");
   } finally { finish(); await round; await service.close(); }
+});
+
+test("a context check must be synchronous and cannot change the saved job", t => {
+  const cfg = { dbPath: ":memory:", bootId: "a" };
+  const job = { key: "X", count: 10 };
+  // @ts-expect-error A JavaScript caller can supply a non-function.
+  assert.throws(() => new SqliteGammaStore({ ...cfg, verifyContext: false }), /Expected a context verifier/);
+  for (const verifyContext of [() => 1, async () => true, () => { throw new Error("no record"); }]) {
+    // @ts-expect-error A JavaScript caller may return a truthy value or a promise.
+    const bad = new SqliteGammaStore({ ...cfg, verifyContext });
+    t.after(() => bad.close());
+    assert.throws(() => bad.createInstance(machine, "X", job), /Unverified instance context|no record/);
+    assert.equal(bad.getState("X"), null);
+  }
+  const store = new SqliteGammaStore({
+    ...cfg,
+    verifyContext(id, ctx) {
+      if (id !== job.key || !isDeepStrictEqual(ctx, job)) return false;
+      (ctx as Job).count++;
+      return true;
+    },
+  });
+  t.after(() => store.close());
+  assert.throws(() => store.createInstance(machine, "Y", job), /Unverified instance context/);
+  store.createInstance(machine, "X", job);
+  assert.equal(job.count, 10);
+  store.upgrade(machine);
+  const [claim] = store.claimPendingOutbox("X", store.nowMs(), (_, ctx) => assert.deepEqual(ctx, job));
+  assert.deepEqual(claim?.payload, job);
+  assert.equal(store.db.prepare("SELECT context_json AS ctx FROM envelopes").get()?.ctx, JSON.stringify(job));
+});
+
+test("managed clients and reopened services use the independent job before any adapter runs", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-independent-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const db = join(dir, "jobs.sqlite");
+  const key = '["batch","X"]';
+  const verifyContext = (id: string, ctx: unknown) => id === key && isDeepStrictEqual(ctx, { key, count: 10 });
+  const received: unknown[] = [];
+  const task = {
+    machine, key: "key" as const, inputs: { count: "natural" as const },
+    views: { v1: (s: State) => s.tag },
+    create(opts: MachineClientOptions<{}>) {
+      return createManagedMachine(machine, opts, {
+        execEmit() { assert.fail(); },
+        async execSend(claim) { received.push(claim.payload); return { tag: "Read" }; },
+      });
+    },
+  };
+  const shared = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
+  t.after(() => shared.close());
+  assert.throws(() => task.create({ db: shared, externals: {}, verifyContext }), /on the shared store/);
+  const client = task.create({ db: ":memory:", externals: {}, verifyContext });
+  try { assert.throws(() => client.create(key, { key, count: 1 }), /Unverified instance context/); }
+  finally { await client.close(); }
+
+  const config = { db, externals: {}, verifyContext };
+  const first = openTaskService(task, config);
+  try {
+    const caller = first.for("batch");
+    assert.throws(() => caller.submit("X", { count: 1 }), /Unverified instance context/);
+    assert.throws(() => caller.submit("Y", { count: 10 }), /Unverified instance context/);
+    assert.equal(caller.submit("X", { count: 10 }).status("v1"), "Pending");
+    assert.equal(caller.submit("X", { count: 10 }).status("v1"), "Pending");
+    assert.throws(() => caller.submit("X", { count: 1 }), RequestConflictError);
+  } finally { await first.close(); }
+  const disagree = () => openTaskService(task, { ...config, verifyContext: () => false });
+  assert.throws(disagree, /Unverified instance context/);
+  assert.deepEqual(received, []);
+  const next = openTaskService(task, config);
+  try {
+    assert.equal(await next.step(), 1);
+    assert.equal(next.for("batch").resume("X").status("v1"), "Done");
+    assert.deepEqual(received, [{ key, count: 10 }]);
+  } finally { await next.close(); }
+  assert.throws(disagree, /Unverified instance context/);
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { checkedSend } from "@gamma/runtime";
 import { audit } from "./check.mjs";
 import { read, schedule, pay } from "./fixture.mjs";
@@ -48,7 +49,8 @@ function experiment({ machine, dir }, fault, mode) {
   });
   const app = schedule(machine, mode === "transport"
     ? claim => wrapped(claim, { ...claim, signal: new AbortController().signal })
-    : observed, join(dir, fault + "-" + mode + ".db"));
+    : observed, join(dir, fault + "-" + mode + ".db"),
+    mode === "transaction" ? (id, ctx) => id === "one" && isDeepStrictEqual(ctx, order) : undefined);
   const start = () => app.open((worker, store) => {
     worker.create("one", fault === "host" ? smaller : order);
     if (fault === "row" || fault === "both") {
@@ -109,4 +111,45 @@ test("the caller, runner, database and services can agree on different orders", 
     assert.deepEqual(guarded.calls, []);
     await guarded.app.open((_, store) => assert.deepEqual(statuses(store), [["Dispatched",1], ["Dispatched",1]]));
   }
+});
+
+test("compare with the independent order before admission and before dispatch commits", async t => {
+  const setup = await example(t);
+  const host = experiment(setup, "host", "transaction");
+  const invalid = /Unverified instance context/;
+  await assert.rejects(host.start(), invalid);
+  const failed = await host.app.open((worker, store) => {
+    assert.equal(worker.getState("one"), null);
+    assert.deepEqual(statuses(store), []);
+  });
+  assert.deepEqual(failed.decisions, []);
+  assert.deepEqual(failed.commits, []);
+  assert.deepEqual(host.calls, []);
+
+  const both = experiment(setup, "both", "transaction");
+  await both.start();
+  await assert.rejects(both.finish(), invalid);
+  assert.deepEqual(both.calls, []);
+  const interrupted = await both.app.open((worker, store) => {
+    const before = worker.getState("one");
+    assert.throws(() => store.upgrade(setup.machine), invalid);
+    assert.throws(() => worker.dispatch("one", { kind: "Cancel" }), invalid);
+    assert.throws(() => store.claimPendingOutbox("one", store.nowMs()), invalid);
+    assert.deepEqual(worker.getState("one"), before);
+    assert.deepEqual(statuses(store), [["Pending", 0], ["Pending", 0]]);
+    // Repair only the order. The regular per-command rule must still stop the smaller requests.
+    store.db.prepare("UPDATE envelopes SET context_json=? WHERE id='one'").run(JSON.stringify(order));
+  });
+  assert.equal(interrupted.commits.length, 1);
+  await assert.rejects(both.finish(), /Contract budget_order/);
+  assert.deepEqual(both.calls, []);
+  await both.app.open((_, store) => {
+    assert.deepEqual(statuses(store), [["Pending", 0], ["Pending", 0]]);
+    assert.equal(store.db.prepare("UPDATE outbox SET payload_json=?").run(JSON.stringify(order)).changes, 2);
+  });
+  const repaired = await both.finish();
+  assert.equal(repaired.commits.at(-1).state, "Rejected");
+  assert.deepEqual(both.calls.map(c => c.payload.amount), [100, 100]);
+  assert.deepEqual(both.postings, []);
+  assert.equal(audit(setup.report, repaired).calls, 2);
 });

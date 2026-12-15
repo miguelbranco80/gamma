@@ -19,7 +19,7 @@ export async function program(t) {
 
 // Open a fresh connection and boot identity on either side of each pause.
 // The observer survives. All production state must come from SQLite.
-export function schedule(machine, execSend, path) {
+export function schedule(machine, execSend, path, verifyContext) {
   let now = began, boot = 0;
   const nowMs = () => now;
   const observed = capture("one", machine, { execSend, execEmit() {} }, nowMs);
@@ -27,7 +27,7 @@ export function schedule(machine, execSend, path) {
     at(time) { assert(time >= now); now = time; },
     nowMs,
     async open(fn) {
-      const store = new SqliteGammaStore({ dbPath: path, bootId: String(++boot), nowMs, onTrace: observed.onTrace });
+      const store = new SqliteGammaStore({ dbPath: path, bootId: String(++boot), nowMs, verifyContext, onTrace: observed.onTrace });
       const worker = createRunner(observed.machine, store, observed.effects);
       try {
         await fn(worker, store);
