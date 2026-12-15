@@ -22,6 +22,8 @@ export function modelCoverage({ name, file, required, rules = {}, fair = [] }, r
     Number.isSafeInteger(report.inputCoverage.edges) && report.inputCoverage.edges >= report.distinctStates &&
     Number.isSafeInteger(report.inputCoverage.inputs) && report.inputCoverage.inputs >= 0 &&
     report.inputCoverage.inputs <= report.inputCoverage.edges &&
+    Array.isArray(report.inputCoverage.openGuards) && report.inputCoverage.openGuards.every(g =>
+      Number.isSafeInteger(g?.line) && g.line > 0 && typeof g.source === "string" && g.source.length > 0) &&
     Array.isArray(report.claims) && report.claims.every(c => c.status === "bounded" && c.line > 0) &&
     report.inputCoverage.invariantChecks === report.distinctStates * report.claims.filter(c => c.name?.startsWith("Inv_")).length &&
     Array.isArray(report.witnesses) && report.witnesses.every(w => w.status === "reached" && Array.isArray(w.trace) && w.trace.length) &&

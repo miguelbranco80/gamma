@@ -38,9 +38,9 @@ impl Test {
         })
     }
 
-    pub fn guard(&self, branch: bool) -> String {
+    pub fn guard(&self) -> String {
         let f = &self.field;
-        let sign = if branch == self.negated { "~" } else { "" };
+        let sign = if self.negated { "~" } else { "" };
         format!(
             "(IF num_{f} = Unknown_{f} THEN TRUE ELSE {sign}(num_{f} {} {}))",
             super::counts::compare(&self.op),
@@ -112,11 +112,9 @@ pub(crate) struct Numbers {
 }
 
 impl Numbers {
-    pub(super) fn collect(&mut self, tests: &[Test]) {
-        for t in tests {
-            let cap = self.caps.entry(t.field.clone()).or_default();
-            *cap = (*cap).max(t.limit + 1);
-        }
+    pub(super) fn collect(&mut self, t: &Test) {
+        let cap = self.caps.entry(t.field.clone()).or_default();
+        *cap = (*cap).max(t.limit + 1);
     }
 
     pub(super) fn definitions(&self, out: &mut String) {

@@ -232,8 +232,12 @@ contract { witness low: in Yes witness high: in No }`;
   const policy = "contract { invariant checked: always (is_terminal ==> seen(Check)) }";
   const run = verify(program, policy, "bounded");
   assert.deepEqual(run.report.witnesses.map(w => w.status), ["reached", "reached"]);
+  assert.deepEqual(run.report.inputCoverage.openGuards.map(g => g.source), [
+    "on Check => if s.n < 3 { enter Yes } else { enter No }",
+  ]);
   for (const [value, lost] of [["2", "Reach_high"], ["3", "Reach_low"], ["9007199254740991", "Reach_low"]]) {
     const exact = verify(program.replace("n: x", "n: " + value), policy, "unverified");
     assert.equal(exact.report.witnesses.find(w => w.status !== "reached").name, lost);
+    assert.deepEqual(exact.report.inputCoverage.openGuards, []);
   }
 });

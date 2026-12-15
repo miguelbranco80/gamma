@@ -1,0 +1,7 @@
+# A missing branch with every input still present
+
+The [input check](../compiler/src/verify/coverage.rs) could detect a missing reply. It still accepted an implementation of the exporter that kept the reply and lost a result. I changed [a small test protocol](../compiler/src/verify/coverage/tests.rs) so `Ok(ready)` can either enter review or finish. Other answers also lead to those states. Removing a single branch from `Next` left 34 reachable states and 70 eligible inputs. The edge count fell from 105 to 93. The previous checker accepted both graphs.
+
+[Decision paths](../compiler/src/codegen_tla/paths.rs) now preserve the conditions on each branch through lowering. The exporter renders those conditions. The graph check independently evaluates them on the source of each edge. Both options must be present when the decision depends on information absent from the model. Conversely, the model cannot take a branch excluded by a known enum, obligation, counter or cutoff. The missing alternative now fails the check.
+
+The report lists the lines of reachable decisions where data remained unknown. In Payout, `Approval.verify` is left open. The model can traverse both success and failure, including a hypothetical successful approval. It cannot tell whether a given signature will work. Errors before the branch table is built can still affect both checks. The [concrete execution tests](../04-bench/counts.test.mjs) keep a separate source of evidence.

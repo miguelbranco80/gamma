@@ -100,8 +100,11 @@ impl Report<'_> {
             list(LIMITS.iter().map(|s| string(s))),
             self.distinct.map_or("null".into(), |n| n.to_string()),
             self.coverage.as_ref().map_or_else(|| "null".into(), |c| format!(
-                r#"{{"states":{},"edges":{},"inputs":{},"invariantChecks":{},"witnessSteps":{}}}"#,
-                c.states, c.edges, c.inputs, c.invariant_checks, c.witness_steps)),
+                r#"{{"states":{},"edges":{},"inputs":{},"invariantChecks":{},"witnessSteps":{},"openGuards":{}}}"#,
+                c.states, c.edges, c.inputs, c.invariant_checks, c.witness_steps,
+                list(c.open_guards.iter().map(|line| format!(
+                    r#"{{"line":{},"source":{}}}"#, line, optional(self.snippet(*line))
+                ))))),
             optional(self.tlc.as_deref()),
             string(&self.replay),
             optional(self.control_status),
@@ -149,6 +152,9 @@ impl Report<'_> {
         if let Some(c) = &self.coverage {
             println!("{} eligible inputs checked across {} labelled transitions", c.inputs, c.edges);
             println!("{} source invariant evaluations and {} witness snapshots checked", c.invariant_checks, c.witness_steps);
+            for line in &c.open_guards {
+                println!("  L{line} data choice left open  {}", self.snippet(*line).unwrap_or(""));
+            }
         }
         for (name, line) in &self.claims {
             let (file, local, _) = self.origin(*line);

@@ -2,17 +2,20 @@ mod counts;
 mod history;
 pub(crate) mod numbers;
 mod outbox;
+mod paths;
+pub(crate) use paths::Guard;
+use paths::PathFacts;
 mod relation;
 mod resources;
 mod timers;
 mod values;
-use values::{Bindings, Value};
+use values::Bindings;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
 use crate::projection::Tag;
-use crate::decision::{Decision, Exit, Module, Step};
+use crate::decision::Module;
 
 use crate::checker::Diagnostic;
 
@@ -36,6 +39,8 @@ pub struct TlaOutput {
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
     pub resources: resources::Resources,
+    pub slots: Vec<String>,
+    pub renewals: BTreeSet<String>,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -48,8 +53,9 @@ pub struct Route {
     pub line: usize,
     pub sends: Vec<String>,
     pub fields: numbers::Fields,
-    pub tests: Vec<numbers::Test>,
+    pub guards: Vec<Guard>,
     pub optional: BTreeMap<String, bool>,
+    pub tags: BTreeMap<String, Tag>,
     pub closed: BTreeSet<String>,
 }
 
@@ -63,8 +69,9 @@ impl Route {
             line: leaf.line,
             sends: leaf.sent_ops.clone(),
             fields: leaf.facts.fields.clone(),
-            tests: leaf.facts.tests.clone(),
+            guards: leaf.facts.guards.clone(),
             optional: leaf.opt_lin_updates.clone(),
+            tags: leaf.enum_updates.clone(),
             closed: leaf.facts.closed.clone(),
         }
     }
@@ -73,7 +80,6 @@ impl Route {
 #[derive(Debug, Clone)]
 struct LeafTransition {
     line: usize,
-    guard: Option<String>,
     next_state: String,
     entered: bool,
     facts: PathFacts,
@@ -171,7 +177,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         vars: Bindings::reaction(state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
-    let init_leaves = collect_leaf_transitions(&machine.initial, None, PathFacts::default(), Vec::new());
+    let init_leaves = paths::collect(&machine.initial, PathFacts::default());
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
             code: "E0803", line: machine.decl.init.line,
@@ -203,10 +209,11 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     for state in &machine.states {
         let sb = state.source;
         for on in &state.reactions {
-            let ls = collect_leaf_transitions(&on.body, None, reaction(sb, on.patterns), Vec::new());
+            let ls = paths::collect(&on.body, reaction(sb, on.patterns));
             for l in &ls {
-                memory.numbers.collect(&l.facts.tests);
-                routes.push(Route::new(Some(&sb.state_tag), on.patterns, l));
+                for guard in &l.facts.guards {
+                    if let Guard::Number(test, _) = guard { memory.numbers.collect(test); }
+                }
                 outbox.record(l, on.patterns, &mut errors);
                 timers.record(&sb.state_tag, on.patterns, l);
                 if l.next_state == sb.state_tag {
@@ -471,7 +478,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
                 actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
-                    line: *line, guard: None, next_state: s_tag.clone(), entered: false,
+                    line: *line, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
                     enum_updates: BTreeMap::new(), opt_lin_updates: BTreeMap::new(),
                 };
@@ -514,7 +521,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         for on in &state.reactions {
             let mut facts = reaction(sb, on.patterns);
             facts.vars.cutoff = cutoff_for(s_tag);
-            let leaves = collect_leaf_transitions(&on.body, None, facts, Vec::new());
+            let leaves = paths::collect(&on.body, facts);
+            routes.extend(leaves.iter().map(|leaf| Route::new(Some(s_tag), on.patterns, leaf)));
             for pat in on.patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
@@ -676,7 +684,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns,
-        counts: memory.counts, numbers: memory.numbers, resources })
+        counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -730,7 +738,7 @@ fn emit_action(
     if is_expired_reply {
         let _ = writeln!(out, "  /\\ past_safe_until");
     }
-    if let Some(g) = &leaf.guard {
+    if let Some(g) = leaf.facts.condition() {
         let _ = writeln!(out, "  /\\ {}", g);
     }
 
@@ -849,183 +857,6 @@ fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
         Formula::Or(a, b, _) => format!("({} \\/ {})", emit(a), emit(b)),
         Formula::Implies(a, b, _) => format!("({} => {})", emit(a), emit(b)),
         Formula::LeadsTo(a, b, _) => format!("({} ~> {})", emit(a), emit(b)),
-    }
-}
-
-#[derive(Clone, Debug, Default)]
-struct PathFacts {
-    vars: Bindings,
-    tests: Vec<numbers::Test>,
-    fields: numbers::Fields,
-    sent_deadlines: BTreeSet<String>,
-    closed: BTreeSet<String>,
-    any_close: bool,
-    cancelled_at: Option<usize>,
-}
-
-fn collect_stmt_paths(
-    stmts: &[Step],
-    mut paths: Vec<(Option<String>, PathFacts, Vec<String>)>,
-) -> Vec<(Option<String>, PathFacts, Vec<String>)> {
-    for stmt in stmts {
-        match stmt {
-            Step::Let { name, value, .. } => {
-                for (_, flow, _) in &mut paths {
-                    flow.vars.bind(name, flow.vars.eval(value));
-                }
-            }
-            Step::Cancel { line, .. } => {
-                for (_, flow, _) in &mut paths {
-                    flow.cancelled_at = Some(*line);
-                }
-            }
-            Step::Close { target, .. } => {
-                for (_, flow, _) in &mut paths {
-                    flow.any_close = true;
-                    if let Some(slot) = flow.vars.handle(target) {
-                        flow.closed.insert(slot);
-                    }
-                }
-            }
-            Step::Send { key, args, bind, .. } => {
-                for (_, flow, sends) in &mut paths {
-                    for arg in args {
-                        if arg.param.name == "safe_until" {
-                            if let Value::Field(field) = flow.vars.eval(arg.value) {
-                                flow.sent_deadlines.insert(field);
-                            }
-                        }
-                    }
-                    if let Some(name) = bind { flow.vars.bind(name, Value::Unknown); }
-                    sends.push(key.clone());
-                }
-            }
-            Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, .. } => {
-                let mut next_paths = Vec::new();
-                for (guard, flow, sends) in paths {
-                    let enum_field = flow.vars.enum_slot(scrutinee);
-                    let opt_lin_field = flow.vars.handle(scrutinee);
-                    let (then_g, else_g) = if let Some(lf) = &opt_lin_field {
-                        match *tag {
-                            "Some" => (
-                                combine_guard(guard.clone(), &format!("lin_{}", lf)),
-                                combine_guard(guard, &format!("~lin_{}", lf)),
-                            ),
-                            "None" => (
-                                combine_guard(guard.clone(), &format!("~lin_{}", lf)),
-                                combine_guard(guard, &format!("lin_{}", lf)),
-                            ),
-                            _ => (guard.clone(), guard),
-                        }
-                    } else if let Some(sf) = &enum_field {
-                        (
-                            combine_guard(guard.clone(), &format!("slot_{} = \"{}\"", sf, tag)),
-                            combine_guard(guard, &format!("slot_{} /= \"{}\"", sf, tag)),
-                        )
-                    } else {
-                        (guard.clone(), guard)
-                    };
-                    let outer = flow.vars.clone();
-                    let mut yes = flow.clone();
-                    if let Some(name) = binding { yes.vars.bind(name, Value::Unknown); }
-                    let left = collect_stmt_paths(then_stmts, vec![(then_g, yes, sends.clone())]);
-                    let right = collect_stmt_paths(else_stmts, vec![(else_g, flow, sends)]);
-                    for (g, mut result, sent) in left.into_iter().chain(right) {
-                        // Keep effects but discard branch-local bindings.
-                        result.vars.clone_from(&outer);
-                        next_paths.push((g, result, sent));
-                    }
-                }
-                paths = next_paths;
-            }
-            _ => {}
-        }
-    }
-    paths
-}
-
-fn collect_leaf_transitions(
-    block: &Decision,
-    inherited_guard: Option<String>,
-    inherited_flow: PathFacts,
-    inherited_sends: Vec<String>,
-) -> Vec<LeafTransition> {
-    let paths = collect_stmt_paths(
-        &block.steps,
-        vec![(inherited_guard, inherited_flow, inherited_sends)],
-    );
-
-    let mut out = Vec::new();
-    for (path_guard, mut flow, sends) in paths {
-        match &block.exit {
-            Exit::Commit { target, payload, obligations, entered, tags, line, .. } => {
-                flow.fields = numbers::Fields::payload(&flow.vars, payload);
-                out.push(LeafTransition {
-                    line: *line,
-                    guard: path_guard,
-                    next_state: target.tag.clone(),
-                    entered: *entered,
-                    facts: flow,
-                    sent_ops: sends,
-                    enum_updates: tags.clone(),
-                    opt_lin_updates: obligations.clone(),
-                });
-            }
-            Exit::Branch { cond, yes: then_block, no: else_block } => {
-                let mut pass = flow.clone();
-                let (then_g, else_g) = match flow.vars.eval(cond) {
-                    Value::Expired(polarity) => {
-                        let past = combine_guard(path_guard.clone(), "past_safe_until");
-                        let future = combine_guard(path_guard, "~past_safe_until");
-                        if polarity { (past, future) } else { (future, past) }
-                    }
-                    Value::Test(mut test) => {
-                        let yes = combine_guard(path_guard.clone(), &test.guard(true));
-                        let no = combine_guard(path_guard, &test.guard(false));
-                        pass.tests.push(test.clone());
-                        test.negated = !test.negated;
-                        flow.tests.push(test);
-                        (yes, no)
-                    }
-                    _ => (path_guard.clone(), path_guard),
-                };
-                out.extend(collect_leaf_transitions(then_block, then_g, pass, sends.clone()));
-                out.extend(collect_leaf_transitions(else_block, else_g, flow, sends));
-            }
-            Exit::Case { scrutinee, arms, .. } => {
-                let enum_field = flow.vars.enum_slot(scrutinee);
-                let opt_lin_field = flow.vars.handle(scrutinee);
-                for arm in arms {
-                    let arm_guard = if let Some(sf) = &enum_field {
-                        combine_guard(path_guard.clone(), &format!("slot_{} = \"{}\"", sf, arm.tag))
-                    } else if let Some(lf) = &opt_lin_field {
-                        match arm.tag {
-                            "Some" => combine_guard(path_guard.clone(), &format!("lin_{}", lf)),
-                            "None" => combine_guard(path_guard.clone(), &format!("~lin_{}", lf)),
-                            _ => path_guard.clone(),
-                        }
-                    } else {
-                        path_guard.clone()
-                    };
-                    let mut arm_flow = flow.clone();
-                    if let Some(binding) = &arm.binding {
-                        arm_flow.vars.bind(binding, Value::Unknown);
-                    }
-                    if let ("Some", Some(binding), Some(slot)) = (arm.tag, &arm.binding, &opt_lin_field) {
-                        arm_flow.vars.bind(binding, Value::Handle(slot.clone()));
-                    }
-                    out.extend(collect_leaf_transitions(&arm.body, arm_guard, arm_flow, sends.clone()));
-                }
-            }
-        }
-    }
-    out
-}
-
-fn combine_guard(existing: Option<String>, added: &str) -> Option<String> {
-    match existing {
-        None => Some(added.to_string()),
-        Some(prev) => Some(format!("({} /\\ {})", prev, added)),
     }
 }
 

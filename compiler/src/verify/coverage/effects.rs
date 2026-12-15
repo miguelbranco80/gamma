@@ -3,7 +3,9 @@
 use super::{Input, Problem, State, TlaOutput};
 use crate::ast::Program;
 use crate::codegen_tla::numbers::{Test, Update};
-use crate::codegen_tla::Route;
+use crate::codegen_tla::{Guard, Route};
+use crate::projection::Tag;
+use std::collections::BTreeSet;
 
 fn armed(p: &Program, tag: &str) -> bool {
     p.machine
@@ -61,11 +63,6 @@ fn numbers(m: &TlaOutput, s: Option<&State>, next: &State, route: Option<&Route>
     let Some(r) = route else {
         return s.is_some_and(|s| s.numbers == next.numbers);
     };
-    if let Some(s) = s {
-        if !r.tests.iter().all(|t| guard(m, s, t)) {
-            return false;
-        }
-    }
     next.numbers.len() == m.numbers.caps.len()
         && m.numbers.caps.iter().all(|(f, &cap)| {
             let value = match r.fields.get(f) {
@@ -130,6 +127,9 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || !counted(m, None, s, &start.sends)
         || !numbers(m, None, s, Some(start))
         || !resources(m, None, s, Some(start))
+        || !tags(m, None, s, Some(start))
+        || m.renewals.is_empty() != s.retry_turns.is_none()
+        || s.retry_turns.as_ref().is_some_and(|v| !v.is_empty())
         || s.timer != timer
         || !s.queue.is_empty()
         || s.replay
@@ -209,11 +209,27 @@ pub(super) fn step(
         return Err(error("send count"));
     }
 
+    if !tags(m, Some(s), next, action) {
+        return Err(error("saved enum"));
+    }
+    let mut turns = s.retry_turns.clone();
+    if let (Some(set), Some((op, _))) = (&mut turns, event.split_once("::")) {
+        if m.renewals.contains(op) {
+            let repeat = tag == &s.tag && action.is_some_and(|r| r.sends.iter().any(|x| x == op));
+            let was_set = set.remove(op);
+            if repeat && !was_set {
+                set.insert(op.into());
+            }
+        }
+    }
+    if next.retry_turns != turns {
+        return Err(error("retry generation"));
+    }
     if !resources(m, Some(s), next, action) {
         return Err(error("resource presence"));
     }
     if !numbers(m, Some(s), next, action) {
-        return Err(error("numeric guard or update"));
+        return Err(error("numeric update"));
     }
     let turn = s.timer.map(|old| {
         if entered {
@@ -234,6 +250,73 @@ pub(super) fn step(
     });
     if turn != next.timer {
         return Err(error("timer generation"));
+    }
+    Ok(())
+}
+
+fn tags(m: &TlaOutput, s: Option<&State>, next: &State, route: Option<&Route>) -> bool {
+    if !m.slots.iter().eq(next.slots.keys()) {
+        return false;
+    }
+    next.slots.iter().all(|(f, value)| {
+        let expected = match route.and_then(|r| r.tags.get(f)) {
+            Some(Tag::Literal(tag)) => Some(tag.as_str()),
+            Some(Tag::Saved(src)) => s.and_then(|s| s.slots.get(src).map(String::as_str)),
+            None if s.is_none() || route.is_some_and(|r| r.entered) => Some("NONE"),
+            None => s.and_then(|s| s.slots.get(f).map(String::as_str)),
+        };
+        expected == Some(value.as_str())
+    })
+}
+
+// A handler can have several enabled branches in the same state. A
+// value outside the projection never justifies omitting an alternative.
+pub(super) fn alternatives(
+    m: &TlaOutput,
+    node: &super::dot::Node,
+    key: &str,
+    input: &Input,
+    open: &mut BTreeSet<usize>,
+) -> Result<(), Problem> {
+    let s = &node.state;
+    let branches: Vec<_> = m
+        .routes
+        .iter()
+        .filter(|r| r.from.as_ref() == Some(&s.tag) && r.events.contains(&input.event))
+        .collect();
+    for (index, r) in branches.iter().enumerate() {
+        let label = if branches.len() == 1 {
+            key.to_owned()
+        } else {
+            format!("{key}_{index}")
+        };
+        let expected = r.guards.iter().all(|g| match g {
+            Guard::Clock(required) => s.past == *required,
+            Guard::Handle(f, required) => s.handles.get(f) == Some(required),
+            Guard::Tag(f, tag, yes) => s.slots.get(f).is_some_and(|v| (v == tag) == *yes),
+            Guard::Number(t, _) => guard(m, s, t),
+            Guard::Open(_) => true,
+        });
+        if node.steps.contains_key(label.as_str()) != expected {
+            let how = if expected { "missing" } else { "unexpected" };
+            return Err((
+                r.line,
+                format!("{how} branch {label} for {} in {}", input.event, s.tag),
+            ));
+        }
+        if expected {
+            for g in &r.guards {
+                match g {
+                    Guard::Open(line) => {
+                        open.insert(*line);
+                    }
+                    Guard::Number(t, line) if s.numbers[&t.field] > m.numbers.caps[&t.field] => {
+                        open.insert(*line);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
     Ok(())
 }

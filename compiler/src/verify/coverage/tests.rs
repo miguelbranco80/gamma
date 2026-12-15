@@ -122,6 +122,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[test]
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
+    branch_loss();
     changed_claims();
     let (p, mut m) = model();
     let (raw, n, generated) = run(&m);
@@ -290,4 +291,40 @@ fn changed_claims() {
             println!("{reason}");
         }
     }
+}
+
+// Removing an alternative can leave every state and every input intact.
+// An unobserved reply supplies both destinations independently.
+fn branch_loss() {
+    let source = OFFERS
+        .replace("-> Ok | TimedOut", "-> Ok(Bool) | Lost | TimedOut")
+        .replace(
+            "on API.a::{Ok | TimedOut} => enter Review",
+            "
+            on API.a::Ok(ready) => if ready { enter Review } else { enter Done }
+            on API.a::Lost => enter Done
+            on API.a::TimedOut => enter Review",
+        );
+    let (p, mut m) = compile(&source);
+    let (raw, n, total) = run(&m);
+    let baseline = check(&p, &m, &raw, n, total).unwrap();
+    let omit = "  \\/ Step_Open_API_a__Ok_1\n";
+    assert_eq!(m.tla.matches(omit).count(), 1);
+    m.tla = m.tla.replace(omit, "");
+    let (dump, states, count) = run(&m);
+    assert_eq!(n, states);
+    assert!(count < total);
+    println!(
+        "alternative: {n} states, {} inputs, {} to {} edges",
+        baseline.summary.inputs,
+        total - 1,
+        count - 1
+    );
+    let checked = check(&p, &m, &dump, states, count);
+    let (_, reason) = checked.unwrap_err();
+    assert!(
+        reason.contains("missing branch Step_Open_API_a__Ok_1"),
+        "{reason}"
+    );
+    println!("{reason}");
 }

@@ -16,6 +16,7 @@ pub(super) struct Coverage {
     pub inputs: usize,
     pub invariant_checks: usize,
     pub witness_steps: usize,
+    pub open_guards: BTreeSet<usize>,
 }
 
 struct Input {
@@ -259,6 +260,7 @@ pub(super) fn check<'a>(
         return Err((0, "initial event history differs from source".into()));
     }
     let mut inputs = 0;
+    let mut open_guards = BTreeSet::new();
     for (&from, node) in &graph.nodes {
         let s = &node.state;
         claims.invariants(s)?;
@@ -310,6 +312,9 @@ pub(super) fn check<'a>(
                     ),
                 ));
             }
+            if key.starts_with("Step_") || key.starts_with("Replay_") {
+                effects::alternatives(model, node, key, input, &mut open_guards)?;
+            }
             if !matches!(key.as_str(), "ClockAdvancePastSafe" | "TerminalStutter") {
                 inputs += 1;
             }
@@ -322,6 +327,7 @@ pub(super) fn check<'a>(
             inputs,
             invariant_checks: distinct * claims.safety_count(),
             witness_steps: 0,
+            open_guards,
         },
         graph,
         claims,
