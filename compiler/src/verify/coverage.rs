@@ -2,6 +2,7 @@
 //! input, even if another label has the same successor. Start from the
 //! parsed interface, not the flattened branches, routes or fairness list.
 mod dot;
+mod effects;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
 use dot::State;
@@ -192,9 +193,7 @@ pub(super) fn check(
         )
     })?;
     let first = &graph.nodes[&graph.initial].state;
-    if !first.queue.is_empty() || first.replay || first.past {
-        return Err((0, "unexpected queue or clock in initial state".into()));
-    }
+    effects::initial(p, model, first)?;
     let mut inputs = 0;
     for (&from, node) in &graph.nodes {
         let s = &node.state;
@@ -210,6 +209,7 @@ pub(super) fn check(
             let Input { event, line } = &expected[key];
             enabled.insert(key);
             let next = &graph.nodes[&to].state;
+            effects::step(p, model, s, next, key, label, &expected[key])?;
             let mut queue = s.queue.clone();
             if label.starts_with("Defer_") {
                 queue.push(event.clone());
@@ -221,8 +221,6 @@ pub(super) fn check(
             if next.queue != queue
                 || next.past != (s.past || clock)
                 || (label == "TerminalStutter" && to != from)
-                || (clock
-                    && (s.tag != next.tag || s.pending != next.pending || s.timer != next.timer))
             {
                 return Err((
                     *line,

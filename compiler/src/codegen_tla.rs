@@ -27,14 +27,16 @@ pub struct TlaOutput {
     pub fair_actions: Vec<String>,
     pub routes: Vec<Route>,
     pub clock_states: BTreeSet<String>,
+    pub timer_turns: bool,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
-/// Used only as an upper bound on how often the client may send.
+/// Used to bound sends and to cross-check the updates in the rendered relation.
 pub struct Route {
     pub from: Option<String>,
     pub events: Vec<String>,
     pub to: String,
+    pub entered: bool,
     pub line: usize,
     pub sends: Vec<String>,
 }
@@ -45,6 +47,7 @@ impl Route {
             from: from.map(str::to_owned),
             events: patterns.iter().map(|p| p.event_key.clone()).collect(),
             to: leaf.next_state.clone(),
+            entered: leaf.entered,
             line: leaf.line,
             sends: leaf.sent_ops.clone(),
         }
@@ -676,7 +679,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
     let clock_states = active.into_iter().collect();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states })
+    let timer_turns = timers.tracked();
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.

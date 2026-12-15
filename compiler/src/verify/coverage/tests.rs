@@ -145,4 +145,33 @@ fn mutate_exported_relation() {
         assert!(reason.contains(&format!("no {key} successor")), "{reason}");
         println!("{key}: {states} states, {} edges, {reason}", count - 1);
     }
+    for (key, old, new) in [
+        ("Init", r#"outbox = "API.a""#, r#"outbox = "NONE""#),
+        ("Step_Open_Deadline", "timerTurn' = 0", "timerTurn' = 1"),
+        (
+            "Step_Open_Deadline",
+            "UNCHANGED outbox",
+            r#"outbox' = "NONE""#,
+        ),
+        (
+            "Step_Open_API_a__Ok",
+            r#"state' = "Review""#,
+            r#"state' = IF Len(deferred) = 0 THEN "Done" ELSE "Review""#,
+        ),
+    ] {
+        let start = original.find(&format!("\n{key} ==\n")).unwrap();
+        let (prefix, tail) = original.split_at(start);
+        assert!(tail.split_once("\n\n").unwrap().0.contains(old), "{tail}");
+        m.tla = format!("{prefix}{}", tail.replacen(old, new, 1));
+        let (dump, states, count) = run(&m);
+        let (_, reason) = check(&p, &m, &dump, states, count).unwrap_err();
+        println!("{key}: {states} states, {} edges, {reason}", count - 1);
+        let expected = match key {
+            "Init" => "initial control state",
+            "Step_Open_Deadline" if old == "UNCHANGED outbox" => "outbox",
+            "Step_Open_Deadline" => "timer generation",
+            _ => "destination",
+        };
+        assert!(reason.contains(expected), "{reason}");
+    }
 }

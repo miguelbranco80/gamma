@@ -185,9 +185,12 @@ function controlMutations() {
   const log = p.stdout + p.stderr;
   writeFileSync(path.join(out, "control-mutations.log"), log);
   const ok = p.status === 0 && log.includes("test result: ok. 1 passed;") &&
-    log.includes("no Step_Open_API_a__Ok successor");
+    (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
+    ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
+      "initial control state differs", "timer generation differs", "outbox differs",
+      "destination differs"].every(message => log.includes(message));
   if (!ok) console.error(log);
-  results.push({ name: "Missing input and changed guard controls", ok });
+  results.push({ name: "Input and transition checks on changed exports", ok });
 }
 
 function verifyPolicy({ name, file, required, rules, fair }, policy) {
