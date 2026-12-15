@@ -59,3 +59,17 @@ With reversed delivery, even the original request can be the stale copy. If all 
 [Four histories](disputes.test.mjs) share one final error about the credentials on the current call. On the first call an authoritative refusal can end the operation. After a timeout or abandoned claim a later refusal can coexist with a posting. A lookup can time out or return a true negative before the first copy arrives.
 
 The test keeps a separate ledger, reopens the store and checks the generated `v1` answer on the persisted state. The TypeScript reference makes the same decision. A program edit that treats all refusals as final still passes the original source contract. The [reviewed policy](../exp2-payout/payout.policy) catches it and three changes confined to the public view. Routing every refusal to reconciliation would lose a required example of a final refusal.
+## Which order did the service check?
+
+[The order test](orders.test.mjs) keeps an independent input for one instance. The mock compliance service refuses amounts over 50. The threshold belongs to this test only. All six [request rules](../exp2-payout/payout.gamma) and the [owner policy](../exp2-payout/payout.policy) stay enabled.
+
+| What changed | Checks received | Mock bank posted |
+|---|---|---|
+| Nothing | 100, 100 | Nothing |
+| The caller supplied 1 from the outset | 1, 1 | 1 |
+| Only the saved compliance request became 1 | Neither, both claims rolled back | Nothing |
+| The saved order and both check requests became 1, then the order returned to 100 | 1, 1 | 100 |
+
+In the second run the decisions, database, adapter calls and replies all agree. Only an independent order shows the error. In the last run the offline check can see that the initial commands differ from the delivered requests. By that point a debit has already happened.
+
+We then wrapped the transport with [`checkedSend`](../../runtime/src/checked-send.ts) and ran the generated command rules against the independent order. It stopped both incorrect deliveries before either service was called. Both attempts were already marked `Dispatched`. A new worker cannot infer from that status alone that no transport ran.

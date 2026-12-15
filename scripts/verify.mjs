@@ -464,7 +464,7 @@ try {
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",
-      "04-bench/delivery-audit/disputes.test.mjs");
+      "04-bench/delivery-audit/disputes.test.mjs", "04-bench/delivery-audit/orders.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {
