@@ -347,6 +347,31 @@ For a successful run, `inputCoverage.progressChecks` counts the source progress 
 
 Nested progress conditions can be expensive. Top-level conjunctions are checked separately. For each remaining clause this audit uses four combinations per `~>`, with a limit of 65,536 combinations, eight million edge and combination pairs, and 32 million successor checks across changes of combination. Exceeding the budget leaves the check unverified. Split independent rules to avoid the product.
 
+### The saved cutoff and the queued cutoff
+
+The runner snapshots `safe_until` on each request. Updating a saved
+deadline with `stay` can leave the earlier request alive with its original
+cutoff. The [model](src/codegen_tla/clock.rs) tracks a single saved field
+used as a cutoff, including copies through a named record. `now + 10s`
+starts a fresh window. `now` makes it due immediately. Preserving the field
+keeps the old comparison. Unknown replacements or multiple independent
+fields leave time comparisons open. A deadline supplied at initialization
+can be crossed before the first input.
+
+In `--json` the `projection.expiry.linked` operations share the saved
+cutoff on every modeled route. `independent` means expiry is possible on
+either side of the saved cutoff. Those paths can be conservative. Explicit
+fairness for such an expiry would assume too much and blocks export
+(`E0821`). `renewable` indicates that a new window can replace another
+without leaving the tracked states. A generation bit then interrupts weak
+fairness of clock advance across renewals. `pastCutoff` in a trace describes
+the resulting snapshot, where the cutoff is tracked.
+
+[Seven checks](../04-bench/deadlines.test.mjs) cover new and preserved
+deadlines, independent delivery, repeated renewal, opaque bindings and
+the runner interface. The model assumes a nondecreasing clock and stable
+time through a transaction. No elapsed duration is proved.
+
 ### Assumptions and bounds
 
 The outer `always` in a liveness rule applies at every position. In `always (in Busy ==> (in Done ~> in Idle))`, becoming busy at any time imposes the inner condition from then on. A top-level `A ~> B` already includes this repetition. [Eight comparisons](../04-bench/progress.test.mjs) include an initially true state condition that becomes false on the first event.

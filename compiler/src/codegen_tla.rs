@@ -1,3 +1,4 @@
+mod clock;
 mod counts;
 mod history;
 pub(crate) mod numbers;
@@ -34,8 +35,7 @@ pub struct TlaOutput {
     pub locations: BTreeMap<String, Location>,
     pub fair_actions: Vec<String>,
     pub routes: Vec<Route>,
-    pub clock_states: BTreeSet<String>,
-    pub cutoff_field: Option<String>,
+    pub clock: clock::Clock,
     pub timer_turns: bool,
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
@@ -192,23 +192,15 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         routes.push(Route::new(None, &[], leaf));
         outbox.record(leaf, &[], &mut errors);
     }
-    // Learn the cutoff from actual safe_until arguments, keyed by the persisted
-    // payload type. Reconciling and RetryWait can share one payment record.
-    let payload_key = |tag: &str| {
-        let st = cur_sv.states.iter().find(|s| s.tag == tag);
-        match st.map(|s| &s.payload) {
-            Some(VariantPayload::Single(ty)) => format!("type:{}", ty.name),
-            _ => format!("state:{}", tag),
-        }
-    };
+    let mut groups = vec![];
     // A transport deadline bounds one attempt. A prompt answer can cancel
     // it and start a fresh attempt forever. Only require *some* answer for
     // a remote operation, never a particular outcome by default.
     let mut renewals = BTreeSet::new();
-    let mut deadlines = BTreeSet::new();
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for state in &machine.states {
         let sb = state.source;
+        let mut handlers = vec![];
         for on in &state.reactions {
             let ls = paths::collect(&on.body, reaction(sb, on.patterns));
             for l in &ls {
@@ -225,26 +217,24 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                         }
                     }
                 }
-                for field in &l.facts.sent_deadlines {
-                    deadlines.insert((payload_key(&sb.state_tag), field.clone()));
-                }
                 if l.sent_ops.len() > max_sends_per_leaf {
                     max_sends_per_leaf = l.sent_ops.len();
                 }
             }
+            handlers.push((on.patterns, ls));
         }
+        groups.push((sb, handlers));
     }
     outbox.check(&mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
-    // One clock bit cannot distinguish independent deadlines. Leave unrelated
-    // comparisons nondeterministic instead of conflating them.
-    let cutoff_for = |state: &str| {
-        deadlines.iter().next()
-            .filter(|(key, _)| deadlines.len() == 1 && key == &payload_key(state))
-            .map(|(_, field)| field.clone())
-    };
+    let clock = clock::Clock::analyze(cur_sv, &init_leaves[0], &mut groups);
+    for item in prog.contract.iter().flat_map(|c| &c.items) {
+        if let ContractItem::FairCall { operation, line } = item {
+            clock.check_fair(operation, *line)?;
+        }
+    }
     let multi_outbox = max_sends_per_leaf > 1 || !resources.slots.is_empty();
 
     // Track which states handle (`on`), defer (`defer`), or have timers
@@ -277,6 +267,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         "past_safe_until".into(),
     ]);
     if timers.tracked() { var_names.push("timerTurn".into()); }
+    if clock.turns { var_names.push("cutoffTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
     var_names.extend(memory.counts.counters().map(|(_,name,_)| name));
     var_names.extend(memory.numbers.caps.keys().map(|f| format!("num_{f}")));
@@ -380,6 +371,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         else { format!("({})", seen_domain.join(" \\cup ")) };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
+    if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn \\in BOOLEAN"); }
     memory.counts.types(&mut tla);
     memory.numbers.types(&mut tla);
     for sf in &slot_fields {
@@ -414,7 +406,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     if !renewals.is_empty() {
         let _ = writeln!(tla, "  /\\ retryTurns = {{}}");
     }
-    let _ = writeln!(tla, "  /\\ past_safe_until = FALSE");
+    let initial_past = clock.field.as_ref().is_some_and(|f| clock.states.contains(&init_leaf.next_state)
+        && init_leaf.facts.fields.get(f) == numbers::Update::After(0));
+    let _ = writeln!(tla, "  /\\ past_safe_until = {}", if initial_past { "TRUE" } else { "FALSE" });
+    if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn = FALSE"); }
     for sf in &slot_fields {
         let init_val = match init_leaf.enum_updates.get(sf) {
             Some(Tag::Literal(tag)) => tag.as_str(),
@@ -438,20 +433,17 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ ~replay_pending");
     let _ = writeln!(tla, "  /\\ ~past_safe_until");
     let _ = writeln!(tla, "  /\\ state \\notin TerminalStates");
-    let active: Vec<_> = all_states.iter()
-        .filter(|tag| deadlines.len() != 1 || cutoff_for(tag).is_some())
-        .cloned().collect();
-    if deadlines.len() == 1 {
+    if clock.field.is_some() {
+        let active: Vec<_> = all_states.iter().filter(|tag| clock.states.contains(*tag)).cloned().collect();
         let _ = writeln!(tla, "  /\\ state \\in {{{}}}", quote_set(&active));
     }
     let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
     let unch_clock: Vec<String> = var_names.iter().filter(|v| v.as_str() != "past_safe_until").cloned().collect();
     let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch_clock.join(", "));
-    fair_actions.push("ClockAdvancePastSafe".into());
+    clock.fairness(&mut fair_actions);
 
-    // Project non-terminal decisions to model actions
-    for state in &machine.states {
-        let sb = state.source;
+    // Use the same collected branches for counting, clock analysis and rendering.
+    for (sb, handlers) in groups {
         let s_tag = &sb.state_tag;
         let has_timer = sb.timer.is_some();
 
@@ -472,7 +464,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         for (ev, line) in &sb.ignores {
             // A valid reply retires its attempt before the handler runs.
             // Even ignore has an effect, but it does not set history bits.
-            if let Some((op, tag)) = ev.split_once("::") {
+            if let Some((op, _)) = ev.split_once("::") {
                 // Only tasks await a local call, with a generated reply handler.
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
@@ -485,7 +477,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 };
                 emit_action(
                     &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
-                    &renewals, Some(op), tag == "Expired", multi_outbox, &resources,
+                    &renewals, Some(op), &clock, multi_outbox, &resources,
                     &stay, &slot_fields,
                 );
                 if !has_timer {
@@ -519,12 +511,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         }
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
-        for on in &state.reactions {
-            let mut facts = reaction(sb, on.patterns);
-            facts.vars.cutoff = cutoff_for(s_tag);
-            let leaves = paths::collect(&on.body, facts);
-            routes.extend(leaves.iter().map(|leaf| Route::new(Some(s_tag), on.patterns, leaf)));
-            for pat in on.patterns {
+        for (patterns, leaves) in handlers {
+            routes.extend(leaves.iter().map(|leaf| Route::new(Some(s_tag), patterns, leaf)));
+            for pat in patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
                 let is_timer = timers.owns(s_tag, ev_key);
@@ -537,7 +526,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 } else {
                     None
                 };
-                let is_expired_reply = ev_key.ends_with("::Expired");
 
                 let mut steps = Vec::new();
                 let mut replays = Vec::new();
@@ -557,7 +545,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         &timers,
                         &renewals,
                         reply_op.as_deref(),
-                        is_expired_reply,
+                        &clock,
                         multi_outbox,
                         &resources,
                         leaf,
@@ -579,7 +567,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             &timers,
                             &renewals,
                             None,
-                            false,
+                            &clock,
                             multi_outbox,
                             &resources,
                             leaf,
@@ -685,10 +673,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     for key in witnesses.keys() {
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
-    let cutoff_field = active.iter().find_map(|tag| cutoff_for(tag));
-    let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, cutoff_field, timer_turns,
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns,
         counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals })
 }
 
@@ -720,7 +706,7 @@ fn emit_action(
     timers: &timers::Timers,
     renewals: &BTreeSet<String>,
     reply_op: Option<&str>,
-    is_expired_reply: bool,
+    clock: &clock::Clock,
     multi_outbox: bool,
     resources: &resources::Resources,
     leaf: &LeafTransition,
@@ -740,7 +726,7 @@ fn emit_action(
             let _ = writeln!(out, "  /\\ outbox = \"{}\"", op);
         }
     }
-    if is_expired_reply {
+    if ev_key.ends_with("::Expired") && reply_op.is_some_and(|op| clock.linked.contains(op)) {
         let _ = writeln!(out, "  /\\ past_safe_until");
     }
     if let Some(g) = leaf.facts.condition() {
@@ -829,7 +815,7 @@ fn emit_action(
         let _ = writeln!(out, "  /\\ UNCHANGED seen");
     }
 
-    let _ = writeln!(out, "  /\\ UNCHANGED past_safe_until");
+    clock.step(out, from_state, leaf);
 
     for sf in slot_fields {
         match leaf.enum_updates.get(sf) {

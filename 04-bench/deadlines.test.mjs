@@ -63,3 +63,184 @@ test("reopening a pending request at the exact cutoff delivers Expired and skips
     } finally { s.close(); }
   }
 });
+
+function runtime(t, machine) {
+  let now = 1000, calls = 0;
+  const s = new SqliteGammaStore({ dbPath: ":memory:", bootId: "fresh", nowMs: () => now });
+  t.after(() => s.close());
+  const runner = createRunner(machine, s, {
+    execEmit() {},
+    async execSend() { calls++; return { tag: "TimedOut" }; },
+  });
+  runner.create("r", {});
+  return {
+    state: () => runner.getState("r").state,
+    at(ms, kind) {
+      assert.ok(ms >= now);
+      now = ms;
+      if (kind) assert.ok(runner.dispatch("r", { kind }).accepted);
+    },
+    pump: () => runner.pump("r"),
+    calls: () => calls,
+  };
+}
+
+const renew = `module Renew
+version 1
+external API { send readonly fetch(timeout: Duration, safe_until: Instant) -> TimedOut | Expired }
+event { Extend Check Start }
+states v1 { Active { deadline: Instant } Waiting terminal Fresh terminal Late }
+machine Renew uses API {
+  init() => enter Active { deadline: now + 10s }
+  state Active(s) {
+    on Extend => if now >= s.deadline {
+      stay Active { deadline: now + 10s }
+    } else { enter Late }
+    on Check => if now < s.deadline { enter Fresh } else { enter Late }
+    on Start => { send API.fetch(timeout: 1s, safe_until: s.deadline) enter Waiting }
+  }
+  state Waiting {
+    ignore Extend
+    ignore Check
+    ignore Start
+    on API.fetch::TimedOut | API.fetch::Expired => enter Late
+  }
+}
+contract { invariant cannot_reset: always (seen(Extend) ==> !in Fresh) }`;
+
+test("renewing an expired field makes a new future comparison possible on stay", async t => {
+  const { verify, build } = project(t);
+  const { report } = verify(renew, null, "counterexample");
+  assert.equal(report.claims[0].status, "violated");
+  assert.deepEqual(report.trace.map(s => s.event ?? s.action), ["init", "ClockAdvancePastSafe", "Extend", "Check"]);
+  assert.equal(report.trace.at(-1).state, "Fresh");
+  assert.deepEqual(report.trace.map(s => s.pastCutoff), [false, true, false, undefined]);
+  const r = runtime(t, (await build()).renewMachine);
+  assert.equal(r.state().value.deadline, 11000);
+  r.at(11000, "Extend");
+  assert.equal(r.state().value.deadline, 21000);
+  r.at(11001, "Check");
+  assert.equal(r.state().tag, "Fresh");
+
+  const carry = renew.replace("stay Active { deadline: now + 10s }", "let old = s stay Active(old)");
+  verify(carry, null, "bounded");
+  const due = renew.replace("stay Active { deadline: now + 10s }", "stay Active { deadline: now }");
+  verify(due, null, "bounded");
+});
+
+const split = `module Split
+version 1
+external API { send readonly fetch(timeout: Duration, safe_until: Instant) -> TimedOut | Expired }
+states v1 { Active { deadline: Instant } terminal Early terminal Late }
+machine Split uses API {
+  init() => {
+    let first = now + 1s
+    send API.fetch(timeout: 1s, safe_until: first)
+    enter Active { deadline: now + 10s }
+  }
+  state Active(s) {
+    on API.fetch::TimedOut => {
+      send API.fetch(timeout: 1s, safe_until: s.deadline)
+      stay Active(s)
+    }
+    on API.fetch::Expired =>
+      if now < s.deadline { enter Early } else { enter Late }
+  }
+}
+contract { invariant same_deadline: always (!in Early) }`;
+
+test("expiry compares the queued cutoff, which can differ from a saved field", async t => {
+  const { verify, build } = project(t);
+  const { report } = verify(split, null, "counterexample");
+  assert.deepEqual(report.projection.expiry.independent, ["API.fetch"]);
+  assert.deepEqual(report.trace.map(s => s.event), ["init", "API.fetch::Expired"]);
+  const r = runtime(t, (await build()).splitMachine);
+  assert.equal(r.state().value.deadline, 11000);
+  r.at(2000);
+  assert.equal((await r.pump()).intentsExpired, 1);
+  assert.equal(r.calls(), 0);
+  assert.equal(r.state().tag, "Early");
+
+  const same = split.replace("deadline: now + 10s", "deadline: first");
+  assert.deepEqual(verify(same, null, "bounded").report.projection.expiry.linked, ["API.fetch"]);
+  const fair = split.replace("contract {", "contract { fair API.fetch::Expired");
+  assert.ok(verify(fair, null, "unverified").report.diagnostics.some(d => d.code === "E0821"));
+});
+
+test("two opaque expressions on one line need distinct bindings", t => {
+  const { verify } = project(t);
+  const args = split.replace("init()", "init(a: Duration, b: Duration)")
+    .replace("let first = now + 1s", "let first = now + a let second = now + b")
+    .replace("deadline: now + 10s", "deadline: second");
+  verify(args, null, "counterexample");
+  const alias = args.replace("let second = now + b", "let second = first");
+  verify(alias, null, "bounded");
+});
+
+test("changing a deadline on stay leaves the old pending attempt with its own cutoff", async t => {
+  const { verify, build } = project(t);
+  const kept = split.replace("states v1", "event { Extend }\nstates v1")
+    .replace("deadline: now + 10s", "deadline: first")
+    .replace("state Active(s) {", "state Active(s) { on Extend => stay Active { deadline: now + 10s }");
+  assert.deepEqual(verify(kept, null, "counterexample").report.projection.expiry.independent, ["API.fetch"]);
+  const r = runtime(t, (await build()).splitMachine);
+  r.at(1999, "Extend");
+  assert.equal(r.state().value.deadline, 11999);
+  r.at(2000);
+  assert.equal((await r.pump()).intentsExpired, 1);
+  assert.equal(r.state().tag, "Early");
+
+  const unknown = kept.replace("event { Extend }", "event { Extend(Instant) }")
+    .replace("on Extend => stay Active { deadline: now + 10s }", "on Extend(x) => stay Active { deadline: x }");
+  const loose = verify(unknown.replace("invariant same_deadline: always (!in Early)", "witness either: in Late"), null, "bounded");
+  assert.equal(loose.report.projection.cutoff, null);
+  assert.ok(loose.report.inputCoverage.openGuards.some(g => g.source.includes("now < s.deadline")));
+});
+
+const refresh = `module Refresh
+version 1
+external API { send readonly fetch(timeout: Duration, safe_until: Instant) -> TimedOut | Expired }
+event { Extend }
+states v1 { Active { deadline: Instant } terminal Done }
+machine Refresh uses API {
+  init() => {
+    let next = now + 10s
+    send API.fetch(timeout: 1s, safe_until: next)
+    enter Active { deadline: next }
+  }
+  state Active(s) {
+    on Extend => if now >= s.deadline { enter Done } else {
+      let next = now + 10s
+      send API.fetch(timeout: 1s, safe_until: next)
+      enter Active { deadline: next }
+    }
+    on API.fetch::TimedOut => if now >= s.deadline { enter Done } else {
+      send API.fetch(timeout: 1s, safe_until: s.deadline)
+      stay Active(s)
+    }
+    on API.fetch::Expired => enter Done
+  }
+}
+contract { liveness forever: always (in Active ~> in Done) }`;
+
+test("preserving one deadline forces progress, starting new windows can postpone it", async t => {
+  const { verify, build } = project(t);
+  const { report } = verify(refresh, null, "counterexample");
+  assert.ok(report.projection.expiry.renewable);
+  assert.equal(report.claims[0].status, "violated");
+  assert.ok(report.trace.some(s => s.event === "Extend"));
+  const r = runtime(t, (await build()).refreshMachine);
+  for (let n = 1; n <= 100; n++) {
+    r.at(1000 + n * 9000, "Extend");
+    assert.equal((await r.pump()).intentsExpired, 0);
+  }
+  assert.equal(r.calls(), 100);
+  assert.equal(r.state().value.deadline, 911000);
+  r.at(911000);
+  assert.equal((await r.pump()).intentsExpired, 1);
+  assert.equal(r.state().tag, "Done");
+  const fixed = refresh.replace("else {\n      let next = now + 10s", "else {\n      let next = s.deadline");
+  const control = verify(fixed, null, "bounded").report;
+  assert.equal(control.projection.expiry.renewable, false);
+  assert.equal(control.inputCoverage.progressChecks, 1);
+});

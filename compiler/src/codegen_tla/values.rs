@@ -13,7 +13,11 @@ pub(super) enum Value {
     Test(super::numbers::Test),
     Handle(String),
     Now,
-    Expired(bool),
+    After(u64),
+    // Unique within one decision path. Two opaque expressions alone
+    // never establish that a stored and a sent argument are equal.
+    Bound(usize),
+    Expired(String, bool),
     Unknown,
 }
 
@@ -22,7 +26,6 @@ pub(super) struct Bindings {
     names: BTreeMap<String, Value>,
     enums: BTreeSet<String>,
     handles: BTreeSet<String>,
-    pub cutoff: Option<String>,
 }
 
 impl Bindings {
@@ -95,7 +98,7 @@ impl Bindings {
             Expr::Ident { name, .. } => self.names.get(name).cloned().unwrap_or(Unknown),
             Expr::Field { base, field, .. } if self.eval(base) == Saved => Field(field.clone()),
             Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {
-                Expired(polarity) => Expired(!polarity),
+                Expired(field, polarity) => Expired(field, !polarity),
                 Test(mut t) => {
                     t.negated = !t.negated;
                     Test(t)
@@ -107,14 +110,9 @@ impl Bindings {
                 (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
                 (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
                 (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),
-                (Now, ">=", Field(f)) | (Field(f), "<=", Now)
-                    if Some(&f) == self.cutoff.as_ref() =>
-                {
-                    Expired(true)
-                }
-                (Now, "<", Field(f)) | (Field(f), ">", Now) if Some(&f) == self.cutoff.as_ref() => {
-                    Expired(false)
-                }
+                (Now, "+", Literal(k)) | (Literal(k), "+", Now) => After(k),
+                (Now, ">=", Field(f)) | (Field(f), "<=", Now) => Expired(f, true),
+                (Now, "<", Field(f)) | (Field(f), ">", Now) => Expired(f, false),
                 _ => Unknown,
             },
             _ => Unknown,

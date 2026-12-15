@@ -992,7 +992,7 @@ Step_WaitingApproval_Approve_0 ==
   /\ UNCHANGED retryTurns
   /\ num_attempts' = 1
   /\ seen' = seen \cup {"Approve"}
-  /\ UNCHANGED past_safe_until
+  /\ past_safe_until' = FALSE
   /\ slot_target' = "NONE"
 
 Replay_WaitingApproval_Approve_0 ==
@@ -1008,7 +1008,7 @@ Replay_WaitingApproval_Approve_0 ==
   /\ UNCHANGED retryTurns
   /\ num_attempts' = 1
   /\ seen' = seen \cup {"Approve"}
-  /\ UNCHANGED past_safe_until
+  /\ past_safe_until' = FALSE
   /\ slot_target' = "NONE"
 
 Step_WaitingApproval_Approve_1 ==

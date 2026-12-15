@@ -8,6 +8,8 @@ pub(super) struct Projection {
     data: String,
     saved: Vec<Counter>,
     sent: Vec<Counter>,
+    cutoff: Option<(String, std::collections::BTreeSet<String>)>,
+    pub independent: Vec<String>,
 }
 struct Counter {
     name: String,
@@ -80,11 +82,12 @@ impl Projection {
             })
             .collect::<Vec<_>>()
             .join(",");
-        let cutoff = match &m.cutoff_field {
+        let cutoff = match &m.clock.field {
             Some(field) => format!(
                 r#"{{"field":{},"states":[{}]}}"#,
                 string(field),
-                m.clock_states
+                m.clock
+                    .states
                     .iter()
                     .map(|s| string(s))
                     .collect::<Vec<_>>()
@@ -92,12 +95,30 @@ impl Projection {
             ),
             None => "null".into(),
         };
+        let list = |ops: &std::collections::BTreeSet<String>| {
+            ops.iter().map(|s| string(s)).collect::<Vec<_>>().join(",")
+        };
         let data = format!(
-            r#"{{"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}]}}"#,
+            r#"{{"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
-            bounds(&saved)
+            bounds(&saved),
+            list(&m.clock.linked),
+            list(&m.clock.independent),
+            m.clock.turns
         );
-        Self { data, saved, sent }
+        let cutoff = m
+            .clock
+            .field
+            .clone()
+            .map(|field| (field, m.clock.states.clone()));
+        let independent = m.clock.independent.iter().cloned().collect();
+        Self {
+            data,
+            saved,
+            sent,
+            cutoff,
+            independent,
+        }
     }
 
     pub fn json(&self) -> &str {
@@ -121,7 +142,14 @@ impl Projection {
                 fields.push_str(&format!(",\"{key}\":{entries}"));
             }
         }
+        if self.active(s).is_some() {
+            fields.push_str(&format!(r#","pastCutoff":{}"#, s.past));
+        }
         fields
+    }
+    fn active(&self, s: &State) -> Option<&str> {
+        let (field, tags) = self.cutoff.as_ref()?;
+        tags.contains(&s.tag).then_some(field)
     }
     fn details(&self, s: &State) -> String {
         let saved = self
@@ -132,7 +160,14 @@ impl Projection {
             .sent
             .iter()
             .filter_map(|c| c.display(format!("sent({})", c.name), s.sent.get(&c.variable)));
-        saved.chain(sent).collect::<Vec<_>>().join(", ")
+        let clock = self
+            .active(s)
+            .map(|f| format!("{f}={}", if s.past { "expired" } else { "before cutoff" }));
+        saved
+            .chain(sent)
+            .chain(clock)
+            .collect::<Vec<_>>()
+            .join(", ")
     }
     pub fn label(&self, step: &Trace) -> String {
         let tag = step.state.as_deref().unwrap_or("");

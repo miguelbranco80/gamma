@@ -142,6 +142,7 @@ test("two, five and six payment requests must differ in the model and SQLite", a
       assert.equal(report.witnesses[0].trace[0].savedNumbers.attempts, null);
       assert.deepEqual(report.projection.savedNumbers, { attempts: { saturatesAt: 6 } });
       assert.deepEqual(report.projection.cutoff, { field: "safe_until", states: ["Paying", "Reconciling", "RetryWait"] });
+      assert.deepEqual(report.projection.expiry, { linked: ["Bank.bank_payout"], independent: [], renewable: false });
       assert.deepEqual(report.projection.timerDeclarations.map(d => [d.event, d.afterMs]),
         [["CheckTimedOut", 30_000], ["ApprovalExpired", 86_400_000], ["RetryNow", 5000]]);
       assert.deepEqual(report.inputCoverage.openGuards.map(g => g.source),

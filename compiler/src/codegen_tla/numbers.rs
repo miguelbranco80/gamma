@@ -53,7 +53,23 @@ impl Test {
 pub(crate) enum Update {
     Constant(u64),
     Increment(String, u64),
+    After(u64),
+    Bound(usize),
     Unknown,
+}
+
+impl From<Value> for Update {
+    fn from(value: Value) -> Self {
+        match value {
+            Value::Literal(n) => Self::Constant(n),
+            Value::Field(f) => Self::Increment(f, 0),
+            Value::Increment(f, n) => Self::Increment(f, n),
+            Value::Now => Self::After(0),
+            Value::After(n) => Self::After(n),
+            Value::Bound(id) => Self::Bound(id),
+            _ => Self::Unknown,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,13 +92,7 @@ impl Fields {
 
     pub(super) fn set(mut self, env: &Bindings, items: &[(String, Expr)]) -> Self {
         for (key, value) in items {
-            let change = match env.eval(value) {
-                Value::Literal(n) => Update::Constant(n),
-                Value::Field(f) => Update::Increment(f, 0),
-                Value::Increment(f, n) => Update::Increment(f, n),
-                _ => Update::Unknown,
-            };
-            self.changes.insert(key.clone(), change);
+            self.changes.insert(key.clone(), env.eval(value).into());
         }
         self
     }

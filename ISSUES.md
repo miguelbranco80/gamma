@@ -6,7 +6,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
-- [ ] **An undeclared runner reply leaves a request outstanding.** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. Also check the payload shapes and transport timeout range.
+- [x] **An undeclared runner reply leaves a request outstanding (`ee3e55f`).** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. [Interface checks](04-bench/deadlines.test.mjs) now cover the automatic reply shapes and constant transport timeout range.
 
 - [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
 - [x] **Distinct wire fields can collapse (`3868197`).** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
@@ -50,6 +50,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **A new request can replace the one owed an answer.** A caller reentered the same state, cancelling and recreating a request 100 times. Every previous success was stale. The old model required an answer even across these cancellations.
 - [ ] **Clock truth can survive its deadline.** Replacing a saved cutoff after expiry left the model’s old `past_safe_until` bit set. SQLite took a path the [exporter](compiler/src/codegen_tla.rs) had ruled out. The time of a queued request can also differ from a later saved deadline.
 
 - [x] **A lease acquired after startup (`3c60a03`).** The previous model could certify that no resource was live while a newly acquired lease was durable. [The controls](04-bench/resources.test.mjs) cover direct construction, mixed layouts and replacement.

@@ -58,14 +58,10 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         sent: Default::default(),
         numbers: Default::default(),
         past: true,
+        cutoff_turn: None,
         replay: false,
     };
-    let inputs = |s: &State| {
-        expected(&p, s, &m.clock_states)
-            .unwrap()
-            .into_keys()
-            .collect::<Vec<_>>()
-    };
+    let inputs = |s: &State| expected(&p, s, &m).unwrap().into_keys().collect::<Vec<_>>();
     assert_eq!(
         inputs(&s),
         [
@@ -88,7 +84,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
     );
     s.tag = "Review".into();
     s.pending.clear();
-    assert!(expected(&p, &s, &m.clock_states).is_err());
+    assert!(expected(&p, &s, &m).is_err());
     s.replay = true;
     assert_eq!(inputs(&s), ["Replay_Review_Go"]);
 }
@@ -125,6 +121,7 @@ fn mutate_exported_relation() {
     branch_loss();
     changed_claims();
     changed_progress();
+    changed_cutoffs();
     let (p, mut m) = model();
     let (raw, n, generated) = run(&m);
     let valid = check(&p, &m, &raw, n, generated).unwrap();
@@ -382,4 +379,76 @@ contract { liveness finishes: always (in Open ~> is_terminal) }"#;
     assert!(sizes.iter().all(|size| *size == (n, count)));
     let positive = check(&p, &m, &dump, n, count).unwrap();
     assert_eq!(positive.summary.progress_checks, 1);
+}
+
+// Each changed export still passes TLC. Old clock fairness can force an
+// expiry even when the program repeatedly starts a new window.
+fn changed_cutoffs() {
+    let source = r#"module Offers
+version 1
+external API { send readonly a(timeout: Duration, safe_until: Instant) -> TimedOut | Expired }
+event { Extend }
+states v1 { Open { limit: Instant } terminal Done }
+machine Offers uses API {
+  init() => {
+    let deadline = now + 10s
+    send API.a(timeout: 1s, safe_until: deadline)
+    enter Open { limit: deadline }
+  }
+  state Open(s) {
+    on Extend => if now >= s.limit { enter Done } else {
+      let deadline = now + 10s
+      send API.a(timeout: 1s, safe_until: deadline)
+      enter Open { limit: deadline }
+    }
+    on API.a::TimedOut => if now >= s.limit { enter Done } else {
+      send API.a(timeout: 1s, safe_until: s.limit)
+      stay Open(s)
+    }
+    on API.a::Expired => enter Done
+  }
+}
+contract { liveness deadline: always (in Open ~> in Done) }"#;
+    let probe = |name: &str, app: &str, old: &str, new: &str, expected: &str| {
+        let (p, mut m) = compile(app);
+        assert_eq!(m.tla.matches(old).count(), 1, "{old}");
+        m.tla = m.tla.replace(old, new);
+        let (dump, n, total) = run(&m);
+        let reason = check(&p, &m, &dump, n, total).unwrap_err().1;
+        assert!(reason.contains(expected), "{name}: {reason}");
+        println!("{name}: {n} states, {reason}");
+    };
+    probe(
+        "old fairness",
+        source,
+        r"WF_vars(cutoffTurn = FALSE /\ ClockAdvancePastSafe)",
+        "WF_vars(ClockAdvancePastSafe)",
+        "source progress Live_deadline admits a fair violation",
+    );
+    probe(
+        "lost generation",
+        source,
+        "cutoffTurn' = ~cutoffTurn",
+        "UNCHANGED cutoffTurn",
+        "cutoff differs",
+    );
+    let safety = source.split("contract").next().unwrap().replace(
+        "on Extend => if now >= s.limit { enter Done } else",
+        "on Extend =>",
+    );
+    probe(
+        "old date",
+        &safety,
+        "past_safe_until' = FALSE",
+        "UNCHANGED past_safe_until",
+        "cutoff differs",
+    );
+    let separate = safety.replacen("safe_until: deadline", "safe_until: now + 1s", 1);
+    probe(
+        "coupled expiry",
+        &separate,
+        "Step_Open_API_a__Expired ==\n",
+        "Step_Open_API_a__Expired ==\n  /\\ past_safe_until\n",
+        "no Step_Open_API_a__Expired successor",
+    );
 }

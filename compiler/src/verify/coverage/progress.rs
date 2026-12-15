@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Eq, PartialEq, Ord, PartialOrd)]
 enum Fair<'a> {
-    Clock,
+    Clock(bool),
     Timer(&'a str, u8),
     Replay(&'a str, &'a str),
     Answer(&'a str, &'a str),
@@ -59,7 +59,7 @@ fn network(p: &Program, m: &TlaOutput, graph: &dot::Graph) -> cycles::Graph {
         for (&label, to) in &node.steps {
             let mut groups = vec![];
             if label == "ClockAdvancePastSafe" {
-                groups.push(Fair::Clock);
+                groups.push(Fair::Clock(node.state.cutoff_turn.unwrap_or(false)));
             } else if let Some(loc) = m.locations.get(label) {
                 let event = loc.event.as_str();
                 if node.state.replay {

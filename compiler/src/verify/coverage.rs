@@ -28,7 +28,7 @@ struct Input {
 type Expected = BTreeMap<String, Input>;
 type Problem = (usize, String);
 
-fn expected(p: &Program, s: &State, clocks: &BTreeSet<String>) -> Result<Expected, Problem> {
+fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Problem> {
     let machine = p.machine.as_ref().unwrap();
     let mut required = Expected::new();
     let Some(block) = machine.handlers.iter().find(|b| b.state_tag == s.tag) else {
@@ -142,7 +142,7 @@ fn expected(p: &Program, s: &State, clocks: &BTreeSet<String>) -> Result<Expecte
             })
             .ok_or_else(|| (block.line, format!("undeclared pending operation {op}")))?;
         for reply in replies {
-            if reply.tag == "Expired" && !s.past {
+            if reply.tag == "Expired" && model.clock.linked.contains(op) && !s.past {
                 continue;
             }
             let event = format!("{op}::{}", reply.tag);
@@ -156,7 +156,7 @@ fn expected(p: &Program, s: &State, clocks: &BTreeSet<String>) -> Result<Expecte
             );
         }
     }
-    if !s.past && clocks.contains(&s.tag) {
+    if !s.past && model.clock.states.contains(&s.tag) {
         required.insert(
             "ClockAdvancePastSafe".into(),
             Input {
@@ -266,7 +266,7 @@ pub(super) fn check<'a>(
     for (&from, node) in &graph.nodes {
         let s = &node.state;
         claims.invariants(s)?;
-        let expected = expected(p, s, &model.clock_states)?;
+        let expected = expected(p, s, model)?;
         let mut enabled = BTreeSet::new();
         for (&label, &to) in &node.steps {
             let key = group(&expected, model, label).ok_or_else(|| {
@@ -293,11 +293,7 @@ pub(super) fn check<'a>(
                 let index = queue.iter().position(|e| e == event).unwrap();
                 queue.remove(index);
             }
-            let clock = label == "ClockAdvancePastSafe";
-            if next.queue != queue
-                || next.past != (s.past || clock)
-                || (label == "TerminalStutter" && to != from)
-            {
+            if next.queue != queue || (label == "TerminalStutter" && to != from) {
                 return Err((
                     *line,
                     format!("inconsistent control transition {label} at {from}"),

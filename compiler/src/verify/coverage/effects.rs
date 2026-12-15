@@ -121,6 +121,9 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         .next()
         .ok_or((0, "missing initial decision".into()))?;
     let timer = m.timer_turns.then(|| u8::from(armed(p, &s.tag)));
+    let initial_past = m.clock.field.as_ref().is_some_and(|f| {
+        m.clock.states.contains(&start.to) && start.fields.get(f) == Update::After(0)
+    });
     if starts.next().is_some()
         || s.tag != start.to
         || !same_requests(start.sends.clone(), s)
@@ -133,7 +136,8 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || s.timer != timer
         || !s.queue.is_empty()
         || s.replay
-        || s.past
+        || s.past != initial_past
+        || s.cutoff_turn != m.clock.turns.then_some(false)
     {
         return Err((
             start.line,
@@ -187,6 +191,21 @@ pub(super) fn step(
     let tag = action.map_or(&s.tag, |r| &r.to);
     if tag != &next.tag {
         return Err(error("destination"));
+    }
+    let mut past = s.past || label == "ClockAdvancePastSafe";
+    let mut turn = s.cutoff_turn;
+    if let (Some(route), Some(field)) = (action, &m.clock.field) {
+        if m.clock.states.contains(&route.to) {
+            if let Update::After(ms) = route.fields.get(field) {
+                past = ms == 0;
+                if !past && m.clock.states.contains(&s.tag) {
+                    turn = turn.map(|v| !v);
+                }
+            }
+        }
+    }
+    if next.past != past || next.cutoff_turn != turn {
+        return Err(error("cutoff"));
     }
     let entered = action.is_some_and(|r| r.entered);
 
@@ -291,7 +310,7 @@ pub(super) fn alternatives(
             format!("{key}_{index}")
         };
         let expected = r.guards.iter().all(|g| match g {
-            Guard::Clock(required) => s.past == *required,
+            Guard::Clock(_, required, _) => s.past == *required,
             Guard::Handle(f, required) => s.handles.get(f) == Some(required),
             Guard::Tag(f, tag, yes) => s.slots.get(f).is_some_and(|v| (v == tag) == *yes),
             Guard::Number(t, _) => guard(m, s, t),

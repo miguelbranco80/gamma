@@ -1,15 +1,15 @@
 //! Keep path conditions as data until rendering. The graph auditor can
 //! then evaluate a path without parsing the generated TLA+ expression.
-use super::numbers::{Fields, Test};
+use super::numbers::{Fields, Test, Update};
 use super::values::{Bindings, Value};
 use super::LeafTransition;
 use crate::ast::Expr;
 use crate::decision::{Decision, Exit, Step};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
 pub(crate) enum Guard {
-    Clock(bool),
+    Clock(String, bool, usize),
     Number(Test, usize),
     Handle(String, bool),
     Tag(String, String, bool),
@@ -20,7 +20,7 @@ pub(crate) enum Guard {
 impl Guard {
     fn condition(vars: &Bindings, test: &Expr) -> Self {
         match vars.eval(test) {
-            Value::Expired(past) => Self::Clock(past),
+            Value::Expired(field, past) => Self::Clock(field, past, test.line()),
             Value::Test(n) => Self::Number(n, test.line()),
             _ => Self::Open(test.line()),
         }
@@ -42,7 +42,7 @@ impl Guard {
 
     fn opposite(mut self) -> Self {
         match &mut self {
-            Self::Clock(b) | Self::Handle(_, b) | Self::Tag(_, _, b) => *b = !*b,
+            Self::Clock(_, b, _) | Self::Handle(_, b) | Self::Tag(_, _, b) => *b = !*b,
             Self::Number(t, _) => t.negated = !t.negated,
             Self::Open(_) => {}
         }
@@ -52,7 +52,7 @@ impl Guard {
     fn render(&self) -> Option<String> {
         let signed = |b| if b { "" } else { "~" };
         Some(match self {
-            Self::Clock(past) => format!("{}past_safe_until", signed(*past)),
+            Self::Clock(_, past, _) => format!("{}past_safe_until", signed(*past)),
             Self::Number(t, _) => t.guard(),
             Self::Handle(f, live) => format!("{}lin_{f}", signed(*live)),
             Self::Tag(f, tag, yes) => {
@@ -68,7 +68,8 @@ pub(super) struct PathFacts {
     pub vars: Bindings,
     pub guards: Vec<Guard>,
     pub fields: Fields,
-    pub sent_deadlines: BTreeSet<String>,
+    pub sent_deadlines: BTreeMap<String, Update>,
+    pub bindings: usize,
     pub closed: BTreeSet<String>,
     pub any_close: bool,
     pub cancelled_at: Option<usize>,
@@ -129,7 +130,16 @@ impl Path {
             for path in &mut paths {
                 let flow = &mut path.facts;
                 match step {
-                    Step::Let { name, value, .. } => flow.vars.bind(name, flow.vars.eval(value)),
+                    Step::Let { name, value, .. } => {
+                        let value = match flow.vars.eval(value) {
+                            Value::Unknown => {
+                                flow.bindings += 1;
+                                Value::Bound(flow.bindings)
+                            }
+                            other => other,
+                        };
+                        flow.vars.bind(name, value);
+                    }
                     Step::Cancel { line, .. } => flow.cancelled_at = Some(*line),
                     Step::Close { target, .. } => {
                         flow.any_close = true;
@@ -138,13 +148,16 @@ impl Path {
                         }
                     }
                     Step::Send {
-                        key, args, bind, ..
+                        key,
+                        args,
+                        bind,
+                        local,
+                        ..
                     } => {
                         for arg in args {
-                            if arg.param.name == "safe_until" {
-                                if let Value::Field(f) = flow.vars.eval(arg.value) {
-                                    flow.sent_deadlines.insert(f);
-                                }
+                            if !*local && arg.param.name == "safe_until" {
+                                flow.sent_deadlines
+                                    .insert(key.clone(), flow.vars.eval(arg.value).into());
                             }
                         }
                         if let Some(name) = bind {

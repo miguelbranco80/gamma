@@ -148,6 +148,9 @@ impl Report<'_> {
                 println!("  {}  {state}", step.action);
             }
         }
+        for op in &self.projection.independent {
+            println!("  {op}::Expired can occur independently of any saved cutoff in this model.");
+        }
         if let Some(n) = self.distinct {
             println!("{n} distinct states explored");
         }
