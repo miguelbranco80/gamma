@@ -177,3 +177,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 111. [Two identifiers and one send](2026-12-15-two-identifiers.md) reproduces a saved ID disappearing during compilation and separates local names from external keys.
 112. [A name at the host boundary](2026-12-15-same-public-key.md) rejects collapsed keys and catches a local read of the implicit clock.
 113. [Knowing the text](2026-12-15-knowing-the-text.md) compares a Z3 path condition, a Lean equality and the much stronger claim that text identifies an input.
+114. [What reached the send](2026-12-15-what-reached-the-send.md) follows a reply through state and a pure helper, preserving the grouping of the expression for later checks.

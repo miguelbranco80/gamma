@@ -1,86 +1,28 @@
-//! A must analysis for exact copies of the original arguments. One unknown
-//! predecessor removes a saved fact, even if none of the examples take it.
-//! Only fresh instances are in scope. No reasoning about upgraded snapshots.
-use crate::ast::{Expr, TransitionPayload};
+//! Every incoming path must preserve a fact about a fresh instance.
+//! The pass never assumes anything about an upgraded snapshot.
+mod origin;
+use crate::ast::{Program, TransitionPayload};
 use crate::codegen_ts::to_camel;
 use crate::decision::{Decision, Exit, Machine, Step};
 use crate::json::string;
-use std::collections::BTreeMap;
+use origin::{Env, Evaluate, Origin};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-enum Origin {
-    #[default]
-    Unknown,
-    Arg(String),
-    Fields(BTreeMap<String, String>),
-}
-
-type Env = BTreeMap<String, Origin>;
-
-impl Origin {
-    fn join(&mut self, other: Self) {
-        if let (Self::Fields(a), Self::Fields(b)) = (&mut *self, &other) {
-            a.retain(|k, v| b.get(k) == Some(v));
-        } else if *self != other {
-            *self = Self::Unknown;
-        }
-    }
-}
-
-fn fields(values: &[(String, Expr)], env: &Env) -> Origin {
-    let mut saved = BTreeMap::new();
-    for (key, expr) in values {
-        let key = to_camel(key);
-        if let Origin::Arg(source) = origin(expr, env) {
-            saved.insert(key, source);
-        } else {
-            saved.remove(&key);
-        }
-    }
-    Origin::Fields(saved)
-}
-
-fn origin(expr: &Expr, env: &Env) -> Origin {
-    match expr {
-        Expr::Ident { name, .. } if name != "now" => {
-            env.get(name).cloned().unwrap_or_default()
-        }
-        Expr::Field { base, field, .. } => match origin(base, env) {
-            Origin::Fields(mut saved) => saved
-                .remove(&to_camel(field))
-                .map(Origin::Arg)
-                .unwrap_or_default(),
-            _ => Origin::Unknown,
-        },
-        Expr::If {
-            then_expr,
-            else_expr,
-            ..
-        } => {
-            let mut value = origin(then_expr, env);
-            value.join(origin(else_expr, env));
-            value
-        }
-        Expr::RecordLit {
-            fields: entries, ..
-        } => fields(entries, env),
-        _ => Origin::Unknown,
-    }
-}
-
-#[derive(Default)]
-struct Pass {
+struct Pass<'a> {
+    program: &'a Program,
     entries: Env,
     sends: Vec<String>,
     collecting: bool,
 }
 
-impl Pass {
+impl Pass<'_> {
     fn steps(&mut self, steps: &[Step], env: &mut Env) {
         for step in steps {
             match step {
                 Step::Let { name, value, .. } => {
-                    env.insert(name.to_string(), origin(value, env));
+                    env.insert(
+                        name.to_string(),
+                        Evaluate::new(self.program).origin(value, env),
+                    );
                 }
                 Step::Send {
                     key,
@@ -92,24 +34,21 @@ impl Pass {
                 } => {
                     if self.collecting && !local {
                         let mut request = Vec::new();
+                        let mut terms = Vec::new();
                         for arg in args {
                             if matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
                                 continue;
                             }
-                            let value = match origin(arg.value, env) {
-                                Origin::Arg(arg) => string(&arg),
-                                _ => "null".to_owned(),
-                            };
-                            request.push(format!(
-                                "{}:{}",
-                                string(&to_camel(&arg.param.name)),
-                                value
-                            ));
+                            let value = Evaluate::new(self.program).origin(arg.value, env);
+                            let field = string(&to_camel(&arg.param.name));
+                            request.push(format!("{field}:{}", value.copy_json()));
+                            terms.push(format!("{field}:{}", value.term_json()));
                         }
                         self.sends.push(format!(
-                            r#"{{"op":{},"line":{line},"fields":{{{}}}}}"#,
+                            r#"{{"op":{},"line":{line},"fields":{{{}}},"terms":{{{}}}}}"#,
                             string(key),
-                            request.join(",")
+                            request.join(","),
+                            terms.join(",")
                         ));
                     }
                     if let Some(b) = bind {
@@ -142,8 +81,10 @@ impl Pass {
             } => {
                 let value = match payload {
                     TransitionPayload::Unit => Origin::Unknown,
-                    TransitionPayload::Expr(e) => origin(e, &env),
-                    TransitionPayload::Fields(entries) => fields(entries, &env),
+                    TransitionPayload::Expr(e) => Evaluate::new(self.program).origin(e, &env),
+                    TransitionPayload::Fields(entries) => {
+                        Evaluate::new(self.program).fields(entries, &env)
+                    }
                 };
                 self.entries
                     .entry(target.tag.clone())
@@ -167,25 +108,30 @@ impl Pass {
     }
 }
 
-pub(super) fn sites(machine: &Machine) -> String {
+pub(super) fn sites(machine: &Machine, program: &Program) -> String {
     let args: Env = machine
         .decl
         .params
         .iter()
         .map(|p| {
             let key = to_camel(&p.name);
-            (p.name.clone(), Origin::Arg(key))
+            (p.name.clone(), Origin::arg(key))
         })
         .collect();
     let mut init = args.clone();
     for p in &machine.decl.init.params {
         let key = to_camel(&p.name);
-        init.insert(p.name.clone(), Origin::Arg(key));
+        init.insert(p.name.clone(), Origin::arg(key));
     }
     // First discover destinations. Thereafter a known argument can only
     // be lost. Revisit cycles until no saved field changes, then visit
     // every syntactic send, even in a state with no incoming transition.
-    let mut pass = Pass::default();
+    let mut pass = Pass {
+        program,
+        entries: Env::new(),
+        sends: Vec::new(),
+        collecting: false,
+    };
     loop {
         let previous = pass.entries.clone();
         pass.decision(&machine.initial, init.clone());
@@ -201,7 +147,12 @@ pub(super) fn sites(machine: &Machine) -> String {
                 }
                 for p in reaction.patterns {
                     if let Some(b) = &p.binding {
-                        env.remove(b);
+                        let value = if reaction.patterns.len() == 1 {
+                            Origin::input(&p.event_key)
+                        } else {
+                            Origin::Unknown
+                        };
+                        env.insert(b.clone(), value);
                     }
                 }
                 pass.decision(&reaction.body, env);
@@ -224,7 +175,63 @@ mod tests {
         let errors = Checker::check(&program);
         assert!(errors.is_empty(), "{errors:?}");
         let module = Module::lower(&program).unwrap();
-        sites(module.machine.as_ref().unwrap())
+        sites(module.machine.as_ref().unwrap(), &program)
+    }
+
+    #[test]
+    fn an_event_survives_a_suspension_and_a_pure_helper() {
+        let source = r#"
+        module Dispatch
+        version 1
+        type Pair { first: String, second: String }
+        external Log { send save(text: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash }
+        event { Add(Pair) Confirm }
+        states v1 { New Seen(Pair) Writing terminal Done }
+        fn describe(items: Pair) -> String { "after:" + items.first + "," + items.second }
+        machine Dispatch() uses Log {
+          init() => enter New
+          state New { ignore Confirm on Add(items) => enter Seen(items) }
+          state Seen(values) {
+            ignore Add
+            on Confirm => { send Log.save(describe(values), timeout: 5s) enter Writing }
+          }
+          state Writing {
+            ignore Add
+            ignore Confirm
+            on Log.save::{Saved | TimedOut | UncertainCrash} => enter Done
+          }
+        }"#;
+        let value = scan(source);
+        let term = r#"["+",["+",["+",["lit","after:"],["input","Add","first"]],["lit",","]],["input","Add","second"]]"#;
+        assert_eq!(value.matches(term).count(), 1, "{value}");
+        let edited = source.replace("items.first +", "items.second +");
+        assert!(!scan(&edited).contains(term));
+        let branch = source.replace(
+            r#""after:" + items.first + "," + items.second"#,
+            r#"if items.first == items.second { "short" } else { "after:" + items.first + "," + items.second }"#,
+        );
+        let cases = scan(&branch);
+        assert!(!cases.contains(term));
+        assert_eq!(cases.matches(r#""text":null"#).count(), 2, "{cases}");
+    }
+
+    #[test]
+    fn a_pure_copy_is_known_but_recursive_expansion_stops() {
+        let code = include_str!("../../starter/main.gamma")
+            .replace(
+                "task ",
+                "fn pass(x: String) -> String { let original = x original }\ntask ",
+            )
+            .replace("Desk.lookup(operation,", "Desk.lookup(pass(operation),");
+        let value = scan(&code);
+        assert_eq!(value.matches(r#""key":"operation""#).count(), 3, "{value}");
+        let computed = code.replace("let original = x original", "pass(x)");
+        let value = scan(&computed);
+        assert_eq!(
+            value.matches(r#""fields":{"key":null"#).count(),
+            2,
+            "{value}"
+        );
     }
 
     #[test]

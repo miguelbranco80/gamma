@@ -1,21 +1,17 @@
 //! The normal control check runs first. The second pass executes the
 //! compiled client on SQLite and checks the recipient product with TLC.
 use super::{Options, Report};
-use crate::{codegen_ts, decision::Module, json::string};
+use crate::{
+    codegen_ts,
+    decision::Module,
+    json::{string, strings},
+};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 pub(super) fn requirement(name: &str) -> bool {
     name.starts_with("Outcome_") || name.starts_with("Resume_")
-}
-
-fn strings(items: &[String]) -> String {
-    items
-        .iter()
-        .map(|s| string(s))
-        .collect::<Vec<_>>()
-        .join(",")
 }
 
 fn routes_json(routes: &[crate::codegen_tla::Route]) -> String {
@@ -78,7 +74,7 @@ impl Report<'_> {
         let input = format!(
             r#"{{"client":{},"origins":{},"routes":{},"timers":{}}}"#,
             string(&client),
-            super::forward::sites(machine),
+            super::forward::sites(machine, module.program),
             routes_json(routes),
             timers_json(machine)
         );

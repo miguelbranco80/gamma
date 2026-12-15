@@ -20,3 +20,11 @@ pub fn string(s: &str) -> String {
     out.push('"');
     out
 }
+
+pub fn strings(items: &[String]) -> String {
+    items
+        .iter()
+        .map(|s| string(s))
+        .collect::<Vec<_>>()
+        .join(",")
+}
