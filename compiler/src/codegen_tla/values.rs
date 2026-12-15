@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) enum Value {
     Saved,
     Field(String),
+    Literal(u64),
+    Increment(String, u64),
+    Record(super::numbers::Fields),
+    Test(super::numbers::Test),
     Handle(String),
     Now,
     Expired(bool),
@@ -80,15 +84,29 @@ impl Bindings {
     pub fn eval(&self, expr: &Expr) -> Value {
         use Value::*;
         match expr {
+            Expr::IntLit(n, _) if *n >= 0 => Literal(*n as u64),
+            Expr::RecordLit { fields, .. } => {
+                Record(super::numbers::Fields::default().set(self, fields))
+            }
+            Expr::RecordWith { base, updates, .. } => {
+                Record(super::numbers::Fields::from(self.eval(base)).set(self, updates))
+            }
             Expr::Ident { name, .. } if name == "now" => Now,
             Expr::Ident { name, .. } => self.names.get(name).cloned().unwrap_or(Unknown),
             Expr::Field { base, field, .. } if self.eval(base) == Saved => Field(field.clone()),
             Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {
                 Expired(polarity) => Expired(!polarity),
+                Test(mut t) => {
+                    t.negated = !t.negated;
+                    Test(t)
+                }
                 _ => Unknown,
             },
             Expr::BinOp { op, lhs, rhs, .. } => match (self.eval(lhs), op.as_str(), self.eval(rhs))
             {
+                (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
+                (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
+                (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),
                 (Now, ">=", Field(f)) | (Field(f), "<=", Now)
                     if Some(&f) == self.cutoff.as_ref() =>
                 {

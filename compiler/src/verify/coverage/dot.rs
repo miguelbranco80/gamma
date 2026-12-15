@@ -11,6 +11,7 @@ pub(super) struct State {
     pub past: bool,
     pub timer: Option<u8>,
     pub sent: BTreeMap<String, u64>,
+    pub numbers: BTreeMap<String, u64>,
 }
 
 fn quoted(s: &str) -> Option<String> {
@@ -53,13 +54,17 @@ impl State {
             _ => return None,
         };
         let mut sent = BTreeMap::new();
+        let mut numbers = BTreeMap::new();
         for (&key, &value) in &fields {
             if key.starts_with("sent_") {
                 sent.insert(key.into(), value.parse().ok()?);
+            } else if let Some(name) = key.strip_prefix("num_") {
+                numbers.insert(name.into(), value.parse().ok()?);
             }
         }
         Some(Self {
             sent,
+            numbers,
             tag: quoted(fields.get("state")?)?,
             pending,
             queue: items(fields.get("deferred")?, "<<", ">>")?,

@@ -187,3 +187,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 121. [How to lose a required input without removing its action](2026-12-15-successors.md) checks the previous decision when a missing request can hide all its replies.
 122. [Which target did the handler read?](2026-12-15-same-field.md) uses distinct values in a saved field and an incoming field with the same spelling.
 123. [The sixth request that never ran](2026-12-15-sixth-payment.md) counts issued requests independently of the application and reproduces a spurious Payout counterexample.
+124. [Two counters for five payments](2026-12-15-five-attempts.md) compares seven versions of the payment loop in the model, in SQLite and at a mock bank.

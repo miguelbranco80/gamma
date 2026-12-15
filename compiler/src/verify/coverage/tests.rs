@@ -46,6 +46,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         queue: vec!["Go".into()],
         timer: Some(1),
         sent: Default::default(),
+        numbers: Default::default(),
         past: true,
         replay: false,
     };

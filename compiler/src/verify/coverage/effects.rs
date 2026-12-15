@@ -2,6 +2,7 @@
 //! wrong TLA+ update, but still trusts branch extraction from decisions.
 use super::{Input, Problem, State, TlaOutput};
 use crate::ast::Program;
+use crate::codegen_tla::numbers::{Test, Update};
 use crate::codegen_tla::Route;
 
 fn armed(p: &Program, tag: &str) -> bool {
@@ -37,6 +38,50 @@ fn counted(m: &TlaOutput, before: Option<&State>, next: &State, sends: &[String]
     next.sent.len() == names
 }
 
+fn guard(m: &TlaOutput, s: &State, test: &Test) -> bool {
+    let Some(&n) = s.numbers.get(&test.field) else {
+        return false;
+    };
+    if n > m.numbers.caps[&test.field] {
+        return true;
+    }
+    let actual = match test.op.as_str() {
+        "==" => n == test.limit,
+        "!=" => n != test.limit,
+        ">" => n > test.limit,
+        "<" => n < test.limit,
+        ">=" => n >= test.limit,
+        "<=" => n <= test.limit,
+        _ => return false,
+    };
+    actual != test.negated
+}
+
+fn numbers(m: &TlaOutput, s: Option<&State>, next: &State, route: Option<&Route>) -> bool {
+    let Some(r) = route else {
+        return s.is_some_and(|s| s.numbers == next.numbers);
+    };
+    if let Some(s) = s {
+        if !r.tests.iter().all(|t| guard(m, s, t)) {
+            return false;
+        }
+    }
+    next.numbers.len() == m.numbers.caps.len()
+        && m.numbers.caps.iter().all(|(f, &cap)| {
+            let value = match r.fields.get(f) {
+                Update::Constant(n) => n.min(cap),
+                Update::Increment(src, k) if &src == f => {
+                    match s.and_then(|s| s.numbers.get(f)).copied() {
+                        Some(n) if n <= cap => n.saturating_add(k).min(cap),
+                        _ => cap + 1,
+                    }
+                }
+                _ => cap + 1,
+            };
+            next.numbers.get(f) == Some(&value)
+        })
+}
+
 pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Problem> {
     let mut starts = m.routes.iter().filter(|r| r.from.is_none());
     let start = starts
@@ -47,6 +92,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || s.tag != start.to
         || !same_requests(start.sends.clone(), s)
         || !counted(m, None, s, &start.sends)
+        || !numbers(m, None, s, Some(start))
         || s.timer != timer
         || !s.queue.is_empty()
         || s.replay
@@ -126,6 +172,9 @@ pub(super) fn step(
         return Err(error("send count"));
     }
 
+    if !numbers(m, Some(s), next, action) {
+        return Err(error("numeric guard or update"));
+    }
     let turn = s.timer.map(|old| {
         if entered {
             if !armed(p, tag) {

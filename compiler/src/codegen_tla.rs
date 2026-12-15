@@ -1,5 +1,6 @@
 mod counts;
 mod history;
+pub(crate) mod numbers;
 mod outbox;
 mod relation;
 mod timers;
@@ -32,6 +33,7 @@ pub struct TlaOutput {
     pub clock_states: BTreeSet<String>,
     pub timer_turns: bool,
     pub counts: counts::Counts,
+    pub numbers: numbers::Numbers,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -43,6 +45,8 @@ pub struct Route {
     pub entered: bool,
     pub line: usize,
     pub sends: Vec<String>,
+    pub fields: numbers::Fields,
+    pub tests: Vec<numbers::Test>,
 }
 
 impl Route {
@@ -54,6 +58,8 @@ impl Route {
             entered: leaf.entered,
             line: leaf.line,
             sends: leaf.sent_ops.clone(),
+            fields: leaf.facts.fields.clone(),
+            tests: leaf.facts.tests.clone(),
         }
     }
 }
@@ -197,6 +203,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         for on in &state.reactions {
             let ls = collect_leaf_transitions(&on.body, None, reaction(sb, on.patterns), Vec::new());
             for l in &ls {
+                memory.numbers.collect(&l.facts.tests);
                 routes.push(Route::new(Some(&sb.state_tag), on.patterns, l));
                 outbox.record(l, on.patterns, &mut errors);
                 timers.record(&sb.state_tag, on.patterns, l);
@@ -269,6 +276,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     if timers.tracked() { var_names.push("timerTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
     var_names.extend(memory.counts.counters().map(|(_,name,_)| name));
+    var_names.extend(memory.numbers.caps.keys().map(|f| format!("num_{f}")));
     if !renewals.is_empty() { var_names.push("retryTurns".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
     for sf in &slot_fields {
@@ -281,6 +289,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "\\* Single-source formal model derived directly from the flat Bet 1 AST.\n");
     let _ = writeln!(tla, "EXTENDS FiniteSets, Naturals, Sequences\n");
 
+    memory.numbers.definitions(&mut tla);
     let _ = writeln!(tla, "VARIABLES");
     for (idx, v) in var_names.iter().enumerate() {
         let sep = if idx + 1 < var_names.len() { "," } else { "" };
@@ -377,6 +386,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
     memory.counts.types(&mut tla);
+    memory.numbers.types(&mut tla);
     for sf in &slot_fields {
         let _ = writeln!(tla, "  /\\ slot_{} \\in Slot_{}_Values", sf, sf);
     }
@@ -413,6 +423,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
     timers.init(&mut tla, &init_leaf.next_state);
     memory.counts.init(&mut tla, &init_leaf.sent_ops);
+    memory.numbers.emit(&mut tla, &init_leaf.facts.fields, true);
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent = {{}}");
@@ -691,7 +702,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns, counts: memory.counts })
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns,
+        counts: memory.counts, numbers: memory.numbers })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -829,6 +841,13 @@ fn emit_action(
     timers.step(out, from_state, ev_key, leaf);
     memory.counts.step(out, &leaf.sent_ops);
     if matches!(delivery, Delivery::Ignored) {
+        for field in memory.numbers.caps.keys() {
+            let _ = writeln!(out, "  /\\ UNCHANGED num_{field}");
+        }
+    } else {
+        memory.numbers.emit(out, &leaf.facts.fields, false);
+    }
+    if matches!(delivery, Delivery::Ignored) {
         if memory.active() {
             let _ = writeln!(out, "  /\\ UNCHANGED recent");
         }
@@ -891,6 +910,8 @@ fn block_mints_linear(block: &Decision, linear_types: &BTreeSet<String>) -> bool
 #[derive(Clone, Debug, Default)]
 struct PathFacts {
     vars: Bindings,
+    tests: Vec<numbers::Test>,
+    fields: numbers::Fields,
     sent_deadlines: BTreeSet<String>,
     closed: BTreeSet<String>,
     any_close: bool,
@@ -990,9 +1011,10 @@ fn collect_leaf_transitions(
     );
 
     let mut out = Vec::new();
-    for (path_guard, flow, sends) in paths {
+    for (path_guard, mut flow, sends) in paths {
         match &block.exit {
-            Exit::Commit { target, obligations, entered, tags, line, .. } => {
+            Exit::Commit { target, payload, obligations, entered, tags, line, .. } => {
+                flow.fields = numbers::Fields::payload(&flow.vars, payload);
                 out.push(LeafTransition {
                     line: *line,
                     guard: path_guard,
@@ -1005,14 +1027,24 @@ fn collect_leaf_transitions(
                 });
             }
             Exit::Branch { cond, yes: then_block, no: else_block } => {
-                let (then_g, else_g) = if let Value::Expired(polarity) = flow.vars.eval(cond) {
-                    let past = combine_guard(path_guard.clone(), "past_safe_until");
-                    let future = combine_guard(path_guard, "~past_safe_until");
-                    if polarity { (past, future) } else { (future, past) }
-                } else {
-                    (path_guard.clone(), path_guard)
+                let mut pass = flow.clone();
+                let (then_g, else_g) = match flow.vars.eval(cond) {
+                    Value::Expired(polarity) => {
+                        let past = combine_guard(path_guard.clone(), "past_safe_until");
+                        let future = combine_guard(path_guard, "~past_safe_until");
+                        if polarity { (past, future) } else { (future, past) }
+                    }
+                    Value::Test(mut test) => {
+                        let yes = combine_guard(path_guard.clone(), &test.guard(true));
+                        let no = combine_guard(path_guard, &test.guard(false));
+                        pass.tests.push(test.clone());
+                        test.negated = !test.negated;
+                        flow.tests.push(test);
+                        (yes, no)
+                    }
+                    _ => (path_guard.clone(), path_guard),
                 };
-                out.extend(collect_leaf_transitions(then_block, then_g, flow.clone(), sends.clone()));
+                out.extend(collect_leaf_transitions(then_block, then_g, pass, sends.clone()));
                 out.extend(collect_leaf_transitions(else_block, else_g, flow, sends));
             }
             Exit::Case { scrutinee, arms, .. } => {

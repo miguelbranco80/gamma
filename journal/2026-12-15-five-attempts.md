@@ -1,0 +1,7 @@
+# Two counters for five payments
+
+[The first independent count](2026-12-15-sixth-payment.md) produced a counterexample with six requests even for the original payout. Its stop guard could take either branch. Checking whether the program's own `attempts` field stays below six would make a reset bug look especially good.
+
+The [exporter](../compiler/src/codegen_tla/numbers.rs) now keeps small saved values up to the largest tested threshold, groups everything above it and represents missing information separately. Incrementing by a nonnegative literal can never bring a value back from above the threshold. A fresh value from an event can. TLC initially enumerated a duplicate edge when both parts of a disjunction were true for the unknown case. An explicit conditional gives one successor per branch and lets the existing graph check stay strict.
+
+The [seven runs](../04-bench/counts.test.mjs) give the original, reversed and aliased spellings five requests each. An early stop gives two and incrementing by two gives three. Both lose the fifth-request witness. A strict comparison allows six. A reset also allows six and is still waiting to retry at the end of the exercise. Both violate the same cap. We counted new SQLite requests and calls to the scripted bank on a fixed history, with no recovery or transport retries. The claim measures requests issued by one machine. A recipient could still apply one request twice.

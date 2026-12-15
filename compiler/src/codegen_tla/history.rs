@@ -10,6 +10,7 @@ pub(super) struct History {
     pub(super) lifetime: BTreeSet<String>,
     rounds: BTreeSet<(String, String)>,
     pub(super) counts: super::counts::Counts,
+    pub(super) numbers: super::numbers::Numbers,
 }
 
 pub(super) fn label(event: &str, reset: &str) -> String {
