@@ -48,7 +48,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         seen: Default::default(),
         recent: None,
         retry_turns: None,
-        live: false,
+        required: Some(false),
         handles: Default::default(),
         slots: Default::default(),
         tag: "Open".into(),
@@ -168,6 +168,11 @@ fn mutate_exported_relation() {
         ("Step_Open_Deadline", "timerTurn' = 0", "timerTurn' = 1"),
         (
             "Step_Open_Deadline",
+            "UNCHANGED linear_live",
+            "linear_live' = TRUE",
+        ),
+        (
+            "Step_Open_Deadline",
             "UNCHANGED outbox",
             r#"outbox' = "NONE""#,
         ),
@@ -187,6 +192,7 @@ fn mutate_exported_relation() {
         let expected = match key {
             "Init" => "initial control state",
             "Step_Open_Deadline" if old == "UNCHANGED outbox" => "outbox",
+            "Step_Open_Deadline" if old == "UNCHANGED linear_live" => "resource presence",
             "Step_Open_Deadline" => "timer generation",
             _ => "destination",
         };

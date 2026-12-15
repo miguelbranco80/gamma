@@ -82,6 +82,42 @@ fn numbers(m: &TlaOutput, s: Option<&State>, next: &State, route: Option<&Route>
         })
 }
 
+// A scalar obligation is forced by the state schema. Check it regardless
+// of where the value originated or how the emitter chose to update it.
+// An optional slot can also be absent. Compare its constructor, carried
+// value or explicit close on this particular path.
+fn resources(m: &TlaOutput, before: Option<&State>, next: &State, branch: Option<&Route>) -> bool {
+    let domain = &m.resources;
+    let scalar = domain.slots.is_empty() || !domain.required.is_empty();
+    if next.required != scalar.then(|| domain.required.contains(&next.tag))
+        || !domain.slots.iter().eq(next.handles.keys())
+    {
+        return false;
+    }
+    let declared = domain.optional.get(&next.tag);
+    for (key, live) in &next.handles {
+        if *live && !declared.is_some_and(|fields| fields.contains(key)) {
+            return false;
+        }
+        let previous = before
+            .and_then(|s| s.handles.get(key))
+            .copied()
+            .unwrap_or(false);
+        let expected = match branch {
+            Some(r) => r
+                .optional
+                .get(key)
+                .copied()
+                .unwrap_or(previous && !r.closed.contains(key)),
+            None => previous,
+        };
+        if expected != *live {
+            return false;
+        }
+    }
+    true
+}
+
 pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Problem> {
     let mut starts = m.routes.iter().filter(|r| r.from.is_none());
     let start = starts
@@ -93,6 +129,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || !same_requests(start.sends.clone(), s)
         || !counted(m, None, s, &start.sends)
         || !numbers(m, None, s, Some(start))
+        || !resources(m, None, s, Some(start))
         || s.timer != timer
         || !s.queue.is_empty()
         || s.replay
@@ -172,6 +209,9 @@ pub(super) fn step(
         return Err(error("send count"));
     }
 
+    if !resources(m, Some(s), next, action) {
+        return Err(error("resource presence"));
+    }
     if !numbers(m, Some(s), next, action) {
         return Err(error("numeric guard or update"));
     }

@@ -187,7 +187,7 @@ function controlMutations() {
   const ok = p.status === 0 && log.includes("test result: ok. 1 passed;") &&
     (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
-      "initial control state differs", "timer generation differs", "outbox differs",
+      "initial control state differs", "timer generation differs", "outbox differs", "resource presence differs",
       "destination differs", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
       "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable"
     ].every(message => log.includes(message));
@@ -430,7 +430,7 @@ try {
       path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
-      "04-bench/counts.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/timers.test.mjs",
+      "04-bench/counts.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }

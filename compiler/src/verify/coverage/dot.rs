@@ -9,7 +9,7 @@ pub(in crate::verify) struct State {
     pub retry_turns: Option<BTreeSet<String>>,
     pub handles: BTreeMap<String, bool>,
     pub slots: BTreeMap<String, String>,
-    pub live: bool,
+    pub required: Option<bool>,
     pub tag: String,
     pub pending: Vec<String>,
     pub queue: Vec<String>,
@@ -84,13 +84,20 @@ impl State {
                 numbers.insert(name.into(), value.parse().ok()?);
             }
         }
-        let live = if handles.is_empty() {
-            flag("linear_live")?
+        let required = if handles.is_empty() {
+            if fields.contains_key("required_live") {
+                return None;
+            }
+            Some(flag("linear_live")?)
         } else {
             if fields.contains_key("linear_live") {
                 return None;
             }
-            handles.values().any(|v| *v)
+            if fields.contains_key("required_live") {
+                Some(flag("required_live")?)
+            } else {
+                None
+            }
         };
         Some(Self {
             seen: set(fields.get("seen")?)?,
@@ -104,7 +111,7 @@ impl State {
             },
             handles,
             slots,
-            live,
+            required,
             sent,
             numbers,
             tag: quoted(fields.get("state")?)?,

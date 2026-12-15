@@ -20,6 +20,8 @@ npm --workspace gamma-exp2-payout run build:gamma
 node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 ```
 
+[Resource presence](resources.test.mjs) acquires a lease after startup and checks the obligation through a restart, timeout and release. Run `node --test 04-bench/resources.test.mjs` with the same tools.
+
 [Send counts](counts.test.mjs) compare the number of commands issued with both the archived graph and the SQLite outbox across seven Payout variants. Separate paging controls compare all six operators before and after the modeled counter saturates. Run `node --test 04-bench/counts.test.mjs` with the same tools.
 
 [Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal and skip a second payout lookup. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.

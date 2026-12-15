@@ -48,6 +48,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **A lease acquired after startup.** The previous model could certify that no resource was live while a newly acquired lease was durable. [The controls](04-bench/resources.test.mjs) cover direct construction, mixed layouts and replacement.
 - [ ] **Agreement between source and generated formulas.** [The independent evaluator](compiler/src/verify/coverage/claims.rs) checks state invariants and witnesses over TLC's graph and reconstructs event history. Progress still depends on generated temporal formulas and fairness. A missing branch can leave both evaluators checking the same incomplete graph.
 
 - [x] **Trace acceptance ran backwards (`ad85114`).** An [ignored Ping](journal/2026-12-15-labels-and-stutters.md) failed replay in Draining. Replacing only the label with an unknown input passed.

@@ -3,6 +3,7 @@ mod history;
 pub(crate) mod numbers;
 mod outbox;
 mod relation;
+mod resources;
 mod timers;
 mod values;
 use values::{Bindings, Value};
@@ -34,6 +35,7 @@ pub struct TlaOutput {
     pub timer_turns: bool,
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
+    pub resources: resources::Resources,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -47,6 +49,8 @@ pub struct Route {
     pub sends: Vec<String>,
     pub fields: numbers::Fields,
     pub tests: Vec<numbers::Test>,
+    pub optional: BTreeMap<String, bool>,
+    pub closed: BTreeSet<String>,
 }
 
 impl Route {
@@ -60,6 +64,8 @@ impl Route {
             sends: leaf.sent_ops.clone(),
             fields: leaf.facts.fields.clone(),
             tests: leaf.facts.tests.clone(),
+            optional: leaf.opt_lin_updates.clone(),
+            closed: leaf.facts.closed.clone(),
         }
     }
 }
@@ -146,7 +152,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
 
     // Find every state field whose type is a user enum (`slot_<field>`) or `Option<Linear>` (`lin_<field>`)
     let mut enum_slots: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut opt_lin_slots: BTreeSet<String> = BTreeSet::new();
+    let resources = resources::Resources::collect(prog, cur_sv, &linear_types, &mut errors);
 
     for st in &cur_sv.states {
         if let VariantPayload::Fields(fs) = &st.payload {
@@ -157,9 +163,6 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                         if !domain.contains(tag) { domain.push(tag.clone()); }
                     }
                 }
-                if crate::projection::optional_linear(&f.ty, &linear_types) {
-                    opt_lin_slots.insert(f.name.clone());
-                }
             }
         }
     }
@@ -168,7 +171,6 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         vars: Bindings::reaction(state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
-    let opt_lin_list: Vec<String> = opt_lin_slots.iter().cloned().collect();
     let init_leaves = collect_leaf_transitions(&machine.initial, None, PathFacts::default(), Vec::new());
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
@@ -235,8 +237,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             .filter(|(key, _)| deadlines.len() == 1 && key == &payload_key(state))
             .map(|(_, field)| field.clone())
     };
-    let multi_outbox = max_sends_per_leaf > 1 || !opt_lin_list.is_empty();
-    let multi_linear = !opt_lin_list.is_empty();
+    let multi_outbox = max_sends_per_leaf > 1 || !resources.slots.is_empty();
 
     // Track which states handle (`on`), defer (`defer`), or have timers
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
@@ -259,13 +260,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
 
     // Build TLA+ variable list
     let mut var_names: Vec<String> = vec!["state".into()];
-    if multi_linear {
-        for lf in &opt_lin_list {
-            var_names.push(format!("lin_{}", lf));
-        }
-    } else {
-        var_names.push("linear_live".into());
-    }
+    var_names.extend(resources.names());
     var_names.extend([
         "outbox".into(),
         "deferred".into(),
@@ -297,11 +292,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     }
     let _ = writeln!(tla, "\nvars == <<{}>>\n", var_names.join(", "));
 
-    if multi_linear {
-        let disj: Vec<String> = opt_lin_list.iter().map(|lf| format!("lin_{}", lf)).collect();
-        let _ = writeln!(tla, "linear_live == ({})\n", disj.join(" \\/ "));
-    }
-
+    resources.define(&mut tla);
     let _ = writeln!(tla, "States == {{{}}}", quote_set(&all_states));
     let _ = writeln!(tla, "TerminalStates == {{{}}}", quote_set(&terminal_states));
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
@@ -358,12 +349,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     // TypeOK invariant
     let _ = writeln!(tla, "TypeOK ==");
     let _ = writeln!(tla, "  /\\ state \\in States");
-    if multi_linear {
-        for lf in &opt_lin_list {
-            let _ = writeln!(tla, "  /\\ lin_{} \\in BOOLEAN", lf);
-        }
-    } else {
-        let _ = writeln!(tla, "  /\\ linear_live \\in BOOLEAN");
+    for name in resources.names() {
+        let _ = writeln!(tla, "  /\\ {name} \\in BOOLEAN");
     }
     if multi_outbox {
         let _ = writeln!(tla, "  /\\ outbox \\subseteq OutboxOps");
@@ -393,23 +380,11 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla);
 
     // Init derived directly from `machine.init.body`
-    let init_mints_linear = block_mints_linear(&machine.initial, &linear_types);
     let init_leaf = init_leaves.first().expect("init block must have a transition");
     locations.insert("Init".to_owned(), Location { event: "init".into(), line: init_leaf.line });
     let _ = writeln!(tla, "Init ==");
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
-    if multi_linear {
-        for lf in &opt_lin_list {
-            let is_live = init_leaf.opt_lin_updates.get(lf).copied().unwrap_or(false);
-            let _ = writeln!(tla, "  /\\ lin_{} = {}", lf, if is_live { "TRUE" } else { "FALSE" });
-        }
-    } else {
-        let _ = writeln!(
-            tla,
-            "  /\\ linear_live = {}",
-            if init_mints_linear && !init_leaf.facts.any_close { "TRUE" } else { "FALSE" }
-        );
-    }
+    resources.init(&mut tla, init_leaf);
     if multi_outbox {
         let _ = writeln!(tla, "  /\\ outbox = {{{}}}", quote_set(&init_leaf.sent_ops));
     } else {
@@ -502,8 +477,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 };
                 emit_action(
                     &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
-                    &renewals, Some(op), tag == "Expired", multi_outbox, multi_linear,
-                    &stay, &opt_lin_list, &slot_fields,
+                    &renewals, Some(op), tag == "Expired", multi_outbox, &resources,
+                    &stay, &slot_fields,
                 );
                 if !has_timer {
                     deliveries.entry(op.into()).or_default().push(act.clone());
@@ -575,9 +550,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         reply_op.as_deref(),
                         is_expired_reply,
                         multi_outbox,
-                        multi_linear,
+                        &resources,
                         leaf,
-                        &opt_lin_list,
                         &slot_fields,
                     );
 
@@ -598,9 +572,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             None,
                             false,
                             multi_outbox,
-                            multi_linear,
+                            &resources,
                             leaf,
-                            &opt_lin_list,
                             &slot_fields,
                         );
                         replays.push(ract.clone());
@@ -703,7 +676,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns,
-        counts: memory.counts, numbers: memory.numbers })
+        counts: memory.counts, numbers: memory.numbers, resources })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -736,9 +709,8 @@ fn emit_action(
     reply_op: Option<&str>,
     is_expired_reply: bool,
     multi_outbox: bool,
-    multi_linear: bool,
+    resources: &resources::Resources,
     leaf: &LeafTransition,
-    opt_lin_list: &[String],
     slot_fields: &[String],
 ) {
     let _ = writeln!(out, "{} ==", act_name);
@@ -763,23 +735,7 @@ fn emit_action(
     }
 
     let _ = writeln!(out, "  /\\ state' = \"{}\"", leaf.next_state);
-    if multi_linear {
-        for lf in opt_lin_list {
-            // A new Some installs an obligation. Neither writing None nor leaving
-            // the state is evidence that the old obligation was discharged.
-            if leaf.opt_lin_updates.get(lf) == Some(&true) {
-                let _ = writeln!(out, "  /\\ lin_{}' = TRUE", lf);
-            } else if leaf.facts.closed.contains(lf) {
-                let _ = writeln!(out, "  /\\ lin_{}' = FALSE", lf);
-            } else {
-                let _ = writeln!(out, "  /\\ UNCHANGED lin_{}", lf);
-            }
-        }
-    } else if leaf.facts.any_close {
-        let _ = writeln!(out, "  /\\ linear_live' = FALSE");
-    } else {
-        let _ = writeln!(out, "  /\\ UNCHANGED linear_live");
-    }
+    resources.step(out,from_state,leaf);
 
     if multi_outbox {
         let sent_set = format!("{{{}}}", quote_set(&leaf.sent_ops));
@@ -894,17 +850,6 @@ fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
         Formula::Implies(a, b, _) => format!("({} => {})", emit(a), emit(b)),
         Formula::LeadsTo(a, b, _) => format!("({} ~> {})", emit(a), emit(b)),
     }
-}
-
-fn block_mints_linear(block: &Decision, linear_types: &BTreeSet<String>) -> bool {
-    for stmt in &block.steps {
-        if let Step::Let { value: Expr::RecordLit { type_name, .. }, .. } = stmt {
-            if linear_types.contains(type_name) {
-                return true;
-            }
-        }
-    }
-    false
 }
 
 #[derive(Clone, Debug, Default)]

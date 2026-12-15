@@ -124,7 +124,7 @@ impl<'p> Claims<'p> {
         Some(match f {
             InState(tag, _) => &s.tag == tag,
             IsTerminal(_) => self.terminal.contains(s.tag.as_str()),
-            LinearLive(_) => s.live,
+            LinearLive(_) => s.required == Some(true) || s.handles.values().any(|v| *v),
             Holds(tag, key, _) => &s.tag == tag && *s.handles.get(key)?,
             Pending(ext, op, _) => s.pending.contains(&format!("{ext}.{op}")),
             Seen(event, _) => s.seen.contains(event),

@@ -260,6 +260,7 @@ linear type JobHandle { job_id: String }
 - Bind linear payloads in every consuming `match` arm. For example, `Some(h)` must move or close `h`. Omitting the binding or leaving it unused is an error (`E0204`). Use fresh names for linear bindings.
 - Bind linear state, event and migration payloads too. Compare plain fields such as `a.job_id == b.job_id`. Bind a temporary handle before reading its fields. A record update cannot silently overwrite a linear field.
 - In an `if` or `match` **expression**, all paths must agree on which outer handles they move (`E0205`). A transition can do something different on each path because each path ends independently in `enter` or `stay`.
+- In a contract, `linear_live` means at least one obligation remains in a committed state. The model follows required handles and direct `Option<LinearType>` fields. Some nested optional or collection values need more information. Model export reports `E0820` in that case.
 - **`terminal` states cannot hold linear values** (`E0206`). This check tracks local handles. It cannot establish which external job actually finished.
 - You can **only** `close` a handle inside an `external` reply that authorizes it (`E0207`):
   ```gamma
