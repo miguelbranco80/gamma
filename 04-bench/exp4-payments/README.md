@@ -2,7 +2,7 @@
 
 [The payout task](payout.gamma) and [Writer](writer.gamma) are standalone Gamma programs. Both import [the same local call](protocol.gamma). The executable fee, recovery decisions and reply routing come from the compiler and SQLite runtime. [The earlier comparison](../exp3-embedding/README.md) remains an independent implementation.
 
-[One owner policy](payout.policy) requires a grant before posting, a positive posting or lookup before the recorded reply and a reachable prefix for each route. The [controls](../policy.test.mjs) show why these rules also need the legacy view check.
+[One owner policy](payout.policy) requires a grant before posting, a positive posting or lookup before the recorded reply and a reachable prefix for each route. The same file checks the published status in both releases. While waiting for a receipt, `v1` says `Pending` and `v2` says `Posted`. Once the ledger responds, both must say `Paid`. [Changing only the older view](../policy.test.mjs) breaks the rule. The model tracks the variant returned at the last step. [Observation tests](../observations.test.mjs) also compare the actual receipt and entry fields for two concrete orders.
 
 [Check both deployments](../../compiler/README.md#checking-a-task-and-a-worker-together) against [the same recipient](recipient.tla.in). Add `--independent --require SameBatch` to the composition command to exercise two stores submitting entries with the same local batch number.
 

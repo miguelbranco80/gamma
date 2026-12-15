@@ -117,3 +117,68 @@ test("unknown views, wrong fields and computed labels cannot pass as constant ob
   assert.match(report.diagnostics[0].message, /v1.status.*Waiting/);
   verify(computed, 'contract { witness final: view(v1.finished) == true }', "bounded");
 });
+
+const results = `module Finish
+version 1
+type ResultKind = Confirmed | Refused
+event { Go(Bool) }
+states v1 { Open { viewResult: ResultKind } terminal Done(ResultKind) }
+machine Finish() {
+  init() => enter Open { viewResult: Confirmed }
+  state Open(s) {
+    on Go(decision) => enter Done(if decision { Confirmed } else { Refused })
+  }
+}
+view v1 -> String {
+  Open => "waiting"
+  Done(result) => match result { Confirmed => "yes" Refused => "no" }
+}
+`;
+const resultPolicy = `contract {
+  invariant honest: always (is_terminal ==> seen(Go))
+  liveness finished: always (seen(Go) ~> view(v1) != "waiting")
+  witness success: view(v1) == "yes"
+  witness failure: view(v1) == "no"
+}`;
+test("two results of the same step survive even with a real field named viewResult", async t => {
+  const { verify, build } = project(t);
+  const { report, out } = verify(results, resultPolicy, "bounded");
+  assert.equal(report.distinctStates, 3);
+  assert.match(report.inputCoverage.openGuards[0].source, /if decision/);
+  const tla = readFileSync(join(out, "Finish.tla"), "utf8");
+  assert.match(tla, /slot_viewResult,/);
+  assert.match(tla, /slot_viewResult_/);
+  assert.deepEqual(report.projection.views.v1.Done, { Confirmed: "yes", Refused: "no" });
+  const { finishMachine, finishViews } = await build();
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "results", nowMs: () => 81 });
+  try {
+    for (const [flag, tag, status, name] of [
+      [true, "Confirmed", "yes", "Reach_success"], [false, "Refused", "no", "Reach_failure"],
+    ]) {
+      store.createInstance(finishMachine, tag, {});
+      const step = store.dispatchEvent(finishMachine, tag, { kind: "Go", payload: flag });
+      assert.equal(step.state.value.tag, tag);
+      assert.equal(finishViews.v1(step.state), status);
+      const entry = report.witnesses.find(w => w.name === name).trace.at(-1);
+      assert.equal(entry.viewVariant, tag);
+      assert.equal(entry.views.v1, status);
+    }
+  } finally { store.close(); }
+  const constant = verify(results.replace("if decision", "if false"), resultPolicy, "unverified").report;
+  assert.equal(constant.witnesses[0].status, "unreachable");
+  assert.deepEqual(constant.inputCoverage.openGuards, []);
+  const hidden = results.replace("if decision { Confirmed } else { Refused }", "s.viewResult");
+  assert.equal(verify(hidden, resultPolicy, "unverified").report.diagnostics[0].code, "E0823");
+});
+
+test("a view of an initial result needs no reply or prior state", async t => {
+  const { verify, build } = project(t);
+  const app = results.replace("enter Open { viewResult: Confirmed }", "enter Done(Refused)");
+  const check = verify(app, 'contract { witness immediate: view(v1) == "no" }', "bounded");
+  assert.equal(check.report.distinctStates, 1);
+  const step = check.report.witnesses[0].trace[0];
+  assert.equal(step.viewVariant, "Refused");
+  assert.equal(step.views.v1, "no");
+  const { finishViews, finishMachine } = await build();
+  assert.equal(finishViews.v1(finishMachine.init({}, () => 1, 81).nextState), "no");
+});

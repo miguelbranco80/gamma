@@ -202,6 +202,31 @@ fn mutate_exported_relation() {
 // A correct transition graph is insufficient if the compiler weakens
 // the formula it checks. Change only the emitted text, then run real TLC.
 fn changed_claims() {
+    let returned = r#"
+      module Offers
+      version 1
+      type Outcome = Good | Bad
+      event { Stop }
+      states v1 { Open terminal Done(Outcome) }
+      machine Offers {
+        init() => enter Open
+        state Open { on Stop => enter Done(Bad) }
+      }
+      view v1 -> Bool {
+        Open => false
+        Done(x) => match x { Good => true Bad => false }
+      }
+      contract { invariant initial: always (view(v1) == true ==> seen(Stop)) }
+    "#;
+    let (p, mut m) = compile(returned);
+    let assign = r#"slot_viewResult' = "Bad""#;
+    assert_eq!(m.tla.matches(assign).count(), 1);
+    m.tla = m.tla.replace(assign, r#"slot_viewResult' = "Good""#);
+    let (dot, n, total) = run(&m);
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(reason.contains("saved enum"), "{reason}");
+    println!("changed public result: {reason}");
+
     // The source announces "ready" even before the review. Substitute
     // the intended mapping in the exporter and even in its report table.
     // The original public view must remain authoritative.
@@ -215,11 +240,10 @@ fn changed_claims() {
     let both = r#"(state \in {"Open", "Review"})"#;
     assert_eq!(m.tla.matches(both).count(), 1);
     m.tla = m.tla.replace(both, r#"(state \in {"Review"})"#);
-    m.views
-        .values_mut()
-        .next()
-        .unwrap()
-        .insert("Open".into(), crate::ast::ViewValue::Text("pending".into()));
+    m.views.answers.values_mut().next().unwrap().insert(
+        "Open".into(),
+        crate::codegen_tla::views::Answer::Literal(crate::ast::ViewValue::Text("pending".into())),
+    );
     let (dot, n, total) = run(&m);
     let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
     assert!(

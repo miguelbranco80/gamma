@@ -2,7 +2,7 @@
 //! then evaluate a path without parsing the generated TLA+ expression.
 use super::numbers::{Fields, Test, Update};
 use super::values::{Bindings, Value};
-use super::LeafTransition;
+use super::{views::Views, Diagnostic, LeafTransition};
 use crate::ast::Expr;
 use crate::decision::{Decision, Exit, Step};
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,7 +175,12 @@ impl Path {
         paths
     }
 
-    fn walk(self, block: &Decision, leaves: &mut Vec<LeafTransition>) {
+    fn walk(
+        self,
+        block: &Decision,
+        leaves: &mut Vec<LeafTransition>,
+        views: &Views,
+    ) -> Result<(), Vec<Diagnostic>> {
         for mut path in self.steps(&block.steps) {
             match &block.exit {
                 Exit::Commit {
@@ -188,21 +193,25 @@ impl Path {
                     ..
                 } => {
                     path.facts.fields = Fields::payload(&path.facts.vars, payload);
-                    leaves.push(LeafTransition {
-                        line: *line,
-                        next_state: target.tag.clone(),
-                        entered: *entered,
-                        facts: path.facts,
-                        sent_ops: path.sends,
-                        enum_updates: tags.clone(),
-                        opt_lin_updates: obligations.clone(),
-                    });
+                    views.commit(
+                        payload,
+                        LeafTransition {
+                            line: *line,
+                            next_state: target.tag.clone(),
+                            entered: *entered,
+                            facts: path.facts,
+                            sent_ops: path.sends,
+                            enum_updates: tags.clone(),
+                            opt_lin_updates: obligations.clone(),
+                        },
+                        leaves,
+                    )?;
                 }
                 Exit::Branch { cond, yes, no } => {
                     let guard = Guard::condition(&path.facts.vars, cond);
                     let (pass, fail) = path.split(guard);
-                    pass.walk(yes, leaves);
-                    fail.walk(no, leaves);
+                    pass.walk(yes, leaves, views)?;
+                    fail.walk(no, leaves, views)?;
                 }
                 Exit::Case {
                     scrutinee, arms, ..
@@ -219,20 +228,25 @@ impl Path {
                             vars.bind(name, value);
                         }
                         chosen.facts.guards.push(guard);
-                        chosen.walk(&arm.body, leaves);
+                        chosen.walk(&arm.body, leaves, views)?;
                     }
                 }
             }
         }
+        Ok(())
     }
 }
 
-pub(super) fn collect(block: &Decision, facts: PathFacts) -> Vec<LeafTransition> {
+pub(super) fn collect(
+    block: &Decision,
+    facts: PathFacts,
+    views: &Views,
+) -> Result<Vec<LeafTransition>, Vec<Diagnostic>> {
     let mut leaves = vec![];
     Path {
         facts,
         sends: vec![],
     }
-    .walk(block, &mut leaves);
-    leaves
+    .walk(block, &mut leaves, views)?;
+    Ok(leaves)
 }

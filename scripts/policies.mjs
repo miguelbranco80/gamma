@@ -4,8 +4,9 @@ import { isDeepStrictEqual } from "node:util";
 
 const payment = {
   file: "04-bench/exp4-payments/payout.policy",
-  hash: "1d9b7feca1a1ce296181de444c8cc793892c498e9d01f9f89a682cf692fdfbca",
-  required: ["Inv_authorized_post", "Inv_posting_before_record"],
+  hash: "42ddeb210c6a982b757b43284f214e858fd889ce029d8a94c2afdd9e9c4a6481",
+  required: ["Inv_authorized_post", "Inv_posting_before_record", "Inv_ordered_answer",
+    "Inv_honest_answer", "Inv_denied_answer", "Inv_cancelled_answer", "Inv_versions_while_recording"],
   paths: {
     Reach_direct: ["Approvals.check::Granted", "Bank.post::Posted", "Ledger.record::Recorded"],
     Reach_recovered: ["Approvals.check::Granted", "Bank.lookup::Found", "Ledger.record::Recorded"],

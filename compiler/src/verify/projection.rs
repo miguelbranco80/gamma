@@ -3,7 +3,10 @@
 use super::{coverage::State, Trace};
 use crate::{
     ast::{Program, ViewValue},
-    codegen_tla::{views::Views, TlaOutput},
+    codegen_tla::{
+        views::{Answer, Views},
+        TlaOutput,
+    },
     json::string,
 };
 
@@ -110,10 +113,16 @@ impl Projection {
         let list = |ops: &std::collections::BTreeSet<String>| {
             ops.iter().map(|s| string(s)).collect::<Vec<_>>().join(",")
         };
-        let table = map(m.views.iter().map(|(path, values)| {
-            let entries = map(values
-                .iter()
-                .map(|(tag, value)| format!("{}:{}", string(tag), public(value))));
+        let table = map(m.views.answers.iter().map(|(path, values)| {
+            let entries = map(values.iter().map(|(tag, answer)| {
+                let value = match answer {
+                    Answer::Literal(v) => public(v),
+                    Answer::Cases(values) => map(values
+                        .iter()
+                        .map(|(variant, v)| format!("{}:{}", string(variant), public(v)))),
+                };
+                format!("{}:{value}", string(tag))
+            }));
             format!("{}:{entries}", string(&path.label()))
         }));
         let data = format!(
@@ -147,17 +156,38 @@ impl Projection {
             &self.data
         }
     }
+    fn variant<'a>(&self, s: &'a State) -> Option<&'a String> {
+        s.slots.get(self.views.slot.as_ref()?)
+    }
+
+    fn published(&self, answer: &Answer, s: &State) -> Option<String> {
+        match answer {
+            Answer::Literal(value) => Some(public(value)),
+            Answer::Cases(cases) => Some(public(cases.get(self.variant(s)?)?)),
+        }
+    }
+
     pub fn readings(&self, step: &Trace) -> String {
         let Some(s) = step.snapshot.as_ref() else {
             return String::new();
         };
         let mut fields = String::new();
-        if !self.views.is_empty() {
-            let entries = map(self.views.iter().filter_map(|(path, values)| {
+        if !self.views.answers.is_empty() {
+            if self
+                .views
+                .answers
+                .values()
+                .any(|row| matches!(row.get(&s.tag), Some(Answer::Cases(_))))
+            {
+                if let Some(variant) = self.variant(s) {
+                    fields.push_str(&format!(r#","viewVariant":{}"#, string(variant)));
+                }
+            }
+            let entries = map(self.views.answers.iter().filter_map(|(path, values)| {
                 Some(format!(
                     "{}:{}",
                     string(&path.label()),
-                    public(values.get(&s.tag)?)
+                    self.published(values.get(&s.tag)?, s)?
                 ))
             }));
             fields.push_str(&format!(r#","views":{entries}"#));
@@ -199,11 +229,11 @@ impl Projection {
                 }
             )
         });
-        let views = self.views.iter().filter_map(|(path, values)| {
+        let views = self.views.answers.iter().filter_map(|(path, values)| {
             Some(format!(
                 "view({})={}",
                 path.label(),
-                public(values.get(&s.tag)?)
+                self.published(values.get(&s.tag)?, s)?
             ))
         });
         saved

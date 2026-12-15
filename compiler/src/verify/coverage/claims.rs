@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Default, Debug)]
 pub(super) struct Claims<'p> {
     views: &'p [ViewDecl],
+    view_slot: Option<String>,
     terminal: BTreeSet<&'p str>,
     remember: BTreeSet<&'p str>,
     pairs: BTreeMap<String, (&'p str, &'p str)>,
@@ -19,6 +20,7 @@ impl<'p> Claims<'p> {
     pub(super) fn read(p: &'p Program, model: &TlaOutput) -> Result<Self, Problem> {
         let mut c = Self {
             views: &p.views,
+            view_slot: model.views.slot.clone(),
             ..Self::default()
         };
         for v in p.state_versions.iter().filter(|v| v.version == p.version) {
@@ -127,10 +129,25 @@ impl<'p> Claims<'p> {
     fn public(&self, path: &ViewPath, s: &State) -> Option<&Expr> {
         let v = self.views.iter().find(|v| v.name == path.version)?;
         let arm = v.arms.iter().find(|a| a.tag == s.tag)?;
+        let value = match &arm.value {
+            Expr::Match {
+                scrutinee, arms, ..
+            } => {
+                let Expr::Ident { name, .. } = scrutinee.as_ref() else {
+                    return None;
+                };
+                if Some(name) != arm.binding.as_ref() || !self.terminal.contains(s.tag.as_str()) {
+                    return None;
+                }
+                let tag = s.slots.get(self.view_slot.as_ref()?)?;
+                &arms.iter().find(|a| &a.tag == tag)?.body
+            }
+            other => other,
+        };
         match &path.field {
-            None => Some(&arm.value),
+            None => Some(value),
             Some(name) => {
-                let Expr::RecordLit { fields, .. } = &arm.value else {
+                let Expr::RecordLit { fields, .. } = value else {
                     return None;
                 };
                 fields.iter().find_map(|(k, v)| (k == name).then_some(v))

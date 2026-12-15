@@ -188,7 +188,7 @@ function controlMutations() {
     (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
       "initial control state differs", "timer generation differs", "outbox differs", "resource presence differs",
-      "destination differs", "missing branch Step_Open_API_a__Ok_1", "source invariant Inv_public_ready does not hold", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
+      "destination differs", "missing branch Step_Open_API_a__Ok_1", "changed public result: saved enum", "source invariant Inv_public_ready does not hold", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
       "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable",
       "promotion:", "target:", "startup only:", "source progress Live_finishes admits a fair violation",
       "old fairness:", "lost generation:", "old date:", "coupled expiry:", "cutoff differs",

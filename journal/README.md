@@ -209,3 +209,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 143. [Where the extra day goes](2026-12-15-one-day.md) derives the exact maximum delay for a bounded sending window and a recipient that may forget a key.
 144. [What did the visitor learn?](2026-12-15-published-answer.md) checks published status and completion in the appointment application and tests an incorrect view mapping.
 145. [A refusal after silence](2026-12-15-refusal-after-silence.md) puts the earlier translation experiment under a public policy and compares both outcomes with an independent ledger.
+146. [One state with three public answers](2026-12-15-one-terminal.md) preserves an enum case in the model and exposes the missing link between a decision and the publisher’s reply.

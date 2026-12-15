@@ -101,12 +101,26 @@ test("an implementation that rejects every payment cannot pass by avoiding the b
   ], why);
 });
 
-test("a grant is required, but a lie in one client view is invisible to a protocol-only check", t => {
+test("the same public contract requires a grant and both published payment results", t => {
   const { source, verify } = app(t, "exp4-payments", "payout-v2.gamma", "payout.policy");
   const denial = verify(edit(source, "Denied => return Declined", 'Denied => resume "incorrect"'), "counterexample");
   assert.equal(denial.claims.find(c => c.status === "violated").name, "Inv_authorized_post");
   assert.equal(denial.trace.at(-1).event, "Approvals.check::Denied");
-  verify(edit(source, 'Legacy { status: "Paid"', 'Legacy { status: "Declined"'), "bounded");
+  const lie = edit(source, 'Legacy { status: "Paid"', 'Legacy { status: "Declined"');
+  verify(lie, "bounded", false);
+  const changed = verify(lie, "counterexample");
+  assert.equal(changed.claims.find(c => c.status === "violated").name, "Inv_ordered_answer");
+  const last = changed.trace.at(-1);
+  assert.equal(last.viewVariant, "Paid");
+  assert.deepEqual(last.views, { "v1.status": "Declined", "v2.status": "Paid" });
+  const early = verify(edit(source, 'Current { status: "Posted"', 'Current { status: "Paid"'), "counterexample");
+  assert.equal(early.trace.at(-1).views["v2.status"], "Paid");
+  assert.notEqual(early.trace.at(-1).event, "Ledger.record::Recorded");
+  const renamed = verify(source.replaceAll("Recording", "WaitingForReceipt"), "bounded");
+  for (const w of renamed.witnesses) {
+    assert.deepEqual(w.trace.at(-2).views, { "v1.status": "Pending", "v2.status": "Posted" });
+    assert.deepEqual(w.trace.at(-1).views, { "v1.status": "Paid", "v2.status": "Paid" });
+  }
 });
 
 test("publishing needs a present object under either private checkpoint name", t => {

@@ -155,7 +155,6 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             memory.collect(formula);
         }
     }
-    let views = views::read(prog, &memory.views)?;
     memory.lifetime.retain(|key| all_reply_keys.contains(key) || timers.named(key));
     let observed = &memory.lifetime;
 
@@ -181,11 +180,12 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
+    let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots)?;
     let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
         vars: Bindings::reaction(state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
-    let init_leaves = paths::collect(&machine.initial, PathFacts::default());
+    let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
             code: "E0803", line: machine.decl.init.line,
@@ -209,7 +209,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         let sb = state.source;
         let mut handlers = vec![];
         for on in &state.reactions {
-            let ls = paths::collect(&on.body, reaction(sb, on.patterns));
+            let ls = paths::collect(&on.body, reaction(sb, on.patterns), &views)?;
             for l in &ls {
                 for guard in &l.facts.guards {
                     if let Guard::Number(test, _) = guard { memory.numbers.collect(test); }

@@ -6,6 +6,17 @@ contract {
     always (seen(Ledger.record::Recorded) ==>
       (seen(Bank.post::Posted) || seen(Bank.lookup::Found)))
 
+  invariant ordered_answer:
+    always (seen(Ledger.record::Recorded) ==> (view(v1.status) == "Paid" && view(v2.status) == "Paid"))
+  invariant honest_answer:
+    always ((view(v1.status) == "Paid" || view(v2.status) == "Paid") ==> seen(Ledger.record::Recorded))
+  invariant denied_answer:
+    always (seen(Approvals.check::Denied) ==> (view(v1.status) == "Declined" && view(v2.status) == "Declined"))
+  invariant cancelled_answer:
+    always (seen(Cancel) ==> (view(v1.status) == "Cancelled" && view(v2.status) == "Cancelled"))
+  invariant versions_while_recording:
+    always (((seen(Bank.post::Posted) || seen(Bank.lookup::Found)) && !seen(Ledger.record::Recorded)) ==> (view(v1.status) == "Pending" && view(v2.status) == "Posted"))
+
   witness direct: seen(Bank.post::Posted) && seen(Ledger.record::Recorded)
   witness recovered: seen(Bank.lookup::Found) && seen(Ledger.record::Recorded)
 }
