@@ -20,6 +20,8 @@ npm --workspace gamma-exp2-payout run build:gamma
 node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 ```
 
+[Send counts](counts.test.mjs) compare the number of commands issued with both the archived graph and the SQLite outbox. Run `node --test 04-bench/counts.test.mjs` with the same tools.
+
 [Repeated attempts](rounds.test.mjs) retry an obsolete Git proposal and skip a second payout lookup. Run `node --test 04-bench/rounds.test.mjs` from the repository root with Node 24, Git, installed dependencies, the built compiler and TLC.
 
 [Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC. [Concurrent runs](../journal/2026-12-14-shared-modules.md) use private directories for TLC standard modules. The full verification archive keeps the refusal model and both unreachable searches under `policy-refusal/`. Both must be unreachable. A missing verdict or a tool failure fails this test.

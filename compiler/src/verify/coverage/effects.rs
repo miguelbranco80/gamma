@@ -18,6 +18,25 @@ fn same_requests(mut want: Vec<String>, s: &State) -> bool {
     want == actual
 }
 
+fn counted(m: &TlaOutput, before: Option<&State>, next: &State, sends: &[String]) -> bool {
+    let mut names = 0;
+    for (op, var, cap) in m.counts.counters() {
+        let old = match before {
+            Some(s) => match s.sent.get(&var) {
+                Some(n) => *n,
+                None => return false,
+            },
+            None => 0,
+        };
+        let added = sends.iter().filter(|name| *name == op).count() as u64;
+        if next.sent.get(&var) != Some(&(old.saturating_add(added).min(cap))) {
+            return false;
+        }
+        names += 1;
+    }
+    next.sent.len() == names
+}
+
 pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Problem> {
     let mut starts = m.routes.iter().filter(|r| r.from.is_none());
     let start = starts
@@ -27,6 +46,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
     if starts.next().is_some()
         || s.tag != start.to
         || !same_requests(start.sends.clone(), s)
+        || !counted(m, None, s, &start.sends)
         || s.timer != timer
         || !s.queue.is_empty()
         || s.replay
@@ -100,6 +120,10 @@ pub(super) fn step(
     }
     if !same_requests(requests, next) {
         return Err(error("outbox"));
+    }
+
+    if !counted(m, Some(s), next, action.map_or(&[], |r| r.sends.as_slice())) {
+        return Err(error("send count"));
     }
 
     let turn = s.timer.map(|old| {

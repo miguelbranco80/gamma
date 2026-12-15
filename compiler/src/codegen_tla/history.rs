@@ -9,6 +9,7 @@ use std::fmt::Write;
 pub(super) struct History {
     pub(super) lifetime: BTreeSet<String>,
     rounds: BTreeSet<(String, String)>,
+    pub(super) counts: super::counts::Counts,
 }
 
 pub(super) fn label(event: &str, reset: &str) -> String {
@@ -18,6 +19,9 @@ pub(super) fn label(event: &str, reset: &str) -> String {
 impl History {
     pub(super) fn collect(&mut self, f: &Formula) {
         match f {
+            Formula::Sent { external, operation, limit, .. } => {
+                self.counts.record(format!("{external}.{operation}"), *limit);
+            }
             Formula::Seen(tag, _) => {
                 self.lifetime.insert(tag.clone());
             }

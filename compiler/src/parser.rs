@@ -855,6 +855,22 @@ impl Parser {
                     Formula::Pending(owner, member, line)
                 })
             }
+            TokKind::Ident(ref s) if s == "sent" => {
+                let line = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let (external, _) = self.expect_ident()?;
+                self.expect(TokKind::Dot)?;
+                let (operation, _) = self.expect_ident()?;
+                self.expect(TokKind::RParen)?;
+                let op = self.comparison()
+                    .ok_or_else(|| format!("line {line}: compare sent(...) with a nonnegative integer"))?;
+                self.bump();
+                let limit = match self.bump().kind {
+                    TokKind::Int(n) if n >= 0 => n as u64,
+                    _ => return Err(format!("line {line}: sent(...) requires a nonnegative integer literal")),
+                };
+                Ok(Formula::Sent { external, operation, op: op.into(), limit, line })
+            }
             TokKind::Ident(ref s) if s == "seen" || s == "seen_since" => {
                 let line = self.bump().line;
                 self.expect(TokKind::LParen)?;
@@ -1255,9 +1271,8 @@ impl Parser {
         Ok(lhs)
     }
 
-    fn parse_cmp(&mut self) -> Result<Expr, String> {
-        let lhs = self.parse_add()?;
-        let op = match self.peek().kind {
+    fn comparison(&self) -> Option<&'static str> {
+        match self.peek().kind {
             TokKind::EqEq => Some("=="),
             TokKind::BangEq => Some("!="),
             TokKind::Ge => Some(">="),
@@ -1265,8 +1280,12 @@ impl Parser {
             TokKind::LAngle => Some("<"),
             TokKind::RAngle => Some(">"),
             _ => None,
-        };
-        if let Some(op_str) = op {
+        }
+    }
+
+    fn parse_cmp(&mut self) -> Result<Expr, String> {
+        let lhs = self.parse_add()?;
+        if let Some(op_str) = self.comparison() {
             let line = self.bump().line;
             let rhs = self.parse_add()?;
             Ok(Expr::BinOp { op: op_str.to_string(), lhs: Box::new(lhs), rhs: Box::new(rhs), line })

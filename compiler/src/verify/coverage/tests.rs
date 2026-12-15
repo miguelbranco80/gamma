@@ -45,6 +45,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         pending: vec!["API.a".into()],
         queue: vec!["Go".into()],
         timer: Some(1),
+        sent: Default::default(),
         past: true,
         replay: false,
     };

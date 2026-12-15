@@ -83,6 +83,8 @@ pub enum Formula {
     SeenSince(String, String, usize),
     Holds(String, String, usize),
     Pending(String, String, usize),
+    /// Total remote sends since initialization compared with a literal.
+    Sent { external: String, operation: String, op: String, limit: u64, line: usize },
     Not(Box<Formula>, usize),
     And(Box<Formula>, Box<Formula>, usize),
     Or(Box<Formula>, Box<Formula>, usize),

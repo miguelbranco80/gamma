@@ -291,6 +291,8 @@ node --test 04-bench/verify-cli.test.mjs
 
 Inside a contract, `holds(State.field)` reads the live bit for a direct `Option<LinearType>` field in that state. `pending(External.op)` reads the modeled outbox for a remote send declared by an external in `uses`. A dispatched request still counts until settlement or cancellation. An emission or local call has no such request. `E0704` rejects an unsupported selector. Both predicates are available in invariants and liveness formulas. Their scope is operation presence and field liveness, without attempt IDs or payload comparison.
 
+`sent(Bank.post) <= 5` compares the number of issued requests with a literal. For example, `witness retry: sent(Bank.post) == 2` needs a path that issues a second request. [The observer](src/codegen_tla/counts.rs) starts at creation, including initialization. Each new issue increments it even on a `stay` replacing an identical operation. Completion and cancellation preserve it. The graph check recomputes this from the send sites. The largest threshold for each operation plus one represents every larger value. Use small thresholds because additional counts multiply the graph. Neither delivery attempts by the host nor commits by the recipient are counted. Unmodeled data guards can produce impossible retry paths.
+
 `seen(External.op::Reply)` records that the machine has handled that exact reply tag on this run. It observes neither the payload nor which attempt supplied it. Model generation records only the reply tags requested by a property.
 
 `seen(Elapsed)` observes a handled state timer. [Pi's policy](../04-bench/exp7-pi/proposal.policy) requires both approval and a firing since the last approval before writing. Arming a timer, ignoring it or reaching the instant at which it can fire does not count. This observation leaves the timer off the public input channel. It does not measure time.
@@ -319,9 +321,9 @@ contract {
 }
 ```
 
-[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events, timer firings and replies, pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
+[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events, timer firings and replies, issued and pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
 
-This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, repeat attempts and client views need the separate execution and observation checks.
+This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, attempt identity and client views need the separate execution and observation checks.
 
 A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
 

@@ -1,3 +1,4 @@
+mod counts;
 mod history;
 mod outbox;
 mod relation;
@@ -30,6 +31,7 @@ pub struct TlaOutput {
     pub routes: Vec<Route>,
     pub clock_states: BTreeSet<String>,
     pub timer_turns: bool,
+    pub counts: counts::Counts,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -266,6 +268,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     ]);
     if timers.tracked() { var_names.push("timerTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
+    var_names.extend(memory.counts.counters().map(|(_,name,_)| name));
     if !renewals.is_empty() { var_names.push("retryTurns".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
     for sf in &slot_fields {
@@ -373,6 +376,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         else { format!("({})", seen_domain.join(" \\cup ")) };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
+    memory.counts.types(&mut tla);
     for sf in &slot_fields {
         let _ = writeln!(tla, "  /\\ slot_{} \\in Slot_{}_Values", sf, sf);
     }
@@ -408,6 +412,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ deferred = <<>>");
     let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
     timers.init(&mut tla, &init_leaf.next_state);
+    memory.counts.init(&mut tla, &init_leaf.sent_ops);
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent = {{}}");
@@ -686,7 +691,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns })
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns, counts: memory.counts })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -822,6 +827,7 @@ fn emit_action(
     }
 
     timers.step(out, from_state, ev_key, leaf);
+    memory.counts.step(out, &leaf.sent_ops);
     if matches!(delivery, Delivery::Ignored) {
         if memory.active() {
             let _ = writeln!(out, "  /\\ UNCHANGED recent");
@@ -855,6 +861,10 @@ fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
         Formula::IsTerminal(_) => "(state \\in TerminalStates)".into(),
         Formula::LinearLive(_) => "linear_live".into(),
         Formula::Holds(state, key, _) => format!("((state = \"{state}\") /\\ lin_{key})"),
+        Formula::Sent { external, operation, op, limit, .. } => {
+            let var = counts::variable(&format!("{external}.{operation}"));
+            format!("({var} {} {limit})", counts::compare(op))
+        }
         Formula::Pending(ext, op, _) if multi_outbox => format!("(\"{ext}.{op}\" \\in outbox)"),
         Formula::Pending(ext, op, _) => format!("(outbox = \"{ext}.{op}\")"),
         Formula::Seen(ev, _) => format!("(\"{}\" \\in seen)", ev),

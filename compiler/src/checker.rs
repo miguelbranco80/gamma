@@ -2469,13 +2469,18 @@ impl<'a> Checker<'a> {
                         format!("`holds({state}.{key})` needs a direct Option field of a declared linear type"), None);
                 }
             }
-            Formula::Pending(ext, op, line) => {
+            Formula::Pending(ext, op, line) |
+            Formula::Sent { external: ext, operation: op, line, .. } => {
+                let name = if matches!(f, Formula::Sent { .. }) { "sent" } else { "pending" };
+                if matches!(f, Formula::Sent { limit, .. } if *limit >= i32::MAX as u64) {
+                    self.err("E0709", *line, "the TLC send counter needs room for one value above the limit (maximum limit 2147483646)", None);
+                }
                 let key = format!("{ext}.{op}");
                 if !matches!(self.ext_ops.get(&key), Some(ExternalOp::Send { local: false, .. }))
                     || !self.prog.machine.as_ref().is_some_and(|m| m.uses.contains(ext))
                 {
                     self.err("E0704", *line,
-                        format!("`pending({key})` needs a remote send declared by a used external"), None);
+                        format!("`{name}({key})` needs a remote send declared by a used external"), None);
                 }
             }
             Formula::Seen(ev, line) => {

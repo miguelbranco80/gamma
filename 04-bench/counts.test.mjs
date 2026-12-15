@@ -1,0 +1,109 @@
+// Count issued operations independently of pending names, delivery and
+// application counters. Every model comes from the public CLI.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { test } from "node:test";
+import { SqliteGammaStore } from "@gamma/runtime";
+
+const gamma = resolve(import.meta.dirname, "../compiler/bin/gamma");
+function project(t) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-count-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const input = join(dir, "app.gamma");
+  let n = 0;
+  function run(...args) {
+    const p = spawnSync(gamma, args, { encoding: "utf8", timeout: 60000 });
+    assert.ifError(p.error);
+    return p;
+  }
+  function verify(program, policy, expected) {
+    writeFileSync(input, program);
+    const owner = join(dir, "owner.policy");
+    writeFileSync(owner, policy);
+    const out = join(dir, "check-" + ++n);
+    const p = run("verify", input, "--policy", owner, "--json", "--out", out);
+    assert.match(p.stdout, /^\{/, p.stderr);
+    const report = JSON.parse(p.stdout);
+    assert.equal(report.status, expected, JSON.stringify(report.diagnostics));
+    assert.equal(p.status, expected === "bounded" ? 0 : 1);
+    return { report, out };
+  }
+  async function build() {
+    const binding = join(dir, "model-" + n + ".ts");
+    const p = run("build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime"));
+    assert.equal(p.status, 0, p.stderr);
+    return import(pathToFileURL(binding).href);
+  }
+  return { verify, build, dir };
+}
+
+const read = `module Read
+version 1
+external API {
+  send readonly fetch(timeout: Duration) -> Found | TimedOut
+  send readonly log(timeout: Duration) -> TimedOut
+}
+event { Cancel }
+states v1 { Open terminal Done }
+machine Read uses API {
+  init() => { send API.fetch(timeout: 1s) enter Open }
+  state Open {
+    on Cancel => enter Done
+    on API.fetch::Found => enter Done
+    on API.fetch::TimedOut => { send API.fetch(timeout: 1s) stay Open }
+  }
+}`;
+
+test("initial issue, replacement on stay and cancellation are counted across all replies", async t => {
+  const { verify, build } = project(t);
+  const rule = `contract {
+    invariant minimum: always (sent(API.fetch) >= 1 && sent(API.log) == 0)
+    invariant cancelled: always (seen(Cancel) ==> !pending(API.fetch))
+    witness third: sent(API.fetch) > 2 && sent(API.fetch) < 4 && sent(API.fetch) != 2
+    witness finished: sent(API.fetch) == 3 && seen(Cancel)
+  }`;
+  const { report, out } = verify(read, rule, "bounded");
+  assert.deepEqual(report.witnesses[0].trace.map(s => s.event),
+    ["init", "API.fetch::TimedOut", "API.fetch::TimedOut"]);
+  assert.equal(report.witnesses[1].trace.at(-1).event, "Cancel");
+  // Largest threshold 4. Values above it merge even on an infinite run.
+  const dot = readFileSync(join(out, "Control.dot"), "utf8");
+  assert.match(dot, /sent_3_API_fetch = 5/);
+  assert.doesNotMatch(dot, /sent_3_API_fetch = 6/);
+
+  const max = "contract { invariant limit: always (sent(API.fetch) <= 3) }";
+  const failure = verify(read, max, "counterexample").report;
+  assert.equal(failure.claims.find(c => c.status === "violated").name, "Inv_limit");
+  assert.deepEqual(failure.trace.map(s => s.event),
+    ["init", "API.fetch::TimedOut", "API.fetch::TimedOut", "API.fetch::TimedOut"]);
+  const { readMachine: m } = await build();
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "count", nowMs: () => 10 });
+  t.after(() => store.close());
+  store.createInstance(m, "test", {});
+  for (const step of failure.trace.slice(1)) {
+    const [job] = store.claimPendingOutbox("test", 10);
+    const result = store.dispatchEvent(m, "test", { kind: step.event, attemptId: job.attemptId, claimGen: job.claimGen });
+    assert.equal(result.accepted, true);
+  }
+  assert.equal(store.db.prepare("SELECT COUNT(*) n FROM outbox WHERE kind = 'API.fetch'").get().n, 4);
+  assert.equal(store.claimPendingOutbox("test", 10).length, 1);
+  verify(read.replace("send API.fetch(timeout: 1s) stay Open", "enter Done"), max, "bounded");
+});
+
+test("send observers reject unknown operations, unrepresentable bounds and non-literals", t => {
+  const { verify } = project(t);
+  for (const [formula, code] of [
+    ["sent(API.typo) <= 2", "E0704"],
+    ["sent(API.fetch) == 2147483647", "E0709"],
+    ["sent(API.fetch) < 2s", "E0708"],
+    ["sent(API.fetch)", "E0708"],
+  ]) {
+    const result = verify(read, "contract { invariant limit: always (" + formula + ") }", "invalid");
+    assert.equal(result.report.diagnostics[0].code, code);
+    assert.match(result.report.diagnostics[0].file, /owner\.policy$/);
+  }
+});
