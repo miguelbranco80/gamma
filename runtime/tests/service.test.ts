@@ -246,6 +246,7 @@ test("managed clients and reopened services use the independent job before any a
     assert.equal(caller.submit("X", { count: 10 }).status("v1"), "Pending");
     assert.throws(() => caller.submit("X", { count: 1 }), RequestConflictError);
   } finally { await first.close(); }
+  assert.throws(() => openTaskService(task, { db, externals: {} }), /requires verifyContext/);
   const disagree = () => openTaskService(task, { ...config, verifyContext: () => false });
   assert.throws(disagree, /Unverified instance context/);
   assert.deepEqual(received, []);
@@ -256,4 +257,56 @@ test("managed clients and reopened services use the independent job before any a
     assert.deepEqual(received, [{ key, count: 10 }]);
   } finally { await next.close(); }
   assert.throws(disagree, /Unverified instance context/);
+});
+
+test("requiring the comparison commits with the work and survives changes of worker", t => {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-compare-"));
+  t.after(() => rmSync(dir, { force: true, recursive: true }));
+  const dbPath = join(dir, "orders.sqlite");
+  const job = { key: "X", count: 10 };
+  const cfg = { dbPath, nowMs: () => 100 };
+  const early = new SqliteGammaStore({ ...cfg, bootId: "early" });
+  t.after(() => early.close());
+  const verifyContext = (id: string, ctx: unknown) => id === job.key && isDeepStrictEqual(ctx, job);
+  const checked = new SqliteGammaStore({ ...cfg, bootId: "checked", verifyContext });
+  try {
+    // Neither a failed check nor a rolled-back admission can change the rules for other workers.
+    assert.throws(() => checked.createInstance(machine, "Y", job), /Unverified instance context/);
+    assert.throws(() => checked.withTransaction(() => {
+      checked.createInstance(machine, "X", job);
+      throw new Error("abort admission");
+    }), /abort admission/);
+    assert.equal(early.getState("X"), null);
+    early.createInstance(machine, "X", job);
+    // A pre-existing instance is covered when an upgrade successfully checks it.
+    assert.deepEqual(checked.getContext("X"), job);
+    early.upgrade(machine);
+    checked.upgrade(machine);
+    assert.equal(checked.claimPendingOutbox("X", 100).length, 1);
+  } finally { checked.close(); }
+
+  const late = new SqliteGammaStore({ ...cfg, bootId: "late" });
+  t.after(() => late.close());
+  const missing = /requires verifyContext/;
+  for (const bare of [early, late]) {
+    assert.throws(() => bare.getContext("X"), missing);
+    assert.throws(() => bare.upgrade(machine), missing);
+    assert.throws(() => bare.dispatchEvent(machine, "X", { kind: "Continue" }), missing);
+    assert.throws(() => bare.createInstance(machine, "Y", job), missing);
+    assert.throws(() => bare.resetAbandonedReadonlyToPending("X", 1, 1, 101), missing);
+    assert.equal(bare.getState("X")?.version, 1);
+    assert.equal(bare.getState("Y"), null);
+  }
+
+  const restored = new SqliteGammaStore({ ...cfg, bootId: "restored", verifyContext });
+  t.after(() => restored.close());
+  const adjust = (count: number) => restored.db.prepare("UPDATE envelopes SET context_json=? WHERE id='X'")
+    .run(JSON.stringify({ ...job, count }));
+  adjust(1);
+  assert.throws(() => restored.resetAbandonedReadonlyToPending("X", 1, 1, 101), /Unverified instance context/);
+  assert.equal(restored.db.prepare("SELECT status FROM outbox").get()?.status, "Dispatched");
+  adjust(10);
+  assert(restored.resetAbandonedReadonlyToPending("X", 1, 1, 101));
+  for (const bare of [early, late]) assert.throws(() => bare.claimPendingOutbox("X", 101), missing);
+  assert.equal(restored.claimPendingOutbox("X", 101)[0]?.claimGen, 2);
 });

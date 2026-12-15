@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
@@ -78,6 +78,8 @@ export class SqliteGammaStore {
   private readonly onTrace?: (step: TraceStep) => void;
   private readonly onTraceError?: (error: unknown) => void;
   readonly #verifyContext: SqliteStoreOptions["verifyContext"];
+  readonly #needsVerifier: StatementSync;
+  readonly #requireVerifier: StatementSync;
   #queue?: LocalQueue;
   private transactionDepth = 0;
   private workChanged = false;
@@ -95,12 +97,24 @@ export class SqliteGammaStore {
     this.#verifyContext = opts.verifyContext;
     this.db = new DatabaseSync(opts.dbPath);
     this.initPragmasAndSchema();
+    this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
+    this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
+  }
+
+  #checkConfiguration(): void {
+    if (!this.#verifyContext && this.#needsVerifier.get()) {
+      throw new Error("This database requires verifyContext");
+    }
   }
 
   #checkContext(id: string, context: unknown): void {
-    if (this.#verifyContext && this.#verifyContext(id, structuredClone(context)) !== true) {
+    if (!this.#verifyContext) return;
+    if (this.#verifyContext(id, structuredClone(context)) !== true) {
       throw new Error("Unverified instance context");
     }
+    // The first decision that relies on the check commits the requirement
+    // with the work. SQLite also rolls it back on a failed outer transaction.
+    if (this.transactionDepth) this.#requireVerifier.run();
   }
 
   /** Bind one task and one writer before admitting work or starting recovery. */
@@ -206,6 +220,10 @@ export class SqliteGammaStore {
       PRAGMA busy_timeout = 5000;
       PRAGMA foreign_keys = ON;
 
+      CREATE TABLE IF NOT EXISTS runtime_requirements (
+        feature TEXT PRIMARY KEY NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS envelopes (
         id              TEXT PRIMARY KEY,
         schema_ver      INTEGER NOT NULL,
@@ -279,6 +297,9 @@ export class SqliteGammaStore {
     this.transactionDepth++;
     let result: T;
     try {
+      // A different connection may have installed the requirement since
+      // this worker started. Read it after taking the write lock.
+      if (outer) this.#checkConfiguration();
       result = fn();
       if (result && typeof (result as { then?: unknown }).then === "function") {
         throw new TypeError("SQLite transaction callbacks must be synchronous");
@@ -454,6 +475,7 @@ export class SqliteGammaStore {
   getContext(id: string): unknown {
     const row = this.db.prepare("SELECT context_json FROM envelopes WHERE id = ?").get(id);
     if (!row) throw new InstanceNotFoundError(id);
+    if (!this.transactionDepth) this.#checkConfiguration();
     const context: unknown = JSON.parse(String(row.context_json));
     this.#checkContext(id, context);
     return context;
@@ -871,22 +893,24 @@ export class SqliteGammaStore {
     now: number,
   ): boolean {
     if (executing(this, instanceId, attemptId, expectedClaimGen)) return false;
-    const info = this.db
-      .prepare(
-        `UPDATE outbox
-         SET status = 'Pending', boot_id = NULL, lease_until_ms = NULL
-         WHERE instance_id = ?
-           AND attempt_id = ?
-           AND claim_gen = ?
-           AND status = 'Dispatched'
-           AND readonly = 1
-           AND ${lostLease}`,
-      )
-      .run(instanceId, attemptId, expectedClaimGen, this.bootId, now);
-    if (Number(info.changes) !== 1) return false;
-    if (this.transactionDepth) this.workChanged = true;
-    else changed(this);
-    return true;
+    return this.withTransaction(() => {
+      const info = this.db
+        .prepare(
+          `UPDATE outbox
+           SET status = 'Pending', boot_id = NULL, lease_until_ms = NULL
+           WHERE instance_id = ?
+             AND attempt_id = ?
+             AND claim_gen = ?
+             AND status = 'Dispatched'
+             AND readonly = 1
+             AND ${lostLease}`,
+        )
+        .run(instanceId, attemptId, expectedClaimGen, this.bootId, now);
+      if (Number(info.changes) !== 1) return false;
+      if (this.#verifyContext) this.getContext(instanceId);
+      this.workChanged = true;
+      return true;
+    });
   }
 
   /** Atomically claim Pending outbox rows: Pending -> Dispatched(bootId, claim_gen + 1, leaseUntil). */

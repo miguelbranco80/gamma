@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import { checkedSend } from "@gamma/runtime";
+import { checkedSend, SqliteGammaStore } from "@gamma/runtime";
 import { audit } from "./check.mjs";
 import { read, schedule, pay } from "./fixture.mjs";
 import { project } from "../verify-program.mjs";
@@ -130,6 +130,13 @@ test("compare with the independent order before admission and before dispatch co
   await both.start();
   await assert.rejects(both.finish(), invalid);
   assert.deepEqual(both.calls, []);
+  const bare = new SqliteGammaStore({ dbPath: join(setup.dir, "both-transaction.db"), bootId: "forgot" });
+  try {
+    assert.throws(() => bare.upgrade(setup.machine), /requires verifyContext/);
+    assert.throws(() => bare.claimPendingOutbox("one", bare.nowMs(), setup.machine.protocol.command),
+      /requires verifyContext/);
+    assert.deepEqual(statuses(bare), [["Pending", 0], ["Pending", 0]]);
+  } finally { bare.close(); }
   const interrupted = await both.app.open((worker, store) => {
     const before = worker.getState("one");
     assert.throws(() => store.upgrade(setup.machine), invalid);

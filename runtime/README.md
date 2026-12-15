@@ -111,7 +111,9 @@ The store checks creation before `init`, upgrades, event decisions, local caller
 
 Set the same option on a generated client when passing a database path or on a keyed service. Configure shared stores directly. Cover every instance ID, including Writer batches and completed tickets during upgrade. The [client and service tests](tests/service.test.ts) cover unknown IDs, failed restarts, detached values and a promise used in place of a decision. [Local calls](tests/local.test.ts) recheck the caller before assignment and reply.
 
-Configure the check on every worker and every restart. Opening the same database without the callback currently skips it.
+**Enabling the check is a database-wide commitment.** The first transaction that successfully uses the callback records `verifyContext` in `runtime_requirements`. This includes an upgrade that checks existing rows. A failed transaction leaves no new requirement. A standalone `getContext` outside a transaction checks the record without enabling the requirement.
+
+All cooperating workers must then supply the callback, including ones which had the file open earlier. The store checks under the SQLite write lock. A missing callback blocks transactions and `getContext`. Read-only diagnosis via `getState` remains possible. Configure every process before rollout. There is no automatic downgrade. This stores only the name of the required check. A worker with a different callback, an older runtime or direct SQL access can still violate the agreement.
 
 ## Shared stores and hooks
 

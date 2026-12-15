@@ -219,3 +219,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 153. [What the code and the guard agree on](2026-12-15-send-evidence.md) pins the expected fields, constructions and expression for each supported request in the shipped examples.
 154. [Which order did we approve?](2026-12-15-which-order.md) compares an independent order with the input, the saved requests and the service calls across restarts.
 155. [Check the original before taking the work](2026-12-15-before-claim.md) moves one comparison into the transaction and tests admission, dispatch, restart, Writer and complete rollback.
+156. [A restart has to remember the check](2026-12-15-remember-the-check.md) keeps an earlier connection and a new worker from taking work without the configured comparison.
