@@ -161,3 +161,67 @@ eligible element may run. Counting labels is also insufficient. Two
 different inputs can share a target, and one input may have many outcomes.
 Showing that each allowed input has some successor still leaves open
 whether every permitted outcome is represented.
+
+## Checking the question separately
+
+A [history variable](https://lamport.azurewebsites.net/pubs/auxiliary.pdf#page=19)
+can remember which events occurred. Lamport and Merz give conditions for
+adding this information while preserving the original behaviors after hiding
+the variable. A request counter can therefore serve as an observer separate
+from the counter that decides whether to retry. Care is needed with
+fairness. If the observer changes while all original variables are unchanged,
+a step can become visible to a fairness condition that mentions the larger
+tuple. A separate change of generation can make the underlying delivery
+observable even before the counter is added.
+
+[Clarke and colleagues](https://www.cs.cmu.edu/~modelcheck/onr/pubs/abstraction03clarke.pdf#page=4)
+describe validating candidate counterexamples and refining a model after a
+spurious one. Treating a guard as an arbitrary choice admits paths that a
+saved value cannot take. Replaying a concrete execution can demonstrate a
+particular disagreement. Full counterexample feasibility depends on all
+values and the actual transition relation. A single history rarely decides it.
+
+[Konnov's account of parametric intervals](https://konnov.phd/assets/doc/konnov-habil19.pdf#page=96)
+uses threshold tests to choose distinctions in an abstract domain. For a
+fixed natural threshold `N` and nonnegative increments, a small special case
+retains exact values through `N` and groups everything larger. Subtracting
+one from the grouped value can produce either `N` or a larger result. An
+unrelated assignment has even less information. An unknown and a known
+large value have different meanings.
+
+## Infinite paths in a finite graph
+
+[Specifying Systems, chapter 8](https://lamport.azurewebsites.net/tla/book-02-02-28.pdf#page=107)
+defines `P ~> Q` by requiring at each position satisfying `P` that `Q` hold
+there or later. The outer repetition is part of this operator. An unrelated
+predicate conjoined with this expression is evaluated at the current
+position unless it too is placed under a temporal operator.
+
+[Weak fairness](https://lamport.azurewebsites.net/tla/book-02-02-28.pdf#page=113)
+considers steps of an action that actually change the variables. Continuous
+availability of a reply of some kind can be satisfied by an infinite
+sequence of timeouts. Fairness on a particular success reply is a stronger
+assumption when that reply remains possible during the timeout loop.
+
+For a finite graph, an infinite path eventually visits some states
+repeatedly and the rest only finitely often. The recurring states are
+mutually reachable. [Sütő, section 5.3](https://www.risc.jku.at/publications/download/risc_6708/23-07.pdf#page=41)
+describes a test for weak fairness on a strongly connected component. Each
+fair action must be disabled somewhere in the component or have an
+execution that stays inside it. Enabledness uses the original graph,
+including exits from the component. A finite closed walk can visit every
+required state and edge and then repeat. For specifications allowing
+stuttering, even one state with no changing step can support an infinite
+behavior.
+
+[Vardi and Wilke, section 4.2](https://www.cs.rice.edu/~vardi/papers/wal07.pdf#page=52)
+give a generalized Büchi construction. Guessing truth values for temporal
+subformulas requires a separate acceptance condition for eventualities.
+Consider the equation `F p = p or next(F p)`, where `F` means eventually.
+On a cycle with `p` always false this equation admits a permanently true
+guess. Requiring each promised event to occur or cease to be promised
+excludes that guess. In the fragment built from state tests, Boolean
+connectives and leads-to, `P ~> Q` can be written as
+`not F (P and not F Q)`. Each eventuality can change from true to false
+at most once along a path. In the recurring component each true one must
+have its target somewhere in that component.
