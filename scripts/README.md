@@ -30,7 +30,7 @@ npm test
 npm run test:app
 npm run verify:tla
 cargo test --locked --manifest-path compiler/Cargo.toml verify::coverage::tests::mutate_exported_relation -- --ignored --exact --nocapture
-node --test 04-bench/windows.test.mjs
+node --test 04-bench/windows.test.mjs 04-bench/delivery-audit/audit.test.mjs
 node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
 mkdir -p gamma-reports
 node scripts/verify-outcomes.mjs gamma-reports/verified-outcomes

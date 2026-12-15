@@ -99,6 +99,21 @@ still leaves the question of which other implementation executions the model
 covers. A dropped input, an omitted clock and a never-sampled branch are three
 different ways to leave executions outside the claim.
 
+[Hackett and Beschastnikh, *TraceLinking Implementations with Their Verified Designs*](https://www.cs.ubc.ca/~bestchai/papers/oopsla25-trace-link.pdf#page=6)
+(sections 3.1–3.2) describe a checker for programs compiled with PGo.
+The translation of observations to TLA+ and TLC are trusted. The traces
+can expose mismatches involving generated code, environment behavior and
+the logging code itself. If a value is recorded on a write and a different
+value on the following read with no intervening operation, a discrepancy is
+observable. The discrepancy alone need not identify which component is at fault.
+
+For a durable command, there can be independent observations at the time
+of a decision, in a saved row and at a delivery. A type-correct change
+between two of those points can survive validation of either one alone.
+A change before all three points requires a fourth source of information,
+such as a reviewed rule about the intended date. Two observations taken
+from a single mutable object after delivery may both show the later value.
+
 ## Checking one translation
 
 [Necula's compiler validator](https://people.eecs.berkeley.edu/~necula/Papers/tv_pldi00.pdf)
