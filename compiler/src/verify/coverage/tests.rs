@@ -122,6 +122,7 @@ fn mutate_exported_relation() {
     changed_claims();
     changed_progress();
     changed_cutoffs();
+    replaced_attempt();
     let (p, mut m) = model();
     let (raw, n, generated) = run(&m);
     let valid = check(&p, &m, &raw, n, generated).unwrap();
@@ -451,4 +452,44 @@ contract { liveness deadline: always (in Open ~> in Done) }"#;
         "Step_Open_API_a__Expired ==\n  /\\ past_safe_until\n",
         "no Step_Open_API_a__Expired successor",
     );
+}
+
+fn replaced_attempt() {
+    let source = r#"module Offers
+version 1
+external API { send readonly a(timeout: Duration) -> Ok | TimedOut }
+event { Restart }
+states v1 { Open terminal Done }
+machine Offers uses API {
+  init() => { send API.a(timeout: 1s) enter Open }
+  state Open {
+    on Restart => { send API.a(timeout: 1s) enter Open }
+    on API.a::Ok | API.a::TimedOut => enter Done
+  }
+}
+contract { liveness answer: always (in Open ~> is_terminal) }"#;
+    let (p, mut m) = compile(source);
+    let original = m.tla.clone();
+    for (name, old, new, message) in [
+        (
+            "cancelled stream",
+            r#"WF_vars("API.a" \in retryTurns /\ ("#,
+            "WF_vars((",
+            "source progress Live_answer admits a fair violation",
+        ),
+        (
+            "hidden cancellation",
+            r#"retryTurns' = IF "API.a" \in retryTurns
+       THEN retryTurns \ {"API.a"} ELSE retryTurns \cup {"API.a"}"#,
+            "UNCHANGED retryTurns",
+            "retry generation differs",
+        ),
+    ] {
+        assert_eq!(original.matches(old).count(), 1, "{old}");
+        m.tla = original.replace(old, new);
+        let (dump, n, total) = run(&m);
+        let reason = check(&p, &m, &dump, n, total).unwrap_err().1;
+        assert!(reason.contains(message), "{reason}");
+        println!("{name}: {n} states, {reason}");
+    }
 }

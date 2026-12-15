@@ -380,6 +380,16 @@ A grammar-level `fair Store.save` adds weak fairness for the local reply at each
 
 In a state without a timer, an ordinary remote operation that can time out is assumed to receive **some** answer when continuously enabled. A fast response can always beat the deadline. [The retry test](../04-bench/rounds.test.mjs) shows why forcing a particular timeout hides an infinite loop. A same-state reissue can leave the abstract state and outbox unchanged. The generated model toggles a bit for each such operation to distinguish delivery from stuttering. This bit does not identify an attempt. The default treats closing and expiry replies like other outcomes.
 
+The [attempt check](src/codegen_tla/attempts.rs) distinguishes an
+uninterrupted request from a succession of cancelled requests. A same-state
+`enter` can cancel a pending request and reissue its operation. The two
+generations then have separate default delivery conditions. A sibling’s
+answer can interrupt this request by reentering. A sibling retry on `stay`
+leaves the other request alone. [SQLite comparisons](../04-bench/attempts.test.mjs)
+include 100 successes arriving after their requests were cancelled.
+An explicit `fair API.fetch::Ok` still applies to the continuously enabled
+handler across replacements and needs its own environmental justification.
+
 A valid remote reply settles its own request even when ignored. The state, timers, other requests and `seen` / `seen_since` facts survive unchanged. A machine that ignores a timeout can run out of ways to finish. The [ignored reply control](../04-bench/verify-cli.test.mjs) checks a single request and a pair of concurrent requests.
 
 `fair Checks.cancel_budget::Drained` adds weak fairness for this particular remote reply at each state handling it. This is a separate environmental commitment. A service can keep replying with timeouts even though `Drained` is the only reply that permits closing the job. [Two controls](../04-bench/rounds.test.mjs) remove one promised reply at a time and drive a hundred inconclusive answers. Use the unqualified operation form only for local calls. Each declaration must name a handled reply or awaited local call, and may appear once. A separate policy cannot add fairness.

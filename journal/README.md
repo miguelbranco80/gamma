@@ -197,3 +197,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 131. [An unused branch in a verified counter](2026-12-15-the-unused-branch.md) finds a change invisible to the entire reachable graph.
 132. [The runner also replies](2026-12-15-the-runner-also-replies.md) finds an automatic expiry missing from an apparently exhaustive interface.
 133. [Whose deadline expired?](2026-12-15-whose-clock.md) reproduces three clock mistakes and compares four changed exports with the source.
+134. [Which request was owed an answer?](2026-12-15-uninterrupted-attempt.md) finds a progress error despite 100 successful adapter responses.

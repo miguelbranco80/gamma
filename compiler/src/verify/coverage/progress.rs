@@ -10,7 +10,7 @@ enum Fair<'a> {
     Clock(bool),
     Timer(&'a str, u8),
     Replay(&'a str, &'a str),
-    Answer(&'a str, &'a str),
+    Answer(&'a str, &'a str, bool),
     Specific(&'a str, &'a str),
 }
 
@@ -70,7 +70,15 @@ fn network(p: &Program, m: &TlaOutput, graph: &dot::Graph) -> cycles::Graph {
                     // A timeout or an ignored answer can settle the same
                     // request. Progress of a particular reply is stronger.
                     if remote.contains(op) && !timers.contains_key(tag) {
-                        groups.push(Fair::Answer(tag, op));
+                        // Derive this from the actual generation. Where
+                        // only an answer flips it, a flip already fulfills
+                        // fairness. A cancellation can interrupt it instead.
+                        let turn = node
+                            .state
+                            .retry_turns
+                            .as_ref()
+                            .is_some_and(|s| s.contains(op));
+                        groups.push(Fair::Answer(tag, op, turn));
                     }
                     if label.starts_with("Step_")
                         && (explicit.contains(event) || explicit.contains(op))

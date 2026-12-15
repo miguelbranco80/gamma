@@ -232,12 +232,18 @@ pub(super) fn step(
         return Err(error("saved enum"));
     }
     let mut turns = s.retry_turns.clone();
-    if let (Some(set), Some((op, _))) = (&mut turns, event.split_once("::")) {
-        if m.renewals.contains(op) {
-            let repeat = tag == &s.tag && action.is_some_and(|r| r.sends.iter().any(|x| x == op));
-            let was_set = set.remove(op);
-            if repeat && !was_set {
-                set.insert(op.into());
+    if let Some(set) = &mut turns {
+        let answered = event.split_once("::").map(|pair| pair.0);
+        for op in &m.renewals {
+            let own = answered == Some(op.as_str());
+            let replaced =
+                tag == &s.tag && (entered || own) && action.is_some_and(|r| r.sends.contains(op));
+            if replaced {
+                if !set.remove(op) {
+                    set.insert(op.clone());
+                }
+            } else if own {
+                set.remove(op);
             }
         }
     }

@@ -192,7 +192,8 @@ function controlMutations() {
       "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable",
       "promotion:", "target:", "startup only:", "source progress Live_finishes admits a fair violation",
       "old fairness:", "lost generation:", "old date:", "coupled expiry:", "cutoff differs",
-      "no Step_Open_API_a__Expired successor", "source progress Live_deadline admits a fair violation"
+      "no Step_Open_API_a__Expired successor", "source progress Live_deadline admits a fair violation",
+      "cancelled stream:", "hidden cancellation:", "source progress Live_answer admits a fair violation", "retry generation differs"
     ].every(message => log.includes(message));
   if (!ok) console.error(log);
   results.push({ name: "Input and transition checks on changed exports", ok });
@@ -436,7 +437,7 @@ try {
       path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
-      "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
+      "04-bench/attempts.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }

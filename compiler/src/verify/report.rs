@@ -6,7 +6,7 @@ const LIMITS: &[&str] = &[
     "One machine instance. Outbox entries use operation names. Event payloads and request identity are abstracted.",
     "At most one persisted cutoff. Selected saved fields use thresholds through 64. Other data guards may take either branch. Elapsed time is abstract.",
     "Timer progress assumes continuous eligibility. Same-state reentry starts a new timer.",
-    "Without a state timer, continuously enabled remote sends assume some reply. A particular reply requires explicit fairness.",
+    "Without a state timer, an uninterrupted remote attempt assumes some reply while continuously eligible. A particular reply requires explicit fairness.",
     "Local replies are environmental inputs. Queue ownership, external answers, storage, adapters and upgrades need separate checks.",
 ];
 

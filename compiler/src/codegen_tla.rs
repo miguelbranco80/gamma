@@ -1,3 +1,4 @@
+mod attempts;
 mod clock;
 mod counts;
 mod history;
@@ -196,7 +197,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     // A transport deadline bounds one attempt. A prompt answer can cancel
     // it and start a fresh attempt forever. Only require *some* answer for
     // a remote operation, never a particular outcome by default.
-    let mut renewals = BTreeSet::new();
+    let mut attempts = attempts::Attempts::default();
     let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for state in &machine.states {
         let sb = state.source;
@@ -209,14 +210,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                 }
                 outbox.record(l, on.patterns, &mut errors);
                 timers.record(&sb.state_tag, on.patterns, l);
-                if l.next_state == sb.state_tag {
-                    for op in &l.sent_ops {
-                        if remote_ops.contains(op) && on.patterns.iter().any(|p|
-                            p.event_key.split_once("::").is_some_and(|(source, _)| source == op)) {
-                            renewals.insert(op.clone());
-                        }
-                    }
-                }
+                attempts.record(sb, on.patterns, l, &remote_ops);
                 if l.sent_ops.len() > max_sends_per_leaf {
                     max_sends_per_leaf = l.sent_ops.len();
                 }
@@ -229,6 +223,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     if !errors.is_empty() {
         return Err(errors);
     }
+    let renewals = &attempts.turns;
     let clock = clock::Clock::analyze(cur_sv, &init_leaves[0], &mut groups);
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::FairCall { operation, line } = item {
@@ -477,7 +472,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 };
                 emit_action(
                     &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
-                    &renewals, Some(op), &clock, multi_outbox, &resources,
+                    &attempts, Some(op), &clock, multi_outbox, &resources,
                     &stay, &slot_fields,
                 );
                 if !has_timer {
@@ -543,7 +538,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         Delivery::Input { remember: is_global || observed.contains(ev_key) },
                         &memory,
                         &timers,
-                        &renewals,
+                        &attempts,
                         reply_op.as_deref(),
                         &clock,
                         multi_outbox,
@@ -565,7 +560,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             Delivery::Replay,
                             &memory,
                             &timers,
-                            &renewals,
+                            &attempts,
                             None,
                             &clock,
                             multi_outbox,
@@ -595,8 +590,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 }
             }
         }
-        for answers in deliveries.into_values() {
-            fair_actions.push(answers.join(" \\/ "));
+        for (op, answers) in deliveries {
+            attempts.fairness(s_tag, &op, &answers, &mut fair_actions);
         }
     }
 
@@ -675,7 +670,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns,
-        counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals })
+        counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -704,7 +699,7 @@ fn emit_action(
     delivery: Delivery,
     memory: &history::History,
     timers: &timers::Timers,
-    renewals: &BTreeSet<String>,
+    attempts: &attempts::Attempts,
     reply_op: Option<&str>,
     clock: &clock::Clock,
     multi_outbox: bool,
@@ -779,20 +774,7 @@ fn emit_action(
         }
     }
 
-    if !renewals.is_empty() {
-        // WF_vars(A) counts only changes to vars. A handler can replace
-        // the request without changing the abstract state or its operation.
-        // Toggle its own bit, never a sibling's. No attempt number is stored.
-        match reply_op.filter(|op| renewals.contains(*op)) {
-            Some(op) if leaf.next_state == from_state && leaf.sent_ops.iter().any(|s| s == op) => {
-                let _ = writeln!(out, "  /\\ retryTurns' = IF \"{op}\" \\in retryTurns");
-                let _ = writeln!(out, "       THEN retryTurns \\ {{\"{op}\"}} ELSE retryTurns \\cup {{\"{op}\"}}");
-            }
-            Some(op) => { let _ = writeln!(out, "  /\\ retryTurns' = retryTurns \\ {{\"{op}\"}}"); }
-            None => { let _ = writeln!(out, "  /\\ UNCHANGED retryTurns"); }
-        }
-    }
-
+    attempts.step(out, from_state, reply_op, leaf);
     timers.step(out, from_state, ev_key, leaf);
     memory.counts.step(out, &leaf.sent_ops);
     if matches!(delivery, Delivery::Ignored) {

@@ -24,6 +24,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Resource presence](resources.test.mjs) acquires a lease after startup and checks the obligation through a restart, timeout and release. Run `node --test 04-bench/resources.test.mjs` with the same tools.
 
+[Attempt replacements](attempts.test.mjs) compare unlimited reentry, one replacement and an uninterrupted sibling. Run `node --test 04-bench/attempts.test.mjs` with the same tools.
+
 [Deadline tests](deadlines.test.mjs) check the runner’s automatic replies and reopen pending requests just before, at and after a cutoff. Run `node --test 04-bench/deadlines.test.mjs` with the same tools.
 
 [Payment path proofs](counter-proofs/README.md) use Lean to check a fifth request and rule out a sixth on the ordinary Payout graph without the owner counter.
