@@ -206,3 +206,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 140. [What did the adapter receive?](2026-12-15-dates-in-transit.md) locates the first disagreement among executable decisions, stored rows and adapter calls for payout and Pi.
 141. [Thirteen questions for the checker](2026-12-15-thirteen-controls.md) compares two releases and a development build on constant conditions, stuttering and fair progress.
 142. [The same local run and two different ledgers](2026-12-15-post-pruning.md) replays a verified sequence against a recipient that forgets a key at exactly seven days.
+143. [Where the extra day goes](2026-12-15-one-day.md) derives the exact maximum delay for a bounded sending window and a recipient that may forget a key.

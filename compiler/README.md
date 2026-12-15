@@ -349,7 +349,7 @@ The [observer](src/verify/coverage/windows.rs) starts at initialization and foll
 
 `report.json` lists the operation, duration in milliseconds, status and observed source lines under `requestWindows`. A missing issue, an unrecognized expression or a fresh date on a retry returns `unverified` with `E0822`. The [restart tests](../04-bench/windows.test.mjs) include a real execution for each of five payout edits. An open data branch in another program could make such a refusal infeasible at runtime.
 
-This checks source decisions in the bounded model from fresh initialization. It trusts expression and branch extraction, including the single time supplied to one reaction. It makes no claim about old database rows, an adapter delaying delivery past the date, the recipient's clock or how long the recipient remembers a request.
+This checks source decisions in the bounded model from fresh initialization. It trusts expression and branch extraction, including the single time supplied to one reaction. It makes no claim about old database rows, an adapter delaying delivery past the date, the recipient's clock or how long the recipient remembers a request. [A separate Lean proof](../04-bench/counter-proofs/README.md#how-long-can-a-copy-be-delayed) uses this window to derive the delivery bound required by one explicit recipient model.
 
 ### Validating event labels
 

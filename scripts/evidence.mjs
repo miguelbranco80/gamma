@@ -124,6 +124,7 @@ export function renderSummary(results) {
   }
   summary.push("", "### How to read the other checks", "",
     "- `counter-proof/Graph.lean` counts new pending payments on every finite path of the imported PayoutFlow graph. Graph extraction remains trusted. `Counter.lean` checks the arithmetic extracted from the owner model for arbitrary natural inputs. `Generation.lean` checks a conditional equivalence for weak fairness.",
+    "- `counter-proof/Retention.lean` checks when one key suffices. For six days to send and seven days of atomic retention, every copy must reach the commit decision within one day for a universal uniqueness guarantee based only on these bounds. Alternatively the recipient can reject at the original cutoff. Neither premise is measured here.",
     "- `proofs/report.json` covers the exported payment calculation and four argument selectors. It trusts the translation to Lean.",
     "- `public-*/report.json` covers finite examples and all declared answer variants for each task. Public contracts, arguments and views are checked separately from TLC.",
     "- `payments/report.json` covers the sampled two-caller model and SQLite replay. A passing negative control means the expected failure was detected.",

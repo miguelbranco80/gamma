@@ -52,4 +52,4 @@ The second call leaves one millisecond before day six. The recipient retains an 
 | Day seven | **Two postings** | Too late, one posting |
 | Day seven plus 1 ms | **Two postings** | Too late, one posting |
 
-With reversed delivery, even the original request can be the stale copy. If all copies arrive late the strict recipient refuses them all. The ten-second local timeout limits how long the caller waits. It gives no limit on when a remote effect may happen. See [how RPC systems handle missing records](../../02-studies/verification-coverage.md#after-records-have-been-collected).
+With reversed delivery, even the original request can be the stale copy. If all copies arrive late the strict recipient refuses them all. The ten-second local timeout limits how long the caller waits. It gives no limit on when a remote effect may happen. The [Lean proof](../counter-proofs/README.md#how-long-can-a-copy-be-delayed) checks the exact delay bound and the alternative recipient rule for arbitrary finite histories. See [how RPC systems handle missing records](../../02-studies/verification-coverage.md#after-records-have-been-collected).

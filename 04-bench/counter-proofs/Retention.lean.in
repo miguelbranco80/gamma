@@ -1,0 +1,93 @@
+-- One key, one immutable intent, one clock in integer milliseconds.
+-- Time is measured from the first authorized issue. Each copy can be
+-- delayed independently. The order here is the recipient's commit order.
+structure Copy where
+  sent : Nat
+  commit : Nat
+
+-- Atomic check and post. A remembered key expires at equality.
+def postings (keep : Nat) (untilMs : Nat) : List Copy → Nat
+  | [] => 0
+  | c :: cs =>
+      if c.commit < untilMs then postings keep untilMs cs
+      else 1 + postings keep (c.commit + keep) cs
+
+def issued (window : Nat) (c : Copy) : Prop :=
+  c.sent < window ∧ c.sent ≤ c.commit
+
+def covered (window delay keep : Nat) : Prop :=
+  ∀ cs : List Copy, (∀ c ∈ cs, issued window c ∧ c.commit ≤ c.sent + delay) →
+    postings keep 0 cs ≤ 1
+
+theorem suppressed {keep untilMs : Nat} {cs : List Copy}
+    (h : ∀ c ∈ cs, c.commit < untilMs) : postings keep untilMs cs = 0 := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    rw [postings, if_pos (h c (by simp))]
+    exact ih (fun d hd => h d (List.mem_cons_of_mem _ hd))
+
+theorem within {keep : Nat} {cs : List Copy}
+    (h : ∀ c ∈ cs, c.commit < keep) : postings keep 0 cs ≤ 1 := by
+  cases cs with
+  | nil => exact Nat.zero_le _
+  | cons c cs =>
+    have later : ∀ d ∈ cs, d.commit < c.commit + keep := by
+      intro d hd
+      exact Nat.lt_of_lt_of_le (h d (List.mem_cons_of_mem _ hd)) (Nat.le_add_left _ _)
+    rw [postings, if_neg (Nat.not_lt_zero _), suppressed later]
+    exact Nat.le_refl _
+
+-- Sharp even with only two sends, with no reordering or duplicated packets.
+theorem exact_budget {window delay keep : Nat} (positive : 0 < window) :
+    covered window delay keep ↔ window + delay ≤ keep := by
+  constructor
+  · intro h
+    apply Decidable.byContradiction
+    intro tooLong
+    let a : Copy := ⟨0, 0⟩
+    let b : Copy := ⟨window - 1, window - 1 + delay⟩
+    have legal : ∀ c ∈ [a,b], issued window c ∧ c.commit ≤ c.sent + delay := by
+      intro c hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl <;> simp [issued, a, b] <;> omega
+    have bad := h _ legal
+    have beyond : ¬ b.commit < a.commit + keep := by simp [a, b]; omega
+    rw [postings, if_neg (Nat.not_lt_zero _), postings, if_neg beyond, postings] at bad
+    exact (by decide : ¬ (1 + (1 + 0) ≤ 1)) bad
+  · intro fits cs legal
+    apply within
+    intro c hc
+    obtain ⟨⟨early, _⟩, bound⟩ := legal c hc
+    omega
+
+-- Filtering at the atomic decision also works with no delay bound.
+def onTime (window : Nat) (cs : List Copy) :=
+  cs.filter fun c => decide (c.commit < window)
+
+theorem checked_at_commit {window keep : Nat} (fits : window ≤ keep) (cs : List Copy) :
+    postings keep 0 (onTime window cs) ≤ 1 := by
+  apply within
+  intro c hc
+  exact Nat.lt_of_lt_of_le (of_decide_eq_true (List.mem_filter.mp hc).2) fits
+
+-- The duration comes from the checked operation. The seven-day minimum
+-- is a reviewed promise about the recipient and remains external.
+def windowMs : Nat := @@WINDOW@@
+def day : Nat := 86400000
+
+theorem payment_budget (delay : Nat) :
+    covered windowMs delay (7 * day) ↔ delay ≤ day := by
+  rw [exact_budget (by decide : 0 < windowMs)]
+  have budget : 7 * day = windowMs + day := by decide
+  rw [budget]
+  exact Nat.add_le_add_iff_left
+
+theorem payment_cutoff (cs : List Copy) :
+    postings (7 * day) 0 (onTime windowMs cs) ≤ 1 :=
+  checked_at_commit (by decide : windowMs ≤ 7 * day) cs
+
+#print axioms exact_budget
+#print axioms checked_at_commit
+#print axioms payment_budget
+#print axioms payment_cutoff

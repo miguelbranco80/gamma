@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { graph, propose, render } from "./graph.mjs";
 import { decode } from "./counter.mjs";
+import { retention } from "./retention.mjs";
 
 const [src, owner, out] = process.argv.slice(2).map(p => resolve(p));
 assert.ok(src && owner && out, "expected ordinary and owner PayoutFlow archives and a fresh output directory");
@@ -87,14 +88,32 @@ const generation = readFileSync(join(import.meta.dirname, "Generation.lean"), "u
 assert.equal(sha(generation), "ebb32e0c66a6b86c46784dc5da421f2efb7f88b2d9c9f8fdc4c6723605f69a48", "review progress theorem");
 const fairness = ["one_bit", "missed_replacements", "spurious_replacements"];
 check("Generation", generation, fairness.map(name => "'" + name + "' does not depend on any axioms"));
+// Any number of copies of one operation, independently delayed. Only the
+// first issue window comes from the program. No provider is connected.
+const limits = readFileSync(join(import.meta.dirname, "Retention.lean.in"), "utf8");
+assert.equal(sha(limits), "158037d1def10bc38bf956144a0504021ee5122224cb79178ac5f4db3bb20847", "review recipient theorems");
+const ownerReport = readFileSync(join(owner, "report.json"), "utf8");
+const r = JSON.parse(ownerReport);
+const law = retention(limits, r);
+const required = { exact_budget: standard, checked_at_commit: "[propext]",
+  payment_budget: standard, payment_cutoff: "[propext]" };
+check("Retention", law, Object.entries(required).map(([k, v]) => "'" + k + "' depends on axioms: " + v));
+assert.throws(() => retention(limits, { ...r, requestWindows: [] }), /need the verified payment deadline/);
+assert.throws(() => retention(limits, { ...r, assumptions: [] }), /review the recipient assumption/);
+const later = structuredClone(r);
+later.requestWindows[0].durationMs++;
+check("LongerWindow", retention(limits, later), /7 \* day = windowMs \+ day\s+is false/);
+check("InclusiveSend", law.replace("c.sent < window", "c.sent ≤ window"), /omega could not prove the goal/);
 const report = {
   states: g.vertices.length, edges: g.edges.length, fifthAt: proof.witness.length,
   dot: sha(input.dot), tla: sha(input.tla), source: sha(code),
   proved: ["atMostFive", "reachesFive"], axioms: [],
   arithmetic: { ownerTla: sha(tla), source: sha(counter), dependencies },
   generations: { source: sha(generation), proved: fairness, axioms: [] },
-  rejected: ["loop", "broken path", "missing edge", "pending replacement", "owner graph",
+  retention: { ownerReport: sha(ownerReport), source: sha(law), dependencies: required,
+    windowMs: r.requestWindows[0].durationMs, assumedRetentionMs: 604800000, maxDelayMs: 86400000 },
+  rejected: ["absent window", "missing promise", "longer window", "inclusive send", "loop", "broken path", "missing edge", "pending replacement", "owner graph",
     "early saturation", "early stop", "inconsistent counter sites"],
 };
 save("report.json", json(report));
-console.log("Lean checked payment paths, exported arithmetic and weak fairness", report);
+console.log("Lean checked paths, arithmetic, weak fairness and conditional recipient bounds", report);

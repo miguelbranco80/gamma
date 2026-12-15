@@ -422,7 +422,7 @@ try {
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);
     }
-    gate("Lean payment paths, counters and weak fairness", process.execPath,
+    gate("Lean payment paths, counters, weak fairness and retention", process.execPath,
       "04-bench/counter-proofs/verify.mjs", path.join(out, "PayoutFlow"),
       path.join(out, "policy-PayoutFlow"), path.join(out, "counter-proof"));
     composition();

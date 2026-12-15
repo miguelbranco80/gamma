@@ -17,7 +17,7 @@ npm run tools:lean
 out=$(mktemp -d)
 compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma --out "$out/PayoutFlow"
 compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
-  --policy 04-bench/exp2-payout/payout.policy --out "$out/owner"
+  --policy 04-bench/exp2-payout/payout.policy --fixed-window Bank.bank_payout=6d --out "$out/owner"
 node 04-bench/counter-proofs/verify.mjs "$out/PayoutFlow" "$out/owner" "$out/proof"
 cat "$out/proof/report.json"
 ```
@@ -92,3 +92,45 @@ The [TLA+ generator](../../compiler/src/codegen_tla/attempts.rs) uses turns.
 The [edge audit](../../compiler/src/verify/coverage/effects.rs) separately
 checks the bit updates. The theorem is conditional and does not certify
 the Rust implementation, eligibility calculation or environmental promise.
+
+## How long can a copy be delayed?
+
+The [retention theorem](Retention.lean.in) covers a single immutable key
+and intent on one reliable millisecond clock. Time zero is the first
+authorized issue. Every copy leaves at or after zero and strictly before
+the fixed cutoff. Processing can take a different amount of time for
+each copy. The recipient checks and records the key atomically with
+each posting. It can forget the record exactly at expiry.
+
+For a positive sending window, a maximum total delay and a retention
+duration, Lean proves the following equivalence.
+
+```text
+Every legal list of copies results in at most one posting
+    if and only if
+sending window + maximum delay ≤ retention
+```
+
+The bound is sufficient for any finite list, including arbitrary
+duplicates and reordered sends. If the inequality fails, two copies
+suffice. Post one immediately and process a last-millisecond send after
+the maximum delay. The counterexample is in time order. The statement
+concerns a guarantee over all such histories. An individual run outside
+the bound can still be fine.
+
+[The importer](retention.mjs) takes the sending window from the verified
+`Bank.bank_payout` entry in the owner report. CI requires the reviewed
+text of `A4_bank_retention` and uses seven days as an external minimum.
+`payment_budget` yields exactly one day for a six-day window. Increasing
+the window by one millisecond or admitting sends at equality breaks the
+proof under the same budget. `payment_cutoff` gives another solution
+for arbitrarily long delays. Require the recipient to check the same
+trusted cutoff atomically on every commit, including after pruning.
+This can reject every copy.
+
+Lean uses `propext` and `Quot.sound` here. CI checks the declared
+dependencies of each theorem. The link to the compiler, faithful clocks,
+delivery bounds, key identity and the actual recipient remain premises.
+Include queueing, internal retries and any delay before the atomic check.
+A ten-second client timeout supplies no such bound. See the
+[SQLite history and two ledgers](../delivery-audit/README.md#one-history-two-ledgers).
