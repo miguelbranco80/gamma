@@ -43,11 +43,11 @@ test("decode records, sums and nested containers before trusting them", () => {
 
 const machine: MachineDefinition<{ tag: string }, { orders: typeof order[] }> = {
   name: "Jobs", protocol: schema, version: 1, terminalTags: new Set(["Done"]),
-  init(args, next) {
+  init(args, next, now) {
     return {
       entered: true, nextState: { tag: "Waiting" }, timers: [], emits: [], cancelledAttempts: [],
       outboxCmds: args.orders.map(order => ({
-        kind: "Bank.post", payload: { order }, attemptId: next(), timeoutMs: 100, readonly: false,
+        kind: "Bank.post", payload: { order }, attemptId: next(), timeoutMs: 100, readonly: false, safeUntilMs: now + 60000,
       })),
     };
   },
@@ -138,4 +138,37 @@ test("contract uses the original context at commit, upgrade, dispatch and reply"
   const saved = { kind: "Index.save::Saved", payload: "a", attemptId: 1, claimGen: 1 };
   assert.equal(client.dispatch("job", saved).state.tag, "Done");
   assert.equal(client.dispatch("job", { ...saved, payload: "b" }).accepted, false);
+});
+
+test("a command must carry a cutoff exactly when the interface declares expiry", () => {
+  const cmd = { kind: "Bank.post", payload: { order }, timeoutMs: 1000, readonly: false, attemptId: 1 };
+  schema.command({ ...cmd, safeUntilMs: 0 });
+  assert.throws(() => schema.command(cmd), /Bank.post.safe_until/);
+  const without = defineProtocol({
+    types: {}, args: {}, context: {}, events: {}, states: {},
+    operations: { "API.read": { mode: "read", payload: ["record", {}], replies: { TimedOut: null } } },
+  });
+  const read = { ...cmd, kind: "API.read", readonly: true, payload: {} };
+  without.command(read);
+  assert.throws(() => without.command({ ...read, safeUntilMs: 0 }), /API.read.safe_until/);
+});
+
+test("a missing stored cutoff blocks a whole claim group, even after the original deadline", async t => {
+  let now = 145;
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "reader", nowMs: () => now });
+  t.after(() => store.close());
+  let sends = 0;
+  const worker = createRunner(machine, store, {
+    execEmit() { assert.fail(); },
+    async execSend() { sends++; return { tag: "Posted", value: "receipt" }; },
+  });
+  worker.create("a", { orders: [order, { name: "Bob", units: 7 }] });
+  now += 60001;
+  assert.equal(store.db.prepare("UPDATE outbox SET safe_until_ms=NULL WHERE attempt_id=2").run().changes, 1);
+  assert.throws(() => store.upgrade(machine), /Bank.post.safe_until/);
+  await assert.rejects(worker.pump("a"), /Bank.post.safe_until/);
+  assert.equal(sends, 0);
+  const rows = store.db.prepare("SELECT claim_gen, status FROM outbox").all();
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(r => r.claim_gen === 0 && r.status === "Pending"));
 });

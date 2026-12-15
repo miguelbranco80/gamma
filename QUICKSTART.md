@@ -85,7 +85,7 @@ external Bank {
 ```
 - **`emit`** — one-way fire-and-forget (no reply).
 - **`send`** queues a request. Supply an explicit `timeout:` in milliseconds (`E0311`). A constant must be in `1..2147483647` (`E0321`). The runtime checks computed values too.
-- Every remote operation declares `TimedOut`. Writes also declare `UncertainCrash`. With `safe_until: Instant` add `Expired` for a send skipped at or after the cutoff. These automatic replies take no application payload (`E0320`). A timer event with the same name is a separate input.
+- Every remote operation declares `TimedOut`. Writes also declare `UncertainCrash`. With `safe_until: Instant` add `Expired` for a send skipped at or after the cutoff. These automatic replies take no application payload (`E0320`). Compiled protocols require a cutoff on each command of an operation that declares `Expired`. A timer event with the same name is a separate input.
 - **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
 
 Compiled clients check external arguments and replies at runtime, including nested records and refinements. For example, `Granted(String)` rejects a numeric permit even from JavaScript. After an invalid reply the original recovery rules still apply. A well-formed string alone cannot establish which payment was approved.

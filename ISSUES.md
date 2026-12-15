@@ -130,6 +130,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
+- [ ] **Missing and changed dispatch metadata.** The original [protocol](runtime/src/protocol.ts) allowed a restored bank command to lose its required cutoff. A second experiment preserved the type and extended the queued cutoff by two days. Compare the intended and persisted command fields before drawing conclusions from a successful recovery.
+
 - [x] **A failed ticket query can discard earlier work (`3f41b8b`).** [Mixed-error tests](runtime/tests/service.test.ts) check that a poll reports both failures, continues with other tickets and retries the failed query. A manual step waits for its started work.
 - [x] **The managed client can leave work unscheduled (`3f3992b`).** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#current-results) now progress after a claim, a thrown adapter and a single reply in a parallel round.
 - [x] **Wake and execution can disagree (`68e622c`).** The [same row conditions](runtime/src/sqlite-store.ts) govern advice and action, with [independent expectations](runtime/tests/eligibility.test.ts) and [mutants](04-bench/exp7-pi/driver/eligibility.mjs).

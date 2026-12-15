@@ -1,0 +1,7 @@
+# A saved request lost its cutoff
+
+I kept the program and the verified owner policy unchanged. After the second payment was safely queued, I changed just one column in a disposable SQLite database and closed it. Replacing the key in the request body already raised `ContractError` on a subsequent claim. Replacing the cutoff with SQL `NULL` let the worker reach the adapter after the original date. Extending the date by two days allowed a second mock debit. Shortening it by a day and changing the timeout went unnoticed in this schedule.
+
+The compiler already requires `safe_until` and the automatic `Expired` reply together. The [runtime protocol](../runtime/src/protocol.ts) only validated the type if it saw a value. It now requires the date exactly for operations with that reply. This also applies to hand-built protocol layouts. One test fixture had declared expiry but supplied no date. I supplied a real future cutoff and kept its malformed response controls.
+
+[Two regressions](../runtime/tests/protocol.test.ts) failed before the fix. Repeating the missing-date experiment now stops the claim before calling the adapter. One invalid sibling rolls back the entire claim group. A different valid date still needs an independent observation of the command as issued. Moving the same mistake upstream into the program is covered separately by [the window rule](../compiler/README.md#keeping-the-original-payment-deadline).

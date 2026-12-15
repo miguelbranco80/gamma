@@ -203,7 +203,13 @@ export function defineProtocol(layout: Layout) {
     if (!Number.isSafeInteger(cmd.timeoutMs) || cmd.timeoutMs < 1 || cmd.timeoutMs > 2147483647) {
       fail(cmd.kind + ".timeout", "a valid Node timer in milliseconds");
     }
-    if (cmd.safeUntilMs != null) check("Instant", cmd.safeUntilMs, cmd.kind + ".safe_until");
+    // The compiler pairs safe_until with the runner-only Expired reply.
+    // A missing date would let a restored request bypass the expiry check.
+    const expiry = Object.hasOwn(op.replies, "Expired");
+    if (expiry !== (cmd.safeUntilMs != null)) {
+      fail(cmd.kind + ".safe_until", expiry ? "a required dispatch cutoff" : "no dispatch cutoff");
+    }
+    if (expiry) check("Instant", cmd.safeUntilMs, cmd.kind + ".safe_until");
     exchange(cmd.kind, cmd.payload, ctx, undefined, queue);
   }
 
