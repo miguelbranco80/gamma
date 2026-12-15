@@ -26,6 +26,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Attempt replacements](attempts.test.mjs) compare unlimited reentry, one replacement and an uninterrupted sibling. Run `node --test 04-bench/attempts.test.mjs` with the same tools.
 
+[Payment window tests](windows.test.mjs) use a bank that forgets operation keys after seven days. The worker commits the next request locally on day five and reopens its database after day seven. Run `node --test 04-bench/windows.test.mjs` with the compiler, installed workspace and TLC.
+
 [Clock comparison](compare-clocks.mjs) reads two complete archives from `npm run verify`. With the same installed dependencies and TLC release, run `node 04-bench/compare-clocks.mjs BEFORE AFTER` from the root. Use `0d2a15e` for the first archive and its child for the second. For every completed control model with no tracked cutoff, each older state must have the same labelled successors as its projection. The comparison also checks the initial state, remaining fairness conditions, claim verdicts and witness results.
 
 [Deadline tests](deadlines.test.mjs) check the runner’s automatic replies and reopen pending requests just before, at and after a cutoff. Run `node --test 04-bench/deadlines.test.mjs` with the same tools.

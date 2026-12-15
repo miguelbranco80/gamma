@@ -273,3 +273,28 @@ a constant mark. Conversely a suffix of eligible waiting with a constant
 mark and no service contains no cancellations. Either condition therefore
 excludes exactly the same bad suffixes. This argument does not establish
 anything about the time between two services.
+
+## An expiry date and the lifetime of an operation
+
+[Lamport, *Real-Time Model Checking Is Really Simple*, section 2](https://opendl.ifip-tc6.org/db/conf/charme/charme2005/Lamport05.pdf#page=2)
+distinguishes a countdown, an increasing counter and an expiration time.
+For the last representation, the passage of time changes the comparison
+with the clock. It leaves the stored date alone. Recomputing a date as
+the current time plus a constant therefore has a different meaning from
+retaining the old date, even if both comparisons still read “early”.
+
+[Hessel et al., *Testing Real-Time Systems Using UPPAAL*, pp. 95–96](https://uppaal.org/texts/FMT2008.pdf#page=19)
+describe finite observers for coverage. Their predicates can depend on
+the transition taken, its source and target and the values of variables.
+The observer follows the possible choices through a run. The distinction
+matters for a saved date. Two arrivals at the same control location can
+differ on whether the original date survived a previous transition.
+
+[Featonby, *Making retries safe with idempotent APIs*](https://d1.awsstatic.com/builderslibrary/pdfs/making-retries-safe-with-idempotent-apis-malcolm-featonby.pdf#page=8)
+discusses the tradeoff between how long the service remembers a request
+and how late a valid retry can arrive. The EC2 example associates the
+record with the resource lifetime and a subsequent interval. A fixed date
+on all client submissions supplies only one fact in such an argument.
+A queued or delayed request may reach the recipient after that date.
+The recipient’s retention policy, treatment of late arrivals and choice
+of key are separate premises.

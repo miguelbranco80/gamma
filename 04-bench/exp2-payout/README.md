@@ -40,6 +40,14 @@ The same policy allows at most five issued payments per instance and requires th
 
 Cancellation progress depends on both `fair Checks.cancel_budget::Drained` and `fair Checks.cancel_compliance::Drained`. [The retry experiment](../rounds.test.mjs) removes each commitment independently. The safety checks still apply while the ticket waits.
 
+## Can the third request still debit twice?
+
+[Restart controls](../windows.test.mjs) simulate a debit whose response is lost and a lookup that times out. The worker queues a retry on day five, closes SQLite and resumes after the bank's seven-day memory expires. The original six-day deadline stops the request. Changing the first deadline to eight days allows the bank to debit again. Both programs have the same control graph under [the owner policy](payout.policy).
+
+Four further edits change the retry, the saved date or both. An edit to the saved date alone can leave the second request correct and renew the deadline on the third. The test pauses at both points, with the same payment key in every call. It also reopens the original program one millisecond before, exactly at and one millisecond after the six-day cutoff.
+
+Run `node --test 04-bench/windows.test.mjs` from the workspace root after installing the compiler, dependencies and TLC. The mock bank remembers a key for seven days from its first debit. A real service needs a separate agreement on late arrivals and retention.
+
 ## How to Run
 
 From the repository root (after `npm install` and `npm run build:compiler`):
