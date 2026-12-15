@@ -118,6 +118,33 @@ function checkExecution(folder, rule, index, path, witness) {
   }
 }
 
+// The owner pins the delay. Read both branches without the runner, including
+// the first request claimed after firing. A missing timer row is not a firing.
+function checkClock(folder, index, example, clocks) {
+  const storage = "example-" + (index + 1) + "-timer-4";
+  assert.deepEqual(clocks, [{
+    storage, timer: "Elapsed", armedAtMs: 1000003, dueAtMs: 1000033,
+    early: { now: 1000032, fired: 0, calls: [] },
+    exact: { now: 1000033, fired: 1, calls: ["Tools.finish"] },
+    late: { now: 1000034, fired: 1, calls: ["Tools.finish"] },
+  }]);
+  for (const phase of ["armed", "early", "exact", "late"]) {
+    const file = join(folder, storage, phase + ".sqlite");
+    const fired = phase === "exact" || phase === "late";
+    assert.deepEqual(rows(file, "SELECT * FROM timers"), [{
+      timer_id: 1, instance_id: "witness", name: "Elapsed", due_at_ms: 1000033, status: fired ? "Fired" : "Active",
+    }]);
+    const [saved] = rows(file, "SELECT state_json FROM envelopes WHERE id='witness'");
+    assert.deepEqual(JSON.parse(saved.state_json), { tag: fired ? "Recording" : "Delaying", value: example.values.review });
+    const calls = rows(file, "SELECT kind, status, boot_id, payload_json FROM outbox ORDER BY attempt_id");
+    assert.deepEqual(calls.map(row => [row.kind, row.status, row.boot_id, JSON.parse(row.payload_json)]), [
+      ["Tools.begin", "Settled", "arming", example.args],
+      ["Tools.review", "Settled", "arming", example.args],
+      ...(fired ? [["Tools.finish", "Dispatched", phase, example.write.request]] : []),
+    ]);
+  }
+}
+
 function auditProject(project, dir) {
   const folder = join(dir, "outcomes");
   const report = json(dir, "report.json");
@@ -188,6 +215,8 @@ function auditProject(project, dir) {
   const paths = project.resume ? ["direct", "recovery", "resume"] : ["direct", "recovery"];
   for (const [i, example] of result.examples.entries()) {
     assert.equal(example.frames, frames.tables[i].length);
+    if (recorded) checkClock(folder, i, rule.examples[i], example.clocks);
+    else assert.deepEqual(example.clocks, []);
     assert.equal(frames.tables[i][0].kind, "write");
     assert.deepEqual(example.waitingInputs, project.resume ? [project.resume] : []);
     if (project.resume) {
@@ -215,6 +244,12 @@ function negativeControls(project, dir) {
     ["recipient-at-restart.sqlite", "DELETE FROM entries"],
     ["recipient.sqlite", "UPDATE entries SET receipt='wrong'"],
   ];
+  if (project.name === "ApprovedRecord") changes.push(
+    ["early.sqlite", "UPDATE timers SET status='Fired'", "timer-4"],
+    ["armed.sqlite", "UPDATE timers SET due_at_ms=due_at_ms-1", "timer-4"],
+    ["exact.sqlite", "DELETE FROM timers", "timer-4"],
+    ["late.sqlite", "DELETE FROM outbox WHERE kind='Tools.finish'", "timer-4"],
+  );
   if (project.resume) changes.push(
     ["worker-waiting.sqlite", "UPDATE envelopes SET is_terminal=1", "resume"],
     ["recipient-waiting.sqlite", "INSERT INTO entries VALUES ('witness','{}','premature')", "resume"],

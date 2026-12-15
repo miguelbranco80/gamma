@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 const gamma = resolve(import.meta.dirname, "../compiler/bin/gamma");
@@ -438,4 +439,42 @@ test("a second timer declaration must agree even if no supplied example takes th
   const bad = verify(t, source.replace("30ms", "9ms"), proposal, [], 1);
   assert.equal(bad.outcomes.status, "unverified");
   assert.match(bad.outcomes.message, /Elapsed in Another at line .* declares 9 ms/);
+});
+
+test("the public verifier catches both a premature retirement and a late wake hint in the runner", t => {
+  const dir = temp(t);
+  const changes = [
+    ["retireTimerInTx", "id, timer, kind, now", "id, timer, kind, now + 1", "early", "manual retirement"],
+    ["findDueTimers", "id, now", "id, now - 1", "exact", "due wake"],
+  ];
+  for (const [method, params, args, phase, reason] of changes) {
+    // Give the verifier child its own modified runtime. This leaves the
+    // generated program and all the owner's files intact.
+    const file = join(dir, method + ".mjs");
+    writeFileSync(file, `import { SqliteGammaStore } from "${import.meta.resolve("@gamma/runtime")}";
+      const store = SqliteGammaStore.prototype;
+      const prior = store.${method};
+      store.${method} = function (${params}) { return prior.call(this, ${args}); };`);
+    const report = run(["verify", join(pi, "proposal.gamma")], 1,
+      { ...process.env, NODE_OPTIONS: "--import=" + pathToFileURL(file).href });
+    assert.equal(report.controlStatus, "bounded");
+    assert.equal(report.outcomes.status, "counterexample");
+    assert.equal(report.outcomes.violation, "TimerDelivery");
+    assert.equal(report.outcomes.trace[0].phase, phase);
+    assert.ok(report.outcomes.message.includes(reason));
+  }
+});
+
+test("a zero delay can be due immediately, with no fictional step before arming", t => {
+  const owner = json(proposal);
+  owner.before.at(-1).afterMs = 0;
+  const file = join(temp(t), "zero.json");
+  writeFileSync(file, JSON.stringify(owner));
+  const report = verify(t, read(join(pi, "proposal.gamma")).replace("30ms", "0ms"), file);
+  for (const { clocks } of report.outcomes.examples) {
+    assert.equal(clocks[0].armedAtMs, clocks[0].dueAtMs);
+    assert.equal(clocks[0].early, undefined);
+    assert.equal(clocks[0].exact.fired, 1);
+    assert.equal(clocks[0].late.fired, 1);
+  }
 });

@@ -10,7 +10,7 @@ import { Mismatch } from "./model/observe.mjs";
 import { context, explore, resume } from "./model/outcome-client.mjs";
 import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
-import { timerClaims } from "./model/outcome-clock.mjs";
+import { timerClaims, clockWitnesses } from "./model/outcome-clock.mjs";
 import { forwarding, writeBound } from "./model/outcome-static.mjs";
 
 const [file, out, ...required] = process.argv.slice(2);
@@ -20,6 +20,7 @@ const report = {
   limits: [
     "One independently authorized operation per example. Only the supplied setup path and reply payloads.",
     "All declared replies after setup and payload-free inputs while waiting without a command. No assumed operator progress.",
+    "Pinned timers are probed across restart at the deadline and one millisecond later. No guarantee of host punctuality.",
     "Fixed time after setup. No concurrent requests, local transfers, deferred inputs or event races.",
     "Transition validation shares the sampled client decisions. It covers the outcome model only.",
     "A trusted recipient associates deliveries with the operation. No proof of real adapter behavior or eventual delivery.",
@@ -88,6 +89,7 @@ try {
       ". Path " + report.trace.map(t => t.action).join(" -> ");
   } else {
     for (const [i, client] of clients.entries()) {
+      report.examples[i].clocks = await clockWitnesses(client, dir, i + 1);
       if (event) report.examples[i].route = resume(tables[i], client.example, event);
       for (const path of event ? ["direct", "recovery", "resume"] : ["direct", "recovery"]) {
         const name = "example-" + (i + 1) + "-" + path;

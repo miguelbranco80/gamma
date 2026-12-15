@@ -29,9 +29,9 @@ export function context(bindings, rule, example) {
   return { machine, example, id, project, answers };
 }
 
-export function open(c, dbPath, bootId, clock, execSend) {
+export function open(c, dbPath, bootId, clock, execSend, onTrace) {
   const { machine, id } = c;
-  const store = new SqliteGammaStore({ dbPath, bootId, nowMs: () => clock.now });
+  const store = new SqliteGammaStore({ dbPath, bootId, nowMs: () => clock.now, onTrace });
   const runner = createRunner(machine, store, {
     execEmit() { throw Error("Emits are outside the outcome model"); },
     execSend: execSend ?? (() => { throw Error("Unexpected transport during sampling"); }),

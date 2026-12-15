@@ -173,3 +173,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 107. [The clock on the way out](2026-12-15-clock-on-exit.md) recovers the instant a transition discarded its deadline and tests both sides of equality.
 108. [The timer is an observation](2026-12-15-the-timer-is-an-observation.md) requires Pi to handle its timer after approval and still accepts the shortened delay in the order check.
 109. [Thirty milliseconds](2026-12-15-measuring-a-delay.md) compares all timer declarations with a measured SQLite deadline and keeps the limit on event order explicit.
+110. [The millisecond before the deadline](2026-12-15-the-millisecond-before.md) separates scheduling, finding work and committing a firing with three copies of one database.

@@ -69,7 +69,7 @@ The [owner policy](proposal.policy) and program contracts passed in a 26-state m
 
 Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothing at +29 ms and wrote at +30 ms. The edit wrote at +1 ms. Early approval was ignored and a duplicate approval left the deadline unchanged. The policy now checks `seen_since(Elapsed, Approve)` separately from approval. An edit that writes directly on approval fails `Inv_delay_fired`. Observing `seen(Elapsed)` succeeds without changing the fairness assumptions. An unknown timer still fails with `E0607`. This control pass measures event order only.
 
-The [outcome rule](proposal.outcomes.json) separately pins `Elapsed` to 30 ms. The [CLI tests](../outcomes.test.mjs) change the delay to 1, 29 and 31 ms. Each change still passes the control policy and fails `TimerDelay`. A different delay in a second state that neither example enters prevents a verified result too.
+The [outcome rule](proposal.outcomes.json) separately pins `Elapsed` to 30 ms. The [CLI tests](../outcomes.test.mjs) change the delay to 1, 29 and 31 ms. Each change still passes the control policy and fails `TimerDelay`. A different delay in a second state that neither example enters prevents a verified result too. After a restart, a pump at +29 ms leaves the timer active. Independent pumps at +30 and +31 each claim the exact approved request once. See the [saved databases](../../compiler/README.md#checking-a-business-outcome).
 
 ## Pi scheduler on cold open
 
