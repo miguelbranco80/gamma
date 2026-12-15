@@ -1,0 +1,80 @@
+# What can a finite check see?
+
+Consider three different changes to a durable program. A negative lookup leaves
+the client waiting for a new input. A delay changes from 30 ms to 1 ms. A
+formatter drops the second item only when the two items are equal. An observer
+of command names can see exactly the same successful sequence in all three.
+Existing work separates the questions by changing what the observer can see.
+
+## When the service goes quiet
+
+In input/output conformance testing, the set of possible observations after
+a trace can include quiescence, conventionally δ. The implementation offers no
+spontaneous output from a quiescent state. It can still accept an input and
+produce further output. It matters where the boundary is drawn. A client
+waiting for an operator and a network holding an old request can coexist.
+
+[Brandán Briones, Gerhold, van den Bos and Stoelinga](https://arxiv.org/pdf/2507.18205)
+study how to relate two ways of testing such systems (``2–4). Their timed
+construction separates the opportunities for output from the point at which
+silence is observed, using a fixed timeout. The correspondence theorem depends
+on that construction. It gives no reason to conclude that a real network has
+discarded a message by the time a client times out.
+
+The [P monitor interface](https://p-org.github.io/P/manual/monitors/) makes
+a related distinction practical. An observer can see a chosen set of events
+and change its own state synchronously. It cannot send another event to rescue
+a stalled system. A safety check about what a client does **if** an operator
+acts and a liveness check about eventual resolution have different obligations.
+One can hold even if nobody ever acts.
+
+## When an action becomes eligible
+
+[Lamport, *Real Time is Really Simple*](https://lamport.azurewebsites.net/pubs/real-simple.pdf)
+models time with a variable that advances in a separate action. The discussion
+of timers (pp. 8–10) separates three decisions.
+
+* A lower bound can disable an action until an instant.
+* An upper bound can restrict how far the clock advances while an obligation is live.
+* Intervening actions can preserve, cancel or reset the obligation.
+
+If a clock reads 107 on approval and a 30 ms timer is armed, a lower bound
+alone allows processing at 137 or 152. It forbids processing at 136. A timer
+armed at 108 with immediate delivery has a different lower bound but can have
+the same event history. Counting event occurrences cannot distinguish the two.
+A deadline on a competing action, such as cancellation, also requires specifying
+what that action may do at the boundary.
+
+## Which inputs are interchangeable?
+
+The [Oxford concurrency group's account of data independence](https://www.cs.ox.ac.uk/activities/concurrency/research/dataindependence/)
+explains why checking small representative domains can work when data can
+only be stored, copied, selected or tested for equality, subject to the
+conditions of the relevant theorem. Even under equality alone there are
+two distinct patterns for a pair of unconstrained inputs. Ten distinct pairs
+of unequal values all exercise one pattern. Concatenating strings and
+comparing the results adds operations outside this simple argument.
+
+[DART](https://patricegodefroid.github.io/public_psfiles/pldi2005.pdf)
+(``2–3) instruments execution, records constraints associated with branches
+and changes a decision along an observed path to obtain another concrete
+input. A formatter that takes a special branch on equality suggests a useful
+test even before it suggests a proof. The generated input still needs a
+correctness criterion independent of the formatter. A symbolic search can
+also miss paths when it cannot model an operation precisely.
+
+## Which execution does a model describe?
+
+[Cirstea, Kuppe, Loillier and Merz](https://arxiv.org/pdf/2404.16075)
+allow a trace to supply partial information about changes to specification
+variables. The checker searches for a compatible execution of the specification.
+Their examples (``4.2–4.3) show why the choice of observations matters. A
+counter can lose the identity of a participant that a set would preserve.
+The atomicity of the recorded steps can also disagree with the specification.
+
+There are two quantifiers here. For **one** recorded run there might exist a
+matching path through the model. A model checker can separately establish that
+**every** reachable model state satisfies an invariant. Combining these facts
+still leaves the question of which other implementation executions the model
+covers. A dropped input, an omitted clock and a never-sampled branch are three
+different ways to leave executions outside the claim.

@@ -44,6 +44,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **A quiet client can accept a recovery event.** A negative lookup followed by an operator recheck and a late payment [works in SQLite](journal/2026-12-15-three-controls.md). The outcome verifier rejects the waiting state. A model of only the first lookup cannot check what rechecking does.
+- [ ] **A repeated value can change a computed write.** A [formatter edit](journal/2026-12-15-three-controls.md) drops the second item for equal inputs. Both approved examples use unequal pairs. The guard blocks a bad write when given the right expected value at runtime. CI accepts the edit.
+
 - [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
 
 - [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. An external policy with `seen(Elapsed)` gets `E0607`. Reducing the delay to 1 ms passes the same event-order policy. Exposing the firing to policies would still leave the elapsed duration to verify separately. The clock test exercises both programs.
