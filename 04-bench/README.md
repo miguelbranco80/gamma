@@ -1,5 +1,7 @@
 # Maintainability Benchmark (`04-bench/`)
 
+[Which mistakes does Gamma catch now?](verification-results.md) compares both compilers on the same inputs, separates the changes that need stronger policies, and reproduces a compliance check with the wrong amount.
+
 The original experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.
 
 [Shared TLC test runner](tlc.ts) for the scheduler and payout runs the full configuration first. [Completion](../compiler/tlc.mjs) requires a final empty queue and a successful exit. An intermediate progress report is insufficient. For releases that omit the violated temporal property name, it repeats the failure with each candidate in isolation and retains the original verdict. Run `npm run verify:tla` at the root with `TLC_JAR` set to the absolute jar path or use `tools/tla2tools.jar`.

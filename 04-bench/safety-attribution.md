@@ -4,6 +4,8 @@
 
 **14 December update.** The [new command predicates](../journal/2026-12-14-enforcing-the-subject.md) reject the changed amount in Gamma and on a stored outbox command. A provider can still change what it actually does after dispatch. The table below records the original baseline.
 
+**15 December update.** The [paired runs](verification-results.md) show what the compiler and policies now catch. [SQLite reopens](delivery-audit/README.md#which-order-did-the-service-check) distinguish a wrong command from a wrong original order.
+
 ## The same mistake on both sides of the compiler
 
 **A request for 100 passed compliance on 1 and reached the bank for 100. All 20 payout tests passed.** We reproduced this in two different ways. Each starts from the original program. These are deliberately introduced faults. The original implementation rejected 100 under this test policy.

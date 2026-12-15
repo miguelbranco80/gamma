@@ -52,6 +52,8 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 ## Check requests before they leave
 
+[Compare the original and updated checks](../04-bench/verification-results.md) and try sending the wrong amount on a temporary copy of payout.
+
 ```sh
 compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
   --require Send_compliance_order --require Send_authorized_payment
