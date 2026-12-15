@@ -70,6 +70,9 @@ test("initial issue, replacement on stay and cancellation are counted across all
   assert.deepEqual(report.witnesses[0].trace.map(s => s.event),
     ["init", "API.fetch::TimedOut", "API.fetch::TimedOut"]);
   assert.equal(report.witnesses[1].trace.at(-1).event, "Cancel");
+  assert.deepEqual(report.projection.sent, { "API.fetch": { saturatesAt: 5 }, "API.log": { saturatesAt: 1 } });
+  assert.deepEqual(report.witnesses[0].trace.map(s => s.sent["API.fetch"]), [1, 2, 3]);
+  assert.deepEqual(report.witnesses[1].trace.at(-1).sent, { "API.fetch": 3, "API.log": 0 });
   // Largest threshold 4. Values above it merge even on an infinite run.
   const dot = readFileSync(join(out, "Control.dot"), "utf8");
   assert.match(dot, /sent_3_API_fetch = 5/);
@@ -80,6 +83,7 @@ test("initial issue, replacement on stay and cancellation are counted across all
   assert.equal(failure.claims.find(c => c.status === "violated").name, "Inv_limit");
   assert.deepEqual(failure.trace.map(s => s.event),
     ["init", "API.fetch::TimedOut", "API.fetch::TimedOut", "API.fetch::TimedOut"]);
+  assert.deepEqual(failure.trace.at(-1).sent["API.fetch"], { atLeast: 4 });
   const { readMachine: m } = await build();
   const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "count", nowMs: () => 10 });
   t.after(() => store.close());
@@ -167,9 +171,20 @@ test("two, five and six payment requests must differ in the model and SQLite", a
     assert.deepEqual(await attempts(payoutFlowMachine), [count, tag]);
     if (expected === "bounded") {
       assert.equal(report.witnesses[0].trace.filter(s => s.event === "RetryNow").length, 4);
+      assert.deepEqual(report.witnesses[0].trace.at(-1).sent, { "Bank.bank_payout": 5 });
+      assert.deepEqual(report.witnesses[0].trace.at(-1).savedNumbers, { attempts: 5 });
+      assert.equal(report.witnesses[0].trace[0].savedNumbers.attempts, null);
+      assert.deepEqual(report.projection.savedNumbers, { attempts: { saturatesAt: 6 } });
+      assert.deepEqual(report.projection.cutoff, { field: "safe_until", states: ["Paying", "Reconciling", "RetryWait"] });
+      assert.deepEqual(report.projection.timerDeclarations.map(d => [d.event, d.afterMs]),
+        [["CheckTimedOut", 30_000], ["ApprovalExpired", 86_400_000], ["RetryNow", 5000]]);
+      assert.deepEqual(report.inputCoverage.openGuards.map(g => g.source),
+        ["match Approval.verify(req, a.who, a.sig, a.epoch) {"]);
     } else if (expected === "counterexample") {
       assert.equal(report.claims.find(c => c.status === "violated").name, "Inv_payment_limit");
       assert.equal(report.trace.filter(s => s.event === "RetryNow").length, 5);
+      assert.deepEqual(report.trace.at(-1).sent, { "Bank.bank_payout": { atLeast: 6 } });
+      assert.deepEqual(report.trace.at(-1).savedNumbers.attempts, tag === "RetryWait" ? 1 : { atLeast: 6 });
     } else {
       assert.equal(report.diagnostics[0].code, "E0814");
       assert.equal(report.witnesses[0].status, "unreachable");

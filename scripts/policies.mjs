@@ -57,6 +57,19 @@ export function policyCoverage(policy, report, archivedHash) {
     // Budget and compliance may finish in either order. All the other
     // requirements are ordered subsequences. A nested array means either reply.
     const path = policy.paths[w.name];
+    if (w.name === "Reach_fifth_payment_request") {
+      const op = "Bank.bank_payout";
+      if (report.projection?.sent?.[op]?.saturatesAt !== 6) return false;
+      let issued = 0;
+      for (const step of w.trace) {
+        const next = step.sent?.[op];
+        if (next === issued) continue;
+        if (next !== issued + 1 || step.event !== path[issued] ||
+            /^(Defer_|ReplayIgnore_)/.test(step.action)) return false;
+        issued = next;
+      }
+      return issued === 5;
+    }
     if (w.name === "Reach_can_issue_payment") {
       const last = events.lastIndexOf(path[2]);
       return last > 0 && path.slice(0, 2).every(e => events.slice(0, last).includes(e));

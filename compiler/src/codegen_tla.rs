@@ -35,6 +35,7 @@ pub struct TlaOutput {
     pub fair_actions: Vec<String>,
     pub routes: Vec<Route>,
     pub clock_states: BTreeSet<String>,
+    pub cutoff_field: Option<String>,
     pub timer_turns: bool,
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
@@ -684,9 +685,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     for key in witnesses.keys() {
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
+    let cutoff_field = active.iter().find_map(|tag| cutoff_for(tag));
     let clock_states = active.into_iter().collect();
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, timer_turns,
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states, cutoff_field, timer_turns,
         counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals })
 }
 

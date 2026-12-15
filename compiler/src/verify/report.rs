@@ -27,12 +27,13 @@ impl Report<'_> {
         list(trace.iter().map(|s| {
             let line = s.location.as_ref().map(|l| l.line);
             format!(
-                r#"{{"action":{},"event":{},"state":{},"line":{},"source":{}}}"#,
+                r#"{{"action":{},"event":{},"state":{},"line":{},"source":{}{}}}"#,
                 string(&s.action),
                 optional(s.location.as_ref().map(|l| l.event.as_str())),
                 optional(s.state.as_deref()),
                 line.map_or("null".into(), |l| l.to_string()),
-                optional(line.and_then(|l| self.snippet(l)))
+                optional(line.and_then(|l| self.snippet(l))),
+                self.projection.readings(s)
             )
         }))
     }
@@ -84,7 +85,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -105,6 +106,7 @@ impl Report<'_> {
                 list(c.open_guards.iter().map(|line| format!(
                     r#"{{"line":{},"source":{}}}"#, line, optional(self.snippet(*line))
                 ))))),
+            self.projection.json(),
             optional(self.tlc.as_deref()),
             string(&self.replay),
             optional(self.control_status),
@@ -132,7 +134,7 @@ impl Report<'_> {
             }
         }
         for step in &self.trace {
-            let state = step.state.as_deref().unwrap_or("");
+            let state = self.projection.label(step);
             if let Some(l) = &step.location {
                 println!(
                     "  {}:{}  {} -> {}  {}",
@@ -166,7 +168,7 @@ impl Report<'_> {
             println!("  {file}:{line} {} ({})", w.name, w.status);
             for step in &w.trace {
                 println!("    {} -> {}", step.location.as_ref().map_or(&step.action, |l| &l.event),
-                    step.state.as_deref().unwrap_or(""));
+                    self.projection.label(step));
             }
         }
         for (name, target, line) in &self.enforced {

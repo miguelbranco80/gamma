@@ -4,6 +4,7 @@ mod coverage;
 mod forward;
 mod outcomes;
 mod policy;
+mod projection;
 mod report;
 mod tlc;
 
@@ -79,6 +80,7 @@ struct Report<'a> {
     fairness: Vec<String>,
     distinct: Option<usize>,
     coverage: Option<coverage::Coverage>,
+    projection: projection::Projection,
     trace: Vec<Trace>,
     replay: String,
     failed: Option<String>,
@@ -194,6 +196,7 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        self.projection = projection::Projection::read(&program, &model);
         for required in &opts.required {
             if outcomes::requirement(required) && opts.outcomes.is_some() { continue; }
             if !self.claims.iter().any(|(key, _)| key == required)
@@ -351,6 +354,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         fairness: vec![],
         distinct: None,
         coverage: None,
+        projection: Default::default(),
         trace: vec![],
         replay,
         failed: None,
