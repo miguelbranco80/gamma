@@ -56,6 +56,7 @@ struct Trace {
     action: String,
     location: Option<Location>,
     state: Option<String>,
+    snapshot: Option<coverage::State>,
 }
 
 struct Witness {
@@ -256,16 +257,21 @@ impl Report<'_> {
         if outcome.complete {
             let graph = workspace.control(opts.out.as_deref())
                 .map_err(|e| format!("no labelled control graph from TLC: {e}"))?;
-            match coverage::check(&program, &model, &graph, outcome.distinct.unwrap_or(0),
+            let mut checked = match coverage::check(&program, &model, &graph, outcome.distinct.unwrap_or(0),
                 outcome.generated.unwrap_or(0)) {
-                Ok(checked) => self.coverage = Some(checked),
+                Ok(checked) => checked,
                 Err((line, message)) => {
                     self.issue("E0819", line, message);
                     return Ok(());
                 }
-            }
+            };
             for w in &mut self.witnesses {
                 let prefix = workspace.reach(&jar, name, &model, &w.name, opts.out.as_deref())?;
+                if let Err(message) = checked.confirm(&w.name, &prefix) {
+                    let line = w.line;
+                    self.issue("E0819", line, message);
+                    return Ok(());
+                }
                 if prefix.is_empty() {
                     w.status = "unreachable";
                     self.diagnostics.push(Diagnostic {
@@ -274,10 +280,12 @@ impl Report<'_> {
                         help: Some("Inspect the permitted inputs and the path to the required outcome.".into()),
                     });
                 } else {
+                    checked.summary.witness_steps += prefix.len();
                     w.trace = prefix;
                     w.status = "reached";
                 }
             }
+            self.coverage = Some(checked.summary);
             if self.diagnostics.is_empty() { self.status = "bounded"; }
         } else if let Some(message) = &outcome.failure {
             self.status = "counterexample";

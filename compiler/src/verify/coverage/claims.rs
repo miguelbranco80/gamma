@@ -1,0 +1,190 @@
+//! Read the original contract against the finite graph. This path must
+//! never invoke the TLA+ formula or history renderers.
+use super::{Problem, State, TlaOutput};
+use crate::ast::{ContractItem, Formula, Program};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default, Debug)]
+pub(super) struct Claims<'p> {
+    terminal: BTreeSet<&'p str>,
+    remember: BTreeSet<&'p str>,
+    pairs: BTreeMap<String, (&'p str, &'p str)>,
+    counts: BTreeMap<String, u64>,
+    safety: Vec<(&'p str, &'p Formula, usize)>,
+    witnesses: BTreeMap<String, (&'p Formula, usize)>,
+}
+
+impl<'p> Claims<'p> {
+    pub(super) fn read(p: &'p Program, model: &TlaOutput) -> Result<Self, Problem> {
+        let mut c = Self::default();
+        for v in p.state_versions.iter().filter(|v| v.version == p.version) {
+            c.terminal.extend(
+                v.states
+                    .iter()
+                    .filter(|s| s.is_terminal)
+                    .map(|s| s.tag.as_str()),
+            );
+        }
+        c.remember
+            .extend(p.events.iter().map(|event| event.tag.as_str()));
+        for item in p.contract.iter().flat_map(|spec| &spec.items) {
+            match item {
+                ContractItem::Invariant {
+                    name,
+                    formula,
+                    line,
+                } => {
+                    c.observe(formula);
+                    c.safety.push((name, formula, *line));
+                }
+                ContractItem::Witness {
+                    name,
+                    formula,
+                    line,
+                } => {
+                    c.observe(formula);
+                    c.witnesses
+                        .insert(format!("Reach_{name}"), (formula, *line));
+                }
+                ContractItem::Liveness { formula, .. } => c.observe(formula),
+                _ => {}
+            }
+        }
+        let bounds: BTreeMap<_, _> = model
+            .counts
+            .counters()
+            .map(|(key, _, n)| (key.to_owned(), n))
+            .collect();
+        if c.counts != bounds {
+            return Err((
+                0,
+                "issued request thresholds differ from source contract".into(),
+            ));
+        }
+        Ok(c)
+    }
+
+    fn observe(&mut self, f: &'p Formula) {
+        use Formula::*;
+        match f {
+            Seen(e, _) => {
+                self.remember.insert(e);
+            }
+            SeenSince(e, reset, _) => {
+                self.pairs.insert(format!("{e} since {reset}"), (e, reset));
+            }
+            Sent {
+                external,
+                operation,
+                limit,
+                ..
+            } => {
+                let n = self
+                    .counts
+                    .entry(format!("{external}.{operation}"))
+                    .or_default();
+                *n = (*n).max(limit + 1);
+            }
+            Not(a, _) => self.observe(a),
+            And(a, b, _) | Or(a, b, _) | Implies(a, b, _) | LeadsTo(a, b, _) => {
+                self.observe(a);
+                self.observe(b);
+            }
+            InState(..) | IsTerminal(_) | LinearLive(_) | Holds(..) | Pending(..) => {}
+        }
+    }
+
+    // Replay a handled event over the two sets. A deferred, ignored or
+    // environmental step cannot establish that an input was handled.
+    pub(super) fn history(&self, prev: Option<&State>, event: Option<&str>, next: &State) -> bool {
+        let mut seen = prev.map(|s| s.seen.clone()).unwrap_or_default();
+        let mut recent = prev.and_then(|s| s.recent.clone()).unwrap_or_default();
+        if let Some(e) = event {
+            if self.remember.contains(e) {
+                seen.insert(e.to_owned());
+            }
+            for (key, &(set, reset)) in &self.pairs {
+                if e == set {
+                    recent.insert(key.clone());
+                } else if e == reset {
+                    recent.remove(key);
+                }
+            }
+        }
+        seen == next.seen
+            && match &next.recent {
+                Some(value) => !self.pairs.is_empty() && value == &recent,
+                None => self.pairs.is_empty(),
+            }
+    }
+
+    pub(super) fn eval(&self, f: &Formula, s: &State) -> Option<bool> {
+        use Formula::*;
+        let test = |x| self.eval(x, s);
+        Some(match f {
+            InState(tag, _) => &s.tag == tag,
+            IsTerminal(_) => self.terminal.contains(s.tag.as_str()),
+            LinearLive(_) => s.live,
+            Holds(tag, key, _) => &s.tag == tag && *s.handles.get(key)?,
+            Pending(ext, op, _) => s.pending.contains(&format!("{ext}.{op}")),
+            Seen(event, _) => s.seen.contains(event),
+            SeenSince(event, reset, _) => s
+                .recent
+                .as_ref()?
+                .contains(&format!("{event} since {reset}")),
+            Sent {
+                external,
+                operation,
+                op,
+                limit,
+                ..
+            } => {
+                let n = s
+                    .sent
+                    .get(&format!("sent_{}_{external}_{operation}", external.len()))?;
+                match op.as_str() {
+                    "==" => n == limit,
+                    "!=" => n != limit,
+                    "<" => n < limit,
+                    "<=" => n <= limit,
+                    ">" => n > limit,
+                    ">=" => n >= limit,
+                    _ => return None,
+                }
+            }
+            Not(a, _) => !test(a)?,
+            And(a, b, _) => test(a)? & test(b)?,
+            Or(a, b, _) => test(a)? | test(b)?,
+            Implies(a, b, _) => !test(a)? | test(b)?,
+            LeadsTo(..) => return None,
+        })
+    }
+
+    pub(super) fn safety_count(&self) -> usize {
+        self.safety.len()
+    }
+
+    pub(super) fn invariants(&self, state: &State) -> Result<(), Problem> {
+        for &(name, f, line) in &self.safety {
+            if self.eval(f, state) != Some(true) {
+                return Err((
+                    line,
+                    format!(
+                        "source invariant Inv_{name} does not hold in a TLC state tagged {}",
+                        state.tag
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn witness(&self, key: &str, state: &State) -> Result<bool, Problem> {
+        let &(f, line) = self
+            .witnesses
+            .get(key)
+            .ok_or_else(|| (0, format!("unknown witness {key}")))?;
+        self.eval(f, state)
+            .ok_or_else(|| (line, format!("missing state information for {key}")))
+    }
+}

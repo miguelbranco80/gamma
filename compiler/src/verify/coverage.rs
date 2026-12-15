@@ -1,11 +1,12 @@
 //! Acceptance of a control model needs a successor for each eligible
 //! input, even if another label has the same successor. Start from the
 //! parsed interface, not the flattened branches, routes or fairness list.
+mod claims;
 mod dot;
 mod effects;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
-use dot::State;
+pub(super) use dot::State;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug)]
@@ -13,6 +14,8 @@ pub(super) struct Coverage {
     pub states: usize,
     pub edges: usize,
     pub inputs: usize,
+    pub invariant_checks: usize,
+    pub witness_steps: usize,
 }
 
 struct Input {
@@ -179,13 +182,70 @@ fn group<'a>(expected: &'a Expected, model: &TlaOutput, label: &str) -> Option<&
     })
 }
 
-pub(super) fn check(
-    p: &Program,
+#[derive(Debug)]
+pub(super) struct Checked<'a> {
+    pub summary: Coverage,
+    graph: dot::Graph<'a>,
+    claims: claims::Claims<'a>,
+}
+
+impl Checked<'_> {
+    // Reachability uses a separate TLC process. Its prefix must be a
+    // path in this exact graph and must end at a satisfying snapshot.
+    pub fn confirm(&self, key: &str, trace: &[super::Trace]) -> Result<(), String> {
+        if trace.is_empty() {
+            for node in self.graph.nodes.values() {
+                if self.claims.witness(key, &node.state).map_err(|e| e.1)? {
+                    return Err(format!(
+                        "source witness {key} holds in a supposedly unreachable case"
+                    ));
+                }
+            }
+            return Ok(());
+        }
+        let mut at = self.graph.initial;
+        for (i, step) in trace.iter().enumerate() {
+            let bad = || {
+                format!(
+                    "witness {key} does not follow the control graph at step {} ({})",
+                    i + 1,
+                    step.action
+                )
+            };
+            if i == 0 {
+                if step.action != "Init" {
+                    return Err(bad());
+                }
+            } else {
+                at = *self.graph.nodes[&at]
+                    .steps
+                    .get(step.action.as_str())
+                    .ok_or_else(bad)?;
+            }
+            if step.snapshot.as_ref() != Some(&self.graph.nodes[&at].state) {
+                return Err(bad());
+            }
+        }
+        if !self
+            .claims
+            .witness(key, &self.graph.nodes[&at].state)
+            .map_err(|e| e.1)?
+        {
+            return Err(format!(
+                "source witness {key} does not hold at the end of the TLC trace"
+            ));
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn check<'a>(
+    p: &'a Program,
     model: &TlaOutput,
-    raw: &str,
+    raw: &'a str,
     distinct: usize,
     generated: usize,
-) -> Result<Coverage, Problem> {
+) -> Result<Checked<'a>, Problem> {
     let graph = dot::parse(raw, distinct, generated).ok_or_else(|| {
         (
             0,
@@ -194,9 +254,14 @@ pub(super) fn check(
     })?;
     let first = &graph.nodes[&graph.initial].state;
     effects::initial(p, model, first)?;
+    let claims = claims::Claims::read(p, model)?;
+    if !claims.history(None, None, first) {
+        return Err((0, "initial event history differs from source".into()));
+    }
     let mut inputs = 0;
     for (&from, node) in &graph.nodes {
         let s = &node.state;
+        claims.invariants(s)?;
         let expected = expected(p, s, &model.clock_states)?;
         let mut enabled = BTreeSet::new();
         for (&label, &to) in &node.steps {
@@ -210,6 +275,13 @@ pub(super) fn check(
             enabled.insert(key);
             let next = &graph.nodes[&to].state;
             effects::step(p, model, s, next, key, label, &expected[key])?;
+            let handled = key.starts_with("Step_") || key.starts_with("Replay_");
+            if !claims.history(Some(s), handled.then_some(event), next) {
+                return Err((
+                    *line,
+                    format!("event history differs from source after {label}"),
+                ));
+            }
             let mut queue = s.queue.clone();
             if label.starts_with("Defer_") {
                 queue.push(event.clone());
@@ -243,10 +315,16 @@ pub(super) fn check(
             }
         }
     }
-    Ok(Coverage {
-        states: distinct,
-        edges: graph.edges,
-        inputs,
+    Ok(Checked {
+        summary: Coverage {
+            states: distinct,
+            edges: graph.edges,
+            inputs,
+            invariant_checks: distinct * claims.safety_count(),
+            witness_steps: 0,
+        },
+        graph,
+        claims,
     })
 }
 

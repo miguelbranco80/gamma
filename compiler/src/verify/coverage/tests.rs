@@ -29,7 +29,11 @@ contract { invariant clear: always (is_terminal ==> !pending(API.a)) }
 "#;
 
 fn model() -> (Program, TlaOutput) {
-    let p = Parser::parse_source(OFFERS).unwrap();
+    compile(OFFERS)
+}
+
+fn compile(source: &str) -> (Program, TlaOutput) {
+    let p = Parser::parse_source(source).unwrap();
     let errors = Checker::check(&p);
     assert!(errors.is_empty(), "{errors:?}");
     let module = Module::lower(&p).unwrap();
@@ -41,6 +45,12 @@ fn model() -> (Program, TlaOutput) {
 fn queue_bound_reply_variants_and_timer_lifetime() {
     let (p, m) = model();
     let mut s = State {
+        seen: Default::default(),
+        recent: None,
+        retry_turns: None,
+        live: false,
+        handles: Default::default(),
+        slots: Default::default(),
         tag: "Open".into(),
         pending: vec!["API.a".into()],
         queue: vec!["Go".into()],
@@ -83,12 +93,16 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
     assert_eq!(inputs(&s), ["Replay_Review_Go"]);
 }
 
-fn run(m: &TlaOutput) -> (String, usize, usize) {
-    let jar = std::env::var_os("TLC_JAR")
+fn jar() -> PathBuf {
+    std::env::var_os("TLC_JAR")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("../tools/tla2tools.jar"))
         .canonicalize()
-        .unwrap();
+        .unwrap()
+}
+
+fn run(m: &TlaOutput) -> (String, usize, usize) {
+    let jar = jar();
     let workspace = tlc::Workspace::new().unwrap();
     let result = workspace.run(&jar, "Offers", m, None).unwrap();
     assert!(
@@ -108,9 +122,11 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[test]
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
+    changed_claims();
     let (p, mut m) = model();
     let (raw, n, generated) = run(&m);
-    let checked = check(&p, &m, &raw, n, generated).unwrap();
+    let valid = check(&p, &m, &raw, n, generated).unwrap();
+    let checked = &valid.summary;
     assert_eq!(checked.edges + 1, generated);
     println!(
         "baseline: {n} states, {} edges, {} eligible inputs",
@@ -175,5 +191,97 @@ fn mutate_exported_relation() {
             _ => "destination",
         };
         assert!(reason.contains(expected), "{reason}");
+    }
+}
+
+// A correct transition graph is insufficient if the compiler weakens
+// the formula it checks. Change only the emitted text, then run real TLC.
+fn changed_claims() {
+    let src = OFFERS.replace(
+        "contract {",
+        "contract { invariant twice: always (sent(API.a) == 2)",
+    );
+    let (p, mut m) = compile(&src);
+    let wrong = "sent_3_API_a = 2";
+    assert_eq!(m.tla.matches(wrong).count(), 1);
+    m.tla = m.tla.replace(wrong, "sent_3_API_a = 1");
+    let (dot, n, total) = run(&m);
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(reason.contains("source invariant Inv_twice"), "{reason}");
+    println!("{reason}");
+
+    let src = OFFERS.replace(
+        "contract {",
+        "contract { witness review: in Review
+        invariant history: always (seen_since(Go, Stop) ==> seen(Go))",
+    );
+    let (p, mut m) = compile(&src);
+    let original = m.tla.clone();
+    for (old, new) in [
+        (
+            r#"seen' = seen \cup {"Stop"}"#,
+            r#"seen' = seen \cup {"Go"}"#,
+        ),
+        (
+            r#"recent' = (recent \ {}) \cup {"Go since Stop"}"#,
+            "UNCHANGED recent",
+        ),
+    ] {
+        assert!(original.contains(old), "{old}");
+        m.tla = original.replacen(old, new, 1);
+        let (dot, n, total) = run(&m);
+        let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+        assert!(reason.contains("event history differs"), "{reason}");
+        println!("{reason}");
+    }
+
+    let key = "Reach_review";
+    let clause = r#"Never_Reach_review == ~((state = "Review"))"#;
+    assert!(original.contains(clause));
+    for (f, want) in [
+        (r#"~((state = "Done"))"#, "does not hold at the end"),
+        ("TRUE", "supposedly unreachable"),
+        (r#"~((state = "Review"))"#, "valid"),
+    ] {
+        m.tla = original.replace(clause, &format!("Never_Reach_review == {f}"));
+        let jar = jar();
+        let w = tlc::Workspace::new().unwrap();
+        let result = w.run(&jar, "Offers", &m, None).unwrap();
+        assert!(result.complete);
+        let dot = w.control(None).unwrap();
+        let graph = check(
+            &p,
+            &m,
+            &dot,
+            result.distinct.unwrap(),
+            result.generated.unwrap(),
+        )
+        .unwrap();
+        let mut path = w.reach(&jar, "Offers", &m, key, None).unwrap();
+        if want == "valid" {
+            graph.confirm(key, &path).unwrap();
+            let last = path.last_mut().unwrap();
+            let action = std::mem::replace(&mut last.action, "Step_Open_Stop".into());
+            assert!(graph
+                .confirm(key, &path)
+                .unwrap_err()
+                .contains("control graph"));
+            path.last_mut().unwrap().action = action;
+            path.last_mut()
+                .unwrap()
+                .snapshot
+                .as_mut()
+                .unwrap()
+                .seen
+                .insert("Stop".into());
+            assert!(graph
+                .confirm(key, &path)
+                .unwrap_err()
+                .contains("control graph"));
+        } else {
+            let reason = graph.confirm(key, &path).unwrap_err();
+            assert!(reason.contains(want), "{reason}");
+            println!("{reason}");
+        }
     }
 }

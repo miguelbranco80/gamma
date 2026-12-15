@@ -188,7 +188,9 @@ function controlMutations() {
     (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
       "initial control state differs", "timer generation differs", "outbox differs",
-      "destination differs"].every(message => log.includes(message));
+      "destination differs", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
+      "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable"
+    ].every(message => log.includes(message));
   if (!ok) console.error(log);
   results.push({ name: "Input and transition checks on changed exports", ok });
 }

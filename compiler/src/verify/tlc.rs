@@ -251,10 +251,11 @@ impl Outcome {
         let mut trace = Vec::new();
         if self.failure.as_deref().is_some_and(|m| m.ends_with("violated by the initial state:")) {
             trace.push(Trace {
-                action: "Init".into(), location: model.locations.get("Init").cloned(), state: None,
+                action: "Init".into(), location: model.locations.get("Init").cloned(), state: None, snapshot: None,
             });
         }
-        for line in self.log.lines() {
+        let mut lines = self.log.lines().peekable();
+        while let Some(line) = lines.next() {
             if let Some(rest) = line.strip_prefix("State ") {
                 let Some((_, label)) = rest.split_once(": ") else {
                     continue;
@@ -272,17 +273,25 @@ impl Outcome {
                 trace.push(Trace {
                     action: action.to_owned(),
                     location: model.locations.get(action).cloned(),
-                    state: None,
+                    state: None, snapshot: None,
                 });
-            } else if let Some(state) = line.strip_prefix("/\\ state = ") {
+            } else if line.starts_with("/\\ ") {
+                // TLC wraps sets over several indented lines. Preserve
+                // every variable including timers and private observers.
+                let mut body = line.to_owned();
+                while let Some(next) = lines.next_if(|s| s.starts_with("/\\ ") || s.starts_with(' ')) {
+                    body.push(' ');
+                    body.push_str(next.trim());
+                }
                 if let Some(step) = trace.last_mut() {
-                    step.state = Some(state.trim_matches('"').to_string());
+                    step.snapshot = super::coverage::State::read(&body);
+                    step.state = step.snapshot.as_ref().map(|s| s.tag.clone());
                 }
             } else if line.starts_with("Back to state ") {
                 trace.push(Trace {
                     action: line.to_owned(),
                     location: None,
-                    state: None,
+                    state: None, snapshot: None,
                 });
             }
         }

@@ -3,7 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, PartialEq)]
-pub(super) struct State {
+pub(in crate::verify) struct State {
+    pub seen: BTreeSet<String>,
+    pub recent: Option<BTreeSet<String>>,
+    pub retry_turns: Option<BTreeSet<String>>,
+    pub handles: BTreeMap<String, bool>,
+    pub slots: BTreeMap<String, String>,
+    pub live: bool,
     pub tag: String,
     pub pending: Vec<String>,
     pub queue: Vec<String>,
@@ -31,8 +37,12 @@ fn items(s: &str, open: &str, close: &str) -> Option<Vec<String>> {
 impl State {
     fn parse(label: &str) -> Option<Self> {
         let plain = label.replace(r#"\""#, "\"").replace(r"\n", " ");
+        Self::read(&plain.replace(r"/\\", r"/\"))
+    }
+
+    pub(in crate::verify) fn read(plain: &str) -> Option<Self> {
         let mut fields = BTreeMap::new();
-        for field in plain.split(r"/\\").skip(1) {
+        for field in plain.split(r"/\").skip(1) {
             let (name, value) = field.trim().split_once(" = ")?;
             if fields.insert(name, value).is_some() {
                 return None;
@@ -43,26 +53,58 @@ impl State {
             "FALSE" => Some(false),
             _ => None,
         };
-        let pending = match *fields.get("outbox")? {
+        let mut pending = match *fields.get("outbox")? {
             "\"NONE\"" => vec![],
             v if v.starts_with('{') => items(v, "{", "}")?,
             v => vec![quoted(v)?],
+        };
+        pending.sort();
+        let set = |v: &str| -> Option<BTreeSet<String>> {
+            let keys = items(v, "{", "}")?;
+            let distinct: BTreeSet<_> = keys.iter().cloned().collect();
+            (keys.len() == distinct.len()).then_some(distinct)
         };
         let timer = match fields.get("timerTurn").copied() {
             None => None,
             Some(v @ ("0" | "1" | "2")) => Some(v.parse().ok()?),
             _ => return None,
         };
+        let mut handles = BTreeMap::new();
+        let mut slots = BTreeMap::new();
         let mut sent = BTreeMap::new();
         let mut numbers = BTreeMap::new();
         for (&key, &value) in &fields {
-            if key.starts_with("sent_") {
+            if let Some(name) = key.strip_prefix("lin_") {
+                handles.insert(name.to_owned(), flag(key)?);
+            } else if let Some(name) = key.strip_prefix("slot_") {
+                slots.insert(name.to_owned(), quoted(value)?);
+            } else if key.starts_with("sent_") {
                 sent.insert(key.into(), value.parse().ok()?);
             } else if let Some(name) = key.strip_prefix("num_") {
                 numbers.insert(name.into(), value.parse().ok()?);
             }
         }
+        let live = if handles.is_empty() {
+            flag("linear_live")?
+        } else {
+            if fields.contains_key("linear_live") {
+                return None;
+            }
+            handles.values().any(|v| *v)
+        };
         Some(Self {
+            seen: set(fields.get("seen")?)?,
+            recent: match fields.get("recent") {
+                Some(v) => Some(set(v)?),
+                _ => None,
+            },
+            retry_turns: match fields.get("retryTurns") {
+                Some(v) => Some(set(v)?),
+                _ => None,
+            },
+            handles,
+            slots,
+            live,
             sent,
             numbers,
             tag: quoted(fields.get("state")?)?,
@@ -75,11 +117,13 @@ impl State {
     }
 }
 
+#[derive(Debug)]
 pub(super) struct Node<'a> {
     pub state: State,
     pub steps: BTreeMap<&'a str, i64>,
 }
 
+#[derive(Debug)]
 pub(super) struct Graph<'a> {
     pub initial: i64,
     pub nodes: BTreeMap<i64, Node<'a>>,

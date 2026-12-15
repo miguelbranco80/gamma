@@ -18,7 +18,7 @@ npm run verify
 
 [The workflow](../.github/workflows/verify.yml) uses the same [verification script](verify.mjs). Each run writes a fresh `gamma-reports/verify-*/` directory. Read `summary.md` locally or in the GitHub job summary. The uploaded artifact also includes reports, models, traces and available logs. A missing tool or an incomplete search leaves the claim unverified.
 
-For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. See `control-mutations.log`. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
+For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. The [source evaluator](../compiler/src/verify/coverage/claims.rs) checks every state invariant against the graph and follows witness actions to their final snapshots. CI requires the corresponding counts in `inputCoverage`. See `control-mutations.log` for changes to formulas and event history that still pass ordinary TLC. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
 
 ## Run a smaller check
 
