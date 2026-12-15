@@ -5,6 +5,25 @@ contract {
   invariant no_missing_file_decision:
     always (seen(Objects.inspect::Absent) ==> !seen(Catalog.publish::Decided))
 
+  invariant still_pending:
+    always (!is_terminal ==> view(v1.status) == "Pending")
+  invariant missing_answer:
+    always (seen(Objects.inspect::Absent) ==> view(v1.status) == "Missing")
+  invariant cancelled_answer:
+    always (seen(Cancel) ==> view(v1.status) == "Cancelled")
+
+  invariant publication_won:
+    always (seen(Catalog.publish::Decided where accepted == true) ==> view(v1.status) == "Published")
+  invariant publication_lost:
+    always (seen(Catalog.publish::Decided where accepted == false) ==> view(v1.status) == "Conflict")
+  invariant evidence_for_success:
+    always (view(v1.status) == "Published" ==> seen(Catalog.publish::Decided where accepted == true))
+  invariant evidence_for_conflict:
+    always (view(v1.status) == "Conflict" ==> seen(Catalog.publish::Decided where accepted == false))
+
+  witness new_revision: seen(Catalog.publish::Decided where accepted == true) && view(v1.status) == "Published"
+  witness retained_revision: seen(Catalog.publish::Decided where accepted == false) && view(v1.status) == "Conflict"
+  witness cancelled: seen(Cancel) && view(v1.status) == "Cancelled"
   witness complete: seen(Catalog.publish::Decided) && is_terminal
   witness missing: seen(Objects.inspect::Absent) && is_terminal
 }

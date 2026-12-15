@@ -129,8 +129,12 @@ test("publishing needs a present object under either private checkpoint name", t
   assert.notEqual(source, renamed);
   verify(renamed, "bounded");
   const skipped = verify(edit(renamed, "Absent => return Missing", "Absent => resume blob"), "counterexample");
-  assert.equal(skipped.claims.find(c => c.status === "violated").name, "Inv_present_before_decision");
-  assert.deepEqual(skipped.trace.map(s => s.event), ["init", "Objects.inspect::Absent", "Catalog.publish::Decided"]);
+  assert.equal(skipped.claims.find(c => c.status === "violated").name, "Inv_missing_answer");
+  assert.deepEqual(skipped.trace.map(s => s.event), ["init", "Objects.inspect::Absent"]);
+  const stale = edit(renamed, "Present(String) | Absent", "Present(String) | Stale | Absent");
+  const early = verify(edit(stale, "Absent => return Missing", "Stale => resume blob\n    Absent => return Missing"), "counterexample");
+  assert.equal(early.claims.find(c => c.status === "violated").name, "Inv_present_before_decision");
+  assert.deepEqual(early.trace.map(s => s.event), ["init", "Objects.inspect::Stale", "Catalog.publish::Decided"]);
 });
 
 test("the owner catches both early surrender and a sixth payment", t => {
@@ -150,4 +154,21 @@ test("the owner catches both early surrender and a sixth payment", t => {
   assert.deepEqual(late.claims.filter(c => c.status === "violated").map(c => [c.name, c.file]),
     [["Inv_payment_limit", rules]]);
   assert.deepEqual(late.trace.filter(step => step.event === "RetryNow").length, 5);
+});
+test("the publisher must report the particular decision it received", t => {
+  const { source, verify } = app(t, "exp5-publish", "publish.gamma", "publish.policy");
+  const reversed = edit(source, "if decision.accepted", "if !decision.accepted");
+  verify(reversed, "bounded", false);
+  const wrong = verify(reversed, "counterexample");
+  const last = wrong.trace.at(-1);
+  assert.equal(last.event, "Catalog.publish::Decided");
+  assert.equal(last.replyFlag.field, "accepted");
+  assert.equal(last.views["v1.status"], last.replyFlag.value ? "Conflict" : "Published");
+  assert.deepEqual(last.seenFlags, [last.event + ".accepted=" + last.replyFlag.value]);
+  const invented = verify(edit(source, "TimedOut => retry", "TimedOut => return Published(blob)"), "counterexample");
+  assert.equal(invented.trace.at(-1).event, "Objects.inspect::TimedOut");
+  assert.equal(invented.claims.find(c => c.status === "violated").name, "Inv_evidence_for_success");
+  // The status proof has no observation of the revision. The independent
+  // generated-client comparison in observations.test.mjs catches this.
+  verify(edit(source, 'status: "Published", revision: Some(rev)', 'status: "Published", revision: Some("other")'), "bounded");
 });

@@ -1,0 +1,7 @@
+# A win and a conflict
+
+The [publisher's owner](../04-bench/exp5-publish/publish.policy) now requires the right answer for both decisions and a matching decision before announcing either result. An input rule alone would allow a timeout to claim success without any decision. The [control](../04-bench/policy.test.mjs) does just that. Another lets an absent object proceed to publication. It fails immediately, one step earlier than the old positive-inspection rule. Accepting a stale inspection still exercises that original rule.
+
+With the same task and a renamed checkpoint, the public policy passed. Reversing the decision in an otherwise identical task passed the embedded progress property but failed the new policy. The correct version has eight states, fifteen labelled edges, nine eligible inputs and no open data guards. All nine owner invariants were checked on each state. Five witnesses include thirteen snapshots. The [archive check](../scripts/policies.mjs) rechecks the input and public answer for the two decision witnesses. Twelve damaged examples failed that check.
+
+Changing only the revision in the view passed the policy. The existing [generated client test](../04-bench/observations.test.mjs) rejected it on the winning example. Keeping both gates protects the distinction between selecting the right status for every modeled outcome and returning the right data on a particular run.

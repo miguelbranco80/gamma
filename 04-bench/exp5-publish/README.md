@@ -52,11 +52,13 @@ The worker's [queue checks](../../journal/2026-12-14-the-next-caller.md) reject 
 With the [TLC prerequisites](../../compiler/README.md#checking-a-contract), run these from this directory.
 
 ```sh
-../../compiler/bin/gamma verify publish.gamma --policy publish.policy --require Live_finish_commit
+../../compiler/bin/gamma verify publish.gamma --policy publish.policy --require Live_finish_commit --require Reach_new_revision --require Reach_retained_revision
 ../../compiler/bin/gamma verify indexer.gamma --policy indexer.policy --require Live_check_write --require Reach_new_proposal
 ```
 
-The [public policy](publish.policy) requires a positive inspection before the catalog decision and a reachable trace for the decision and missing-object cases. [A control](../policy.test.mjs) changes the private checkpoint and then publishes despite a missing object.
+The [public policy](publish.policy) requires a positive inspection before the catalog decision. If a handled `Decided` has `accepted == true`, the answer must be `Published`. If false, it must be `Conflict`. Reporting either outcome requires the corresponding input. Both cases, cancellation and a missing object must be reachable. The [controls](../policy.test.mjs) change the private checkpoint, reverse the decision, skip the inspection and invent a success after timeout.
+
+These rules check the status. Changing just `Some(rev)` to `Some("other")` still passes them. The [client check](../observations.test.mjs) catches this edit on the submitted examples. [CI](../../scripts/policies.mjs) also checks the actual input, history and public answer in each archived decision trace.
 
 The [worker policy](indexer.policy) requires a handled head read after the repository moves, a lookup returns absent or the previous queued item is resolved. It requires examples of both retrying and handling a second edit. The policy observes reply order. The CAS at publication still has to check that the observed head is current.
 

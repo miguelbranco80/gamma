@@ -43,9 +43,14 @@ export const policies = {
   },
   Publish: {
     file: "04-bench/exp5-publish/publish.policy",
-    hash: "61abc5f340cd1473a5a892e02b4d4c6517015a4320889829f8d6e3daaf592b87",
-    required: ["Inv_present_before_decision", "Inv_no_missing_file_decision"],
+    hash: "f72764f59d62bfd0b46178641dc772a45fafab57b7c227817542c2c9616b609f",
+    required: ["Inv_present_before_decision", "Inv_no_missing_file_decision", "Inv_still_pending",
+      "Inv_missing_answer", "Inv_cancelled_answer", "Inv_publication_won", "Inv_publication_lost",
+      "Inv_evidence_for_success", "Inv_evidence_for_conflict"],
     paths: {
+      Reach_new_revision: ["Objects.inspect::Present", "Catalog.publish::Decided"],
+      Reach_retained_revision: ["Objects.inspect::Present", "Catalog.publish::Decided"],
+      Reach_cancelled: ["Cancel"],
       Reach_complete: ["Objects.inspect::Present", "Catalog.publish::Decided"],
       Reach_missing: ["Objects.inspect::Absent"],
     },
@@ -89,6 +94,18 @@ export function policyCoverage(policy, report, archivedHash) {
     // Budget and compliance may finish in either order. All the other
     // requirements are ordered subsequences. A nested array means either reply.
     const path = policy.paths[w.name];
+    if (w.name === "Reach_new_revision" || w.name === "Reach_retained_revision") {
+      const won = w.name === "Reach_new_revision";
+      const status = won ? "Published" : "Conflict";
+      const event = "Catalog.publish::Decided";
+      const final = w.trace.at(-1);
+      const entry = report.projection?.views?.["v1.status"]?.[final.state];
+      const projected = final.viewVariant === undefined ? entry : entry?.[final.viewVariant];
+      if (report.projection?.replyFlags?.[event] !== "accepted" || final.event !== event ||
+          !isDeepStrictEqual(final.replyFlag, { field: "accepted", value: won }) ||
+          !isDeepStrictEqual(final.seenFlags, [event + ".accepted=" + won]) ||
+          final.views?.["v1.status"] !== status || projected !== status) return false;
+    }
     if (w.name === "Reach_first_failure" || w.name === "Reach_retry_disputed") {
       const first = w.name === "Reach_first_failure";
       const final = w.trace.at(-1);

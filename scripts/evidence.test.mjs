@@ -244,3 +244,50 @@ test("the archived control graph accounts for every generated state", () => {
   assert.equal(controlArchive(report, dot, log.replace("3 states", "4 states")), false);
   assert.equal(controlArchive(report, dot, log.replace("0 states", "1 states")), false);
 });
+test("publish evidence includes the selected input and its corresponding visible answer", () => {
+  const p = policies.Publish;
+  const decision = "Catalog.publish::Decided";
+  const step = event => ({ event, action: "Step" });
+  const witness = ([name, events]) => {
+    const trace = [step("init"), ...events.map(step)];
+    if (name === "Reach_new_revision" || name === "Reach_retained_revision") {
+      const won = name === "Reach_new_revision";
+      const label = won ? "Published" : "Conflict";
+      Object.assign(trace.at(-1), {
+        state: "Done", viewVariant: won ? "Win" : "Loss", views: { "v1.status": label },
+        replyFlag: { field: "accepted", value: won }, seenFlags: [decision + ".accepted=" + won],
+      });
+    }
+    return { file: p.file, line: 1, status: "reached", name, trace };
+  };
+  const good = {
+    policy: p.file, status: "bounded", claims: p.required.map(name => ({ file: p.file, name })),
+    witnesses: Object.entries(p.paths).map(witness),
+    projection: { replyFlags: { [decision]: "accepted" }, views: { "v1.status": { Done: { Win: "Published", Loss: "Conflict" } } } },
+  };
+  assert.ok(policyCoverage(p, good, p.hash));
+  const separate = structuredClone(good);
+  for (const w of separate.witnesses) {
+    const last = w.trace.at(-1);
+    if (!last.viewVariant) continue;
+    last.state = last.viewVariant;
+    delete last.viewVariant;
+    separate.projection.views["v1.status"][last.state] = last.views["v1.status"];
+  }
+  delete separate.projection.views["v1.status"].Done;
+  assert.ok(policyCoverage(p, separate, p.hash));
+  for (const name of ["Reach_new_revision", "Reach_retained_revision"]) {
+    for (const edit of [
+      step => { step.replyFlag.value = !step.replyFlag.value; },
+      step => { delete step.replyFlag; },
+      step => { step.seenFlags.push(decision + ".accepted=" + !step.replyFlag.value); },
+      step => { step.views["v1.status"] = "Missing"; },
+      step => { step.viewVariant = "Unknown"; },
+      (_, r) => { delete r.projection.replyFlags; },
+    ]) {
+      const r = structuredClone(good);
+      edit(r.witnesses.find(w => w.name === name).trace.at(-1), r);
+      assert.equal(policyCoverage(p, r, p.hash), false, name);
+    }
+  }
+});
