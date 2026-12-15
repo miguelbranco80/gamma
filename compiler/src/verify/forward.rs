@@ -7,10 +7,36 @@ use crate::decision::{Decision, Exit, Machine, Step};
 use crate::json::string;
 use origin::{Env, Evaluate, Origin};
 
+struct Site {
+    op: String,
+    line: usize,
+    local: bool,
+    values: Vec<(String, Origin)>,
+}
+
+impl Site {
+    fn outcome_json(&self) -> String {
+        let mut request = Vec::new();
+        let mut terms = Vec::new();
+        for (name, value) in &self.values {
+            let field = string(&to_camel(name));
+            request.push(format!("{field}:{}", value.copy_json()));
+            terms.push(format!("{field}:{}", value.term_json()));
+        }
+        format!(
+            r#"{{"op":{},"line":{},"fields":{{{}}},"terms":{{{}}}}}"#,
+            string(&self.op),
+            self.line,
+            request.join(","),
+            terms.join(",")
+        )
+    }
+}
+
 struct Pass<'a> {
     program: &'a Program,
     entries: Env,
-    sends: Vec<String>,
+    sends: Vec<Site>,
     collecting: bool,
 }
 
@@ -32,24 +58,25 @@ impl Pass<'_> {
                     local,
                     ..
                 } => {
-                    if self.collecting && !local {
-                        let mut request = Vec::new();
-                        let mut terms = Vec::new();
-                        for arg in args {
-                            if matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
-                                continue;
-                            }
-                            let value = Evaluate::new(self.program).origin(arg.value, env);
-                            let field = string(&to_camel(&arg.param.name));
-                            request.push(format!("{field}:{}", value.copy_json()));
-                            terms.push(format!("{field}:{}", value.term_json()));
-                        }
-                        self.sends.push(format!(
-                            r#"{{"op":{},"line":{line},"fields":{{{}}},"terms":{{{}}}}}"#,
-                            string(key),
-                            request.join(","),
-                            terms.join(",")
-                        ));
+                    if self.collecting {
+                        let values = args
+                            .iter()
+                            .filter(|a| {
+                                *local || !matches!(a.param.name.as_str(), "timeout" | "safe_until")
+                            })
+                            .map(|a| {
+                                (
+                                    a.param.name.clone(),
+                                    Evaluate::new(self.program).origin(a.value, env),
+                                )
+                            })
+                            .collect();
+                        self.sends.push(Site {
+                            op: key.clone(),
+                            line: *line,
+                            local: *local,
+                            values,
+                        });
                     }
                     if let Some(b) = bind {
                         env.remove(*b);
@@ -109,6 +136,15 @@ impl Pass<'_> {
 }
 
 pub(super) fn sites(machine: &Machine, program: &Program) -> String {
+    let rows = collect(machine, program)
+        .iter()
+        .filter(|site| !site.local)
+        .map(Site::outcome_json)
+        .collect::<Vec<_>>();
+    format!("[{}]", rows.join(","))
+}
+
+fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
     let args: Env = machine
         .decl
         .params
@@ -159,7 +195,7 @@ pub(super) fn sites(machine: &Machine, program: &Program) -> String {
             }
         }
         if pass.collecting {
-            return format!("[{}]", pass.sends.join(","));
+            return pass.sends;
         }
         pass.collecting = previous == pass.entries;
     }

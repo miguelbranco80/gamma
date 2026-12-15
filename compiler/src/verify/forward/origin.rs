@@ -13,9 +13,14 @@ pub(super) enum Origin {
     #[default]
     Unknown,
     Path(Vec<String>),
-    Fields(Env),
+    Record {
+        fields: Env,
+        complete: bool,
+    },
+    Int(i64),
+    Bool(bool),
     Literal(String),
-    Add(Box<Origin>, Box<Origin>),
+    Binary(String, Box<Origin>, Box<Origin>),
 }
 
 impl Origin {
@@ -44,18 +49,37 @@ impl Origin {
         match self {
             Self::Literal(value) => format!(r#"["lit",{}]"#, string(value)),
             Self::Path(path) => format!("[{}]", crate::json::strings(path)),
-            Self::Add(a, b) => format!(r#"["+",{},{}]"#, a.term_json(), b.term_json()),
+            Self::Binary(op, a, b) if op == "+" => {
+                let (a, b) = (a.term_json(), b.term_json());
+                if a == "null" || b == "null" {
+                    return "null".into();
+                }
+                format!(r#"["+",{a},{b}]"#)
+            }
             _ => "null".into(),
         }
     }
 
-    pub(super) fn join(&mut self, mut other: Self) {
-        if let (Self::Fields(a), Self::Fields(b)) = (&mut *self, &mut other) {
+    pub(super) fn join(&mut self, other: Self) {
+        if *self == other {
+            return;
+        }
+        if let (
+            Self::Record {
+                fields: a,
+                complete,
+            },
+            Self::Record { fields: mut b, .. },
+        ) = (&mut *self, other)
+        {
+            // The intersection may still justify a field read. Never treat
+            // two identical projections as equality of the whole records.
+            *complete = false;
             a.retain(|k, v| {
                 v.join(b.remove(k).unwrap_or_default());
                 *v != Self::Unknown
             });
-        } else if *self != other {
+        } else {
             *self = Self::Unknown;
         }
     }
@@ -63,7 +87,7 @@ impl Origin {
     fn get(self, field: &str) -> Self {
         let key = to_camel(field);
         match self {
-            Self::Fields(mut fields) => fields.remove(&key).unwrap_or_default(),
+            Self::Record { mut fields, .. } => fields.remove(&key).unwrap_or_default(),
             Self::Path(mut path) => {
                 path.push(key);
                 Self::Path(path)
@@ -75,8 +99,8 @@ impl Origin {
     // Bound duplication even when one helper repeatedly doubles its input.
     fn size(&self) -> usize {
         1 + match self {
-            Self::Fields(fields) => fields.values().map(Self::size).sum(),
-            Self::Add(a, b) => a.size() + b.size(),
+            Self::Record { fields, .. } => fields.values().map(Self::size).sum(),
+            Self::Binary(_, a, b) => a.size() + b.size(),
             Self::Path(keys) => keys.len(),
             _ => 0,
         }
@@ -97,12 +121,13 @@ impl<'a> Evaluate<'a> {
     }
 
     pub(super) fn fields(&mut self, fields: &[(String, Expr)], env: &Env) -> Origin {
-        self.record(Env::new(), fields, env, 0)
+        self.record(Env::new(), true, fields, env, 0)
     }
 
     fn record(
         &mut self,
         mut values: Env,
+        mut complete: bool,
         fields: &[(String, Expr)],
         env: &Env,
         depth: usize,
@@ -111,12 +136,16 @@ impl<'a> Evaluate<'a> {
             let value = self.eval(expr, env, depth + 1);
             let key = to_camel(key);
             if value == Origin::Unknown {
+                complete = false;
                 values.remove(&key);
             } else {
                 values.insert(key, value);
             }
         }
-        Origin::Fields(values)
+        Origin::Record {
+            fields: values,
+            complete,
+        }
     }
 
     pub(super) fn origin(&mut self, expr: &Expr, env: &Env) -> Origin {
@@ -131,15 +160,17 @@ impl<'a> Evaluate<'a> {
         let value = match expr {
             Expr::Ident { name, .. } if name != "now" => env.get(name).cloned().unwrap_or_default(),
             Expr::StrLit(value, _) => Origin::Literal(value.clone()),
-            Expr::BinOp { lhs, op, rhs, .. } if op == "+" => {
+            Expr::IntLit(n, _) => Origin::Int(*n),
+            Expr::BoolLit(b, _) => Origin::Bool(*b),
+            Expr::BinOp { lhs, op, rhs, .. } if matches!(op.as_str(), "+" | "-" | "*" | "/") => {
                 let left = self.eval(lhs, env, depth + 1);
                 let right = self.eval(rhs, env, depth + 1);
-                if matches!(left, Origin::Unknown | Origin::Fields(_))
-                    || matches!(right, Origin::Unknown | Origin::Fields(_))
+                if matches!(left, Origin::Unknown | Origin::Record { .. })
+                    || matches!(right, Origin::Unknown | Origin::Record { .. })
                 {
                     return Origin::Unknown;
                 }
-                Origin::Add(Box::new(left), Box::new(right))
+                Origin::Binary(op.clone(), Box::new(left), Box::new(right))
             }
             Expr::Field { base, field, .. } => self.eval(base, env, depth + 1).get(field),
             Expr::If {
@@ -151,13 +182,13 @@ impl<'a> Evaluate<'a> {
                 value.join(self.eval(else_expr, env, depth + 1));
                 value
             }
-            Expr::RecordLit { fields, .. } => self.record(Env::new(), fields, env, depth),
+            Expr::RecordLit { fields, .. } => self.record(Env::new(), true, fields, env, depth),
             Expr::RecordWith { base, updates, .. } => {
-                let fields = match self.eval(base, env, depth + 1) {
-                    Origin::Fields(fields) => fields,
-                    _ => Env::new(),
+                let (fields, complete) = match self.eval(base, env, depth + 1) {
+                    Origin::Record { fields, complete } => (fields, complete),
+                    _ => (Env::new(), false),
                 };
-                self.record(fields, updates, env, depth)
+                self.record(fields, complete, updates, env, depth)
             }
             Expr::Block { lets, tail, .. } => {
                 let mut locals = env.clone();
@@ -195,5 +226,50 @@ impl<'a> Evaluate<'a> {
         } else {
             value
         }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(amount: i64) -> Origin {
+        Origin::Record {
+            fields: Env::from([
+                ("id".into(), Origin::arg("id".into())),
+                ("amount".into(), Origin::Int(amount)),
+            ]),
+            complete: true,
+        }
+    }
+
+    #[test]
+    fn agreement_of_one_field_does_not_imply_agreement_of_whole_records() {
+        let mut row = pair(100);
+        row.join(pair(100));
+        assert_eq!(row, pair(100));
+        row.join(pair(1));
+        assert_eq!(row.clone().get("id"), Origin::arg("id".into()));
+        assert_eq!(row.clone().get("amount"), Origin::Unknown);
+        let saved = row.clone();
+        row.join(pair(100));
+        assert_eq!(row, saved);
+        assert!(matches!(
+            row,
+            Origin::Record {
+                complete: false,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn numeric_terms_are_not_string_concat_certificates() {
+        let sum = Origin::Binary(
+            "+".into(),
+            Box::new(Origin::arg("x".into())),
+            Box::new(Origin::Int(1)),
+        );
+        assert_eq!(sum.term_json(), "null");
+        assert_eq!(sum.copy_json(), "null");
     }
 }

@@ -1,0 +1,7 @@
+# When two sends agree
+
+A request rule can run at the boundary and still leave a simpler question unanswered. Do all paths in the fresh application construct a compatible request in the first place? The [payout](../04-bench/exp2-payout/payout.gamma) gives compliance an amount and a request ID. Its Lean predicate covers the rule on arbitrary supplied arguments. The existing task argument exporter refuses this explicit machine with `E0811`.
+
+[Value numbering](../02-studies/verification-coverage.md#agreement-of-expressions-at-a-send) gives a relatively small test for agreement. Expand the helpers symbolically and keep only facts supported at every incoming edge. The [analysis](../compiler/src/verify/forward.rs) now keeps typed request origins until its consumer needs them. It includes local calls as well as remote operations. At a join we distinguish knowing some of a record’s fields from knowing the complete record. This matters when two paths agree on the identifier but supply different amounts.
+
+A field-level regression kept the identifier, discarded the amount, and stayed partial after another correct input. Integer expressions cannot become concatenation evidence. The five published outcome examples produced byte-identical origin tables after the refactor. All twenty-two outcome tests passed. Equality of constructed values still needs a comparison with the actual predicate, and agreement between two uses of an incorrect helper can be misleading.

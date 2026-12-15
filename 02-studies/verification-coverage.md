@@ -386,3 +386,25 @@ testing it. Otherwise removing a branch can remove the very case that
 falsifies a rule. A history set adds another distinction. After one
 true and one false answer it contains both facts. Recovering the answer
 to the current request from that set alone is impossible.
+## Agreement of expressions at a send
+
+Gulwani and Necula describe [global value numbering](https://people.eecs.berkeley.edu/~necula/Papers/gvndet-journal06.pdf#page=2)
+using Herbrand equivalence. The operators can be treated as uninterpreted
+functions. Equal inputs to the same function give equal outputs. No
+claim about the function's intended business meaning follows. Treating
+conditional choices as nondeterministic permits a fact at a join only
+when all incoming paths support it.
+
+For a check that a request field equals the original amount, one can
+substitute the assigned value for the field in the equality. This is
+the assignment case of [Dijkstra's predicate transformer](https://www.cs.utexas.edu/~EWD/ewd04xx/EWD472.PDF#page=6).
+A loop that preserves a saved amount admits that equality as an
+invariant. A back edge that writes a different amount destroys the
+argument even if a test stops on the first attempt.
+
+A structural comparison can
+miss equalities such as `n + 0 = n`. Also, two identical calls to a fee
+function can agree on an incorrect fee. Checking a fee calculation
+requires a specification independent of the helper. Finally, equality
+of evaluated expressions alone does not establish that evaluation
+terminates or completes without an error.

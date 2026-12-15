@@ -212,3 +212,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 146. [One state with three public answers](2026-12-15-one-terminal.md) preserves an enum case in the model and exposes the missing link between a decision and the publisher’s reply.
 147. [Which decision was this?](2026-12-15-which-decision.md) keeps a selected reply field through the action and rechecks both alternatives in the exported graph.
 148. [A win and a conflict](2026-12-15-win-and-conflict.md) requires evidence for both directions in publishing and keeps the generated client check for the revision.
+149. [When two sends agree](2026-12-15-same-expression.md) distinguishes a known field from a known record and keeps both local and remote constructions in one analysis.
