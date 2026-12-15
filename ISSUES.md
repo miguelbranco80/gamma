@@ -49,8 +49,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Verification & Backends
 
 - [x] **A lease acquired after startup (`3c60a03`).** The previous model could certify that no resource was live while a newly acquired lease was durable. [The controls](04-bench/resources.test.mjs) cover direct construction, mixed layouts and replacement.
-- [ ] **Lost outer `always`.** A [window that opens on request](04-bench/progress.test.mjs) passed `liveness test: always (in Idle)`. Mixed formulas could lose the same obligation after initialization.
-- [ ] **Agreement between source and generated formulas.** [The independent evaluator](compiler/src/verify/coverage/claims.rs) checks state invariants and witnesses over TLC's graph and reconstructs event history. Progress still depends on generated temporal formulas and fairness. [One export edit](compiler/src/verify/coverage/tests.rs) left all 70 inputs and 34 states intact while losing 12 transitions. Guard coverage now checks enabled alternatives. Both evaluators still depend on decision extraction.
+- [x] **Lost outer `always` (`39eba36`).** A [window that opens on request](04-bench/progress.test.mjs) passed `liveness test: always (in Idle)`. Mixed formulas could lose the same obligation after initialization.
+- [ ] **Agreement between source and generated formulas.** [The independent evaluator](compiler/src/verify/coverage/claims.rs) checks state invariants and witnesses over TLC's graph and reconstructs event history. [The progress check](compiler/src/verify/coverage/progress.rs) also evaluates source formulas under independently grouped weak fairness. It shares the graph, event mapping and state abstraction. [One export edit](compiler/src/verify/coverage/tests.rs) left all 70 inputs and 34 states intact while losing 12 transitions. Guard coverage now checks enabled alternatives. Both evaluators still depend on decision extraction.
 
 - [x] **Trace acceptance ran backwards (`ad85114`).** An [ignored Ping](journal/2026-12-15-labels-and-stutters.md) failed replay in Draining. Replacing only the label with an unknown input passed.
 

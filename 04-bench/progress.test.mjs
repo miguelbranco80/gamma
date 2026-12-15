@@ -41,6 +41,7 @@ function fixture(t) {
       assert.equal(r.status, expected, formula + " " + JSON.stringify(r.diagnostics));
       assert.equal(cli.status, expected === "bounded" ? 0 : 1);
       assert.equal(r.claims[0].status, expected === "bounded" ? "bounded" : "violated");
+      if (expected === "bounded") assert.equal(r.inputCoverage.progressChecks, 1);
       return r;
     },
     async build() {

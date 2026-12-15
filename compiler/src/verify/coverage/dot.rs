@@ -2,7 +2,7 @@
 //! text before a graph viewer can merge two edges with the same endpoints.
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default)]
 pub(in crate::verify) struct State {
     pub seen: BTreeSet<String>,
     pub recent: Option<BTreeSet<String>>,

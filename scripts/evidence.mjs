@@ -26,6 +26,7 @@ export function modelCoverage({ name, file, required, rules = {}, fair = [] }, r
       Number.isSafeInteger(g?.line) && g.line > 0 && typeof g.source === "string" && g.source.length > 0) &&
     Array.isArray(report.claims) && report.claims.every(c => c.status === "bounded" && c.line > 0) &&
     report.inputCoverage.invariantChecks === report.distinctStates * report.claims.filter(c => c.name?.startsWith("Inv_")).length &&
+    report.inputCoverage.progressChecks === report.claims.filter(c => c.name?.startsWith("Live_")).length &&
     Array.isArray(report.witnesses) && report.witnesses.every(w => w.status === "reached" && Array.isArray(w.trace) && w.trace.length) &&
     report.inputCoverage.witnessSteps === report.witnesses.reduce((n, w) => n + w.trace.length, 0) &&
     required.every(key => report.claims.filter(c => c.name === key).length === 1) &&

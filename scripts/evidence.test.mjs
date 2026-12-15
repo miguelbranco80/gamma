@@ -8,7 +8,7 @@ import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 test("CI requires the named claims in the evidence it publishes", () => {
   const program = { name: "Probe", file: "probe.gamma", required: ["Inv_safe"], rules: { destination: "Store.save" } };
   const report = { schema: 1, status: "bounded", file: program.file, distinctStates: 12,
-    inputCoverage: { states: 12, edges: 22, inputs: 15, invariantChecks: 12, witnessSteps: 1, openGuards: [] },
+    inputCoverage: { states: 12, edges: 22, inputs: 15, invariantChecks: 12, progressChecks: 0, witnessSteps: 1, openGuards: [] },
     witnesses: [{ name: "Reach_ready", status: "reached", trace: [{ event: "init" }] }],
     runtimeOnly: [{ name: "destination", target: "Store.save", line: 7 }],
     claims: [{ name: "Inv_safe", line: 8, status: "bounded" }], diagnostics: [],
@@ -28,6 +28,8 @@ test("CI requires the named claims in the evidence it publishes", () => {
     { inputCoverage: { ...report.inputCoverage, openGuards: [{ line: 3, source: null }] } },
     { inputCoverage: { ...report.inputCoverage, invariantChecks: 11 } }, { witnesses: [] },
     { inputCoverage: { ...report.inputCoverage, witnessSteps: 0 } },
+    { inputCoverage: { ...report.inputCoverage, progressChecks: undefined } },
+    { claims: report.claims.concat({ name: "Live_ready", status: "bounded", line: 9 }) },
     { runtimeOnly: [] }, { runtimeOnly: [{ name: "destination", target: "Other.save", line: 7 }] },
     { claims: [] }, { claims: report.claims.concat(report.claims) }, { limitations: [] },
     { claims: [{ ...report.claims[0], status: "unverified" }] },

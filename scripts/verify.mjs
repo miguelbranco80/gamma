@@ -189,7 +189,8 @@ function controlMutations() {
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
       "initial control state differs", "timer generation differs", "outbox differs", "resource presence differs",
       "destination differs", "missing branch Step_Open_API_a__Ok_1", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
-      "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable"
+      "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable",
+      "promotion:", "target:", "startup only:", "source progress Live_finishes admits a fair violation"
     ].every(message => log.includes(message));
   if (!ok) console.error(log);
   results.push({ name: "Input and transition checks on changed exports", ok });

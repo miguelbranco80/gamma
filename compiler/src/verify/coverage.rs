@@ -4,6 +4,7 @@
 mod claims;
 mod dot;
 mod effects;
+mod progress;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
 pub(super) use dot::State;
@@ -15,6 +16,7 @@ pub(super) struct Coverage {
     pub edges: usize,
     pub inputs: usize,
     pub invariant_checks: usize,
+    pub progress_checks: usize,
     pub witness_steps: usize,
     pub open_guards: BTreeSet<usize>,
 }
@@ -326,6 +328,7 @@ pub(super) fn check<'a>(
             edges: graph.edges,
             inputs,
             invariant_checks: distinct * claims.safety_count(),
+            progress_checks: progress::check(p, model, &graph, &claims)?,
             witness_steps: 0,
             open_guards,
         },

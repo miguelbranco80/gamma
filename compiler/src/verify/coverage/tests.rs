@@ -124,6 +124,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 fn mutate_exported_relation() {
     branch_loss();
     changed_claims();
+    changed_progress();
     let (p, mut m) = model();
     let (raw, n, generated) = run(&m);
     let valid = check(&p, &m, &raw, n, generated).unwrap();
@@ -327,4 +328,58 @@ fn branch_loss() {
         "{reason}"
     );
     println!("{reason}");
+}
+
+// A successful reply and a timeout are different ways to settle.
+// Converting "eventually an answer" to "eventually success" makes a
+// real infinite retry disappear, while leaving every edge present.
+fn changed_progress() {
+    let offers = r#"module Offers
+version 1
+external API { send readonly a(timeout: Duration) -> Ok | TimedOut }
+states v1 { Open terminal Done }
+machine Offers uses API {
+  init() => { send API.a(timeout: 1s) enter Open }
+  state Open {
+    on API.a::Ok => enter Done
+    on API.a::TimedOut => { send API.a(timeout: 1s) stay Open }
+  }
+}
+contract { liveness finishes: always (in Open ~> is_terminal) }"#;
+    let (p, mut m) = compile(offers);
+    let original = m.tla.clone();
+    let mut sizes = Vec::new();
+    let probe = |name: &str, p: &Program, m: &TlaOutput| {
+        let (dump, n, count) = run(m);
+        let reason = check(p, m, &dump, n, count).unwrap_err().1;
+        assert!(reason.contains("admits a fair violation"), "{reason}");
+        println!("{name}: {n} states, {} edges, {reason}", count - 1);
+        (n, count)
+    };
+    for (name, old, new) in [
+        (
+            "promotion",
+            r"WF_vars(Step_Open_API_a__Ok \/ Step_Open_API_a__TimedOut)",
+            "WF_vars(Step_Open_API_a__Ok)",
+        ),
+        (
+            "target",
+            r#"~> (state \in TerminalStates)"#,
+            r#"~> (state = "Open")"#,
+        ),
+    ] {
+        assert_eq!(original.matches(old).count(), 1, "{old}");
+        m.tla = original.replace(old, new);
+        sizes.push(probe(name, &p, &m));
+    }
+    let (p, mut m) = compile(&offers.replace("in Open ~> is_terminal", "in Open"));
+    assert!(m.tla.contains("Live_finishes == [] "));
+    m.tla = m.tla.replace("Live_finishes == [] ", "Live_finishes == ");
+    sizes.push(probe("startup only", &p, &m));
+
+    let (p, m) = compile(&offers.replace("liveness finishes", "fair API.a::Ok liveness finishes"));
+    let (dump, n, count) = run(&m);
+    assert!(sizes.iter().all(|size| *size == (n, count)));
+    let positive = check(&p, &m, &dump, n, count).unwrap();
+    assert_eq!(positive.summary.progress_checks, 1);
 }

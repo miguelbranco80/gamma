@@ -192,3 +192,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 126. [The lease arrived after startup](2026-12-15-late-lease.md) finds a false pass on a durable handle created outside initialization.
 127. [A missing branch with every input still present](2026-12-15-missing-branch.md) keeps all 34 states and 70 eligible inputs while removing one reply outcome.
 128. [Always outside a progress rule](2026-12-15-always.md) shows three properties passing only because they were checked from the initial state.
+129. [Which infinite retries are allowed?](2026-12-15-fair-suffix.md) checks progress against the graph and finds three different ways to get an unjustified pass.

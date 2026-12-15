@@ -20,7 +20,7 @@ npm --workspace gamma-exp2-payout run build:gamma
 node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 ```
 
-[Progress formulas](progress.test.mjs) check the scope of `always` after the first event in a small workflow. Run `node --test 04-bench/progress.test.mjs` with the same tools.
+[Progress formulas](progress.test.mjs) check the scope of `always` after the first event in a small workflow. The [independent oracle](../compiler/src/verify/coverage/progress/tests.rs) compares all 4,096 labelled three-state graphs in its domain and 297 applications of nested formulas. Run `cargo test --locked --manifest-path compiler/Cargo.toml verify::coverage::progress` from the root. Run `node --test 04-bench/progress.test.mjs` with the same tools.
 
 [Resource presence](resources.test.mjs) acquires a lease after startup and checks the obligation through a restart, timeout and release. Run `node --test 04-bench/resources.test.mjs` with the same tools.
 
