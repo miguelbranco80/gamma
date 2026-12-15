@@ -1,0 +1,70 @@
+-- Each graph vertex is a small integer. Rank is evidence supplied separately.
+set_option maxRecDepth 4096
+set_option maxHeartbeats 2000000
+abbrev Edge := Nat × Nat
+
+/- GRAPH -/
+
+def issue (a b : Nat) : Nat := if !pending a && pending b then 1 else 0
+
+private def pick : List Edge → Nat → Option Edge
+  | [], _ => none
+  | x :: _, 0 => some x
+  | _ :: xs, n + 1 => pick xs n
+
+private theorem selected {e : Edge} {es : List Edge} (n : Nat)
+    (h : pick es n = some e) : e ∈ es := by
+  induction es generalizing n with
+  | nil => contradiction
+  | cons x xs ih =>
+    cases n with
+    | zero =>
+      have he : x = e := Option.some.inj h
+      rw [he]
+      exact .head _
+    | succ n => exact .tail _ (ih n h)
+
+inductive Walk : Nat → Nat → Prop where
+  | begin : Walk start 0
+  | step {a b n : Nat} (prev : Walk a n) (edge : (a, b) ∈ edges) :
+      Walk b (n + issue a b)
+
+def valid (e : Edge) : Bool :=
+  decide (rank e.1 + issue e.1 e.2 ≤ rank e.2 ∧ rank e.2 ≤ 5)
+
+private theorem valid_of_all {e : Edge} {es : List Edge}
+    (h : es.all valid = true) (mem : e ∈ es) : valid e = true := by
+  induction mem with
+  | head tail =>
+    change (valid e && tail.all valid) = true at h
+    cases p : valid e with
+    | false => rw [p] at h; contradiction
+    | true => rfl
+  | tail x _ ih =>
+    apply ih
+    unfold List.all at h
+    cases p : valid x <;> rw [p] at h
+    · contradiction
+    · exact h
+
+theorem localSteps : edges.all valid = true := by decide
+
+theorem bound {last issued : Nat} (path : Walk last issued) :
+    issued ≤ rank last ∧ rank last ≤ 5 := by
+  induction path with
+  | begin => exact ⟨Nat.le_refl _, Nat.zero_le _⟩
+  | @step a b n _ edge ih =>
+    have h : rank a + issue a b ≤ rank b ∧ rank b ≤ 5 :=
+      of_decide_eq_true (valid_of_all localSteps edge)
+    exact ⟨Nat.le_trans (Nat.add_le_add_right ih.1 _) h.1, h.2⟩
+
+theorem atMostFive {last issued : Nat} (path : Walk last issued) :
+    issued ≤ 5 :=
+  Nat.le_trans (bound path).1 (bound path).2
+
+theorem reachesFive : ∃ last, Walk last 5 := by
+  have h0 : Walk start 0 := .begin
+  /- PATH -/
+
+#print axioms atMostFive
+#print axioms reachesFive

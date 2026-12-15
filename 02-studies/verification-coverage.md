@@ -15,7 +15,7 @@ produce further output. It matters where the boundary is drawn. A client
 waiting for an operator and a network holding an old request can coexist.
 
 [Brandán Briones, Gerhold, van den Bos and Stoelinga](https://arxiv.org/pdf/2507.18205)
-study how to relate two ways of testing such systems (``2–4). Their timed
+study how to relate two ways of testing such systems (sections 2–4). Their timed
 construction separates the opportunities for output from the point at which
 silence is observed, using a fixed timeout. The correspondence theorem depends
 on that construction. It gives no reason to conclude that a real network has
@@ -76,7 +76,7 @@ of unequal values all exercise one pattern. Concatenating strings and
 comparing the results adds operations outside this simple argument.
 
 [DART](https://patricegodefroid.github.io/public_psfiles/pldi2005.pdf)
-(``2–3) instruments execution, records constraints associated with branches
+(sections 2–3) instruments execution, records constraints associated with branches
 and changes a decision along an observed path to obtain another concrete
 input. A formatter that takes a special branch on equality suggests a useful
 test even before it suggests a proof. The generated input still needs a
@@ -88,7 +88,7 @@ also miss paths when it cannot model an operation precisely.
 [Cirstea, Kuppe, Loillier and Merz](https://arxiv.org/pdf/2404.16075)
 allow a trace to supply partial information about changes to specification
 variables. The checker searches for a compatible execution of the specification.
-Their examples (``4.2–4.3) show why the choice of observations matters. A
+Their examples (sections 4.2–4.3) show why the choice of observations matters. A
 counter can lose the identity of a participant that a set would preserve.
 The atomicity of the recorded steps can also disagree with the specification.
 
@@ -225,3 +225,28 @@ connectives and leads-to, `P ~> Q` can be written as
 `not F (P and not F Q)`. Each eventuality can change from true to false
 at most once along a path. In the recurring component each true one must
 have its target somewhere in that component.
+
+## Checking a result without repeating the search
+
+[McConnell, Mehlhorn, Näher and Schweitzer](https://people.mpi-inf.mpg.de/~mehlhorn/ftp/master.pdf)
+use shortest paths as a tutorial example in section 2.4. A proposed solution
+comes with distances and a tree. The checker examines the edge inequalities,
+the source and the tree. It needs no justification for the order in which
+the search considered vertices.
+
+A related construction applies to an upper bound on accumulated cost. Assign
+each vertex a number `r`, with zero at the source. Require
+`r(u) + cost(u,v) ≤ r(v) ≤ B` on each edge, reversing the direction used
+for shortest paths. Induction on the length of a walk then bounds every prefix
+by `B`. A walk with cost `B` shows that the bound is tight. Zero-cost cycles
+can occur arbitrarily often. A reachable positive-cost cycle precludes
+such a numbering for any finite `B`.
+
+[Alkassar, Böhme, Mehlhorn and Rizkallah](https://people.mpi-inf.mpg.de/~mehlhorn/ftp/VerificationCertComps.pdf)
+distinguish three arguments in section 2. An implementation checks a predicate
+over its concrete data. An abstraction maps these data to mathematical ones.
+The predicate on the mathematical objects implies the desired result.
+A proof of that final implication can coexist with a dropped edge in the
+input decoder. [Namjoshi](https://kedar-namjoshi.github.io/papers/Namjoshi-CAV-2001.pdf)
+studies the corresponding problem of producing independently checkable
+evidence for temporal properties of transition systems.
