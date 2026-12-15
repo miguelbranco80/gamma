@@ -17,12 +17,12 @@ export function project(t) {
     assert.ifError(p.error);
     return p;
   }
-  function verify(program, policy, expected) {
+  function verify(program, policy, expected, ...options) {
     writeFileSync(input, program);
     const owner = join(dir, "owner.policy");
     if (policy) writeFileSync(owner, policy);
     const out = join(dir, "check-" + ++n);
-    const p = run("verify", input, ...(policy ? ["--policy", owner] : []), "--json", "--out", out);
+    const p = run("verify", input, ...(policy ? ["--policy", owner] : []), ...options, "--json", "--out", out);
     assert.match(p.stdout, /^\{/, p.stderr);
     const report = JSON.parse(p.stdout);
     assert.equal(report.status, expected, JSON.stringify(report.diagnostics));

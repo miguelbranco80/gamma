@@ -5,6 +5,8 @@ mod claims;
 mod dot;
 mod effects;
 mod progress;
+mod windows;
+pub(super) use windows::Window;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
 pub(super) use dot::State;
@@ -189,6 +191,7 @@ fn group<'a>(expected: &'a Expected, model: &TlaOutput, label: &str) -> Option<&
 pub(super) struct Checked<'a> {
     pub summary: Coverage,
     graph: dot::Graph<'a>,
+    routes: BTreeMap<&'a str, &'a crate::codegen_tla::Route>,
     claims: claims::Claims<'a>,
 }
 
@@ -244,7 +247,7 @@ impl Checked<'_> {
 
 pub(super) fn check<'a>(
     p: &'a Program,
-    model: &TlaOutput,
+    model: &'a TlaOutput,
     raw: &'a str,
     distinct: usize,
     generated: usize,
@@ -332,6 +335,7 @@ pub(super) fn check<'a>(
             open_guards,
         },
         graph,
+        routes,
         claims,
     })
 }

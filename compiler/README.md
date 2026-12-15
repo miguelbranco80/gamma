@@ -333,6 +333,24 @@ This is an explicit verification input. `gamma check`, `gamma build`, ordinary `
 
 A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
 
+### Keeping the original payment deadline
+
+A worker may retry on day five after losing a response. Another six days from then would allow delivery on day ten. To require one six-day window from the first payment request, run this from the repository root.
+
+```sh
+app=04-bench/exp2-payout
+compiler/bin/gamma verify "$app/payout.gamma" --policy "$app/payout.policy" \
+  --fixed-window Bank.bank_payout=6d --require Reach_fifth_payment_request
+```
+
+The first issue must have `safe_until` equal to its decision time plus exactly six days. The next issue must carry that same absolute time. A fresh shorter window also fails this particular equality rule. Operations that may start distinct orders in one instance need a different rule. Repeat the flag for different operations. Supply a positive duration in `ms`, `s`, `m`, `h` or `d`.
+
+The [observer](src/verify/coverage/windows.rs) starts at initialization and follows every labelled edge of the checked graph. At each state it keeps two histories separate. One has never sent the request. In the other, only fields that carry the original date on every incoming path count as copies. A loop that loses a copy requires another visit. Field renaming, aliases and record updates are supported. No extra action, variable or fairness assumption is added to the TLA+ model.
+
+`report.json` lists the operation, duration in milliseconds, status and observed source lines under `requestWindows`. A missing issue, an unrecognized expression or a fresh date on a retry returns `unverified` with `E0822`. The [restart tests](../04-bench/windows.test.mjs) include a real execution for each of five payout edits. An open data branch in another program could make such a refusal infeasible at runtime.
+
+This checks source decisions in the bounded model from fresh initialization. It trusts expression and branch extraction, including the single time supplied to one reaction. It makes no claim about old database rows, an adapter delaying delivery past the date, the recipient's clock or how long the recipient remembers a request.
+
 ### Validating event labels
 
 The [exporter](src/codegen_tla/relation.rs) records each action once for `Next`, event replay and diagnostics. Two names that would produce the same TLA+ label stop export (`E0818`). `StepForEvent` rejects unknown tags. A declared caller input ignored in this state can match an unchanged snapshot outside replay. Ignored remote replies, armed timers and queued inputs still require a matching transition. The exporter omits the clock variable, its action and its fairness assumption when no saved cutoff is tracked. An independent queued expiry can still occur. With a tracked field the environment step for crossing the cutoff is `@clock_past_safe`, outside Gamma's event names. Regenerate any trace wrappers using the previous `__clock_past_safe` spelling.

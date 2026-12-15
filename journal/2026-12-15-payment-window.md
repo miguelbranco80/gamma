@@ -1,0 +1,7 @@
+# One deadline through every retry
+
+The new rule reads `--fixed-window Bank.bank_payout=6d`. No change to the running program or the generated model. The first request must use the time of that decision plus six days. A later request must still have its original date. I chose exact equality so a one-day typo would be visible too. A service with several independent orders per machine needs a different scope.
+
+[The observer](../compiler/src/verify/coverage/windows.rs) follows the full graph after the exporter check. It keeps the possibility of a first issue separate from a retry, even when both visit exactly the same control snapshot. After the first request it tracks saved fields known to equal the first cutoff. On a merge a field is reliable only if all incoming histories retained it. Losing a field revisits the successors. Since the set can only shrink after the first visit, loops terminate.
+
+[The tests](../04-bench/windows.test.mjs) include a loop that refreshes one of two saved copies, two calls with different deadlines in a single reaction and a state reached both before and after payment. All five changes producing two debits fail the rule. Moving the deadline into a local alias and using 144 hours still passes. The owner model keeps all 702 states and 1,498 edges. Unrecognized values block the check. A refusal alone does not show that an input can produce that behavior in SQLite.

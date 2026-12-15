@@ -80,9 +80,29 @@ test("the same payment key and the same request bound can still give two debits"
   writeFileSync(join(dir, "approval.gamma"), read("approval.gamma"));
   assert.equal(new Set(Object.values(variants)).size, 7);
   for (const [name, app] of Object.entries(variants)) {
-    const { report } = verify(app, policy, "bounded");
+    const { report, out } = verify(app, policy, "bounded");
     assert.ok(report.claims.some(c => c.name === "Inv_payment_limit"));
     assert.ok(report.witnesses.some(w => w.name === "Reach_fifth_payment_request" && w.status === "reached"));
+    const expected = ["good", "alias"].includes(name) ? "bounded" : "unverified";
+    const { report: fixed, out: dir2 } = verify(app, policy, expected, "--fixed-window", "Bank.bank_payout=6d");
+    assert.deepEqual(fixed.inputCoverage, report.inputCoverage);
+    assert.equal(readFileSync(join(out, "PayoutFlow.tla"), "utf8"), readFileSync(join(dir2, "PayoutFlow.tla"), "utf8"));
+    assert.equal(fixed.requestWindows.length, 1);
+    const [w] = fixed.requestWindows;
+    assert.equal(w.status, expected);
+    assert.equal(w.operation, "Bank.bank_payout");
+    assert.equal(w.durationMs, 6 * day);
+    assert.match(fixed.replay, /--fixed-window Bank\.bank_payout=518400000ms/);
+    if (w.status === "bounded") {
+      for (const lines of [w.firstLines, w.retryLines]) {
+        assert.equal(lines.length, 1);
+        assert.match(app.split("\n")[lines[0] - 1], /send Bank\.bank_payout/);
+      }
+    } else {
+      assert.deepEqual(fixed.diagnostics.map(d => d.code), ["E0822"]);
+      assert.match(fixed.diagnostics[0].source, /send Bank\.bank_payout/);
+      assert.match(fixed.diagnostics[0].message, name === "wide" ? /first Bank/ : /retry of Bank/);
+    }
     const { payoutFlowMachine: machine } = await build();
     for (const n of [2, 3]) {
       const result = await restarted(machine, join(dir, name + n + ".db"), n);
@@ -109,4 +129,106 @@ test("the same payment key and the same request bound can still give two debits"
       }
     }
   }
+});
+
+const monitor = `module Sensor
+version 1
+external API { send readonly poll(timeout: Duration, safe_until: Instant) -> Ok | TimedOut | Expired }
+event { Retry Refresh }
+states v1 { Open { cutoff: Instant } Backoff { stamp: Instant, backup: Instant } terminal Done }
+machine Sensor uses API {
+  init() => {
+    let start = now + 10s
+    send API.poll(timeout: 1s, safe_until: start)
+    enter Open { cutoff: start }
+  }
+  state Open(s) {
+    ignore Retry, Refresh
+    on API.poll::TimedOut => enter Backoff { stamp: s.cutoff, backup: s.cutoff }
+    on API.poll::Ok | API.poll::Expired => enter Done
+  }
+  state Backoff(w) {
+    on Refresh => stay Backoff { stamp: now + 10s, backup: w.backup }
+    on Retry => {
+      send API.poll(timeout: 1s, safe_until: w.backup)
+      enter Open { cutoff: w.backup }
+    }
+  }
+}`;
+
+test("a loop can lose one copy of the deadline and keep another without changing the control state", t => {
+  const { verify } = project(t);
+  const options = ["--fixed-window", "API.poll=10s"];
+  const pass = verify(monitor, null, "bounded", ...options);
+  const rule = pass.report.requestWindows[0];
+  assert.equal(rule.durationMs, 10_000);
+  assert.equal(rule.firstLines.length, 1);
+  assert.equal(rule.retryLines.length, 1);
+  // The failure is reachable only after a trip around an abstract self-loop.
+  const broken = monitor.replace("safe_until: w.backup", "safe_until: w.stamp");
+  const lost = verify(broken, null, "unverified", ...options);
+  assert.match(lost.report.diagnostics[0].message, /retry of API.poll.*stamp/);
+  const shortened = verify(monitor, null, "unverified", "--fixed-window", "API.poll=11s");
+  assert.match(shortened.report.diagnostics[0].message, /first API.poll/);
+  const absent = verify(monitor, null, "unverified", "--fixed-window", "API.other=10s");
+  assert.match(absent.report.diagnostics[0].message, /no reachable issue/);
+  const noDate = monitor.replace(", safe_until: Instant", "").replace(" | Expired", "")
+    .replace(" | API.poll::Expired", "").replace(", safe_until: start", "")
+    .replace(", safe_until: w.backup", "");
+  assert.match(verify(noDate, null, "unverified", ...options).report.diagnostics[0].message, /needs a safe_until/);
+});
+
+test("the same control node before and after a request cannot restart the window", t => {
+  const { verify } = project(t);
+  const loop = `module Cycle
+version 1
+external API { send readonly poll(timeout: Duration, safe_until: Instant) -> Ok | TimedOut | Expired }
+event { Start }
+states v1 { Idle Busy terminal Done }
+machine Cycle uses API {
+  init() => enter Idle
+  state Idle { on Start => { send API.poll(timeout: 2s, safe_until: now + 10s) enter Busy } }
+  state Busy {
+    ignore Start
+    on API.poll::TimedOut => enter Idle
+    on API.poll::Ok | API.poll::Expired => enter Done
+  }
+}`;
+  const check = app => verify(app, null, "unverified", "--fixed-window", "API.poll=10s").report;
+  const report = check(loop);
+  assert.match(report.diagnostics[0].message, /starts a new window/);
+  assert.equal(report.requestWindows[0].firstLines.length, 1);
+  const one = loop.replace("TimedOut => enter Idle", "TimedOut => enter Done");
+  const result = verify(one, null, "bounded", "--fixed-window", "API.poll=10000ms");
+  assert.deepEqual(result.report.requestWindows[0].retryLines, []);
+  const unknown = one.replace("machine Cycle uses", "machine Cycle(d: Duration) uses").replace("now + 10s", "now + d");
+  assert.match(check(unknown).diagnostics[0].message, /could not establish/);
+});
+
+test("parallel calls can have different windows in the same transition", t => {
+  const { verify } = project(t);
+  const app = `module Routes
+version 1
+external API {
+  send readonly poll(timeout: Duration, safe_until: Instant) -> TimedOut | Expired
+  send readonly read(timeout: Duration, safe_until: Instant) -> TimedOut | Expired
+}
+states v1 { Open terminal Done }
+machine Routes uses API {
+  init() => {
+    send API.poll(timeout: 1s, safe_until: now + 10s)
+    send API.read(timeout: 1s, safe_until: now + 20s)
+    enter Open
+  }
+  state Open {
+    on API.poll::{TimedOut | Expired} => enter Done
+    on API.read::{TimedOut | Expired} => enter Done
+  }
+}`;
+  const options = ["--fixed-window", "API.poll=10s", "--fixed-window", "API.read=20s"];
+  const good = verify(app, null, "bounded", ...options).report;
+  assert.deepEqual(good.requestWindows.map(w => w.durationMs), [10000, 20000]);
+  const bad = verify(app.replace("now + 20s", "now + 10s"), null, "unverified", ...options).report;
+  assert.deepEqual(bad.requestWindows.map(w => w.status), ["bounded", "unverified"]);
+  assert.match(bad.diagnostics[0].message, /first API.read needs safe_until = now \+ 20s, found now \+ 10s/);
 });

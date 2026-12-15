@@ -201,3 +201,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 135. [Two ways to check the same progress claim](2026-12-15-two-views-of-fairness.md) proves the generation rule and checks progress after removing a shared compiler analysis.
 136. [When the clock has nothing to measure](2026-12-15-unused-clock.md) compares every labelled successor across 33 verification archives after removing an unused clock.
 137. [The third payment request](2026-12-15-third-payment.md) reproduces a second debit on five variants that pass the payout policy, including two with a correct first retry.
+138. [One deadline through every retry](2026-12-15-payment-window.md) adds a separate deadline observer that rechecks a state when a loop loses a saved copy.

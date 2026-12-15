@@ -105,6 +105,10 @@ impl Fields {
         }
     }
 
+    pub(crate) fn written(&self) -> impl Iterator<Item = &String> {
+        self.changes.keys()
+    }
+
     pub(crate) fn get(&self, f: &str) -> Update {
         self.changes.get(f).cloned().unwrap_or_else(|| {
             if self.inherit {

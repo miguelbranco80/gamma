@@ -68,7 +68,7 @@ pub(super) struct PathFacts {
     pub vars: Bindings,
     pub guards: Vec<Guard>,
     pub fields: Fields,
-    pub sent_deadlines: BTreeMap<String, Update>,
+    pub sent_deadlines: BTreeMap<String, (Update, usize)>,
     pub bindings: usize,
     pub closed: BTreeSet<String>,
     pub any_close: bool,
@@ -156,8 +156,10 @@ impl Path {
                     } => {
                         for arg in args {
                             if !*local && arg.param.name == "safe_until" {
-                                flow.sent_deadlines
-                                    .insert(key.clone(), flow.vars.eval(arg.value).into());
+                                flow.sent_deadlines.insert(
+                                    key.clone(),
+                                    (flow.vars.eval(arg.value).into(), arg.value.line()),
+                                );
                             }
                         }
                         if let Some(name) = bind {

@@ -22,6 +22,7 @@ struct Options {
     policy: Option<String>,
     outcomes: Option<String>,
     required: Vec<String>,
+    windows: Vec<coverage::Window>,
 }
 
 impl Options {
@@ -32,6 +33,7 @@ impl Options {
             policy: None,
             outcomes: None,
             required: vec![],
+            windows: vec![],
         };
         let mut rest = args.iter();
         while let Some(arg) = rest.next() {
@@ -46,6 +48,13 @@ impl Options {
                 "--policy" if opts.policy.is_none() => opts.policy = Some(value()?.clone()),
                 "--outcomes" if opts.outcomes.is_none() => opts.outcomes = Some(value()?.clone()),
                 "--require" => opts.required.push(value()?.clone()),
+                "--fixed-window" => {
+                    let rule = coverage::Window::parse(value()?)?;
+                    if opts.windows.iter().any(|w| w.operation == rule.operation) {
+                        return Err(format!("duplicate window for {}", rule.operation));
+                    }
+                    opts.windows.push(rule);
+                }
                 _ => return Err(format!("invalid verification option {arg}")),
             }
         }
@@ -80,6 +89,7 @@ struct Report<'a> {
     fairness: Vec<String>,
     distinct: Option<usize>,
     coverage: Option<coverage::Coverage>,
+    windows: Vec<coverage::Window>,
     projection: projection::Projection,
     trace: Vec<Trace>,
     replay: String,
@@ -178,7 +188,7 @@ impl Report<'_> {
             self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
-        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none() {
+        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none() && self.windows.is_empty() {
             self.issue(
                 "E0805",
                 machine.decl.line,
@@ -288,6 +298,11 @@ impl Report<'_> {
                     w.status = "reached";
                 }
             }
+            for w in &mut self.windows {
+                if let Err((line, message)) = checked.fixed_window(&model, w) {
+                    self.diagnostics.push(Diagnostic { code: "E0822", line, message, help: None });
+                }
+            }
             self.coverage = Some(checked.summary);
             if self.diagnostics.is_empty() { self.status = "bounded"; }
         } else if let Some(message) = &outcome.failure {
@@ -338,6 +353,9 @@ pub fn run(file: &str, args: &[String]) -> i32 {
     if let Some(policy) = &opts.policy {
         replay.push_str(&format!(" --policy {}", quote(policy)));
     }
+    for rule in &opts.windows {
+        replay.push_str(&format!(" --fixed-window {}={}ms", rule.operation, rule.duration));
+    }
     for claim in &opts.required {
         replay.push_str(&format!(" --require {}", quote(claim)));
     }
@@ -354,6 +372,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         fairness: vec![],
         distinct: None,
         coverage: None,
+        windows: opts.windows.clone(),
         projection: Default::default(),
         trace: vec![],
         replay,

@@ -73,6 +73,14 @@ impl Report<'_> {
                 optional(self.snippet(d.line))
             )
         }));
+        let windows = list(self.windows.iter().map(|w| {
+            let status = if w.checked { "bounded" } else { "unverified" };
+            format!(
+                r#"{{"operation":{},"durationMs":{},"status":"{status}","firstLines":{},"retryLines":{}}}"#,
+                string(&w.operation), w.duration, list(w.first.iter().map(usize::to_string)),
+                list(w.retries.iter().map(usize::to_string))
+            )
+        }));
         let trace = self.trace_json(&self.trace);
         let witnesses = list(self.witnesses.iter().map(|w| {
             let (file, line, _) = self.origin(w.line);
@@ -85,7 +93,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -106,6 +114,7 @@ impl Report<'_> {
                 list(c.open_guards.iter().map(|line| format!(
                     r#"{{"line":{},"source":{}}}"#, line, optional(self.snippet(*line))
                 ))))),
+            windows,
             self.projection.json(),
             optional(self.tlc.as_deref()),
             string(&self.replay),
@@ -160,6 +169,9 @@ impl Report<'_> {
             for line in &c.open_guards {
                 println!("  L{line} data choice left open  {}", self.snippet(*line).unwrap_or(""));
             }
+        }
+        for w in self.windows.iter().filter(|w| w.checked) {
+            println!("  {}", w.summary());
         }
         for (name, line) in &self.claims {
             let (file, local, _) = self.origin(*line);

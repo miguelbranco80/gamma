@@ -38,7 +38,7 @@ impl Clock {
         let mut candidates = BTreeSet::new();
         for (s, handlers) in groups.iter() {
             for (_, leaves) in handlers {
-                for d in leaves.iter().flat_map(|l| l.facts.sent_deadlines.values()) {
+                for (d, _) in leaves.iter().flat_map(|l| l.facts.sent_deadlines.values()) {
                     if let Update::Increment(f, 0) = d {
                         candidates.insert((key(&s.state_tag), f.clone()));
                     }
@@ -131,7 +131,7 @@ impl Clock {
 
     fn record(&mut self, leaf: &LeafTransition) {
         let to = self.write(&leaf.next_state, &leaf.facts.fields);
-        for (op, sent) in &leaf.facts.sent_deadlines {
+        for (op, (sent, _)) in &leaf.facts.sent_deadlines {
             if *sent != Update::Unknown && to.as_ref() == Some(sent) {
                 self.linked.insert(op.clone());
             } else {

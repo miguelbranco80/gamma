@@ -47,6 +47,7 @@ pub struct TlaOutput {
 
 /// All branch alternatives, before guards and reply enabling conditions.
 /// Used to bound sends and to cross-check the updates in the rendered relation.
+#[derive(Debug)]
 pub struct Route {
     pub from: Option<String>,
     pub events: Vec<String>,
@@ -55,6 +56,7 @@ pub struct Route {
     pub line: usize,
     pub sends: Vec<String>,
     pub fields: numbers::Fields,
+    pub deadlines: BTreeMap<String, (numbers::Update, usize)>,
     pub guards: Vec<Guard>,
     pub optional: BTreeMap<String, bool>,
     pub tags: BTreeMap<String, Tag>,
@@ -71,6 +73,7 @@ impl Route {
             line: leaf.line,
             sends: leaf.sent_ops.clone(),
             fields: leaf.facts.fields.clone(),
+            deadlines: leaf.facts.sent_deadlines.clone(),
             guards: leaf.facts.guards.clone(),
             optional: leaf.opt_lin_updates.clone(),
             tags: leaf.enum_updates.clone(),

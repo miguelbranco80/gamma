@@ -305,7 +305,7 @@ fn branch_loss() {
         );
     let (p, mut m) = compile(&source);
     let (raw, n, total) = run(&m);
-    let baseline = check(&p, &m, &raw, n, total).unwrap();
+    let baseline = check(&p, &m, &raw, n, total).unwrap().summary;
     let omit = "  \\/ Step_Open_API_a__Ok_1\n";
     assert_eq!(m.tla.matches(omit).count(), 1);
     m.tla = m.tla.replace(omit, "");
@@ -314,7 +314,7 @@ fn branch_loss() {
     assert!(count < total);
     println!(
         "alternative: {n} states, {} inputs, {} to {} edges",
-        baseline.summary.inputs,
+        baseline.inputs,
         total - 1,
         count - 1
     );

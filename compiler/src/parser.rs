@@ -200,6 +200,16 @@ pub struct Parser {
 }
 
 impl Parser {
+    pub(crate) fn duration_literal(src: &str) -> Option<u64> {
+        if !src.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return None;
+        }
+        match lex(src).ok()?.as_slice() {
+            [Tok { kind: TokKind::Duration(ms), .. }, Tok { kind: TokKind::Eof, .. }] => Some(*ms),
+            _ => None,
+        }
+    }
+
     pub fn parse_source(src: &str) -> Result<Program, String> {
         let toks = lex(src)?;
         let mut p = Parser { toks, pos: 0 };

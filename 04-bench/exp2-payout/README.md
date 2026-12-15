@@ -46,6 +46,8 @@ Cancellation progress depends on both `fair Checks.cancel_budget::Drained` and `
 
 Four further edits change the retry, the saved date or both. An edit to the saved date alone can leave the second request correct and renew the deadline on the third. The test pauses at both points, with the same payment key in every call. It also reopens the original program one millisecond before, exactly at and one millisecond after the six-day cutoff.
 
+The [fixed-window check](../../compiler/README.md#keeping-the-original-payment-deadline) follows the deadline through each decision and rejects all five edits. The ordinary control graph stays the same with the option on or off.
+
 Run `node --test 04-bench/windows.test.mjs` from the workspace root after installing the compiler, dependencies and TLC. The mock bank remembers a key for seven days from its first debit. A real service needs a separate agreement on late arrivals and retention.
 
 ## How to Run
