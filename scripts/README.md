@@ -18,7 +18,7 @@ npm run verify
 
 [The workflow](../.github/workflows/verify.yml) uses the same [verification script](verify.mjs). Each run writes a fresh `gamma-reports/verify-*/` directory. Read `summary.md` locally or in the GitHub job summary. The uploaded artifact also includes reports, models, traces and available logs. A missing tool or an incomplete search leaves the claim unverified.
 
-For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. It checks each enabled alternative of a handler as well as the input itself. Unresolved choices appear in `inputCoverage.openGuards`. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. For Payout, the archive must show five separate increases in the request count on the expected approval and retries. The [source evaluator](../compiler/src/verify/coverage/claims.rs) checks every state invariant against the graph and follows witness actions to their final snapshots. The [progress evaluator](../compiler/src/verify/coverage/progress.rs) reconstructs the delivery assumptions and checks for infinite paths violating the source formulas. CI requires the corresponding counts in `inputCoverage`. See `control-mutations.log` for changes to formulas and event history that still pass ordinary TLC. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
+For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. It checks each enabled alternative of a handler as well as the input itself. Unresolved choices appear in `inputCoverage.openGuards`. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. For Payout, the archive must show five separate increases in the request count on the expected approval and retries. [CI](policies.mjs) also checks the three timer durations and requires the first request and retry source locations from [fixed-window verification](../compiler/README.md#keeping-the-original-payment-deadline). The [source evaluator](../compiler/src/verify/coverage/claims.rs) checks every state invariant against the graph and follows witness actions to their final snapshots. The [progress evaluator](../compiler/src/verify/coverage/progress.rs) reconstructs the delivery assumptions and checks for infinite paths violating the source formulas. CI requires the corresponding counts in `inputCoverage`. See `control-mutations.log` for changes to formulas and event history that still pass ordinary TLC. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
 
 ## Run a smaller check
 
@@ -30,6 +30,7 @@ npm test
 npm run test:app
 npm run verify:tla
 cargo test --locked --manifest-path compiler/Cargo.toml verify::coverage::tests::mutate_exported_relation -- --ignored --exact --nocapture
+node --test 04-bench/windows.test.mjs
 node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
 mkdir -p gamma-reports
 node scripts/verify-outcomes.mjs gamma-reports/verified-outcomes
@@ -43,7 +44,7 @@ node 04-bench/exp8-outcomes/model.mjs
 node 04-bench/exp8-outcomes/histories.mjs
 node 04-bench/exp8-outcomes/prove.mjs
 node 04-bench/exp6-first-use/verify.mjs
-npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment --require Inv_payment_limit --require Reach_fifth_payment_request
+npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment --require Inv_payment_limit --require Reach_fifth_payment_request --fixed-window Bank.bank_payout=6d
 ```
 
 `npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) check the generated TLA+ action, reproduce the README’s payout traces, catch a one-cent error in the bank adapter and exercise the documented mistakes and the JSON from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.

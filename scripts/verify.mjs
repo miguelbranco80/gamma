@@ -2,7 +2,7 @@
 // implementation. Verification must fail when a promised rule disappears.
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
-import { policies, policyCoverage } from "./policies.mjs";
+import { policies, policyCoverage, windowOptions } from "./policies.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
 import { verifyCapturedHistories, verifyOutcomes } from "./verify-outcomes.mjs";
@@ -203,7 +203,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   const dest = path.join(out, "policy-" + name);
   const named = [...required, ...policy.required];
   const ok = gate("Owner policy " + name, gamma, "verify", file, "--policy", policy.file, "--out", dest,
-    ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
+    ...windowOptions(policy), ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
   const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
   if (!ok) {
     for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
@@ -213,7 +213,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   const valid = modelCoverage({ name, file, required: named, rules, fair }, report).ok &&
     policyCoverage(policy, report, archived) && archivedControl(dest, report);
   results.push({ name: "Owner evidence " + name, ok: valid, owner: name, states: report.distinctStates,
-    checks: policy.required.length, paths: Object.keys(policy.paths).length });
+    checks: policy.required.length, paths: Object.keys(policy.paths).length, windows: report.requestWindows });
   if (!valid) annotate(policy.file, 1, "Changed external contract, missing claim or unconfirmed witness");
 }
 
@@ -437,7 +437,7 @@ try {
       path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
-      "04-bench/attempts.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
+      "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }

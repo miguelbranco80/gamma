@@ -14,6 +14,8 @@ const payment = {
 export const policies = {
   PayoutFlow: {
     file: "04-bench/exp2-payout/payout.policy",
+    windows: { "Bank.bank_payout": 6 * 86_400_000 },
+    timers: { CheckTimedOut: 30_000, ApprovalExpired: 86_400_000, RetryNow: 5_000 },
     hash: "afb154b115ce9b6d25bd54047ba3292c2c679252c22c84906a28654eabd44568",
     required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash", "Inv_payment_limit"],
     paths: {
@@ -45,9 +47,34 @@ export const policies = {
   },
 };
 
+export function windowOptions(policy) {
+  return Object.entries(policy.windows ?? {}).flatMap(([op, ms]) => ["--fixed-window", op + "=" + ms + "ms"]);
+}
+
+function timeCoverage(policy, report) {
+  const lines = values => Array.isArray(values) && values.length > 0 &&
+    values.every(n => Number.isSafeInteger(n) && n > 0) && new Set(values).size === values.length;
+  for (const [op, ms] of Object.entries(policy.windows ?? {})) {
+    const windows = report.requestWindows;
+    if (!Array.isArray(windows) || windows.length !== Object.keys(policy.windows).length) return false;
+    const w = windows.find(row => row?.operation === op);
+    if (!w || w.status !== "bounded" || w.durationMs !== ms || !lines(w.firstLines) || !lines(w.retryLines) ||
+        typeof report.replay !== "string" || !report.replay.includes("--fixed-window " + op + "=" + ms + "ms") ||
+        !Array.isArray(report.projection?.expiry?.linked) || !report.projection.expiry.linked.includes(op) ||
+        report.projection.expiry.renewable !== false) return false;
+  }
+  for (const [event, ms] of Object.entries(policy.timers ?? {})) {
+    const timers = report.projection?.timerDeclarations;
+    if (!Array.isArray(timers)) return false;
+    const matching = timers.filter(t => t?.event === event);
+    if (!matching.length || !matching.every(t => t.afterMs === ms && Number.isSafeInteger(t.line) && t.line > 0)) return false;
+  }
+  return true;
+}
+
 export function policyCoverage(policy, report, archivedHash) {
   const names = entries => entries.filter(c => c.file === policy.file).map(c => c.name).sort();
-  if (archivedHash !== policy.hash || report.policy !== policy.file || report.status !== "bounded" ||
+  if (archivedHash !== policy.hash || report.policy !== policy.file || report.status !== "bounded" || !timeCoverage(policy, report) ||
       !isDeepStrictEqual(names(report.claims), [...policy.required].sort()) ||
       !isDeepStrictEqual(names(report.witnesses), Object.keys(policy.paths).sort())) return false;
   return report.witnesses.every(w => {

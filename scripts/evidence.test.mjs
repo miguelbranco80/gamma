@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { replayCoverage } from "./pairs.mjs";
-import { policies, policyCoverage } from "./policies.mjs";
+import { policies, policyCoverage, windowOptions } from "./policies.mjs";
 import assert from "node:assert/strict";
 import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 
@@ -103,7 +103,20 @@ test("a required witness and rule must come from the separately reviewed file", 
     return { ...s, sent: { "Bank.bank_payout": issued } };
   });
   const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })),
-    projection: { sent: { "Bank.bank_payout": { saturatesAt: 6 } } }, witnesses: [w, retry, fifth] };
+    replay: "gamma verify payout.gamma --fixed-window Bank.bank_payout=518400000ms",
+    requestWindows: [{ operation: "Bank.bank_payout", durationMs: 518400000, status: "bounded", firstLines: [50], retryLines: [100] }],
+    projection: {
+      sent: { "Bank.bank_payout": { saturatesAt: 6 } },
+      expiry: { linked: ["Bank.bank_payout"], independent: [], renewable: false },
+      timerDeclarations: [
+        { event: "CheckTimedOut", afterMs: 30000, line: 10 },
+        { event: "ApprovalExpired", afterMs: 86400000, line: 20 },
+        { event: "RetryNow", afterMs: 5000, line: 90 },
+      ],
+    }, witnesses: [w, retry, fifth] };
+  assert.deepEqual(windowOptions(p), ["--fixed-window", "Bank.bank_payout=518400000ms"]);
+  const summary = renderSummary([{ ok: true, owner: "PayoutFlow", states: 702, checks: 4, paths: 3, windows: good.requestWindows }]);
+  assert.match(summary, /Bank.bank_payout.*6 days/);
   assert.ok(policyCoverage(p, good, p.hash));
   assert.ok(!policyCoverage(p, good, "new hash"));
   for (const change of [
@@ -115,6 +128,18 @@ test("a required witness and rule must come from the separately reviewed file", 
     r => { r.witnesses[1].trace.splice(1, 0, ...r.witnesses[1].trace.splice(-2, 1)); },
     r => { r.witnesses[2].trace.pop(); },
     r => { delete r.projection; },
+    r => { r.replay = "gamma verify payout.gamma"; },
+    r => { delete r.requestWindows; },
+    r => { r.requestWindows[0].firstLines = []; },
+    r => { r.requestWindows[0].retryLines = []; },
+    r => { r.requestWindows[0].operation = "Bank.bank_lookup"; },
+    r => { r.requestWindows[0].status = "unverified"; },
+    r => { r.requestWindows[0].durationMs = 8 * 86400000; },
+    r => { r.projection.expiry.renewable = true; },
+    r => { r.projection.expiry.linked = []; },
+    r => { r.projection.timerDeclarations[1].afterMs = 3600000; },
+    r => { r.projection.timerDeclarations.pop(); },
+    r => { r.projection.timerDeclarations.push({ event: "RetryNow", afterMs: 500, line: 50 }); },
     r => { r.witnesses[2].trace.at(-1).sent["Bank.bank_payout"] = 4; },
     r => { r.witnesses[2].trace.at(-2).sent["Bank.bank_payout"] = 5; },
     r => { delete r.witnesses[2].trace[1].sent; },

@@ -109,6 +109,12 @@ export function renderSummary(results) {
       "", "| Program | States | Added properties | Required paths |", "|---|---:|---:|---:|");
     for (const r of owners) summary.push(`| ${r.owner} | ${r.states} | ${r.checks} | ${r.paths} |`);
   }
+  for (const r of owners) {
+    for (const w of r.windows ?? []) {
+      const length = w.durationMs % 86_400_000 === 0 ? w.durationMs / 86_400_000 + " days" : w.durationMs + " ms";
+      summary.push("", `- ${r.owner} checks ${w.operation} against one deadline set ${length} after first issue. This covers the source decisions in the model. Recipient retention is an external assumption.`);
+    }
+  }
   const combined = results.filter(r => r.pair && r.ok);
   if (combined.length) {
     summary.push("", "### Two clients and a shared recipient", "",
