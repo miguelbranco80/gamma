@@ -1,5 +1,6 @@
 mod history;
 mod outbox;
+mod relation;
 mod timers;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -415,13 +416,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla);
 
-    let mut all_actions: Vec<String> = Vec::new();
+    let mut actions = Vec::new();
     let mut fair_actions: Vec<String> = Vec::new();
     let fair_calls: BTreeSet<_> = prog.contract.iter().flat_map(|c| &c.items).filter_map(|item| match item {
         ContractItem::FairCall { operation, .. } => Some(operation),
         _ => None,
     }).collect();
-    let mut actions_by_event: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     // Environment clock progress past `safe_until`
     let _ = writeln!(tla, "\\* Environment clock monotonically crossing `safe_until` cutoff");
@@ -436,7 +436,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
     let unch_clock: Vec<String> = var_names.iter().filter(|v| v.as_str() != "past_safe_until").cloned().collect();
     let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch_clock.join(", "));
-    all_actions.push("ClockAdvancePastSafe".into());
     fair_actions.push("ClockAdvancePastSafe".into());
 
     // Project non-terminal decisions to model actions
@@ -448,7 +447,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         // 1. `defer` actions
         for (def_ev, line) in &sb.defers {
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
-            locations.insert(act.clone(), Location { event: def_ev.clone(), line: *line });
+            actions.push((act.clone(), Location { event: def_ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
@@ -456,8 +455,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             let _ = writeln!(tla, "  /\\ deferred' = Append(deferred, \"{}\")", def_ev);
             let unch: Vec<&str> = var_names.iter().map(|s| s.as_str()).filter(|v| *v != "deferred").collect();
             let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
-            all_actions.push(act.clone());
-            actions_by_event.entry(def_ev.clone()).or_default().push(act);
         }
 
         let mut deliveries: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -469,7 +466,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
-                locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
+                actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
                     line: *line, guard: None, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
@@ -480,40 +477,34 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     &renewals, Some(op), tag == "Expired", multi_outbox, multi_linear,
                     &stay, &opt_lin_list, &slot_fields,
                 );
-                all_actions.push(act.clone());
                 if !has_timer {
                     deliveries.entry(op.into()).or_default().push(act.clone());
                 }
-                actions_by_event.entry(ev.clone()).or_default().push(act);
                 continue;
             }
             if timers.owns(s_tag, ev) {
                 // The store retires an ignored timer too. No handled-event bit is set.
                 let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
-                locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
+                actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
                 let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
                 let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
                 let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
                 let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
-                all_actions.push(act.clone());
                 timers.fairness(s_tag, act.clone(), &mut fair_actions);
-                actions_by_event.entry(ev.clone()).or_default().push(act);
                 continue;
             }
             if !deferrable_events.contains(ev) {
                 continue;
             }
             let act = format!("ReplayIgnore_{}_{}", s_tag, sanitize(ev));
-            locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
+            actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
             emit_replay_guard(&mut tla, s_tag, ev);
             emit_dequeue(&mut tla, s_tag, s_tag);
             let unch: Vec<_> = var_names.iter().map(String::as_str)
                 .filter(|v| !matches!(*v, "deferred" | "replay_pending")).collect();
             let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
-            all_actions.push(act.clone());
             fair_actions.push(act.clone());
-            actions_by_event.entry(ev.clone()).or_default().push(act);
         }
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
@@ -543,7 +534,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let act = format!("Step_{}_{}{}", s_tag, sanitize(ev_key), suffix);
 
                     let location = Location { event: ev_key.clone(), line: leaf.line };
-                    locations.insert(act.clone(), location.clone());
+                    actions.push((act.clone(), location.clone()));
                     emit_action(
                         &mut tla,
                         &act,
@@ -561,14 +552,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         &opt_lin_list,
                         &slot_fields,
                     );
-                    all_actions.push(act.clone());
-                    actions_by_event.entry(ev_key.clone()).or_default().push(act.clone());
 
                     steps.push(act);
 
                     if is_global && deferrable_events.contains(ev_key) {
                         let ract = format!("Replay_{}_{}{}", s_tag, sanitize(ev_key), suffix);
-                        locations.insert(ract.clone(), location);
+                        actions.push((ract.clone(), location));
                         emit_action(
                             &mut tla,
                             &ract,
@@ -586,9 +575,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             &opt_lin_list,
                             &slot_fields,
                         );
-                        all_actions.push(ract.clone());
                         replays.push(ract.clone());
-                        actions_by_event.entry(ev_key.clone()).or_default().push(ract);
                     }
                 }
                 // Fairness is about delivery of an event, never the choice of a
@@ -619,22 +606,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "TerminalStutter ==");
     let _ = writeln!(tla, "  /\\ state \\in TerminalStates");
     let _ = writeln!(tla, "  /\\ UNCHANGED vars\n");
-    all_actions.push("TerminalStutter".into());
-
-    let _ = writeln!(tla, "Next ==");
-    for act in &all_actions {
-        let _ = writeln!(tla, "  \\/ {}", act);
-    }
-    let _ = writeln!(tla);
-
-    let _ = writeln!(tla, "\\* Exact event-step relation used by runtime trace validation (B_impl <= B_spec)");
-    let _ = writeln!(tla, "StepForEvent(ev) ==");
-    let _ = writeln!(tla, "  CASE ev = \"__clock_past_safe\" -> ClockAdvancePastSafe");
-    for (ev_key, acts) in &actions_by_event {
-        let disj = acts.join(" \\/ ");
-        let _ = writeln!(tla, "    [] ev = \"{}\" -> ({})", ev_key, disj);
-    }
-    let _ = writeln!(tla, "    [] OTHER -> UNCHANGED vars\n");
+    relation::emit(&mut tla, prog, actions, &mut locations)?;
 
     let _ = writeln!(tla, "Fairness ==");
     if fair_actions.is_empty() {

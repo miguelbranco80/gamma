@@ -48,7 +48,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **An ignored timeout can lose progress.** [Six states](journal/2026-12-15-ignored-timeout.md) passed both a pending-request condition and eventual completion. SQLite retired the only request on a valid ignored reply.
+- [ ] **Trace acceptance ran backwards.** An [ignored Ping](journal/2026-12-15-labels-and-stutters.md) failed replay in Draining. Replacing only the label with an unknown input passed.
+
+- [x] **An ignored timeout can lose progress (`acff631`).** [Six states](journal/2026-12-15-ignored-timeout.md) passed both a pending-request condition and eventual completion. SQLite retired the only request on a valid ignored reply.
 
 - [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
 - [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.

@@ -45,7 +45,7 @@ export async function build(name, dir) {
     assert.ok(replies.has(op + "::TimedOut"));
     assert.equal(replies.has(op + "::UncertainCrash"), writes.includes(op));
   }
-  // Unknown event tags silently stutter in StepForEvent. Require exact mappings.
+  // Check every managed input has an explicit mapping before running TLC.
   for (const ev of [...replies, ...timers, ...events]) assert.ok(model.includes('ev = ' + quote(ev) + ' ->'), ev);
   const multi = model.includes("outbox \\subseteq OutboxOps");
   assert.ok(multi || model.includes("outbox \\in OutboxOps"));

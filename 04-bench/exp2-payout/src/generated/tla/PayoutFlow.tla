@@ -1336,11 +1336,11 @@ Next ==
   \/ Step_RetryWait_RetryNow_1
   \/ TerminalStutter
 
-\* Exact event-step relation used by runtime trace validation (B_impl <= B_spec)
+\* Projected event steps for trace validation. Unknown input cannot advance the trace.
 StepForEvent(ev) ==
-  CASE ev = "__clock_past_safe" -> ClockAdvancePastSafe
+  CASE ev = "@clock_past_safe" -> ClockAdvancePastSafe
     [] ev = "ApprovalExpired" -> (Step_WaitingApproval_ApprovalExpired)
-    [] ev = "Approve" -> (Defer_Checking_Approve \/ ReplayIgnore_Draining_Approve \/ Step_WaitingApproval_Approve_0 \/ Replay_WaitingApproval_Approve_0 \/ Step_WaitingApproval_Approve_1 \/ Replay_WaitingApproval_Approve_1 \/ ReplayIgnore_Paying_Approve \/ ReplayIgnore_Reconciling_Approve \/ ReplayIgnore_RetryWait_Approve)
+    [] ev = "Approve" -> (Defer_Checking_Approve \/ ReplayIgnore_Draining_Approve \/ Step_WaitingApproval_Approve_0 \/ Replay_WaitingApproval_Approve_0 \/ Step_WaitingApproval_Approve_1 \/ Replay_WaitingApproval_Approve_1 \/ ReplayIgnore_Paying_Approve \/ ReplayIgnore_Reconciling_Approve \/ ReplayIgnore_RetryWait_Approve \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "Paying" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "Reconciling" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "RetryWait" /\ ~replay_pending /\ UNCHANGED vars))
     [] ev = "Bank.bank_lookup::Found" -> (Step_Reconciling_Bank_bank_lookup__Found)
     [] ev = "Bank.bank_lookup::NotFound" -> (Step_Reconciling_Bank_bank_lookup__NotFound_0 \/ Step_Reconciling_Bank_bank_lookup__NotFound_1 \/ Step_Reconciling_Bank_bank_lookup__NotFound_2)
     [] ev = "Bank.bank_lookup::TimedOut" -> (Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2)
@@ -1349,7 +1349,7 @@ StepForEvent(ev) ==
     [] ev = "Bank.bank_payout::Paid" -> (Step_Paying_Bank_bank_payout__Paid)
     [] ev = "Bank.bank_payout::TimedOut" -> (Step_Paying_Bank_bank_payout__TimedOut)
     [] ev = "Bank.bank_payout::UncertainCrash" -> (Step_Paying_Bank_bank_payout__UncertainCrash)
-    [] ev = "Cancel" -> (Step_Checking_Cancel_0 \/ Step_Checking_Cancel_1 \/ Step_Checking_Cancel_2 \/ Step_Checking_Cancel_3 \/ Step_WaitingApproval_Cancel)
+    [] ev = "Cancel" -> (Step_Checking_Cancel_0 \/ Step_Checking_Cancel_1 \/ Step_Checking_Cancel_2 \/ Step_Checking_Cancel_3 \/ Step_WaitingApproval_Cancel \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "Paying" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "Reconciling" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "RetryWait" /\ ~replay_pending /\ UNCHANGED vars))
     [] ev = "CheckTimedOut" -> (Step_Checking_CheckTimedOut_0 \/ Step_Checking_CheckTimedOut_1 \/ Step_Checking_CheckTimedOut_2 \/ Step_Checking_CheckTimedOut_3)
     [] ev = "Checks.cancel_budget::Drained" -> (Step_Draining_Checks_cancel_budget__Drained_0 \/ Step_Draining_Checks_cancel_budget__Drained_1 \/ Step_Draining_Checks_cancel_budget__Drained_2 \/ Step_Draining_Checks_cancel_budget__Drained_3)
     [] ev = "Checks.cancel_budget::TimedOut" -> (Step_Draining_Checks_cancel_budget__TimedOut_0 \/ Step_Draining_Checks_cancel_budget__TimedOut_1)
@@ -1366,7 +1366,7 @@ StepForEvent(ev) ==
     [] ev = "Checks.run_compliance::TimedOut" -> (Step_Checking_Checks_run_compliance__TimedOut_0 \/ Step_Checking_Checks_run_compliance__TimedOut_1 \/ Step_Checking_Checks_run_compliance__TimedOut_2 \/ Step_Checking_Checks_run_compliance__TimedOut_3)
     [] ev = "Checks.run_compliance::UncertainCrash" -> (Step_Checking_Checks_run_compliance__UncertainCrash_0 \/ Step_Checking_Checks_run_compliance__UncertainCrash_1 \/ Step_Checking_Checks_run_compliance__UncertainCrash_2 \/ Step_Checking_Checks_run_compliance__UncertainCrash_3)
     [] ev = "RetryNow" -> (Step_RetryWait_RetryNow_0 \/ Step_RetryWait_RetryNow_1)
-    [] OTHER -> UNCHANGED vars
+    [] OTHER -> FALSE
 
 Fairness ==
   /\ WF_vars(ClockAdvancePastSafe)

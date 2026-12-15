@@ -45,12 +45,12 @@ function normalizeTrace(raw: readonly TraceStep[]): TlaTraceEntry[] {
       continue;
     }
     // If real wall-clock crossed `safe_until` before this step (e.g., Expired or post-safe probe),
-    // insert the environment step `__clock_past_safe` before the transition!
+    // insert the environment step `@clock_past_safe` before the transition!
     const needsClockAdvance = !crossedSafe && pastCutoff(raw[i - 1]!, s, "safeUntilMs");
     if (needsClockAdvance) {
       const prev = out[out.length - 1]!;
       out.push({
-        ev: "__clock_past_safe",
+        ev: "@clock_past_safe",
         state: prev.state,
         outbox: prev.outbox,
         slotTarget: prev.slotTarget,
@@ -277,6 +277,28 @@ describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified
       const res = validateTraceInTlc(sc.name, trace);
       assert.equal(res.ok, true, `Trace validation failed for scenario "${sc.name}":\n${res.output}`);
     }
+  });
+
+  it("replays a genuine ignored Ping and rejects the identical snapshot with an invented event", () => {
+    const trace: TraceStep[] = [];
+    const store = new SqliteGammaStore({
+      dbPath: ":memory:", bootId: "ignore", nowMs: () => 100, onTrace: s => trace.push(s),
+    });
+    try {
+      const runner = createRunner(taskSchedulerMachine, store, {
+        execEmit: () => {}, execSend: async () => ({ tag: "Drained" }),
+      });
+      runner.create("p", { taskId: "p", childId: "c", safeWindowMs: NONE });
+      runner.dispatch("p", { kind: "Cancel" });
+      runner.dispatch("p", { kind: "Ping" });
+    } finally { store.close(); }
+    assert.equal(trace.at(-1)!.stateTag, "Draining");
+    assert.equal(trace.at(-1)!.eventKind, "Ping");
+    const fake = trace.map(s => s.eventKind === "Ping" ? { ...s, eventKind: "Pong" } : s);
+    const actual = validateTraceInTlc("ignored-ping", trace);
+    const invented = validateTraceInTlc("unknown-pong", fake);
+    assert.deepEqual({ Ping: actual.ok, Pong: invented.ok }, { Ping: true, Pong: false });
+    assert.match(invented.output, /Deadlock reached/);
   });
 
   it("Trace-validation Mutant TV1: broken SQLite/adapter transition (skipping Draining on Cancel) is REJECTED by TLC", () => {

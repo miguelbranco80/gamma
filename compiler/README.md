@@ -323,6 +323,10 @@ contract {
 
 This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, repeat attempts and client views need the separate execution and observation checks.
 
+### Validating event labels
+
+The [exporter](src/codegen_tla/relation.rs) records each action once for `Next`, event replay and diagnostics. Two names that would produce the same TLA+ label stop export (`E0818`). `StepForEvent` rejects unknown tags. A declared caller input ignored in this state can match an unchanged snapshot outside replay. Ignored remote replies, armed timers and queued inputs still require a matching transition. The environment step for crossing the cutoff is `@clock_past_safe`, outside Gamma's event names. Regenerate any trace wrappers using the previous `__clock_past_safe` spelling.
+
 ### Assumptions and bounds
 
 A grammar-level `fair Store.save` adds weak fairness for the local reply at each waiting checkpoint. The exporter groups the whole handler, including all its branches. The local call must actually be awaited in this task. Prose `assumes` clauses never add actions. The [CLI test](../04-bench/verify-cli.test.mjs) keeps the same liveness claim with and without the explicit delivery assumption. Only the conditional model passes. A separate composition check has to justify that assumption.

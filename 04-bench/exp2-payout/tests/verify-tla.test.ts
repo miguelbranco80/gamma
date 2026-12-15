@@ -130,7 +130,7 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
     if (needsClockAdvance) {
       const prev = out[out.length - 1]!;
       out.push({
-        ev: "__clock_past_safe",
+        ev: "@clock_past_safe",
         replay: false,
         state: prev.state,
         linBudget: prev.linBudget,

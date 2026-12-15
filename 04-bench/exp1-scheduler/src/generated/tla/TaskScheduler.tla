@@ -473,12 +473,12 @@ Next ==
   \/ Step_WaitingApproval_ApprovalExpired
   \/ TerminalStutter
 
-\* Exact event-step relation used by runtime trace validation (B_impl <= B_spec)
+\* Projected event steps for trace validation. Unknown input cannot advance the trace.
 StepForEvent(ev) ==
-  CASE ev = "__clock_past_safe" -> ClockAdvancePastSafe
+  CASE ev = "@clock_past_safe" -> ClockAdvancePastSafe
     [] ev = "ApprovalExpired" -> (Step_WaitingApproval_ApprovalExpired)
-    [] ev = "Approve" -> (Defer_Running_Approve \/ ReplayIgnore_Draining_Approve \/ Step_WaitingApproval_Approve \/ Replay_WaitingApproval_Approve)
-    [] ev = "Cancel" -> (Step_Running_Cancel \/ Step_WaitingApproval_Cancel)
+    [] ev = "Approve" -> (Defer_Running_Approve \/ ReplayIgnore_Draining_Approve \/ Step_WaitingApproval_Approve \/ Replay_WaitingApproval_Approve \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars))
+    [] ev = "Cancel" -> (Step_Running_Cancel \/ Step_WaitingApproval_Cancel \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars))
     [] ev = "ChildRuntime.cancel_child::Drained" -> (Step_Draining_ChildRuntime_cancel_child__Drained_0 \/ Step_Draining_ChildRuntime_cancel_child__Drained_1)
     [] ev = "ChildRuntime.cancel_child::TimedOut" -> (Step_Draining_ChildRuntime_cancel_child__TimedOut)
     [] ev = "ChildRuntime.cancel_child::UncertainCrash" -> (Step_Draining_ChildRuntime_cancel_child__UncertainCrash)
@@ -490,10 +490,10 @@ StepForEvent(ev) ==
     [] ev = "ChildRuntime.run_child::Failed" -> (Step_Running_ChildRuntime_run_child__Failed)
     [] ev = "ChildRuntime.run_child::TimedOut" -> (Step_Running_ChildRuntime_run_child__TimedOut)
     [] ev = "ChildRuntime.run_child::UncertainCrash" -> (Step_Running_ChildRuntime_run_child__UncertainCrash)
-    [] ev = "Ping" -> (Step_Running_Ping)
-    [] ev = "RetryChild" -> (Step_Running_RetryChild_0 \/ Step_Running_RetryChild_1)
+    [] ev = "Ping" -> (Step_Running_Ping \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "WaitingApproval" /\ ~replay_pending /\ UNCHANGED vars))
+    [] ev = "RetryChild" -> (Step_Running_RetryChild_0 \/ Step_Running_RetryChild_1 \/ (state = "Draining" /\ ~replay_pending /\ UNCHANGED vars) \/ (state = "WaitingApproval" /\ ~replay_pending /\ UNCHANGED vars))
     [] ev = "RunTimeout" -> (Step_Running_RunTimeout)
-    [] OTHER -> UNCHANGED vars
+    [] OTHER -> FALSE
 
 Fairness ==
   /\ WF_vars(ClockAdvancePastSafe)
