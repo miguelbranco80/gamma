@@ -648,7 +648,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 }
                 ContractItem::Liveness { name, formula, .. } => {
                     let tname = format!("Live_{}", name);
-                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
+                    // A top-level leads-to already includes [] in its definition.
+                    // A state predicate, implication or mixture does not.
+                    let always = if matches!(formula, Formula::LeadsTo(..)) { "" } else { "[] " };
+                    let _ = writeln!(tla, "{} == {always}{}\n", tname, emit_formula(formula, multi_outbox));
                     cfg_properties.push(tname);
                 }
                 ContractItem::FairCall { operation, .. } => {

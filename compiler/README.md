@@ -343,6 +343,8 @@ The [branch check](src/verify/coverage/effects.rs) compares every alternative en
 
 ### Assumptions and bounds
 
+The outer `always` in a liveness rule applies at every position. In `always (in Busy ==> (in Done ~> in Idle))`, becoming busy at any time imposes the inner condition from then on. A top-level `A ~> B` already includes this repetition. [Eight comparisons](../04-bench/progress.test.mjs) include an initially true state condition that becomes false on the first event.
+
 A grammar-level `fair Store.save` adds weak fairness for the local reply at each waiting checkpoint. The exporter groups the whole handler, including all its branches. The local call must actually be awaited in this task. Prose `assumes` clauses never add actions. The [CLI test](../04-bench/verify-cli.test.mjs) keeps the same liveness claim with and without the explicit delivery assumption. Only the conditional model passes. A separate composition check has to justify that assumption.
 
 In a state without a timer, an ordinary remote operation that can time out is assumed to receive **some** answer when continuously enabled. A fast response can always beat the deadline. [The retry test](../04-bench/rounds.test.mjs) shows why forcing a particular timeout hides an infinite loop. A same-state reissue can leave the abstract state and outbox unchanged. The generated model toggles a bit for each such operation to distinguish delivery from stuttering. This bit does not identify an attempt. The default treats closing and expiry replies like other outcomes.
