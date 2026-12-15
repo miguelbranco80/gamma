@@ -157,8 +157,14 @@ test("the README machine, edit and policy reproduce the printed crash and TLC tr
   const doc = readFileSync(join(root, "README.md"), "utf8");
   const blocks = lang => doc.split("```" + lang + "\n").slice(1).map(s => s.split("\n```")[0]);
   const code = prefix => blocks("gamma").find(s => s.startsWith(prefix));
-  const source = code("module Payout") + "\n\n" + code("states v1") + "\n";
+  const source = code("module Payout") + "\n";
   assert.equal(source, readFileSync(join(root, payout, "payout.gamma"), "utf8"));
+  const paying = code("state Paying {");
+  assert.ok(source.includes(paying.replace(/^/gm, "  ")), "The visible handler must match the runnable example");
+  const fullPolicy = readFileSync(join(root, "04-bench/exp2-payout/payout.policy"), "utf8").split("\n");
+  const limits = code("invariant payment_limit:").split("\n");
+  assert.equal(limits.length, 2);
+  for (const line of limits) assert.ok(fullPolicy.includes("  " + line), line);
   assert.equal(code("contract {") + "\n", readFileSync(join(root, payout, "payout.policy"), "utf8"));
 
   const dir = mkdtempSync(join(tmpdir(), "gamma-readme-"));
