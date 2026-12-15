@@ -690,3 +690,63 @@ contract {
   assert.equal(parallel.status, "bounded", JSON.stringify(parallel.diagnostics));
   assert.equal(parallel.witnesses[0].trace.at(-1).event, "API.a::TimedOut");
 });
+
+test("a match on an event field cannot use a saved enum with the same name", async t => {
+  const { input, verify } = fixture(t);
+  const route = `module Route
+version 1
+type Color = Red | Green
+type Choice { target: Color }
+event { Pick(Choice) }
+states v1 { Open { target: Color } terminal Yes terminal No }
+machine Route {
+  init() => enter Open { target: Red }
+  state Open(s) {
+    on Pick(fresh) => match fresh.target {
+      Red => enter No
+      Green => enter Yes
+    }
+  }
+}
+contract { invariant denied: always !(in Yes) }`;
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const s = new SqliteGammaStore({ dbPath: ":memory:", bootId: "route", nowMs: () => 1 });
+  t.after(() => s.close());
+  const cases = [
+    ["event", route, "Yes"],
+    ["shadow", route.replaceAll("fresh", "s"), "Yes"],
+    ["saved", route.replace("fresh.target", "s.target"), "No"],
+    ["alias", route.replace("match fresh.target", "{ let old = s let color = old.target match color")
+      .replace("Green => enter Yes", "Green => enter Yes }"), "No"],
+  ];
+  for (const [id, src, expected] of cases) {
+    const checked = verify(src);
+    assert.equal(checked.status, expected === "Yes" ? "counterexample" : "bounded", JSON.stringify(checked.diagnostics));
+    if (expected === "Yes") assert.equal(checked.trace.at(-1).state, "Yes");
+    const binding = path.join(path.dirname(input), id + ".ts");
+    const build = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+      { encoding: "utf8" });
+    assert.equal(build.status, 0, build.stderr);
+    const { routeMachine: m } = await import(pathToFileURL(binding).href);
+    s.createInstance(m, id, {});
+    const step = s.dispatchEvent(m, id, { kind: "Pick", payload: { target: { tag: "Green" } } });
+    assert.equal(step.state.tag, expected);
+  }
+
+  // A statement-level if let can change which requests are installed too.
+  const send = route.replace("event {", "external API { send readonly book(timeout: Duration) -> TimedOut }\nevent {")
+    .replace("machine Route {","machine Route uses API {")
+    .replace("terminal Yes", "Sent terminal Yes")
+    .replace(/=> match fresh.target [^}]+}/, `=> {
+      if let Green = fresh.target { send API.book(timeout: 1s) }
+      enter Sent
+    }
+  }
+  state Sent {
+    on Pick(fresh) => enter No
+    on API.book::TimedOut => enter No`)
+    .replace("!(in Yes)", "!pending(API.book)");
+  const result = verify(send);
+  assert.equal(result.status, "counterexample", JSON.stringify(result.diagnostics));
+  assert.equal(verify(send.replace("fresh.target", "s.target")).status, "bounded");
+});

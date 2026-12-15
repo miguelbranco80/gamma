@@ -2,6 +2,8 @@ mod history;
 mod outbox;
 mod relation;
 mod timers;
+mod values;
+use values::{Bindings, Value};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -154,8 +156,12 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
+    let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
+        vars: Bindings::reaction(state, patterns, cur_sv, &user_enums, &linear_types),
+        ..PathFacts::default()
+    };
     let opt_lin_list: Vec<String> = opt_lin_slots.iter().cloned().collect();
-    let init_leaves = collect_leaf_transitions(&machine.initial, &enum_slots, &opt_lin_slots, None, PathFacts::default(), Vec::new());
+    let init_leaves = collect_leaf_transitions(&machine.initial, None, PathFacts::default(), Vec::new());
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
             code: "E0803", line: machine.decl.init.line,
@@ -187,7 +193,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     for state in &machine.states {
         let sb = state.source;
         for on in &state.reactions {
-            let ls = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, PathFacts::new(&sb.binding), Vec::new());
+            let ls = collect_leaf_transitions(&on.body, None, reaction(sb, on.patterns), Vec::new());
             for l in &ls {
                 routes.push(Route::new(Some(&sb.state_tag), on.patterns, l));
                 outbox.record(l, on.patterns, &mut errors);
@@ -515,9 +521,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for on in &state.reactions {
-            let mut facts = PathFacts::new(&sb.binding);
-            facts.cutoff = cutoff_for(s_tag);
-            let leaves = collect_leaf_transitions(&on.body, &enum_slots, &opt_lin_slots, None, facts, Vec::new());
+            let mut facts = reaction(sb, on.patterns);
+            facts.vars.cutoff = cutoff_for(s_tag);
+            let leaves = collect_leaf_transitions(&on.body, None, facts, Vec::new());
             for pat in on.patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
@@ -872,83 +878,24 @@ fn block_mints_linear(block: &Decision, linear_types: &BTreeSet<String>) -> bool
     false
 }
 
-// Values relevant to the one-clock abstraction. Anything outside this fragment
-// leaves both branches possible, including strict > and inclusive <= on now.
-#[derive(Clone, Debug, PartialEq)]
-enum ClockValue {
-    Now,
-    Field(String),
-    Expired(bool),
-    Unknown,
-}
-
-// Follow the origin of a handle through a state field, Some(binding) and
-// local moves. A close on one parallel branch must never clear its sibling.
 #[derive(Clone, Debug, Default)]
 struct PathFacts {
-    state: Option<String>,
-    origins: BTreeMap<String, String>,
-    aliases: BTreeMap<String, ClockValue>,
+    vars: Bindings,
     sent_deadlines: BTreeSet<String>,
-    cutoff: Option<String>,
     closed: BTreeSet<String>,
     any_close: bool,
     cancelled_at: Option<usize>,
 }
 
-impl PathFacts {
-    fn new(state: &Option<String>) -> Self {
-        Self { state: state.clone(), ..Self::default() }
-    }
-
-    fn clock(&self, expr: &Expr) -> ClockValue {
-        use ClockValue::*;
-        match expr {
-            Expr::Ident { name, .. } if name == "now" => Now,
-            Expr::Ident { name, .. } => self.aliases.get(name).cloned().unwrap_or(Unknown),
-            Expr::Field { base, field, .. }
-                if matches!(base.as_ref(), Expr::Ident { name, .. } if self.state.as_ref() == Some(name)) =>
-                Field(field.clone()),
-            Expr::UnaryOp { op, expr, .. } if op == "!" => match self.clock(expr) {
-                Expired(polarity) => Expired(!polarity),
-                _ => Unknown,
-            },
-            Expr::BinOp { op, lhs, rhs, .. } => match (self.clock(lhs), op.as_str(), self.clock(rhs)) {
-                (Now, ">=", Field(f)) | (Field(f), "<=", Now) if Some(&f) == self.cutoff.as_ref() => Expired(true),
-                (Now, "<", Field(f)) | (Field(f), ">", Now) if Some(&f) == self.cutoff.as_ref() => Expired(false),
-                _ => Unknown,
-            },
-            _ => Unknown,
-        }
-    }
-
-    fn origin(&self, expr: &Expr, slots: &BTreeSet<String>) -> Option<String> {
-        match expr {
-            Expr::Ident { name, .. } => self.origins.get(name).cloned(),
-            Expr::Field { base, field, .. } if slots.contains(field)
-                && matches!(base.as_ref(), Expr::Ident { name, .. } if self.state.as_ref() == Some(name)) =>
-                Some(field.clone()),
-            _ => None,
-        }
-    }
-}
-
 fn collect_stmt_paths(
     stmts: &[Step],
-    enum_slots: &BTreeMap<String, Vec<String>>,
-    opt_lin_slots: &BTreeSet<String>,
     mut paths: Vec<(Option<String>, PathFacts, Vec<String>)>,
 ) -> Vec<(Option<String>, PathFacts, Vec<String>)> {
     for stmt in stmts {
         match stmt {
             Step::Let { name, value, .. } => {
                 for (_, flow, _) in &mut paths {
-                    flow.aliases.insert((*name).to_owned(), flow.clock(value));
-                    if let Some(slot) = flow.origin(value, opt_lin_slots) {
-                        flow.origins.insert((*name).to_owned(), slot);
-                    } else {
-                        flow.origins.remove(*name);
-                    }
+                    flow.vars.bind(name, flow.vars.eval(value));
                 }
             }
             Step::Cancel { line, .. } => {
@@ -959,32 +906,29 @@ fn collect_stmt_paths(
             Step::Close { target, .. } => {
                 for (_, flow, _) in &mut paths {
                     flow.any_close = true;
-                    if let Some(slot) = flow.origin(target, opt_lin_slots) {
+                    if let Some(slot) = flow.vars.handle(target) {
                         flow.closed.insert(slot);
                     }
                 }
             }
-            Step::Send { key, args, .. } => {
+            Step::Send { key, args, bind, .. } => {
                 for (_, flow, sends) in &mut paths {
                     for arg in args {
                         if arg.param.name == "safe_until" {
-                            if let ClockValue::Field(field) = flow.clock(arg.value) {
+                            if let Value::Field(field) = flow.vars.eval(arg.value) {
                                 flow.sent_deadlines.insert(field);
                             }
                         }
                     }
+                    if let Some(name) = bind { flow.vars.bind(name, Value::Unknown); }
                     sends.push(key.clone());
                 }
             }
-            Step::Borrow { tag, scrutinee, yes: then_stmts, no: else_stmts, .. } => {
-
-                let enum_field = match scrutinee {
-                    Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
-                    _ => None,
-                };
+            Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, .. } => {
                 let mut next_paths = Vec::new();
                 for (guard, flow, sends) in paths {
-                    let opt_lin_field = flow.origin(scrutinee, opt_lin_slots);
+                    let enum_field = flow.vars.enum_slot(scrutinee);
+                    let opt_lin_field = flow.vars.handle(scrutinee);
                     let (then_g, else_g) = if let Some(lf) = &opt_lin_field {
                         match *tag {
                             "Some" => (
@@ -1005,10 +949,16 @@ fn collect_stmt_paths(
                     } else {
                         (guard.clone(), guard)
                     };
-                    let then_out = collect_stmt_paths(then_stmts, enum_slots, opt_lin_slots, vec![(then_g, flow.clone(), sends.clone())]);
-                    let else_out = collect_stmt_paths(else_stmts, enum_slots, opt_lin_slots, vec![(else_g, flow, sends)]);
-                    next_paths.extend(then_out);
-                    next_paths.extend(else_out);
+                    let outer = flow.vars.clone();
+                    let mut yes = flow.clone();
+                    if let Some(name) = binding { yes.vars.bind(name, Value::Unknown); }
+                    let left = collect_stmt_paths(then_stmts, vec![(then_g, yes, sends.clone())]);
+                    let right = collect_stmt_paths(else_stmts, vec![(else_g, flow, sends)]);
+                    for (g, mut result, sent) in left.into_iter().chain(right) {
+                        // Keep effects but discard branch-local bindings.
+                        result.vars.clone_from(&outer);
+                        next_paths.push((g, result, sent));
+                    }
                 }
                 paths = next_paths;
             }
@@ -1020,16 +970,12 @@ fn collect_stmt_paths(
 
 fn collect_leaf_transitions(
     block: &Decision,
-    enum_slots: &BTreeMap<String, Vec<String>>,
-    opt_lin_slots: &BTreeSet<String>,
     inherited_guard: Option<String>,
     inherited_flow: PathFacts,
     inherited_sends: Vec<String>,
 ) -> Vec<LeafTransition> {
     let paths = collect_stmt_paths(
         &block.steps,
-        enum_slots,
-        opt_lin_slots,
         vec![(inherited_guard, inherited_flow, inherited_sends)],
     );
 
@@ -1049,22 +995,19 @@ fn collect_leaf_transitions(
                 });
             }
             Exit::Branch { cond, yes: then_block, no: else_block } => {
-                let (then_g, else_g) = if let ClockValue::Expired(polarity) = flow.clock(cond) {
+                let (then_g, else_g) = if let Value::Expired(polarity) = flow.vars.eval(cond) {
                     let past = combine_guard(path_guard.clone(), "past_safe_until");
                     let future = combine_guard(path_guard, "~past_safe_until");
                     if polarity { (past, future) } else { (future, past) }
                 } else {
                     (path_guard.clone(), path_guard)
                 };
-                out.extend(collect_leaf_transitions(then_block, enum_slots, opt_lin_slots, then_g, flow.clone(), sends.clone()));
-                out.extend(collect_leaf_transitions(else_block, enum_slots, opt_lin_slots, else_g, flow, sends));
+                out.extend(collect_leaf_transitions(then_block, then_g, flow.clone(), sends.clone()));
+                out.extend(collect_leaf_transitions(else_block, else_g, flow, sends));
             }
             Exit::Case { scrutinee, arms, .. } => {
-                let enum_field = match scrutinee {
-                    Expr::Field { field, .. } if enum_slots.contains_key(field) => Some(field.clone()),
-                    _ => None,
-                };
-                let opt_lin_field = flow.origin(scrutinee, opt_lin_slots);
+                let enum_field = flow.vars.enum_slot(scrutinee);
+                let opt_lin_field = flow.vars.handle(scrutinee);
                 for arm in arms {
                     let arm_guard = if let Some(sf) = &enum_field {
                         combine_guard(path_guard.clone(), &format!("slot_{} = \"{}\"", sf, arm.tag))
@@ -1079,12 +1022,12 @@ fn collect_leaf_transitions(
                     };
                     let mut arm_flow = flow.clone();
                     if let Some(binding) = &arm.binding {
-                        arm_flow.aliases.remove(*binding);
+                        arm_flow.vars.bind(binding, Value::Unknown);
                     }
                     if let ("Some", Some(binding), Some(slot)) = (arm.tag, &arm.binding, &opt_lin_field) {
-                        arm_flow.origins.insert((*binding).to_owned(), slot.clone());
+                        arm_flow.vars.bind(binding, Value::Handle(slot.clone()));
                     }
-                    out.extend(collect_leaf_transitions(&arm.body, enum_slots, opt_lin_slots, arm_guard, arm_flow, sends.clone()));
+                    out.extend(collect_leaf_transitions(&arm.body, arm_guard, arm_flow, sends.clone()));
                 }
             }
         }

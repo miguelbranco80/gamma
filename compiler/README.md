@@ -323,6 +323,8 @@ contract {
 
 This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, repeat attempts and client views need the separate execution and observation checks.
 
+A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
+
 ### Validating event labels
 
 The [exporter](src/codegen_tla/relation.rs) records each action once for `Next`, event replay and diagnostics. Two names that would produce the same TLA+ label stop export (`E0818`). `StepForEvent` rejects unknown tags. A declared caller input ignored in this state can match an unchanged snapshot outside replay. Ignored remote replies, armed timers and queued inputs still require a matching transition. The environment step for crossing the cutoff is `@clock_past_safe`, outside Gamma's event names. Regenerate any trace wrappers using the previous `__clock_past_safe` spelling.
