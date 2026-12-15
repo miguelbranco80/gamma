@@ -87,7 +87,15 @@ For each `--require Send_NAME`, Gamma checks the corresponding `enforce NAME` on
 
 One unmatched field, an unknown value, an operation without a construction, a queue or reply rule, or a condition outside this fragment stops the requested verification with `E0825`. For example, adding zero to one side can defeat the structural comparison. A missing rule gives `E0806`. [Tests](../04-bench/send-rules.test.mjs) compare real executions before and after a refresh and change only the retry.
 
-The claim concerns equal **values when evaluated** on fresh instances. It assumes well-typed inputs, successful evaluation and the saved values produced by the program. It does not establish reachability, absence of arithmetic errors, correctness of a shared helper, migrations, storage or delivery. Use a witness and an independent statement of the business rule where needed. The executable checks still run. `runtimeOnly` continues to list predicates outside TLC. `sendAgreements` lists successful source comparisons with request fields, expanded expressions and source lines. Multiple lowered sends can refer to the same line in a task.
+The claim concerns equal **values when evaluated** on fresh instances. It assumes well-typed inputs, successful evaluation and the saved values produced by the program. It does not establish reachability, absence of arithmetic errors, correctness of a shared helper, migrations, storage or delivery. Use a witness and an independent statement of the business rule where needed. The executable checks still run. Inspect `runtimeChecks` in `report.json`. Each executable predicate has a `sendCheck` value.
+
+| Value | What the source checker established |
+|---|---|
+| `matched` | The requested comparisons succeeded. Look up `Send_NAME` in `sendAgreements` for fields, expressions and source lines. |
+| `not-requested` | No `--require Send_NAME` was supplied for this predicate. This says nothing about whether the checker could establish it. |
+| `unverified` | A comparison was requested but the batch did not establish all requested rules. Read `diagnostics`. |
+
+Multiple lowered sends can refer to the same line in a task. Agreement concerns source expressions and can hold even when a separate temporal property fails. Always check the overall `status` too. For existing schema 1 clients, `runtimeOnly` retains the original name, target and line of **every** executable predicate outside TLC, including those also checked in source.
 
 ### Checking an outgoing argument
 
@@ -291,7 +299,7 @@ A [named predicate](../QUICKSTART.md#enforcing-an-exchange) observes a send, emi
 
 The optional `from Port.call(first, second)` on a worker send binds the current queued item and optionally the remaining item as an `Option`. The compiler checks the local interface and selector types. The runtime looks up the batch in the same transaction. Direct transition tests that exercise such predicates supply a fourth argument to `protocol.decision`, the remaining queued prefix (`operation`, `head`, `tail`).
 
-A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, passes TLC and fails execution before the first cancellation is queued. `gamma verify --json` separates `runtimeOnly` from `claims`. Requiring an invariant with the same name still fails if the invariant is absent. Direct calls to a pure transition require the caller to run `protocol.decision(version, step, context)` separately.
+A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, passes TLC and fails execution before the first cancellation is queued. `gamma verify --json` separates [`runtimeChecks`](#checking-each-construction) from `claims`. Requiring an invariant with the same name still fails if the invariant is absent. Direct calls to a pure transition require the caller to run `protocol.decision(version, step, context)` separately.
 
 ## Checking a contract
 

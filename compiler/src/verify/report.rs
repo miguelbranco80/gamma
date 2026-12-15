@@ -38,6 +38,14 @@ impl Report<'_> {
         }))
     }
 
+    fn send_check(&self, name: &str) -> (&'static str, Option<&forward::Agreement>) {
+        if !self.requested_sends.contains(name) { return ("not-requested", None); }
+        match self.agreements.iter().find(|a| a.name.strip_prefix("Send_") == Some(name)) {
+            Some(a) => ("matched", Some(a)),
+            None => ("unverified", None),
+        }
+    }
+
     pub(super) fn json(&self) -> String {
         let claims = list(self.claims.iter().map(|(name, line)| {
             let status = if self.failed.as_ref() == Some(name) {
@@ -53,8 +61,13 @@ impl Report<'_> {
                 string(name), string(file)
             )
         }));
-        let enforced = list(self.enforced.iter().map(|(name, target, line)| {
-            format!(r#"{{"name":{},"target":{},"line":{line}}}"#, string(name), string(target))
+        // Schema 1 callers use runtimeOnly for all executable rules outside TLC.
+        // Preserve those rows exactly. runtimeChecks also records the source comparison.
+        let enforced = |legacy| list(self.enforced.iter().map(|(name, target, line)| {
+            let extra = if legacy { String::new() } else {
+                format!(r#","sendCheck":{}"#, string(self.send_check(name).0))
+            };
+            format!(r#"{{"name":{},"target":{},"line":{line}{extra}}}"#, string(name), string(target))
         }));
         let assumptions = list(self.assumptions.iter().map(|(name, text, line)| {
             format!(
@@ -92,7 +105,7 @@ impl Report<'_> {
         format!(
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
-                r#""witnesses":{},"runtimeOnly":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
+                r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
                 r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
@@ -102,7 +115,8 @@ impl Report<'_> {
             diagnostics,
             trace,
             witnesses,
-            enforced,
+            enforced(true),
+            enforced(false),
             list(self.agreements.iter().map(|a| a.json())),
             assumptions,
             list(self.fairness.iter().map(|s| string(s))),
@@ -188,11 +202,10 @@ impl Report<'_> {
             }
         }
         for (name, target, line) in &self.enforced {
-            if let Some(checked) = self.agreements.iter().find(|a| a.name.strip_prefix("Send_") == Some(name)) {
-                println!("  L{line} {name} on {target} (runtime enforced)");
-                println!("    {}",checked.summary());
-            } else {
-                println!("  L{line} {name} on {target} (runtime only)");
+            let (status, checked) = self.send_check(name);
+            println!("  L{line} {name} on {target} (runtime rule, source check {})", status.replace('-', " "));
+            if let Some(agreement) = checked {
+                println!("    {}", agreement.summary());
             }
         }
         for (name, text, _) in &self.assumptions {

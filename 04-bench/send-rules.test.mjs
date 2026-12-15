@@ -70,6 +70,10 @@ test("request equality checks named arguments, a saved alias and both sends on a
   assert.match(report.replay, /--require 'Send_exact'/);
   assert.equal(report.sendAgreements.length, 1);
   const [a] = report.sendAgreements;
+  assert.deepEqual(report.runtimeChecks, report.runtimeOnly.map(r => ({
+    ...r, sendCheck: r.name === "exact" ? "matched" : "not-requested",
+  })));
+  assert.deepEqual(report.runtimeOnly.map(r => Object.keys(r)), Array(2).fill(["name", "target", "line"]));
   assert.deepEqual(a.equalities, [
     { field: "orderId", equals: ["arg", "id"] }, { field: "units", equals: ["arg", "amount"] },
   ]);
@@ -88,6 +92,10 @@ test("one wrong incoming path keeps the id but loses the amount", async t => {
   const { report } = verify(changed, null, "unverified", ...requireRule);
   assert.equal(report.diagnostics[0].code, "E0825");
   assert.match(report.diagnostics[0].message, /API.assess.units.*unknown/);
+  assert.equal(report.runtimeChecks.find(r => r.name === "exact").sendCheck, "unverified");
+  const batch = verify(changed, null, "unverified", "--require", "Send_same_id", ...requireRule).report;
+  assert.deepEqual(batch.sendAgreements, []);
+  assert.deepEqual(batch.runtimeChecks.map(r => r.sendCheck), ["unverified", "unverified"]);
   const client = await build();
   assert.equal((await outcome(client, false)).length, 2);
   await assert.rejects(outcome(client, true), /Contract exact failed/);

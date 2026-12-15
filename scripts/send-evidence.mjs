@@ -57,11 +57,20 @@ export function sendCoverage(name, report) {
   const selected = Object.entries(expected[name] ?? {});
   const rows = report?.sendAgreements ?? [];
   if (!Array.isArray(rows) || rows.length !== selected.length) return null;
+  // Runtime predicates also appear in the legacy schema-1 list. A successful
+  // bounded run must link precisely the rules we selected to source checks.
+  if (!Array.isArray(report?.runtimeOnly) || !Array.isArray(report.runtimeChecks)) return null;
+  const names = new Set(selected.map(([rule]) => rule));
+  if (report.runtimeOnly.some(row => !row || typeof row.name !== "string") ||
+      new Set(report.runtimeOnly.map(r => r.name)).size !== report.runtimeOnly.length ||
+      !isDeepStrictEqual(report.runtimeChecks, report.runtimeOnly.map(row => ({
+        ...row, sendCheck: names.has(row.name) ? "matched" : "not-requested",
+      })))) return null;
   let sites = 0, comparisons = 0;
   for (const [rule, [target, count, fields]] of selected) {
     const row = rows.find(r => r?.name === "Send_" + rule);
     if (!row || row.target !== target || !Number.isSafeInteger(row.line) || row.line <= 0 ||
-        !Array.isArray(report.runtimeOnly) || !report.runtimeOnly.some(r =>
+        !report.runtimeChecks.some(r =>
           r.name === rule && r.target === target && r.line === row.line) ||
         typeof report.replay !== "string" || !report.replay.includes("--require 'Send_" + rule + "'") ||
         !Array.isArray(row.sites) || row.sites.length !== count ||

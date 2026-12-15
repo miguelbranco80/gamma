@@ -12,6 +12,7 @@ test("CI requires the named claims in the evidence it publishes", () => {
     inputCoverage: { states: 12, edges: 22, inputs: 15, invariantChecks: 12, progressChecks: 0, witnessSteps: 1, openGuards: [] },
     witnesses: [{ name: "Reach_ready", status: "reached", trace: [{ event: "init" }] }],
     runtimeOnly: [{ name: "destination", target: "Store.save", line: 7 }],
+    runtimeChecks: [{ name: "destination", target: "Store.save", line: 7, sendCheck: "not-requested" }],
     claims: [{ name: "Inv_safe", line: 8, status: "bounded" }], diagnostics: [],
     assumptions: [], weakFairness: ["timer"], limitations: ["single"], bounds: { instances: 1, maxDeferred: 2 } };
   const good = modelCoverage(program, report);
@@ -31,6 +32,7 @@ test("CI requires the named claims in the evidence it publishes", () => {
     { inputCoverage: { ...report.inputCoverage, witnessSteps: 0 } },
     { inputCoverage: { ...report.inputCoverage, progressChecks: undefined } },
     { claims: report.claims.concat({ name: "Live_ready", status: "bounded", line: 9 }) },
+    { runtimeChecks: [{ ...report.runtimeChecks[0], sendCheck: "matched" }] },
     { runtimeOnly: [] }, { runtimeOnly: [{ name: "destination", target: "Other.save", line: 7 }] },
     { claims: [] }, { claims: report.claims.concat(report.claims) }, { limitations: [] },
     { claims: [{ ...report.claims[0], status: "unverified" }] },
@@ -306,6 +308,8 @@ test("the archive has to show both source arguments for every printed job", () =
   const good = {
     sendAgreements: [first, second],
     runtimeOnly: [first, second].map(({ name, target, line }) => ({ name: name.slice(5), target, line })),
+    runtimeChecks: [first, second].map(({ name, target, line }) =>
+      ({ name: name.slice(5), target, line, sendCheck: "matched" })),
     replay: "gamma verify print.gamma --require 'Send_correct_job' --require 'Send_correct_lookup'",
   };
   assert.deepEqual(requireSends("PrintJob"), ["--require", first.name, "--require", second.name]);
@@ -321,6 +325,11 @@ test("the archive has to show both source arguments for every printed job", () =
     r => { r.sendAgreements[0].equalities[0].equals[1] = "content"; },
     r => { r.sendAgreements[1].target = "Spool.create"; },
     r => { r.runtimeOnly[1].line--; },
+    r => { delete r.runtimeChecks; },
+    r => { r.runtimeChecks[0].sendCheck = "not-requested"; },
+    r => { r.runtimeChecks[1].sendCheck = "unverified"; },
+    r => { r.runtimeChecks[1].name = r.runtimeChecks[0].name; },
+    r => { r.runtimeOnly.push(r.runtimeOnly[0]); r.runtimeChecks.push(r.runtimeChecks[0]); },
     r => { r.replay = "gamma verify print.gamma"; },
   ]) {
     const bad = structuredClone(good);

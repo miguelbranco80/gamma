@@ -58,7 +58,7 @@ compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
 node --test 04-bench/send-rules.test.mjs scripts/evidence.test.mjs
 ```
 
-[CI](send-evidence.mjs) names the operations, fields, lowered construction counts and expected expressions independently of the application. Seven programs currently have twenty [source checks](../compiler/README.md#checking-each-construction). A retry can make one line appear twice. The thirty-nine constructions have sixty-six comparisons in total. A record equality counts once. Read `sendAgreements` in the program's `report.json`.
+[CI](send-evidence.mjs) names the operations, fields, lowered construction counts and expected expressions independently of the application. Seven programs currently have twenty [source checks](../compiler/README.md#checking-each-construction). A retry can make one line appear twice. The thirty-nine constructions have sixty-six comparisons in total. A record equality counts once. In the program’s `report.json` look for `runtimeChecks[].sendCheck` equal to `matched`, then read `sendAgreements`. CI compares both against its review list and checks that older consumers see the same runtime rules.
 
 This check assumes a fresh instance, successful evaluation and faithful execution. The runtime still enforces the predicate. The [fee theorem](../04-bench/exp4-payments/proof/Rule.lean.in) independently states the amount due. An edit to the fee helper can preserve every equality between callers and guards yet fail that theorem and CI’s expected expression.
 
