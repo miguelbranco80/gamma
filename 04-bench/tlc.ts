@@ -3,6 +3,7 @@
 // that result by reproducing it one property at a time in the same model.
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import type { TraceStep } from "@gamma/runtime";
 import { runTlc, tlcSummary } from "@gamma/cli/tlc.mjs";
 
 export function modelCheck(jar: string, model: string, config: string) {
@@ -33,4 +34,21 @@ export function modelCheck(jar: string, model: string, config: string) {
     }
   }
   return all;
+}
+
+// The transition reads its input frame, even when it discards that
+// frame's absolute cutoff. A late timer may carry a much earlier due time.
+export function pastCutoff(before: TraceStep, decision: TraceStep, field: string): boolean {
+  const value = before.stateValue;
+  if (value && typeof value === "object" && Object.hasOwn(value, field)) {
+    const cutoff = (value as Record<string, unknown>)[field];
+    const now = decision.nowMs;
+    if (typeof cutoff !== "number" || !Number.isSafeInteger(cutoff) ||
+        now === undefined || !Number.isSafeInteger(now)) {
+      throw new Error("Missing deadline or observation time on " + decision.eventKind);
+    }
+    return now >= cutoff;
+  }
+  // Compatibility with synthetic traces that only supply a cutoff flag.
+  return decision.pastSafeUntil || decision.eventKind.endsWith("::Expired");
 }

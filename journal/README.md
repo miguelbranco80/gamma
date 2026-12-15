@@ -170,3 +170,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 104. [The same states, two fewer transitions](2026-12-15-same-states.md) catches a missing late payment with the same reachable states and all six invariants passing.
 105. [The next timer is a new obligation](2026-12-15-the-next-timer.md) compares repeated resets, cancellation and one-shot retirement with the SQLite rows.
 106. [Retrying after expiry](2026-12-15-retrying-after-expiry.md) records the first shipping example that failed the stronger timer model.
+107. [The clock on the way out](2026-12-15-clock-on-exit.md) recovers the instant a transition discarded its deadline and tests both sides of equality.

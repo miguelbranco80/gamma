@@ -15,7 +15,7 @@ For a smaller starting point, [run the four-state payout](intro/README.md) with 
    - **Fail-fast cancellation:** if `Budget` fails while `Compliance` hangs, `Checking` enters `Draining`, cancels only `Compliance`, and fences off late replies.
    - **Torture Test A / A2 (`v1 -> v2` live upgrade):** upgrades a real SQLite row mid-`Checking` (after `Budget` finished, while `Compliance` is still in flight), preserves the original 30s `CheckTimedOut` deadline and buffered early `Approve`, and fences duplicate old `v1` replies.
    - **Torture Test B (8-day outage > 7-day bank key window):** crashes after bank payout #1, restarts 8 days later when the bank returns `NotFound` for the pruned key, checks `now >= p.safe_until`, and routes to `NeedsReconciliation` with **zero second payout**.
-   - **Single-source TLA+ / TLC + SQLite Trace Validation (`B_impl <= B_spec`):** generates `PayoutFlow.tla` (multi-send set outbox + per-slot `lin_budget`/`lin_compliance` tracking), checks 5 safety invariants + 4 temporal liveness properties, kills 4 TLC mutant groups (`PT1`–`PT4`), and replays 5 real SQLite runs plus an adapter mutant (`PTV1`) against `PayoutFlow.tla` in TLC.
+   - **Single-source TLA+ / TLC + SQLite Trace Validation (`B_impl <= B_spec`):** generates `PayoutFlow.tla` (multi-send set outbox + per-slot `lin_budget`/`lin_compliance` tracking), checks 5 safety invariants + 4 temporal liveness properties, kills 4 TLC mutant groups (`PT1`–`PT4`), and replays 6 real SQLite runs plus an adapter mutant (`PTV1`) against `PayoutFlow.tla` in TLC.
 
 ## Layout
 
@@ -28,7 +28,7 @@ For a smaller starting point, [run the four-state payout](intro/README.md) with 
 | `ts-baseline/payout-flow.ts` | Fair exhaustive TypeScript baseline (590 lines) with `assertNever` and `migrateBaselineV1ToV2` on the exact same `@gamma/runtime` runner |
 | `tests/torture-and-parity.test.ts` | Torture Tests A, A2, B, fail-fast parallel cancel, bank retries, FIFO replay and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | Mutants `P1`–`P6`: `sealed type` (`E0503`), expression type-checker (`E0110`), `where` refinements (`E0109` + `RefinementError`), deciding parallel leak (`E0204` vs `tsc`), cross-type close (`E0207`), borrowing `if let` soundness (`E0209` + `E0606`) |
-| `tests/verify-tla.test.ts` | Drain refactor, clean TLC run, 4 TLC mutant groups (`PT1`–`PT4`), 5 real SQLite trace validations (`B_impl <= B_spec`), and two negative cases (lost replay and adapter mutant `PTV1`) |
+| `tests/verify-tla.test.ts` | Drain refactor, clean TLC run, 4 TLC mutant groups (`PT1`–`PT4`), 6 real SQLite trace validations (`B_impl <= B_spec`), and three negative cases (changed decision time, lost replay and adapter mutant `PTV1`) |
 
 The [correlation tests](tests/correlation.test.ts) also check what is still running at an idempotent recipient after `Cancel`. This caught a [wrong-job edit](../../journal/2026-12-14-wrong-cancellation.md) that left the generated model unchanged.
 
@@ -69,7 +69,7 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 | [Delivery checks](tests/correlation.test.ts) | 4 / 4 | Cancellation at the recipient, wrong operation, missing generation, mixed channels, early or renamed timer, older worker and subsequent valid replies |
 | `tests/torture-and-parity.test.ts` | 8 / 8 | Torture A, A2, B, fail-fast cancellation, five-attempt limit, stable bank arguments, invalid then valid deferred approvals and 4 TS-vs-Gamma parity scenarios |
 | `tests/language-mutants.test.ts` | 7 / 7 | Computed amount rollback and integer fees, `P1` (`E0503`), `P2` (`E0110`), `P3` (`E0109` + `RefinementError`), `P4` (`E0204` caught while strict `tsc` exits 0), `P5` (`E0207`), `P6` (`E0209` + `E0606` borrowing `if let` soundness) |
-| `tests/verify-tla.test.ts` | 9 / 9 | Two drain regressions, clean TLC (no deadlocks, 5 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT4` caught by TLC; 5 real SQLite traces validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
+| `tests/verify-tla.test.ts` | 9 / 9 | Two drain regressions, clean TLC (no deadlocks, 5 invariants, 4 liveness properties and an independent retry policy); `PT1`–`PT4` caught by TLC; 6 real SQLite traces including a 5-second timer processed at the 6-day cutoff validated against `PayoutFlow.tla`; adapter mutant `PTV1` rejected (`Deadlock reached`) |
 
 - Compiler latencies on `payout.gamma`: `gamma check` `~1.0ms`, `gamma build` `~1.3ms`, `gamma tla` `~1.3ms`.
 

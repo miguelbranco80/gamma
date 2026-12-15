@@ -44,8 +44,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Timer renewal, retirement and cancellation.** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
-- [ ] **Manual retries after the scheduler cutoff.** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
+- [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
+- [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
 - [ ] **Losing the instant on a transition to another state.** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.
 - [ ] **Replaying a deferred timer.** SQLite consumes the timer and queues its event. The bounded FIFO covers caller events. [The verifier](compiler/src/codegen_tla/timers.rs) refuses to export this combination with `E0817`.
 

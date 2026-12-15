@@ -151,3 +151,21 @@ test("a legacy public event cannot bypass a colliding timer deadline", t => {
   const timer = store.findDueTimers("one", now)[0]!;
   assert.equal(store.dispatchEvent(machine, "one", { kind: "Expired", timerId: timer.timerId }).state.tag, "Done");
 });
+
+test("a trace keeps the decision clock when its callback runs after the outer transaction", t => {
+  let now = 17;
+  const readings: Array<number | undefined> = [];
+  const store = new SqliteGammaStore({
+    dbPath: ":memory:", bootId: "clock", nowMs: () => now,
+    onTrace(s) { readings.push(s.nowMs); },
+  });
+  t.after(() => store.close());
+  store.withTransaction(() => {
+    store.createInstance(example, "a", 1);
+    now = 27;
+    store.createInstance(example, "b", 2);
+    now = 37;
+    assert.deepEqual(readings, []);
+  });
+  assert.deepEqual(readings, [17, 27]);
+});

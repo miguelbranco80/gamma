@@ -1,10 +1,11 @@
 // Runtime Trace Validation (B_impl <= B_spec):
 // Records REAL committed transitions from the `node:sqlite` runner executing `gammaGeneratedScheduler`,
 // then replays each recorded SQLite trace against the generated `TaskScheduler.tla` spec inside TLC.
-// Closes the compiler/adapter trust gap: if codegen OR the SQLite runner diverges from the TLA+ model,
-// TLC rejects the trace with Deadlock at the exact divergent step!
+// Compare the observed fields of this run. Unrecorded data and other
+// executions are outside the claim.
 
 import assert from "node:assert/strict";
+import { pastCutoff } from "../../tlc.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,7 +46,7 @@ function normalizeTrace(raw: readonly TraceStep[]): TlaTraceEntry[] {
     }
     // If real wall-clock crossed `safe_until` before this step (e.g., Expired or post-safe probe),
     // insert the environment step `__clock_past_safe` before the transition!
-    const needsClockAdvance = !crossedSafe && (s.pastSafeUntil || s.eventKind.endsWith("::Expired"));
+    const needsClockAdvance = !crossedSafe && pastCutoff(raw[i - 1]!, s, "safeUntilMs");
     if (needsClockAdvance) {
       const prev = out[out.length - 1]!;
       out.push({
@@ -72,6 +73,14 @@ function validateTraceInTlc(label: string, rawTrace: readonly TraceStep[]): { ok
   assert.ok(entries.length >= 2, `trace ${label} must have at least 2 states`);
 
   const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "gamma-trace-"));
+  try {
+    return replayInTlc(entries, workDir);
+  } finally {
+    fs.rmSync(workDir, { recursive: true, force: true });
+  }
+}
+
+function replayInTlc(entries: TlaTraceEntry[], workDir: string) {
   fs.copyFileSync(path.join(TLA_DIR, "TaskScheduler.tla"), path.join(workDir, "TaskScheduler.tla"));
 
   const tlaRecords = entries
@@ -142,7 +151,7 @@ INVARIANT Inv_completed_requires_approval
 }
 
 describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified against generated TaskScheduler.tla", () => {
-  it("validates 5 real SQLite scenarios against TaskScheduler.tla in TLC", async () => {
+  it("validates 6 real SQLite scenarios against TaskScheduler.tla in TLC", async () => {
     const scenarios: Array<{
       name: string;
       run: (ctx: {
@@ -201,6 +210,24 @@ describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified
         },
       },
       {
+        name: "manual-retry-at-cutoff",
+        run: async ({ runner, advance, setSend }) => {
+          setSend(async c => {
+            assert.equal(c.kind, "ChildRuntime.cancel_child");
+            return { tag: "Drained" };
+          });
+          runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: some(60_000) });
+          for (const ms of [20_000, 20_000, 19_999]) {
+            advance(ms);
+            assert.equal(runner.dispatch("t1", { kind: "RetryChild" }).state.tag, "Running");
+          }
+          advance(1);
+          assert.equal(runner.dispatch("t1", { kind: "RetryChild" }).state.tag, "Draining");
+          await runner.pumpUntilQuiescent("t1");
+          assert.equal(runner.getState("t1")?.state.tag, "TimedOut");
+        },
+      },
+      {
         name: "safe-until-expiry-draining",
         run: async ({ runner, advance, setSend }) => {
           setSend(async (c) => (c.kind === "ChildRuntime.cancel_child" ? { tag: "Drained" } : { tag: "Done", value: "x" }));
@@ -238,6 +265,15 @@ describe("Runtime trace validation (B_impl <= B_spec): real SQLite runs verified
       });
       store.close();
 
+      if (sc.name === "manual-retry-at-cutoff") {
+        const index = trace.findIndex(s => s.stateTag === "Draining");
+        assert.equal(trace[index]!.nowMs, 1_060_000);
+        assert.equal(trace[index]!.pastSafeUntil, false); // no deadline in Draining
+        const early = trace.map((s, i) => i === index ? { ...s, nowMs: 1_059_999 } : s);
+        const tampered = validateTraceInTlc("manual-retry-early", early);
+        assert.equal(tampered.ok, false);
+        assert.match(tampered.output, /Deadlock reached/);
+      }
       const res = validateTraceInTlc(sc.name, trace);
       assert.equal(res.ok, true, `Trace validation failed for scenario "${sc.name}":\n${res.output}`);
     }

@@ -32,6 +32,8 @@ export interface TraceStep {
   readonly activeOutboxKind: string;
   readonly activeOutboxKinds?: readonly string[];
   readonly slotTarget: string;
+  /** The clock read used by this decision, including replay in the same transaction. */
+  readonly nowMs?: number;
   readonly pastSafeUntil: boolean;
   readonly stateValue?: unknown;
 }
@@ -177,6 +179,7 @@ export class SqliteGammaStore {
       activeOutboxKinds,
       slotTarget,
       pastSafeUntil,
+      nowMs: now,
       stateValue: structuredClone(val),
     });
   }

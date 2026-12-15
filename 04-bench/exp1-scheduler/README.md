@@ -122,7 +122,7 @@ Clean up demo DB files afterwards with `rm -f /tmp/gamma-scheduler.sqlite*`.
 
 - **45 / 45 automated tests pass**
   - `npm test` (**34/34**): `runner.test.ts` (6/6), `parity.test.ts` (5/5), `mutants.test.ts` (17/17), `obligation-edit.test.ts` (2/2), `boundary-drift.test.ts` (4/4 — renaming an external reply or event payload in `scheduler.gamma` breaks `tsc` directly in `src/server.ts`; typed errors; graceful shutdown preserving `Dispatched` outbox rows).
-  - `npm run verify:tla` (**8/8**) covers `verify-tla.test.ts` (5/5 — clean spec + 4 mutants passing `gamma check` caught by TLC) and `trace-validate.test.ts` (3/3 — 5 real SQLite traces validated against `TaskScheduler.tla` + 2 divergent trace/adapter mutants rejected by TLC).
+  - `npm run verify:tla` (**8/8**) covers `verify-tla.test.ts` (5/5 — clean spec + 4 mutants passing `gamma check` caught by TLC) and `trace-validate.test.ts` (3/3 — 6 real SQLite traces including retry at the cutoff, with a changed clock and two divergent trace or adapter edits rejected by TLC).
   - `npm run test:app` (**3/3**): HTTP happy path + early deferred `Approve` + `eventId` dedup; mid-flight `Cancel` -> durable `Draining` + late `/run` fencing; real OS `SIGKILL` (`kill -9`) across two Node processes on one SQLite WAL file recovering with `runCount === 1`.
 - **Deciding edit (`ForceCancel` stranding a live child):**
   - Strict `tsc --noEmit` on `ts-baseline`: **exits `0`** (silently compiles the orphaned-child bug).

@@ -90,6 +90,8 @@ The checks assume a trustworthy context and compiler. They cannot retract an eff
 
 New instances record the owning machine alongside the envelope. A managed pump scans its own instances and rejects attempts to drive another machine. Rows from older stores without an owner still support the original single-machine deployment. Identify their owners before combining machines in an existing store.
 
+For verification, `onTrace` receives a detached `TraceStep` for each committed transition. `nowMs` is the clock read by the decision, including replay within that transaction. The callback may run later. On timer delivery this can also be later than the due time. Compare the decision clock against the deadline in the **previous** frame when the transition discards it. The legacy `pastSafeUntil` flag inspects only the resulting payload. See [the two replay checks](../04-bench/tlc.ts).
+
 `store.withTransaction(fn)` accepts synchronous work. Nested store operations use SQLite savepoints. A failure can discard an inner group, and an outer rollback discards every enclosed commit. Trace callbacks receive detached copies in order after the outer commit. A failed observer can be reported through `onTraceError`. Hooks must supply their own delivery guarantees.
 
 From the root, run `npm --workspace @gamma/runtime run check:ts` and `npm --workspace @gamma/runtime test`.

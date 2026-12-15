@@ -5,12 +5,12 @@
 //        - PT2: Approval bypass (`Checking` jumps directly to `Paid` after second `Pass`) -> `Inv_paid_requires_approval` fails
 //        - PT3: `Draining` livelock (re-sends cancel and stays in `Draining` on `Drained`) -> `Live_draining_eventually_finishes` fails
 //        - PT4: Re-entry loses the pending sibling. A redundant send outlives its handle.
-//   3. Runtime Trace Validation (`B_impl <= B_spec`): 5 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
+//   3. Runtime Trace Validation (`B_impl <= B_spec`): 6 REAL SQLite runs replayed step-by-step against `PayoutFlow.tla`
 //      in TLC, verifying `state`, `lin_budget`, `lin_compliance`, `outbox` (set), and `slot_target` at every transition.
 //   4. Real `SqliteGammaStore` adapter mutant dropping outbox insert on `Budget::Fail` -> REJECTED by TLC (`Deadlock reached`).
 
 import assert from "node:assert/strict";
-import { modelCheck } from "../../tlc.ts";
+import { modelCheck, pastCutoff } from "../../tlc.ts";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -126,7 +126,7 @@ function normalizePayoutTrace(raw: readonly TraceStep[]): PayoutTlaTraceEntry[] 
       continue;
     }
 
-    const needsClockAdvance = !crossedSafe && (s.pastSafeUntil || s.eventKind.endsWith("::Expired"));
+    const needsClockAdvance = !crossedSafe && pastCutoff(raw[i - 1]!, s, "safeUntil");
     if (needsClockAdvance) {
       const prev = out[out.length - 1]!;
       out.push({
@@ -510,7 +510,7 @@ external Host {`)
     assert.match(res.tlcOutput, /Live_draining_eventually_finishes/);
   });
 
-  it("Runtime trace validation (B_impl <= B_spec): 5 real SQLite PayoutFlow runs verified against PayoutFlow.tla", async () => {
+  it("Runtime trace validation (B_impl <= B_spec): 6 real SQLite PayoutFlow runs verified against PayoutFlow.tla", async () => {
     const scenarios: Array<{
       name: string;
       run: (ctx: {
@@ -581,6 +581,31 @@ external Host {`)
         },
       },
       {
+        name: "retry-timer-pumped-at-cutoff",
+        run: async ({ runner, advance, setSend }) => {
+          let paid = 0;
+          setSend(async ({ kind }) => {
+            if (kind === "Checks.run_budget" || kind === "Checks.run_compliance") return { tag: "Pass" };
+            if (kind === "Bank.bank_payout") {
+              paid++;
+              return { tag: "TimedOut" };
+            }
+            if (kind === "Bank.bank_lookup") return { tag: "NotFound" };
+            throw new Error(kind);
+          });
+          runner.create("p1", { req: "p1", amount: 500 });
+          await runner.pumpUntilQuiescent("p1");
+          runner.dispatch("p1", { kind: "Approve", payload: { who: "bob", sig: "sig:p1:bob", epoch: 1 } });
+          await runner.pumpUntilQuiescent("p1");
+          assert.equal(runner.getState("p1")?.state.tag, "RetryWait");
+          // The timer was eligible after five seconds. The worker returned six days later.
+          advance(6 * DAY_MS);
+          await runner.pumpUntilQuiescent("p1");
+          assert.deepEqual(runner.getState("p1")?.state, { tag: "NeedsReconciliation", value: "payout:p1" });
+          assert.equal(paid, 1);
+        },
+      },
+      {
         name: "8-day-outage-reconciling-needs-reconciliation",
         run: async ({ runner, advance, setSend }) => {
           setSend(async (c) => {
@@ -634,6 +659,17 @@ external Host {`)
 
       const res = validatePayoutTraceInTlc(sc.name, trace);
       assert.equal(res.ok, true, `Trace validation failed for scenario "${sc.name}":\n${res.output}`);
+      if (sc.name === "retry-timer-pumped-at-cutoff") {
+        const final = trace.at(-1)!;
+        assert.equal(final.eventKind, "RetryNow");
+        const cutoff = 1_000_000 + 6 * DAY_MS;
+        assert.equal(final.nowMs, cutoff);
+        assert.equal(final.pastSafeUntil, false);
+        const early = [...trace.slice(0, -1), { ...final, nowMs: cutoff - 1 }];
+        const tampered = validatePayoutTraceInTlc("early-cutoff", early);
+        assert.equal(tampered.ok, false);
+        assert.match(tampered.output, /Deadlock reached/);
+      }
       if (sc.name === "two-early-approvals") {
         const replays = trace.filter((step) => step.phase === "Replay");
         assert.deepEqual(replays.map((step) => step.stateTag), ["WaitingApproval", "Paying"]);
