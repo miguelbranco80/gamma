@@ -215,3 +215,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 149. [When two sends agree](2026-12-15-same-expression.md) distinguishes a known field from a known record and keeps both local and remote constructions in one analysis.
 150. [Before the runtime guard](2026-12-15-before-the-guard.md) checks every construction against a requested equality and demonstrates a wrong fee shared by the rule and implementation.
 151. [Which file defines this helper?](2026-12-15-who-owns-the-call.md) fixes a compiled request that called the importer’s function and checks a second dependency with the same module name.
+152. [What is in the handle?](2026-12-15-facts-by-case.md) checks the approved request and all cancellation paths, and measures where the analysis still has to stop.

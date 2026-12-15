@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { read } from "./delivery-audit/fixture.mjs";
 import { createRunner, SqliteGammaStore } from "@gamma/runtime";
 import { project } from "./verify-program.mjs";
 
@@ -145,4 +148,79 @@ test("one source equality can be the only verification request", t => {
     .replace("exact on API.assess", "exact on API.unused");
   const stopped = verify(unused, null, "unverified", ...requireRule).report;
   assert.match(stopped.diagnostics[0].message, /No construction/);
+});
+
+test("all thirteen payout sends agree, changing any one loses its rule", t => {
+  const { verify, dir } = project(t);
+  const source = read("exp2-payout/payout.gamma");
+  writeFileSync(join(dir, "approval.gamma"), read("exp2-payout/approval.gamma"));
+  const rules = {
+    budget_order: ["Checks.run_budget", 1, "req, amount", "req, 1"],
+    compliance_order: ["Checks.run_compliance", 1, "req, amount", "req, 1"],
+    budget_target: ["Checks.cancel_budget", 4, "bh.check_id", "req"],
+    compliance_target: ["Checks.cancel_compliance", 4, "ch.check_id", "req"],
+    authorized_payment: ["Bank.bank_payout", 2, ", amount,", ", 1,"],
+    lookup_target: ["Bank.bank_lookup", 1, "p.key", "req"],
+  };
+  const args = Object.keys(rules).flatMap(name => ["--require", "Send_" + name]);
+  const { report } = verify(source, null, "bounded", ...args);
+  const lines = source.split("\n");
+  assert.equal(report.sendAgreements.length, 6);
+  for (const [name, [target, count, was, now]] of Object.entries(rules)) {
+    const sites = lines.flatMap((text, i) => text.includes("send " + target + "(") ? [i + 1] : []);
+    assert.equal(sites.length, count, target);
+    assert.deepEqual(report.sendAgreements.find(a => a.name === "Send_" + name).sites, sites);
+    for (const line of sites) {
+      const changed = [...lines];
+      changed[line - 1] = changed[line - 1].replace(was, now);
+      assert.notEqual(changed[line - 1], lines[line - 1]);
+      const miss = verify(changed.join("\n"), null, "unverified", ...args).report.diagnostics[0];
+      assert.equal(miss.code, "E0825");
+      assert.equal(miss.line, line);
+      assert.ok(miss.message.includes("Send_" + name));
+    }
+  }
+  for (const [from, to, rule] of [
+    ['req + ":compliance"', 'req + ":budget"', "compliance_target"],
+    ["run_budget(req,", 'run_budget("other",', "budget_order"],
+    ["run_compliance(req,", 'run_compliance("other",', "compliance_order"],
+    ["p.token, amount, p.key,", 'p.token, amount, p.key + ":again",', "authorized_payment"],
+    ["Approval.verify(req,", 'Approval.verify("other",', "authorized_payment"],
+  ]) {
+    const changed = source.replace(from, to);
+    assert.notEqual(changed, source);
+    const miss = verify(changed, null, "unverified", ...args).report.diagnostics[0];
+    assert.equal(miss.code, "E0825");
+    assert.ok(miss.message.includes("Send_" + rule), miss.message);
+  }
+});
+
+test("an imported token can preserve the original request or silently substitute a different one", async t => {
+  const { verify, build, dir } = project(t);
+  const source = read("exp2-payout/payout.gamma");
+  const path = join(dir, "approval.gamma");
+  const original = read("exp2-payout/approval.gamma");
+  const wrong = original.replace("req: req, approver: who", 'req: "other", approver: who');
+  assert.notEqual(wrong, original);
+  writeFileSync(path, wrong);
+  verify(source, null, "bounded");
+  const bad = verify(source, null, "unverified", "--require", "Send_authorized_payment").report;
+  assert.match(bad.diagnostics[0].message, /token.req.*"other"/);
+  const client = await build();
+  assert.equal(client.Approval.verify("r", "a", "sig:r:a", 1).value.req, "other");
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => 19 });
+  t.after(() => store.close());
+  const worker = createRunner(client.payoutFlowMachine, store, {
+    execEmit() {},
+    async execSend({kind}) {
+      assert.match(kind, /^Checks\.run_/);
+      return { tag: "Pass" };
+    },
+  });
+  worker.create("one", {req: "r", amount: 100});
+  await worker.pumpUntilQuiescent("one");
+  assert.throws(() => worker.dispatch("one", {
+    kind: "Approve", payload: {who: "a", sig: "sig:r:a", epoch: 1},
+  }), /Contract authorized_payment failed/);
+  assert.equal(worker.getState("one").state.tag, "WaitingApproval");
 });

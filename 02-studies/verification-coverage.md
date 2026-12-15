@@ -408,3 +408,24 @@ function can agree on an incorrect fee. Checking a fee calculation
 requires a specification independent of the helper. Finally, equality
 of evaluated expressions alone does not establish that evaluation
 terminates or completes without an error.
+## Facts conditional on a constructor
+
+Rival and Mauborgne discuss [trace partitioning](https://www.di.ens.fr/~rival/papers/toplas07.pdf#page=2)
+as a way of keeping distinctions that an early join would discard.
+They consider the precision and cost of representing alternatives and
+choosing which distinctions to retain. A small special case partitions
+a value by its last constructor.
+
+Suppose a check handle is either `Some({ id = order })` or `None`.
+The assertion “a handle exists” is false for one input. The assertion
+“if present, its id equals the order” holds for both. Accumulate the
+set of possible constructors. Within a constructor retain only facts
+true on every incoming path bearing that constructor. A second `Some`
+with a different identifier loses the equality. A failed approval
+carrying a text message has no bearing on the request ID in a successful
+approval.
+
+This particular projection does not preserve a relation between two
+different values. If two optional handles are never present together,
+their separate sets of possible constructors can each still include
+`Some`. A joint invariant needs more information.

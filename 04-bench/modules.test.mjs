@@ -52,7 +52,7 @@ test("an imported helper calls functions in its own file, including inside an en
     match answer { Some(id) => id None => "missing" }
   }`)]) {
     writeFileSync(join(dir, "shipping.gamma"), lib);
-    verify(main, null, "bounded");
+    verify(main, null, "bounded", ...(lib === library ? ["--require", "Send_original"] : []));
     await deliver(await build());
   }
 });
@@ -71,7 +71,7 @@ fn resolve(id: String) -> String { box(id).id }`;
 version 1
 fn resolve(id: String) -> String { "wrong" }`);
   const root = main.replace("version 1", 'version 1\nuse "./other.gamma"');
-  verify(root, null, "bounded");
+  verify(root, null, "bounded", "--require", "Send_original");
   const client = await build();
   assert.equal(client.Lookup.resolve("order"), "wrong");
   await deliver(client);
@@ -83,7 +83,7 @@ fn resolve(id: String) -> String { "wrong" }`);
     "--strict", "--module", "NodeNext", "--target", "ES2023", "--allowImportingTsExtensions",
     "--skipLibCheck", "--types", "node", typed]);
   // Both edges of this diamond load the very same type declaration.
-  verify(root.replace("other.gamma", "nested.gamma"), null, "bounded");
+  verify(root.replace("other.gamma", "nested.gamma"), null, "bounded", "--require", "Send_original");
   await deliver(await build());
   // Different definitions of Package cannot share a TypeScript validator.
   writeFileSync(join(dir, "other.gamma"), shared.replace("id: String }", "id: String, n: Int }")

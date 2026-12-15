@@ -85,11 +85,17 @@ impl Pass<'_> {
                     }
                 }
                 Step::Borrow {
-                    binding, yes, no, ..
+                    binding,
+                    tag,
+                    scrutinee,
+                    yes,
+                    no,
+                    ..
                 } => {
                     let mut branch = env.clone();
                     if let Some(b) = binding {
-                        branch.remove(*b);
+                        let value = Evaluate::new(self.program).origin(scrutinee, env);
+                        branch.insert(b.to_string(), value.payload(tag));
                     }
                     self.steps(yes, &mut branch);
                     self.steps(no, &mut env.clone());
@@ -124,11 +130,14 @@ impl Pass<'_> {
                 self.decision(yes, env.clone());
                 self.decision(no, env);
             }
-            Exit::Case { arms, .. } => {
+            Exit::Case {
+                scrutinee, arms, ..
+            } => {
+                let value = Evaluate::new(self.program).origin(scrutinee, &env);
                 for arm in arms {
                     let mut branch = env.clone();
                     if let Some(b) = arm.binding {
-                        branch.remove(b);
+                        branch.insert(b.to_owned(), value.payload(arm.tag));
                     }
                     self.decision(&arm.body, branch);
                 }
@@ -165,8 +174,9 @@ fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
         let key = to_camel(&p.name);
         init.insert(p.name.clone(), Origin::arg(key));
     }
-    // First discover destinations. Thereafter a known argument can only
-    // be lost. Revisit cycles until no saved field changes, then visit
+    // Discover destinations and possible variants. For any one case a
+    // retained field may lose precision as more paths reach it.
+    // Revisit cycles until no saved field changes, then visit
     // every syntactic send, even in a state with no incoming transition.
     let mut pass = Pass {
         program,

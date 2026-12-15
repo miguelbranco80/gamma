@@ -43,6 +43,7 @@ impl Origin {
                 }
                 format!("{{{}}}", parts.join(", "))
             }
+            Self::Cases(_) => "variant".into(),
             Self::Unknown => "unknown".into(),
         }
     }
