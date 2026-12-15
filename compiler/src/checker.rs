@@ -169,6 +169,13 @@ impl<'a> Checker<'a> {
         self.errors.push(Diagnostic { code, line, message: message.into(), help });
     }
 
+    fn check_binding(&mut self, name: &str, line: usize) {
+        if name == "now" {
+            self.err("E0112", line, "`now` is reserved for the decision clock",
+                Some("Choose another local name, such as `instant`.".into()));
+        }
+    }
+
     fn index_types_from(&mut self, owner_mod: &str, types: &[TypeDecl]) {
         for t in types {
             match t {
@@ -513,6 +520,7 @@ impl<'a> Checker<'a> {
             let mut live: Obligations = BTreeMap::new();
             let mut consumed: Obligations = BTreeMap::new();
             for p in &f.params {
+                self.check_binding(&p.name, p.line);
                 env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
                 if self.is_type_ref_linear(&p.ty) {
                     live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
@@ -964,6 +972,7 @@ impl<'a> Checker<'a> {
             let mut live: Obligations = BTreeMap::new();
             let mut consumed: Obligations = BTreeMap::new();
             if let (Some(fst), Some(bind)) = (from_st, &arm.binding) {
+                self.check_binding(bind, arm.line);
                 env.insert(bind.clone(), self.resolve_variant_payload_ty(&fst.payload));
                 self.populate_live_from_payload(bind, &fst.payload, &mut live);
             } else if let Some(fst) = from_st {
@@ -1092,10 +1101,14 @@ impl<'a> Checker<'a> {
     fn check_machine(&mut self) {
         let Some(machine) = self.prog.machine.as_ref() else { return; };
 
+        for p in &machine.params {
+            self.check_binding(&p.name, p.line);
+        }
         // 1. Check init block (types + purity + linear handle discharge)
         let mut init_env = self.base_machine_env();
         let mut init_live: Obligations = BTreeMap::new();
         for p in &machine.init.params {
+            self.check_binding(&p.name, p.line);
             init_env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
             if self.is_type_ref_linear(&p.ty) {
                 init_live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
@@ -1199,6 +1212,7 @@ impl<'a> Checker<'a> {
             let mut state_env = base_env.clone();
             let mut base_live: Obligations = BTreeMap::new();
             if let Some(bind) = &sb.binding {
+                self.check_binding(bind, sb.line);
                 state_env.insert(bind.clone(), self.resolve_variant_payload_ty(&st_decl.payload));
                 self.populate_live_from_payload(bind, &st_decl.payload, &mut base_live);
             } else {
@@ -1229,6 +1243,7 @@ impl<'a> Checker<'a> {
                 for pat in &on.patterns {
                     if let Some(vp) = self.event_payloads.get(&pat.event_key).cloned() {
                         if let Some(b) = &pat.binding {
+                            self.check_binding(b, pat.line);
                             env.insert(b.clone(), self.resolve_variant_payload_ty(&vp));
                             self.populate_live_from_payload(b, &vp, &mut live);
                         } else {
@@ -1441,6 +1456,7 @@ impl<'a> Checker<'a> {
                     self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
                 }
                 if let Some(b) = bind {
+                    self.check_binding(b, *line);
                     env.insert(b.clone(), Ty::Int);
                 }
                 if let Some(prot) = protected_linear {
@@ -1615,6 +1631,7 @@ impl<'a> Checker<'a> {
     }
 
     fn bind_local(&mut self, name: &str, ty: Ty, line: usize, env: &mut BTreeMap<String, Ty>, live: &mut Obligations) {
+        self.check_binding(name, line);
         if env.get(name).is_some_and(|old| self.is_ty_linear(old) || self.is_ty_linear(&ty)) {
             self.err("E0204", line, format!("cannot shadow linear binding `{}`", name), None);
         }

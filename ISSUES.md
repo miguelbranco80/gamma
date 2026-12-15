@@ -6,8 +6,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
-- [ ] **A state binding resolves to a different input.** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The TypeScript generator and forwarding pass both use a mixture of local names and public field names.
-- [ ] **Distinct wire fields can collapse.** Check for `saved_id` and `savedId` in one record or request and for the corresponding method names on one adapter. The host sees camel case.
+- [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
+- [ ] **Distinct wire fields can collapse.** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
+- [ ] **A local named `now` reads a clock.** The generator resolves references to the decision clock even in a pure helper where it is absent. Reject such bindings (`E0112`).
 
 - [x] **Conflicting handler and migration names (`9b68330`).** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
 

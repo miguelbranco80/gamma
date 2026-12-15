@@ -23,7 +23,7 @@ Names the file, its durable schema version, and imports types and `fn` helpers f
 
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now`), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
-- **Strings** preserve Unicode code points. Use `\"`, `\\`, `\n`, `\r` and `\t` for quotes, backslashes, line feeds, carriage returns and tabs. Unknown escapes are errors. Identifiers use ASCII letters, digits and underscores. Local names keep their exact spelling. In `state Ready(saved_id)`, `saved_id` and a machine parameter `savedId` refer to different values. Public fields use camel case in TypeScript.
+- **Strings** preserve Unicode code points. Use `\"`, `\\`, `\n`, `\r` and `\t` for quotes, backslashes, line feeds, carriage returns and tabs. Unknown escapes are errors. Identifiers use ASCII letters, digits and underscores. Local names keep their exact spelling. In `state Ready(saved_id)`, `saved_id` and a machine parameter `savedId` refer to different values. Public fields use camel case in TypeScript. Putting `saved_id` and `savedId` on the same record would merge them. `E0111` rejects this and equivalent clashes between exported methods. `now` is reserved for the decision clock (`E0112`). A field such as `report.now` is fine.
 - **Record (AND type):**
   ```gamma
   type Payment { key: String, attempts: Nat }

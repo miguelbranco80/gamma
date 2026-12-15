@@ -1181,7 +1181,7 @@ pub(crate) fn to_camel(s: &str) -> String {
     out
 }
 
-fn to_lower_camel(s: &str) -> String {
+pub(crate) fn to_lower_camel(s: &str) -> String {
     let c = to_camel(s);
     let mut chars = c.chars();
     match chars.next() {

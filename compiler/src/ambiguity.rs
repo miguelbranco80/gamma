@@ -1,11 +1,12 @@
 //! Reject competing definitions before a lookup map, TypeScript switch and
 //! TLA+ disjunction can disagree on which one was selected.
+mod names;
 use crate::ast::*;
 use crate::checker::Diagnostic;
 use std::collections::BTreeSet;
 
 pub fn check(p: &Program) -> Vec<Diagnostic> {
-    let mut errors = vec![];
+    let mut errors = names::check(p);
     let mut error = |code, line, message| {
         errors.push(Diagnostic {
             code,
