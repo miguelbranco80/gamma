@@ -48,9 +48,33 @@ fn payload(errors: &mut Vec<Diagnostic>, tag: &str, payload: &VariantPayload) {
 
 pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
+    let libraries = crate::codegen_ts::modules::libraries(p);
     let types = std::iter::once(p)
-        .chain(&p.imported_modules)
+        .chain(
+            libraries
+                .iter()
+                .filter(|lib| lib.declare_types)
+                .map(|lib| lib.program),
+        )
         .flat_map(|m| &m.types);
+    let exports: Vec<_> = p
+        .imported_modules
+        .iter()
+        .zip(&p.imports)
+        .filter(|(m, _)| !m.functions.is_empty())
+        .map(|(m, i)| (m.module_name.clone(), i.line))
+        .chain(
+            p.functions
+                .iter()
+                .map(|f| (to_lower_camel(&f.name), f.line)),
+        )
+        .collect();
+    distinct(
+        &mut errors,
+        "helper exports",
+        exports.iter().map(|(name, line)| (name, *line)),
+        str::to_owned,
+    );
     distinct(
         &mut errors,
         "types",
@@ -104,12 +128,6 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
             }
         }
     }
-    distinct(
-        &mut errors,
-        &p.module_name,
-        p.functions.iter().map(|f| (&f.name, f.line)),
-        to_lower_camel,
-    );
     for f in &p.functions {
         distinct(
             &mut errors,

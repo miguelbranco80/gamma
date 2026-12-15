@@ -33,6 +33,7 @@ fn load_program_recursive(path: &Path, visiting: &mut BTreeSet<PathBuf>) -> Resu
     let src = fs::read_to_string(path).map_err(|e| format!("could not read {}: {}", path.display(), e))?;
     let mut prog = parser::Parser::parse_source(&src).map_err(|e| format!("parse error in {}: {}", path.display(), e))?;
 
+    prog.source_path = Some(canonical.clone());
     let base_dir = path.parent().unwrap_or_else(|| Path::new("."));
     let mut loaded_mods = Vec::new();
     for imp in &prog.imports {

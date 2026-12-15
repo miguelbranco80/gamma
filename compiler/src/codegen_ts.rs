@@ -1,4 +1,5 @@
 mod protocol;
+pub(crate) mod modules;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use crate::ast::*;
@@ -25,14 +26,15 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     // Collect all sealed record names & refinement aliases across imported + current modules
     let mut sealed_records: BTreeSet<String> = BTreeSet::new();
     let mut refined_aliases: BTreeMap<String, (TypeRef, Expr)> = BTreeMap::new();
-    for imp in &prog.imported_modules {
-        collect_type_meta(&imp.types, &mut sealed_records, &mut refined_aliases);
+    let libraries = modules::libraries(prog);
+    for lib in &libraries {
+        collect_type_meta(&lib.program.types, &mut sealed_records, &mut refined_aliases);
     }
     collect_type_meta(&prog.types, &mut sealed_records, &mut refined_aliases);
 
     let has_refinements = !refined_aliases.is_empty();
     let has_result = uses_result(prog);
-    let has_functions = !prog.functions.is_empty() || prog.imported_modules.iter().any(|m| !m.functions.is_empty());
+    let has_functions = !prog.functions.is_empty() || libraries.iter().any(|l| !l.program.functions.is_empty());
     let local = prog.externals.iter().find(|e| e.is_local() &&
         prog.machine.as_ref().is_some_and(|m| m.uses.contains(&e.name)));
 
@@ -86,15 +88,19 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
 
     if has_functions || prog.machine.is_some() {
-        protocol::emit_types(&mut out, prog);
+        protocol::emit_types(&mut out, libraries.iter().filter(|l| l.declare_types).map(|l| l.program).chain(std::iter::once(prog)));
     }
 
     // 1. Emit imported modules (types + namespaced `export const ModuleName = { ... }`)
-    for imp in &prog.imported_modules {
+    for lib in &libraries {
+        let imp = lib.program;
         let _ = writeln!(out, "// --- imported module {} (v{}) ---", imp.module_name, imp.version);
-        emit_type_decls(&mut out, &imp.types, &imp.module_name, &sealed_records);
+        if lib.declare_types {
+            emit_type_decls(&mut out, &imp.types, &lib.name, &sealed_records, Some(&lib.name));
+        }
         if !imp.functions.is_empty() {
-            let _ = writeln!(out, "export const {} = {{", imp.module_name);
+            let visibility = if lib.public { "export " } else { "" };
+            let _ = writeln!(out, "{visibility}const {} = {{", lib.name);
             for f in &imp.functions {
                 let params_s: Vec<String> = f
                     .params
@@ -102,7 +108,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     .map(|p| format!("{}: {}", local_ident(&p.name), ts_type(&p.ty)))
                     .collect();
                 let _ = writeln!(out, "  {}({}): {} {{", to_lower_camel(&f.name), params_s.join(", "), ts_type(&f.ret_ty));
-                emit_checked_fn(&mut out, f, 4, &sealed_records);
+                emit_checked_fn(&mut out, f, 4, &sealed_records, Some(&lib.name));
                 let _ = writeln!(out, "  }},");
             }
             let _ = writeln!(out, "}};\n");
@@ -110,7 +116,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
 
     // 2. Emit current module types & refinement assertions
-    emit_type_decls(&mut out, &prog.types, source_filename, &sealed_records);
+    emit_type_decls(&mut out, &prog.types, source_filename, &sealed_records, None);
 
     // 3. Emit current module pure `fn` helpers
     for f in &prog.functions {
@@ -127,7 +133,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             params_s.join(", "),
             ts_type(&f.ret_ty)
         );
-        emit_checked_fn(&mut out, f, 2, &sealed_records);
+        emit_checked_fn(&mut out, f, 2, &sealed_records, None);
         let _ = writeln!(out, "}}\n");
     }
 
@@ -712,7 +718,7 @@ fn collect_type_meta(
     }
 }
 
-fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sealed_records: &BTreeSet<String>) {
+fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sealed_records: &BTreeSet<String>, scope: Option<&str>) {
     for td in types {
         match td {
             TypeDecl::Record { name, is_sealed, fields, line, .. } => {
@@ -742,7 +748,7 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
                 let base_ts = ts_type(base);
                 let _ = writeln!(out, "export type {} = {};", name, base_ts);
                 if let Some(pred) = refinement {
-                    let pred_ts = emit_expr(pred, sealed_records);
+                    let pred_ts = scoped_expr(pred, sealed_records, scope);
                     let pred_ts = match base.name.as_str() {
                         "Int" => format!("Number.isSafeInteger(self) && ({pred_ts})"),
                         "Nat" => format!("Number.isSafeInteger(self) && self >= 0 && ({pred_ts})"),
@@ -763,7 +769,7 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
     }
 }
 
-fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: &BTreeSet<String>) {
+fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: &BTreeSet<String>, scope: Option<&str>) {
     let pad = " ".repeat(indent);
     for param in &f.params {
         let name = local_ident(&param.name);
@@ -771,28 +777,28 @@ fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: 
         let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{field}\");",
             protocol::shape(&param.ty), f.name);
     }
-    emit_fn_body(out, f, &f.body, indent, sealed_records);
+    emit_fn_body(out, f, &f.body, indent, sealed_records, scope);
 }
 
-fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>) {
+fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>, scope: Option<&str>) {
     let pad = " ".repeat(indent);
     match expr {
         Expr::Block { lets, tail, .. } => {
             for l in lets {
-                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(&l.name), emit_expr(&l.value, sealed_records));
+                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(&l.name), scoped_expr(&l.value, sealed_records, scope));
             }
-            emit_fn_body(out, f, tail, indent, sealed_records);
+            emit_fn_body(out, f, tail, indent, sealed_records, scope);
         }
         Expr::If { cond, then_expr, else_expr, .. } => {
-            let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_fn_body(out, f, then_expr, indent + 2, sealed_records);
+            let _ = writeln!(out, "{}if ({}) {{", pad, scoped_expr(cond, sealed_records, scope));
+            emit_fn_body(out, f, then_expr, indent + 2, sealed_records, scope);
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_fn_body(out, f, else_expr, indent + 2, sealed_records);
+            emit_fn_body(out, f, else_expr, indent + 2, sealed_records, scope);
             let _ = writeln!(out, "{}}}", pad);
         }
         other => {
             let _ = writeln!(out, "{pad}return $values.value<{}>({}, {}, \"{}.result\");",
-                ts_type(&f.ret_ty), protocol::shape(&f.ret_ty), emit_expr(other, sealed_records), f.name);
+                ts_type(&f.ret_ty), protocol::shape(&f.ret_ty), scoped_expr(other, sealed_records, scope), f.name);
         }
     }
 }
@@ -808,7 +814,7 @@ fn uses_result(prog: &Program) -> bool {
                 TypeDecl::Alias { base, .. } => check_tr(base),
             })
     };
-    check_mod(prog) || prog.imported_modules.iter().any(check_mod)
+    check_mod(prog) || prog.imported_modules.iter().any(uses_result)
 }
 
 fn uses_option(prog: &Program) -> bool {
@@ -822,7 +828,7 @@ fn uses_option(prog: &Program) -> bool {
                 TypeDecl::Alias { base, .. } => check_tr(base),
             })
     };
-    check_mod(prog) || prog.imported_modules.iter().any(check_mod)
+    check_mod(prog) || prog.imported_modules.iter().any(uses_option)
 }
 
 fn type_ref_mentions(tr: &TypeRef, target: &str) -> bool {
@@ -866,14 +872,14 @@ fn ts_variant(tag: &str, payload: &VariantPayload) -> String {
     }
 }
 
-fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &BTreeSet<String>) -> String {
+fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &BTreeSet<String>, scope: Option<&str>) -> String {
     match payload {
         TransitionPayload::Unit => format!("{{ tag: \"{}\" }}", tag),
-        TransitionPayload::Expr(e) => format!("{{ tag: \"{}\", value: {} }}", tag, emit_expr(e, sealed_records)),
+        TransitionPayload::Expr(e) => format!("{{ tag: \"{}\", value: {} }}", tag, scoped_expr(e, sealed_records, scope)),
         TransitionPayload::Fields(fs) => {
             let body: Vec<String> = fs
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v, sealed_records)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), scoped_expr(v, sealed_records, scope)))
                 .collect();
             format!("{{ tag: \"{}\", value: {{ {} }} }}", tag, body.join(", "))
         }
@@ -1005,7 +1011,7 @@ fn emit_transition(
     let pad = " ".repeat(indent);
     match tr {
         Exit::Commit { target, payload, line, entered, timer, .. } => {
-            let next_expr = emit_variant_value(&target.tag, payload, sealed_records);
+            let next_expr = emit_variant_value(&target.tag, payload, sealed_records, None);
             let timers = match timer {
                 Some(t) => format!("[{{ name: \"{}\", delayMs: {} }}] as TimerSpec[]", t.event_name, t.duration_ms),
                 None if *entered => "[] as TimerSpec[]".into(),
@@ -1043,12 +1049,17 @@ fn emit_transition(
 }
 
 pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
+    scoped_expr(expr, sealed_records, None)
+}
+
+fn scoped_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&str>) -> String {
+    let emit = |expr: &Expr| scoped_expr(expr, sealed_records, scope);
     match expr {
         Expr::Ident { name, .. } => {
             if name == "now" { "nowMs".to_string() } else { local_ident(name) }
         }
         Expr::Field { base, field, .. } => {
-            format!("{}.{}", emit_expr(base, sealed_records), to_camel(field))
+            format!("{}.{}", emit(base), to_camel(field))
         }
         Expr::IntLit(v, _) => v.to_string(),
         Expr::BoolLit(b, _) => if *b { "true".into() } else { "false".into() },
@@ -1056,7 +1067,7 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
         Expr::RecordLit { type_name, fields, .. } => {
             let fs: Vec<String> = fields
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v, sealed_records)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), emit(v)))
                 .collect();
             if sealed_records.contains(type_name) {
                 format!("({{ {} }} as {})", fs.join(", "), type_name)
@@ -1067,12 +1078,12 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
         Expr::RecordWith { base, updates, .. } => {
             let fs: Vec<String> = updates
                 .iter()
-                .map(|(k, v)| format!("{}: {}", to_camel(k), emit_expr(v, sealed_records)))
+                .map(|(k, v)| format!("{}: {}", to_camel(k), emit(v)))
                 .collect();
-            format!("{{ ...{}, {} }}", emit_expr(base, sealed_records), fs.join(", "))
+            format!("{{ ...{}, {} }}", emit(base), fs.join(", "))
         }
         // A local with no contextual type would widen the discriminant to string.
-        Expr::Variant { tag, payload, .. } => format!("({} as const)", emit_variant_value(tag, payload, sealed_records)),
+        Expr::Variant { tag, payload, .. } => format!("({} as const)", emit_variant_value(tag, payload, sealed_records, scope)),
         Expr::Match { scrutinee, arms, .. } => {
             let mut cases = Vec::new();
             for arm in arms {
@@ -1080,49 +1091,50 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
                     Some(b) => format!("const {} = _m.value; ", local_ident(b)),
                     None => String::new(),
                 };
-                cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit_expr(&arm.body, sealed_records)));
+                cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit(&arm.body)));
             }
-            format!("(() => {{ const _m = {}; switch (_m.tag) {{ {} }} }})()", emit_expr(scrutinee, sealed_records), cases.join(" "))
+            format!("(() => {{ const _m = {}; switch (_m.tag) {{ {} }} }})()", emit(scrutinee), cases.join(" "))
         }
         Expr::If { cond, then_expr, else_expr, .. } => {
             format!(
                 "(({}) ? ({}) : ({}))",
-                emit_expr(cond, sealed_records),
-                emit_expr(then_expr, sealed_records),
-                emit_expr(else_expr, sealed_records)
+                emit(cond),
+                emit(then_expr),
+                emit(else_expr)
             )
         }
         Expr::Block { lets, tail, .. } => {
             let mut body = String::new();
             for l in lets {
-                let _ = write!(body, "const {} = {}; ", local_ident(&l.name), emit_expr(&l.value, sealed_records));
+                let _ = write!(body, "const {} = {}; ", local_ident(&l.name), emit(&l.value));
             }
-            let _ = write!(body, "return {};", emit_expr(tail, sealed_records));
+            let _ = write!(body, "return {};", emit(tail));
             format!("(() => {{ {} }})()", body)
         }
         Expr::UnaryOp { op, expr, .. } => {
             if op == "-" {
-                format!("$arith(\"-\", 0, {})", emit_expr(expr, sealed_records))
+                format!("$arith(\"-\", 0, {})", emit(expr))
             } else {
-                format!("({}({}))", op, emit_expr(expr, sealed_records))
+                format!("({}({}))", op, emit(expr))
             }
         }
         Expr::BinOp { op, lhs, rhs, .. } => {
             // Check even discarded intermediate results. Preserve evaluation order.
             if matches!(op.as_str(), "+" | "-" | "*" | "/") {
                 return format!("$arith({op:?}, {}, {})",
-                    emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
+                    emit(lhs), emit(rhs));
             }
             if matches!(op.as_str(), "==" | "!=") {
                 let negate = if op == "!=" { "!" } else { "" };
                 return format!("({negate}$same({}, {}))",
-                    emit_expr(lhs, sealed_records), emit_expr(rhs, sealed_records));
+                    emit(lhs), emit(rhs));
             }
-            format!("({} {} {})", emit_expr(lhs, sealed_records), op, emit_expr(rhs, sealed_records))
+            format!("({} {} {})", emit(lhs), op, emit(rhs))
         }
         Expr::Call { module, callee, args, .. } => {
-            let as_s: Vec<String> = args.iter().map(|a| emit_expr(a, sealed_records)).collect();
-            match module {
+            let as_s: Vec<String> = args.iter().map(|a| emit(a)).collect();
+            let receiver = module.as_deref().map(|m| modules::qualify(scope, m));
+            match receiver.as_deref().or(scope) {
                 Some(m) => format!("{}.{}({})", m, to_lower_camel(callee), as_s.join(", ")),
                 None => format!("{}({})", to_lower_camel(callee), as_s.join(", ")),
             }

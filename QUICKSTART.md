@@ -21,6 +21,8 @@ use "./auth.gamma"
 ```
 Names the file, its durable schema version, and imports types and `fn` helpers from another `.gamma` file. A file can define a `task`, an explicit `machine` or a pure library.
 
+A helper inside a library calls siblings in that library. Use the module name for calls across files, as in `Approval.verify(...)`. Direct imports that provide functions need distinct exported names. Type names share a generated registry across imports. Two paths to one file reuse its types. Conflicting declarations from different files give `E0111`.
+
 ### 2. Types
 - **Built-ins:** `Int`, `Nat` (≥ 0), `Bool`, `String`, `Duration` (`5s`, `24h`, `6d`), `Instant` (`now`), `Option<T>` (`Some(x)` or `None` — there is no `null`), `Result<T, E>` (`Ok(x)` or `Err(e)`).
 - **Strings** preserve Unicode code points. Use `\"`, `\\`, `\n`, `\r` and `\t` for quotes, backslashes, line feeds, carriage returns and tabs. Unknown escapes are errors. Identifiers use ASCII letters, digits and underscores. Local names keep their exact spelling. In `state Ready(saved_id)`, `saved_id` and a machine parameter `savedId` refer to different values. Public fields use camel case in TypeScript. Putting `saved_id` and `savedId` on the same record would merge them. `E0111` rejects this and equivalent clashes between exported methods. `now` is reserved for the decision clock (`E0112`). A field such as `report.now` is fine.

@@ -363,6 +363,7 @@ impl Parser {
             state_versions.push(schema);
         }
         Ok(Program {
+            source_path: None,
             module_name,
             version,
             imports,

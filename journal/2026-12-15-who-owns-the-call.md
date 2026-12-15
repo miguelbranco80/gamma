@@ -1,0 +1,7 @@
+# Which file defines this helper?
+
+While extending the [request analysis](2026-12-15-before-the-guard.md) to library functions, I tested a library that calls `owner(order)`. The library returned its argument. The importing program defined a function of the same name that returned `"someone-else"`. The source comparison agreed with the library. The generated TypeScript called the importer. The constructed request really did contain the other ID.
+
+The [exporter](../compiler/src/codegen_ts/modules.rs) now resolves helpers against their declaring namespace, including unqualified calls inside arguments, branches and constructors. A direct import keeps its public name. A helper imported through a second file uses a private qualified name. The generated type registry uses a shared dependency’s file identity to keep a single declaration. Two different declarations still cannot occupy one type name.
+
+The [test](../04-bench/modules.test.mjs) checks direct and indirect calls, a helper extracted from its object, and two unrelated files with the same module name in different scopes. Strict TypeScript checking passed. SQLite delivered the original order in each run. Two direct imports with the same exported name and conflicting type declarations fail with `E0111`. All twenty-six tracked Gamma files retained their prior acceptance. The source analysis and this execution test protect different parts of the claim.

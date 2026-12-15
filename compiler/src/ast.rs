@@ -9,6 +9,8 @@ pub struct ImportDecl {
 
 #[derive(Debug, Clone)]
 pub struct Program {
+    /// File identity for shared library declarations. Never emitted.
+    pub source_path: Option<std::path::PathBuf>,
     pub module_name: String,
     pub version: u32,
     pub imports: Vec<ImportDecl>,

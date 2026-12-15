@@ -35,9 +35,9 @@ fn variants(values: &[VariantDecl]) -> String {
     format!("{{ {} }}", entries.join(", "))
 }
 
-pub(super) fn emit_types(out: &mut String, prog: &Program) {
+pub(super) fn emit_types<'a>(out: &mut String, modules: impl Iterator<Item = &'a Program>) {
     let _ = writeln!(out, "const $values = defineValues({{");
-    for module in prog.imported_modules.iter().chain(std::iter::once(prog)) {
+    for module in modules {
         for t in &module.types {
             match t {
                 TypeDecl::Alias {
@@ -196,7 +196,8 @@ pub(super) fn emit(
                 let _ = writeln!(
                     out,
                     "          const {} = ($ctx as {}Context).{name};",
-                    super::local_ident(&arg.name), machine.name
+                    super::local_ident(&arg.name),
+                    machine.name
                 );
             }
             for (binding, param) in rule.bindings.iter().zip(&sig.request) {
