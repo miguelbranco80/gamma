@@ -152,7 +152,8 @@ machine Billing(id: String) uses Bank {
   - **`ignore Event`** — explicitly drop it in this state.
 - **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
   - **`enter State(...)`** — switch state: cancels old timers and marks previous outbox attempts cancelled locally (an external effect may still finish), arms the new state's timer, and replays `defer`red events.
-  - **`stay State(...)`** — stay in the same state: keeps the current timer and pending `send`s alive, and does **not** replay `defer`red events.
+  - **`stay State(...)`** keeps any still-active timer and pending `send`s. It skips deferred replay. A timer that just fired has already been consumed.
+  - `enter` on the same state starts a fresh timer. Repeated entry can postpone expiry forever. The [model](compiler/README.md#assumptions-and-bounds) distinguishes these cases. Deferring a timer blocks TLA+ export (`E0817`).
 - **Branching (`if`, `match`, `if let`):**
   - **`if cond { ... } else { ... }`** — boolean branch (`E0110` enforces `Bool`).
   - **`match` vs. `if let`:**

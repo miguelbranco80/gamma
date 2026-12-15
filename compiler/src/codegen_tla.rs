@@ -1,5 +1,6 @@
 mod history;
 mod outbox;
+mod timers;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -158,6 +159,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         });
     }
     let mut outbox = outbox::Outbox::default();
+    let mut timers = timers::Timers::collect(machine, &mut errors);
     let mut routes = Vec::new();
     for leaf in &init_leaves {
         routes.push(Route::new(None, &[], leaf));
@@ -185,6 +187,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             for l in &ls {
                 routes.push(Route::new(Some(&sb.state_tag), on.patterns, l));
                 outbox.record(l, on.patterns, &mut errors);
+                timers.record(&sb.state_tag, on.patterns, l);
                 if l.next_state == sb.state_tag {
                     for op in &l.sent_ops {
                         if remote_ops.contains(op) && on.patterns.iter().any(|p|
@@ -219,14 +222,10 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     // Track which states handle (`on`), defer (`defer`), or have timers
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
     let mut state_handled_global: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut timer_events_by_state: BTreeMap<String, String> = BTreeMap::new();
     for state in &machine.states {
         let sb = state.source;
         for (d, _) in &sb.defers {
             deferrable_events.insert(d.clone());
-        }
-        if let Some(t) = &sb.timer {
-            timer_events_by_state.insert(sb.state_tag.clone(), t.event_name.clone());
         }
         let mut handled: BTreeSet<String> = sb.ignores.iter().map(|(ev, _)| ev.clone()).collect();
         for on in &state.reactions {
@@ -255,6 +254,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         "seen".into(),
         "past_safe_until".into(),
     ]);
+    if timers.tracked() { var_names.push("timerTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
     if !renewals.is_empty() { var_names.push("retryTurns".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
@@ -345,6 +345,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla, "  /\\ deferred \\in Seq(DeferrableEvents) /\\ Len(deferred) <= MaxDeferred");
     let _ = writeln!(tla, "  /\\ replay_pending \\in BOOLEAN");
+    if timers.tracked() {
+        let _ = writeln!(tla, "  /\\ timerTurn \\in 0..2");
+    }
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent \\subseteq RecentFacts");
     }
@@ -388,6 +391,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla, "  /\\ deferred = <<>>");
     let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
+    timers.init(&mut tla, &init_leaf.next_state);
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent = {{}}");
@@ -453,6 +457,19 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
         // SQLite consumes ignored events during replay, leaving other items in order.
         for (ev, line) in &sb.ignores {
+            if timers.owns(s_tag, ev) {
+                // The store retires an ignored timer too. No handled-event bit is set.
+                let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
+                locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
+                let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
+                let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
+                let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
+                let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
+                all_actions.push(act.clone());
+                timers.fairness(s_tag, act.clone(), &mut fair_actions);
+                actions_by_event.entry(ev.clone()).or_default().push(act);
+                continue;
+            }
             if !deferrable_events.contains(ev) {
                 continue;
             }
@@ -478,7 +495,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             for pat in on.patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
-                let is_timer = timer_events_by_state.get(s_tag).map(|t| t == ev_key).unwrap_or(false);
+                let is_timer = timers.owns(s_tag, ev_key);
+                // Entry cancels the previous state's timer. A foreign handler
+                // cannot receive that delivery. Deferred timers block export.
+                if timers.named(ev_key) && !is_timer { continue; }
                 let is_reply = all_reply_keys.contains(ev_key);
                 let reply_op = if is_reply {
                     ev_key.split("::").next().map(|s| s.to_string())
@@ -502,6 +522,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         ev_key,
                         is_global || observed.contains(ev_key),
                         &memory,
+                        &timers,
                         &renewals,
                         false,
                         reply_op.as_deref(),
@@ -527,6 +548,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             ev_key,
                             true,
                             &memory,
+                            &timers,
                             &renewals,
                             true,
                             None,
@@ -546,7 +568,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // handler branch. Keep post-cutoff timeout progress independent
                 // of whether the source inspects the clock.
                 let fair_local = reply_op.as_ref().is_some_and(|op| fair_calls.contains(op));
-                if is_timer || fair_local || fair_calls.contains(ev_key) {
+                if is_timer {
+                    timers.fairness(s_tag, steps.join(" \\/ "), &mut fair_actions);
+                } else if fair_local || fair_calls.contains(ev_key) {
                     fair_actions.push(steps.join(" \\/ "));
                 }
                 if let Some(op) = &reply_op {
@@ -671,6 +695,7 @@ fn emit_action(
     ev_key: &str,
     remember: bool,
     memory: &history::History,
+    timers: &timers::Timers,
     renewals: &BTreeSet<String>,
     is_replay: bool,
     reply_op: Option<&str>,
@@ -778,6 +803,7 @@ fn emit_action(
         }
     }
 
+    timers.step(out, from_state, ev_key, leaf);
     memory.update(out, ev_key);
     if remember {
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{\"{}\"}}", ev_key);

@@ -30,6 +30,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Outcome checks](outcomes.test.mjs) exercise the ordinary CLI, SQLite restart evidence and the guarded [payment](exp2-payout/intro/README.md#stop-a-bad-request-before-it-reaches-the-bank) and [Pi](exp7-pi/README.md#stop-a-second-tool-call-on-restart) clients. [Small exhaustive controls](outcome-controls.test.mjs) compare two independent calculations with the auditor and the compiler's write bound. [Graph controls](outcome-graph.test.mjs) remove transitions and weaken a model predicate with TLC still running. After [tool setup](../scripts/README.md#tools) and `npm run build:compiler`, run `node --test 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs` from the root.
 
+[Timer checks](timers.test.mjs) compare TLC with real SQLite resets, cancellation and consumption under a controlled clock. After the same build, run `node --test 04-bench/timers.test.mjs`.
+
 ## Controlled experiments
 
 - [What did the recipient do?](exp8-outcomes/README.md) changes payment identity and repeats writes in Payout and the Pi parent. It compares policies and command checks with recipient commits, caller receipts and an independent audit.
@@ -112,4 +114,4 @@ The [original protocol](payout-evolution.md) describes the full comparison. The 
 
 Multi-node fenced lease client under network partitions, clock skew, timeouts, `UncertainCrash`, and cancellation — testing **both** core liveness coverage and boundary timeout/error mapping.
 
-*(Status: **Experiment 1** verified in [exp1-scheduler/](exp1-scheduler/README.md) — 43/43 tests passing incl. `ForceCancel` `E0204` vs strict `tsc`, TLC + SQLite trace validation, and real HTTP + `SIGKILL` recovery. **Experiment 2** verified in [exp2-payout/](exp2-payout/README.md) — 20/20 tests passing incl. Torture Tests A/A2/B, `sealed type` `E0503`, `E0110` expression type-checking, `where` refinements `E0109`/`RefinementError`, parallel leak `P4` `E0204` vs `tsc`, borrowing `if let` soundness `P6` (`E0209`), and multi-send TLC + SQLite trace validation.)*
+*(Status: **Experiment 1** verified in [exp1-scheduler/](exp1-scheduler/README.md) — 45/45 tests passing incl. `ForceCancel` `E0204` vs strict `tsc`, TLC + SQLite trace validation, and real HTTP + `SIGKILL` recovery. **Experiment 2** verified in [exp2-payout/](exp2-payout/README.md) — 20/20 tests passing incl. Torture Tests A/A2/B, `sealed type` `E0503`, `E0110` expression type-checking, `where` refinements `E0109`/`RefinementError`, parallel leak `P4` `E0204` vs `tsc`, borrowing `if let` soundness `P6` (`E0209`), and multi-send TLC + SQLite trace validation.)*

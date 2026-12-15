@@ -148,6 +148,38 @@ describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/ru
     assertExactTraceParity("uncertain-reconcile-expire", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
   });
 
+  it("accepts manual retry before the cutoff, then drains even under repeated requests", async () => {
+    const run = (m: any) =>
+      runScenario(m, async ({ runner, advance, record, setSendHandler, oracleTrace }) => {
+        setSendHandler(async (claim) => {
+          assert.equal(claim.kind, "ChildRuntime.cancel_child");
+          return { tag: "Drained" };
+        });
+        runner.create("t1", { taskId: "t1", childId: "c1", safeWindowMs: some(60_000) });
+        for (const ms of [20_000, 20_000, 19_999]) {
+          advance(ms);
+          assert.equal(runner.dispatch("t1", { kind: "RetryChild" }).state.tag, "Running");
+        }
+        record("before-cutoff");
+        advance(1);
+        assert.equal(runner.dispatch("t1", { kind: "RetryChild" }).state.tag, "Draining");
+        record("at-cutoff");
+        for (let i = 0; i < 100; i++) {
+          advance(20_000);
+          assert.equal(runner.dispatch("t1", { kind: "RetryChild" }).state.tag, "Draining");
+        }
+        const work = await runner.pumpUntilQuiescent("t1");
+        assert.equal(work.intentsDispatched, 1);
+        assert.equal(work.intentsExpired, 0);
+        assert.equal(work.timersFired, 0);
+        assert.equal(runner.getState("t1")!.state.tag, "TimedOut");
+        oracleTrace.push({ eventKind: "ChildRuntime.cancel_child::Drained", stateTag: "TimedOut", childSettledByEvent: true, approved: false });
+        record("drained");
+      });
+
+    assertExactTraceParity("retry-cutoff", await run(tsBaselineScheduler), await run(taskSchedulerMachine));
+  });
+
   it("matches identically on Ping (stay) + RetryChild (same-state enter) + RunTimeout drain", async () => {
     const run = (m: any) =>
       runScenario(m, async ({ runner, advance, record, setSendHandler, oracleTrace }) => {

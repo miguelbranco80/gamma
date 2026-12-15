@@ -58,6 +58,16 @@ describe("Single-source TLA+ / TLC verification (generated directly from schedul
     assert.match(res.tlcOutput, /Model checking completed\. No error has been found\./);
   });
 
+  it("removing the manual retry cutoff admits an infinite series of fresh timers", () => {
+    const mutated = origGamma.replace(/on RetryChild =>[\s\S]*?} else \{/, "on RetryChild => {");
+    assert.notEqual(mutated, origGamma);
+    const res = compileAndRunTlc(mutated);
+    assert.equal(res.checkStatus, 0, res.checkOutput);
+    assert.notEqual(res.tlcStatus, 0);
+    assert.match(res.tlcOutput, /Live_running_eventually_progresses/);
+    assert.match(res.tlcOutput, /Step_Running_RetryChild/);
+  });
+
   it("TLC Liveness Mutant T1 (Draining livelock on Drained): PASSES gamma check, CAUGHT by TLC liveness", () => {
     // Realistic bug: developer forgets to close/exit Draining on `Drained` and accidentally loops `stay Draining(d)`.
     // Linear types stay satisfied (`d.child` is preserved!), exhaustiveness passes — only TLC catches the livelock!

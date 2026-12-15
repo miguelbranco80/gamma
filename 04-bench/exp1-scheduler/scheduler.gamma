@@ -137,12 +137,18 @@ machine TaskScheduler(task_id: String) uses Host, ChildRuntime {
       stay Running(r)
     }
 
-    // Same-state `enter`: auto-cancels prior `run_child`, resets 30s timer, checks deferred_inbox.
-    on RetryChild => {
-      send ChildRuntime.run_child(task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
-      emit Host.log("child_retried", task_id)
-      enter Running(r with { retries: r.retries + 1 })
-    }
+    // A retry before the cutoff replaces the attempt and restarts the 30 s timer.
+    // Once the window closes, no further input can renew it.
+    on RetryChild =>
+      if now >= r.safe_until_ms {
+        send ChildRuntime.cancel_child(task_id, r.child.child_id, timeout: 5s)
+        emit Host.log("retry_past_safe_until", task_id)
+        enter Draining { child: r.child, target: ToTimedOut }
+      } else {
+        send ChildRuntime.run_child(task_id, r.child.child_id, timeout: 10s, safe_until: r.safe_until_ms)
+        emit Host.log("child_retried", task_id)
+        enter Running(r with { retries: r.retries + 1 })
+      }
 
     // Cannot `close r.child` here (E0207) or drop it (E0204): must move into durable `Draining`.
     // Leaving `Running` via `enter` auto-cancels the obsolete `run_child` outbox intent.

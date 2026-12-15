@@ -167,7 +167,23 @@ export const tsBaselineScheduler: MachineDefinition<
             return stay(state, [{ kind: "Host.log", payload: { event: "ping", taskId } }]);
 
           case "RetryChild":
-            // Same-state `enter Running`: runner auto-cancels prior `run_child`, resets 30s timer, replays deferred.
+            if (nowMs >= r.safeUntilMs) {
+              return {
+                nextState: { tag: "Draining", value: { child: r.child, target: { tag: "ToTimedOut" } } },
+                entered: true,
+                emits: [{ kind: "Host.log", payload: { event: "retry_past_safe_until", taskId } }],
+                outboxCmds: [{
+                  attemptId: allocAttemptId(),
+                  kind: "ChildRuntime.cancel_child",
+                  payload: { taskId, childId: r.child.childId },
+                  readonly: false,
+                  timeoutMs: 5_000,
+                }],
+                cancelledAttempts: [],
+                timers: [],
+              };
+            }
+            // Entry before the cutoff replaces the command and the 30 s timer.
             return {
               nextState: { tag: "Running", value: { ...r, retries: r.retries + 1 } },
               entered: true,
