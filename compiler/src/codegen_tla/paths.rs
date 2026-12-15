@@ -18,8 +18,8 @@ pub(crate) enum Guard {
 }
 
 impl Guard {
-    fn condition(vars: &Bindings, test: &Expr) -> Self {
-        match vars.eval(test) {
+    fn condition(value: Value, test: &Expr) -> Self {
+        match value {
             Value::Expired(field, past) => Self::Clock(field, past, test.line()),
             Value::Test(n) => Self::Number(n, test.line()),
             _ => Self::Open(test.line()),
@@ -70,6 +70,7 @@ pub(super) struct PathFacts {
     pub fields: Fields,
     pub sent_deadlines: BTreeMap<String, (Update, usize)>,
     pub bindings: usize,
+    pub flag: Option<bool>,
     pub closed: BTreeSet<String>,
     pub any_close: bool,
     pub cancelled_at: Option<usize>,
@@ -208,7 +209,12 @@ impl Path {
                     )?;
                 }
                 Exit::Branch { cond, yes, no } => {
-                    let guard = Guard::condition(&path.facts.vars, cond);
+                    let value = path.facts.vars.eval(cond);
+                    if let Value::Flag(b) = value {
+                        path.walk(if b { yes } else { no }, leaves, views)?;
+                        continue;
+                    }
+                    let guard = Guard::condition(value, cond);
                     let (pass, fail) = path.split(guard);
                     pass.walk(yes, leaves, views)?;
                     fail.walk(no, leaves, views)?;

@@ -301,6 +301,8 @@ In `--json`, [`projection`](src/verify/projection.rs) gives the saturation point
 
 `seen(External.op::Reply)` records that the machine has handled that exact reply tag on this run. It observes neither the payload nor which attempt supplied it. Model generation records only the reply tags requested by a property.
 
+A [filtered reply](#checking-the-answer) also remembers a selected Boolean field.
+
 `seen(Elapsed)` observes a handled state timer. [Pi's policy](../04-bench/exp7-pi/proposal.policy) requires both approval and a firing since the last approval before writing. Arming a timer, ignoring it or reaching the instant at which it can fire does not count. This observation leaves the timer off the public input channel. It does not measure time.
 
 `seen_since(A, B)` means a handler has run for A and no handler for B has run since that A. It starts false. B need never have happened. If the reset itself is required, also require `seen(B)`. The generated [history variable](src/codegen_tla/history.rs) remembers one bit per distinct pair. An enqueued event counts only when handled during replay. Ignoring it has no effect. No additional fairness is assumed. This is a past observation for TLC, with no runtime storage.
@@ -332,6 +334,25 @@ contract {
 This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, attempt identity and the generated client still need separate execution and observation checks.
 
 A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
+
+### Checking the answer
+
+The [publisher](../04-bench/exp5-publish/publish.gamma) gets one decision. Tie the result to the value of that input and check that both decisions remain possible.
+
+```gamma
+contract {
+  invariant win: always (seen(Catalog.publish::Decided where accepted == true) ==> view(v1.status) == "Published")
+  invariant loss: always (seen(Catalog.publish::Decided where accepted == false) ==> view(v1.status) == "Conflict")
+  witness won: seen(Catalog.publish::Decided where accepted == true)
+  witness lost: seen(Catalog.publish::Decided where accepted == false)
+}
+```
+
+One direct Bool field per reply tag can be selected with `== true` or `== false`. A missing or mistyped field, caller event or timer is invalid (`E0711`). Two distinct fields on one tag are unverified (`E0824`). Use this in an inline contract or a separate policy. A handled input adds a fact that persists for the life of the instance. Repeated decisions can make **both** facts true. An ignored reply adds neither. The generated application stores nothing extra.
+
+The [model](src/codegen_tla/replies.rs) considers both possibilities before it examines the handler, even if the handler ignores the payload. It follows direct reads, local aliases and Boolean operations on known values within that reaction. Data saved for a later reaction, arbitrary computations and the external service remain outside this check. Unknown conditions may still explore both branches. See `inputCoverage.openGuards`. Fair delivery of a reply never promises a particular value of its field.
+
+The [tests](../04-bench/reply-flags.test.mjs) compare the public answer with a running SQLite application. In `report.json`, `projection.replyFlags` names the selections, `replyFlag` identifies this step's input and `seenFlags` gives accumulated history.
 
 ### Checking public results
 

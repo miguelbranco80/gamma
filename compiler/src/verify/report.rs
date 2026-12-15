@@ -3,7 +3,7 @@ use crate::json::string;
 use crate::codegen_tla::MAX_DEFERRED;
 
 const LIMITS: &[&str] = &[
-    "One machine instance. Outbox entries use operation names. Event payloads and request identity are abstracted.",
+    "One machine instance. Outbox entries use operation names. Selected Boolean reply fields are tracked. Other payloads and request identity are abstracted.",
     "At most one persisted cutoff. Selected saved fields use thresholds through 64. Other data guards may take either branch. Elapsed time is abstract.",
     "Timer progress assumes continuous eligibility. Same-state reentry starts a new timer.",
     "Without a state timer, an uninterrupted remote attempt assumes some reply while continuously eligible. A particular reply requires explicit fairness.",

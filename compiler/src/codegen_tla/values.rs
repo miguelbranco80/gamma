@@ -6,6 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Value {
     Saved,
+    // A concrete choice for a selected field of this reply. It can pass
+    // through local aliases but is never inferred from a saved field.
+    Reply(String, bool),
+    Flag(bool),
     Field(String),
     Literal(u64),
     Increment(String, u64),
@@ -87,6 +91,7 @@ impl Bindings {
     pub fn eval(&self, expr: &Expr) -> Value {
         use Value::*;
         match expr {
+            Expr::BoolLit(b, _) => Flag(*b),
             Expr::IntLit(n, _) if *n >= 0 => Literal(*n as u64),
             Expr::RecordLit { fields, .. } => {
                 Record(super::numbers::Fields::default().set(self, fields))
@@ -96,8 +101,13 @@ impl Bindings {
             }
             Expr::Ident { name, .. } if name == "now" => Now,
             Expr::Ident { name, .. } => self.names.get(name).cloned().unwrap_or(Unknown),
-            Expr::Field { base, field, .. } if self.eval(base) == Saved => Field(field.clone()),
+            Expr::Field { base, field, .. } => match self.eval(base) {
+                Saved => Field(field.clone()),
+                Reply(name, value) if &name == field => Flag(value),
+                _ => Unknown,
+            },
             Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {
+                Flag(b) => Flag(!b),
                 Expired(field, polarity) => Expired(field, !polarity),
                 Test(mut t) => {
                     t.negated = !t.negated;
@@ -107,6 +117,10 @@ impl Bindings {
             },
             Expr::BinOp { op, lhs, rhs, .. } => match (self.eval(lhs), op.as_str(), self.eval(rhs))
             {
+                (Flag(a), "==", Flag(b)) => Flag(a == b),
+                (Flag(a), "!=", Flag(b)) => Flag(a != b),
+                (Flag(a), "&&", Flag(b)) => Flag(a && b),
+                (Flag(a), "||", Flag(b)) => Flag(a || b),
                 (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
                 (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
                 (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),

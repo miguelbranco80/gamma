@@ -904,7 +904,16 @@ impl Parser {
                 let line = self.bump().line;
                 self.expect(TokKind::LParen)?;
                 let (ev, _) = self.parse_event_key()?;
-                let fact = if s == "seen_since" {
+                let fact = if s == "seen" && self.is_kw("where") {
+                    self.bump();
+                    let (field, _) = self.expect_ident()?;
+                    self.expect(TokKind::EqEq)?;
+                    let value = match self.bump().kind {
+                        TokKind::Ident(b) if b == "true" || b == "false" => b == "true",
+                        _ => return Err(format!("line {line}: a seen reply filter needs true or false")),
+                    };
+                    Formula::SeenFlag { event: ev, field, value, line }
+                } else if s == "seen_since" {
                     self.expect(TokKind::Comma)?;
                     let (reset, _) = self.parse_event_key()?;
                     Formula::SeenSince(ev, reset, line)

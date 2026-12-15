@@ -188,6 +188,7 @@ function controlMutations() {
     (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
       "initial control state differs", "timer generation differs", "outbox differs", "resource presence differs",
+      "dropped answer: missing input API.a::Ok.accepted=true", "changed answer: event history differs", "wrong label: trace observation differs", "missing field: observed Boolean fields",
       "destination differs", "missing branch Step_Open_API_a__Ok_1", "changed public result: saved enum", "source invariant Inv_public_ready does not hold", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
       "event history differs from source after Step_Review_Go", "does not hold at the end", "supposedly unreachable",
       "promotion:", "target:", "startup only:", "source progress Live_finishes admits a fair violation",
@@ -439,7 +440,7 @@ try {
       path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
-      "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
+      "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/reply-flags.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",

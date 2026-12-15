@@ -159,8 +159,8 @@ impl Views {
                     else_expr,
                     ..
                 } => {
-                    if let Expr::BoolLit(b, _) = cond.as_ref() {
-                        remaining.push((if *b { then_expr } else { else_expr }, guards));
+                    if let super::values::Value::Flag(b) = leaf.facts.vars.eval(cond) {
+                        remaining.push((if b { then_expr } else { else_expr }, guards));
                     } else {
                         guards.push(Guard::Open(cond.line()));
                         remaining.push((else_expr, guards.clone()));

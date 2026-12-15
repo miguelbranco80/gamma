@@ -8,6 +8,7 @@ mod paths;
 pub(crate) use paths::Guard;
 use paths::PathFacts;
 mod relation;
+mod replies;
 mod resources;
 mod timers;
 mod values;
@@ -27,6 +28,7 @@ pub const MAX_DEFERRED: usize = 2;
 #[derive(Debug, Clone)]
 pub struct Location {
     pub event: String,
+    pub reply_flag: Option<(String, bool)>,
     pub line: usize,
 }
 
@@ -45,6 +47,7 @@ pub struct TlaOutput {
     pub slots: Vec<String>,
     pub renewals: BTreeSet<String>,
     pub views: views::Views,
+    pub flags: BTreeMap<String, String>,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -63,6 +66,7 @@ pub struct Route {
     pub optional: BTreeMap<String, bool>,
     pub tags: BTreeMap<String, Tag>,
     pub closed: BTreeSet<String>,
+    pub flag: Option<bool>,
 }
 
 impl Route {
@@ -80,6 +84,7 @@ impl Route {
             optional: leaf.opt_lin_updates.clone(),
             tags: leaf.enum_updates.clone(),
             closed: leaf.facts.closed.clone(),
+            flag: leaf.facts.flag,
         }
     }
 }
@@ -155,6 +160,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             memory.collect(formula);
         }
     }
+    memory.replies.check()?;
     memory.lifetime.retain(|key| all_reply_keys.contains(key) || timers.named(key));
     let observed = &memory.lifetime;
 
@@ -208,20 +214,24 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     for state in &machine.states {
         let sb = state.source;
         let mut handlers = vec![];
-        for on in &state.reactions {
-            let ls = paths::collect(&on.body, reaction(sb, on.patterns), &views)?;
+        for (on, patterns) in state.reactions.iter().flat_map(|on|
+            memory.replies.groups(on.patterns).into_iter().map(move |patterns| (on, patterns))) {
+            let mut ls = Vec::new();
+            for facts in memory.replies.cases(patterns, reaction(sb, patterns)) {
+                ls.extend(paths::collect(&on.body, facts, &views)?);
+            }
             for l in &ls {
                 for guard in &l.facts.guards {
                     if let Guard::Number(test, _) = guard { memory.numbers.collect(test); }
                 }
-                outbox.record(l, on.patterns, &mut errors);
-                timers.record(&sb.state_tag, on.patterns, l);
-                attempts.record(sb, on.patterns, l, &remote_ops);
+                outbox.record(l, patterns, &mut errors);
+                timers.record(&sb.state_tag, patterns, l);
+                attempts.record(sb, patterns, l, &remote_ops);
                 if l.sent_ops.len() > max_sends_per_leaf {
                     max_sends_per_leaf = l.sent_ops.len();
                 }
             }
-            handlers.push((on.patterns, ls));
+            handlers.push((patterns, ls));
         }
         groups.push((sb, handlers));
     }
@@ -307,7 +317,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let mut seen_domain = vec!["GlobalEvents"];
     let (replies, firings): (Vec<_>, Vec<_>) =
         observed.iter().cloned().partition(|key| all_reply_keys.contains(key));
-    for (name, keys) in [("ObservedReplies", replies), ("ObservedTimers", firings)] {
+    for (name, keys) in [("ObservedReplies", replies), ("ObservedTimers", firings), ("ObservedFlags", memory.replies.domain())] {
         if !keys.is_empty() {
             let _ = writeln!(tla, "{name} == {{{}}}", quote_set(&keys));
             seen_domain.push(name);
@@ -382,7 +392,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
     // Init derived directly from `machine.init.body`
     let init_leaf = init_leaves.first().expect("init block must have a transition");
-    locations.insert("Init".to_owned(), Location { event: "init".into(), line: init_leaf.line });
+    locations.insert("Init".to_owned(), Location { reply_flag: None, event: "init".into(), line: init_leaf.line });
     let _ = writeln!(tla, "Init ==");
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
     resources.init(&mut tla, init_leaf);
@@ -452,7 +462,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         // 1. `defer` actions
         for (def_ev, line) in &sb.defers {
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
-            actions.push((act.clone(), Location { event: def_ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { reply_flag: None, event: def_ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
@@ -471,7 +481,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
                     line: *line, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
@@ -490,7 +500,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             if timers.owns(s_tag, ev) {
                 // The store retires an ignored timer too. No handled-event bit is set.
                 let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
                 let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
                 let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
                 let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
@@ -502,7 +512,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 continue;
             }
             let act = format!("ReplayIgnore_{}_{}", s_tag, sanitize(ev));
-            actions.push((act.clone(), Location { event: ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
             emit_replay_guard(&mut tla, s_tag, ev);
             emit_dequeue(&mut tla, s_tag, s_tag);
@@ -535,7 +545,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let suffix = if leaves.len() > 1 { format!("_{}", li) } else { String::new() };
                     let act = format!("Step_{}_{}{}", s_tag, sanitize(ev_key), suffix);
 
-                    let location = Location { event: ev_key.clone(), line: leaf.line };
+                    let location = Location {
+                        event: ev_key.clone(), line: leaf.line,
+                        reply_flag: leaf.facts.flag.map(|b| (memory.replies.fields[ev_key].clone(), b)),
+                    };
                     actions.push((act.clone(), location.clone()));
                     emit_action(
                         &mut tla,
@@ -677,7 +690,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns,
-        views, counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
+        views, flags: memory.replies.fields, counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -799,7 +812,11 @@ fn emit_action(
         memory.update(out, ev_key);
     }
     if matches!(delivery, Delivery::Replay | Delivery::Input { remember: true }) {
-        let _ = writeln!(out, "  /\\ seen' = seen \\cup {{\"{}\"}}", ev_key);
+        let mut add = vec![ev_key.to_owned()];
+        if let Some(b) = leaf.facts.flag {
+            add.push(replies::label(ev_key, &memory.replies.fields[ev_key], b));
+        }
+        let _ = writeln!(out, "  /\\ seen' = seen \\cup {{{}}}", quote_set(&add));
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED seen");
     }
@@ -831,6 +848,8 @@ fn emit_formula(f: &Formula, multi_outbox: bool, views: &views::Views) -> String
         }
         Formula::Pending(ext, op, _) if multi_outbox => format!("(\"{ext}.{op}\" \\in outbox)"),
         Formula::Pending(ext, op, _) => format!("(outbox = \"{ext}.{op}\")"),
+        Formula::SeenFlag { event, field, value, .. } =>
+            format!("(\"{}\" \\in seen)", replies::label(event, field, *value)),
         Formula::Seen(ev, _) => format!("(\"{}\" \\in seen)", ev),
         Formula::SeenSince(ev, reset, _) => format!("(\"{}\" \\in recent)", history::label(ev, reset)),
         Formula::Not(inner, _) => format!("(~{})", emit(inner)),

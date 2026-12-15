@@ -14,6 +14,7 @@ use crate::{
 pub(super) struct Projection {
     data: String,
     views: Views,
+    flags: Vec<String>,
     saved: Vec<Counter>,
     sent: Vec<Counter>,
     cutoff: Option<(String, std::collections::BTreeSet<String>)>,
@@ -125,8 +126,17 @@ impl Projection {
             }));
             format!("{}:{entries}", string(&path.label()))
         }));
+        let selections = map(m
+            .flags
+            .iter()
+            .map(|(e, f)| format!("{}:{}", string(e), string(f))));
+        let flags = m
+            .flags
+            .iter()
+            .flat_map(|(e, f)| [format!("{e}.{f}=false"), format!("{e}.{f}=true")])
+            .collect();
         let data = format!(
-            r#"{{"views":{table},"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{"views":{table},"replyFlags":{selections},"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),
@@ -142,6 +152,7 @@ impl Projection {
         Self {
             data,
             views: m.views.clone(),
+            flags,
             saved,
             sent,
             cutoff,
@@ -172,6 +183,22 @@ impl Projection {
             return String::new();
         };
         let mut fields = String::new();
+        if let Some((field, b)) = step.location.as_ref().and_then(|l| l.reply_flag.as_ref()) {
+            fields.push_str(&format!(
+                r#","replyFlag":{{"field":{},"value":{b}}}"#,
+                string(field)
+            ));
+        }
+        if !self.flags.is_empty() {
+            let bits = self
+                .flags
+                .iter()
+                .filter(|f| s.seen.contains(*f))
+                .map(|f| string(f))
+                .collect::<Vec<_>>()
+                .join(",");
+            fields.push_str(&format!(r#","seenFlags":[{bits}]"#));
+        }
         if !self.views.answers.is_empty() {
             if self
                 .views
@@ -210,7 +237,7 @@ impl Projection {
         let (field, tags) = self.cutoff.as_ref()?;
         tags.contains(&s.tag).then_some(field)
     }
-    fn details(&self, s: &State) -> String {
+    fn details(&self, s: &State, step: &Trace) -> String {
         let saved = self
             .saved
             .iter()
@@ -236,8 +263,24 @@ impl Projection {
                 self.published(values.get(&s.tag)?, s)?
             ))
         });
+        let reply = step
+            .location
+            .as_ref()
+            .and_then(|l| l.reply_flag.as_ref())
+            .map(|(field, b)| format!("reply.{field}={b}"));
+        let flags = self
+            .flags
+            .iter()
+            .filter(|f| s.seen.contains(*f))
+            .filter_map(|f| {
+                let (event, value) = f.rsplit_once('.')?;
+                let (field, b) = value.split_once('=')?;
+                Some(format!("seen({event} where {field} == {b})"))
+            });
         saved
             .chain(views)
+            .chain(reply)
+            .chain(flags)
             .chain(sent)
             .chain(clock)
             .collect::<Vec<_>>()
@@ -248,7 +291,7 @@ impl Projection {
         let values = step
             .snapshot
             .as_ref()
-            .map(|s| self.details(s))
+            .map(|s| self.details(s, step))
             .unwrap_or_default();
         if values.is_empty() {
             tag.to_owned()

@@ -102,6 +102,7 @@ pub enum Formula {
     IsTerminal(usize),
     LinearLive(usize),
     Seen(String, usize),
+    SeenFlag { event: String, field: String, value: bool, line: usize },
     SeenSince(String, String, usize),
     Holds(String, String, usize),
     Pending(String, String, usize),

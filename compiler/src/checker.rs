@@ -2550,6 +2550,15 @@ impl<'a> Checker<'a> {
                         format!("`{name}({key})` needs a remote send declared by a used external"), None);
                 }
             }
+            Formula::SeenFlag { event, field, line, .. } => {
+                let accepted = event_tags.contains(event) && self.all_reply_keys.contains(event) &&
+                    self.event_payloads.get(event).and_then(|p| self.fields_of_payload(p)).is_some_and(|fields|
+                        fields.iter().any(|f| &f.name == field && self.resolve_type_ref(&f.ty) == Ty::Bool));
+                if !accepted {
+                    self.err("E0711", *line, format!("`{event}` must be a reply with a Bool field `{field}`"),
+                        Some("filter a direct Boolean field of a local or remote reply".into()));
+                }
+            }
             Formula::Seen(ev, line) => {
                 if !event_tags.contains(ev) {
                     self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), None);

@@ -63,7 +63,7 @@ impl Policy {
     fn public(&self, f: &mut Formula) -> Result<(), Diagnostic> {
         match f {
             Formula::ViewIs(_, _, n) | Formula::Seen(_, n) | Formula::SeenSince(_, _, n) | Formula::Pending(_, _, n)
-            | Formula::Sent { line: n, .. } | Formula::IsTerminal(n) => {
+            | Formula::Sent { line: n, .. } | Formula::SeenFlag { line: n, .. } | Formula::IsTerminal(n) => {
                 *n += self.base
             }
             Formula::Not(x, n) => {

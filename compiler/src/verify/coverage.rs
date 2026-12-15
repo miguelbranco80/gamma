@@ -6,11 +6,11 @@ mod dot;
 mod effects;
 mod progress;
 mod windows;
-pub(super) use windows::Window;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
 pub(super) use dot::State;
 use std::collections::{BTreeMap, BTreeSet};
+pub(super) use windows::Window;
 
 #[derive(Debug)]
 pub(super) struct Coverage {
@@ -261,7 +261,7 @@ pub(super) fn check<'a>(
     let first = &graph.nodes[&graph.initial].state;
     effects::initial(p, model, first)?;
     let claims = claims::Claims::read(p, model)?;
-    if !claims.history(None, None, first) {
+    if !claims.history(None, None, None, first) {
         return Err((0, "initial event history differs from source".into()));
     }
     let mut inputs = 0;
@@ -272,6 +272,7 @@ pub(super) fn check<'a>(
         claims.invariants(s)?;
         let expected = expected(p, s, model)?;
         let mut enabled = BTreeSet::new();
+        let mut flags = BTreeSet::new();
         for (&label, &to) in &node.steps {
             let key = group(&expected, model, label).ok_or_else(|| {
                 (
@@ -282,11 +283,27 @@ pub(super) fn check<'a>(
             let Input { event, line } = &expected[key];
             enabled.insert(key);
             let next = &graph.nodes[&to].state;
-            if let Some(route) = effects::step(p, model, s, next, key, label, &expected[key])? {
-                routes.insert(label, route);
+            let route = effects::step(p, model, s, next, key, label, &expected[key])?;
+            if let Some(r) = route {
+                routes.insert(label, r);
+            }
+            let flag = route.and_then(|r| r.flag);
+            let recorded = model
+                .locations
+                .get(label)
+                .and_then(|loc| loc.reply_flag.as_ref());
+            let selected = claims.flags.get(event).zip(flag);
+            if recorded.map(|(name, b)| (name, *b)) != selected {
+                return Err((
+                    *line,
+                    format!("trace observation differs from the reply on {label}"),
+                ));
+            }
+            if let Some(bit) = flag {
+                flags.insert((key, bit));
             }
             let handled = key.starts_with("Step_") || key.starts_with("Replay_");
-            if !claims.history(Some(s), handled.then_some(event), next) {
+            if !claims.history(Some(s), handled.then_some(event), flag, next) {
                 return Err((
                     *line,
                     format!("event history differs from source after {label}"),
@@ -317,6 +334,16 @@ pub(super) fn check<'a>(
                 ));
             }
             if key.starts_with("Step_") || key.starts_with("Replay_") {
+                if let Some(field) = claims.flags.get(&input.event) {
+                    for bit in [false, true] {
+                        if !flags.contains(&(key.as_str(), bit)) {
+                            return Err((
+                                input.line,
+                                format!("missing input {}.{field}={bit} in {}", input.event, s.tag),
+                            ));
+                        }
+                    }
+                }
                 effects::alternatives(model, node, key, input, &mut open_guards)?;
             }
             if !matches!(key.as_str(), "ClockAdvancePastSafe" | "TerminalStutter") {

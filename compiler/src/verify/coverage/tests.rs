@@ -119,6 +119,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
     branch_loss();
+    reply_bits();
     changed_claims();
     changed_progress();
     changed_cutoffs();
@@ -201,6 +202,46 @@ fn mutate_exported_relation() {
 
 // A correct transition graph is insufficient if the compiler weakens
 // the formula it checks. Change only the emitted text, then run real TLC.
+fn reply_bits() {
+    // Both answers have the very same effect. A pure existential tag
+    // check stays green if one answer disappears or both record false.
+    let src = OFFERS
+        .replace("external API", "type Row { accepted: Bool }\nexternal API")
+        .replace("-> Ok |", "-> Ok(Row) |")
+        .replace("contract {", "contract { invariant present: always (seen(API.a::Ok where accepted == true) ==> seen(API.a::Ok))");
+    let (p, mut m) = compile(&src);
+    let original = m.tla.clone();
+    let action = "  \\/ Step_Open_API_a__Ok_1\n";
+    assert_eq!(original.matches(action).count(), 1);
+    m.tla = original.replace(action, "");
+    let (dot, n, total) = run(&m);
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(
+        reason.contains("missing input API.a::Ok.accepted=true"),
+        "{reason}"
+    );
+    println!("dropped answer: {reason}");
+
+    let update = r#""API.a::Ok", "API.a::Ok.accepted=true""#;
+    assert_eq!(original.matches(update).count(), 1);
+    m.tla = original.replace(update, &update.replace("true", "false"));
+    let (dot, n, total) = run(&m);
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(reason.contains("event history differs"), "{reason}");
+    println!("changed answer: {reason}");
+    m.locations
+        .get_mut("Step_Open_API_a__Ok_1")
+        .unwrap()
+        .reply_flag = Some(("accepted".into(), false));
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(reason.contains("trace observation differs"), "{reason}");
+    println!("wrong label: {reason}");
+    m.flags.clear();
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(reason.contains("observed Boolean fields"), "{reason}");
+    println!("missing field: {reason}");
+}
+
 fn changed_claims() {
     let returned = r#"
       module Offers

@@ -9,6 +9,7 @@ use std::fmt::Write;
 pub(super) struct History {
     pub(super) lifetime: BTreeSet<String>,
     rounds: BTreeSet<(String, String)>,
+    pub(super) replies: super::replies::Flags,
     pub(super) views: std::collections::BTreeMap<crate::ast::ViewPath, usize>,
     pub(super) counts: super::counts::Counts,
     pub(super) numbers: super::numbers::Numbers,
@@ -24,8 +25,20 @@ impl History {
             Formula::ViewIs(path, _, line) => {
                 self.views.entry(path.clone()).or_insert(*line);
             }
-            Formula::Sent { external, operation, limit, .. } => {
-                self.counts.record(format!("{external}.{operation}"), *limit);
+            Formula::Sent {
+                external,
+                operation,
+                limit,
+                ..
+            } => {
+                self.counts
+                    .record(format!("{external}.{operation}"), *limit);
+            }
+            Formula::SeenFlag {
+                event, field, line, ..
+            } => {
+                self.lifetime.insert(event.clone());
+                self.replies.record(event, field, *line);
             }
             Formula::Seen(tag, _) => {
                 self.lifetime.insert(tag.clone());

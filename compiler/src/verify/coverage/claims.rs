@@ -10,6 +10,7 @@ pub(super) struct Claims<'p> {
     view_slot: Option<String>,
     terminal: BTreeSet<&'p str>,
     remember: BTreeSet<&'p str>,
+    pub(super) flags: BTreeMap<String, String>,
     pairs: BTreeMap<String, (&'p str, &'p str)>,
     counts: BTreeMap<String, u64>,
     safety: Vec<(&'p str, &'p Formula, usize)>,
@@ -61,6 +62,12 @@ impl<'p> Claims<'p> {
             .counters()
             .map(|(key, _, n)| (key.to_owned(), n))
             .collect();
+        if c.flags != model.flags {
+            return Err((
+                0,
+                "observed Boolean fields differ from the source contract".into(),
+            ));
+        }
         if c.counts != bounds {
             return Err((
                 0,
@@ -73,6 +80,10 @@ impl<'p> Claims<'p> {
     fn observe(&mut self, f: &'p Formula) {
         use Formula::*;
         match f {
+            SeenFlag { event, field, .. } => {
+                self.remember.insert(event);
+                self.flags.insert(event.clone(), field.clone());
+            }
             Seen(e, _) => {
                 self.remember.insert(e);
             }
@@ -102,10 +113,23 @@ impl<'p> Claims<'p> {
 
     // Replay a handled event over the two sets. A deferred, ignored or
     // environmental step cannot establish that an input was handled.
-    pub(super) fn history(&self, prev: Option<&State>, event: Option<&str>, next: &State) -> bool {
+    pub(super) fn history(
+        &self,
+        prev: Option<&State>,
+        event: Option<&str>,
+        flag: Option<bool>,
+        next: &State,
+    ) -> bool {
         let mut seen = prev.map(|s| s.seen.clone()).unwrap_or_default();
         let mut recent = prev.and_then(|s| s.recent.clone()).unwrap_or_default();
         if let Some(e) = event {
+            match (self.flags.get(e), flag) {
+                (Some(field), Some(bit)) => {
+                    seen.insert(format!("{e}.{field}={bit}"));
+                }
+                (None, None) => {}
+                _ => return false,
+            }
             if self.remember.contains(e) {
                 seen.insert(e.to_owned());
             }
@@ -169,6 +193,12 @@ impl<'p> Claims<'p> {
             LinearLive(_) => s.required == Some(true) || s.handles.values().any(|v| *v),
             Holds(tag, key, _) => &s.tag == tag && *s.handles.get(key)?,
             Pending(ext, op, _) => s.pending.contains(&format!("{ext}.{op}")),
+            SeenFlag {
+                event,
+                field,
+                value,
+                ..
+            } => s.seen.contains(&format!("{event}.{field}={value}")),
             Seen(event, _) => s.seen.contains(event),
             SeenSince(event, reset, _) => s
                 .recent

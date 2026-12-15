@@ -366,3 +366,23 @@ reported success to have a preceding approval can still hold when the
 implementation stops reporting successes altogether. A witness rules out
 that particular loss. It says little about which inputs can still obtain
 a success.
+## Preserving the answer to one question
+
+Ball and Rajamani describe [Boolean programs](https://www.microsoft.com/en-us/research/publication/boolean-programs-a-model-and-process-for-software-analysis/)
+and adding facts when an abstract program omits information a property
+needs. Ball, Millstein and Rajamani's [account of predicate abstraction](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/tr-2001-10.pdf#page=3)
+describes abstracting control with selected predicates and an unknown
+value. The number of simultaneous predicates affects the cost of search.
+
+Consider a decision with a Boolean field and an opaque revision. One
+implementation returns success on true and conflict on false. A second
+implementation reverses the choice. Projecting away the field gives
+the same set of possible answers in each implementation. Keeping the
+pairs of input and answer gives disjoint sets. Distinguishing the two
+requires one bit and no enumeration of revisions.
+
+An input predicate must still be available when the program stops
+testing it. Otherwise removing a branch can remove the very case that
+falsifies a rule. A history set adds another distinction. After one
+true and one false answer it contains both facts. Recovering the answer
+to the current request from that set alone is impossible.
