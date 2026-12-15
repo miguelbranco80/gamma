@@ -142,8 +142,8 @@ impl Projection {
                 fields.push_str(&format!(",\"{key}\":{entries}"));
             }
         }
-        if self.active(s).is_some() {
-            fields.push_str(&format!(r#","pastCutoff":{}"#, s.past));
+        if let Some(past) = s.past.filter(|_| self.active(s).is_some()) {
+            fields.push_str(&format!(r#","pastCutoff":{past}"#));
         }
         fields
     }
@@ -162,7 +162,7 @@ impl Projection {
             .filter_map(|c| c.display(format!("sent({})", c.name), s.sent.get(&c.variable)));
         let clock = self
             .active(s)
-            .map(|f| format!("{f}={}", if s.past { "expired" } else { "before cutoff" }));
+            .map(|f| format!("{f}={}", if s.past == Some(true) { "expired" } else { "before cutoff" }));
         saved
             .chain(sent)
             .chain(clock)

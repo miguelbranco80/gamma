@@ -215,7 +215,7 @@ test("the isolated worker detects a retry loop unless the model forces timeouts 
   // Recreate both abstraction errors independently on disposable models.
   const model = readFileSync(join(dir, "Indexer.tla"), "utf8");
   const force = model.replace("WF_vars(" + group[0] + ")",
-    String.raw`WF_vars(past_safe_until /\ (Step_Applying_Repository_apply__TimedOut))`);
+    String.raw`WF_vars(Step_Applying_Repository_apply__TimedOut)`);
   const hide = model.replace(/retryTurns' = IF "Repository\.apply".*\n +THEN retryTurns .*/, "UNCHANGED retryTurns");
   const jar = resolve(process.env.TLC_JAR ?? join(import.meta.dirname, "../tools/tla2tools.jar"));
   for (const [name, code] of [["force-timeout", force], ["hide-retry", hide]]) {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createRunner, SqliteGammaStore } from "@gamma/runtime";
@@ -43,7 +44,10 @@ test("every automatic delivery has a matching reply in the remote interface", t 
 
 test("reopening a pending request at the exact cutoff delivers Expired and skips the adapter", async t => {
   const { verify, build, dir } = project(t);
-  const { report } = verify(delivery, null, "bounded");
+  const { report, out } = verify(delivery, null, "bounded");
+  assert.equal(report.projection.cutoff, null);
+  assert.deepEqual(report.projection.expiry.independent, ["API.fetch"]);
+  assert.doesNotMatch(readFileSync(join(out, "Delivery.tla"), "utf8"), /past_safe_until|ClockAdvancePastSafe/);
   assert.equal(report.witnesses[0].trace.at(-1).event, "API.fetch::Expired");
   const { deliveryMachine: m } = await build();
   for (const offset of [-1, 0, 1]) {
@@ -62,6 +66,18 @@ test("reopening a pending request at the exact cutoff delivers Expired and skips
       assert.equal((await r.pump("test")).intentsDispatched, 0);
     } finally { s.close(); }
   }
+});
+
+test("a terminal-only program needs no clock or fictitious trace input", t => {
+  const { verify } = project(t);
+  const { report, out } = verify(`module Finished
+version 1
+states v1 { terminal Done }
+machine Finished { init() => enter Done }
+contract { witness starts_done: is_terminal }`, null, "bounded");
+  assert.equal(report.distinctStates, 1);
+  assert.deepEqual(report.weakFairness, []);
+  assert.match(readFileSync(join(out, "Finished.tla"), "utf8"), /StepForEvent\(ev\) ==\s+FALSE/);
 });
 
 function runtime(t, machine) {

@@ -50,6 +50,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **An unused clock doubles the reachable graph.** [Compare the archives](04-bench/compare-clocks.mjs) before and after dropping the unused variable, action and fairness assumption.
+
 - [x] **A new request can replace the one owed an answer (`7952a96`).** A caller reentered the same state, cancelling and recreating a request 100 times. Every previous success was stale. The old model required an answer even across these cancellations.
 - [x] **Clock truth can survive its deadline (`6410b2c`).** Replacing a saved cutoff after expiry left the model’s old `past_safe_until` bit set. SQLite took a path the [exporter](compiler/src/codegen_tla.rs) had ruled out. The [projection](compiler/src/codegen_tla/clock.rs) now distinguishes renewal, preservation and independent queued expiry.
 

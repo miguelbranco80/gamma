@@ -43,9 +43,9 @@ contract {
 
 `id` and `cents` are the immutable arguments supplied when the machine was created. `sent` and `amount` are the actual outbound arguments. The program and the bank ID need not use the same key. The experiment runs instance `job` for payment `case-1`.
 
-In the original model the correct and wrong payment IDs both passed with 16 states. The unguarded client sent `other` and reached `Paid`. Adding the contract left the same TLC verdict. The generated client now raised `ContractError` before sending. `gamma verify` lists the predicates under `runtimeOnly`. An external `.policy` cannot install them.
+The correct and wrong payment IDs both passed with 16 states in the original model. Removing the unused clock leaves eight states for each. The unguarded client sent `other` and reached `Paid`. Adding the contract left the same TLC verdict. The generated client now raised `ContractError` before sending. `gamma verify` lists the predicates under `runtimeOnly`. An external `.policy` cannot install them.
 
-The other experiment sent the correct ID and amount **twice**. Both requests passed the value guard. The original policy passed with 18 states because it only forbids a request after an uncertain reply or timeout. For this particular one-payment program the stronger rule forbids a new pending payment after *any* handled payment reply. That includes `Posted`. Two reachable witnesses also require paths through success and recovery.
+The other experiment sent the correct ID and amount **twice**. Both requests passed the value guard. The original policy passed with 18 states (nine after removing the unused clock) because it only forbids a request after an uncertain reply or timeout. For this particular one-payment program the stronger rule forbids a new pending payment after *any* handled payment reply. That includes `Posted`. Two reachable witnesses also require paths through success and recovery.
 
 This policy is intentionally conservative. A recipient that safely deduplicates requests might permit multiple attempts. Neither policy counts actual recipient commits or covers two independent instances. A separate observation is needed for those questions.
 

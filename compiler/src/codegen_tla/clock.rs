@@ -48,7 +48,7 @@ impl Clock {
         let tags = || schema.states.iter().map(|s| s.tag.clone());
         let mut clock = Clock {
             field: None,
-            states: tags().collect(),
+            states: BTreeSet::new(),
             linked: BTreeSet::new(),
             independent: BTreeSet::new(),
             turns: false,
@@ -92,7 +92,8 @@ impl Clock {
             }
         }
         if clock.field.is_none() {
-            clock.states = tags().collect();
+            // No branch reads this bit, and no queued expiry can rely on it.
+            clock.states.clear();
             clock.turns = false;
         }
         for op in &clock.linked {
@@ -153,6 +154,9 @@ impl Clock {
     }
 
     pub(super) fn step(&self, out: &mut String, from: &str, leaf: &LeafTransition) {
+        if self.field.is_none() {
+            return;
+        }
         let renew = match self.write(&leaf.next_state, &leaf.facts.fields) {
             Some(Update::After(ms)) => {
                 let overdue = if ms == 0 { "TRUE" } else { "FALSE" };

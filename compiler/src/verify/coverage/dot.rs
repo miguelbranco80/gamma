@@ -14,7 +14,7 @@ pub(in crate::verify) struct State {
     pub pending: Vec<String>,
     pub queue: Vec<String>,
     pub replay: bool,
-    pub past: bool,
+    pub past: Option<bool>,
     pub cutoff_turn: Option<bool>,
     pub timer: Option<u8>,
     pub sent: BTreeMap<String, u64>,
@@ -119,7 +119,11 @@ impl State {
             pending,
             queue: items(fields.get("deferred")?, "<<", ">>")?,
             replay: flag("replay_pending")?,
-            past: flag("past_safe_until")?,
+            past: if fields.contains_key("past_safe_until") {
+                Some(flag("past_safe_until")?)
+            } else {
+                None
+            },
             cutoff_turn: if fields.contains_key("cutoffTurn") {
                 Some(flag("cutoffTurn")?)
             } else {

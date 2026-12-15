@@ -57,7 +57,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         timer: Some(1),
         sent: Default::default(),
         numbers: Default::default(),
-        past: true,
+        past: None,
         cutoff_turn: None,
         replay: false,
     };
@@ -149,7 +149,6 @@ fn mutate_exported_relation() {
         ),
         ("  \\/ Step_Open_Deadline\n", "", "Step_Open_Deadline"),
         ("  \\/ Defer_Open_Go\n", "", "Defer_Open_Go"),
-        ("  \\/ ClockAdvancePastSafe\n", "", "ClockAdvancePastSafe"),
     ] {
         assert_eq!(original.matches(old).count(), 1);
         m.tla = original.replace(old, new);
@@ -436,6 +435,13 @@ contract { liveness deadline: always (in Open ~> in Done) }"#;
     let safety = source.split("contract").next().unwrap().replace(
         "on Extend => if now >= s.limit { enter Done } else",
         "on Extend =>",
+    );
+    probe(
+        "missing clock",
+        &safety,
+        "  \\/ ClockAdvancePastSafe\n",
+        "",
+        "no ClockAdvancePastSafe successor",
     );
     probe(
         "old date",

@@ -259,8 +259,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         "deferred".into(),
         "replay_pending".into(),
         "seen".into(),
-        "past_safe_until".into(),
     ]);
+    if clock.field.is_some() { var_names.push("past_safe_until".into()); }
     if timers.tracked() { var_names.push("timerTurn".into()); }
     if clock.turns { var_names.push("cutoffTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
@@ -365,7 +365,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let domain = if seen_domain.len() == 1 { "GlobalEvents".into() }
         else { format!("({})", seen_domain.join(" \\cup ")) };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
-    let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
+    if clock.field.is_some() { let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN"); }
     if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn \\in BOOLEAN"); }
     memory.counts.types(&mut tla);
     memory.numbers.types(&mut tla);
@@ -401,9 +401,11 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     if !renewals.is_empty() {
         let _ = writeln!(tla, "  /\\ retryTurns = {{}}");
     }
-    let initial_past = clock.field.as_ref().is_some_and(|f| clock.states.contains(&init_leaf.next_state)
-        && init_leaf.facts.fields.get(f) == numbers::Update::After(0));
-    let _ = writeln!(tla, "  /\\ past_safe_until = {}", if initial_past { "TRUE" } else { "FALSE" });
+    if let Some(f) = &clock.field {
+        let initial_past = clock.states.contains(&init_leaf.next_state)
+            && init_leaf.facts.fields.get(f) == numbers::Update::After(0);
+        let _ = writeln!(tla, "  /\\ past_safe_until = {}", if initial_past { "TRUE" } else { "FALSE" });
+    }
     if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn = FALSE"); }
     for sf in &slot_fields {
         let init_val = match init_leaf.enum_updates.get(sf) {
@@ -422,20 +424,19 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         _ => None,
     }).collect();
 
-    // Environment clock progress past `safe_until`
-    let _ = writeln!(tla, "\\* Environment clock monotonically crossing `safe_until` cutoff");
-    let _ = writeln!(tla, "ClockAdvancePastSafe ==");
-    let _ = writeln!(tla, "  /\\ ~replay_pending");
-    let _ = writeln!(tla, "  /\\ ~past_safe_until");
-    let _ = writeln!(tla, "  /\\ state \\notin TerminalStates");
     if clock.field.is_some() {
+        let _ = writeln!(tla, "\\* Environment clock monotonically crossing `safe_until` cutoff");
+        let _ = writeln!(tla, "ClockAdvancePastSafe ==");
+        let _ = writeln!(tla, "  /\\ ~replay_pending");
+        let _ = writeln!(tla, "  /\\ ~past_safe_until");
+        let _ = writeln!(tla, "  /\\ state \\notin TerminalStates");
         let active: Vec<_> = all_states.iter().filter(|tag| clock.states.contains(*tag)).cloned().collect();
         let _ = writeln!(tla, "  /\\ state \\in {{{}}}", quote_set(&active));
+        let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
+        let unch_clock: Vec<String> = var_names.iter().filter(|v| v.as_str() != "past_safe_until").cloned().collect();
+        let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch_clock.join(", "));
+        clock.fairness(&mut fair_actions);
     }
-    let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
-    let unch_clock: Vec<String> = var_names.iter().filter(|v| v.as_str() != "past_safe_until").cloned().collect();
-    let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch_clock.join(", "));
-    clock.fairness(&mut fair_actions);
 
     // Use the same collected branches for counting, clock analysis and rendering.
     for (sb, handlers) in groups {
@@ -599,7 +600,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "TerminalStutter ==");
     let _ = writeln!(tla, "  /\\ state \\in TerminalStates");
     let _ = writeln!(tla, "  /\\ UNCHANGED vars\n");
-    relation::emit(&mut tla, prog, actions, &mut locations)?;
+    relation::emit(&mut tla, prog, actions, &mut locations, clock.field.is_some())?;
 
     let _ = writeln!(tla, "Fairness ==");
     if fair_actions.is_empty() {

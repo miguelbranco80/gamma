@@ -142,7 +142,7 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
             })
             .ok_or_else(|| (block.line, format!("undeclared pending operation {op}")))?;
         for reply in replies {
-            if reply.tag == "Expired" && model.clock.linked.contains(op) && !s.past {
+            if reply.tag == "Expired" && model.clock.linked.contains(op) && s.past != Some(true) {
                 continue;
             }
             let event = format!("{op}::{}", reply.tag);
@@ -156,7 +156,7 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
             );
         }
     }
-    if !s.past && model.clock.states.contains(&s.tag) {
+    if s.past == Some(false) && model.clock.states.contains(&s.tag) {
         required.insert(
             "ClockAdvancePastSafe".into(),
             Input {

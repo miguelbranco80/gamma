@@ -90,7 +90,7 @@ fn network(
                         }
                     }
                     if let (Some(r), Some(field)) = (route, &m.clock.field) {
-                        if !s.past
+                        if s.past == Some(false)
                             && m.clock.states.contains(tag)
                             && m.clock.states.contains(&r.to)
                             && matches!(r.fields.get(field), Update::After(_))

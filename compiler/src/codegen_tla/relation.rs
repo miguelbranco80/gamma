@@ -9,9 +9,13 @@ pub(super) fn emit(
     source: &Program,
     actions: Vec<(String, Location)>,
     locations: &mut BTreeMap<String, Location>,
+    has_cutoff: bool,
 ) -> Result<(), Vec<Diagnostic>> {
     let mut cases: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let _ = writeln!(out, "Next ==\n  \\/ ClockAdvancePastSafe");
+    let _ = writeln!(out, "Next ==");
+    if has_cutoff {
+        let _ = writeln!(out, "  \\/ ClockAdvancePastSafe");
+    }
     for (name, at) in actions {
         if let Some(prior) = locations.get(&name) {
             return Err(vec![Diagnostic {
@@ -52,13 +56,18 @@ pub(super) fn emit(
         "\\* Projected event steps for trace validation. Unknown input cannot advance the trace."
     );
     let _ = writeln!(out, "StepForEvent(ev) ==");
-    // Outside Gamma's identifier and reply alphabets.
-    let _ = writeln!(
-        out,
-        "  CASE ev = \"@clock_past_safe\" -> ClockAdvancePastSafe"
-    );
+    let mut prefix = "  CASE";
+    if has_cutoff {
+        // Outside Gamma's identifier and reply alphabets.
+        let _ = writeln!(out, "{prefix} ev = \"@clock_past_safe\" -> ClockAdvancePastSafe");
+        prefix = "    []";
+    } else if cases.is_empty() {
+        let _ = writeln!(out, "  FALSE\n");
+        return Ok(());
+    }
     for (event, steps) in cases {
-        let _ = writeln!(out, "    [] ev = \"{event}\" -> ({})", steps.join(" \\/ "));
+        let _ = writeln!(out, "{prefix} ev = \"{event}\" -> ({})", steps.join(" \\/ "));
+        prefix = "    []";
     }
     let _ = writeln!(out, "    [] OTHER -> FALSE\n");
     Ok(())

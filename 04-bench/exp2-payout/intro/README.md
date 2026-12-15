@@ -139,7 +139,6 @@ Step_Paying_Bank_pay__UncertainCrash ==
   /\ UNCHANGED deferred
   /\ replay_pending' = (Eligible(deferred, ReplayableIn_Checking) /= {})
   /\ seen' = seen \cup {"Bank.pay::UncertainCrash"}
-  /\ UNCHANGED past_safe_until
 ```
 
 Read the unprimed names as “before” and the primed names as “after”. The worker was in `Paying` with `Bank.pay` outstanding. The two decisions in the Gamma handler become `state' = "Checking"` and `outbox' = "Bank.lookup"`. The model also remembers the crash in `seen'`, so the policy can forbid a later payment. The retry edit leaves `state'` at `"Paying"` and sets `outbox'` to `"Bank.pay"`. That breaks the rule in one step.

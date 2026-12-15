@@ -131,7 +131,7 @@ npm run --silent demo -- --verify
 ```
 
 ```text
-Lookup  BOUNDED · 16 states · witness reached
+Lookup  BOUNDED · 8 states · witness reached
 Retry   COUNTEREXAMPLE · Inv_no_blind_retry
         init → Paying
         Bank.pay::UncertainCrash → Paying
