@@ -478,3 +478,31 @@ test("a zero delay can be due immediately, with no fictional step before arming"
     assert.equal(clocks[0].late.fired, 1);
   }
 });
+
+test("local bindings and host fields use distinct names even when their camel-case spelling agrees", t => {
+  const source = read(join(intro, "payout.gamma"))
+    .replace("states v1 {", "event { Start }\nstates v1 {\n  Ready(String)")
+    .replace("machine Payout(id: String, cents: Cents)", "machine Payout(id: String, cents: Cents, savedId: String)")
+    .replace("  init() => {\n    send Bank.pay(id, cents, timeout: 5s)\n    enter Paying", `  init() => enter Ready(id)
+
+  state Ready(saved_id) {
+    on Start => {
+      send Bank.pay(saved_id, cents, timeout: 5s)
+      enter Paying
+    }`)
+    .replace(/  state (Paying|Checking) \{/g, "$&\n    ignore Start");
+  const owner = json(contract);
+  owner.before = [{ event: "Start" }];
+  for (const example of owner.examples) example.args.savedId = "other-id";
+  const file = join(temp(t), "names.json");
+  writeFileSync(file, JSON.stringify(owner));
+  const result = verify(t, source, file).outcomes;
+  assert.equal(result.forwarding[0].sites[0].source, "id");
+  assert.equal(result.examples[0].direct.calls[0].body.id, "case-1");
+  assert.equal(result.examples[1].recovery.calls[0].body.id, "case-2");
+  const edit = source.replace("Bank.pay(saved_id", "Bank.pay(savedId");
+  const wrong = verify(t, edit, file, [], 1).outcomes;
+  assert.equal(wrong.forwarding[0].sites[0].source, "savedId");
+  assert.equal(wrong.violation, "AuthorizedWrite");
+  assert.equal(wrong.actual.id, "other-id");
+});

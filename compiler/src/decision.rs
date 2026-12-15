@@ -439,6 +439,6 @@ mod tests {
         assert!(!explain.contains("stay Ready + timer"));
         assert!(crate::explain::explain(machine, Some("Missing")).is_err());
         let ts = crate::codegen_ts::emit_typescript(&module, "test.gamma", "@gamma/runtime");
-        assert!(ts.contains("payload: { ok: true, id: id }"), "{ts}");
+        assert!(ts.contains("payload: { ok: true, id: g$id }"), "{ts}");
     }
 }

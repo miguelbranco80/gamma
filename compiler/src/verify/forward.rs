@@ -43,7 +43,7 @@ fn fields(values: &[(String, Expr)], env: &Env) -> Origin {
 fn origin(expr: &Expr, env: &Env) -> Origin {
     match expr {
         Expr::Ident { name, .. } if name != "now" => {
-            env.get(&to_camel(name)).cloned().unwrap_or_default()
+            env.get(name).cloned().unwrap_or_default()
         }
         Expr::Field { base, field, .. } => match origin(base, env) {
             Origin::Fields(mut saved) => saved
@@ -80,7 +80,7 @@ impl Pass {
         for step in steps {
             match step {
                 Step::Let { name, value, .. } => {
-                    env.insert(to_camel(name), origin(value, env));
+                    env.insert(name.to_string(), origin(value, env));
                 }
                 Step::Send {
                     key,
@@ -113,7 +113,7 @@ impl Pass {
                         ));
                     }
                     if let Some(b) = bind {
-                        env.remove(&to_camel(b));
+                        env.remove(*b);
                     }
                 }
                 Step::Borrow {
@@ -121,7 +121,7 @@ impl Pass {
                 } => {
                     let mut branch = env.clone();
                     if let Some(b) = binding {
-                        branch.remove(&to_camel(b));
+                        branch.remove(*b);
                     }
                     self.steps(yes, &mut branch);
                     self.steps(no, &mut env.clone());
@@ -158,7 +158,7 @@ impl Pass {
                 for arm in arms {
                     let mut branch = env.clone();
                     if let Some(b) = arm.binding {
-                        branch.remove(&to_camel(b));
+                        branch.remove(b);
                     }
                     self.decision(&arm.body, branch);
                 }
@@ -174,13 +174,13 @@ pub(super) fn sites(machine: &Machine) -> String {
         .iter()
         .map(|p| {
             let key = to_camel(&p.name);
-            (key.clone(), Origin::Arg(key))
+            (p.name.clone(), Origin::Arg(key))
         })
         .collect();
     let mut init = args.clone();
     for p in &machine.decl.init.params {
         let key = to_camel(&p.name);
-        init.insert(key.clone(), Origin::Arg(key));
+        init.insert(p.name.clone(), Origin::Arg(key));
     }
     // First discover destinations. Thereafter a known argument can only
     // be lost. Revisit cycles until no saved field changes, then visit
@@ -201,7 +201,7 @@ pub(super) fn sites(machine: &Machine) -> String {
                 }
                 for p in reaction.patterns {
                     if let Some(b) = &p.binding {
-                        env.remove(&to_camel(b));
+                        env.remove(b);
                     }
                 }
                 pass.decision(&reaction.body, env);

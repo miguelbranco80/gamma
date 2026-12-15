@@ -179,13 +179,13 @@ pub(super) fn emit(
                 let _ = writeln!(
                     out,
                     "          const {} = $queue!.head as {ty};",
-                    to_camel(&source.head)
+                    super::local_ident(&source.head)
                 );
                 if let Some(tail) = &source.tail {
                     let _ = writeln!(
                         out,
                         "          const {} = $queue!.tail as Option<{ty}>;",
-                        to_camel(tail)
+                        super::local_ident(tail)
                     );
                 }
             } else {
@@ -195,12 +195,12 @@ pub(super) fn emit(
                 let name = to_camel(&arg.name);
                 let _ = writeln!(
                     out,
-                    "          const {name} = ($ctx as {}Context).{name};",
-                    machine.name
+                    "          const {} = ($ctx as {}Context).{name};",
+                    super::local_ident(&arg.name), machine.name
                 );
             }
             for (binding, param) in rule.bindings.iter().zip(&sig.request) {
-                let bind = to_camel(binding);
+                let bind = super::local_ident(binding);
                 let ty = ts_type(&param.ty);
                 if sig.local {
                     let _ = writeln!(out, "          const {bind} = $request as {ty};");
@@ -214,7 +214,7 @@ pub(super) fn emit(
             }
             if let Some(answer) = sig.answer {
                 let ty = super::variant_payload_ts(answer).unwrap();
-                let bind = to_camel(rule.bindings.last().unwrap());
+                let bind = super::local_ident(rule.bindings.last().unwrap());
                 let _ = writeln!(out, "          const {bind} = $answer as {ty};");
             }
             let _ = writeln!(

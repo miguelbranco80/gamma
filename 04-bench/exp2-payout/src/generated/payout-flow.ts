@@ -46,14 +46,14 @@ export interface ApprovalToken {
 }
 
 export const Approval = {
-  verify(req: string, who: string, sig: string, epoch: number): Result<ApprovalToken, string> {
-    req = $values.value("String", req, "verify.req");
-    who = $values.value("String", who, "verify.who");
-    sig = $values.value("String", sig, "verify.sig");
-    epoch = $values.value("Nat", epoch, "verify.epoch");
-    const expected = $arith("+", $arith("+", $arith("+", "sig:", req), ":"), who);
-    if (((($same(sig, expected)) && (!$same(who, ""))) && (epoch > 0))) {
-      return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Ok", value: ({ req: req, approver: who, epoch: epoch } as ApprovalToken) } as const), "verify.result");
+  verify(g$req: string, g$who: string, g$sig: string, g$epoch: number): Result<ApprovalToken, string> {
+    g$req = $values.value("String", g$req, "verify.req");
+    g$who = $values.value("String", g$who, "verify.who");
+    g$sig = $values.value("String", g$sig, "verify.sig");
+    g$epoch = $values.value("Nat", g$epoch, "verify.epoch");
+    const g$expected = $arith("+", $arith("+", $arith("+", "sig:", g$req), ":"), g$who);
+    if (((($same(g$sig, g$expected)) && (!$same(g$who, ""))) && (g$epoch > 0))) {
+      return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Ok", value: ({ req: g$req, approver: g$who, epoch: g$epoch } as ApprovalToken) } as const), "verify.result");
     } else {
       return $values.value<Result<ApprovalToken, string>>(["Result", "ApprovalToken", "String"], ({ tag: "Err", value: "invalid_approval_signature" } as const), "verify.result");
     }
@@ -105,10 +105,10 @@ export interface PaymentV2 {
 }
 
 // payout.gamma:40
-export function upgradePayment(req: RequestId, p: PaymentV1): PaymentV2 {
-  req = $values.value("RequestId", req, "upgrade_payment.req");
-  p = $values.value("PaymentV1", p, "upgrade_payment.p");
-  return $values.value<PaymentV2>("PaymentV2", { token: p.token, key: $arith("+", "payout:", req), attempts: p.attempts, safeUntil: p.safeUntil }, "upgrade_payment.result");
+export function upgradePayment(g$req: RequestId, g$p: PaymentV1): PaymentV2 {
+  g$req = $values.value("RequestId", g$req, "upgrade_payment.req");
+  g$p = $values.value("PaymentV1", g$p, "upgrade_payment.p");
+  return $values.value<PaymentV2>("PaymentV2", { token: g$p.token, key: $arith("+", "payout:", g$req), attempts: g$p.attempts, safeUntil: g$p.safeUntil }, "upgrade_payment.result");
 }
 
 export type PayoutFlowStateV1 =
@@ -207,48 +207,48 @@ export interface PayoutFlowExternals {
 
 // payout.gamma:113
 export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): PayoutFlowStateV2 {
-  const req = ctx.req;
-  void req;
-  const amount = ctx.amount;
-  void amount;
+  const g$req = ctx.req;
+  void g$req;
+  const g$amount = ctx.amount;
+  void g$amount;
   void ctx;
   switch (old.tag) {
     case "Checking": {
-      const c = old.value;
-      return ({ tag: "Checking", value: c } as const);
+      const g$c = old.value;
+      return ({ tag: "Checking", value: g$c } as const);
     }
     case "Draining": {
-      const d = old.value;
-      return ({ tag: "Draining", value: d } as const);
+      const g$d = old.value;
+      return ({ tag: "Draining", value: g$d } as const);
     }
     case "WaitingApproval": {
       return ({ tag: "WaitingApproval", value: { notes: ({ tag: "None" } as const) } } as const);
     }
     case "Paying": {
-      const p = old.value;
-      return ({ tag: "Paying", value: upgradePayment(req, p) } as const);
+      const g$p = old.value;
+      return ({ tag: "Paying", value: upgradePayment(g$req, g$p) } as const);
     }
     case "Reconciling": {
-      const p = old.value;
-      return ({ tag: "Reconciling", value: upgradePayment(req, p) } as const);
+      const g$p = old.value;
+      return ({ tag: "Reconciling", value: upgradePayment(g$req, g$p) } as const);
     }
     case "RetryWait": {
-      const p = old.value;
-      return ({ tag: "RetryWait", value: upgradePayment(req, p) } as const);
+      const g$p = old.value;
+      return ({ tag: "RetryWait", value: upgradePayment(g$req, g$p) } as const);
     }
     case "Paid": {
-      const receipt = old.value;
-      return ({ tag: "Paid", value: receipt } as const);
+      const g$receipt = old.value;
+      return ({ tag: "Paid", value: g$receipt } as const);
     }
     case "Rejected": {
-      const reason = old.value;
-      return ({ tag: "Rejected", value: reason } as const);
+      const g$reason = old.value;
+      return ({ tag: "Rejected", value: g$reason } as const);
     }
     case "Cancelled": {
       return ({ tag: "Cancelled" } as const);
     }
     case "NeedsReconciliation": {
-      return ({ tag: "NeedsReconciliation", value: $arith("+", "payout:", req) } as const);
+      return ({ tag: "NeedsReconciliation", value: $arith("+", "payout:", g$req) } as const);
     }
   }
 }
@@ -357,51 +357,51 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     rules: [
       { name: "budget_order", line: 407, operation: "Checks.run_budget",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const owner = ($request as { req: RequestId }).req;
-          const units = ($request as { amount: Amount }).amount;
-          return (($same(owner, req)) && ($same(units, amount)));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$owner = ($request as { req: RequestId }).req;
+          const g$units = ($request as { amount: Amount }).amount;
+          return (($same(g$owner, g$req)) && ($same(g$units, g$amount)));
         } },
       { name: "compliance_order", line: 409, operation: "Checks.run_compliance",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const owner = ($request as { req: RequestId }).req;
-          const units = ($request as { amount: Amount }).amount;
-          return (($same(owner, req)) && ($same(units, amount)));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$owner = ($request as { req: RequestId }).req;
+          const g$units = ($request as { amount: Amount }).amount;
+          return (($same(g$owner, g$req)) && ($same(g$units, g$amount)));
         } },
       { name: "budget_target", line: 411, operation: "Checks.cancel_budget",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const owner = ($request as { req: RequestId }).req;
-          const job = ($request as { checkId: string }).checkId;
-          return (($same(owner, req)) && ($same(job, $arith("+", req, ":budget"))));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$owner = ($request as { req: RequestId }).req;
+          const g$job = ($request as { checkId: string }).checkId;
+          return (($same(g$owner, g$req)) && ($same(g$job, $arith("+", g$req, ":budget"))));
         } },
       { name: "compliance_target", line: 413, operation: "Checks.cancel_compliance",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const owner = ($request as { req: RequestId }).req;
-          const job = ($request as { checkId: string }).checkId;
-          return (($same(owner, req)) && ($same(job, $arith("+", req, ":compliance"))));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$owner = ($request as { req: RequestId }).req;
+          const g$job = ($request as { checkId: string }).checkId;
+          return (($same(g$owner, g$req)) && ($same(g$job, $arith("+", g$req, ":compliance"))));
         } },
       { name: "authorized_payment", line: 415, operation: "Bank.bank_payout",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const approval = ($request as { token: ApprovalToken }).token;
-          const units = ($request as { amount: Amount }).amount;
-          const bankKey = ($request as { key: string }).key;
-          return ((($same(approval.req, req)) && ($same(units, amount))) && ($same(bankKey, $arith("+", "payout:", req))));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$approval = ($request as { token: ApprovalToken }).token;
+          const g$units = ($request as { amount: Amount }).amount;
+          const g$bank_key = ($request as { key: string }).key;
+          return ((($same(g$approval.req, g$req)) && ($same(g$units, g$amount))) && ($same(g$bank_key, $arith("+", "payout:", g$req))));
         } },
       { name: "lookup_target", line: 417, operation: "Bank.bank_lookup",
         test($ctx, $request, $answer) {
-          const req = ($ctx as PayoutFlowContext).req;
-          const amount = ($ctx as PayoutFlowContext).amount;
-          const bankKey = ($request as { key: string }).key;
-          return ($same(bankKey, $arith("+", "payout:", req)));
+          const g$req = ($ctx as PayoutFlowContext).req;
+          const g$amount = ($ctx as PayoutFlowContext).amount;
+          const g$bank_key = ($request as { key: string }).key;
+          return ($same(g$bank_key, $arith("+", "payout:", g$req)));
         } },
     ],
   }),
@@ -412,23 +412,23 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
 
   // payout.gamma:128
   init(args, allocAttemptId, nowMs, ctx): StepResult<PayoutFlowStateV2> {
-    const req = ctx.req;
-    void req;
+    const g$req = ctx.req;
+    void g$req;
     assertAmount(ctx.amount);
-    const amount = ctx.amount;
-    void amount;
+    const g$amount = ctx.amount;
+    void g$amount;
     void args;
     void nowMs;
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
-    const bh = { checkId: $arith("+", req, ":budget") };
-    const ch = { checkId: $arith("+", req, ":compliance") };
-    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_budget", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
-    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: req, amount: assertAmount(amount) }, readonly: false, timeoutMs: 10000 });
-    emits.push({ kind: "Host.log", payload: { event: "payout_started", req: req } });
+    const g$bh = { checkId: $arith("+", g$req, ":budget") };
+    const g$ch = { checkId: $arith("+", g$req, ":compliance") };
+    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_budget", payload: { req: g$req, amount: assertAmount(g$amount) }, readonly: false, timeoutMs: 10000 });
+    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.run_compliance", payload: { req: g$req, amount: assertAmount(g$amount) }, readonly: false, timeoutMs: 10000 });
+    emits.push({ kind: "Host.log", payload: { event: "payout_started", req: g$req } });
     // payout.gamma:134
-    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "Some", value: ch } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "CheckTimedOut", delayMs: 30000 }] as TimerSpec[] };
+    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: g$bh } as const), compliance: ({ tag: "Some", value: g$ch } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "CheckTimedOut", delayMs: 30000 }] as TimerSpec[] };
   },
 
   migrate(fromVersion, oldState, ctx) {
@@ -437,10 +437,10 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   },
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<PayoutFlowStateV2> {
-    const req = ctx.req;
-    void req;
-    const amount = ctx.amount;
-    void amount;
+    const g$req = ctx.req;
+    void g$req;
+    const g$amount = ctx.amount;
+    void g$amount;
     void nowMs;
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
@@ -448,25 +448,25 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     switch (state.tag) {
       // payout.gamma:137
       case "Checking": {
-        const s = state.value;
+        const g$s = state.value;
         switch (event.kind) {
           case "Approve":
             return { nextState: state, entered: false, deferred: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [] };
           // payout.gamma:140
           case "Checks.run_budget::Pass":
           {
-            const _m141 = s.budget;
+            const _m141 = g$s.budget;
             switch (_m141.tag) {
               case "Some": {
-                const bh = _m141.value;
-                // payout.gamma:143 closed linear obligation (bh)
-                emits.push({ kind: "Host.log", payload: { event: "budget_passed", req: req } });
-                const _m145 = s.compliance;
+                const g$bh = _m141.value;
+                // payout.gamma:143 closed linear obligation (g$bh)
+                emits.push({ kind: "Host.log", payload: { event: "budget_passed", req: g$req } });
+                const _m145 = g$s.compliance;
                 switch (_m145.tag) {
                   case "Some": {
-                    const ch = _m145.value;
+                    const g$ch = _m145.value;
                     // payout.gamma:146
-                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: g$ch } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     // payout.gamma:147
@@ -476,25 +476,25 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               }
               case "None": {
                 // payout.gamma:150
-                return { nextState: { tag: "Checking", value: s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Checking", value: g$s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
           // payout.gamma:153
           case "Checks.run_compliance::Pass":
           {
-            const _m154 = s.compliance;
+            const _m154 = g$s.compliance;
             switch (_m154.tag) {
               case "Some": {
-                const ch = _m154.value;
-                // payout.gamma:156 closed linear obligation (ch)
-                emits.push({ kind: "Host.log", payload: { event: "compliance_passed", req: req } });
-                const _m158 = s.budget;
+                const g$ch = _m154.value;
+                // payout.gamma:156 closed linear obligation (g$ch)
+                emits.push({ kind: "Host.log", payload: { event: "compliance_passed", req: g$req } });
+                const _m158 = g$s.budget;
                 switch (_m158.tag) {
                   case "Some": {
-                    const bh = _m158.value;
+                    const g$bh = _m158.value;
                     // payout.gamma:159
-                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Checking", value: { budget: ({ tag: "Some", value: g$bh } as const), compliance: ({ tag: "None" } as const) } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
                     // payout.gamma:160
@@ -504,67 +504,67 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               }
               case "None": {
                 // payout.gamma:163
-                return { nextState: { tag: "Checking", value: s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Checking", value: g$s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
           // payout.gamma:167
           case "Checks.run_budget::Fail":
           {
-            const why = event.payload as string;
-            const _m168 = s.budget;
+            const g$why = event.payload as string;
+            const _m168 = g$s.budget;
             switch (_m168.tag) {
               case "Some": {
-                const bh = _m168.value;
-                // payout.gamma:170 closed linear obligation (bh)
-                emits.push({ kind: "Host.log_reason", payload: { event: "budget_failed", reason: why } });
-                const _m172 = s.compliance;
+                const g$bh = _m168.value;
+                // payout.gamma:170 closed linear obligation (g$bh)
+                emits.push({ kind: "Host.log_reason", payload: { event: "budget_failed", reason: g$why } });
+                const _m172 = g$s.compliance;
                 switch (_m172.tag) {
                   case "Some": {
-                    const ch = _m172.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+                    const g$ch = _m172.value;
+                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: g$req, checkId: g$ch.checkId }, readonly: false, timeoutMs: 5000 });
                     // payout.gamma:175
-                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const), target: ({ tag: "ToRejected", value: why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: g$ch } as const), target: ({ tag: "ToRejected", value: g$why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                   case "None": {
                     // payout.gamma:177
-                    return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                 }
               }
               case "None": {
                 // payout.gamma:180
-                return { nextState: { tag: "Checking", value: s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Checking", value: g$s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
           // payout.gamma:183
           case "Checks.run_compliance::Fail":
           {
-            const why = event.payload as string;
-            const _m184 = s.compliance;
+            const g$why = event.payload as string;
+            const _m184 = g$s.compliance;
             switch (_m184.tag) {
               case "Some": {
-                const ch = _m184.value;
-                // payout.gamma:186 closed linear obligation (ch)
-                emits.push({ kind: "Host.log_reason", payload: { event: "compliance_failed", reason: why } });
-                const _m188 = s.budget;
+                const g$ch = _m184.value;
+                // payout.gamma:186 closed linear obligation (g$ch)
+                emits.push({ kind: "Host.log_reason", payload: { event: "compliance_failed", reason: g$why } });
+                const _m188 = g$s.budget;
                 switch (_m188.tag) {
                   case "Some": {
-                    const bh = _m188.value;
-                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
+                    const g$bh = _m188.value;
+                    outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: g$req, checkId: g$bh.checkId }, readonly: false, timeoutMs: 5000 });
                     // payout.gamma:191
-                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const), target: ({ tag: "ToRejected", value: why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: g$bh } as const), compliance: ({ tag: "None" } as const), target: ({ tag: "ToRejected", value: g$why } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                   case "None": {
                     // payout.gamma:193
-                    return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                    return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                   }
                 }
               }
               case "None": {
                 // payout.gamma:196
-                return { nextState: { tag: "Checking", value: s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Checking", value: g$s }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
@@ -575,36 +575,36 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           case "Checks.run_compliance::UncertainCrash":
           case "CheckTimedOut":
           {
-            const _if200_0 = s.budget;
+            const _if200_0 = g$s.budget;
             if (_if200_0.tag === "Some") {
-              const bh = _if200_0.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
+              const g$bh = _if200_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: g$req, checkId: g$bh.checkId }, readonly: false, timeoutMs: 5000 });
             }
-            const _if203_1 = s.compliance;
+            const _if203_1 = g$s.compliance;
             if (_if203_1.tag === "Some") {
-              const ch = _if203_1.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+              const g$ch = _if203_1.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: g$req, checkId: g$ch.checkId }, readonly: false, timeoutMs: 5000 });
             }
-            emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: req } });
+            emits.push({ kind: "Host.log", payload: { event: "checks_timed_out_draining", req: g$req } });
             // payout.gamma:207
-            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: ({ tag: "ToRejected", value: "checks_timed_out" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { budget: g$s.budget, compliance: g$s.compliance, target: ({ tag: "ToRejected", value: "checks_timed_out" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:210
           case "Cancel":
           {
-            const _if211_0 = s.budget;
+            const _if211_0 = g$s.budget;
             if (_if211_0.tag === "Some") {
-              const bh = _if211_0.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
+              const g$bh = _if211_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: g$req, checkId: g$bh.checkId }, readonly: false, timeoutMs: 5000 });
             }
-            const _if214_1 = s.compliance;
+            const _if214_1 = g$s.compliance;
             if (_if214_1.tag === "Some") {
-              const ch = _if214_1.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
+              const g$ch = _if214_1.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: g$req, checkId: g$ch.checkId }, readonly: false, timeoutMs: 5000 });
             }
-            emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: req } });
+            emits.push({ kind: "Host.log", payload: { event: "payout_cancelling", req: g$req } });
             // payout.gamma:218
-            return { nextState: { tag: "Draining", value: { budget: s.budget, compliance: s.compliance, target: ({ tag: "ToCancelled" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Draining", value: { budget: g$s.budget, compliance: g$s.compliance, target: ({ tag: "ToCancelled" } as const) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "ApprovalExpired":
           case "RetryNow":
@@ -629,36 +629,36 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       }
       // payout.gamma:222
       case "Draining": {
-        const d = state.value;
+        const g$d = state.value;
         switch (event.kind) {
           // payout.gamma:225
           case "Checks.cancel_budget::Drained":
           {
-            const _m226 = d.budget;
+            const _m226 = g$d.budget;
             switch (_m226.tag) {
               case "Some": {
-                const bh = _m226.value;
-                // payout.gamma:228 closed linear obligation (bh)
-                const _m229 = d.compliance;
+                const g$bh = _m226.value;
+                // payout.gamma:228 closed linear obligation (g$bh)
+                const _m229 = g$d.compliance;
                 switch (_m229.tag) {
                   case "Some": {
-                    const ch = _m229.value;
+                    const g$ch = _m229.value;
                     // payout.gamma:230
-                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: ch } as const), target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "None" } as const), compliance: ({ tag: "Some", value: g$ch } as const), target: g$d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
-                    const _m232 = d.target;
+                    const _m232 = g$d.target;
                     switch (_m232.tag) {
                       case "ToCancelled": {
-                        emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
+                        emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: g$req } });
                         // payout.gamma:235
                         return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                       case "ToRejected": {
-                        const why = _m232.value;
-                        emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: why } });
+                        const g$why = _m232.value;
+                        emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: g$why } });
                         // payout.gamma:239
-                        return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                        return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                     }
                   }
@@ -666,38 +666,38 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               }
               case "None": {
                 // payout.gamma:244
-                return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Draining", value: g$d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
           // payout.gamma:247
           case "Checks.cancel_compliance::Drained":
           {
-            const _m248 = d.compliance;
+            const _m248 = g$d.compliance;
             switch (_m248.tag) {
               case "Some": {
-                const ch = _m248.value;
-                // payout.gamma:250 closed linear obligation (ch)
-                const _m251 = d.budget;
+                const g$ch = _m248.value;
+                // payout.gamma:250 closed linear obligation (g$ch)
+                const _m251 = g$d.budget;
                 switch (_m251.tag) {
                   case "Some": {
-                    const bh = _m251.value;
+                    const g$bh = _m251.value;
                     // payout.gamma:252
-                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: bh } as const), compliance: ({ tag: "None" } as const), target: d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                    return { nextState: { tag: "Draining", value: { budget: ({ tag: "Some", value: g$bh } as const), compliance: ({ tag: "None" } as const), target: g$d.target } }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
                   }
                   case "None": {
-                    const _m254 = d.target;
+                    const _m254 = g$d.target;
                     switch (_m254.tag) {
                       case "ToCancelled": {
-                        emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
+                        emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: g$req } });
                         // payout.gamma:257
                         return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                       case "ToRejected": {
-                        const why = _m254.value;
-                        emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: why } });
+                        const g$why = _m254.value;
+                        emits.push({ kind: "Host.log_reason", payload: { event: "payout_rejected", reason: g$why } });
                         // payout.gamma:261
-                        return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                        return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
                       }
                     }
                   }
@@ -705,7 +705,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
               }
               case "None": {
                 // payout.gamma:266
-                return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "Draining", value: g$d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
@@ -713,27 +713,27 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           case "Checks.cancel_budget::TimedOut":
           case "Checks.cancel_budget::UncertainCrash":
           {
-            const _if270_0 = d.budget;
+            const _if270_0 = g$d.budget;
             if (_if270_0.tag === "Some") {
-              const bh = _if270_0.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: req, checkId: bh.checkId }, readonly: false, timeoutMs: 5000 });
-              emits.push({ kind: "Host.log", payload: { event: "drain_budget_retry", req: req } });
+              const g$bh = _if270_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_budget", payload: { req: g$req, checkId: g$bh.checkId }, readonly: false, timeoutMs: 5000 });
+              emits.push({ kind: "Host.log", payload: { event: "drain_budget_retry", req: g$req } });
             }
             // payout.gamma:274
-            return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+            return { nextState: { tag: "Draining", value: g$d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
           // payout.gamma:277
           case "Checks.cancel_compliance::TimedOut":
           case "Checks.cancel_compliance::UncertainCrash":
           {
-            const _if278_0 = d.compliance;
+            const _if278_0 = g$d.compliance;
             if (_if278_0.tag === "Some") {
-              const ch = _if278_0.value;
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: req, checkId: ch.checkId }, readonly: false, timeoutMs: 5000 });
-              emits.push({ kind: "Host.log", payload: { event: "drain_compliance_retry", req: req } });
+              const g$ch = _if278_0.value;
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Checks.cancel_compliance", payload: { req: g$req, checkId: g$ch.checkId }, readonly: false, timeoutMs: 5000 });
+              emits.push({ kind: "Host.log", payload: { event: "drain_compliance_retry", req: g$req } });
             }
             // payout.gamma:282
-            return { nextState: { tag: "Draining", value: d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+            return { nextState: { tag: "Draining", value: g$d }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
           }
           case "Cancel":
           case "Approve":
@@ -763,42 +763,42 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       }
       // payout.gamma:286
       case "WaitingApproval": {
-        const w = state.value;
+        const g$w = state.value;
         switch (event.kind) {
           // payout.gamma:287
           case "Approve":
           {
-            const a = event.payload as { readonly who: string; readonly sig: string; readonly epoch: number };
-            const _m288 = Approval.verify(req, a.who, a.sig, a.epoch);
+            const g$a = event.payload as { readonly who: string; readonly sig: string; readonly epoch: number };
+            const _m288 = Approval.verify(g$req, g$a.who, g$a.sig, g$a.epoch);
             switch (_m288.tag) {
               case "Ok": {
-                const token = _m288.value;
-                const key = $arith("+", "payout:", req);
-                const safeUntil = $arith("+", nowMs, 518400000);
-                emits.push({ kind: "Host.log", payload: { event: "approval_accepted", req: req } });
-                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: token, amount: assertAmount(amount), key: key }, readonly: false, timeoutMs: 10000, safeUntilMs: safeUntil });
+                const g$token = _m288.value;
+                const g$key = $arith("+", "payout:", g$req);
+                const g$safe_until = $arith("+", nowMs, 518400000);
+                emits.push({ kind: "Host.log", payload: { event: "approval_accepted", req: g$req } });
+                outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: g$token, amount: assertAmount(g$amount), key: g$key }, readonly: false, timeoutMs: 10000, safeUntilMs: g$safe_until });
                 // payout.gamma:294
-                return { nextState: { tag: "Paying", value: { token: token, key: key, attempts: 1, safeUntil: safeUntil } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                return { nextState: { tag: "Paying", value: { token: g$token, key: g$key, attempts: 1, safeUntil: g$safe_until } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               }
               case "Err": {
-                const why = _m288.value;
-                emits.push({ kind: "Host.log_reason", payload: { event: "approval_invalid", reason: why } });
+                const g$why = _m288.value;
+                emits.push({ kind: "Host.log_reason", payload: { event: "approval_invalid", reason: g$why } });
                 // payout.gamma:298
-                return { nextState: { tag: "WaitingApproval", value: w }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
+                return { nextState: { tag: "WaitingApproval", value: g$w }, entered: false, emits, outboxCmds, cancelledAttempts, timers: [] };
               }
             }
           }
           // payout.gamma:302
           case "Cancel":
           {
-            emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: req } });
+            emits.push({ kind: "Host.log", payload: { event: "payout_cancelled", req: g$req } });
             // payout.gamma:304
             return { nextState: { tag: "Cancelled" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:307
           case "ApprovalExpired":
           {
-            emits.push({ kind: "Host.log", payload: { event: "approval_expired", req: req } });
+            emits.push({ kind: "Host.log", payload: { event: "approval_expired", req: g$req } });
             // payout.gamma:309
             return { nextState: { tag: "Rejected", value: "approval_expired" }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
@@ -833,39 +833,39 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       }
       // payout.gamma:313
       case "Paying": {
-        const p = state.value;
+        const g$p = state.value;
         switch (event.kind) {
           // payout.gamma:316
           case "Bank.bank_payout::Paid":
           {
-            const receipt = event.payload as ReceiptId;
-            emits.push({ kind: "Host.log", payload: { event: "payout_paid", req: req } });
+            const g$receipt = event.payload as ReceiptId;
+            emits.push({ kind: "Host.log", payload: { event: "payout_paid", req: g$req } });
             // payout.gamma:318
-            return { nextState: { tag: "Paid", value: receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Paid", value: g$receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:321
           case "Bank.bank_payout::Fatal":
           {
-            const why = event.payload as string;
-            emits.push({ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: why } });
+            const g$why = event.payload as string;
+            emits.push({ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: g$why } });
             // payout.gamma:323
-            return { nextState: { tag: "Rejected", value: why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:326
           case "Bank.bank_payout::Expired":
           {
-            emits.push({ kind: "Host.log", payload: { event: "payout_expired_reconcile", req: req } });
+            emits.push({ kind: "Host.log", payload: { event: "payout_expired_reconcile", req: g$req } });
             // payout.gamma:328
-            return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:331
           case "Bank.bank_payout::TimedOut":
           case "Bank.bank_payout::UncertainCrash":
           {
-            outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_lookup", payload: { key: p.key }, readonly: true, timeoutMs: 5000 });
-            emits.push({ kind: "Host.log", payload: { event: "payout_reconciling", req: req } });
+            outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_lookup", payload: { key: g$p.key }, readonly: true, timeoutMs: 5000 });
+            emits.push({ kind: "Host.log", payload: { event: "payout_reconciling", req: g$req } });
             // payout.gamma:334
-            return { nextState: { tag: "Reconciling", value: p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Reconciling", value: g$p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "Cancel":
           case "Approve":
@@ -896,33 +896,33 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       }
       // payout.gamma:338
       case "Reconciling": {
-        const p = state.value;
+        const g$p = state.value;
         switch (event.kind) {
           // payout.gamma:341
           case "Bank.bank_lookup::Found":
           {
-            const receipt = event.payload as ReceiptId;
-            emits.push({ kind: "Host.log", payload: { event: "payout_reconciled_paid", req: req } });
+            const g$receipt = event.payload as ReceiptId;
+            emits.push({ kind: "Host.log", payload: { event: "payout_reconciled_paid", req: g$req } });
             // payout.gamma:343
-            return { nextState: { tag: "Paid", value: receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            return { nextState: { tag: "Paid", value: g$receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           // payout.gamma:346
           case "Bank.bank_lookup::NotFound":
           case "Bank.bank_lookup::TimedOut":
           {
-            if ((nowMs >= p.safeUntil)) {
-              emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: req } });
+            if ((nowMs >= g$p.safeUntil)) {
+              emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: g$req } });
               // payout.gamma:349
-              return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+              return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
-              if ((p.attempts >= 5)) {
-                emits.push({ kind: "Host.log", payload: { event: "payout_max_attempts", req: req } });
+              if ((g$p.attempts >= 5)) {
+                emits.push({ kind: "Host.log", payload: { event: "payout_max_attempts", req: g$req } });
                 // payout.gamma:352
-                return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+                return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               } else {
-                emits.push({ kind: "Host.log", payload: { event: "payout_retry_scheduled", req: req } });
+                emits.push({ kind: "Host.log", payload: { event: "payout_retry_scheduled", req: g$req } });
                 // payout.gamma:355
-                return { nextState: { tag: "RetryWait", value: p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RetryNow", delayMs: 5000 }] as TimerSpec[] };
+                return { nextState: { tag: "RetryWait", value: g$p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RetryNow", delayMs: 5000 }] as TimerSpec[] };
               }
             }
           }
@@ -957,20 +957,20 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       }
       // payout.gamma:359
       case "RetryWait": {
-        const p = state.value;
+        const g$p = state.value;
         switch (event.kind) {
           // payout.gamma:362
           case "RetryNow":
           {
-            if ((nowMs >= p.safeUntil)) {
-              emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: req } });
+            if ((nowMs >= g$p.safeUntil)) {
+              emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: g$req } });
               // payout.gamma:365
-              return { nextState: { tag: "NeedsReconciliation", value: p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+              return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
-              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: p.token, amount: assertAmount(amount), key: p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: p.safeUntil });
-              emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: req } });
+              outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: g$p.token, amount: assertAmount(g$amount), key: g$p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: g$p.safeUntil });
+              emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: g$req } });
               // payout.gamma:369
-              return { nextState: { tag: "Paying", value: { ...p, attempts: $arith("+", p.attempts, 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+              return { nextState: { tag: "Paying", value: { ...g$p, attempts: $arith("+", g$p.attempts, 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             }
           }
           case "Cancel":

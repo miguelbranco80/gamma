@@ -6,6 +6,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **A state binding resolves to a different input.** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The TypeScript generator and forwarding pass both use a mixture of local names and public field names.
+- [ ] **Distinct wire fields can collapse.** Check for `saved_id` and `savedId` in one record or request and for the corresponding method names on one adapter. The host sees camel case.
+
 - [x] **Conflicting handler and migration names (`9b68330`).** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
 
 - [x] **A rounded intermediate can silently lose a cent (`3afe828`, `e2ce101`).** A [calculation](journal/2026-12-14-intermediate-cent.md) returned a valid but incorrect net. Operands, intermediate results and literals are now checked.

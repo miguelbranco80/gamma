@@ -99,7 +99,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                 let params_s: Vec<String> = f
                     .params
                     .iter()
-                    .map(|p| format!("{}: {}", to_camel(&p.name), ts_type(&p.ty)))
+                    .map(|p| format!("{}: {}", local_ident(&p.name), ts_type(&p.ty)))
                     .collect();
                 let _ = writeln!(out, "  {}({}): {} {{", to_lower_camel(&f.name), params_s.join(", "), ts_type(&f.ret_ty));
                 emit_checked_fn(&mut out, f, 4, &sealed_records);
@@ -117,7 +117,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let params_s: Vec<String> = f
             .params
             .iter()
-            .map(|p| format!("{}: {}", to_camel(&p.name), ts_type(&p.ty)))
+            .map(|p| format!("{}: {}", local_ident(&p.name), ts_type(&p.ty)))
             .collect();
         let _ = writeln!(out, "// {}:{}", source_filename, f.line);
         let _ = writeln!(
@@ -287,7 +287,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             for arm in &view.arms {
                 let _ = writeln!(out, "      case \"{}\": {{", arm.tag);
                 if let Some(b) = &arm.binding {
-                    let _ = writeln!(out, "        const {} = $snapshot.value;", to_camel(b));
+                    let _ = writeln!(out, "        const {} = $snapshot.value;", local_ident(b));
                 }
                 let body = emit_expr(&arm.value, &sealed_records);
                 if refined_aliases.contains_key(&view.result.name) {
@@ -308,15 +308,15 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "export function migrateV{}ToV{}(old: {}, ctx: {}): {} {{", mig.from_ver, mig.to_ver, old_state_ty, ctx_ty, cur_state_ty);
         for p in &machine.params {
             let camel = to_camel(&p.name);
-            let _ = writeln!(out, "  const {} = ctx.{};", camel, camel);
-            let _ = writeln!(out, "  void {};", camel);
+            let _ = writeln!(out, "  const {} = ctx.{};", local_ident(&p.name), camel);
+            let _ = writeln!(out, "  void {};", local_ident(&p.name));
         }
         let _ = writeln!(out, "  void ctx;");
         let _ = writeln!(out, "  switch (old.tag) {{");
         for arm in &mig.arms {
             let _ = writeln!(out, "    case \"{}\": {{", arm.from_tag);
             if let Some(b) = &arm.binding {
-                let _ = writeln!(out, "      const {} = old.value;", b);
+                let _ = writeln!(out, "      const {} = old.value;", local_ident(b));
             }
             let _ = writeln!(out, "      return {};", emit_expr(&arm.body, &sealed_records));
             let _ = writeln!(out, "    }}");
@@ -413,16 +413,16 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         if refined_aliases.contains_key(&p.ty.name) {
             let _ = writeln!(out, "    assert{}(ctx.{});", p.ty.name, camel);
         }
-        let _ = writeln!(out, "    const {} = ctx.{};", camel, camel);
-        let _ = writeln!(out, "    void {};", camel);
+        let _ = writeln!(out, "    const {} = ctx.{};", local_ident(&p.name), camel);
+        let _ = writeln!(out, "    void {};", local_ident(&p.name));
     }
     for p in &machine.init.params {
         let camel = to_camel(&p.name);
         if refined_aliases.contains_key(&p.ty.name) {
             let _ = writeln!(out, "    assert{}(args.{});", p.ty.name, camel);
         }
-        let _ = writeln!(out, "    const {} = args.{};", camel, camel);
-        let _ = writeln!(out, "    void {};", camel);
+        let _ = writeln!(out, "    const {} = args.{};", local_ident(&p.name), camel);
+        let _ = writeln!(out, "    void {};", local_ident(&p.name));
     }
     let _ = writeln!(out, "    void args;");
     let _ = writeln!(out, "    void nowMs;");
@@ -445,8 +445,8 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx): StepResult<{}> {{", cur_state_ty);
     for p in &machine.params {
         let camel = to_camel(&p.name);
-        let _ = writeln!(out, "    const {} = ctx.{};", camel, camel);
-        let _ = writeln!(out, "    void {};", camel);
+        let _ = writeln!(out, "    const {} = ctx.{};", local_ident(&p.name), camel);
+        let _ = writeln!(out, "    void {};", local_ident(&p.name));
     }
     let _ = writeln!(out, "    void nowMs;");
     if local.is_some() { let _ = writeln!(out, "    const transfers: LocalTransfer[] = [];"); }
@@ -460,7 +460,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "      // {}:{}", source_filename, sb.line);
         let _ = writeln!(out, "      case \"{}\": {{", sb.state_tag);
         if let Some(b) = &sb.binding {
-            let _ = writeln!(out, "        const {} = state.value;", b);
+            let _ = writeln!(out, "        const {} = state.value;", local_ident(b));
         }
         let _ = writeln!(out, "        switch (event.kind) {{");
 
@@ -483,7 +483,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     .get(key)
                     .map(|s| s.as_str())
                     .unwrap_or("unknown");
-                let _ = writeln!(out, "            const {} = event.payload as {};", to_camel(b), payload_ty);
+                let _ = writeln!(out, "            const {} = event.payload as {};", local_ident(b), payload_ty);
             }
             emit_block(&mut out, &on.body, 12, source_filename, &sealed_records, local.is_some());
             let _ = writeln!(out, "          }}");
@@ -766,8 +766,9 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
 fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: &BTreeSet<String>) {
     let pad = " ".repeat(indent);
     for param in &f.params {
-        let name = to_camel(&param.name);
-        let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{name}\");",
+        let name = local_ident(&param.name);
+        let field = to_camel(&param.name);
+        let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{field}\");",
             protocol::shape(&param.ty), f.name);
     }
     emit_fn_body(out, f, &f.body, indent, sealed_records);
@@ -778,7 +779,7 @@ fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed
     match expr {
         Expr::Block { lets, tail, .. } => {
             for l in lets {
-                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(&l.name), emit_expr(&l.value, sealed_records));
+                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(&l.name), emit_expr(&l.value, sealed_records));
             }
             emit_fn_body(out, f, tail, indent, sealed_records);
         }
@@ -904,7 +905,7 @@ fn emit_stmts(
                     Some(ty) => format!("assert{ty}({expr})"),
                     None => expr,
                 };
-                let _ = writeln!(out, "{}const {} = {};", pad, to_camel(name), checked);
+                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(name), checked);
             }
             Step::Emit { key, args, .. } => {
                 let fields: Vec<_> = args.iter().map(|a| {
@@ -935,7 +936,7 @@ fn emit_stmts(
                 let timeout_expr = timeout_expr.expect("checked send requires timeout");
                 let id_expr = match bind {
                     Some(b) => {
-                        let v = to_camel(b);
+                        let v = local_ident(b);
                         let _ = writeln!(out, "{}const {} = allocAttemptId();", pad, v);
                         v
                     }
@@ -968,7 +969,7 @@ fn emit_stmts(
                 let _ = writeln!(out, "{}const {} = {};", pad, ivar, emit_expr(scrutinee, sealed_records));
                 let _ = writeln!(out, "{}if ({}.tag === \"{}\") {{", pad, ivar, tag);
                 if let Some(b) = binding {
-                    let _ = writeln!(out, "{}  const {} = {}.value;", pad, to_camel(b), ivar);
+                    let _ = writeln!(out, "{}  const {} = {}.value;", pad, local_ident(b), ivar);
                 }
                 emit_stmts(out, then_stmts, indent + 2, src, sealed_records);
                 if !else_stmts.is_empty() {
@@ -1031,7 +1032,7 @@ fn emit_transition(
             for arm in arms {
                 let _ = writeln!(out, "{}  case \"{}\": {{", pad, arm.tag);
                 if let Some(b) = &arm.binding {
-                    let _ = writeln!(out, "{}    const {} = {}.value;", pad, to_camel(b), mvar);
+                    let _ = writeln!(out, "{}    const {} = {}.value;", pad, local_ident(b), mvar);
                 }
                 emit_block(out, &arm.body, indent + 4, src, sealed_records, local);
                 let _ = writeln!(out, "{}  }}", pad);
@@ -1044,7 +1045,7 @@ fn emit_transition(
 pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> String {
     match expr {
         Expr::Ident { name, .. } => {
-            if name == "now" { "nowMs".to_string() } else { to_camel(name) }
+            if name == "now" { "nowMs".to_string() } else { local_ident(name) }
         }
         Expr::Field { base, field, .. } => {
             format!("{}.{}", emit_expr(base, sealed_records), to_camel(field))
@@ -1076,7 +1077,7 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
             let mut cases = Vec::new();
             for arm in arms {
                 let bind = match &arm.binding {
-                    Some(b) => format!("const {} = _m.value; ", to_camel(b)),
+                    Some(b) => format!("const {} = _m.value; ", local_ident(b)),
                     None => String::new(),
                 };
                 cases.push(format!("case \"{}\": {{ {}return {}; }}", arm.tag, bind, emit_expr(&arm.body, sealed_records)));
@@ -1094,7 +1095,7 @@ pub(crate) fn emit_expr(expr: &Expr, sealed_records: &BTreeSet<String>) -> Strin
         Expr::Block { lets, tail, .. } => {
             let mut body = String::new();
             for l in lets {
-                let _ = write!(body, "const {} = {}; ", to_camel(&l.name), emit_expr(&l.value, sealed_records));
+                let _ = write!(body, "const {} = {}; ", local_ident(&l.name), emit_expr(&l.value, sealed_records));
             }
             let _ = write!(body, "return {};", emit_expr(tail, sealed_records));
             format!("(() => {{ {} }})()", body)
@@ -1155,6 +1156,13 @@ fn ts_type(ty: &TypeRef) -> String {
         }
         other => other.to_string(),
     }
+}
+
+// Only public fields use camel case. The parser admits no '$' in a
+// Gamma identifier, so generated temporaries and distinct source spellings
+// cannot capture a variable. Keep the implicit refinement parameter intact.
+fn local_ident(s: &str) -> String {
+    if s == "self" { s.into() } else { format!("g${s}") }
 }
 
 pub(crate) fn to_camel(s: &str) -> String {
