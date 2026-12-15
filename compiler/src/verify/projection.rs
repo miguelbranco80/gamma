@@ -1,11 +1,16 @@
 //! Expose the actual finite domains and their values without presenting
 //! a saturated count as an exact observation or an unknown as a number.
 use super::{coverage::State, Trace};
-use crate::{ast::Program, codegen_tla::TlaOutput, json::string};
+use crate::{
+    ast::{Program, ViewValue},
+    codegen_tla::{views::Views, TlaOutput},
+    json::string,
+};
 
 #[derive(Default)]
 pub(super) struct Projection {
     data: String,
+    views: Views,
     saved: Vec<Counter>,
     sent: Vec<Counter>,
     cutoff: Option<(String, std::collections::BTreeSet<String>)>,
@@ -19,6 +24,13 @@ struct Counter {
 
 fn map(fields: impl Iterator<Item = String>) -> String {
     format!("{{{}}}", fields.collect::<Vec<_>>().join(","))
+}
+
+fn public(v: &ViewValue) -> String {
+    match v {
+        ViewValue::Text(text) => string(text),
+        ViewValue::Flag(b) => b.to_string(),
+    }
 }
 
 impl Counter {
@@ -98,8 +110,14 @@ impl Projection {
         let list = |ops: &std::collections::BTreeSet<String>| {
             ops.iter().map(|s| string(s)).collect::<Vec<_>>().join(",")
         };
+        let table = map(m.views.iter().map(|(path, values)| {
+            let entries = map(values
+                .iter()
+                .map(|(tag, value)| format!("{}:{}", string(tag), public(value))));
+            format!("{}:{entries}", string(&path.label()))
+        }));
         let data = format!(
-            r#"{{"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{"views":{table},"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),
@@ -114,6 +132,7 @@ impl Projection {
         let independent = m.clock.independent.iter().cloned().collect();
         Self {
             data,
+            views: m.views.clone(),
             saved,
             sent,
             cutoff,
@@ -133,6 +152,16 @@ impl Projection {
             return String::new();
         };
         let mut fields = String::new();
+        if !self.views.is_empty() {
+            let entries = map(self.views.iter().filter_map(|(path, values)| {
+                Some(format!(
+                    "{}:{}",
+                    string(&path.label()),
+                    public(values.get(&s.tag)?)
+                ))
+            }));
+            fields.push_str(&format!(r#","views":{entries}"#));
+        }
         for (key, counters, values) in [
             ("savedNumbers", &self.saved, &s.numbers),
             ("sent", &self.sent, &s.sent),
@@ -160,10 +189,25 @@ impl Projection {
             .sent
             .iter()
             .filter_map(|c| c.display(format!("sent({})", c.name), s.sent.get(&c.variable)));
-        let clock = self
-            .active(s)
-            .map(|f| format!("{f}={}", if s.past == Some(true) { "expired" } else { "before cutoff" }));
+        let clock = self.active(s).map(|f| {
+            format!(
+                "{f}={}",
+                if s.past == Some(true) {
+                    "expired"
+                } else {
+                    "before cutoff"
+                }
+            )
+        });
+        let views = self.views.iter().filter_map(|(path, values)| {
+            Some(format!(
+                "view({})={}",
+                path.label(),
+                public(values.get(&s.tag)?)
+            ))
+        });
         saved
+            .chain(views)
             .chain(sent)
             .chain(clock)
             .collect::<Vec<_>>()

@@ -62,7 +62,7 @@ impl Policy {
 
     fn public(&self, f: &mut Formula) -> Result<(), Diagnostic> {
         match f {
-            Formula::Seen(_, n) | Formula::SeenSince(_, _, n) | Formula::Pending(_, _, n)
+            Formula::ViewIs(_, _, n) | Formula::Seen(_, n) | Formula::SeenSince(_, _, n) | Formula::Pending(_, _, n)
             | Formula::Sent { line: n, .. } | Formula::IsTerminal(n) => {
                 *n += self.base
             }
@@ -81,7 +81,7 @@ impl Policy {
             Formula::InState(_, n) | Formula::Holds(_, _, n) | Formula::LinearLive(n) => {
                 return Err(self.error(
                     *n,
-                    "a public policy can observe seen, seen_since, pending, sent and is_terminal only",
+                    "a public policy can observe view, seen, seen_since, pending, sent and is_terminal only",
                 ))
             }
         }

@@ -1,11 +1,12 @@
 //! Read the original contract against the finite graph. This path must
 //! never invoke the TLA+ formula or history renderers.
 use super::{Problem, State, TlaOutput};
-use crate::ast::{ContractItem, Formula, Program};
+use crate::ast::{ContractItem, Expr, Formula, Program, ViewDecl, ViewPath, ViewValue};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Debug)]
 pub(super) struct Claims<'p> {
+    views: &'p [ViewDecl],
     terminal: BTreeSet<&'p str>,
     remember: BTreeSet<&'p str>,
     pairs: BTreeMap<String, (&'p str, &'p str)>,
@@ -16,7 +17,10 @@ pub(super) struct Claims<'p> {
 
 impl<'p> Claims<'p> {
     pub(super) fn read(p: &'p Program, model: &TlaOutput) -> Result<Self, Problem> {
-        let mut c = Self::default();
+        let mut c = Self {
+            views: &p.views,
+            ..Self::default()
+        };
         for v in p.state_versions.iter().filter(|v| v.version == p.version) {
             c.terminal.extend(
                 v.states
@@ -90,7 +94,7 @@ impl<'p> Claims<'p> {
                 self.observe(a);
                 self.observe(b);
             }
-            InState(..) | IsTerminal(_) | LinearLive(_) | Holds(..) | Pending(..) => {}
+            ViewIs(..) | InState(..) | IsTerminal(_) | LinearLive(_) | Holds(..) | Pending(..) => {}
         }
     }
 
@@ -118,10 +122,31 @@ impl<'p> Claims<'p> {
             }
     }
 
+    // Look up this particular source arm, independently of the table of
+    // matching tags used by the TLA+ renderer.
+    fn public(&self, path: &ViewPath, s: &State) -> Option<&Expr> {
+        let v = self.views.iter().find(|v| v.name == path.version)?;
+        let arm = v.arms.iter().find(|a| a.tag == s.tag)?;
+        match &path.field {
+            None => Some(&arm.value),
+            Some(name) => {
+                let Expr::RecordLit { fields, .. } = &arm.value else {
+                    return None;
+                };
+                fields.iter().find_map(|(k, v)| (k == name).then_some(v))
+            }
+        }
+    }
+
     pub(super) fn eval(&self, f: &Formula, s: &State) -> Option<bool> {
         use Formula::*;
         let test = |x| self.eval(x, s);
         Some(match f {
+            ViewIs(path, value, _) => match (self.public(path, s)?, value) {
+                (Expr::StrLit(actual, _), ViewValue::Text(text)) => actual == text,
+                (Expr::BoolLit(actual, _), ViewValue::Flag(b)) => actual == b,
+                _ => return None,
+            },
             InState(tag, _) => &s.tag == tag,
             IsTerminal(_) => self.terminal.contains(s.tag.as_str()),
             LinearLive(_) => s.required == Some(true) || s.handles.values().any(|v| *v),

@@ -74,8 +74,30 @@ pub enum ContractItem {
     },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ViewPath {
+    pub version: String,
+    pub field: Option<String>,
+}
+
+impl ViewPath {
+    pub fn label(&self) -> String {
+        match &self.field {
+            Some(f) => format!("{}.{f}", self.version),
+            None => self.version.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewValue {
+    Text(String),
+    Flag(bool),
+}
+
 #[derive(Debug, Clone)]
 pub enum Formula {
+    ViewIs(ViewPath, ViewValue, usize),
     InState(String, usize),
     IsTerminal(usize),
     LinearLive(usize),

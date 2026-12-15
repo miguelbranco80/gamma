@@ -844,6 +844,25 @@ impl Parser {
                 let (st, _) = self.expect_ident()?;
                 Ok(Formula::InState(st, line))
             }
+            TokKind::Ident(ref s) if s == "view" => {
+                let line = self.bump().line;
+                self.expect(TokKind::LParen)?;
+                let (version, _) = self.expect_ident()?;
+                let field = if self.eat(TokKind::Dot) { Some(self.expect_ident()?.0) } else { None };
+                self.expect(TokKind::RParen)?;
+                let negate = match self.bump().kind {
+                    TokKind::EqEq => false,
+                    TokKind::BangEq => true,
+                    _ => return Err(format!("line {line}: compare view(...) with == or !=")),
+                };
+                let val = match self.bump().kind {
+                    TokKind::Str(text) => ViewValue::Text(text),
+                    TokKind::Ident(b) if b == "true" || b == "false" => ViewValue::Flag(b == "true"),
+                    _ => return Err(format!("line {line}: expected a string or boolean literal after view comparison")),
+                };
+                let test = Formula::ViewIs(ViewPath { version, field }, val, line);
+                Ok(if negate { Formula::Not(Box::new(test), line) } else { test })
+            }
             TokKind::Ident(ref s) if s == "is_terminal" => {
                 let line = self.bump().line;
                 Ok(Formula::IsTerminal(line))

@@ -202,6 +202,32 @@ fn mutate_exported_relation() {
 // A correct transition graph is insufficient if the compiler weakens
 // the formula it checks. Change only the emitted text, then run real TLC.
 fn changed_claims() {
+    // The source announces "ready" even before the review. Substitute
+    // the intended mapping in the exporter and even in its report table.
+    // The original public view must remain authoritative.
+    let src = OFFERS.replace(
+        "contract {",
+        r#"
+        view v1 -> String { Open | Review => "ready" Done => "closed" }
+        contract { invariant public_ready: always (view(v1) == "ready" ==> !pending(API.a))"#,
+    );
+    let (p, mut m) = compile(&src);
+    let both = r#"(state \in {"Open", "Review"})"#;
+    assert_eq!(m.tla.matches(both).count(), 1);
+    m.tla = m.tla.replace(both, r#"(state \in {"Review"})"#);
+    m.views
+        .values_mut()
+        .next()
+        .unwrap()
+        .insert("Open".into(), crate::ast::ViewValue::Text("pending".into()));
+    let (dot, n, total) = run(&m);
+    let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
+    assert!(
+        reason.contains("source invariant Inv_public_ready"),
+        "{reason}"
+    );
+    println!("{reason}");
+
     let src = OFFERS.replace(
         "contract {",
         "contract { invariant twice: always (sent(API.a) == 2)",

@@ -2494,6 +2494,29 @@ impl<'a> Checker<'a> {
 
     fn check_formula(&mut self, f: &Formula, event_tags: &BTreeSet<String>, allow_temporal: bool) {
         match f {
+            Formula::ViewIs(path, value, line) => {
+                let Some(view) = self.prog.views.iter().find(|v| v.name == path.version) else {
+                    self.err("E0710", *line, format!("unknown public view `{}`", path.version), None);
+                    return;
+                };
+                let mut output = self.resolve_type_ref(&view.result);
+                if let Some(field) = &path.field {
+                    let member = match &output {
+                        Ty::Named(name) => self.records.get(name).and_then(|(_, _, _, fs)|
+                            fs.iter().find(|f| &f.name == field)),
+                        _ => None,
+                    };
+                    let Some(f) = member else {
+                        self.err("E0710", *line, format!("unknown public view field `{}`", path.label()), None);
+                        return;
+                    };
+                    output = self.resolve_type_ref(&f.ty);
+                }
+                if !matches!((&output, value), (Ty::Str, ViewValue::Text(_)) | (Ty::Bool, ViewValue::Flag(_))) {
+                    self.err("E0710", *line, format!("view({}) returns `{}`", path.label(), output.display()),
+                        Some("compare a String or Bool result or field with a literal of the same type".into()));
+                }
+            }
             Formula::InState(st, line) => {
                 if !self.cur_states.contains_key(st) {
                     self.err("E0604", *line, format!("unknown state `{}` in contract formula", st), None);

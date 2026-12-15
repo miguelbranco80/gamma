@@ -11,6 +11,7 @@ mod relation;
 mod resources;
 mod timers;
 mod values;
+pub(crate) mod views;
 use values::Bindings;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,6 +44,7 @@ pub struct TlaOutput {
     pub resources: resources::Resources,
     pub slots: Vec<String>,
     pub renewals: BTreeSet<String>,
+    pub views: views::Views,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -153,6 +155,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             memory.collect(formula);
         }
     }
+    let views = views::read(prog, &memory.views)?;
     memory.lifetime.retain(|key| all_reply_keys.contains(key) || timers.named(key));
     let observed = &memory.lifetime;
 
@@ -625,12 +628,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             match item {
                 ContractItem::Invariant { name, formula, .. } => {
                     let tname = format!("Inv_{}", name);
-                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox));
+                    let _ = writeln!(tla, "{} == {}\n", tname, emit_formula(formula, multi_outbox, &views));
                     cfg_invariants.push(tname);
                 }
                 ContractItem::Witness { name, formula, .. } => {
                     let key = format!("Reach_{name}");
-                    let _ = writeln!(tla, "Never_{key} == ~({})\n", emit_formula(formula, multi_outbox));
+                    let _ = writeln!(tla, "Never_{key} == ~({})\n", emit_formula(formula, multi_outbox, &views));
                     let cfg = format!("SPECIFICATION Spec\nCHECK_DEADLOCK TRUE\nINVARIANT Never_{key}\n");
                     witnesses.insert(key, cfg);
                 }
@@ -639,7 +642,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     // A top-level leads-to already includes [] in its definition.
                     // A state predicate, implication or mixture does not.
                     let always = if matches!(formula, Formula::LeadsTo(..)) { "" } else { "[] " };
-                    let _ = writeln!(tla, "{} == {always}{}\n", tname, emit_formula(formula, multi_outbox));
+                    let _ = writeln!(tla, "{} == {always}{}\n", tname, emit_formula(formula, multi_outbox, &views));
                     cfg_properties.push(tname);
                 }
                 ContractItem::FairCall { operation, .. } => {
@@ -674,7 +677,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns,
-        counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
+        views, counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -814,9 +817,10 @@ fn emit_action(
     let _ = writeln!(out);
 }
 
-fn emit_formula(f: &Formula, multi_outbox: bool) -> String {
-    let emit = |child: &Formula| emit_formula(child, multi_outbox);
+fn emit_formula(f: &Formula, multi_outbox: bool, views: &views::Views) -> String {
+    let emit = |child: &Formula| emit_formula(child, multi_outbox, views);
     match f {
+        Formula::ViewIs(path, value, _) => views::predicate(views, path, value),
         Formula::InState(st, _) => format!("(state = \"{}\")", st),
         Formula::IsTerminal(_) => "(state \\in TerminalStates)".into(),
         Formula::LinearLive(_) => "linear_live".into(),

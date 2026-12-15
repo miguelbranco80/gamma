@@ -327,11 +327,30 @@ contract {
 }
 ```
 
-[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events, timer firings and replies, issued and pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
+[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe selected public view values, handled events, timer firings and replies, issued and pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
 
-This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, attempt identity and client views need the separate execution and observation checks.
+This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, attempt identity and the generated client still need separate execution and observation checks.
 
 A `match` or `if let` can use an [inline enum slot](src/codegen_tla/values.rs) only when the scrutinee comes from that saved field. Local aliases preserve this fact. Event and pattern bindings hide an earlier binding with the same name. An event payload, a nested record or a field on a different state cannot select a branch from a coincidentally matching slot name. Unmodeled choices can take either path.
+
+### Checking public results
+
+An [appointment](../04-bench/exp6-first-use/appointments/main.gamma) can finish when a visitor checks in or when a timer expires. A policy can ask what a client sees without knowing either internal state name.
+
+```gamma
+contract {
+  invariant honest_arrival: always (view(v1.status) == "checked-in" ==> seen(CheckIn))
+  invariant done: always (is_terminal ==> view(v1.finished) == true)
+  witness positive: view(v1.status) == "checked-in"
+  witness absent: view(v1.status) == "no-show"
+}
+```
+
+Use `view(v1)` for a scalar result. The selected version and field must exist and have the exact String or Bool type of the literal (`E0710`). Use `==` or `!=`. A renamed value can make an implication vacuous, so require a witness. The [tests](../04-bench/public-views.test.mjs) rename the private state and then change only a published status. The first edit passes. The second reports a visitor who never arrived.
+
+The [exporter](src/codegen_tla/views.rs) determines the selected field for each state. A direct literal works even if another field, such as the appointment deadline, depends on data. An unsupported calculation in the selected field returns `unverified` (`E0823`). The TLA+ formula tests membership in a set of state tags. The source evaluator checks the original view arm independently. `report.json` lists the selected values under `projection.views` and the corresponding `views` on witness and failure steps.
+
+This covers the definition on modeled states. The view must execute successfully. Other fields can still fail or carry a wrong value, a generated client can change the result, and a host may publish something else. Use [observations](#checking-the-public-promise) and runtime tests to compare what callers receive.
 
 ### Keeping the original payment deadline
 

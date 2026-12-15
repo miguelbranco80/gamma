@@ -342,3 +342,27 @@ the recipient gives a third, narrower rule. Two successful commits must
 both be before that date, so it suffices to retain the first result until
 then. This argument needs a trustworthy cutoff and clock. It gives no
 assurance of any successful commit.
+
+## Which part of a state does the client see?
+
+[Abadi and Lamport, *The Existence of Refinement Mappings*, section 1](https://lamport.azurewebsites.net/pubs/abadi-existence.pdf#page=7)
+split state into what the environment can see and the remaining variables.
+A behavior of the visible part can have several internal explanations.
+Changing an internal component alone repeats a visible state. They allow
+such repetitions when comparing behaviors. Their implementation criterion
+quantifies over complete external behaviors.
+
+A status observation that depends only on a control tag has a particularly
+simple inverse image. For each possible answer, collect the set of tags
+that give that answer. Testing whether the answer is “waiting” then amounts
+to testing membership in its set. Two internal tags may agree on the
+answer. Renaming both tags can leave the observation unchanged. If one
+tag can appear with two different answers, it cannot be assigned to one
+set on the evidence of its name alone.
+
+Checking one implication on visible labels is weaker than inclusion of
+complete external behaviors. For example, an invariant requiring each
+reported success to have a preceding approval can still hold when the
+implementation stops reporting successes altogether. A witness rules out
+that particular loss. It says little about which inputs can still obtain
+a success.
