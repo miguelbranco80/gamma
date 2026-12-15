@@ -16,10 +16,14 @@ export const policies = {
     file: "04-bench/exp2-payout/payout.policy",
     windows: { "Bank.bank_payout": 6 * 86_400_000 },
     timers: { CheckTimedOut: 30_000, ApprovalExpired: 86_400_000, RetryNow: 5_000 },
-    hash: "afb154b115ce9b6d25bd54047ba3292c2c679252c22c84906a28654eabd44568",
-    required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash", "Inv_payment_limit"],
+    hash: "4674779dc5864c0b558c8ac4870bdc999995a391e6fae9c373428eb67b44f4c6",
+    required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash", "Inv_payment_limit",
+      "Inv_prior_result_open", "Inv_paid_with_evidence", "Inv_honor_receipt"],
     paths: {
       Reach_can_issue_payment: ["Checks.run_budget::Pass", "Checks.run_compliance::Pass", "Approve"],
+      Reach_first_failure: ["Approve", "Bank.bank_payout::Fatal"],
+      Reach_retry_disputed: ["Approve", ["Bank.bank_payout::TimedOut", "Bank.bank_payout::UncertainCrash"],
+        ["Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"], "RetryNow", "Bank.bank_payout::Fatal"],
       Reach_fifth_payment_request: ["Approve", "RetryNow", "RetryNow", "RetryNow", "RetryNow"],
       Reach_retry_after_crash: ["Bank.bank_payout::UncertainCrash",
         ["Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"], "RetryNow"],
@@ -84,6 +88,15 @@ export function policyCoverage(policy, report, archivedHash) {
     // Budget and compliance may finish in either order. All the other
     // requirements are ordered subsequences. A nested array means either reply.
     const path = policy.paths[w.name];
+    if (w.name === "Reach_first_failure" || w.name === "Reach_retry_disputed") {
+      const first = w.name === "Reach_first_failure";
+      const final = w.trace.at(-1);
+      const label = first ? "Rejected" : "NeedsReconciliation";
+      const requests = final.sent?.["Bank.bank_payout"];
+      if (final.event !== "Bank.bank_payout::Fatal" || final.views?.v1 !== label ||
+          report.projection?.views?.v1?.[final.state] !== label ||
+          !Number.isSafeInteger(requests) || (first ? requests !== 1 : requests < 2 || requests > 5)) return false;
+    }
     if (w.name === "Reach_fifth_payment_request") {
       const op = "Bank.bank_payout";
       if (report.projection?.sent?.[op]?.saturatesAt !== 6) return false;

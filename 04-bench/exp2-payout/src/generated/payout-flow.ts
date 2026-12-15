@@ -205,6 +205,43 @@ export interface PayoutFlowExternals {
   };
 }
 
+export const payoutFlowViews = {
+  v1($snapshot: PayoutFlowStateV2): string {
+    switch ($snapshot.tag) {
+      case "Checking": {
+        return "Pending";
+      }
+      case "Draining": {
+        return "Pending";
+      }
+      case "WaitingApproval": {
+        return "Pending";
+      }
+      case "Paying": {
+        return "Pending";
+      }
+      case "Reconciling": {
+        return "Pending";
+      }
+      case "RetryWait": {
+        return "Pending";
+      }
+      case "Paid": {
+        return "Paid";
+      }
+      case "Rejected": {
+        return "Rejected";
+      }
+      case "Cancelled": {
+        return "Cancelled";
+      }
+      case "NeedsReconciliation": {
+        return "NeedsReconciliation";
+      }
+    }
+  },
+};
+
 // payout.gamma:113
 export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): PayoutFlowStateV2 {
   const g$req = ctx.req;
@@ -293,17 +330,17 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     Paying: { line: 313, defer: [], on: {
       "Bank.bank_payout::Paid": 316,
       "Bank.bank_payout::Fatal": 321,
-      "Bank.bank_payout::Expired": 326,
-      "Bank.bank_payout::TimedOut": 331,
-      "Bank.bank_payout::UncertainCrash": 331,
+      "Bank.bank_payout::Expired": 330,
+      "Bank.bank_payout::TimedOut": 335,
+      "Bank.bank_payout::UncertainCrash": 335,
     } },
-    Reconciling: { line: 338, defer: [], on: {
-      "Bank.bank_lookup::Found": 341,
-      "Bank.bank_lookup::NotFound": 346,
-      "Bank.bank_lookup::TimedOut": 346,
+    Reconciling: { line: 342, defer: [], on: {
+      "Bank.bank_lookup::Found": 345,
+      "Bank.bank_lookup::NotFound": 350,
+      "Bank.bank_lookup::TimedOut": 350,
     } },
-    RetryWait: { line: 359, timer: "RetryNow", defer: [], on: {
-      "RetryNow": 362,
+    RetryWait: { line: 363, timer: "RetryNow", defer: [], on: {
+      "RetryNow": 366,
     } },
   } },
 
@@ -355,7 +392,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
         replies: { Found: "ReceiptId", NotFound: null, TimedOut: null } },
     },
     rules: [
-      { name: "budget_order", line: 407, operation: "Checks.run_budget",
+      { name: "budget_order", line: 419, operation: "Checks.run_budget",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -363,7 +400,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           const g$units = ($request as { amount: Amount }).amount;
           return (($same(g$owner, g$req)) && ($same(g$units, g$amount)));
         } },
-      { name: "compliance_order", line: 409, operation: "Checks.run_compliance",
+      { name: "compliance_order", line: 421, operation: "Checks.run_compliance",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -371,7 +408,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           const g$units = ($request as { amount: Amount }).amount;
           return (($same(g$owner, g$req)) && ($same(g$units, g$amount)));
         } },
-      { name: "budget_target", line: 411, operation: "Checks.cancel_budget",
+      { name: "budget_target", line: 423, operation: "Checks.cancel_budget",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -379,7 +416,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           const g$job = ($request as { checkId: string }).checkId;
           return (($same(g$owner, g$req)) && ($same(g$job, $arith("+", g$req, ":budget"))));
         } },
-      { name: "compliance_target", line: 413, operation: "Checks.cancel_compliance",
+      { name: "compliance_target", line: 425, operation: "Checks.cancel_compliance",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -387,7 +424,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           const g$job = ($request as { checkId: string }).checkId;
           return (($same(g$owner, g$req)) && ($same(g$job, $arith("+", g$req, ":compliance"))));
         } },
-      { name: "authorized_payment", line: 415, operation: "Bank.bank_payout",
+      { name: "authorized_payment", line: 427, operation: "Bank.bank_payout",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -396,7 +433,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           const g$bank_key = ($request as { key: string }).key;
           return ((($same(g$approval.req, g$req)) && ($same(g$units, g$amount))) && ($same(g$bank_key, $arith("+", "payout:", g$req))));
         } },
-      { name: "lookup_target", line: 417, operation: "Bank.bank_lookup",
+      { name: "lookup_target", line: 429, operation: "Bank.bank_lookup",
         test($ctx, $request, $answer) {
           const g$req = ($ctx as PayoutFlowContext).req;
           const g$amount = ($ctx as PayoutFlowContext).amount;
@@ -847,24 +884,30 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           case "Bank.bank_payout::Fatal":
           {
             const g$why = event.payload as string;
-            emits.push({ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: g$why } });
-            // payout.gamma:323
-            return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            if ((g$p.attempts >= 2)) {
+              emits.push({ kind: "Host.log_reason", payload: { event: "payout_retry_failed", reason: g$why } });
+              // payout.gamma:324
+              return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            } else {
+              emits.push({ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: g$why } });
+              // payout.gamma:327
+              return { nextState: { tag: "Rejected", value: g$why }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
+            }
           }
-          // payout.gamma:326
+          // payout.gamma:330
           case "Bank.bank_payout::Expired":
           {
             emits.push({ kind: "Host.log", payload: { event: "payout_expired_reconcile", req: g$req } });
-            // payout.gamma:328
+            // payout.gamma:332
             return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:331
+          // payout.gamma:335
           case "Bank.bank_payout::TimedOut":
           case "Bank.bank_payout::UncertainCrash":
           {
             outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_lookup", payload: { key: g$p.key }, readonly: true, timeoutMs: 5000 });
             emits.push({ kind: "Host.log", payload: { event: "payout_reconciling", req: g$req } });
-            // payout.gamma:334
+            // payout.gamma:338
             return { nextState: { tag: "Reconciling", value: g$p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
           case "Cancel":
@@ -894,34 +937,34 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Paying`);
         }
       }
-      // payout.gamma:338
+      // payout.gamma:342
       case "Reconciling": {
         const g$p = state.value;
         switch (event.kind) {
-          // payout.gamma:341
+          // payout.gamma:345
           case "Bank.bank_lookup::Found":
           {
             const g$receipt = event.payload as ReceiptId;
             emits.push({ kind: "Host.log", payload: { event: "payout_reconciled_paid", req: g$req } });
-            // payout.gamma:343
+            // payout.gamma:347
             return { nextState: { tag: "Paid", value: g$receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
           }
-          // payout.gamma:346
+          // payout.gamma:350
           case "Bank.bank_lookup::NotFound":
           case "Bank.bank_lookup::TimedOut":
           {
             if ((nowMs >= g$p.safeUntil)) {
               emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: g$req } });
-              // payout.gamma:349
+              // payout.gamma:353
               return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               if ((g$p.attempts >= 5)) {
                 emits.push({ kind: "Host.log", payload: { event: "payout_max_attempts", req: g$req } });
-                // payout.gamma:352
+                // payout.gamma:356
                 return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
               } else {
                 emits.push({ kind: "Host.log", payload: { event: "payout_retry_scheduled", req: g$req } });
-                // payout.gamma:355
+                // payout.gamma:359
                 return { nextState: { tag: "RetryWait", value: g$p }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [{ name: "RetryNow", delayMs: 5000 }] as TimerSpec[] };
               }
             }
@@ -955,21 +998,21 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
             throw new Error(`Unhandled event ${event.kind} in state Reconciling`);
         }
       }
-      // payout.gamma:359
+      // payout.gamma:363
       case "RetryWait": {
         const g$p = state.value;
         switch (event.kind) {
-          // payout.gamma:362
+          // payout.gamma:366
           case "RetryNow":
           {
             if ((nowMs >= g$p.safeUntil)) {
               emits.push({ kind: "Host.log", payload: { event: "payout_past_safe_until", req: g$req } });
-              // payout.gamma:365
+              // payout.gamma:369
               return { nextState: { tag: "NeedsReconciliation", value: g$p.key }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             } else {
               outboxCmds.push({ attemptId: allocAttemptId(), kind: "Bank.bank_payout", payload: { token: g$p.token, amount: assertAmount(g$amount), key: g$p.key }, readonly: false, timeoutMs: 10000, safeUntilMs: g$p.safeUntil });
               emits.push({ kind: "Host.log", payload: { event: "payout_retrying", req: g$req } });
-              // payout.gamma:369
+              // payout.gamma:373
               return { nextState: { tag: "Paying", value: { ...g$p, attempts: $arith("+", g$p.attempts, 1) } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
             }
           }

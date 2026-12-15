@@ -46,8 +46,9 @@ theorem payout_updates (n : Nat) :
 
 theorem payout_guards (n : Nat) :
     (stop (min n 6) ↔ n ≥ 5) ∧ (retry (min n 6) ↔ n < 5) ∧
-    stop 7 ∧ retry 7 := by
-  unfold stop retry
+    (review (min n 6) ↔ n ≥ 2) ∧ (reject (min n 6) ↔ n < 2) ∧
+    stop 7 ∧ retry 7 ∧ review 7 ∧ reject 7 := by
+  unfold stop retry review reject
   omega
 
 #print axioms increments

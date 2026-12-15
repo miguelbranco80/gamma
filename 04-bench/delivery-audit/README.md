@@ -53,3 +53,9 @@ The second call leaves one millisecond before day six. The recipient retains an 
 | Day seven plus 1 ms | **Two postings** | Too late, one posting |
 
 With reversed delivery, even the original request can be the stale copy. If all copies arrive late the strict recipient refuses them all. The ten-second local timeout limits how long the caller waits. It gives no limit on when a remote effect may happen. The [Lean proof](../counter-proofs/README.md#how-long-can-a-copy-be-delayed) checks the exact delay bound and the alternative recipient rule for arbitrary finite histories. See [how RPC systems handle missing records](../../02-studies/verification-coverage.md#after-records-have-been-collected).
+
+## Can an error hide a completed payment?
+
+[Four histories](disputes.test.mjs) share one final error about the credentials on the current call. On the first call an authoritative refusal can end the operation. After a timeout or abandoned claim a later refusal can coexist with a posting. A lookup can time out or return a true negative before the first copy arrives.
+
+The test keeps a separate ledger, reopens the store and checks the generated `v1` answer on the persisted state. The TypeScript reference makes the same decision. A program edit that treats all refusals as final still passes the original source contract. The [reviewed policy](../exp2-payout/payout.policy) catches it and three changes confined to the public view. Routing every refusal to reconciliation would lose a required example of a final refusal.

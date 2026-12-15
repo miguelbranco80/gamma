@@ -36,9 +36,23 @@ Six [runtime rules](../../QUICKSTART.md#enforcing-an-exchange) now check the two
 
 The [separate policy](payout.policy) requires both successful checks before requesting payment, plus a reachable payment. It also requires a new lookup between an ambiguous result and another send. A lookup timeout counts as a lookup attempt. [The second-attempt control](../rounds.test.mjs) leaves the amount and key unchanged and skips only the later lookup. Dropping an entire check and its handle passed every source-only property. [The regression](../policy.test.mjs) reproduces this in SQLite. See the [study](../../journal/2026-12-14-unasked-question.md).
 
-The same policy allows at most five issued payments per instance and requires that one path reaches five. It inspects `sent(Bank.bank_payout)` independently of the program's `attempts` field. [Seven variants](../counts.test.mjs) compare the control model with SQLite and a scripted transport. [Two edits](../policy.test.mjs) exercise the pinned file directly. Stopping at two loses only the path to the fifth request. Resetting the counter violates `Inv_payment_limit` on the sixth request. The trace then shows `attempts=1, sent(Bank.bank_payout)>=6`. The owner rule says nothing about how many transfers the recipient committed.
+The same policy allows at most five issued payments per instance and requires that one path reaches five. It inspects `sent(Bank.bank_payout)` independently of the program's `attempts` field. [Seven variants](../counts.test.mjs) compare the control model with SQLite and a scripted transport. [Three edits](../policy.test.mjs) exercise the pinned file directly. Stopping at two loses only the path to the fifth request. Resetting the counter to one can give the wrong answer after the second request. Resetting it to two preserves that distinction but allows a sixth request, violating `Inv_payment_limit`. The owner rule says nothing about how many transfers the recipient committed.
 
 Cancellation progress depends on both `fair Checks.cancel_budget::Drained` and `fair Checks.cancel_compliance::Drained`. [The retry experiment](../rounds.test.mjs) removes each commitment independently. The safety checks still apply while the ticket waits.
+
+## When can we report a rejection?
+
+A bank can post a transfer and lose its reply. Even an accurate negative lookup can precede the arrival of the original request. A later attempt fails because its credentials have expired. What should the caller see?
+
+| Evidence | Published `v1` status |
+|---|---|
+| First attempt refused, including all its copies | `Rejected` |
+| Retry refused after an uncertain result | `NeedsReconciliation` |
+| Bank confirms this payment directly or by lookup | `Paid` |
+
+The [owner policy](payout.policy) now checks published answers and requires examples of both kinds of failure. The program uses the persisted attempt count. The policy uses the history of bank replies and a separate count of issued requests. [SQLite tests](../delivery-audit/disputes.test.mjs) compare this program, the TypeScript baseline and a version that rejects on every refusal. [The earlier translation study](../payout-translation.md#the-retry-that-broke-translation) isolated this same decision.
+
+`A5_bank_evidence` requires an adapter to bind positive answers to the order. A `Fatal` must exclude a posting by that attempt, including any copies. A caller cannot infer this from an error string alone. Use an uncertain result when the service cannot tell. The model starts at fresh initialization. Existing records require a faithful attempt count. The final reconciliation state remembers the key and stops automatic payment. Transferring that case to an operator remains a separate responsibility.
 
 ## Can the third request still debit twice?
 
@@ -70,7 +84,7 @@ npm --workspace gamma-exp2-payout test
 npm --workspace gamma-exp2-payout run verify:tla
 
 # 5. Apply the owner policy in addition to the source contract.
-npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment --require Inv_payment_limit --require Reach_fifth_payment_request
+npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --fixed-window Bank.bank_payout=6d --require Reach_can_issue_payment --require Inv_payment_limit --require Reach_fifth_payment_request --require Inv_prior_result_open --require Reach_retry_disputed
 ```
 
 ## Verified Results (30/30 Tests Passing)

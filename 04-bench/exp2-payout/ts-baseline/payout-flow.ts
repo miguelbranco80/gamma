@@ -446,6 +446,9 @@ export const tsBaselinePayoutFlow: MachineDefinition<PayoutStateV2, PayoutInitAr
           case "Bank.bank_payout::Paid":
             return enter({ tag: "Paid", value: ev.payload }, [{ kind: "Host.log", payload: { event: "payout_paid", req } }]);
           case "Bank.bank_payout::Fatal":
+            if (p.attempts >= 2) {
+              return enter({ tag: "NeedsReconciliation", value: p.key }, [{ kind: "Host.log_reason", payload: { event: "payout_retry_failed", reason: ev.payload } }]);
+            }
             return enter({ tag: "Rejected", value: ev.payload }, [{ kind: "Host.log_reason", payload: { event: "payout_fatal", reason: ev.payload } }]);
           case "Bank.bank_payout::Expired":
             return enter({ tag: "NeedsReconciliation", value: p.key }, [{ kind: "Host.log", payload: { event: "payout_expired_reconcile", req } }]);

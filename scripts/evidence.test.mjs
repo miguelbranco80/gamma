@@ -102,10 +102,15 @@ test("a required witness and rule must come from the separately reviewed file", 
     if (s.event === "Approve" || s.event === "RetryNow") issued++;
     return { ...s, sent: { "Bank.bank_payout": issued } };
   });
+  const fatal = { event: "Bank.bank_payout::Fatal", sent: { "Bank.bank_payout": 1 }, state: "F", views: { v1: "Rejected" } };
+  const first = { ...w, name: "Reach_first_failure", trace: [...w.trace, fatal] };
+  const disputed = { ...w, name: "Reach_retry_disputed", trace: [...retry.trace,
+    { ...fatal, sent: { "Bank.bank_payout": 2 }, state: "U", views: { v1: "NeedsReconciliation" } }] };
   const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })),
     replay: "gamma verify payout.gamma --fixed-window Bank.bank_payout=518400000ms",
     requestWindows: [{ operation: "Bank.bank_payout", durationMs: 518400000, status: "bounded", firstLines: [50], retryLines: [100] }],
     projection: {
+      views: { v1: { F: "Rejected", U: "NeedsReconciliation" } },
       sent: { "Bank.bank_payout": { saturatesAt: 6 } },
       expiry: { linked: ["Bank.bank_payout"], independent: [], renewable: false },
       timerDeclarations: [
@@ -113,9 +118,9 @@ test("a required witness and rule must come from the separately reviewed file", 
         { event: "ApprovalExpired", afterMs: 86400000, line: 20 },
         { event: "RetryNow", afterMs: 5000, line: 90 },
       ],
-    }, witnesses: [w, retry, fifth] };
+    }, witnesses: [w, retry, fifth, first, disputed] };
   assert.deepEqual(windowOptions(p), ["--fixed-window", "Bank.bank_payout=518400000ms"]);
-  const summary = renderSummary([{ ok: true, owner: "PayoutFlow", states: 702, checks: 4, paths: 3, windows: good.requestWindows }]);
+  const summary = renderSummary([{ ok: true, owner: "PayoutFlow", states: 702, checks: p.required.length, paths: Object.keys(p.paths).length, windows: good.requestWindows }]);
   assert.match(summary, /Bank.bank_payout.*6 days/);
   assert.ok(policyCoverage(p, good, p.hash));
   assert.ok(!policyCoverage(p, good, "new hash"));
@@ -127,6 +132,11 @@ test("a required witness and rule must come from the separately reviewed file", 
     r => { r.witnesses[1].trace.splice(-2, 1); },
     r => { r.witnesses[1].trace.splice(1, 0, ...r.witnesses[1].trace.splice(-2, 1)); },
     r => { r.witnesses[2].trace.pop(); },
+    r => { r.witnesses[3].trace.at(-1).views.v1 = "NeedsReconciliation"; },
+    r => { delete r.witnesses[4].trace.at(-1).views; },
+    r => { r.witnesses[4].trace.at(-1).sent["Bank.bank_payout"] = 1; },
+    r => { r.witnesses[4].trace.splice(-2, 1); },
+    r => { r.projection.views.v1.U = "Rejected"; },
     r => { delete r.projection; },
     r => { r.replay = "gamma verify payout.gamma"; },
     r => { delete r.requestWindows; },

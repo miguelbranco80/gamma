@@ -15,7 +15,19 @@ contract {
 
   invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
 
+  invariant prior_result_open:
+    always ((is_terminal && (seen(Bank.bank_payout::TimedOut) || seen(Bank.bank_payout::UncertainCrash))) ==>
+      (view(v1) == "Paid" || view(v1) == "NeedsReconciliation"))
+
+  invariant paid_with_evidence:
+    always (view(v1) == "Paid" ==> (seen(Bank.bank_payout::Paid) || seen(Bank.bank_lookup::Found)))
+
+  invariant honor_receipt:
+    always ((seen(Bank.bank_payout::Paid) || seen(Bank.bank_lookup::Found)) ==> view(v1) == "Paid")
+
   witness can_issue_payment: pending(Bank.bank_payout)
   witness retry_after_crash: seen(Bank.bank_payout::UncertainCrash) && pending(Bank.bank_payout)
   witness fifth_payment_request: sent(Bank.bank_payout) == 5
+  witness first_failure: view(v1) == "Rejected" && seen(Bank.bank_payout::Fatal) && sent(Bank.bank_payout) == 1
+  witness retry_disputed: view(v1) == "NeedsReconciliation" && seen(Bank.bank_payout::Fatal) && sent(Bank.bank_payout) >= 2
 }

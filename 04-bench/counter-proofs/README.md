@@ -58,7 +58,9 @@ sequence. It proves preservation of the six comparisons below the cap and
 checks the one-step send increment. [The decoder](counter.mjs) additionally
 reads the actual Payout updates and numeric guards from the owner TLA+.
 Lean checks those functions against independent expectations at all natural
-counts, including the values missing from the reachable graph. The decoder
+counts, including the values missing from the reachable graph. A retry
+refusal at attempt two must lead to review. Both guards at this decision
+are checked, in addition to both guards at the five-attempt limit. The decoder
 accepts only these forms and numbers of sites. Refactoring the example can
 require updating it.
 

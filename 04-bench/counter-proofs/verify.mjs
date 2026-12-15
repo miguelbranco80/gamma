@@ -68,7 +68,7 @@ assert.throws(() => graph({ ...input, report: { ...input.report, policy: "owner"
 // The ordinary graph never exercises an increment beyond five. Check the
 // exported functions for every natural input, including the unused region.
 const arithmetic = readFileSync(join(import.meta.dirname, "Counter.lean.in"), "utf8");
-assert.equal(sha(arithmetic), "56c98a9330d7d895d6e4cf6996ba2d136eeaacd5e56a0e8d6433cd872e3c4d70", "review the counter theorems");
+assert.equal(sha(arithmetic), "d9fb69b1433f05c5760866376ab9555f45879d4a61ca011ad868b8889d009fe0", "review the counter theorems");
 const tla = readFileSync(join(owner, "PayoutFlow.tla"), "utf8");
 const counter = decode(arithmetic, tla);
 const standard = "[propext, Quot.sound]";
@@ -82,6 +82,8 @@ const badCap = tla.replace("num_attempts >= 5 THEN 6", "num_attempts >= 5 THEN 5
 check("BadClamp", decode(arithmetic, badCap), /omega could not prove the goal/);
 const badGuard = tla.replaceAll("ELSE ~(num_attempts >= 5)", "ELSE ~(num_attempts >= 4)");
 check("BadGuard", decode(arithmetic, badGuard), /omega could not prove the goal/);
+const badReview = tla.replace("ELSE (num_attempts >= 2)", "ELSE (num_attempts >= 3)");
+check("BadReview", decode(arithmetic, badReview), /omega could not prove the goal/);
 const badSite = tla.replace("sent_4_Bank_bank_payout + 1", "sent_4_Bank_bank_payout + 2");
 assert.throws(() => decode(arithmetic, badSite), /different expressions at equivalent sites/);
 const generation = readFileSync(join(import.meta.dirname, "Generation.lean"), "utf8");
@@ -113,7 +115,7 @@ const report = {
   retention: { ownerReport: sha(ownerReport), source: sha(law), dependencies: required,
     windowMs: r.requestWindows[0].durationMs, assumedRetentionMs: 604800000, maxDelayMs: 86400000 },
   rejected: ["absent window", "missing promise", "longer window", "inclusive send", "loop", "broken path", "missing edge", "pending replacement", "owner graph",
-    "early saturation", "early stop", "inconsistent counter sites"],
+    "early saturation", "early stop", "wrong retry decision", "inconsistent counter sites"],
 };
 save("report.json", json(report));
 console.log("Lean checked paths, arithmetic, weak fairness and conditional recipient bounds", report);

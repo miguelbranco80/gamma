@@ -318,10 +318,14 @@ machine PayoutFlow(req: RequestId, amount: Amount) uses Host, Checks, Bank {
       enter Paid(receipt)
     }
 
-    on Bank.bank_payout::Fatal(why) => {
-      emit Host.log_reason("payout_fatal", why)
-      enter Rejected(why)
-    }
+    on Bank.bank_payout::Fatal(why) =>
+      if p.attempts >= 2 {
+        emit Host.log_reason("payout_retry_failed", why)
+        enter NeedsReconciliation(p.key)
+      } else {
+        emit Host.log_reason("payout_fatal", why)
+        enter Rejected(why)
+      }
 
     on Bank.bank_payout::Expired => {
       emit Host.log("payout_expired_reconcile", req)
@@ -369,6 +373,14 @@ machine PayoutFlow(req: RequestId, amount: Amount) uses Host, Checks, Bank {
         enter Paying(p with { attempts: p.attempts + 1 })
       }
   }
+}
+
+view v1 -> String {
+  Checking | Draining | WaitingApproval | Paying | Reconciling | RetryWait => "Pending"
+  Paid => "Paid"
+  Rejected => "Rejected"
+  Cancelled => "Cancelled"
+  NeedsReconciliation => "NeedsReconciliation"
 }
 
 contract {
@@ -421,6 +433,7 @@ contract {
   assumes A2_timer_progress:  "Active timers eventually fire and each outstanding send receives a reply, timeout or expiry."
   assumes A3_drain_progress:  "External cancel_budget/cancel_compliance eventually confirm Drained under retry."
   assumes A4_bank_retention:  "Bank retains idempotency keys >= 7d; safe_until = now + 6d stays strictly inside retention."
+  assumes A5_bank_evidence:   "Paid and Found identify this order. Fatal rules out a posting by this attempt, including its copies."
   fair Checks.cancel_budget::Drained
   fair Checks.cancel_compliance::Drained
 }

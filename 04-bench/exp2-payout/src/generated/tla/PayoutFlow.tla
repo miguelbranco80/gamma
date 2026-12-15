@@ -1096,10 +1096,28 @@ Step_Paying_Bank_bank_payout__Paid ==
   /\ UNCHANGED past_safe_until
   /\ slot_target' = "NONE"
 
-Step_Paying_Bank_bank_payout__Fatal ==
+Step_Paying_Bank_bank_payout__Fatal_0 ==
   /\ state = "Paying"
   /\ ~replay_pending
   /\ "Bank.bank_payout" \in outbox
+  /\ (IF num_attempts = Unknown_attempts THEN TRUE ELSE (num_attempts >= 2))
+  /\ state' = "NeedsReconciliation"
+  /\ UNCHANGED lin_budget
+  /\ UNCHANGED lin_compliance
+  /\ outbox' = {}
+  /\ UNCHANGED deferred
+  /\ replay_pending' = (Eligible(deferred, ReplayableIn_NeedsReconciliation) /= {})
+  /\ UNCHANGED retryTurns
+  /\ num_attempts' = Unknown_attempts
+  /\ UNCHANGED seen
+  /\ UNCHANGED past_safe_until
+  /\ slot_target' = "NONE"
+
+Step_Paying_Bank_bank_payout__Fatal_1 ==
+  /\ state = "Paying"
+  /\ ~replay_pending
+  /\ "Bank.bank_payout" \in outbox
+  /\ (IF num_attempts = Unknown_attempts THEN TRUE ELSE ~(num_attempts >= 2))
   /\ state' = "Rejected"
   /\ UNCHANGED lin_budget
   /\ UNCHANGED lin_compliance
@@ -1396,7 +1414,8 @@ Next ==
   \/ Step_WaitingApproval_ApprovalExpired
   \/ ReplayIgnore_Paying_Approve
   \/ Step_Paying_Bank_bank_payout__Paid
-  \/ Step_Paying_Bank_bank_payout__Fatal
+  \/ Step_Paying_Bank_bank_payout__Fatal_0
+  \/ Step_Paying_Bank_bank_payout__Fatal_1
   \/ Step_Paying_Bank_bank_payout__Expired
   \/ Step_Paying_Bank_bank_payout__TimedOut
   \/ Step_Paying_Bank_bank_payout__UncertainCrash
@@ -1422,7 +1441,7 @@ StepForEvent(ev) ==
     [] ev = "Bank.bank_lookup::NotFound" -> (Step_Reconciling_Bank_bank_lookup__NotFound_0 \/ Step_Reconciling_Bank_bank_lookup__NotFound_1 \/ Step_Reconciling_Bank_bank_lookup__NotFound_2)
     [] ev = "Bank.bank_lookup::TimedOut" -> (Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2)
     [] ev = "Bank.bank_payout::Expired" -> (Step_Paying_Bank_bank_payout__Expired)
-    [] ev = "Bank.bank_payout::Fatal" -> (Step_Paying_Bank_bank_payout__Fatal)
+    [] ev = "Bank.bank_payout::Fatal" -> (Step_Paying_Bank_bank_payout__Fatal_0 \/ Step_Paying_Bank_bank_payout__Fatal_1)
     [] ev = "Bank.bank_payout::Paid" -> (Step_Paying_Bank_bank_payout__Paid)
     [] ev = "Bank.bank_payout::TimedOut" -> (Step_Paying_Bank_bank_payout__TimedOut)
     [] ev = "Bank.bank_payout::UncertainCrash" -> (Step_Paying_Bank_bank_payout__UncertainCrash)
@@ -1456,7 +1475,7 @@ Fairness ==
   /\ WF_vars(Replay_WaitingApproval_Approve_0 \/ Replay_WaitingApproval_Approve_1)
   /\ WF_vars(Step_WaitingApproval_ApprovalExpired)
   /\ WF_vars(ReplayIgnore_Paying_Approve)
-  /\ WF_vars(Step_Paying_Bank_bank_payout__Paid \/ Step_Paying_Bank_bank_payout__Fatal \/ Step_Paying_Bank_bank_payout__Expired \/ Step_Paying_Bank_bank_payout__TimedOut \/ Step_Paying_Bank_bank_payout__UncertainCrash)
+  /\ WF_vars(Step_Paying_Bank_bank_payout__Paid \/ Step_Paying_Bank_bank_payout__Fatal_0 \/ Step_Paying_Bank_bank_payout__Fatal_1 \/ Step_Paying_Bank_bank_payout__Expired \/ Step_Paying_Bank_bank_payout__TimedOut \/ Step_Paying_Bank_bank_payout__UncertainCrash)
   /\ WF_vars(ReplayIgnore_Reconciling_Approve)
   /\ WF_vars(Step_Reconciling_Bank_bank_lookup__Found \/ Step_Reconciling_Bank_bank_lookup__NotFound_0 \/ Step_Reconciling_Bank_bank_lookup__NotFound_1 \/ Step_Reconciling_Bank_bank_lookup__NotFound_2 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_0 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_1 \/ Step_Reconciling_Bank_bank_lookup__TimedOut_2)
   /\ WF_vars(ReplayIgnore_RetryWait_Approve)
@@ -1493,6 +1512,7 @@ Live_settling_eventually_finishes == ((((state = "Paying") \/ (state = "Reconcil
 \* ASSUMES A2_timer_progress: Active timers eventually fire and each outstanding send receives a reply, timeout or expiry.
 \* ASSUMES A3_drain_progress: External cancel_budget/cancel_compliance eventually confirm Drained under retry.
 \* ASSUMES A4_bank_retention: Bank retains idempotency keys >= 7d; safe_until = now + 6d stays strictly inside retention.
+\* ASSUMES A5_bank_evidence: Paid and Found identify this order. Fatal rules out a posting by this attempt, including its copies.
 \* ASSUMES weak fairness for the remote reply Checks.cancel_budget::Drained
 \* ASSUMES weak fairness for the remote reply Checks.cancel_compliance::Drained
 ====

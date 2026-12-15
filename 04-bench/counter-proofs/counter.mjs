@@ -19,14 +19,20 @@ export function decode(template, tla) {
   const [bound, bump] = unique(lines.filter(l => l.startsWith("sent_4_Bank_bank_payout' =")),
     /^sent_4_Bank_bank_payout' = IF sent_4_Bank_bank_payout < (\d+) THEN sent_4_Bank_bank_payout \+ (\d+) ELSE sent_4_Bank_bank_payout$/, 3);
   const guards = lines.filter(l => l.includes("IF num_attempts") && !l.includes("num_attempts'"));
-  assert.equal(guards.length, 4);
-  const [stop] = unique(guards.filter(l => l.includes("ELSE (")),
+  assert.equal(guards.length, 6);
+  const [review] = unique(guards.filter(l => l.startsWith("(IF ") && l.includes("ELSE (")),
+    /^\(IF num_attempts = Unknown_attempts THEN TRUE ELSE \(num_attempts >= (\d+)\)\)$/, 1);
+  const [reject] = unique(guards.filter(l => l.startsWith("(IF ") && l.includes("ELSE ~")),
+    /^\(IF num_attempts = Unknown_attempts THEN TRUE ELSE ~\(num_attempts >= (\d+)\)\)$/, 1);
+  const [stop] = unique(guards.filter(l => l.startsWith("(~past_safe_until") && l.includes("ELSE (")),
     /^\(~past_safe_until \/\\ \(IF num_attempts = Unknown_attempts THEN TRUE ELSE \(num_attempts >= (\d+)\)\)\)$/, 2);
-  const [retry] = unique(guards.filter(l => l.includes("ELSE ~")),
+  const [retry] = unique(guards.filter(l => l.startsWith("(~past_safe_until") && l.includes("ELSE ~")),
     /^\(~past_safe_until \/\\ \(IF num_attempts = Unknown_attempts THEN TRUE ELSE ~\(num_attempts >= (\d+)\)\)\)$/, 2);
   return template.replace("/- EXPORTED -/", [
     `def updateAttempts (x : Nat) := if x = ${unknown} then ${unknown} else if x ≥ ${cut} then ${top} else x + ${add}`,
     `def updateSent (x : Nat) := if x < ${bound} then x + ${bump} else x`,
+    `def review (x : Nat) := x = ${unknown} ∨ x ≥ ${review}`,
+    `def reject (x : Nat) := x = ${unknown} ∨ ¬ (x ≥ ${reject})`,
     `def stop (x : Nat) := x = ${unknown} ∨ x ≥ ${stop}`,
     `def retry (x : Nat) := x = ${unknown} ∨ ¬ (x ≥ ${retry})`,
   ].join("\n"));

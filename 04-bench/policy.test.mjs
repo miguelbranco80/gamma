@@ -93,10 +93,11 @@ test("an implementation that rejects every payment cannot pass by avoiding the b
     assert.match(log.replaceAll("\\", "/"), /\/gamma-verify-[^/]+\/modules\/Naturals\.tla/);
   }
   assert.deepEqual(result.diagnostics.map(d => [d.code, d.file]),
-    [["E0814", rules], ["E0814", rules], ["E0814", rules]], why);
+    Array.from({ length: 5 }, () => ["E0814", rules]), why);
   assert.deepEqual(result.witnesses.map(w => [w.name, w.status]), [
     ["Reach_can_issue_payment", "unreachable"], ["Reach_retry_after_crash", "unreachable"],
-    ["Reach_fifth_payment_request", "unreachable"],
+    ["Reach_fifth_payment_request", "unreachable"], ["Reach_first_failure", "unreachable"],
+    ["Reach_retry_disputed", "unreachable"],
   ], why);
 });
 
@@ -123,10 +124,15 @@ test("the owner catches both early surrender and a sixth payment", t => {
   const early = verify(edit(source, "p.attempts >= 5", "p.attempts >= 2"), "unverified");
   assert.deepEqual(early.witnesses.map(w => [w.name, w.status]), [
     ["Reach_can_issue_payment", "reached"], ["Reach_retry_after_crash", "reached"],
-    ["Reach_fifth_payment_request", "unreachable"],
+    ["Reach_fifth_payment_request", "unreachable"], ["Reach_first_failure", "reached"],
+    ["Reach_retry_disputed", "reached"],
   ]);
   assert.deepEqual(early.diagnostics.map(d => [d.code, d.file]), [["E0814", rules]]);
-  const late = verify(edit(source, "p.attempts + 1", "1"), "counterexample");
+  // Resetting to one now loses the distinction between initial and later errors first.
+  const reset = verify(edit(source, "p.attempts + 1", "1"), "counterexample");
+  assert.deepEqual(reset.claims.filter(c => c.status === "violated").map(c => [c.name, c.file]),
+    [["Inv_prior_result_open", rules]]);
+  const late = verify(edit(source, "p.attempts + 1", "2"), "counterexample");
   assert.deepEqual(late.claims.filter(c => c.status === "violated").map(c => [c.name, c.file]),
     [["Inv_payment_limit", rules]]);
   assert.deepEqual(late.trace.filter(step => step.event === "RetryNow").length, 5);
