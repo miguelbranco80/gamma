@@ -119,6 +119,10 @@ export function renderSummary(results) {
       "", "| Program | States | Added properties | Required paths |", "|---|---:|---:|---:|");
     for (const r of owners) summary.push(`| ${r.owner} | ${r.states} | ${r.checks} | ${r.paths} |`);
   }
+  for (const { projections } of results.filter(r => r.ok && r.projections)) {
+    const sum = key => projections.reduce((n, pair) => n + pair[key], 0);
+    summary.push("", `Each of the ${sum("observedStates")} policy states retained the choices of its corresponding ordinary state across ${projections.length} programs. Checked ${sum("observedEdges")} transitions and ${sum("fairnessGroups")} weak fairness groups. See policy-graphs.json. A mistake shared by both exports can still pass.`);
+  }
   for (const r of owners) {
     for (const w of r.windows ?? []) {
       const length = w.durationMs % 86_400_000 === 0 ? w.durationMs / 86_400_000 + " days" : w.durationMs + " ms";

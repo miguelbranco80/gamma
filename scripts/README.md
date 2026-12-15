@@ -20,6 +20,18 @@ npm run verify
 
 For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. It checks each enabled alternative of a handler as well as the input itself. Unresolved choices appear in `inputCoverage.openGuards`. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. For Payout, the archive must show five separate increases in the request count on the expected approval and retries. [CI](policies.mjs) also checks the three timer durations and requires the first request and retry source locations from [fixed-window verification](../compiler/README.md#keeping-the-original-payment-deadline). The [source evaluator](../compiler/src/verify/coverage/claims.rs) checks every state invariant against the graph and follows witness actions to their final snapshots. The [progress evaluator](../compiler/src/verify/coverage/progress.rs) reconstructs the delivery assumptions and checks for infinite paths violating the source formulas. CI requires the corresponding counts in `inputCoverage`. See `control-mutations.log` for changes to formulas and event history that still pass ordinary TLC. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
 
+## Does adding a policy change the program?
+
+[This comparison](policy-graphs.mjs) reads both `Control.dot` graphs for each of the five reviewed policies. It removes only the extra history, counts and result tags listed for that example. Every observed state must correspond to an ordinary state. Check its complete list of actions and destinations there. The two possible answers to `Catalog.publish` must both remain available under one fairness condition. A fair step that only changed the extra history would also fail the comparison.
+
+A successful run adds `policy-graphs.json` to the archive. To check a saved run from the root, pass its directory.
+
+```sh
+node --input-type=module -e 'import {comparePolicies} from "./scripts/policy-graphs.mjs"; console.table(comparePolicies(process.argv[1]))' gamma-reports/verify-EXAMPLE
+```
+
+The [experiment](../journal/2026-12-15-policy-observer.md) changed the compiler in a disposable copy. Switching the two handlers during policy attachment preserved both JSON reports byte for byte. The policy model now reported rejection after cancellation. CI also checks four changes to the graphs in memory. This comparison is deliberately specific to the shipped models. A different representation or a decision to refine a previously open choice may need a new comparison. Errors shared by both exports require a separate oracle.
+
 ## Run a smaller check
 
 After `npm ci` and the tool setup, choose the relevant command.

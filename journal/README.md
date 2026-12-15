@@ -222,3 +222,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 156. [A restart has to remember the check](2026-12-15-remember-the-check.md) keeps an earlier connection and a new worker from taking work without the configured comparison.
 157. [What did this run actually check?](2026-12-15-reading-the-results.md) distinguishes a comparison that matched, one the caller skipped and one the checker could not establish.
 158. [What changed when the input stayed fixed?](2026-12-15-same-inputs.md) compares both compilers on the same programs and separates automatic improvements from new policy choices.
+159. [Did the observer change the program?](2026-12-15-policy-observer.md) catches a compiler edit that swapped cancellation and expiry while leaving both JSON reports byte for byte unchanged.

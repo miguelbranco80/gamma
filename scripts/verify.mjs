@@ -4,6 +4,7 @@ import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mj
 import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage, windowOptions } from "./policies.mjs";
 import { requireSends } from "./send-evidence.mjs";
+import { comparePolicies } from "./policy-graphs.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
 import { verifyCapturedHistories, verifyOutcomes } from "./verify-outcomes.mjs";
@@ -238,6 +239,18 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   if (!valid) annotate(policy.file, 1, "Changed external contract, missing claim or unconfirmed witness");
 }
 
+function verifyPolicyGraphs() {
+  const entry = { name: "Preserve program choices under owner policies", ok: false };
+  try {
+    const projections = comparePolicies(out);
+    writeFileSync(path.join(out, "policy-graphs.json"), JSON.stringify(projections, null, 2) + "\n");
+    Object.assign(entry, { projections, ok: true });
+  } catch (error) {
+    annotate("scripts/policy-graphs.mjs", 1, "Check the ordinary and policy graphs. " + String(error).slice(0, 700));
+  }
+  results.push(entry);
+}
+
 function checkSnapshot(file, compiled) {
   const ok = readFileSync(file).equals(readFileSync(compiled));
   results.push({ name: file, ok });
@@ -443,6 +456,7 @@ try {
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);
     }
+    verifyPolicyGraphs();
     gate("Lean payment paths, counters, weak fairness and retention", process.execPath,
       "04-bench/counter-proofs/verify.mjs", path.join(out, "PayoutFlow"),
       path.join(out, "policy-PayoutFlow"), path.join(out, "counter-proof"));

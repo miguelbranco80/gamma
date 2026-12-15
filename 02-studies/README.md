@@ -3,7 +3,7 @@
 Comparative notes and hands-on probes of languages, type systems, runtimes, and verification tools that tackle long-term software maintainability in different ways.
 
 - [Does a formatter preserve both arguments?](word-equations/README.md) compares symbolic copies, concatenation and guarded equality in five Z3 queries.
-- [What can a finite check see?](verification-coverage.md) distinguishes a quiet service from a finished one, timed eligibility from event order and representative inputs from a proof. It also covers finite counter domains and fair loops.
+- [What can a finite check see?](verification-coverage.md) distinguishes a quiet service from a finished one, timed eligibility from event order and representative inputs from a proof. It also covers finite counter domains, fair loops and [when extra observations preserve behavior](verification-coverage.md#can-recording-a-history-change-a-behavior).
 - [Evaluating maintenance](evaluating-maintenance.md) compares human maintenance experiments, cumulative agent tasks and inherited failures.
 - [Which safety claims does the evidence support?](what-the-evidence-covers.md) compares findings about event handling, recovery, ownership, verified functions and successive agent edits.
 - [Authorization and linear types](authorization-and-linear-types.md) examines dependent pairs, one-use resources and the limits of permission to charge.

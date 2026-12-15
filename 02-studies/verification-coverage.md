@@ -408,6 +408,7 @@ function can agree on an incorrect fee. Checking a fee calculation
 requires a specification independent of the helper. Finally, equality
 of evaluated expressions alone does not establish that evaluation
 terminates or completes without an error.
+
 ## Facts conditional on a constructor
 
 Rival and Mauborgne discuss [trace partitioning](https://www.di.ens.fr/~rival/papers/toplas07.pdf#page=2)
@@ -429,3 +430,31 @@ This particular projection does not preserve a relation between two
 different values. If two optional handles are never present together,
 their separate sets of possible constructors can each still include
 `Some`. A joint invariant needs more information.
+
+## Can recording a history change a behavior?
+
+[Lamport and Merz, *Auxiliary Variables in TLA+*, section 3](https://lamport.azurewebsites.net/pubs/auxiliary.pdf#page=21)
+give conditions for adding information about the past to a specification.
+Projecting away that information should recover the original behaviors.
+One way to check the idea on a finite labelled graph is to compare each
+state with its projection.
+
+Let `p` map the extended states to ordinary states. Map the initial state
+to its original. For every extended state `u` and every transition out
+of `u`, require an original transition with the corresponding label from
+`p(u)` to the projected destination. For the reverse direction, every
+choice from `p(u)` needs a matching one **from this particular `u`**.
+The two directions allow projecting a path and lifting a path one step
+at a time. Comparing a union of all outgoing edges of states with the same
+projection loses the second condition. One history can hide a missing
+choice in another.
+
+[Section 3.5 on liveness](https://lamport.azurewebsites.net/pubs/auxiliary.pdf#page=22)
+also considers whether the relevant actions remain enabled and occur on
+the same steps. For example, a fair action with two possible answers can
+be split into two labels. Weak fairness of their disjunction and separate
+weak fairness of each label need not agree. A step changing only recorded
+history raises another question because the definition of fairness
+distinguishes an actual change of observed variables from stuttering.
+A comparison of finite labelled graphs depends on how labels represent
+those actions. It does not validate the mapping to an implementation.

@@ -51,6 +51,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Does adding an owner policy preserve behavior on a new program?** The [five shipped policies](scripts/policy-graphs.mjs) have explicit maps back to the ordinary graphs. CI checks every history and outgoing choice in those models. The general CLI needs a mapping when an observation splits one action, changes which data is kept, or intentionally makes an open decision precise. A mistake shared by both translations can still pass.
+
 - [x] **An unused clock doubles the reachable graph (`aa58829`).** [Compare the archives](04-bench/compare-clocks.mjs) before and after dropping the unused variable, action and fairness assumption.
 
 - [x] **A new request can replace the one owed an answer (`7952a96`).** A caller reentered the same state, cancelling and recreating a request 100 times. Every previous success was stale. The old model required an answer even across these cancellations.
