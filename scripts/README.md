@@ -62,7 +62,9 @@ compiler/bin/gamma audit 04-bench/exp7-pi/proposal.outcomes.json "$REPORT/outcom
 
 [Graph controls](../04-bench/outcome-graph.test.mjs) run TLC on a hand-written client table. Removing a late arrival after a negative lookup leaves 42 states reachable. The [second calculation](../compiler/bin/model/outcome-graph.mjs) rejects the loss of two edges. CI repeats the comparison on each archived `Outcome.dot` using the supplied orders and saved frames.
 
-[Two independent controls](../04-bench/outcome-controls.test.mjs) compare the audit with a small ledger oracle and the write bound with transitive closure over three-state graphs.
+For Pi, CI opens three copies of the armed timer database at the deadline minus one millisecond, the deadline and the deadline plus one. It requires `LeanConcat_approved`. [A second reader](verify-concat.mjs) reconstructs the left-hand sides from `origins.json` and uses its own statement of the expected text. It pins the proof template, compares each theorem and requires an axiom-free log. Four edited timer databases and two incomplete Lean archives must fail.
+
+[Independent controls](../04-bench/outcome-controls.test.mjs) compare the audit with a small ledger oracle, the write bound with transitive closure over three-state graphs and the string comparison with evaluation on 9,360 expressions.
 
 The evidence includes the example inputs and SQLite files. Each model assumes one authorization and the supplied recipient behavior. [The process tests](../04-bench/outcomes.test.mjs) also exercise a real worker exit and changes to a local ledger. A live service still needs trustworthy evidence from its own recipient.
 

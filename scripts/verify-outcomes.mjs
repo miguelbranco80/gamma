@@ -12,6 +12,7 @@ import { tlcSummary } from "../compiler/tlc.mjs";
 import { config, render, template } from "../compiler/bin/model/outcome-check.mjs";
 import { forwarding, writeBound } from "../compiler/bin/model/outcome-static.mjs";
 import { validateGraph } from "../compiler/bin/model/outcome-graph.mjs";
+import { auditPiProof } from "./verify-concat.mjs";
 import { defineOutcome } from "../runtime/src/outcome.ts";
 
 const payment = {
@@ -24,7 +25,7 @@ const projects = [
   payment,
   { ...payment, label: "Review", program: "04-bench/exp2-payout/intro/review", copies: 4, resume: "Recheck" },
   {
-    name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2,
+    name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2, proof: "LeanConcat_approved",
     claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_delay_fired", "Inv_no_replay", "Reach_available", "Reach_recovered"],
     owner: "476a1853b3650b6801448cdd970b378fe7fc6442c14543308f77b5ee08570034",
     policy: "bbac3d23552b1403c0d6f89c64172774798f14703bb5164bf6ca9b2faed6eb44",
@@ -186,6 +187,7 @@ function auditProject(project, dir) {
   assert.deepEqual(result.writeBound, writeBound(spec, json(folder, "routes.json")));
   if (recorded) {
     const origins = json(folder, "origins.json");
+    auditPiProof(folder, result, origins);
     const a = ["input", "Tools.review::Checked", "first"], b = ["input", "Tools.review::Checked", "second"];
     const prefix = ["lit", "after:"], comma = ["lit", ","];
     assert.deepEqual(result.concat, [spec.write, spec.lookup].map(({ op }) => {
@@ -210,7 +212,10 @@ function auditProject(project, dir) {
           return { line: site.line, term, matches: true };
         }) };
     }));
-  } else assert.deepEqual(result.concat, []);
+  } else {
+    assert.deepEqual(result.concat, []);
+    assert.equal(result.lean, undefined);
+  }
   assert.deepEqual(result.writeBound, { op: spec.write.op, status: "at-most-one" });
   let copies = 0;
   for (const { sites, arg } of result.forwarding) {
@@ -259,6 +264,7 @@ function auditProject(project, dir) {
   }
   const label = project.label ?? project.name;
   return { verifiedOutcome: label, copies, states: result.states, orders: rule.examples.length,
+    ...(project.proof ? { equationProofs: result.lean.goals.length } : {}),
     histories: rule.examples.length * paths.length, report: "verified-outcomes/" + label + "/report.json" };
 }
 
@@ -272,6 +278,7 @@ function negativeControls(project, dir) {
     ["recipient.sqlite", "UPDATE entries SET receipt='wrong'"],
   ];
   if (project.name === "ApprovedRecord") changes.push(
+    ["Concat.lean"], ["Concat.log"],
     ["early.sqlite", "UPDATE timers SET status='Fired'", "timer-4"],
     ["armed.sqlite", "UPDATE timers SET due_at_ms=due_at_ms-1", "timer-4"],
     ["exact.sqlite", "DELETE FROM timers", "timer-4"],
@@ -307,6 +314,7 @@ export function verifyOutcomes(dest, annotate) {
     try {
       const required = [...project.claims, "Outcome_" + project.name];
       if (project.resume) required.push("Resume_" + project.resume);
+      if (project.proof) required.push(project.proof);
       const args = ["verify", file, "--policy", project.base + ".policy", "--json", "--out", dir,
         ...(project.program ? ["--outcomes", project.base + ".outcomes.json"] : []),
         ...required.flatMap(key => ["--require", key])];

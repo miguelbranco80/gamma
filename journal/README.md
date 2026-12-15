@@ -179,3 +179,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 113. [Knowing the text](2026-12-15-knowing-the-text.md) compares a Z3 path condition, a Lean equality and the much stronger claim that text identifies an input.
 114. [What reached the send](2026-12-15-what-reached-the-send.md) follows a reply through state and a pure helper, preserving the grouping of the expression for later checks.
 115. [After yes, yes](2026-12-15-after-yes-yes.md) checks the actual write and recovery fields against an independent composition of the review inputs.
+116. [A proof at each send](2026-12-15-proof-at-the-send.md) adds an optional Lean requirement and checks the emitted statements separately in CI.

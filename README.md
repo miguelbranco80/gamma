@@ -154,6 +154,8 @@ compiler/bin/gamma audit "$app/payout.outcomes.json" gamma-reports/payment/outco
 
 [Verification](compiler/README.md#checking-a-business-outcome) explores lost replies and delayed writes for the supplied orders. It also runs the compiled client against SQLite, once normally and once across a restart. The audit compares the order, recipient rows and caller's receipt. For a live service, supply the recipient's own records.
 
+Computed values need a different check. A formatter that drops duplicate items turns `after:yes,yes` into `after:yes`. [Pi's owner](04-bench/exp7-pi/proposal.outcomes.json) specifies the two inputs in order. [CI checks the actual write and receipt lookup](04-bench/exp7-pi/README.md#when-equal-items-disappear), including a Lean proof of the extracted string equations.
+
 ## Try it in a new directory
 
 From the checkout root, choose an unused destination. Start with a [machine](compiler/starter/machine/README.md) for incoming events or a [task](compiler/starter/README.md) for a sequence of calls. Both compile to state machines.

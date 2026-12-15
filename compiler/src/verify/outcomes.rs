@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 pub(super) fn requirement(name: &str) -> bool {
-    name.starts_with("Outcome_") || name.starts_with("Resume_")
+    name.starts_with("Outcome_") || name.starts_with("Resume_") || name.starts_with("LeanConcat_")
 }
 
 fn routes_json(routes: &[crate::codegen_tla::Route]) -> String {

@@ -22,6 +22,19 @@ compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --policy 04-bench/exp7
 
 If both reviewed items are `"yes"`, the message must be `"after:yes,yes"`. An implementation that shortens it to `"after:yes"` can pass both original examples. The [owner's `concat` rule](proposal.outcomes.json) names the two input fields, in order. Gamma follows those fields through the approval, delay and recovery states. A branch with a different message prevents verification, including one that affects only the lookup.
 
+To demand [Lean evidence](../../compiler/README.md#checking-a-business-outcome) for the equations at both send sites, use a fresh directory.
+
+```sh
+npm run tools:lean
+mkdir -p gamma-reports
+compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --policy 04-bench/exp7-pi/proposal.policy \
+  --require LeanConcat_approved --require Reach_recovered --require Inv_delay_fired \
+  --out gamma-reports/pi-proof
+cat gamma-reports/pi-proof/outcomes/Concat.log
+```
+
+Each printed goal must have no axioms. The proof covers the string equations extracted by the compiler. The control search and SQLite checks cover different obligations.
+
 The final string can contain commas in the inputs. Retain the independent review and operation ID. [Different pairs](../../02-studies/word-equations/README.md) can yield identical text.
 
 ### Stop a second tool call on restart

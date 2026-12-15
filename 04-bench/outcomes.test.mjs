@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { pathToFileURL } from "node:url";
@@ -566,4 +566,35 @@ test("a recipe cannot quietly equate two different occurrences of a review", t =
   assert.equal(bad.controlStatus, "bounded");
   assert.equal(bad.outcomes.status, "unverified");
   assert.match(bad.outcomes.message, /second Tools.review::Checked.*Waiting.*Reviewing.*Waiting/);
+});
+
+test("both Pi sends have Lean statements and changing only one input breaks the proof", t => {
+  const dir = temp(t);
+  const args = ["verify", join(pi, "proposal.gamma"), "--require", "LeanConcat_approved"];
+  const result = run([...args, "--out", join(dir, "proof")], 0);
+  const proof = result.outcomes.lean;
+  assert.deepEqual(proof.goals.map(g => g.op + "." + g.field), ["Tools.finish.text", "Tools.receipt.text"]);
+  assert.deepEqual(proof.axioms, []);
+  assert.match(result.replay, /LeanConcat_approved/);
+  const source = read(join(dir, "proof/outcomes/Concat.lean"));
+  const broken = source.replace("(.input 1)", "(.input 0)");
+  assert.notEqual(broken, source);
+  const file = join(dir, "Wrong.lean");
+  writeFileSync(file, broken);
+  const bundled = resolve(import.meta.dirname, "../tools/lean-4.22.0/bin/lean");
+  const tool = process.env.LEAN ?? (existsSync(bundled) ? bundled : "lean");
+  const p = spawnSync(tool, ["-DwarningAsError=true", file], { encoding: "utf8", timeout: 90000 });
+  assert.ifError(p.error);
+  assert.equal(p.status, 1, p.stdout + p.stderr);
+  assert.match(p.stdout + p.stderr, /rfl.*failed/);
+  const noProof = run(args, 1, { ...process.env, LEAN: process.execPath });
+  assert.equal(noProof.outcomes.status, "unverified");
+  assert.match(noProof.outcomes.message, /Lean 4.22.0/);
+  const omitted = json(proposal);
+  delete omitted.concat;
+  const owner = join(dir, "changed.json");
+  writeFileSync(owner, JSON.stringify(omitted));
+  const missing = run([...args, "--outcomes", owner], 1);
+  assert.equal(missing.outcomes.status, "invalid");
+  assert.match(missing.outcomes.message, /Missing required equation LeanConcat_approved/);
 });

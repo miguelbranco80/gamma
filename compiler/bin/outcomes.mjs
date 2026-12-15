@@ -10,6 +10,7 @@ import { Mismatch } from "./model/observe.mjs";
 import { context, explore, resume } from "./model/outcome-client.mjs";
 import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
+import { prove } from "./model/outcome-lean.mjs";
 import { expressions, requireExpressions } from "./model/outcome-concat.mjs";
 import { timerClaims, clockWitnesses } from "./model/outcome-clock.mjs";
 import { forwarding, writeBound } from "./model/outcome-static.mjs";
@@ -23,6 +24,7 @@ const report = {
     "All declared replies after setup and payload-free inputs while waiting without a command. No assumed operator progress.",
     "Pinned timers are probed across restart at the deadline and one millisecond later. No guarantee of host punctuality.",
     "Fixed time after setup. No concurrent requests, local transfers, deferred inputs or event races.",
+    "LeanConcat covers extracted string equations. It trusts the extraction and input identity checks.",
     "Transition validation shares the sampled client decisions. It covers the outcome model only.",
     "A trusted recipient associates deliveries with the operation. No proof of real adapter behavior or eventual delivery.",
   ],
@@ -42,8 +44,14 @@ try {
   report.name = rule.name;
   report.recipient = rule.recipient;
   let event;
-  for (const name of required) {
+  const lean = [];
+  for (const name of new Set(required)) {
     if (name === rule.name) continue;
+    if (name.startsWith("LeanConcat_")) {
+      requireThat(Object.hasOwn(spec.concat ?? {}, name.slice("LeanConcat_".length)), "Missing required equation " + name);
+      lean.push(name);
+      continue;
+    }
     requireThat(/^Resume_[A-Za-z_]\w*$/.test(name), "Missing required outcome " + name);
     requireThat(!event || report.resume === name, "Select one recovery input per outcome check");
     report.resume = name;
@@ -113,6 +121,7 @@ try {
     }
     report.concat = expressions(spec, origins, routes);
     requireExpressions(report.concat);
+    if (lean.length) report.lean = prove(dir, report.concat, lean);
     report.status = "bounded";
   }
 } catch (error) {
@@ -135,6 +144,7 @@ const summary = report.message ?? (report.states + " outcome states, " + report.
   (report.resume ? report.resume + " checked after two negative lookups and a late commit. " : "") +
   report.concat.map(item => item.sites.length ? item.op + "." + item.field + " follows concat." + item.name + ". " :
     "No send sites for " + item.op + ". ").join("") +
+  (report.lean ? report.lean.required.join(", ") + " checked with no axioms. " : "") +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
   (report.writeBound.status === "at-most-one" ? "At most one " + report.writeBound.op + " send." :
     "Repeated " + report.writeBound.op + " relies on recipient deduplication."));

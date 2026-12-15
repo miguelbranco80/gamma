@@ -1,0 +1,59 @@
+-- An independent algebraic checker for concatenation over arbitrary code units.
+inductive Word where
+  | text (data : List Nat)
+  | input (index : Nat)
+  | cat (x y : Word)
+
+abbrev Sym := Sum Nat Nat
+
+def evaluate (rho : Nat → List Nat) : Word → List Nat
+  | .text w => w
+  | .input i => rho i
+  | .cat x y => evaluate rho x ++ evaluate rho y
+
+def flatten : Word → List Sym
+  | .text w => w.map Sum.inl
+  | .input i => [.inr i]
+  | .cat x y => flatten x ++ flatten y
+
+def expand (rho : Nat → List Nat) : List Sym → List Nat
+  | [] => []
+  | .inl c :: xs => c :: expand rho xs
+  | .inr i :: xs => rho i ++ expand rho xs
+
+theorem assoc (x y z : List Nat) : (x ++ y) ++ z = x ++ (y ++ z) := by
+  induction x with
+  | nil => rfl
+  | cons a _ h => exact congrArg (List.cons a) h
+
+theorem endNil (x : List Nat) : x ++ [] = x := by
+  induction x with
+  | nil => rfl
+  | cons a _ h => exact congrArg (List.cons a) h
+
+theorem distribute (rho : Nat → List Nat) (xs ys : List Sym) :
+    expand rho (xs ++ ys) = expand rho xs ++ expand rho ys := by
+  induction xs with
+  | nil => rfl
+  | cons head rest ih =>
+    cases head with
+    | inl c => exact congrArg (List.cons c) ih
+    | inr i => exact (congrArg (fun xs => rho i ++ xs) ih).trans (assoc _ _ _).symm
+
+theorem constant (rho : Nat → List Nat) (xs : List Nat) :
+    expand rho (xs.map Sum.inl) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons head rest ih => exact congrArg (List.cons head) ih
+
+theorem correct (rho : Nat → List Nat) (e : Word) : expand rho (flatten e) = evaluate rho e := by
+  induction e with
+  | text data => exact constant rho data
+  | input i => exact endNil (rho i)
+  | cat x y ix iy => exact (distribute rho (flatten x) (flatten y)).trans (congr (congrArg List.append ix) iy)
+
+theorem agree (x y : Word) (h : flatten x = flatten y) (rho : Nat → List Nat) :
+    evaluate rho x = evaluate rho y := by
+  exact (correct rho x).symm.trans ((congrArg (expand rho) h).trans (correct rho y))
+
+#print axioms agree
