@@ -203,3 +203,45 @@ test("an owner can pin a literal timer duration including zero, or ask only for 
   assert.throws(() => check({ timer: "$args.id", afterMs: 1 }), /literal timer name/);
   assert.throws(() => check({ event: timer, afterMs: 30 }), /Unknown field/);
 });
+
+const composed = {
+  ...spec, before: [{ event: "Approved", payload: "$values.review" }],
+  concat: { label: ["$$", "$values.review.x", "⇒", "$values.review.y", "#", "$args.id"] },
+  write: { ...spec.write, request: { id: "$args.id", text: "$values.label" } },
+  lookup: { ...spec.lookup, request: { text: "$values.label" } },
+  examples: [{ args: { id: "p" }, receipt: "R", values: { review: { x: "A", y: "B" }, label: "$A⇒B#p" } }],
+};
+
+test("an inconsistent approval cannot authorize itself even if the stored row and receipt agree", async () => {
+  const policy = defineOutcome(composed);
+  const order = { operation: "A", args: { id: "live" }, values: { review: { x: "é", y: "é" }, label: "$é#live" } };
+  const entry = { operation: "A", body: { id: "live", text: order.values.label }, receipt: "R" };
+  const evidence = { orders: [order], results: [{ operation: "A", value: "R" }],
+    statement: { complete: true, entries: [entry] } };
+  const calls: string[] = [];
+  const guarded = policy.guard({ Office: {
+    async send(_: unknown, _ctx: SendContext) { calls.push("send"); return { tag: "Sent", value: "R" }; },
+    async read(_: unknown, _ctx: SendContext) { calls.push("read"); return { tag: "Found", value: "R" }; },
+  } }, { order: () => order, statement: () => evidence.statement });
+  assert.deepEqual(policy.audit(evidence).problems, [{ reason: "inconsistent-authorization", operation: "A",
+    expected: { label: "$é⇒é#live" }, actual: { label: "$é#live" } }]);
+  assert.equal(policy.audit({ ...evidence, results: [], statement: { complete: false, entries: [] } }).status, "violated");
+  await assert.rejects(guarded.Office.read({ text: entry.body.text }, ctx), { name: "EvidenceError", phase: "request" });
+  evidence.statement.entries = [];
+  await assert.rejects(guarded.Office.send(entry.body, ctx), { name: "EvidenceError", phase: "request" });
+  assert.deepEqual(calls, []);
+  order.values.label = entry.body.text = "$é⇒é#live";
+  evidence.statement.entries = [entry];
+  assert.equal(policy.audit(evidence).status, "matched");
+  await guarded.Office.read({ text: entry.body.text }, ctx);
+  assert.deepEqual(calls, ["read"]);
+});
+
+test("string equations must name independent string inputs and a request field", () => {
+  const check = (concat: unknown) => defineOutcome({ ...composed, concat });
+  for (const bad of [{}, { label: [] }, { other: ["ok"] }, { label: [7] }, { label: ["$receipt"] },
+    { label: ["$values.label"] }, { label: ["$values.no"] }, { label: ["$values.review"] }]) {
+    assert.throws(() => check(bad), TypeError);
+  }
+  assert.throws(() => check({ label: ["$args.id"] }), /Inconsistent authorization in example 1/);
+});

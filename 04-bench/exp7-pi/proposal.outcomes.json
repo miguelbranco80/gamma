@@ -12,6 +12,9 @@
       "values": { "review": { "first": "red", "second": "blue" }, "approved": "after:red,blue" }
     }
   ],
+  "concat": {
+    "approved": ["after:", "$values.review.first", ",", "$values.review.second"]
+  },
   "before": [
     { "op": "Tools.begin", "request": { "id": "$args.id" }, "reply": { "tag": "Saved" } },
     { "op": "Tools.review", "request": { "id": "$args.id" }, "reply": { "tag": "Checked", "value": "$values.review" } },

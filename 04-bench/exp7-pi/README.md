@@ -18,6 +18,12 @@ compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --policy 04-bench/exp7
 
 [The rule](proposal.outcomes.json) supplies two reviewer answers, approval and the timer. [Gamma](../../compiler/README.md#checking-a-business-outcome) then checks the final record under an append-only recipient. Replacing the receipt query with another write and returning to `Recording` produces two commits. Switching to a recipient that deduplicates each operation protects the row, but the program still fails `Live_settles` because retries can loop. No Pi installation is needed for this check.
 
+### When equal items disappear
+
+If both reviewed items are `"yes"`, the message must be `"after:yes,yes"`. An implementation that shortens it to `"after:yes"` can pass both original examples. The [owner's `concat` rule](proposal.outcomes.json) names the two input fields, in order. Gamma follows those fields through the approval, delay and recovery states. A branch with a different message prevents verification, including one that affects only the lookup.
+
+The final string can contain commas in the inputs. Retain the independent review and operation ID. [Different pairs](../../02-studies/word-equations/README.md) can yield identical text.
+
 ### Stop a second tool call on restart
 
 After building the compiler, exercise the [guarded worker](guarded.mjs) with Node and SQLite from the checkout root on macOS or Linux.

@@ -151,6 +151,8 @@ test("Pi crosses approval and a real SQLite timer, then the repeated write depen
   assert.equal(protectedRun.outcomes.status, "bounded");
   assert.deepEqual(protectedRun.outcomes.examples[0].recovery.calls.map(r => r.op), ["Tools.finish", "Tools.finish"]);
   assert.equal(protectedRun.outcomes.recipient, "idempotent");
+  assert.deepEqual(protectedRun.outcomes.concat.map(item => [item.op, item.sites.length]),
+    [["Tools.finish", 2], ["Tools.receipt", 0]]);
   assert.equal(protectedRun.outcomes.writeBound.status, "requires-idempotence");
 });
 
@@ -505,4 +507,63 @@ test("local bindings and host fields use distinct names even when their camel-ca
   assert.equal(wrong.forwarding[0].sites[0].source, "savedId");
   assert.equal(wrong.violation, "AuthorizedWrite");
   assert.equal(wrong.actual.id, "other-id");
+});
+
+const pairFormula = '"after:" + items.first + "," + items.second';
+
+test("a formula catches a missing repeated value with the same two unequal examples", t => {
+  const code = read(join(pi, "proposal.gamma"));
+  const changed = code.replace(pairFormula, 'if items.first == items.second { "after:" + items.first } else { ' + pairFormula + " }");
+  assert.notEqual(code, changed);
+  const owner = json(proposal);
+  assert.ok(owner.examples.every(({ values: { review } }) => review.first !== review.second));
+  const file = join(temp(t), "legacy.json");
+  delete owner.concat;
+  writeFileSync(file, JSON.stringify(owner));
+  assert.equal(verify(t, changed, file).outcomes.status, "bounded");
+  const bad = verify(t, changed, proposal, [], 1);
+  assert.equal(bad.controlStatus, "bounded");
+  assert.equal(bad.outcomes.status, "unverified");
+  assert.match(bad.outcomes.message, /concat.approved for Tools.finish.text/);
+  assert.ok(bad.outcomes.examples.every(e => e.direct.verdict === "matched" && e.recovery.verdict === "matched"));
+  assert.deepEqual(bad.outcomes.concat.map(c => c.sites[0].matches), [false, false]);
+});
+
+test("a formula follows the arguments of helpers and the recovery send through harmless refactors", t => {
+  const code = read(join(pi, "proposal.gamma"));
+  const changed = code.replace("fn message", 'fn rest(v: String) -> String { "er:" + v }\nfn message')
+    .replace(pairFormula, 'let a = items.first\n  "aft" + (rest(a) + ("," + (items.second + "")))');
+  const result = verify(t, changed, proposal).outcomes;
+  assert.deepEqual(result.concat.map(c => [c.op, c.field, c.inputs, c.sites[0].matches]), [
+    ["Tools.finish", "text", ["Tools.review::Checked"], true],
+    ["Tools.receipt", "text", ["Tools.review::Checked"], true],
+  ]);
+  const rare = changed.replace("send Tools.receipt(id, message(items), timeout: 5s)\n      enter Looking(items)", `if id == "rare" {
+        send Tools.receipt(id, items.first, timeout: 5s)
+        enter Looking(items)
+      } else {
+        send Tools.receipt(id, message(items), timeout: 5s)
+        enter Looking(items)
+      }`);
+  assert.notEqual(rare, changed);
+  const bad = verify(t, rare, proposal, [], 1).outcomes;
+  assert.equal(bad.status, "unverified");
+  assert.match(bad.message, /Tools.receipt.text at line /);
+  assert.deepEqual(bad.concat[1].sites.map(s => s.matches), [false, true]);
+});
+
+test("a recipe cannot quietly equate two different occurrences of a review", t => {
+  const code = read(join(pi, "proposal.gamma"));
+  const changed = code.replace("on Approve => { enter Delaying(items) }", `on Approve => {
+      if id == "again" {
+        send Tools.review(id, timeout: 5s)
+        enter Reviewing
+      } else {
+        enter Delaying(items)
+      }
+    }`);
+  const bad = verify(t, changed, proposal, [], 1);
+  assert.equal(bad.controlStatus, "bounded");
+  assert.equal(bad.outcomes.status, "unverified");
+  assert.match(bad.outcomes.message, /second Tools.review::Checked.*Waiting.*Reviewing.*Waiting/);
 });

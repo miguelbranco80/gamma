@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { defineOutcome } from "../runtime/src/outcome.ts";
+import { normal } from "../compiler/bin/model/outcome-concat.mjs";
 import { writeBound } from "../compiler/bin/model/outcome-static.mjs";
 
 test("the payment audit agrees with a two-order ledger and receipt comparison", () => {
@@ -90,4 +91,33 @@ test("the send bound agrees with transitive closure on all three-state graphs", 
   }
   assert.equal(count, 236196);
   assert.equal(repeats, 103806);
+});
+
+test("symbolic equality agrees with independent evaluation using two fresh markers", () => {
+  // No literal in this finite grammar contains either marker, so the concrete
+  // word is an injective encoding of the sequence of literals and inputs.
+  const lit = value => [["lit", value], value];
+  const atoms = [lit(""), lit("x"), lit("xx"), lit("🌐"), lit("x,"), lit(","),
+    [["arg", "id"], "α"], [["input", "Reviewed", "id"], "β"]];
+  const names = new Map(), concrete = new Map();
+  let count = 0;
+  function visit(parts) {
+    if (parts.length) {
+      const actual = parts.map(([, value]) => value).join("");
+      const left = parts.map(([node]) => node).reduce((x, y) => ["+", x, y]);
+      const right = parts.map(([node]) => node).reduceRight((y, x) => ["+", x, y]);
+      for (const term of [left, right]) {
+        const key = JSON.stringify(normal(term));
+        if (names.has(actual)) assert.equal(names.get(actual), key);
+        if (concrete.has(key)) assert.equal(concrete.get(key), actual);
+        names.set(actual, key);
+        concrete.set(key, actual);
+        count++;
+      }
+    }
+    if (parts.length < 4) for (const atom of atoms) visit([...parts, atom]);
+  }
+  visit([]);
+  assert.equal(count, 9360);
+  assert.equal(names.size, concrete.size);
 });

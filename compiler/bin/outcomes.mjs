@@ -10,6 +10,7 @@ import { Mismatch } from "./model/observe.mjs";
 import { context, explore, resume } from "./model/outcome-client.mjs";
 import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
+import { expressions, requireExpressions } from "./model/outcome-concat.mjs";
 import { timerClaims, clockWitnesses } from "./model/outcome-clock.mjs";
 import { forwarding, writeBound } from "./model/outcome-static.mjs";
 
@@ -110,6 +111,8 @@ try {
         " on an unguarded control path. " + steps.join(" -> ") +
         ". This check includes branches the examples did not visit and may include infeasible paths.");
     }
+    report.concat = expressions(spec, origins, routes);
+    requireExpressions(report.concat);
     report.status = "bounded";
   }
 } catch (error) {
@@ -130,6 +133,8 @@ const summary = report.message ?? (report.states + " outcome states, " + report.
   " examples. Direct and restart witnesses matched in SQLite. " +
   report.timers.map(({ event, afterMs }) => event + " checked at " + afterMs + " ms. ").join("") +
   (report.resume ? report.resume + " checked after two negative lookups and a late commit. " : "") +
+  report.concat.map(item => item.sites.length ? item.op + "." + item.field + " follows concat." + item.name + ". " :
+    "No send sites for " + item.op + ". ").join("") +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
   (report.writeBound.status === "at-most-one" ? "At most one " + report.writeBound.op + " send." :
     "Repeated " + report.writeBound.op + " relies on recipient deduplication."));

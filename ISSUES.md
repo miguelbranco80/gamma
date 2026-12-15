@@ -58,7 +58,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **A quiet client can accept a recovery event (`db98121`).** The [original refusal](journal/2026-12-15-three-controls.md) now passes. The outcome model tries every payload-free input while waiting with no active command and allows a late payment before or after it.
 - [ ] **Formatted text does not uniquely identify the input.** The [delimiter probe](02-studies/word-equations/README.md) has two different pairs producing the same message. Keep the operation ID and original review when identity matters. The Pi example carries both.
 
-- [ ] **A repeated value can change a computed write.** A [formatter edit](journal/2026-12-15-three-controls.md) drops the second item for equal inputs. Both approved examples use unequal pairs. The guard blocks a bad write when given the right expected value at runtime. CI accepts the edit.
+- [ ] **A repeated value can change a computed write.** A [formatter edit](journal/2026-12-15-three-controls.md) drops the second item for equal inputs. Both approved examples use unequal pairs. The [owner](04-bench/exp7-pi/proposal.outcomes.json) now specifies the exact sequence of string inputs for both sends. A conflicting branch blocks verification. The runtime also checks the owner's expected text against the independent review.
 
 - [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
 

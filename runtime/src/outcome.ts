@@ -23,6 +23,7 @@ type Problem = { reason: string; operation?: string; expected?: unknown; actual?
 type Contract = {
   schema: 1; name: string; recipient: "append" | "idempotent"; view?: string;
   examples: Example[]; before?: Dict[]; write: Write; lookup: Lookup;
+  concat?: Record<string, string[]>;
   confirmed: unknown; unresolved: unknown[];
 };
 
@@ -74,7 +75,7 @@ function operation(op: unknown) {
 }
 function validate(spec: unknown): asserts spec is Contract {
   data(spec);
-  record(spec, ["schema", "name", "recipient", "examples", "write", "lookup", "confirmed", "unresolved"], ["before", "view"]);
+  record(spec, ["schema", "name", "recipient", "examples", "write", "lookup", "confirmed", "unresolved"], ["before", "view", "concat"]);
   need(spec.schema === 1 && typeof spec.name === "string" && /^[A-Za-z_]\w*$/.test(spec.name), "Expected schema 1 and an outcome name");
   need(spec.recipient === "append" || spec.recipient === "idempotent", "Choose append or idempotent recipient");
   if (spec.view !== undefined) name(spec.view);
@@ -117,12 +118,50 @@ function validate(spec: unknown): asserts spec is Contract {
       }
     }
   }
+  if (spec.concat !== undefined) {
+    record(spec.concat);
+    record(spec.write.request);
+    record(spec.lookup.request);
+    const used = [...Object.values(spec.write.request), ...Object.values(spec.lookup.request)];
+    need(Object.keys(spec.concat).length, "Expected a named concatenation");
+    for (const [key, parts] of Object.entries(spec.concat)) {
+      need(/^[A-Za-z_]\w*$/.test(key) && used.includes("$values." + key),
+        "A concatenation must name a top-level write or lookup value");
+      need(Array.isArray(parts) && parts.length, "Expected a nonempty list of string parts");
+      for (const part of parts) {
+        need(typeof part === "string", "Expected a literal or reference in concat." + key);
+        if (!part.startsWith("$") || part.startsWith("$$")) continue;
+        need(/^\$(args|values)(\.[A-Za-z_]\w*)+$/.test(part), "Invalid string reference " + part);
+        const [namespace, field] = part.split(".");
+        need(namespace !== "$values" || !Object.hasOwn(spec.concat, field!),
+          "A concatenation cannot depend on another computed value");
+      }
+    }
+  }
   for (const example of spec.examples) {
     record(example, ["args", "receipt"], ["values"]);
     name(example.receipt);
     record(example.args);
     if (example.values !== undefined) record(example.values);
   }
+}
+
+// An expected string is still supplied independently by the owner.
+// Never replace an inconsistent approval with a freshly calculated one.
+function inconsistent(spec: Contract, order: Pick<OutcomeOrder, "args" | "values">): Problem | undefined {
+  const values = order.values ?? {};
+  for (const [key, parts] of Object.entries(spec.concat ?? {})) {
+    const expected = parts.map(part => {
+      const value = expand(part, { args: order.args, values });
+      need(typeof value === "string", "Expected a string for " + part);
+      return value;
+    }).join("");
+    need(Object.hasOwn(values, key), "Missing approved value " + key);
+    if (values[key] !== expected) {
+      return { reason: "inconsistent-authorization", expected: { [key]: expected }, actual: { [key]: values[key] } };
+    }
+  }
+  return undefined;
 }
 
 function instantiate(spec: Contract, input: Example) {
@@ -190,6 +229,8 @@ function examine(spec: Contract, evidence: unknown) {
   const problems: Problem[] = [], gaps: Problem[] = [];
   for (const item of evidence.orders) {
     need(!orders.has(item.operation), "Duplicate authorization " + item.operation);
+    const conflict = inconsistent(spec, item);
+    if (conflict) problems.push({ ...conflict, operation: item.operation });
     orders.set(item.operation, item);
   }
   const rows = new Map<string, OutcomeStatement["entries"][number]>();
@@ -284,6 +325,7 @@ function protect<T extends object>(spec: Contract, externals: T, source: Outcome
       const item = structuredClone(source.order(ctx.instanceId));
       data(item);
       order(item);
+      if (inconsistent(spec, item)) throw new EvidenceError("request");
       const vars = { args: item.args, values: item.values ?? {} };
       let existing: string | undefined;
       const attempt = checkedSend(send!.bind(host), {
@@ -329,7 +371,11 @@ function protect<T extends object>(spec: Contract, externals: T, source: Outcome
 export function defineOutcome(contract: unknown) {
   validate(contract);
   const spec = structuredClone(contract);
-  const examples = spec.examples.map(input => instantiate(spec, input));
+  const examples = spec.examples.map((input, i) => {
+    const conflict = inconsistent(spec, input);
+    need(!conflict, "Inconsistent authorization in example " + (i + 1) + ". Expected " + JSON.stringify(conflict?.expected));
+    return instantiate(spec, input);
+  });
   return {
     name: "Outcome_" + spec.name, recipient: spec.recipient, view: spec.view, examples,
     audit: (evidence: unknown) => examine(spec, evidence),

@@ -162,6 +162,8 @@ const client = createPayout({ db: "worker.sqlite", externals });
 
 Supply the generated constructor, your transport and two synchronous readers. `order` returns `{ operation, args }` from trusted intake. `statement` returns `{ complete, entries }` for just that operation. Each entry has the same operation, the actual committed body and a unique nonempty receipt string. Return plain JSON objects. Keep the authorization stable across restarts. Use a binding independent of the request ID being checked.
 
+If an instruction contains both original fields and an approved message, `concat` can relate them. [Pi](../04-bench/exp7-pi/proposal.outcomes.json) requires `"after:"` followed by the two reviewed items separated by a comma. The approval still comes from the owner. Disagreement blocks either method with `EvidenceError` at the request stage. An audit reports `inconsistent-authorization` even if the request and the stored row both match the erroneous approval.
+
 The wrapper compares the request with the live instruction before calling either method. An append requires a complete, empty statement. With `recipient: "idempotent"`, a retry can also reuse a single matching row and must preserve its receipt. While the transport is outstanding the same wrapper rejects another write for that operation.
 
 Before admitting a positive reply the wrapper requires one matching committed row and compares the reply to that row. A missing reply variant requires a complete empty statement. Timeouts and uncertain outcomes pass through to the program. A failed check raises `EvidenceError` and leaves recovery to Gamma. The [executable example](../04-bench/exp2-payout/intro/guarded.mjs) uses separate ticket, order and payment IDs.

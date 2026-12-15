@@ -1,7 +1,7 @@
 import { requireThat } from "./load.mjs";
 
 // Direct top-level references are a request to preserve an input, including
-// at sites no example visited. Computed values keep their sampled scope.
+// at sites no example visited. See outcome-concat for computed strings.
 export function forwarding(spec, origins) {
   const checks = [];
   for (const { op, request } of [spec.write, spec.lookup]) {
@@ -21,6 +21,12 @@ export function forwarding(spec, origins) {
 // be infeasible. Only the recipient model can report a double commit.
 export function writeBound(spec, routes) {
   const op = spec.write.op;
+  const trace = repeated(routes, edge => edge.sends.filter(s => s === op).length);
+  if (trace) return { op, status: spec.recipient === "append" ? "unverified" : "requires-idempotence", trace };
+  return { op, status: "at-most-one" };
+}
+
+export function repeated(routes, count) {
   const next = new Map();
   for (const edge of routes) {
     if (!next.has(edge.from)) next.set(edge.from, []);
@@ -31,17 +37,16 @@ export function writeBound(spec, routes) {
   const seen = [new Set(), new Set()];
   for (const current of queue) {
     for (const edge of next.get(current.state) ?? []) {
-      const sent = current.sent + edge.sends.filter(s => s === op).length;
+      const sent = current.sent + count(edge);
       if (sent >= 2) {
         const trace = [edge];
         for (let p = current; p.edge; p = p.previous) trace.push(p.edge);
-        return { op, status: spec.recipient === "append" ? "unverified" : "requires-idempotence",
-          trace: trace.reverse() };
+        return trace.reverse();
       }
       if (seen[sent].has(edge.to)) continue;
       seen[sent].add(edge.to);
       queue.push({ state: edge.to, sent, previous: current, edge });
     }
   }
-  return { op, status: "at-most-one" };
+  return null;
 }

@@ -26,7 +26,7 @@ const projects = [
   {
     name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2,
     claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_delay_fired", "Inv_no_replay", "Reach_available", "Reach_recovered"],
-    owner: "4b77dd488a8323f839df82365070d81601f71dbd6bf5ab4b3998ec9492c0c26a",
+    owner: "476a1853b3650b6801448cdd970b378fe7fc6442c14543308f77b5ee08570034",
     policy: "bbac3d23552b1403c0d6f89c64172774798f14703bb5164bf6ca9b2faed6eb44",
   },
   {
@@ -184,6 +184,33 @@ function auditProject(project, dir) {
   const rule = defineOutcome(spec);
   assert.deepEqual(result.forwarding, forwarding(spec, json(folder, "origins.json")));
   assert.deepEqual(result.writeBound, writeBound(spec, json(folder, "routes.json")));
+  if (recorded) {
+    const origins = json(folder, "origins.json");
+    const a = ["input", "Tools.review::Checked", "first"], b = ["input", "Tools.review::Checked", "second"];
+    const prefix = ["lit", "after:"], comma = ["lit", ","];
+    assert.deepEqual(result.concat, [spec.write, spec.lookup].map(({ op }) => {
+      const sites = origins.filter(o => o.op === op);
+      assert.ok(sites.length > 0);
+      return { name: "approved", inputs: ["Tools.review::Checked"], op, field: "text",
+        expected: ["+", prefix, ["+", a, ["+", comma, b]]],
+        sites: sites.map(site => {
+          const term = site.terms.text;
+          // Evaluate the actual grouping independently on fresh, ordered inputs.
+          function render([kind, left, right], first, second) {
+            if (kind === "lit") return left;
+            if (kind === "+") return render(left, first, second) + render(right, first, second);
+            assert.equal(kind, "input");
+            assert.equal(left, "Tools.review::Checked");
+            assert.ok(["first", "second"].includes(right));
+            return right === "first" ? first : second;
+          }
+          for (const [x, y] of [["", "α"], ["λ", "λ"], ["x,y", "🌐"]]) {
+            assert.equal(render(term, x, y), "after:" + x + "," + y);
+          }
+          return { line: site.line, term, matches: true };
+        }) };
+    }));
+  } else assert.deepEqual(result.concat, []);
   assert.deepEqual(result.writeBound, { op: spec.write.op, status: "at-most-one" });
   let copies = 0;
   for (const { sites, arg } of result.forwarding) {
