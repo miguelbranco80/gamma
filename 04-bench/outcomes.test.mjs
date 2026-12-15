@@ -527,6 +527,11 @@ test("a formula catches a missing repeated value with the same two unequal examp
   assert.match(bad.outcomes.message, /concat.approved for Tools.finish.text/);
   assert.ok(bad.outcomes.examples.every(e => e.direct.verdict === "matched" && e.recovery.verdict === "matched"));
   assert.deepEqual(bad.outcomes.concat.map(c => c.sites[0].matches), [false, false]);
+  const h = bad.outcomes.probe.hypothetical;
+  assert.equal(h.violation, "AuthorizedWrite");
+  assert.equal(h.expected, "after:TWO,TWO");
+  assert.equal(h.actual, "after:TWO");
+  assert.match(bad.outcomes.message, /synthetic order/);
 });
 
 test("a formula follows the arguments of helpers and the recovery send through harmless refactors", t => {
@@ -550,6 +555,8 @@ test("a formula follows the arguments of helpers and the recovery send through h
   assert.equal(bad.status, "unverified");
   assert.match(bad.message, /Tools.receipt.text at line /);
   assert.deepEqual(bad.concat[1].sites.map(s => s.matches), [false, true]);
+  assert.ok(bad.probe.executed > 0 && !bad.probe.hypothetical);
+  assert.equal(bad.status, "unverified");
 });
 
 test("a recipe cannot quietly equate two different occurrences of a review", t => {
@@ -597,4 +604,28 @@ test("both Pi sends have Lean statements and changing only one input breaks the 
   const missing = run([...args, "--outcomes", owner], 1);
   assert.equal(missing.outcomes.status, "invalid");
   assert.match(missing.outcomes.message, /Missing required equation LeanConcat_approved/);
+});
+
+test("a hypothetical lookup mismatch must replay through the recipient with the public verifier", t => {
+  const dir = temp(t);
+  const code = read(join(pi, "proposal.gamma"));
+  const edit = code.replace("Tools.receipt(id, message(items),",
+    'Tools.receipt(id, if items.first == items.second { "short" } else { message(items) },');
+  const path = join(dir, "sensitive.gamma");
+  const out = join(dir, "out");
+  writeFileSync(path, edit);
+  const result = run(["verify", path, "--outcomes", proposal, "--out", out], 1).outcomes;
+  assert.equal(result.status, "unverified", JSON.stringify(result));
+  assert.equal(result.examples.length, 2);
+  const h = result.probe.hypothetical;
+  assert.equal(h.violation, "AuthorizedLookup");
+  assert.equal(h.actual, "short");
+  assert.equal(h.trace.at(-1).operation, "Tools.receipt");
+  const owner = join(out, "outcomes", h.owner);
+  assert.deepEqual(json(join(out, "outcomes/owner.json")), json(proposal));
+  assert.deepEqual(json(owner).examples[0].values.review, { first: "TWO", second: "TWO" });
+  const replay = run(["verify", path, "--outcomes", owner], 1).outcomes;
+  assert.equal(replay.status, "counterexample");
+  assert.equal(replay.violation, h.violation);
+  assert.deepEqual(replay.trace, h.trace);
 });

@@ -10,6 +10,7 @@ import { Mismatch } from "./model/observe.mjs";
 import { context, explore, resume } from "./model/outcome-client.mjs";
 import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
+import { diagnose } from "./model/outcome-probe.mjs";
 import { prove } from "./model/outcome-lean.mjs";
 import { expressions, requireExpressions } from "./model/outcome-concat.mjs";
 import { timerClaims, clockWitnesses } from "./model/outcome-clock.mjs";
@@ -120,12 +121,21 @@ try {
         ". This check includes branches the examples did not visit and may include infeasible paths.");
     }
     report.concat = expressions(spec, origins, routes);
+    const uncertain = report.concat.find(c => c.sites.some(s => !s.matches));
+    if (uncertain) {
+      try { report.probe = diagnose(dir, spec, bindings, uncertain); }
+      catch (error) { report.probe = { error: error.message }; }
+    }
     requireExpressions(report.concat);
     if (lean.length) report.lean = prove(dir, report.concat, lean);
     report.status = "bounded";
   }
 } catch (error) {
   report.message = error.message;
+  const sample = report.probe?.hypothetical;
+  if (sample) report.message += " A synthetic order with " + sample.changed + " = " + message(sample.value) +
+    " reached " + sample.violation + " at " + sample.trace.at(-1).at + ". Expected " + message(sample.expected) +
+    ". Observed " + message(sample.actual) + (out ? ". Replay with --outcomes " + message(join(dir, sample.owner)) : ".");
   if (error instanceof Mismatch || error.name === "ContractError") {
     report.status = "counterexample";
     report.violation = error.name === "ContractError" ? "RuntimeContract" : error.violation ?? "RequestMismatch";

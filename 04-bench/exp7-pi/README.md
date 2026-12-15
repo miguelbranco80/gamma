@@ -22,6 +22,8 @@ compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --policy 04-bench/exp7
 
 If both reviewed items are `"yes"`, the message must be `"after:yes,yes"`. An implementation that shortens it to `"after:yes"` can pass both original examples. The [owner's `concat` rule](proposal.outcomes.json) names the two input fields, in order. Gamma follows those fields through the approval, delay and recovery states. A branch with a different message prevents verification, including one that affects only the lookup.
 
+When the formatter drops a repeated item, the two original examples still pass. Gamma reports the disputed expression. It can also synthesize `TWO,TWO` and replay the failure in the recipient model. A second [test](../outcomes.test.mjs) changes only the lookup. Its synthetic order produces `AuthorizedLookup` through the ordinary CLI, with the same path as the diagnostic.
+
 To demand [Lean evidence](../../compiler/README.md#checking-a-business-outcome) for the equations at both send sites, use a fresh directory.
 
 ```sh
