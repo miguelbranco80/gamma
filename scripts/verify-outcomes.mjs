@@ -45,7 +45,7 @@ const json = (...parts) => JSON.parse(read(...parts));
 const hash = text => createHash("sha256").update(text).digest("hex");
 const properties = ["AuthorizedWrite", "AuthorizedLookup", "AtMostOnce", "AuthorizedCommit",
   "DeclaredResult", "HonestConfirmation"];
-const modelPin = "7c4c745442952a15bee9cc3cf9fb2c63f80fbf0622d24787fc802d936cfa6424";
+const modelPin = "2f758495e46163fb70a65bf29cf1b77706d1cc14cb694b06580aa6f8f386dba2";
 
 function rows(file, sql) {
   // These private snapshots must stand alone. Immutable mode avoids

@@ -12,6 +12,7 @@ Current == Order.frames[pc]
 Write == last # "Init" /\ Current.kind = "write"
 Read == last # "Init" /\ Current.kind = "read"
 Stop == last # "Init" /\ Current.kind = "stop"
+Waiting == last # "Init" /\ Current.kind = "wait"
 
 Init == /\ example \in DOMAIN Cases
         /\ pc = 1 /\ rows = <<>> /\ posted = FALSE /\ delayed = 0 /\ last = "Init"
@@ -48,8 +49,16 @@ Lookup(label, dest) ==
   /\ pc' = dest /\ last' = label
   /\ UNCHANGED <<example, rows, posted, delayed>>
 
+\* No fairness condition on the operator. The original request may
+\* arrive before the input, after it or never.
+Input ==
+  /\ Waiting
+  /\ \E i \in DOMAIN Current.inputs :
+       /\ pc' = Current.inputs[i].dest /\ last' = Current.inputs[i].label
+  /\ UNCHANGED <<example, rows, posted, delayed>>
+
 Next ==
-  \/ Start \/ Commit \/ Reply \/ ArriveLate
+  \/ Start \/ Commit \/ Reply \/ ArriveLate \/ Input
   \/ Lose("UncertainCrash", Current.crash)
   \/ Lose("WriteTimeout", Current.timeout)
   \/ Lookup("LookupTimeout", Current.timeout)
@@ -63,6 +72,7 @@ AuthorizedWrite == Write => Current.value = Order.write
 AuthorizedLookup == Read => Current.value = Order.lookup
 AtMostOnce == Len(rows) <= 1
 AuthorizedCommit == \A i \in DOMAIN rows : rows[i] = Order.write
-DeclaredResult == Stop => Current.value \in Order.results
+DeclaredResult == /\ (Stop \/ Waiting) => Current.value \in Order.results
+                  /\ Waiting => Current.value # Order.confirmed
 HonestConfirmation == (Stop /\ Current.value = Order.confirmed) => rows = <<Order.write>>
 ====================================================================

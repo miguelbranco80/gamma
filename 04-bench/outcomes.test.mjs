@@ -328,3 +328,47 @@ test("the guarded Pi tool distinguishes a saved approval from a retry or a false
     } finally { db.close(); }
   }
 });
+
+test("a quiet period can end in any handled input, even after repeated negative lookups", t => {
+  const source = read(join(intro, "review.gamma"));
+  const args = ["--policy", join(intro, "payout.policy"), "--require", "Inv_no_blind_retry",
+    "--require", "Reach_recovered", "--require", "Outcome_Payment"];
+  const report = verify(t, source, contract, args);
+  for (const example of report.outcomes.examples) {
+    assert.equal(example.frames, 4);
+    assert.deepEqual(example.waitingInputs, ["Recheck"]);
+  }
+  const other = source.replace("event { Recheck }", "event { Recheck Other }")
+    .replaceAll("ignore Recheck", "ignore Recheck\n    ignore Other")
+    .replace("    on Recheck", '    on Other => { send Bank.lookup("wrong", timeout: 5s) enter Checking }\n    on Recheck');
+  const failure = verify(t, other, contract, args, 1).outcomes;
+  assert.equal(failure.violation, "AuthorizedLookup");
+  assert.deepEqual(failure.actual, { id: "wrong" });
+  assert.equal(failure.trace.at(-1).action, "Other");
+  assert.equal(failure.trace.at(-1).at, "client.gamma:" + other.split("    on Other")[0].split("\n").length);
+  assert.deepEqual(failure.examples[0].waitingInputs, ["Other", "Recheck"]);
+
+  const invisible = json(contract);
+  invisible.unresolved = [{ tag: "Manual" }];
+  const file = join(temp(t), "other.json");
+  writeFileSync(file, JSON.stringify(invisible));
+  const unexpected = verify(t, source, file, args, 1).outcomes;
+  assert.equal(unexpected.violation, "DeclaredResult");
+  assert.deepEqual(unexpected.actual, { tag: "NeedsReview" });
+  assert.deepEqual(unexpected.expected, invisible.unresolved);
+});
+
+test("no silent omission of a payload, concurrent event, or deferred input after setup", t => {
+  const source = read(join(intro, "review.gamma"));
+  for (const [edit, reason] of [
+    [source.replace("event { Recheck }", "event { Recheck(String) }").replace("on Recheck =>", "on Recheck(x) =>"),
+      /payload-free event for Recheck/],
+    [source.replace("ignore Recheck", "on Recheck => { stay Paying }"), /races a pending command/],
+    [source.replace("ignore Recheck", "defer Recheck"), /Deferred input/],
+  ]) {
+    const report = verify(t, edit, contract, [], 1);
+    assert.equal(report.controlStatus, "bounded");
+    assert.equal(report.outcomes.status, "unverified");
+    assert.match(report.outcomes.message, reason);
+  }
+});

@@ -80,7 +80,13 @@ function open(c, dbPath, bootId, clock, execSend) {
     }
     return at;
   }
-  return { runner, setup, state, timers, claim, answer, close: () => store.close() };
+  function input(kind) {
+    // Every handled event must be invocable without inventing a payload.
+    try { machine.protocol.event({ kind }); }
+    catch { throw Error("Outcome exploration requires a payload-free event for " + kind); }
+    deliver({ kind });
+  }
+  return { runner, setup, state, timers, claim, answer, input, close: () => store.close() };
 }
 
 function frame(c, path) {
@@ -90,17 +96,30 @@ function frame(c, path) {
     let at = scope.setup();
     for (const { event, reply } of path) {
       const pending = scope.claim();
-      requireThat(pending && event === pending.kind + "::" + reply.tag, "Prior prefix changed at " + event);
       at = location(machine, scope.state(), event);
-      scope.answer(pending, reply);
+      if (reply) {
+        requireThat(pending && event === pending.kind + "::" + reply.tag, "Prior prefix changed at " + event);
+        scope.answer(pending, reply);
+      } else {
+        requireThat(!pending && !scope.timers().length, "Prior input now races a command or timer at " + event);
+        scope.input(event);
+      }
     }
     const state = scope.state(), command = scope.claim();
     const terminal = machine.terminalTags.has(state.tag);
-    requireThat(!scope.timers().length && terminal === !command, "Expected a single wait or a terminal result after setup");
-    if (terminal) return { state, kind: "stop", value: project(state), at };
+    requireThat(!scope.timers().length, "Active timer after setup at " + state.tag);
+    if (terminal) {
+      requireThat(!command, "Terminal state has a pending command at " + state.tag);
+      return { state, kind: "stop", value: project(state), at };
+    }
     const decl = machine.source.states[state.tag];
-    requireThat(!decl.defer.length && !Object.keys(decl.on).some(k => machine.inputs.events.has(k)),
-      "An active event or deferred input after setup requires a larger model at " + state.tag);
+    requireThat(!decl.defer.length, "Deferred input after setup at " + state.tag);
+    const events = Object.keys(decl.on).filter(k => machine.inputs.events.has(k));
+    if (!command) {
+      requireThat(events.length, "No command, result or handled input at " + state.tag);
+      return { state, kind: "wait", value: project(state), at, inputs: events.map(event => ({ event, at: location(machine, state, event) })) };
+    }
+    requireThat(!events.length, "Input races a pending command after setup at " + state.tag);
     const kind = command.readonly ? "read" : "write";
     const expected = kind === "write" ? example.write : example.lookup;
     compare(command.kind === expected.op, "Unexpected operation at " + at, path, expected.op, command.kind);
@@ -112,7 +131,7 @@ export function explore(c) {
   const ids = new Map(), frames = [], paths = [];
   function visit(path) {
     const node = frame(c, path);
-    const key = JSON.stringify([node.state, node.kind, node.value]);
+    const key = JSON.stringify([node.state, node.kind, node.op, node.value]);
     if (ids.has(key)) return ids.get(key);
     requireThat(frames.length < 64, "Exceeded 64 reachable frames for an example");
     const pc = frames.push(node);
@@ -124,6 +143,10 @@ export function explore(c) {
   compare(frames[0].kind === "write", "Setup must reach the declared write", [], c.example.write.op, frames[0].kind);
   for (const [i, node] of frames.entries()) {
     if (node.kind === "stop") continue;
+    if (node.kind === "wait") {
+      for (const edge of node.inputs) edge.to = visit([...paths[i], { event: edge.event }]);
+      continue;
+    }
     for (const [edge, reply] of Object.entries(c.answers[node.kind])) {
       node[edge] = visit([...paths[i], { event: node.op + "::" + reply.tag, reply }]);
     }

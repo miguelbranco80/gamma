@@ -165,3 +165,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 99. [Replaying the original orders](2026-12-14-replaying-the-original-orders.md) makes the public audit reproduce all 23 independent verdicts from the original experiment.
 100. [One tool call across two processes](2026-12-14-one-tool-call-across-two-processes.md) checks both sides of the Pi save and blocks a blind retry against a visible record.
 101. [Three ways to miss a change](2026-12-15-three-controls.md) reproduces a recovery refusal and two edits accepted by the same verification command.
+102. [After the negative lookup](2026-12-15-after-the-negative-lookup.md) follows the operator and a delayed payment in either order.

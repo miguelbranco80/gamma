@@ -1,0 +1,58 @@
+module Payout
+version 1
+
+type Cents = Int where self > 0
+
+external Bank {
+  send pay(id: String, cents: Cents,
+           timeout: Duration)
+    -> Posted(String) | TimedOut | UncertainCrash
+  send readonly lookup(id: String,
+                       timeout: Duration)
+    -> Found(String) | Missing | TimedOut
+}
+
+event { Recheck }
+
+states v1 {
+  Paying
+  Checking
+  terminal Paid(String)
+  NeedsReview
+}
+
+machine Payout(id: String, cents: Cents)
+uses Bank {
+  init() => {
+    send Bank.pay(id, cents, timeout: 5s)
+    enter Paying
+  }
+
+  state Paying {
+    ignore Recheck
+    on Bank.pay::Posted(receipt) => {
+      enter Paid(receipt)
+    }
+    on Bank.pay::{TimedOut | UncertainCrash} => {
+      send Bank.lookup(id, timeout: 5s)
+      enter Checking
+    }
+  }
+
+  state Checking {
+    ignore Recheck
+    on Bank.lookup::Found(receipt) => {
+      enter Paid(receipt)
+    }
+    on Bank.lookup::{Missing | TimedOut} => {
+      enter NeedsReview
+    }
+  }
+
+  state NeedsReview {
+    on Recheck => {
+      send Bank.lookup(id, timeout: 5s)
+      enter Checking
+    }
+  }
+}

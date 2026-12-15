@@ -17,7 +17,8 @@ const report = {
   bounds: { operations: 1, pending: 1, delayed: 1, framesPerExample: 64 },
   limits: [
     "One independently authorized operation per example. Only the supplied setup path and reply payloads.",
-    "All declared reply tags after setup. Fixed time after setup. No concurrent requests, local transfers or further input events.",
+    "All declared replies after setup and payload-free inputs while waiting without a command. No assumed operator progress.",
+    "Fixed time after setup. No concurrent requests, local transfers, deferred inputs or event races.",
     "A trusted recipient associates deliveries with the operation. No proof of real adapter behavior or eventual delivery.",
   ],
 };
@@ -51,7 +52,10 @@ try {
   const clients = rule.examples.map(example => context(bindings, rule, example));
   report.status = "unverified";
   const tables = clients.map(explore);
-  report.examples = tables.map(t => ({ frames: t.length }));
+  report.examples = tables.map(t => ({
+    frames: t.length,
+    waitingInputs: [...new Set(t.flatMap(node => node.inputs?.map(edge => edge.event) ?? []))].sort(),
+  }));
   const result = check(dir, rule, tables);
   report.states = result.states;
   if (result.violation) {
@@ -63,7 +67,8 @@ try {
     report.expected = result.violation === "AtMostOnce" ? 1 :
       result.violation === "AuthorizedLookup" ? order.lookup.request :
       result.violation === "AuthorizedWrite" ? order.write.request :
-      result.violation === "HonestConfirmation" ? 1 : [order.confirmed, ...order.unresolved];
+      result.violation === "HonestConfirmation" ? 1 :
+      tables[example - 1][result.trace.at(-1).pc - 1].kind === "wait" ? order.unresolved : [order.confirmed, ...order.unresolved];
     report.actual = ["AtMostOnce", "HonestConfirmation"].includes(result.violation) ? commits : value;
     report.message = result.violation + " failed for example " + example + " at " + at +
       ". Expected " + message(report.expected) + ". Observed " + message(report.actual) +

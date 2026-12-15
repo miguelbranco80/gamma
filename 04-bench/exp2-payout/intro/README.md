@@ -37,6 +37,20 @@ compiler/bin/gamma audit "$app/payout.outcomes.json" "$app/history.json"
 
 The [outcome rule](payout.outcomes.json) checks which order the client sent, which debit committed and which receipt the caller saw. The [control policy](payout.policy) also prohibits a blind retry. Change just the payment ID to `"other"` to see the difference. The same sequence of states now fails `AuthorizedWrite`. [Limits and evidence](../../../compiler/README.md#checking-a-business-outcome).
 
+## Recheck after a negative lookup
+
+In [review.gamma](review.gamma) the bank can still post a debit after it reports `Missing`. The client waits for `Recheck` in `NeedsReview`. Its only response is another read. From the checkout root with the same prerequisites, run
+
+```sh
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma verify "$app/review.gamma" --policy "$app/payout.policy" \
+  --outcomes "$app/payout.outcomes.json" --require Outcome_Payment \
+  --require Inv_no_blind_retry --require Reach_recovered
+node --test --test-name-pattern="quiet period|no silent omission" 04-bench/outcomes.test.mjs
+```
+
+Both clients use the same authorization. The verifier tries a late commit on either side of an operator action, including repeated lookups. Change the ID just in the new handler to `"wrong"`. The outcome check fails in `AuthorizedLookup`. The policy still allows the same sequence of states.
+
 ## Stop a bad request before it reaches the bank
 
 `npm run --silent demo -- --verify` also audits both bank histories and repeats the two bad requests with [a guarded adapter](guarded.mjs). Its independent instruction maps ticket `job-8` to order `order-7` and payment `invoice-93`. The first mutation supplies the wrong payment ID. No bank call occurs. The second reopens after a successful debit and attempts another payment. The statement already contains a row for the order, so the second call is blocked. The job still requires recovery.
