@@ -313,3 +313,32 @@ on all client submissions supplies only one fact in such an argument.
 A queued or delayed request may reach the recipient after that date.
 The recipient’s retention policy, treatment of late arrivals and choice
 of key are separate premises.
+
+### After records have been collected
+
+[Liskov, Shrira and Wroclawski, *Efficient At-Most-Once Messages Based on Synchronized Clocks*, section 3](https://publications.csail.mit.edu/lcs/pubs/pdf/MIT-LCS-TR-476.pdf)
+let the receiver forget an individual connection. It still remembers an
+upper bound on the timestamps it has removed. A message for an absent
+connection at or below this bound is a possible duplicate. A resilient
+receiver bounds the timestamps it can accept before a crash and uses a
+persisted bound during recovery. Conservative rejection can also lose
+fresh messages. Their [discussion of clock synchronization](https://groups.csail.mit.edu/ana/Publications/PubPDFs/Efficient%20At-Most-Once%20Messages%20Based%20on%20Synchronized%20Clocks.pdf#page=8)
+relates clock quality to which messages are accepted and the size of
+the connection table. A recent timestamp on each *retry* would change
+the identity being checked.
+
+[Lee et al., *Implementing Linearizability at Large Scale and Low Latency*, sections 4.1–4.3](https://web.stanford.edu/~ouster/cgi-bin/papers/rifl.pdf#page=5)
+distinguish an RPC in progress, a completed one whose result remains
+available and a stale one whose result the client has acknowledged. A
+delayed copy of the last kind can reach the server. It gets an error.
+The design also requires checking the client lease before executing
+its calls and storing the completion record atomically with the effect.
+
+In both schemes, an absent result does not suffice to authorize work.
+A system that forgets *all* evidence about an operation and will still
+accept it as fresh after an arbitrary delay has a different contract.
+An immutable expiration carried with the work and checked atomically at
+the recipient gives a third, narrower rule. Two successful commits must
+both be before that date, so it suffices to retain the first result until
+then. This argument needs a trustworthy cutoff and clock. It gives no
+assurance of any successful commit.

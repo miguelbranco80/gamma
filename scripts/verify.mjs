@@ -441,7 +441,8 @@ try {
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
       "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
-    gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test", "04-bench/delivery-audit/audit.test.mjs");
+    gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
+      "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
   }
 } catch (e) {

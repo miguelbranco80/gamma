@@ -8,7 +8,7 @@ From the repository root with Node 24, Rust and Java 21 installed, run
 npm ci
 npm run build:compiler
 npm run tools:tlc
-node --test 04-bench/delivery-audit/audit.test.mjs
+node --test 04-bench/delivery-audit/*.test.mjs
 ```
 
 Use `TLC_JAR` with an absolute path to select an existing jar and skip the install step. This suite is part of `npm run verify`. It uses local, disposable SQLite databases and mock adapters. No remote requests are made by the tests.
@@ -39,3 +39,17 @@ Payout crosses all three timers in separate reopenings one millisecond before, a
 Use this experiment on successful transactions of one fresh instance, with a deterministic nondecreasing test clock and at most one claim generation for each command. The process can stop with pending work. A pump must finish before sampling. Abandoned claims, concurrent workers, migrations, local transfers, absolute timers and rollback traces are outside this test. A deferred scan that produces no work contributes no decision here.
 
 The test supplies the matching verified report and the compiled machine from the same input. This check does not authenticate either, prove all executions or establish what a recipient committed. [The outcome audit](../../compiler/README.md#checking-an-archived-history) needs a separate statement for that. A changed valid date is detected in these tests. Production dispatch has no access to this observer's original recording. Captured arguments and replies can contain private values and stay in process memory. CI publishes the test verdicts.
+
+## One history, two ledgers
+
+[This test](delays.test.mjs) changes nothing in PayoutFlow, its compiled code or the database. Two replies and their lookups time out. The worker reopens SQLite twice and ends in `NeedsReconciliation`. The local audit passes. We feed the two actual adapter calls to a simulated recipient in different orders. All times below are relative to the first payment request, which the recipient applies immediately.
+
+The second call leaves one millisecond before day six. The recipient retains an atomic record until the start of day seven. At equality the record can be gone. The same client history is compatible with each row.
+
+| When the second copy can commit | Retention alone | Also reject at or after the original cutoff |
+|---|---|---|
+| Day seven minus 1 ms | Duplicate, one posting | Too late, one posting |
+| Day seven | **Two postings** | Too late, one posting |
+| Day seven plus 1 ms | **Two postings** | Too late, one posting |
+
+With reversed delivery, even the original request can be the stale copy. If all copies arrive late the strict recipient refuses them all. The ten-second local timeout limits how long the caller waits. It gives no limit on when a remote effect may happen. See [how RPC systems handle missing records](../../02-studies/verification-coverage.md#after-records-have-been-collected).
