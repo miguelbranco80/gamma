@@ -27,7 +27,7 @@ npm run build:compiler
 npm test
 npm run test:app
 npm run verify:tla
-node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs
+node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
 mkdir -p gamma-reports
 node scripts/verify-outcomes.mjs gamma-reports/verified-outcomes
 node 04-bench/exp7-pi/driver/probe.mjs
@@ -49,7 +49,7 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 [The outcome checks](verify-outcomes.mjs) run `gamma verify` on both terminal and resumable Payout, the Pi approval workflow, the parcel starter and room reservations. The standalone command above expects a new directory. The full run stores these results in `verified-outcomes/` beside the independent [original experiment](../04-bench/exp8-outcomes/README.md) in `outcomes/`.
 
-CI pins the owner files, control policies and recipient model template. For each order it compares the submitted request, the live claim at interruption, the committed row, the recovery boot and the terminal result. It rechecks both TLC logs, the argument origins, the write bound and each archived history. Six changes to private copies of each archive must fail, including a missing pre-restart row and a lookup attributed to the original boot.
+CI pins the owner files, control policies and recipient model template. For each order it compares the submitted request, the live claim at interruption, the committed row, the recovery boot and the terminal result. It rechecks both TLC logs, the argument origins, the write bound and each archived history. Seven changes to private copies of each archive must fail, including a missing pre-restart row, a missing transition graph and a lookup attributed to the original boot.
 
 [Resumable payout](../04-bench/exp2-payout/intro/review.gamma) also requires `Resume_Recheck`. Its third history per order has two negative lookups, a late bank commit and a successful recheck. CI inspects all three snapshots of each database. It rejects three more edits that mark the waiting client terminal, insert an early debit or remove the last change of worker.
 
@@ -59,6 +59,8 @@ CI also builds `outcomes/cli/` from the original experiment's orders, terminal s
 compiler/bin/gamma audit 04-bench/exp2-payout/intro/payout.outcomes.json "$REPORT/outcomes/cli/wrong-id.json" --json
 compiler/bin/gamma audit 04-bench/exp7-pi/proposal.outcomes.json "$REPORT/outcomes/cli/pi-repeat.json" --json
 ```
+
+[Graph controls](../04-bench/outcome-graph.test.mjs) run TLC on a hand-written client table. Removing a late arrival after a negative lookup leaves 42 states reachable. The [second calculation](../compiler/bin/model/outcome-graph.mjs) rejects the loss of two edges. CI repeats the comparison on each archived `Outcome.dot` using the supplied orders and saved frames.
 
 [Two independent controls](../04-bench/outcome-controls.test.mjs) compare the audit with a small ledger oracle and the write bound with transitive closure over three-state graphs.
 

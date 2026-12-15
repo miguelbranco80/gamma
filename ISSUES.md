@@ -44,6 +44,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **The same reachable states can hide a lost ordering.** [Removing a late arrival](journal/2026-12-15-same-states.md) after a negative lookup retains all 42 states. Counting states misses the two missing transitions.
+
 - [x] **A quiet client can accept a recovery event (`db98121`).** The [original refusal](journal/2026-12-15-three-controls.md) now passes. The outcome model tries every payload-free input while waiting with no active command and allows a late payment before or after it.
 - [ ] **A repeated value can change a computed write.** A [formatter edit](journal/2026-12-15-three-controls.md) drops the second item for equal inputs. Both approved examples use unequal pairs. The guard blocks a bad write when given the right expected value at runtime. CI accepts the edit.
 

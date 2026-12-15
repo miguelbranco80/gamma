@@ -167,3 +167,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 101. [Three ways to miss a change](2026-12-15-three-controls.md) reproduces a recovery refusal and two edits accepted by the same verification command.
 102. [After the negative lookup](2026-12-15-after-the-negative-lookup.md) follows the operator and a delayed payment in either order.
 103. [Can I ask again?](2026-12-15-can-i-ask-again.md) makes recovery conditional on a named input and checks three pairs of SQLite files.
+104. [The same states, two fewer transitions](2026-12-15-same-states.md) catches a missing late payment with the same reachable states and all six invariants passing.

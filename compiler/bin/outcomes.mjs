@@ -20,6 +20,7 @@ const report = {
     "One independently authorized operation per example. Only the supplied setup path and reply payloads.",
     "All declared replies after setup and payload-free inputs while waiting without a command. No assumed operator progress.",
     "Fixed time after setup. No concurrent requests, local transfers, deferred inputs or event races.",
+    "Transition validation shares the sampled client decisions. It covers the outcome model only.",
     "A trusted recipient associates deliveries with the operation. No proof of real adapter behavior or eventual delivery.",
   ],
 };
@@ -66,6 +67,7 @@ try {
   }));
   const result = check(dir, rule, tables);
   report.states = result.states;
+  if (result.graph) report.graph = result.graph;
   if (result.violation) {
     report.status = "counterexample";
     report.violation = result.violation;
@@ -118,7 +120,8 @@ try {
   if (scratch) rmSync(scratch, { recursive: true, force: true });
 }
 
-const summary = report.message ?? (report.states + " outcome states, " + report.examples.length +
+const summary = report.message ?? (report.states + " outcome states, " + report.graph.transitions +
+  " transitions cross-checked, " + report.examples.length +
   " examples. Direct and restart witnesses matched in SQLite. " +
   (report.resume ? report.resume + " checked after two negative lookups and a late commit. " : "") +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +

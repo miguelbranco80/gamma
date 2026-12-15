@@ -78,3 +78,39 @@ matching path through the model. A model checker can separately establish that
 still leaves the question of which other implementation executions the model
 covers. A dropped input, an omitted clock and a never-sampled branch are three
 different ways to leave executions outside the claim.
+
+## Checking one translation
+
+[Necula's compiler validator](https://people.eecs.berkeley.edu/~necula/Papers/tv_pldi00.pdf)
+relates the intermediate programs on either side of a particular optimization.
+Its simulation argument checks what happens from related points until another
+related point is reached. Inferring a correspondence and checking the
+correspondence are separate tasks. This is attractive when a compiler changes
+often. An individual result can fail validation without requiring a proof
+covering the entire compiler.
+
+[Mebsout and Tinelli](https://homepage.cs.uiowa.edu/~tinelli/papers/MebTin-FMCAD-16.pdf)
+extract certificates for invariant checks on infinite-state systems. Their
+work separates the safety argument, based on an inductive strengthening,
+from evidence about the translation to the solver's representation.
+The latter uses observational equivalence of two translations. Agreement on
+one Boolean verdict would leave both the property and the translation
+largely unchecked.
+
+[Konnov's study of TLA+ tools](https://arxiv.org/pdf/2612.06013) (``3.3–3.4)
+describes two useful alternative sources of expected behavior. One is a
+transformation whose effect on the answer is known. The other is a graph
+built first, with known reachability, and then encoded in a specification.
+An external calculation can predict which answer a given bound should
+produce. The graph also makes it possible to ask which transitions led to
+a set of reachable states.
+
+For example, suppose that both a timeout and a negative reply can leave a
+client waiting. A delayed effect can arrive from either waiting state. Even
+if the observer remembers which reply occurred most recently, deleting one
+of the two incoming transitions to the state marked “arrived” can leave
+every state reachable. An equality check on the two sets of states will
+then pass. Comparing successors of each reachable state distinguishes the
+two transition systems. This is practical when the entire finite graph
+fits in memory. It does not produce an inductive certificate about other
+input domains.

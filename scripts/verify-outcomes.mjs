@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tlcSummary } from "../compiler/tlc.mjs";
 import { config, render, template } from "../compiler/bin/model/outcome-check.mjs";
 import { forwarding, writeBound } from "../compiler/bin/model/outcome-static.mjs";
+import { validateGraph } from "../compiler/bin/model/outcome-graph.mjs";
 import { defineOutcome } from "../runtime/src/outcome.ts";
 
 const payment = {
@@ -165,6 +166,12 @@ function auditProject(project, dir) {
   const frames = json(folder, "frames.json");
   const rendered = render(rule, frames.tables);
   assert.deepEqual(frames.values, rendered.values);
+  const graph = read(folder, "Outcome.dot");
+  assert.ok(graph.startsWith("strict digraph "));
+  assert.deepEqual(result.graph, validateGraph(graph, result.states, rule, frames));
+  if (project.resume) {
+    assert.deepEqual(result.graph, { initial: 2, states: 42, transitions: 80, inputs: 12, lateAfterMissing: 2 });
+  }
   assert.equal(read(folder, "Outcome.tla"), rendered.source);
   assert.equal(read(folder, "Outcome.cfg"), config);
   assert.deepEqual(config.trim().split("\n").slice(2), properties.map(p => "INVARIANT " + p));
@@ -208,7 +215,7 @@ function negativeControls(project, dir) {
     ["recipient-waiting.sqlite", "INSERT INTO entries VALUES ('witness','{}','premature')", "resume"],
     ["worker.sqlite", "UPDATE outbox SET boot_id='restarted' WHERE boot_id='resumed'", "resume"],
   );
-  for (const [name, sql, path = "recovery"] of [...changes, ["tlc.log"], ["owner.json"]]) {
+  for (const [name, sql, path = "recovery"] of [...changes, ["tlc.log"], ["owner.json"], ["Outcome.dot"]]) {
     const scratch = mkdtempSync(join(tmpdir(), "gamma-evidence-"));
     try {
       cpSync(dir, scratch, { recursive: true });
@@ -220,7 +227,7 @@ function negativeControls(project, dir) {
       assert.throws(() => auditProject(project, scratch), { code: "ERR_ASSERTION" }, name);
     } finally { rmSync(scratch, { recursive: true, force: true }); }
   }
-  return changes.length + 2;
+  return changes.length + 3;
 }
 
 export function verifyOutcomes(dest, annotate) {
