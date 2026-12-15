@@ -89,7 +89,9 @@ test("a required witness and rule must come from the separately reviewed file", 
     trace: ["init", "Checks.run_compliance::Pass", "Checks.run_budget::Pass", "Approve"].map(event => ({ event })) };
   const retry = { ...w, name: "Reach_retry_after_crash", trace: [...w.trace,
     { event: "Bank.bank_payout::UncertainCrash" }, { event: "Bank.bank_lookup::NotFound" }, { event: "RetryNow" }] };
-  const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })), witnesses: [w, retry] };
+  const fifth = { ...w, name: "Reach_fifth_payment_request", trace: [...w.trace, ...Array.from({ length: 4 },
+    () => retry.trace.slice(-3)).flat()] };
+  const good = { policy: p.file, status: "bounded", claims: p.required.map(name => ({ name, file: p.file })), witnesses: [w, retry, fifth] };
   assert.ok(policyCoverage(p, good, p.hash));
   assert.ok(!policyCoverage(p, good, "new hash"));
   for (const change of [
@@ -99,6 +101,8 @@ test("a required witness and rule must come from the separately reviewed file", 
     r => { r.witnesses[0].trace.at(-1).action = "Defer_Checking_Approve"; },
     r => { r.witnesses[1].trace.splice(-2, 1); },
     r => { r.witnesses[1].trace.splice(1, 0, ...r.witnesses[1].trace.splice(-2, 1)); },
+    r => { r.witnesses[2].trace.pop(); },
+    r => { r.witnesses[2].trace.at(-1).action = "Defer_Wait_RetryNow"; },
     r => { r.witnesses[0].status = "unreachable"; },
     r => { r.witnesses.push(w); },
   ]) {

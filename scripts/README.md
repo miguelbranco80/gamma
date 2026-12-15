@@ -43,7 +43,7 @@ node 04-bench/exp8-outcomes/model.mjs
 node 04-bench/exp8-outcomes/histories.mjs
 node 04-bench/exp8-outcomes/prove.mjs
 node 04-bench/exp6-first-use/verify.mjs
-npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment
+npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --require Reach_can_issue_payment --require Inv_payment_limit --require Reach_fifth_payment_request
 ```
 
 `npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) check the generated TLA+ action, reproduce the README’s payout traces, catch a one-cent error in the bank adapter and exercise the documented mistakes and the JSON from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.

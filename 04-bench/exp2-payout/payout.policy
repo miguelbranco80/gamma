@@ -13,6 +13,9 @@ contract {
       seen_since(Bank.bank_lookup::NotFound, Bank.bank_payout::UncertainCrash) ||
       seen_since(Bank.bank_lookup::TimedOut, Bank.bank_payout::UncertainCrash))
 
+  invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
+
   witness can_issue_payment: pending(Bank.bank_payout)
   witness retry_after_crash: seen(Bank.bank_payout::UncertainCrash) && pending(Bank.bank_payout)
+  witness fifth_payment_request: sent(Bank.bank_payout) == 5
 }

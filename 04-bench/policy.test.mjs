@@ -93,9 +93,10 @@ test("an implementation that rejects every payment cannot pass by avoiding the b
     assert.match(log.replaceAll("\\", "/"), /\/gamma-verify-[^/]+\/modules\/Naturals\.tla/);
   }
   assert.deepEqual(result.diagnostics.map(d => [d.code, d.file]),
-    [["E0814", rules], ["E0814", rules]], why);
+    [["E0814", rules], ["E0814", rules], ["E0814", rules]], why);
   assert.deepEqual(result.witnesses.map(w => [w.name, w.status]), [
     ["Reach_can_issue_payment", "unreachable"], ["Reach_retry_after_crash", "unreachable"],
+    ["Reach_fifth_payment_request", "unreachable"],
   ], why);
 });
 
@@ -115,4 +116,18 @@ test("publishing needs a present object under either private checkpoint name", t
   const skipped = verify(edit(renamed, "Absent => return Missing", "Absent => resume blob"), "counterexample");
   assert.equal(skipped.claims.find(c => c.status === "violated").name, "Inv_present_before_decision");
   assert.deepEqual(skipped.trace.map(s => s.event), ["init", "Objects.inspect::Absent", "Catalog.publish::Decided"]);
+});
+
+test("the owner catches both early surrender and a sixth payment", t => {
+  const { source, verify, rules } = app(t, "exp2-payout", "payout.gamma", "payout.policy");
+  const early = verify(edit(source, "p.attempts >= 5", "p.attempts >= 2"), "unverified");
+  assert.deepEqual(early.witnesses.map(w => [w.name, w.status]), [
+    ["Reach_can_issue_payment", "reached"], ["Reach_retry_after_crash", "reached"],
+    ["Reach_fifth_payment_request", "unreachable"],
+  ]);
+  assert.deepEqual(early.diagnostics.map(d => [d.code, d.file]), [["E0814", rules]]);
+  const late = verify(edit(source, "p.attempts + 1", "1"), "counterexample");
+  assert.deepEqual(late.claims.filter(c => c.status === "violated").map(c => [c.name, c.file]),
+    [["Inv_payment_limit", rules]]);
+  assert.deepEqual(late.trace.filter(step => step.event === "RetryNow").length, 5);
 });

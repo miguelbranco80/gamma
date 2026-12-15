@@ -14,10 +14,11 @@ const payment = {
 export const policies = {
   PayoutFlow: {
     file: "04-bench/exp2-payout/payout.policy",
-    hash: "798402e860c5146ba1e119c74b463435c8f1324a49e388f555c8dad8f1f809ee",
-    required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash"],
+    hash: "afb154b115ce9b6d25bd54047ba3292c2c679252c22c84906a28654eabd44568",
+    required: ["Inv_payment_needs_both_checks", "Inv_lookup_after_timeout", "Inv_lookup_after_crash", "Inv_payment_limit"],
     paths: {
       Reach_can_issue_payment: ["Checks.run_budget::Pass", "Checks.run_compliance::Pass", "Approve"],
+      Reach_fifth_payment_request: ["Approve", "RetryNow", "RetryNow", "RetryNow", "RetryNow"],
       Reach_retry_after_crash: ["Bank.bank_payout::UncertainCrash",
         ["Bank.bank_lookup::NotFound", "Bank.bank_lookup::TimedOut"], "RetryNow"],
     },
