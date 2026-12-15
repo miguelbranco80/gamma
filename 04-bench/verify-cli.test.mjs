@@ -629,3 +629,64 @@ test("a closing reply permits a release without promising progress", t => {
     assert.ok(result.diagnostics.some(d => d.code === "E0706"));
   }
 });
+
+test("an ignored timeout retires the attempt and can defeat progress", async t => {
+  const { input, verify } = fixture(t);
+  const app = `module Ignored
+version 1
+external API { send readonly a(timeout: Duration) -> Ok | TimedOut }
+event { Cancel }
+states v1 { Open terminal Done }
+machine Ignored uses API {
+  init() => { send API.a(timeout: 1s) enter Open }
+  state Open {
+    on Cancel => enter Done
+    on API.a::Ok => enter Done
+    ignore API.a::TimedOut
+  }
+}
+contract {
+  invariant kept: always (in Open ==> pending(API.a))
+  invariant unseen: always (!seen(API.a::TimedOut))
+  liveness finishes: always (in Open ~> is_terminal)
+}`;
+  const kept = verify(app);
+  assert.equal(kept.status, "counterexample", JSON.stringify(kept.diagnostics));
+  assert.equal(kept.trace.at(-1).event, "API.a::TimedOut");
+  assert.equal(kept.trace.at(-1).source, "ignore API.a::TimedOut");
+  assert.equal(kept.claims.find(c => c.name === "Inv_kept").status, "violated");
+
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const binding = path.join(path.dirname(input), "ignored.ts");
+  const build = spawnSync(gamma, ["build", input, binding, "--runtime-import", import.meta.resolve("@gamma/runtime")],
+    { encoding: "utf8" });
+  assert.equal(build.status, 0, build.stderr);
+  const { ignoredMachine: m } = await import(pathToFileURL(binding).href);
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "ignored", nowMs: () => 100 });
+  t.after(() => store.close());
+  store.createInstance(m, "test", {});
+  const [a] = store.claimPendingOutbox("test", 100);
+  const reply = { kind: "API.a::TimedOut", attemptId: a.attemptId, claimGen: a.claimGen };
+  const step = store.dispatchEvent(m, "test", reply);
+  assert.equal(step.accepted, true);
+  assert.equal(step.state.tag, "Open");
+  assert.equal(store.db.prepare("SELECT status FROM outbox").get().status, "Settled");
+  assert.equal(store.dispatchEvent(m, "test", reply).accepted, false);
+
+  const progress = verify(app.replace(/^  invariant kept:.*$/m, ""));
+  assert.equal(progress.status, "counterexample", JSON.stringify(progress.diagnostics));
+  assert.equal(progress.claims.find(c => c.name === "Live_finishes").status, "violated");
+  const fixed = verify(app.replace("ignore API.a::TimedOut", "on API.a::TimedOut => enter Done")
+    .replace(/^  invariant unseen:.*$/m, ""));
+  assert.equal(fixed.status, "bounded", JSON.stringify(fixed.diagnostics));
+
+  const parallel = verify(app.replace("Ok | TimedOut }", "Ok | TimedOut send readonly b(timeout: Duration) -> TimedOut }")
+    .replace("enter Open", "send API.b(timeout: 1s) enter Open")
+    .replace("ignore API.a", "on API.b::TimedOut => enter Done\n    ignore API.a")
+    .replace("==> pending(API.a)", "==> pending(API.b)")
+    .replace("  liveness finishes", `  invariant recent: always (!seen_since(API.a::TimedOut, Cancel))
+  witness sibling: in Open && pending(API.b) && !pending(API.a)
+  liveness finishes`));
+  assert.equal(parallel.status, "bounded", JSON.stringify(parallel.diagnostics));
+  assert.equal(parallel.witnesses[0].trace.at(-1).event, "API.a::TimedOut");
+});

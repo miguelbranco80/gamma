@@ -48,6 +48,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **An ignored timeout can lose progress.** [Six states](journal/2026-12-15-ignored-timeout.md) passed both a pending-request condition and eventual completion. SQLite retired the only request on a valid ignored reply.
+
 - [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
 - [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
 - [x] **Losing the instant on a transition to another state (`e8cc64c`).** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.

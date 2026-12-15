@@ -149,7 +149,7 @@ machine Billing(id: String) uses Bank {
 - **Total event coverage:** inside every non-terminal `state`, every global event, state timer, and in-flight `send` reply must be accounted for (`E0602`) using one of three keywords:
   - **`on Event => ...`** — handle it now (replies match as `Bank.charge::Paid` or grouped `Bank.charge::{TimedOut | UncertainCrash}`).
   - **`defer Event`** — queue it durably and replay it automatically when the machine `enter`s a state.
-  - **`ignore Event`** — explicitly drop it in this state.
+  - **`ignore Event`** drops it in this state. Ignoring a remote reply still retires the attempt. `pending` becomes false for that request and `seen` stays unchanged.
 - **Transitions:** every `on` handler runs statements (`let`, `emit`, `send`, `cancel`, `if let`, `close`) and must end with:
   - **`enter State(...)`** — switch state: cancels old timers and marks previous outbox attempts cancelled locally (an external effect may still finish), arms the new state's timer, and replays `defer`red events.
   - **`stay State(...)`** keeps any still-active timer and pending `send`s. It skips deferred replay. A timer that just fired has already been consumed.

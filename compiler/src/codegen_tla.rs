@@ -460,8 +460,33 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             actions_by_event.entry(def_ev.clone()).or_default().push(act);
         }
 
-        // SQLite consumes ignored events during replay, leaving other items in order.
+        let mut deliveries: BTreeMap<String, Vec<String>> = BTreeMap::new();
         for (ev, line) in &sb.ignores {
+            // A valid reply retires its attempt before the handler runs.
+            // Even ignore has an effect, but it does not set history bits.
+            if let Some((op, tag)) = ev.split_once("::") {
+                // Only tasks await a local call, with a generated reply handler.
+                // An unrelated machine cannot receive that reply.
+                if !remote_ops.contains(op) { continue; }
+                let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
+                locations.insert(act.clone(), Location { event: ev.clone(), line: *line });
+                let stay = LeafTransition {
+                    line: *line, guard: None, next_state: s_tag.clone(), entered: false,
+                    facts: PathFacts::default(), sent_ops: vec![],
+                    enum_updates: BTreeMap::new(), opt_lin_updates: BTreeMap::new(),
+                };
+                emit_action(
+                    &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
+                    &renewals, Some(op), tag == "Expired", multi_outbox, multi_linear,
+                    &stay, &opt_lin_list, &slot_fields,
+                );
+                all_actions.push(act.clone());
+                if !has_timer {
+                    deliveries.entry(op.into()).or_default().push(act.clone());
+                }
+                actions_by_event.entry(ev.clone()).or_default().push(act);
+                continue;
+            }
             if timers.owns(s_tag, ev) {
                 // The store retires an ignored timer too. No handled-event bit is set.
                 let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
@@ -491,7 +516,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             actions_by_event.entry(ev.clone()).or_default().push(act);
         }
 
-        let mut deliveries: BTreeMap<String, Vec<String>> = BTreeMap::new();
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for on in &state.reactions {
             let mut facts = PathFacts::new(&sb.binding);
@@ -525,11 +549,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         &act,
                         s_tag,
                         ev_key,
-                        is_global || observed.contains(ev_key),
+                        Delivery::Input { remember: is_global || observed.contains(ev_key) },
                         &memory,
                         &timers,
                         &renewals,
-                        false,
                         reply_op.as_deref(),
                         is_expired_reply,
                         multi_outbox,
@@ -551,11 +574,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             &ract,
                             s_tag,
                             ev_key,
-                            true,
+                            Delivery::Replay,
                             &memory,
                             &timers,
                             &renewals,
-                            true,
                             None,
                             false,
                             multi_outbox,
@@ -692,17 +714,22 @@ fn emit_dequeue(out: &mut String, from: &str, to: &str) {
     let _ = writeln!(out, "  /\\ replay_pending' = (Eligible(deferred', ReplayableIn_{}) /= {{}})", to);
 }
 
+enum Delivery {
+    Input { remember: bool },
+    Replay,
+    Ignored,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn emit_action(
     out: &mut String,
     act_name: &str,
     from_state: &str,
     ev_key: &str,
-    remember: bool,
+    delivery: Delivery,
     memory: &history::History,
     timers: &timers::Timers,
     renewals: &BTreeSet<String>,
-    is_replay: bool,
     reply_op: Option<&str>,
     is_expired_reply: bool,
     multi_outbox: bool,
@@ -713,7 +740,7 @@ fn emit_action(
 ) {
     let _ = writeln!(out, "{} ==", act_name);
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
-    if is_replay {
+    if matches!(delivery, Delivery::Replay) {
         emit_replay_guard(out, from_state, ev_key);
     } else {
         let _ = writeln!(out, "  /\\ ~replay_pending");
@@ -779,7 +806,7 @@ fn emit_action(
         let _ = writeln!(out, "  /\\ UNCHANGED outbox");
     }
 
-    if is_replay {
+    if matches!(delivery, Delivery::Replay) {
         emit_dequeue(out, from_state, &leaf.next_state);
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED deferred");
@@ -809,8 +836,14 @@ fn emit_action(
     }
 
     timers.step(out, from_state, ev_key, leaf);
-    memory.update(out, ev_key);
-    if remember {
+    if matches!(delivery, Delivery::Ignored) {
+        if memory.active() {
+            let _ = writeln!(out, "  /\\ UNCHANGED recent");
+        }
+    } else {
+        memory.update(out, ev_key);
+    }
+    if matches!(delivery, Delivery::Replay | Delivery::Input { remember: true }) {
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{\"{}\"}}", ev_key);
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED seen");
