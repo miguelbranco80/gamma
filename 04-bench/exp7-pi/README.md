@@ -12,7 +12,8 @@ From the checkout root with Node 24.3+, npm, Cargo and Java 21, run
 npm ci
 npm run build:compiler
 npm run tools:tlc
-compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --require Outcome_ApprovedRecord --require Live_settles
+compiler/bin/gamma verify 04-bench/exp7-pi/proposal.gamma --policy 04-bench/exp7-pi/proposal.policy \
+  --require Outcome_ApprovedRecord --require Inv_approved --require Inv_delay_fired --require Live_settles
 ```
 
 [The rule](proposal.outcomes.json) supplies two reviewer answers, approval and the timer. [Gamma](../../compiler/README.md#checking-a-business-outcome) then checks the final record under an append-only recipient. Replacing the receipt query with another write and returning to `Recording` produces two commits. Switching to a recipient that deduplicates each operation protects the row, but the program still fails `Live_settles` because retries can loop. No Pi installation is needed for this check.
@@ -66,7 +67,7 @@ Looking up the original case and text prevents a second invocation. A missing re
 
 The [owner policy](proposal.policy) and program contracts passed in a 26-state model. TLC reached normal completion and recovery after a crash, and checked progress from the delay under the generated fairness assumptions. Skipping approval and blindly repeating the final send both compiled. TLC rejected each change. The no-replay rule is deliberately stronger than one visible effect. It also rejects a retry against the keyed recipient.
 
-Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothing at +29 ms and wrote at +30 ms. The edit wrote at +1 ms. Early approval was ignored and a duplicate approval left the deadline unchanged. The compiler rejected a separate `seen(Elapsed)` experiment with `E0607`. A timer firing and the elapsed duration are distinct claims. The [open issue](../../ISSUES.md#verification--backends) records both limits.
+Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothing at +29 ms and wrote at +30 ms. The edit wrote at +1 ms. Early approval was ignored and a duplicate approval left the deadline unchanged. The policy now checks `seen_since(Elapsed, Approve)` separately from approval. An edit that writes directly on approval fails `Inv_delay_fired`. Observing `seen(Elapsed)` succeeds without changing the fairness assumptions. An unknown timer still fails with `E0607`. This control pass measures event order only.
 
 ## Pi scheduler on cold open
 

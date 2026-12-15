@@ -8,7 +8,7 @@ import { compile, gamma, policies, subjects } from "./programs.mjs";
 
 const required = {
   intro: ["Inv_no_blind_retry", "Reach_recovered"],
-  pi: ["Inv_approved", "Inv_no_replay", "Inv_has_receipt", "Live_settles", "Reach_available", "Reach_recovered"],
+  pi: ["Inv_approved", "Inv_delay_fired", "Inv_no_replay", "Inv_has_receipt", "Live_settles", "Reach_available", "Reach_recovered"],
   once: ["Inv_no_second_payment", "Reach_paid", "Reach_recovered"],
 };
 

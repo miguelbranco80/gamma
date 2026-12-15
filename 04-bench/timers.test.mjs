@@ -130,3 +130,51 @@ test("a deferred timer needs its own replay semantics", async t => {
   assert.deepEqual(app.timers(), []);
   assert.equal(app.store.db.prepare("SELECT count(*) AS n FROM deferred_inbox").get().n, 1);
 });
+
+test("timer history counts a handled firing, skips ignore, and adds no delivery guarantee", async t => {
+  const base = source.replace("Reset => { enter", "Reset => { stay");
+  const observations = base.replace("liveness eventually: always (in Waiting ~> is_terminal)", `
+    witness fired: seen(Elapsed) && is_terminal
+    invariant after_reset: always (is_terminal ==> seen_since(Elapsed, Reset))
+    invariant consumed: always (is_terminal ==> !seen_since(Reset, Elapsed))`);
+  const plain = await fixture(t, base);
+  const seen = await fixture(t, observations);
+  assert.equal(seen.report.status, "bounded", JSON.stringify(seen.report.diagnostics));
+  assert.deepEqual(seen.report.weakFairness, plain.report.weakFairness);
+  assert.equal(seen.report.witnesses[0].trace.at(-1).event, "Elapsed");
+  assert.match(seen.model(), /ObservedTimers == \{"Elapsed"\}/);
+  assert.match(seen.model(), /GlobalEvents == \{"Reset"\}/);
+  assert.throws(() => seen.runner.dispatch("a", { kind: "Elapsed" }), /Invalid input channel for Elapsed/);
+  seen.advance(30);
+  assert.equal((await seen.runner.pump("a")).timersFired, 1);
+  const bypass = await fixture(t, observations.replace("Reset => { stay Waiting", "Reset => { enter Done"));
+  assert.equal(bypass.report.status, "counterexample");
+  assert.equal(bypass.report.trace.at(-1).event, "Reset");
+  const ignored = await fixture(t, observations.replace("on Elapsed => { enter Done }", "ignore Elapsed")
+    .replace("witness fired: seen(Elapsed) && is_terminal", "witness fired: seen(Elapsed)"));
+  assert.equal(ignored.report.witnesses[0].status, "unreachable");
+});
+
+test("Pi's owner can demand a timer firing after the last approval", t => {
+  const pi = join(import.meta.dirname, "exp7-pi");
+  const code = readFileSync(join(pi, "proposal.gamma"), "utf8");
+  const cwd = mkdtempSync(join(tmpdir(), "gamma-approval-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  function check(program) {
+    writeFileSync(join(cwd, "proposal.gamma"), program);
+    const p = spawnSync(gamma, ["verify", "proposal.gamma", "--policy", join(pi, "proposal.policy"),
+      "--require", "Inv_delay_fired", "--json"], { cwd, encoding: "utf8", timeout: 60000 });
+    assert.ifError(p.error);
+    assert.match(p.stdout, /^\{/, p.stderr);
+    return JSON.parse(p.stdout);
+  }
+  const good = check(code);
+  assert.equal(good.status, "bounded");
+  const fast = check(code.replace("30ms", "1ms"));
+  assert.equal(fast.status, "bounded"); // order alone cannot measure duration
+  assert.equal(fast.distinctStates, good.distinctStates);
+  const skipped = check(code.replace("enter Delaying(items)", "send Tools.finish(id, message(items), timeout: 5s) enter Recording(items)"));
+  assert.equal(skipped.claims.find(c => c.status === "violated")?.name, "Inv_delay_fired");
+  const renamed = check(code.replaceAll("Elapsed", "Tick"));
+  assert.ok(renamed.diagnostics.some(d => d.code === "E0607" && d.message.includes("Elapsed")));
+});

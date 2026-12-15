@@ -2365,6 +2365,10 @@ impl<'a> Checker<'a> {
         // A required answer can be absent from the implementation. The
         // declaration is the interface against which we check the contract.
         if let Some(machine) = &self.prog.machine {
+            // Timers are observable when handled. They are not caller inputs.
+            event_tags.extend(machine.handlers.iter().filter_map(|s| {
+                s.timer.as_ref().map(|timer| timer.event_name.clone())
+            }));
             for ext in self.prog.externals.iter().filter(|e| machine.uses.contains(&e.name)) {
                 for op in &ext.ops {
                     if let ExternalOp::Send { name, replies, local, .. } = op {

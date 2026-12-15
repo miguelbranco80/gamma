@@ -272,6 +272,8 @@ Inside a contract, `holds(State.field)` reads the live bit for a direct `Option<
 
 `seen(External.op::Reply)` records that the machine has handled that exact reply tag on this run. It observes neither the payload nor which attempt supplied it. Model generation records only the reply tags requested by a property.
 
+`seen(Elapsed)` observes a handled state timer. [Pi's policy](../04-bench/exp7-pi/proposal.policy) requires both approval and a firing since the last approval before writing. Arming a timer, ignoring it or reaching the instant at which it can fire does not count. This observation leaves the timer off the public input channel. It does not measure time.
+
 `seen_since(A, B)` means a handler has run for A and no handler for B has run since that A. It starts false. B need never have happened. If the reset itself is required, also require `seen(B)`. The generated [history variable](src/codegen_tla/history.rs) remembers one bit per distinct pair. An enqueued event counts only when handled during replay. Ignoring it has no effect. No additional fairness is assumed. This is a past observation for TLC, with no runtime storage.
 
 For `witness can_pay: pending(Bank.post)`, `gamma verify` first checks the main model. It then tries to disprove that a pending post is impossible. A named violation with a trace, including a single initial state, is required. `report.json` keeps these positive paths under `witnesses`, separate from errors. This establishes existence in the abstraction, which can allow paths absent from the implementation. `gamma tla` also writes one `<module>.Reach_<name>.cfg` per witness. Running the main configuration alone omits those searches.
@@ -296,7 +298,7 @@ contract {
 }
 ```
 
-[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events and replies, pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
+[The policy reader](src/verify/policy.rs) adds the properties to the program's own checks. It accepts invariants, liveness and witnesses. It can observe handled events, timer firings and replies, pending remote sends and termination. Private state and resource fields, assumptions and executable predicates are excluded. Duplicate obligations of the same kind are rejected. A policy error points into the policy, while the associated trace points into the program. `--out` saves the reviewed bytes as `owner.policy`. Pin this file in CI. A name alone cannot prevent changing the rule.
 
 This is an explicit verification input. `gamma check`, `gamma build`, ordinary `gamma tla` and `gamma verify` without `--policy` do not read it. It does not alter execution. Payloads, repeat attempts and client views need the separate execution and observation checks.
 

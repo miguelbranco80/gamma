@@ -112,8 +112,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
-    // Avoid a power set of histories for every declared reply. Record
-    // exactly the reply tags mentioned in a checked property.
+    let mut timers = timers::Timers::collect(machine, &mut errors);
+    // Keep lifetime facts only for reply and timer tags named by a property.
     let mut memory = history::History::default();
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::Invariant { formula, .. } | ContractItem::Liveness { formula, .. } |
@@ -121,7 +121,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
             memory.collect(formula);
         }
     }
-    memory.lifetime.retain(|key| all_reply_keys.contains(key));
+    memory.lifetime.retain(|key| all_reply_keys.contains(key) || timers.named(key));
     let observed = &memory.lifetime;
 
     let user_enums = crate::projection::enums(prog);
@@ -159,7 +159,6 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         });
     }
     let mut outbox = outbox::Outbox::default();
-    let mut timers = timers::Timers::collect(machine, &mut errors);
     let mut routes = Vec::new();
     for leaf in &init_leaves {
         routes.push(Route::new(None, &[], leaf));
@@ -291,9 +290,14 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         let _ = writeln!(tla, "\\* Per-operation bit makes a same-state retry visible to weak fairness.");
         let _ = writeln!(tla, "Renewable == {{{}}}", quote_set(&keys));
     }
-    if !observed.is_empty() {
-        let keys = observed.iter().cloned().collect::<Vec<_>>();
-        let _ = writeln!(tla, "ObservedReplies == {{{}}}", quote_set(&keys));
+    let mut seen_domain = vec!["GlobalEvents"];
+    let (replies, firings): (Vec<_>, Vec<_>) =
+        observed.iter().cloned().partition(|key| all_reply_keys.contains(key));
+    for (name, keys) in [("ObservedReplies", replies), ("ObservedTimers", firings)] {
+        if !keys.is_empty() {
+            let _ = writeln!(tla, "{name} == {{{}}}", quote_set(&keys));
+            seen_domain.push(name);
+        }
     }
     if multi_outbox {
         let _ = writeln!(tla, "OutboxOps == {{{}}}", quote_set(&send_ops));
@@ -354,7 +358,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     if !renewals.is_empty() {
         let _ = writeln!(tla, "  /\\ retryTurns \\subseteq Renewable");
     }
-    let domain = if observed.is_empty() { "GlobalEvents" } else { "(GlobalEvents \\cup ObservedReplies)" };
+    let domain = if seen_domain.len() == 1 { "GlobalEvents".into() }
+        else { format!("({})", seen_domain.join(" \\cup ")) };
     let _ = writeln!(tla, "  /\\ seen \\subseteq {domain}");
     let _ = writeln!(tla, "  /\\ past_safe_until \\in BOOLEAN");
     for sf in &slot_fields {

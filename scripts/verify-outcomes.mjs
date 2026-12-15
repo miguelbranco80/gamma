@@ -25,9 +25,9 @@ const projects = [
   { ...payment, label: "Review", program: "04-bench/exp2-payout/intro/review", copies: 4, resume: "Recheck" },
   {
     name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2,
-    claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_no_replay", "Reach_available", "Reach_recovered"],
+    claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_delay_fired", "Inv_no_replay", "Reach_available", "Reach_recovered"],
     owner: "842158df8962db32726f569ddd4509502d0887542bf46d688e1733e8a70bef31",
-    policy: "e17ff22b0f389064a1a0be89243ab0097948126c81284793b187f881d6298130",
+    policy: "bbac3d23552b1403c0d6f89c64172774798f14703bb5164bf6ca9b2faed6eb44",
   },
   {
     name: "OneLabel", base: "compiler/starter/main", copies: 4,

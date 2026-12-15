@@ -23,7 +23,7 @@ const pins = {
   "cases.mjs": "2a22ac0ffc470a630540990db92dd50dda69fafcb781842fc8cf05a15408015f",
   "one-payment.policy": "9b9d65805b587b9c583945e2179e0613ef44df27e8827ff84e291239a3f788c0",
   "../exp2-payout/intro/payout.policy": "275d0acafaf9f7702ab3a594aeaf6497f170ce351df472668e1f933bdd57b3b1",
-  "../exp7-pi/proposal.policy": "e17ff22b0f389064a1a0be89243ab0097948126c81284793b187f881d6298130",
+  "../exp7-pi/proposal.policy": "bbac3d23552b1403c0d6f89c64172774798f14703bb5164bf6ca9b2faed6eb44",
 };
 
 function decisions(dir) {
@@ -37,7 +37,7 @@ function decisions(dir) {
   assert.deepEqual(Object.keys(results).sort(), Object.keys(subjects).sort());
   const promises = {
     intro: ["Inv_no_blind_retry", "Reach_recovered"],
-    pi: ["Inv_approved", "Inv_has_receipt", "Inv_no_replay", "Live_settles", "Reach_available", "Reach_recovered"],
+    pi: ["Inv_approved", "Inv_delay_fired", "Inv_has_receipt", "Inv_no_replay", "Live_settles", "Reach_available", "Reach_recovered"],
     once: ["Inv_no_second_payment", "Reach_paid", "Reach_recovered"],
   };
   let models = 0;

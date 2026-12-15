@@ -54,7 +54,7 @@ function verify(name, program, rules, exit) {
   writeFileSync(join(dir, "proposal.policy"), rules);
   run(dir, gamma, ["check", "proposal.gamma"]);
   const report = JSON.parse(run(dir, gamma, ["verify", "proposal.gamma", "--policy", "proposal.policy",
-    "--require", "Inv_approved", "--require", "Inv_no_replay", "--require", "Inv_has_receipt",
+    "--require", "Inv_approved", "--require", "Inv_delay_fired", "--require", "Inv_no_replay", "--require", "Inv_has_receipt",
     "--require", "Live_settles", "--require", "Reach_available", "--require", "Reach_recovered", "--json"], exit));
   if (exit === 0) {
     assert.equal(report.status, "bounded");
@@ -174,8 +174,13 @@ try {
     assert.equal(again.claims.find(c => c.status === "violated")?.name, "Inv_no_replay");
     const fast = verify("short timer", short, policy, 0);
     assert.equal(fast.distinctStates, good.distinctStates);
-    const timer = verify("observe timer", source, policy.replace("seen(Approve)", "seen(Approve) && seen(Elapsed)"), 1);
-    assert.ok(timer.diagnostics.some(d => d.code === "E0607" && d.message.includes("Elapsed")));
+    const timer = verify("observe timer", source, policy.replace("seen(Approve)", "seen(Approve) && seen(Elapsed)"), 0);
+    assert.deepEqual(timer.weakFairness, good.weakFairness);
+    const early = source.replace("enter Delaying(items)", "send Tools.finish(id, message(items), timeout: 5s) enter Recording(items)");
+    const bypass = verify("bypass timer", early, policy, 1);
+    assert.equal(bypass.claims.find(c => c.status === "violated")?.name, "Inv_delay_fired");
+    const unknown = verify("unknown timer", source, policy.replace("Elapsed", "NoSuchTimer"), 1);
+    assert.ok(unknown.diagnostics.some(d => d.code === "E0607" && d.message.includes("NoSuchTimer")));
   }
 } finally {
   rmSync(tmp, { recursive: true, force: true });

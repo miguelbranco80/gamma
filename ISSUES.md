@@ -46,7 +46,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
 - [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
-- [ ] **Losing the instant on a transition to another state.** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.
+- [x] **Losing the instant on a transition to another state (`e8cc64c`).** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.
 - [ ] **Replaying a deferred timer.** SQLite consumes the timer and queues its event. The bounded FIFO covers caller events. [The verifier](compiler/src/codegen_tla/timers.rs) refuses to export this combination with `E0817`.
 
 - [x] **The same reachable states can hide a lost ordering (`dbc9821`).** [Removing a late arrival](journal/2026-12-15-same-states.md) after a negative lookup retains all 42 states. Counting states misses the two missing transitions.
@@ -56,7 +56,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
 
-- [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. An external policy with `seen(Elapsed)` gets `E0607`. Reducing the delay to 1 ms passes the same event-order policy. Exposing the firing to policies would still leave the elapsed duration to verify separately. The clock test exercises both programs.
+- [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. The policy now requires a firing after approval. Reducing the delay to 1 ms still passes the event-order check. The clock test exercises both programs.
 
 - [x] **The starter hides a blocked Java listener (`59c72c2`).** Three fresh projects saw a generic TLC exception. The [new message](journal/2026-12-14-first-error.md) preserves the RMI error, keeps the verdict unverified and explains how to retain the log.
 
