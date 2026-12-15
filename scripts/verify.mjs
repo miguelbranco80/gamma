@@ -406,6 +406,8 @@ function workerChecks() {
 
 try {
   if (gate("Compiler", "npm", "run", "build:compiler")) {
+    gate("TLC temporal controls", process.execPath, "04-bench/exp7-pi/driver/model/tiny.mjs",
+      path.join(out, "temporal-controls.json"));
     compatibility();
     observations();
     calculations();

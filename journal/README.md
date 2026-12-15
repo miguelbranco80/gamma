@@ -204,3 +204,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 138. [One deadline through every retry](2026-12-15-payment-window.md) adds a separate deadline observer that rechecks a state when a loop loses a saved copy.
 139. [A saved request lost its cutoff](2026-12-15-stored-date.md) rechecks required expiry dates before a claim and distinguishes a missing date from a changed one.
 140. [What did the adapter receive?](2026-12-15-dates-in-transit.md) locates the first disagreement among executable decisions, stored rows and adapter calls for payout and Pi.
+141. [Thirteen questions for the checker](2026-12-15-thirteen-controls.md) compares two releases and a development build on constant conditions, stuttering and fair progress.

@@ -6,7 +6,7 @@ Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counter
 
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
 
-- [TLC](prepare-tlc.mjs) downloads the checksum-pinned TLA+ tools release v1.7.4 with TLC 2.19. A local file in `TLC_ARCHIVE` also works. The installer refuses to replace a different `tools/tla2tools.jar`. To use an existing jar, set `TLC_JAR` to its absolute path and skip the install step. Java needs permission to open a local listener.
+- [TLC](prepare-tlc.mjs) downloads the checksum-pinned [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). A local file in `TLC_ARCHIVE` also works. The installer refuses to replace a different `tools/tla2tools.jar`. To use an existing jar, set `TLC_JAR` to its absolute path and skip the install step. Java needs permission to open a local listener. The [two-state controls](../04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) must pass with the selected jar. See `temporal-controls.json` in the verification archive. The older v1.7.4 release fails four cases.
 - [Lean](prepare-lean.sh) uses Bash, curl, shasum, zstd and tar on Apple silicon or Linux x86-64. It verifies a roughly 380 MB archive and installs under the ignored `tools/` directory. Use `LEAN_ARCHIVE` for an offline archive. To skip installation, provide Lean 4.22.0 on PATH or set `LEAN` to its absolute executable path.
 
 ```sh
@@ -30,6 +30,7 @@ npm test
 npm run test:app
 npm run verify:tla
 cargo test --locked --manifest-path compiler/Cargo.toml verify::coverage::tests::mutate_exported_relation -- --ignored --exact --nocapture
+node 04-bench/exp7-pi/driver/model/tiny.mjs
 node --test 04-bench/windows.test.mjs 04-bench/delivery-audit/audit.test.mjs
 node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
 mkdir -p gamma-reports

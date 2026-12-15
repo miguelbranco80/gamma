@@ -21,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install dependencies and check TLC 2.19
+      - name: Install dependencies and check TLA+ tools v1.8.0
         run: |
           npm ci
           rustc --version

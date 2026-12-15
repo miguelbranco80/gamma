@@ -6,8 +6,8 @@ import { join, resolve } from "node:path";
 
 const tools = resolve(import.meta.dirname, "../tools");
 const jar = join(tools, "tla2tools.jar");
-const url = "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar";
-const expected = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
+const url = "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar";
+const expected = "23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d";
 
 function check(file) {
   const hash = createHash("sha256").update(readFileSync(file)).digest("hex");
@@ -39,7 +39,7 @@ function install() {
 
 try {
   install();
-  console.log("Verified TLC 2.19 in tools/tla2tools.jar. Use Java 21 and gamma verify.");
+  console.log("Verified TLA+ tools v1.8.0 in tools/tla2tools.jar. Use Java 21 and gamma verify.");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;
