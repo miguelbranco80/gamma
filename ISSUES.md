@@ -7,8 +7,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Compiler & Type System (`compiler/`)
 
 - [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
-- [ ] **Distinct wire fields can collapse.** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
-- [ ] **A local named `now` reads a clock.** The generator resolves references to the decision clock even in a pure helper where it is absent. Reject such bindings (`E0112`).
+- [x] **Distinct wire fields can collapse (`3868197`).** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
+- [x] **A local named `now` reads a clock (`3868197`).** The generator resolves references to the decision clock even in a pure helper where it is absent. Reject such bindings (`E0112`).
 
 - [x] **Conflicting handler and migration names (`9b68330`).** A generated public event can fire a same-named internal timer immediately. Duplicate handler and migration cases also make the intended destination ambiguous. [Reproduction](journal/2026-12-14-timer-name.md).
 
@@ -56,6 +56,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **The same reachable states can hide a lost ordering (`dbc9821`).** [Removing a late arrival](journal/2026-12-15-same-states.md) after a negative lookup retains all 42 states. Counting states misses the two missing transitions.
 
 - [x] **A quiet client can accept a recovery event (`db98121`).** The [original refusal](journal/2026-12-15-three-controls.md) now passes. The outcome model tries every payload-free input while waiting with no active command and allows a late payment before or after it.
+- [ ] **Formatted text does not uniquely identify the input.** The [delimiter probe](02-studies/word-equations/README.md) has two different pairs producing the same message. Keep the operation ID and original review when identity matters. The Pi example carries both.
+
 - [ ] **A repeated value can change a computed write.** A [formatter edit](journal/2026-12-15-three-controls.md) drops the second item for equal inputs. Both approved examples use unequal pairs. The guard blocks a bad write when given the right expected value at runtime. CI accepts the edit.
 
 - [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
