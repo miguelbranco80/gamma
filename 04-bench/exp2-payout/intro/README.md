@@ -45,11 +45,13 @@ In [review.gamma](review.gamma) the bank can still post a debit after it reports
 app=04-bench/exp2-payout/intro
 compiler/bin/gamma verify "$app/review.gamma" --policy "$app/payout.policy" \
   --outcomes "$app/payout.outcomes.json" --require Outcome_Payment \
-  --require Inv_no_blind_retry --require Reach_recovered
-node --test --test-name-pattern="quiet period|no silent omission" 04-bench/outcomes.test.mjs
+  --require Inv_no_blind_retry --require Reach_recovered --require Resume_Recheck
+node --test --test-name-pattern="quiet period|no silent omission|Resume" 04-bench/outcomes.test.mjs
 ```
 
 Both clients use the same authorization. The verifier tries a late commit on either side of an operator action, including repeated lookups. Change the ID just in the new handler to `"wrong"`. The outcome check fails in `AuthorizedLookup`. The policy still allows the same sequence of states.
+
+`Resume_Recheck` requires a new lookup after every recheck in the sampled graph. It also runs the [three-lookup recovery](../../../compiler/README.md#checking-a-business-outcome) on SQLite. Replace the handler body with `stay NeedsReview`. The other checks still pass but `Resume_Recheck` fails. Nothing forces the operator to act.
 
 ## Stop a bad request before it reaches the bank
 

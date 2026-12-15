@@ -6,6 +6,10 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+pub(super) fn requirement(name: &str) -> bool {
+    name.starts_with("Outcome_") || name.starts_with("Resume_")
+}
+
 fn strings(items: &[String]) -> String {
     items
         .iter()
@@ -63,7 +67,7 @@ impl Report<'_> {
             .arg(script)
             .arg(file)
             .arg(dir)
-            .args(opts.required.iter().filter(|s| s.starts_with("Outcome_")))
+            .args(opts.required.iter().filter(|s| requirement(s)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

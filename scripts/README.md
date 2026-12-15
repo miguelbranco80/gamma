@@ -47,9 +47,11 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 ## Check the order, commit and receipt
 
-[The outcome checks](verify-outcomes.mjs) run `gamma verify` on Payout, the Pi approval workflow, the parcel starter and room reservations. The standalone command above expects a new directory. The full run stores these results in `verified-outcomes/` beside the independent [original experiment](../04-bench/exp8-outcomes/README.md) in `outcomes/`.
+[The outcome checks](verify-outcomes.mjs) run `gamma verify` on both terminal and resumable Payout, the Pi approval workflow, the parcel starter and room reservations. The standalone command above expects a new directory. The full run stores these results in `verified-outcomes/` beside the independent [original experiment](../04-bench/exp8-outcomes/README.md) in `outcomes/`.
 
 CI pins the owner files, control policies and recipient model template. For each order it compares the submitted request, the live claim at interruption, the committed row, the recovery boot and the terminal result. It rechecks both TLC logs, the argument origins, the write bound and each archived history. Six changes to private copies of each archive must fail, including a missing pre-restart row and a lookup attributed to the original boot.
+
+[Resumable payout](../04-bench/exp2-payout/intro/review.gamma) also requires `Resume_Recheck`. Its third history per order has two negative lookups, a late bank commit and a successful recheck. CI inspects all three snapshots of each database. It rejects three more edits that mark the waiting client terminal, insert an early debit or remove the last change of worker.
 
 CI also builds `outcomes/cli/` from the original experiment's orders, terminal states and recipient rows. It uses the job launch order to identify each caller, even when two orders have the same amount or one order has two jobs. The public `gamma audit` command must reproduce all 23 verdicts and attribute every violation to the expected operation. To replay two expected failures, set `REPORT` to the evidence directory printed by `npm run verify`. Both commands should exit with status 1.
 

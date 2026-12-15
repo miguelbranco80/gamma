@@ -372,3 +372,30 @@ test("no silent omission of a payload, concurrent event, or deferred input after
     assert.match(report.outcomes.message, reason);
   }
 });
+
+test("Resume pins the operation a caller can perform after every negative lookup", t => {
+  const source = read(join(intro, "review.gamma"));
+  const opts = ["--require", "Outcome_Payment", "--require", "Resume_Recheck"];
+  const report = verify(t, source, contract, opts);
+  assert.equal(report.outcomes.resume, "Resume_Recheck");
+  for (const item of report.outcomes.examples) {
+    assert.deepEqual(item.route, { event: "Recheck", lookups: 1, waits: 1 });
+    assert.deepEqual(item.resume.calls.map(c => c.op), ["Bank.pay", "Bank.lookup", "Bank.lookup", "Bank.lookup"]);
+    assert.equal(item.resume.verdict, "matched");
+  }
+  const stopped = read(join(intro, "payout.gamma"));
+  const placebo = source.replace(/on Recheck => \{[^}]*\}/, "on Recheck => { stay NeedsReview }");
+  const timeout = source.replace(/on Bank.lookup::\{Missing \| TimedOut\}/,
+    "on Bank.lookup::TimedOut => { send Bank.lookup(id, timeout: 5s) enter Checking }\n    on Bank.lookup::Missing");
+  for (const [program, reason] of [[stopped, /waiting state/], [placebo, /start the authorized lookup/],
+    [timeout, /waiting state/]]) {
+    // These programs are safe under the original no-double-payment rule.
+    assert.equal(verify(t, program, contract).status, "bounded");
+    const refused = verify(t, program, contract, opts, 1);
+    assert.equal(refused.status, "unverified");
+    assert.match(refused.outcomes.message, reason);
+  }
+  const absent = verify(t, source, null, ["--require", "Resume_Recheck"], 1);
+  assert.ok(absent.diagnostics.some(d => d.code === "E0806"));
+  assert.match(verify(t, source, contract, ["--require", "Resume_Unknown"], 1).outcomes.message, /Resume_Unknown/);
+});

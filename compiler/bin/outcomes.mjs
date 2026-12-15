@@ -1,5 +1,5 @@
 // Private second pass of gamma verify. The Rust driver owns the combined
-// verdict. Only a complete search and both SQLite witnesses per order pass.
+// verdict. Only a complete search and all required SQLite witnesses per order pass.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { defineOutcome } from "../../runtime/src/outcome.ts";
 import { hash, read, requireThat } from "./model/load.mjs";
 import { Mismatch } from "./model/observe.mjs";
-import { context, explore, witness } from "./model/outcome-client.mjs";
+import { context, explore, resume } from "./model/outcome-client.mjs";
+import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
 import { forwarding, writeBound } from "./model/outcome-static.mjs";
 
@@ -36,7 +37,14 @@ try {
   const rule = defineOutcome(spec);
   report.name = rule.name;
   report.recipient = rule.recipient;
-  for (const name of required) requireThat(name === rule.name, "Missing required outcome " + name);
+  let event;
+  for (const name of required) {
+    if (name === rule.name) continue;
+    requireThat(/^Resume_[A-Za-z_]\w*$/.test(name), "Missing required outcome " + name);
+    requireThat(!event || report.resume === name, "Select one recovery input per outcome check");
+    report.resume = name;
+    event = name.slice("Resume_".length);
+  }
   requireThat(rule.examples.length <= 32, "At most 32 examples per outcome");
   const runtime = new URL("../../runtime/src/index.ts", import.meta.url).href;
   const entry = join(scratch, "entry.ts");
@@ -75,9 +83,10 @@ try {
       ". Path " + report.trace.map(t => t.action).join(" -> ");
   } else {
     for (const [i, client] of clients.entries()) {
-      for (const path of ["direct", "recovery"]) {
+      if (event) report.examples[i].route = resume(tables[i], client.example, event);
+      for (const path of event ? ["direct", "recovery", "resume"] : ["direct", "recovery"]) {
         const name = "example-" + (i + 1) + "-" + path;
-        const w = await witness(client, rule, join(dir, name), path === "recovery");
+        const w = await witness(client, rule, join(dir, name), path, event);
         writeFileSync(join(dir, name + ".json"), json(w.evidence));
         report.examples[i][path] = { calls: w.calls, verdict: w.verdict.status, evidence: name + ".json", storage: name };
       }
@@ -111,6 +120,7 @@ try {
 
 const summary = report.message ?? (report.states + " outcome states, " + report.examples.length +
   " examples. Direct and restart witnesses matched in SQLite. " +
+  (report.resume ? report.resume + " checked after two negative lookups and a late commit. " : "") +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
   (report.writeBound.status === "at-most-one" ? "At most one " + report.writeBound.op + " send." :
     "Repeated " + report.writeBound.op + " relies on recipient deduplication."));

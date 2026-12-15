@@ -192,7 +192,7 @@ impl Report<'_> {
             }
         };
         for required in &opts.required {
-            if required.starts_with("Outcome_") && opts.outcomes.is_some() { continue; }
+            if outcomes::requirement(required) && opts.outcomes.is_some() { continue; }
             if !self.claims.iter().any(|(key, _)| key == required)
                 && !self.witnesses.iter().any(|w| &w.name == required) {
                 self.issue(

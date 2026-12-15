@@ -13,13 +13,15 @@ import { config, render, template } from "../compiler/bin/model/outcome-check.mj
 import { forwarding, writeBound } from "../compiler/bin/model/outcome-static.mjs";
 import { defineOutcome } from "../runtime/src/outcome.ts";
 
+const payment = {
+  name: "Payment", base: "04-bench/exp2-payout/intro/payout", copies: 3,
+  claims: ["Inv_no_blind_retry", "Reach_recovered"],
+  owner: "c5264659a45a692186c7bd7cf3c4da7e8dbaf677e200c0aa0e6d68d8de7d1f63",
+  policy: "275d0acafaf9f7702ab3a594aeaf6497f170ce351df472668e1f933bdd57b3b1",
+};
 const projects = [
-  {
-    name: "Payment", base: "04-bench/exp2-payout/intro/payout", copies: 3,
-    claims: ["Inv_no_blind_retry", "Reach_recovered"],
-    owner: "c5264659a45a692186c7bd7cf3c4da7e8dbaf677e200c0aa0e6d68d8de7d1f63",
-    policy: "275d0acafaf9f7702ab3a594aeaf6497f170ce351df472668e1f933bdd57b3b1",
-  },
+  payment,
+  { ...payment, label: "Review", program: "04-bench/exp2-payout/intro/review", copies: 4, resume: "Recheck" },
   {
     name: "ApprovedRecord", base: "04-bench/exp7-pi/proposal", copies: 2,
     claims: ["Inv_has_receipt", "Live_settles", "Inv_approved", "Inv_no_replay", "Reach_available", "Reach_recovered"],
@@ -57,7 +59,7 @@ function rows(file, sql) {
 }
 
 function checkExecution(folder, rule, index, path, witness) {
-  const lost = path === "recovery";
+  const lost = path !== "direct", late = path === "resume";
   const name = "example-" + (index + 1) + "-" + path;
   const dir = join(folder, name);
   const example = rule.examples[index];
@@ -66,7 +68,7 @@ function checkExecution(folder, rule, index, path, witness) {
   const order = { operation, args, ...(values === undefined ? {} : { values }) };
   const history = json(folder, name + ".json");
   const setup = example.before.filter(s => s.op);
-  const commands = [...setup, write, ...(lost ? [lookup] : [])];
+  const commands = [...setup, write, ...Array(late ? 3 : lost ? 1 : 0).fill(lookup)];
   const expected = [{ operation, body: write.request, receipt }];
   assert.deepEqual(history, { orders: [order], statement: { complete: true, entries: expected },
     results: [{ operation, value: confirmed }] });
@@ -74,26 +76,32 @@ function checkExecution(folder, rule, index, path, witness) {
   assert.deepEqual(witness, { verdict: "matched", storage: name, evidence: name + ".json",
     calls: commands.slice(setup.length).map(c => ({ op: c.op, body: c.request })) });
 
-  for (const interrupted of lost ? [true, false] : [false]) {
-    const suffix = interrupted ? "-at-restart.sqlite" : ".sqlite";
+  const snapshots = [""];
+  if (lost) snapshots.push("-at-restart");
+  if (late) snapshots.push("-waiting");
+  for (const snapshot of snapshots) {
+    const interrupted = snapshot === "-at-restart";
+    const suffix = snapshot + ".sqlite";
     const worker = join(dir, "worker" + suffix);
     const recipient = join(dir, "recipient" + suffix);
     const entries = rows(recipient, "SELECT operation, body, receipt FROM entries ORDER BY rowid")
       .map(r => ({ ...r, body: JSON.parse(r.body) }));
-    assert.deepEqual(entries, expected);
+    assert.deepEqual(entries, late && snapshot ? [] : expected);
     const jobs = rows(worker, "SELECT * FROM envelopes");
     assert.equal(jobs.length, 1);
     assert.equal(jobs[0].id, operation);
-    assert.equal(jobs[0].is_terminal, Number(!interrupted));
+    assert.equal(jobs[0].is_terminal, Number(!snapshot));
     assert.deepEqual(JSON.parse(jobs[0].context_json), args);
-    if (!interrupted) {
+    if (snapshot === "-waiting") assert.deepEqual(JSON.parse(jobs[0].state_json), { tag: "NeedsReview" });
+    if (!snapshot) {
       const result = JSON.parse(jobs[0].state_json);
       const value = !rule.view ? result : rule.name === "Outcome_Reservation" ?
         { ...result.value, done: true } : result.value;
       assert.deepEqual(value, confirmed);
     }
     const outbox = rows(worker, "SELECT * FROM outbox ORDER BY attempt_id");
-    const expectedCalls = interrupted ? commands.slice(0, -1) : commands;
+    const expectedCalls = interrupted ? commands.slice(0, setup.length + 1) :
+      snapshot === "-waiting" ? commands.slice(0, -1) : commands;
     assert.equal(outbox.length, expectedCalls.length);
     for (const [i, { op, request }] of expectedCalls.entries()) {
       const row = outbox[i];
@@ -101,7 +109,8 @@ function checkExecution(folder, rule, index, path, witness) {
       assert.equal(row.kind, op);
       assert.equal(row.claim_gen, 1);
       assert.deepEqual(JSON.parse(row.payload_json), request);
-      assert.equal(row.boot_id, i > setup.length ? "restarted" : "original");
+      const boot = i <= setup.length ? "original" : late && i === commands.length - 1 ? "resumed" : "restarted";
+      assert.equal(row.boot_id, boot);
       assert.equal(row.status, interrupted && i === setup.length ? "Dispatched" : "Settled");
       if (i >= setup.length) assert.equal(row.readonly, Number(i > setup.length));
     }
@@ -113,7 +122,7 @@ function auditProject(project, dir) {
   const report = json(dir, "report.json");
   const result = json(folder, "report.json");
   assert.deepEqual(report.outcomes, result);
-  assert.equal(report.file, project.base + ".gamma");
+  assert.equal(report.file, (project.program ?? project.base) + ".gamma");
   assert.equal(report.policy, project.base + ".policy");
   assert.equal(report.status, "bounded");
   assert.equal(report.controlStatus, "bounded");
@@ -131,6 +140,7 @@ function auditProject(project, dir) {
   assert.equal(result.name, "Outcome_" + project.name);
   assert.equal(result.status, "bounded");
   assert.equal(result.recipient, "append");
+  assert.equal(result.resume, project.resume && "Resume_" + project.resume);
   assert.deepEqual(result.invariants, properties);
   assert.deepEqual(result.bounds, { operations: 1, pending: 1, delayed: 1, framesPerExample: 64 });
   assert.deepEqual(result.inputs, { owner: project.owner, template: modelPin,
@@ -163,13 +173,25 @@ function auditProject(project, dir) {
   }
   assert.equal(result.examples.length, rule.examples.length);
   assert.equal(frames.tables.length, rule.examples.length);
+  const paths = project.resume ? ["direct", "recovery", "resume"] : ["direct", "recovery"];
   for (const [i, example] of result.examples.entries()) {
     assert.equal(example.frames, frames.tables[i].length);
     assert.equal(frames.tables[i][0].kind, "write");
-    for (const path of ["direct", "recovery"]) checkExecution(folder, rule, i, path, example[path]);
+    assert.deepEqual(example.waitingInputs, project.resume ? [project.resume] : []);
+    if (project.resume) {
+      assert.deepEqual(example.route, { event: "Recheck", waits: 1, lookups: 1 });
+      const [write, paid, lookup, waiting] = frames.tables[i];
+      assert.equal(example.frames, 4);
+      assert.deepEqual([write.timeout, write.crash, write.success], [3, 3, 2]);
+      assert.deepEqual([lookup.timeout, lookup.missing, lookup.success], [4, 4, 2]);
+      assert.deepEqual([waiting.kind, waiting.inputs.map(e => [e.event, e.to])], ["wait", [["Recheck", 3]]]);
+      assert.deepEqual(paid.value, rule.examples[i].confirmed);
+    }
+    for (const path of paths) checkExecution(folder, rule, i, path, example[path]);
   }
-  return { verifiedOutcome: project.name, copies, states: result.states, orders: rule.examples.length,
-    histories: rule.examples.length * 2, report: "verified-outcomes/" + project.name + "/report.json" };
+  const label = project.label ?? project.name;
+  return { verifiedOutcome: label, copies, states: result.states, orders: rule.examples.length,
+    histories: rule.examples.length * paths.length, report: "verified-outcomes/" + label + "/report.json" };
 }
 
 // A copied direct result, an empty ledger or an incomplete search must
@@ -181,13 +203,18 @@ function negativeControls(project, dir) {
     ["recipient-at-restart.sqlite", "DELETE FROM entries"],
     ["recipient.sqlite", "UPDATE entries SET receipt='wrong'"],
   ];
-  for (const [name, sql] of [...changes, ["tlc.log"], ["owner.json"]]) {
+  if (project.resume) changes.push(
+    ["worker-waiting.sqlite", "UPDATE envelopes SET is_terminal=1", "resume"],
+    ["recipient-waiting.sqlite", "INSERT INTO entries VALUES ('witness','{}','premature')", "resume"],
+    ["worker.sqlite", "UPDATE outbox SET boot_id='restarted' WHERE boot_id='resumed'", "resume"],
+  );
+  for (const [name, sql, path = "recovery"] of [...changes, ["tlc.log"], ["owner.json"]]) {
     const scratch = mkdtempSync(join(tmpdir(), "gamma-evidence-"));
     try {
       cpSync(dir, scratch, { recursive: true });
       const folder = join(scratch, "outcomes");
       if (sql) {
-        const db = new DatabaseSync(join(folder, "example-1-recovery", name));
+        const db = new DatabaseSync(join(folder, "example-1-" + path, name));
         try { db.exec(sql); } finally { db.close(); }
       } else writeFileSync(join(folder, name), "");
       assert.throws(() => auditProject(project, scratch), { code: "ERR_ASSERTION" }, name);
@@ -199,12 +226,15 @@ function negativeControls(project, dir) {
 export function verifyOutcomes(dest, annotate) {
   mkdirSync(dest);
   return projects.map(project => {
-    const entry = { name: "Outcome " + project.name, ok: false };
-    const dir = join(dest, project.name);
-    const file = project.base + ".gamma";
+    const label = project.label ?? project.name;
+    const entry = { name: "Outcome " + label, ok: false };
+    const dir = join(dest, label);
+    const file = (project.program ?? project.base) + ".gamma";
     try {
       const required = [...project.claims, "Outcome_" + project.name];
+      if (project.resume) required.push("Resume_" + project.resume);
       const args = ["verify", file, "--policy", project.base + ".policy", "--json", "--out", dir,
+        ...(project.program ? ["--outcomes", project.base + ".outcomes.json"] : []),
         ...required.flatMap(key => ["--require", key])];
       const run = spawnSync("compiler/bin/gamma", args, { encoding: "utf8", timeout: 180000 });
       assert.ifError(run.error);

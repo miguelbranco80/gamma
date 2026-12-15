@@ -198,7 +198,15 @@ The [sampler](bin/model/outcome-client.mjs) executes each decision prefix on the
 
 The [recheck example](../04-bench/exp2-payout/intro/README.md#recheck-after-a-negative-lookup) waits with no command after a negative lookup. The sampler follows every handled, payload-free input from a waiting state. TLC may deliver an old write on either side of such an input. A loop can return to the same waiting state. No operator action is assumed. The report lists `waitingInputs` for each example. Removing the handler and making the unresolved result terminal can still satisfy the same safety rule.
 
-The JSON report separates `controlStatus` and `outcomes.status`. Both must pass. Under `outcomes/` inspect the rule, compiled client, argument origins, control routes, sampled frames and value dictionary, generated model and configuration, TLC log and both histories for each example. `E0816` identifies an outcome failure. A counterexample has a failing value or a trace. An unsupported exploration or missing witness cannot pass.
+Use `--require Resume_Recheck` when the operator must be able to ask again. Replace `Recheck` with the actual event name. This selects one recovery input per verification. [The check](bin/model/outcome-client.mjs) covers **every sampled client frame**, including branches a particular recipient might make unreachable.
+
+* A successful write must confirm. A crash or write timeout must start the authorized lookup.
+* A positive lookup must confirm. A negative lookup or a read timeout must wait for input.
+* Every waiting state must accept the selected event and start the authorized lookup again. Every terminal result must confirm.
+
+The [additional execution](bin/model/outcome-witness.mjs) closes SQLite with a dispatched write still in transit. A replacement worker gets a negative lookup, handles the event and gets another negative lookup. The original request reaches the recipient while the worker is offline. A fresh worker must handle the event and recover the receipt with a third lookup. Inspect `example-1-resume/` for both databases at dispatch, after the second negative lookup and after recovery. This checks what the client can do **if** the operator acts and the recipient answers. It gives no deadline for either.
+
+The JSON report separates `controlStatus` and `outcomes.status`. Both must pass. Under `outcomes/` inspect the rule, compiled client, argument origins, control routes, sampled frames and value dictionary, generated model and configuration, TLC log and the required histories for each example. `E0816` identifies an outcome failure. A counterexample has a failing value or a trace. An unsupported exploration or missing witness cannot pass.
 
 For example, `outcomes/example-1-recovery/` contains the worker and recipient SQLite files before and after reopening. Compare `worker-at-restart.sqlite` (write dispatched) with `worker.sqlite` (write settled and recovery issued under a new boot ID). `recipient-at-restart.sqlite` and `recipient.sqlite` record the request and receipt on each side of the interruption. The matching `example-1-recovery.json` is the portable input to `audit`. Reports include source and input data. Use synthetic examples in public CI.
 
@@ -266,7 +274,7 @@ Inside a contract, `holds(State.field)` reads the live bit for a direct `Option<
 
 For `witness can_pay: pending(Bank.post)`, `gamma verify` first checks the main model. It then tries to disprove that a pending post is impossible. A named violation with a trace, including a single initial state, is required. `report.json` keeps these positive paths under `witnesses`, separate from errors. This establishes existence in the abstraction, which can allow paths absent from the implementation. `gamma tla` also writes one `<module>.Reach_<name>.cfg` per witness. Running the main configuration alone omits those searches.
 
-All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_`, `Live_`, `Reach_` or [`Outcome_`](#checking-a-business-outcome). This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
+All stated properties run. Repeat `--require` to fail if an expected property disappears or changes kind. Prefix each name with `Inv_`, `Live_`, `Reach_`, [`Outcome_` or `Resume_`](#checking-a-business-outcome). This pins presence, so review changes to the formula too. `--out` needs a new directory. It retains `report.json`, the generated model and configuration, and the TLC log when available. TLC runs in its own temporary directory with one worker, a fixed seed and a three-minute limit per invocation. On an unnamed progress failure the verifier tries individual properties to recover a name and trace.
 
 | Result | Meaning |
 | --- | --- |

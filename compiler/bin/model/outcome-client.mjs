@@ -1,8 +1,5 @@
 // Explore concrete public decisions by replaying prefixes through the
 // compiled program and the SQLite store. Never synthesize a machine state.
-import { copyFileSync, mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
 import { compare, location } from "./observe.mjs";
@@ -32,7 +29,7 @@ export function context(bindings, rule, example) {
   return { machine, example, id, project, answers };
 }
 
-function open(c, dbPath, bootId, clock, execSend) {
+export function open(c, dbPath, bootId, clock, execSend) {
   const { machine, id } = c;
   const store = new SqliteGammaStore({ dbPath, bootId, nowMs: () => clock.now });
   const runner = createRunner(machine, store, {
@@ -154,63 +151,40 @@ export function explore(c) {
   return frames;
 }
 
-// The successful reference execution and its interrupted sibling use
-// real pending claims. The latter reopens SQLite under a new boot ID.
-// No supplied answer can stand in for the recipient's durable row.
-export async function witness(c, rule, dir, lost) {
-  mkdirSync(dir);
-  const file = join(dir, "worker.sqlite");
-  const { example, id, project, machine } = c;
-  const clock = { now: 0 };
-  const calls = [];
-  const recipient = new DatabaseSync(join(dir, "recipient.sqlite"));
-  let scope;
-  try {
-    recipient.exec("CREATE TABLE entries (operation TEXT NOT NULL" +
-      (rule.recipient === "idempotent" ? " UNIQUE" : "") + ", body TEXT NOT NULL, receipt TEXT NOT NULL) STRICT");
-    const readRows = () => recipient.prepare("SELECT * FROM entries ORDER BY rowid").all()
-      .map(r => ({ operation: r.operation, body: JSON.parse(r.body), receipt: r.receipt }));
-    const send = claim => {
-      const plan = claim.readonly ? example.lookup : example.write;
-      calls.push({ op: claim.kind, body: claim.payload });
-      compare(claim.kind === plan.op && same(claim.payload, plan.request), "Unexpected witness command",
-        calls, plan.request, claim.payload);
-      if (!claim.readonly) {
-        recipient.prepare("INSERT INTO entries VALUES (?, ?, ?)" + (rule.recipient === "idempotent" ? " ON CONFLICT(operation) DO NOTHING" : ""))
-          .run(id, JSON.stringify(claim.payload), example.receipt);
-        return example.write.ok;
+// A local obligation on *every* concrete frame. These checks intentionally
+// include paths that would need impossible combinations of recipient answers.
+// A refusal here is not a counterexample to the composed model.
+export function resume(table, example, event) {
+  requireThat(example.lookup.missing, "Resume_" + event + " needs a declared negative lookup");
+  const node = pc => table[pc - 1];
+  const paid = pc => node(pc)?.kind === "stop" && same(node(pc).value, example.confirmed);
+  const read = pc => node(pc)?.kind === "read" && same(node(pc).value, example.lookup.request);
+  const waiting = pc => node(pc)?.kind === "wait";
+  let lookups = 0, waits = 0;
+  for (const [i, f] of table.entries()) {
+    const expect = (ok, why) => requireThat(ok, "Resume_" + event + " at " + f.at + " (" + f.state.tag + ") needs " + why);
+    switch (f.kind) {
+      case "write":
+        expect(paid(f.success), "confirmation on success");
+        expect(read(f.crash) && read(f.timeout), "a lookup on both crash and timeout");
+        break;
+      case "read":
+        lookups++;
+        expect(paid(f.success), "confirmation on a matching receipt");
+        expect(waiting(f.missing) && waiting(f.timeout), "a waiting state on a negative lookup or timeout");
+        break;
+      case "wait": {
+        waits++;
+        const edge = f.inputs.find(e => e.event === event);
+        expect(edge && read(edge.to), event + " to start the authorized lookup");
+        break;
       }
-      requireThat(readRows().length === 1, "Recovery lookup needs a committed row");
-      return example.lookup.found;
-    };
-    scope = open(c, file, "original", clock, send);
-    scope.setup();
-    if (lost) {
-      const command = scope.claim();
-      requireThat(command && !command.readonly, "Missing initial write on recovery path");
-      send(command);
-      scope.close();
-      scope = undefined;
-      // Last worker connection closed, so the checkpoint contains its
-      // live claim. Keep the recipient's pre-recovery row independently.
-      copyFileSync(file, join(dir, "worker-at-restart.sqlite"));
-      recipient.prepare("VACUUM INTO ?").run(join(dir, "recipient-at-restart.sqlite"));
-      scope = open(c, file, "restarted", clock, send);
+      case "stop":
+        expect(paid(i + 1), "a confirmed result");
+        break;
+      default: throw Error("Unknown decision kind " + f.kind);
     }
-    const work = await scope.runner.pumpUntilQuiescent(id, 65);
-    requireThat(work.abandonedRecovered === Number(lost), "Recovery did not reclaim the expected write");
-    const state = scope.state();
-    const value = project(state);
-    const { args, values } = example;
-    const order = values === undefined ? { operation: id, args } : { operation: id, args, values };
-    const evidence = { orders: [order], statement: { complete: true, entries: readRows() },
-      results: [{ operation: id, value }] };
-    const verdict = rule.audit(evidence);
-    requireThat(machine.terminalTags.has(state.tag) && verdict.status === "matched",
-      "No confirmed " + (lost ? "recovery" : "direct") + " witness for " + id + ". Observed " + JSON.stringify(value));
-    return { calls, evidence, verdict };
-  } finally {
-    scope?.close();
-    recipient.close();
   }
+  requireThat(waits && lookups, "No waiting or lookup frames for Resume_" + event);
+  return { event, lookups, waits };
 }
