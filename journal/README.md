@@ -183,3 +183,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 117. [The order no one supplied](2026-12-15-the-order-no-one-supplied.md) turns an inconclusive argument check into a separate, replayable hypothesis without changing the original verdict.
 118. [The ignored timeout still settles a request](2026-12-15-ignored-timeout.md) pairs the missing reply with a SQLite observation and separates receipt from handling.
 119. [The real Ping failed and an invented Pong passed](2026-12-15-labels-and-stutters.md) checks trace labels separately from the snapshots they leave behind.
+120. [Count which answers are possible](2026-12-15-enabled-inputs.md) checks the labels that leave every reachable state and records five ordinary TLC passes that concealed missing inputs.

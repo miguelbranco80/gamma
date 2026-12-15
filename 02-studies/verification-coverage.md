@@ -134,3 +134,30 @@ then pass. Comparing successors of each reachable state distinguishes the
 two transition systems. This is practical when the entire finite graph
 fits in memory. It does not produce an inductive certificate about other
 input domains.
+
+## Which inputs are enabled?
+
+[Notes by Nancy Lynch, section 4](https://groups.csail.mit.edu/tds/papers/Lynch/Lifetime_Contributions_Book-2.pdf#page=22)
+describe a choice made in I/O automata. Each action in the input alphabet
+has a successor from every state. The environment supplies the input. The
+component controls its response. A lack of response may itself be an
+allowed outcome. A protocol that admits only replies correlated with an
+outstanding request needs to represent that restriction somewhere. One
+option is a separate component for the channel. Another is to check the
+smaller alphabet that the channel presents in each state.
+
+[Lamport's treatment of stuttering](https://lamport.org/tla/book-21-07-04.pdf#page=108)
+distinguishes variables of interest from steps that leave them unchanged.
+Dropping the name of the input can make two different deliveries look
+identical. If a specification observes only whether an operation is
+pending, success and a timeout may both clear that bit. Refusing one of
+the two inputs can have no effect on any state predicate over that bit.
+
+A useful finite test is to derive the set of eligible inputs from the
+interface at each state and compare it with the labels on outgoing edges.
+The projected state must include anything used to decide eligibility.
+For a deferred queue, checking membership is insufficient if only the first
+eligible element may run. Counting labels is also insufficient. Two
+different inputs can share a target, and one input may have many outcomes.
+Showing that each allowed input has some successor still leaves open
+whether every permitted outcome is represented.

@@ -3,11 +3,12 @@ import { tlcSummary } from "@gamma/cli/tlc.mjs";
 import { replayCoverage } from "./pairs.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import assert from "node:assert/strict";
-import { modelCoverage, renderSummary } from "./evidence.mjs";
+import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 
 test("CI requires the named claims in the evidence it publishes", () => {
   const program = { name: "Probe", file: "probe.gamma", required: ["Inv_safe"], rules: { destination: "Store.save" } };
   const report = { schema: 1, status: "bounded", file: program.file, distinctStates: 12,
+    inputCoverage: { states: 12, edges: 22, inputs: 15 },
     runtimeOnly: [{ name: "destination", target: "Store.save", line: 7 }],
     claims: [{ name: "Inv_safe", line: 8, status: "bounded" }], diagnostics: [],
     assumptions: [], weakFairness: ["timer"], limitations: ["single"], bounds: { instances: 1, maxDeferred: 2 } };
@@ -22,6 +23,7 @@ test("CI requires the named claims in the evidence it publishes", () => {
   assert.match(renderSummary([good]), /\| Probe \| 12 \| 1 \| 0 \| 1 \|/);
   for (const patch of [
     { file: "other.gamma" }, { status: "unverified" }, { distinctStates: 0 },
+    { inputCoverage: undefined }, { inputCoverage: { states: 12, edges: 22, inputs: 23 } },
     { runtimeOnly: [] }, { runtimeOnly: [{ name: "destination", target: "Other.save", line: 7 }] },
     { claims: [] }, { claims: report.claims.concat(report.claims) }, { limitations: [] },
     { claims: [{ ...report.claims[0], status: "unverified" }] },
@@ -175,4 +177,15 @@ test("the summary only counts outcomes with complete verified evidence", () => {
   const failed = renderSummary([{ ...item, ok: false }]);
   assert.match(failed, /Failed.*Outcome Example/);
   assert.doesNotMatch(failed, /Outcomes checked by gamma verify/);
+});
+
+test("the archived control graph accounts for every generated state", () => {
+  const report = { distinctStates: 1, inputCoverage: { states: 1, edges: 2, inputs: 2 } };
+  const log = "Model checking completed. No error has been found.\n3 states generated, 1 distinct states found, 0 states left on queue.";
+  const dot = '7 [label="one"]\n7 -> 7 [label="A"]\n7 -> 7 [label="B"]\n7 -> 7 [style="dashed"]';
+  assert.equal(controlArchive(report, dot, log), true);
+  assert.equal(controlArchive(report, dot.replace('label="A"', ''), log), false);
+  assert.equal(controlArchive(report, dot.replace('7 [label="one"]', ''), log), false);
+  assert.equal(controlArchive(report, dot, log.replace("3 states", "4 states")), false);
+  assert.equal(controlArchive(report, dot, log.replace("0 states", "1 states")), false);
 });

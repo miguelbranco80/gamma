@@ -1,7 +1,7 @@
 // Local and CI use the same gates. Pin the required contract outside the
 // implementation. Verification must fail when a promised rule disappears.
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
-import { modelCoverage, renderSummary } from "./evidence.mjs";
+import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage } from "./policies.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
@@ -173,6 +173,23 @@ function sharedComposition() {
   }
 }
 
+function archivedControl(dest, report) {
+  const read = name => readFileSync(path.join(dest, name), "utf8");
+  return controlArchive(report, read("Control.dot"), read("tlc.log"));
+}
+
+function controlMutations() {
+  const test = "verify::coverage::tests::mutate_exported_relation";
+  const p = spawnSync("cargo", ["test", "--locked", "--manifest-path", "compiler/Cargo.toml", test,
+    "--", "--ignored", "--exact", "--nocapture"], { encoding: "utf8" });
+  const log = p.stdout + p.stderr;
+  writeFileSync(path.join(out, "control-mutations.log"), log);
+  const ok = p.status === 0 && log.includes("test result: ok. 1 passed;") &&
+    log.includes("no Step_Open_API_a__Ok successor");
+  if (!ok) console.error(log);
+  results.push({ name: "Missing input and changed guard controls", ok });
+}
+
 function verifyPolicy({ name, file, required, rules, fair }, policy) {
   const dest = path.join(out, "policy-" + name);
   const named = [...required, ...policy.required];
@@ -185,7 +202,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   }
   const archived = createHash("sha256").update(readFileSync(path.join(dest, "owner.policy"))).digest("hex");
   const valid = modelCoverage({ name, file, required: named, rules, fair }, report).ok &&
-    policyCoverage(policy, report, archived);
+    policyCoverage(policy, report, archived) && archivedControl(dest, report);
   results.push({ name: "Owner evidence " + name, ok: valid, owner: name, states: report.distinctStates,
     checks: policy.required.length, paths: Object.keys(policy.paths).length });
   if (!valid) annotate(policy.file, 1, "Changed external contract, missing claim or unconfirmed witness");
@@ -206,8 +223,9 @@ function verify({ name, binding, file, required, rules, fair }) {
     for (const d of report.diagnostics) annotate(file, d.line, d.code + " " + d.message);
     return;
   }
-  const evidence = modelCoverage({ name, file, required, rules, fair },
-    JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8")));
+  const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
+  const evidence = modelCoverage({ name, file, required, rules, fair }, report);
+  evidence.ok &&= archivedControl(dest, report);
   results.push(evidence);
   if (!evidence.ok) annotate(file, 1, "Missing or inconsistent evidence in " + name + "/report.json");
   if (!binding) return;
@@ -388,6 +406,7 @@ try {
       results.push(evidence);
       if (!evidence.ok) annotate("04-bench/request-proofs/claims.mjs", 1, "Review request theorems or missing evidence");
     }
+    controlMutations();
     for (const program of programs) verify(program);
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);

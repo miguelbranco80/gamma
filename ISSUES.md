@@ -48,7 +48,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Trace acceptance ran backwards.** An [ignored Ping](journal/2026-12-15-labels-and-stutters.md) failed replay in Draining. Replacing only the label with an unknown input passed.
+- [x] **Trace acceptance ran backwards (`ad85114`).** An [ignored Ping](journal/2026-12-15-labels-and-stutters.md) failed replay in Draining. Replacing only the label with an unknown input passed.
 
 - [x] **An ignored timeout can lose progress (`acff631`).** [Six states](journal/2026-12-15-ignored-timeout.md) passed both a pending-request condition and eventual completion. SQLite retired the only request on a valid ignored reply.
 

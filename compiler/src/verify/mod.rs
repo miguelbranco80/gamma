@@ -1,5 +1,6 @@
 //! One program, optional owner policy and a bounded verification report. Unknown coverage and
 //! infrastructure errors both block the build. Only a complete run passes.
+mod coverage;
 mod forward;
 mod outcomes;
 mod policy;
@@ -76,6 +77,7 @@ struct Report<'a> {
     assumptions: Vec<(String, String, usize)>,
     fairness: Vec<String>,
     distinct: Option<usize>,
+    coverage: Option<coverage::Coverage>,
     trace: Vec<Trace>,
     replay: String,
     failed: Option<String>,
@@ -252,6 +254,16 @@ impl Report<'_> {
             .find(|l| l.starts_with("TLC2 "))
             .map(str::to_string);
         if outcome.complete {
+            let graph = workspace.control(opts.out.as_deref())
+                .map_err(|e| format!("no labelled control graph from TLC: {e}"))?;
+            match coverage::check(&program, &model, &graph, outcome.distinct.unwrap_or(0),
+                outcome.generated.unwrap_or(0)) {
+                Ok(checked) => self.coverage = Some(checked),
+                Err((line, message)) => {
+                    self.issue("E0819", line, message);
+                    return Ok(());
+                }
+            }
             for w in &mut self.witnesses {
                 let prefix = workspace.reach(&jar, name, &model, &w.name, opts.out.as_deref())?;
                 if prefix.is_empty() {
@@ -330,6 +342,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         assumptions: vec![],
         fairness: vec![],
         distinct: None,
+        coverage: None,
         trace: vec![],
         replay,
         failed: None,

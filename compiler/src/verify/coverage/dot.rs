@@ -1,0 +1,145 @@
+//! Decode only the flat, labelled graph emitted by TLC. Parse the raw
+//! text before a graph viewer can merge two edges with the same endpoints.
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, PartialEq)]
+pub(super) struct State {
+    pub tag: String,
+    pub pending: Vec<String>,
+    pub queue: Vec<String>,
+    pub replay: bool,
+    pub past: bool,
+    pub timer: Option<u8>,
+}
+
+fn quoted(s: &str) -> Option<String> {
+    let v = s.trim().strip_prefix('"')?.strip_suffix('"')?;
+    (!v.is_empty() && !v.contains('"')).then(|| v.to_owned())
+}
+
+fn items(s: &str, open: &str, close: &str) -> Option<Vec<String>> {
+    let list = s.strip_prefix(open)?.strip_suffix(close)?.trim();
+    if list.is_empty() {
+        Some(vec![])
+    } else {
+        list.split(',').map(quoted).collect()
+    }
+}
+
+impl State {
+    fn parse(label: &str) -> Option<Self> {
+        let plain = label.replace(r#"\""#, "\"").replace(r"\n", " ");
+        let mut fields = BTreeMap::new();
+        for field in plain.split(r"/\\").skip(1) {
+            let (name, value) = field.trim().split_once(" = ")?;
+            if fields.insert(name, value).is_some() {
+                return None;
+            }
+        }
+        let flag = |key: &str| match *fields.get(key)? {
+            "TRUE" => Some(true),
+            "FALSE" => Some(false),
+            _ => None,
+        };
+        let pending = match *fields.get("outbox")? {
+            "\"NONE\"" => vec![],
+            v if v.starts_with('{') => items(v, "{", "}")?,
+            v => vec![quoted(v)?],
+        };
+        let timer = match fields.get("timerTurn").copied() {
+            None => None,
+            Some(v @ ("0" | "1" | "2")) => Some(v.parse().ok()?),
+            _ => return None,
+        };
+        Some(Self {
+            tag: quoted(fields.get("state")?)?,
+            pending,
+            queue: items(fields.get("deferred")?, "<<", ">>")?,
+            replay: flag("replay_pending")?,
+            past: flag("past_safe_until")?,
+            timer,
+        })
+    }
+}
+
+pub(super) struct Node<'a> {
+    pub state: State,
+    pub steps: BTreeMap<&'a str, i64>,
+}
+
+pub(super) struct Graph<'a> {
+    pub initial: i64,
+    pub nodes: BTreeMap<i64, Node<'a>>,
+    pub edges: usize,
+}
+
+pub(super) fn parse(raw: &str, distinct: usize, generated: usize) -> Option<Graph<'_>> {
+    if !raw.starts_with("strict digraph DiskGraph {") || !raw.trim_end().ends_with('}') {
+        return None;
+    }
+    let mut nodes: BTreeMap<i64, Node<'_>> = BTreeMap::new();
+    let mut initial = None;
+    let mut edges = 0;
+    for line in raw.lines().map(str::trim) {
+        // TLC 2.19 sometimes also dumps the implicit stuttering step
+        // for temporal checks. It has no input and is not a Next edge.
+        if let Some(pair) = line.strip_suffix(" [style=\"dashed\"];") {
+            let (a, b) = pair.split_once(" -> ")?;
+            if a != b || !nodes.contains_key(&a.parse::<i64>().ok()?) {
+                return None;
+            }
+            continue;
+        }
+        let Some((ids, label)) = line.split_once(" [label=\"") else {
+            if line.contains(" -> ") {
+                return None;
+            }
+            continue;
+        };
+        if let Some((from, to)) = ids.split_once(" -> ") {
+            let (action, _) = label.split_once("\",color=")?;
+            let source = nodes.get_mut(&from.parse::<i64>().ok()?)?;
+            // A branch in this exporter has one successor per source.
+            if source.steps.insert(action, to.parse().ok()?).is_some() {
+                return None;
+            }
+            edges += 1;
+        } else {
+            let id = ids.parse().ok()?;
+            let body = if let Some(text) = label.strip_suffix("\",style = filled]") {
+                if initial.replace(id).is_some() {
+                    return None;
+                }
+                text
+            } else if let Some((text, _)) = label.split_once("\",tooltip=") {
+                text
+            } else {
+                label.strip_suffix("\"];")?
+            };
+            let node = Node {
+                state: State::parse(body)?,
+                steps: BTreeMap::new(),
+            };
+            if nodes.insert(id, node).is_some() {
+                return None;
+            }
+        }
+    }
+    let initial = initial?;
+    // A single initialization, no symmetry or state/transition constraints.
+    if nodes.len() != distinct || edges + 1 != generated {
+        return None;
+    }
+    let mut reached = BTreeSet::new();
+    let mut todo = vec![initial];
+    while let Some(id) = todo.pop() {
+        if reached.insert(id) {
+            todo.extend(nodes.get(&id)?.steps.values().copied());
+        }
+    }
+    (reached.len() == distinct).then_some(Graph {
+        initial,
+        nodes,
+        edges,
+    })
+}

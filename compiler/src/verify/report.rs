@@ -84,7 +84,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
-                r#""limitations":{},"distinctStates":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -99,6 +99,8 @@ impl Report<'_> {
             MAX_DEFERRED,
             list(LIMITS.iter().map(|s| string(s))),
             self.distinct.map_or("null".into(), |n| n.to_string()),
+            self.coverage.as_ref().map_or_else(|| "null".into(), |c| format!(
+                r#"{{"states":{},"edges":{},"inputs":{}}}"#, c.states, c.edges, c.inputs)),
             optional(self.tlc.as_deref()),
             string(&self.replay),
             optional(self.control_status),
@@ -142,6 +144,9 @@ impl Report<'_> {
         }
         if let Some(n) = self.distinct {
             println!("{n} distinct states explored");
+        }
+        if let Some(c) = &self.coverage {
+            println!("{} eligible inputs checked across {} labelled transitions", c.inputs, c.edges);
         }
         for (name, line) in &self.claims {
             let (file, local, _) = self.origin(*line);

@@ -1,0 +1,7 @@
+# Count which answers are possible
+
+An old [compiler experiment](../04-bench/decision-core.md#what-broke) kept a named action and lost it from `Next`. Sharing one list for trace cases and next steps helps, but a list that omits an entry could still look consistent. I used the [input-enabledness idea](../02-studies/verification-coverage.md#which-inputs-are-enabled) to ask the question from the other side. For each reachable state, which inputs should be available from the declared interface?
+
+The [test](../compiler/src/verify/coverage/tests.rs) lets success and timeout reach the same destination. On both pinned TLC 2.19 and a local December build, the baseline had 28 states, 75 edges and 58 state/input pairs. Removing success kept 28 states and left 63 edges. Disallowing success only when something was queued also kept 28 states, with 67 edges. Removing timer, queue or clock actions reduced the state count. All five versions passed ordinary TLC. The separate [check](../compiler/src/verify/coverage.rs) rejected each missing input.
+
+In seven programs, including the scheduler and full Payout, a first run found 1,087 eligible inputs across 352 states. Clock and terminal steps count as edges only. The check compares labels in TLC's raw dump, including distinct actions that leave the same snapshot. It relies on the projected outbox and timer state. At least one edge per input still leaves room for a missing alternative within a handler.

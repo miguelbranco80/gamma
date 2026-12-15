@@ -97,6 +97,14 @@ impl Workspace {
         Err(format!("unconfirmed witness {key}. {}", run.error()))
     }
 
+    pub fn control(&self, out: Option<&Path>) -> io::Result<String> {
+        let graph = fs::read_to_string(self.dir.join("Control.dot"))?;
+        if let Some(out) = out {
+            fs::write(out.join("Control.dot"), &graph)?;
+        }
+        Ok(graph)
+    }
+
     fn invoke(&self, jar: &Path, name: &str, config: &str) -> io::Result<Outcome> {
         let path = self.dir.join("tlc.log");
         let file = File::create(&path)?;
@@ -119,6 +127,15 @@ impl Workspace {
                 "-seed",
                 "1",
                 "-cleanup",
+            ])
+            // Focused liveness and witness runs must never replace the
+            // labelled relation from the complete model.
+            .args(if config == name {
+                &["-dump", "dot,actionlabels", "Control.dot"][..]
+            } else {
+                &[]
+            })
+            .args([
                 "-config",
                 &format!("{config}.cfg"),
                 name,
@@ -161,6 +178,7 @@ pub struct Outcome {
     pub complete: bool,
     pub failure: Option<String>,
     pub distinct: Option<usize>,
+    pub generated: Option<usize>,
 }
 
 impl Outcome {
@@ -169,6 +187,9 @@ impl Outcome {
         // following the completion message can establish exhaustion.
         let mut lines = log.lines().rev();
         let summary = lines.find(|line| line.contains(" distinct states found"));
+        let generated = summary.and_then(|line| {
+            line.split_once(" states generated, ")?.0.replace(',', "").parse().ok()
+        });
         let distinct = summary.and_then(|line| {
             let (before, _) = line.split_once(" distinct states found")?;
             before
@@ -204,6 +225,7 @@ impl Outcome {
             complete,
             failure,
             distinct,
+            generated,
         }
     }
     fn anonymous(&self) -> bool {

@@ -1,10 +1,27 @@
 // The source checker and the archive must agree before CI reports coverage.
 import { isDeepStrictEqual } from "node:util";
+import { tlcSummary } from "@gamma/cli/tlc.mjs";
+
+// Check graph completeness against the final TLC summary. Dashed
+// stuttering edges in TLC 2.19 carry no input and do not count.
+export function controlArchive(report, dot, log) {
+  const { states, success } = tlcSummary(log, 0);
+  const summary = log.split(/\r?\n/).findLast(l => l.includes(" distinct states found"));
+  const generated = Number(summary?.split(" ")[0].replaceAll(",", ""));
+  return success && states === report.distinctStates && report.inputCoverage?.states === states &&
+    report.inputCoverage.edges === generated - 1 &&
+    (dot.match(/^-?\d+ \[label="/gm) ?? []).length === states &&
+    (dot.match(/^-?\d+ -> -?\d+ \[label="/gm) ?? []).length === generated - 1;
+}
 
 export function modelCoverage({ name, file, required, rules = {}, fair = [] }, report) {
   const ok = report?.schema === 1 && report.status === "bounded" && report.file === file &&
     Number.isSafeInteger(report.distinctStates) && report.distinctStates > 0 &&
     report.bounds?.instances === 1 && report.bounds.maxDeferred === 2 &&
+    report.inputCoverage?.states === report.distinctStates &&
+    Number.isSafeInteger(report.inputCoverage.edges) && report.inputCoverage.edges >= report.distinctStates &&
+    Number.isSafeInteger(report.inputCoverage.inputs) && report.inputCoverage.inputs >= 0 &&
+    report.inputCoverage.inputs <= report.inputCoverage.edges &&
     Array.isArray(report.claims) && report.claims.every(c => c.status === "bounded" && c.line > 0) &&
     required.every(key => report.claims.filter(c => c.name === key).length === 1) &&
     Array.isArray(report.runtimeOnly) && Object.entries(rules).every(([name, target]) =>
@@ -16,6 +33,7 @@ export function modelCoverage({ name, file, required, rules = {}, fair = [] }, r
   if (!ok) return { name: "Evidence " + name, ok: false };
   return {
     name: "Evidence " + name, ok, program: name, states: report.distinctStates,
+    inputs: report.inputCoverage.inputs, edges: report.inputCoverage.edges,
     rules: report.runtimeOnly.length, claims: report.claims.length, assumptions: report.assumptions.length, fairness: report.weakFairness.length,
     fair, report: name + "/report.json",
   };
@@ -26,10 +44,10 @@ export function renderSummary(results) {
   const summary = ["## Gamma verification", "",
     failed.length ? "**Failed** · " + failed.map(r => r.name).join(", ") : "**Passed** · " + results.length + " checks",
     "", "### Single-machine TLC checks", "",
-    "Each row covers one instance and at most two deferred event tags. Runtime rules are checked during execution and excluded from the TLC property count. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
-    "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules |", "|---|---:|---:|---:|---:|---:|"];
+    "Each row covers one instance and at most two deferred event tags. Each eligible input needs a labelled successor in its state. An input can have several branches. The edge count also includes clock and terminal steps. Runtime rules are checked during execution and excluded from the TLC property count. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
+    "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules | Eligible inputs | Edges |", "|---|---:|---:|---:|---:|---:|---:|---:|"];
   for (const r of results.filter(r => r.program && r.ok)) {
-    summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} |`);
+    summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} | ${r.inputs} | ${r.edges} |`);
   }
   const promises = results.filter(r => r.ok && r.fair?.length);
   if (promises.length) {

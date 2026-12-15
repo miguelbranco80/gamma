@@ -26,6 +26,7 @@ pub struct TlaOutput {
     pub locations: BTreeMap<String, Location>,
     pub fair_actions: Vec<String>,
     pub routes: Vec<Route>,
+    pub clock_states: BTreeSet<String>,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -429,8 +430,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ ~replay_pending");
     let _ = writeln!(tla, "  /\\ ~past_safe_until");
     let _ = writeln!(tla, "  /\\ state \\notin TerminalStates");
+    let active: Vec<_> = all_states.iter()
+        .filter(|tag| deadlines.len() != 1 || cutoff_for(tag).is_some())
+        .cloned().collect();
     if deadlines.len() == 1 {
-        let active: Vec<_> = all_states.iter().filter(|tag| cutoff_for(tag).is_some()).cloned().collect();
         let _ = writeln!(tla, "  /\\ state \\in {{{}}}", quote_set(&active));
     }
     let _ = writeln!(tla, "  /\\ past_safe_until' = TRUE");
@@ -672,7 +675,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     for key in witnesses.keys() {
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes })
+    let clock_states = active.into_iter().collect();
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock_states })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
