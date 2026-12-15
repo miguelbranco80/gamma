@@ -45,6 +45,26 @@ the same event history. Counting event occurrences cannot distinguish the two.
 A deadline on a competing action, such as cancellation, also requires specifying
 what that action may do at the boundary.
 
+The [UPPAAL semantics](https://docs.uppaal.org/language-reference/system-description/semantics/)
+distinguish delay transitions from actions. Locations, invariants and urgency
+can prevent delay. The mere availability of an ordinary transition does not
+make it urgent.
+
+[Alur and Dill](https://www.cmi.ac.in/~madhavan/courses/verification-2011/alur-dill-tcs-94.pdf)
+(pp. 201–203) form equivalence classes of clock valuations. With just one
+threshold, strict and non-strict comparisons can distinguish the boundary
+from either open interval. With multiple clocks, even the relative order of
+their fractional parts can matter. Three samples around a tick are useful
+tests. They justify a reduction of the entire input space only with a
+separate argument that behavior is constant on each class.
+
+[Hessel and colleagues](https://uppaal.org/texts/FATES03.pdf) (section 3.4)
+project traces onto actions and delays that the tester can control or
+observe. Internal actions may disappear, adjacent delays may combine, and
+the test still needs a verdict for an observed output. For a persisted
+alarm, the saved deadline and delivery time are two independently observable
+values. Knowing when a handler ran need not tell us when it was first due.
+
 ## Which inputs are interchangeable?
 
 The [Oxford concurrency group's account of data independence](https://www.cs.ox.ac.uk/activities/concurrency/research/dataindependence/)
@@ -97,7 +117,7 @@ The latter uses observational equivalence of two translations. Agreement on
 one Boolean verdict would leave both the property and the translation
 largely unchecked.
 
-[Konnov's study of TLA+ tools](https://arxiv.org/pdf/2612.06013) (``3.3–3.4)
+[Konnov's study of TLA+ tools](https://arxiv.org/pdf/2612.06013) (sections 3.3–3.4)
 describes two useful alternative sources of expected behavior. One is a
 transformation whose effect on the answer is known. The other is a graph
 built first, with known reachability, and then encoded in a specification.

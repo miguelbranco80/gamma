@@ -190,3 +190,16 @@ test("an unattributed receipt can contradict the order but cannot establish a ma
   f.entry.body.id = "other";
   assert.equal(f.audit().problems[0]?.reason, "wrong-request");
 });
+
+test("an owner can pin a literal timer duration including zero, or ask only for the firing", () => {
+  const check = (...before: unknown[]) => defineOutcome({ ...spec, before });
+  const timer = "Ready";
+  check({ timer }, { timer, afterMs: 0 });
+  check({ timer, afterMs: 30 }, { timer, afterMs: 30 });
+  for (const afterMs of [-1, 1.1, "30", null, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => check({ timer, afterMs }), /afterMs|safe integers/);
+  }
+  assert.throws(() => check({ timer, afterMs: 29 }, { timer, afterMs: 30 }), /Conflicting/);
+  assert.throws(() => check({ timer: "$args.id", afterMs: 1 }), /literal timer name/);
+  assert.throws(() => check({ event: timer, afterMs: 30 }), /Unknown field/);
+});

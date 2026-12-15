@@ -56,7 +56,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Constant temporal expressions in TLC 2.19.** The [two-state control](04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) reports a counterexample for `FALSE ~> TRUE` on the pinned release. A newer local build accepts it. Check the full verification suite before changing the toolchain.
 
-- [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. The policy now requires a firing after approval. Reducing the delay to 1 ms still passes the event-order check. The clock test exercises both programs.
+- [ ] **Observe a timer and check the delay.** The [Pi approval workflow](04-bench/exp7-pi/README.md#what-tlc-caught) uses `after 30ms => Elapsed`. The policy now requires a firing after approval. The [owner rule](04-bench/exp7-pi/proposal.outcomes.json) separately requires 30 ms. The verifier checks both the declarations and the stored deadline. Testing delivery on either side after a restart remains separate.
 
 - [x] **The starter hides a blocked Java listener (`59c72c2`).** Three fresh projects saw a generic TLC exception. The [new message](journal/2026-12-14-first-error.md) preserves the RMI error, keeps the verdict unverified and explains how to retain the log.
 

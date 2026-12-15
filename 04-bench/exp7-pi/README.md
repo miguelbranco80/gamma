@@ -69,6 +69,8 @@ The [owner policy](proposal.policy) and program contracts passed in a 26-state m
 
 Shortening 30 ms to 1 ms passed the same 26-state check. The original did nothing at +29 ms and wrote at +30 ms. The edit wrote at +1 ms. Early approval was ignored and a duplicate approval left the deadline unchanged. The policy now checks `seen_since(Elapsed, Approve)` separately from approval. An edit that writes directly on approval fails `Inv_delay_fired`. Observing `seen(Elapsed)` succeeds without changing the fairness assumptions. An unknown timer still fails with `E0607`. This control pass measures event order only.
 
+The [outcome rule](proposal.outcomes.json) separately pins `Elapsed` to 30 ms. The [CLI tests](../outcomes.test.mjs) change the delay to 1, 29 and 31 ms. Each change still passes the control policy and fails `TimerDelay`. A different delay in a second state that neither example enters prevents a verified result too.
+
 ## Pi scheduler on cold open
 
 [This driver](scheduler.mjs) first runs the pinned SQLite reproduction unchanged. In a disposable second run it inserts the compiled [startup plan](wake.gamma) at the four unconditional `resume()` sites, retaining Pi's original assertions. It reads actual task records and inspection results. The [host](cold-open.mjs) keeps Pi’s own wake and alarm time and adds a pass if any Gamma plan requests one.

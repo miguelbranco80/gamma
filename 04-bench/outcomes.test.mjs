@@ -399,3 +399,43 @@ test("Resume pins the operation a caller can perform after every negative lookup
   assert.ok(absent.diagnostics.some(d => d.code === "E0806"));
   assert.match(verify(t, source, contract, ["--require", "Resume_Unknown"], 1).outcomes.message, /Resume_Unknown/);
 });
+
+test("a handled timer can be early or late by one millisecond and pass the control property", t => {
+  const source = read(join(pi, "proposal.gamma"));
+  const opts = ["--policy", join(pi, "proposal.policy"), "--require", "Inv_delay_fired", "--require", "Outcome_ApprovedRecord"];
+  for (const ms of [1, 29, 31]) {
+    const report = verify(t, source.replace("30ms", ms + "ms"), proposal, opts, 1);
+    assert.equal(report.controlStatus, "bounded");
+    const outcome = report.outcomes;
+    assert.equal(outcome.status, "counterexample");
+    assert.equal(outcome.violation, "TimerDelay");
+    assert.equal(outcome.expected, 30);
+    assert.equal(outcome.actual, ms);
+    assert.deepEqual(outcome.trace, [{ step: 4, state: "Delaying", timer: "Elapsed", at: "client.gamma:55" }]);
+  }
+  const orderOnly = json(proposal);
+  delete orderOnly.before.at(-1).afterMs;
+  const owner = join(temp(t), "order.json");
+  writeFileSync(owner, JSON.stringify(orderOnly));
+  assert.deepEqual(verify(t, source.replace("30ms", "1ms"), owner, opts).outcomes.timers, []);
+});
+
+test("a second timer declaration must agree even if no supplied example takes that route", t => {
+  const source = read(join(pi, "proposal.gamma")).replace("  Delaying(Pair)", "  Another(Pair)\n  Delaying(Pair)")
+    .replace("on Approve => { enter Delaying(items) }",
+      'on Approve => { if id == "rare" { enter Another(items) } else { enter Delaying(items) } }')
+    .replace("  state Delaying(items)", `  state Another(items) after 30ms => Elapsed {
+    ignore Approve
+    on Elapsed => {
+      send Tools.finish(id, message(items), timeout: 5s)
+      enter Recording(items)
+    }
+  }
+
+  state Delaying(items)`);
+  const result = verify(t, source, proposal);
+  assert.deepEqual(result.outcomes.timers[0].sites.map(s => s.state), ["Another", "Delaying"]);
+  const bad = verify(t, source.replace("30ms", "9ms"), proposal, [], 1);
+  assert.equal(bad.outcomes.status, "unverified");
+  assert.match(bad.outcomes.message, /Elapsed in Another at line .* declares 9 ms/);
+});

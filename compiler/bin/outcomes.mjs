@@ -10,6 +10,7 @@ import { Mismatch } from "./model/observe.mjs";
 import { context, explore, resume } from "./model/outcome-client.mjs";
 import { witness } from "./model/outcome-witness.mjs";
 import { check, invariants, template } from "./model/outcome-check.mjs";
+import { timerClaims } from "./model/outcome-clock.mjs";
 import { forwarding, writeBound } from "./model/outcome-static.mjs";
 
 const [file, out, ...required] = process.argv.slice(2);
@@ -28,7 +29,7 @@ const json = value => JSON.stringify(value, null, 2) + "\n";
 const message = value => JSON.stringify(value)?.slice(0, 350);
 let scratch, dir;
 try {
-  const { client, origins, routes } = JSON.parse(readFileSync(0, "utf8"));
+  const { client, origins, routes, timers } = JSON.parse(readFileSync(0, "utf8"));
   scratch = mkdtempSync(join(tmpdir(), "gamma-outcomes-"));
   if (out) mkdirSync(out);
   dir = out || scratch;
@@ -52,15 +53,17 @@ try {
   writeFileSync(join(dir, "client.ts"), client);
   writeFileSync(join(dir, "origins.json"), json(origins));
   writeFileSync(join(dir, "routes.json"), json(routes));
+  writeFileSync(join(dir, "timers.json"), json(timers));
   writeFileSync(entry, client.replace(/^} from "@gamma\/runtime";$/m, () => "} from " + JSON.stringify(runtime) + ";"));
   const bindings = await import(pathToFileURL(entry).href);
   report.inputs = { owner: hash(text), compiled: hash(client), origins: hash(json(origins)),
-    routes: hash(json(routes)), template: hash(template) };
+    routes: hash(json(routes)), timers: hash(json(timers)), template: hash(template) };
   report.writeBound = writeBound(spec, routes);
   report.forwarding = forwarding(spec, origins);
   const clients = rule.examples.map(example => context(bindings, rule, example));
   report.status = "unverified";
   const tables = clients.map(explore);
+  report.timers = timerClaims(spec, timers);
   report.examples = tables.map(t => ({
     frames: t.length,
     waitingInputs: [...new Set(t.flatMap(node => node.inputs?.map(edge => edge.event) ?? []))].sort(),
@@ -111,7 +114,7 @@ try {
   report.message = error.message;
   if (error instanceof Mismatch || error.name === "ContractError") {
     report.status = "counterexample";
-    report.violation = error.name === "ContractError" ? "RuntimeContract" : "RequestMismatch";
+    report.violation = error.name === "ContractError" ? "RuntimeContract" : error.violation ?? "RequestMismatch";
     if (error instanceof Mismatch)
       Object.assign(report, { expected: error.expected, actual: error.actual, trace: error.path });
   }
@@ -123,6 +126,7 @@ try {
 const summary = report.message ?? (report.states + " outcome states, " + report.graph.transitions +
   " transitions cross-checked, " + report.examples.length +
   " examples. Direct and restart witnesses matched in SQLite. " +
+  report.timers.map(({ event, afterMs }) => event + " checked at " + afterMs + " ms. ").join("") +
   (report.resume ? report.resume + " checked after two negative lookups and a late commit. " : "") +
   report.forwarding.reduce((n, item) => n + item.sites.length, 0) + " argument copies checked statically. " +
   (report.writeBound.status === "at-most-one" ? "At most one " + report.writeBound.op + " send." :

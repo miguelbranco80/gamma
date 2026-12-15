@@ -2,7 +2,7 @@
 // compiled program and the SQLite store. Never synthesize a machine state.
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
-import { compare, location } from "./observe.mjs";
+import { compare, location, Mismatch } from "./observe.mjs";
 
 const timeout = { tag: "TimedOut" }, crash = { tag: "UncertainCrash" };
 
@@ -53,10 +53,10 @@ export function open(c, dbPath, bootId, clock, execSend) {
   }
   const state = () => runner.getState(id).state;
   const timers = () => store.findDueTimers(id, Number.MAX_SAFE_INTEGER);
-  function setup() {
+  function setup(steps = c.example.before) {
     runner.create(id, c.example.args);
     let at = location(machine, null, "init");
-    for (const step of c.example.before) {
+    for (const [index, step] of steps.entries()) {
       const command = claim();
       const pending = timers();
       at = location(machine, state(), step.op ? step.op + "::" + step.reply.tag : step.event ?? step.timer);
@@ -71,6 +71,17 @@ export function open(c, dbPath, bootId, clock, execSend) {
       } else {
         requireThat(!command && pending.length === 1 && pending[0].name === step.timer, "Expected timer " + step.timer);
         const { timerId, dueAtMs } = pending[0];
+        // Setup steps don't advance the clock while a timer is pending.
+        const actual = dueAtMs - clock.now;
+        if (step.afterMs !== undefined && actual !== step.afterMs) {
+          const tag = state().tag;
+          const source = machine.source.file + ":" + machine.source.states[tag].line;
+          const error = new Mismatch(step.timer + " in " + tag + " at " + source + " expected " +
+            step.afterMs + " ms. SQLite scheduled " + actual + " ms.",
+            [{ step: index + 1, state: tag, timer: step.timer, at: source }], step.afterMs, actual);
+          error.violation = "TimerDelay";
+          throw error;
+        }
         clock.now = dueAtMs;
         deliver({ kind: step.timer, timerId, payload: { at: clock.now } });
       }

@@ -35,6 +35,25 @@ fn routes_json(routes: &[crate::codegen_tla::Route]) -> String {
     format!("[{}]", items.join(","))
 }
 
+// Keep declarations even in states that the concrete setup never reaches.
+fn timers_json(machine: &crate::decision::Machine) -> String {
+    let items = machine
+        .states
+        .iter()
+        .filter_map(|s| {
+            let timer = s.source.timer.as_ref()?;
+            Some(format!(
+                r#"{{"state":{},"event":{},"afterMs":{},"line":{}}}"#,
+                string(&s.source.state_tag),
+                string(&timer.event_name),
+                timer.duration_ms,
+                timer.line
+            ))
+        })
+        .collect::<Vec<_>>();
+    format!("[{}]", items.join(","))
+}
+
 impl Report<'_> {
     pub(super) fn check_outcomes(
         &mut self,
@@ -57,10 +76,11 @@ impl Report<'_> {
         let machine = module.machine.as_ref().ok_or("missing outcome machine")?;
         let client = codegen_ts::emit_typescript(module, file_name, "@gamma/runtime");
         let input = format!(
-            r#"{{"client":{},"origins":{},"routes":{}}}"#,
+            r#"{{"client":{},"origins":{},"routes":{},"timers":{}}}"#,
             string(&client),
             super::forward::sites(machine),
-            routes_json(routes)
+            routes_json(routes),
+            timers_json(machine)
         );
         let mut child = Command::new("node")
             .arg("--disable-warning=ExperimentalWarning")

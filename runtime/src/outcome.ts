@@ -93,6 +93,7 @@ function validate(spec: unknown): asserts spec is Contract {
   }
   if (spec.before !== undefined) {
     need(Array.isArray(spec.before), "Expected a list of setup steps");
+    const delays = new Map<string, number>();
     for (const step of spec.before) {
       record(step);
       if (Object.hasOwn(step, "op")) {
@@ -104,8 +105,15 @@ function validate(spec: unknown): asserts spec is Contract {
         record(step, ["event"], ["payload"]);
         name(step.event);
       } else {
-        record(step, ["timer"]);
+        record(step, ["timer"], ["afterMs"]);
         name(step.timer);
+        if (step.afterMs !== undefined) {
+          need(typeof step.afterMs === "number" && step.afterMs >= 0, "Expected a nonnegative afterMs");
+          need(!step.timer.startsWith("$"), "Expected a literal timer name with afterMs");
+          need(!delays.has(step.timer) || delays.get(step.timer) === step.afterMs,
+            "Conflicting delays for " + step.timer);
+          delays.set(step.timer, step.afterMs);
+        }
       }
     }
   }

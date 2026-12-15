@@ -16,7 +16,7 @@
     { "op": "Tools.begin", "request": { "id": "$args.id" }, "reply": { "tag": "Saved" } },
     { "op": "Tools.review", "request": { "id": "$args.id" }, "reply": { "tag": "Checked", "value": "$values.review" } },
     { "event": "Approve" },
-    { "timer": "Elapsed" }
+    { "timer": "Elapsed", "afterMs": 30 }
   ],
   "write": {
     "op": "Tools.finish",
