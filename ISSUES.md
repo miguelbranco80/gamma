@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **An undeclared runner reply leaves a request outstanding.** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. Also check the payload shapes and transport timeout range.
+
 - [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
 - [x] **Distinct wire fields can collapse (`3868197`).** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
 - [x] **A local named `now` reads a clock (`3868197`).** The generator resolves references to the decision clock even in a pure helper where it is absent. Reject such bindings (`E0112`).
@@ -47,6 +49,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [ ] **Local call limits.** One typed port, one returned value, a two-entry batch and one recovery owner. The signature covers payload shape. Changed refinement predicates, whole-protocol evolution, general per-entry resource identities and unbounded batches still need separate work.
 
 ## Verification & Backends
+
+- [ ] **Clock truth can survive its deadline.** Replacing a saved cutoff after expiry left the model’s old `past_safe_until` bit set. SQLite took a path the [exporter](compiler/src/codegen_tla.rs) had ruled out. The time of a queued request can also differ from a later saved deadline.
 
 - [x] **A lease acquired after startup (`3c60a03`).** The previous model could certify that no resource was live while a newly acquired lease was durable. [The controls](04-bench/resources.test.mjs) cover direct construction, mixed layouts and replacement.
 - [x] **Lost outer `always` (`39eba36`).** A [window that opens on request](04-bench/progress.test.mjs) passed `liveness test: always (in Idle)`. Mixed formulas could lose the same obligation after initialization.

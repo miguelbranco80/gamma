@@ -644,6 +644,7 @@ impl<'a> Checker<'a> {
                         has_channel |= active;
                         continue;
                     }
+                    self.check_runner_replies(&ext.name, name, *readonly, params, replies, *line);
                     let has_timeout = params.iter().any(|p| p.name == "timeout");
                     if !has_timeout {
                         self.err(
@@ -683,6 +684,39 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // These deliveries can originate in the managed runner even when
+    // the external adapter never returns a reply. Local calls never do.
+    fn check_runner_replies(&mut self, ext: &str, op: &str, readonly: bool,
+        params: &[FieldDecl], replies: &[ReplyVariant], line: usize) {
+        for p in params {
+            if matches!(p.name.as_str(), "timeout" | "safe_until") && self.resolve_type_ref(&p.ty) != Ty::Int {
+                self.err("E0320", p.line,
+                    format!("`{ext}.{op}` needs integer milliseconds for `{}`", p.name),
+                    Some("use `timeout: Duration` and, for a dispatch cutoff, `safe_until: Instant`".into()));
+            }
+        }
+        let cutoff = params.iter().any(|p| p.name == "safe_until");
+        let expiry = replies.iter().any(|r| r.tag == "Expired");
+        if cutoff != expiry {
+            let help = if cutoff {
+                "add `| Expired` and handle the runner's decision to skip a late send"
+            } else {
+                "use another name for an adapter reply, or declare `safe_until: Instant`"
+            };
+            self.err("E0320", line,
+                format!("`{ext}.{op}` must declare `safe_until` and `Expired` together"), Some(help.into()));
+        }
+        for r in replies {
+            let synthetic = matches!(r.tag.as_str(), "Expired" | "TimedOut")
+                || (!readonly && r.tag == "UncertainCrash");
+            if synthetic && !matches!(r.payload, VariantPayload::Unit) {
+                self.err("E0320", r.line,
+                    format!("runner reply `{ext}.{op}::{}` cannot require a payload", r.tag),
+                    Some("use a different tag for data provided by the adapter".into()));
             }
         }
     }
@@ -1454,6 +1488,16 @@ impl<'a> Checker<'a> {
                 let has_timeout = args.iter().any(|(l, _)| l.as_deref() == Some("timeout"));
                 if !local && !has_timeout {
                     self.err("E0311", *line, format!("send `{}` requires an explicit `timeout:` argument", key), None);
+                }
+                if !local {
+                    for (label, value) in args {
+                        if label.as_deref() == Some("timeout") && eval_const_int(value)
+                            .is_some_and(|n| !(1..=i32::MAX as i64).contains(&n)) {
+                            self.err("E0321", value.line(),
+                                format!("`{key}` timeout is outside 1..2147483647 milliseconds"),
+                                Some("use a positive transport timeout and a separate timer for longer waits".into()));
+                        }
+                    }
                 }
                 if let Some(b) = bind {
                     self.check_binding(b, *line);
@@ -2517,7 +2561,7 @@ impl<'a> Checker<'a> {
 fn eval_const_int(expr: &Expr) -> Option<i64> {
     match expr {
         Expr::IntLit(v, _) => Some(*v),
-        Expr::UnaryOp { op, expr, .. } if op == "-" => Some(-eval_const_int(expr)?),
+        Expr::UnaryOp { op, expr, .. } if op == "-" => eval_const_int(expr)?.checked_neg(),
         Expr::BinOp { op, lhs, rhs, .. } => {
             let l = eval_const_int(lhs)?;
             let r = eval_const_int(rhs)?;
@@ -2537,7 +2581,7 @@ fn eval_const_int_with_self(expr: &Expr, self_val: i64) -> Option<i64> {
     match expr {
         Expr::Ident { name, .. } if name == "self" => Some(self_val),
         Expr::IntLit(v, _) => Some(*v),
-        Expr::UnaryOp { op, expr, .. } if op == "-" => Some(-eval_const_int_with_self(expr, self_val)?),
+        Expr::UnaryOp { op, expr, .. } if op == "-" => eval_const_int_with_self(expr, self_val)?.checked_neg(),
         Expr::BinOp { op, lhs, rhs, .. } => {
             let l = eval_const_int_with_self(lhs, self_val)?;
             let r = eval_const_int_with_self(rhs, self_val)?;

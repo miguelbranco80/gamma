@@ -195,3 +195,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 129. [Which infinite retries are allowed?](2026-12-15-fair-suffix.md) checks progress against the graph and finds three different ways to get an unjustified pass.
 130. [A tight payment bound](2026-12-15-a-tight-payment-bound.md) checks the ordinary graph and a path to the fifth request without the owner counter.
 131. [An unused branch in a verified counter](2026-12-15-the-unused-branch.md) finds a change invisible to the entire reachable graph.
+132. [The runner also replies](2026-12-15-the-runner-also-replies.md) finds an automatic expiry missing from an apparently exhaustive interface.

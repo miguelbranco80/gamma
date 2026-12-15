@@ -132,7 +132,7 @@ pub struct TypeRef {
 
 /// Three uniform variant payload shapes across `states`, `event`, enums, and `send` replies:
 /// - `Unit`: `Cancelled`
-/// - `Single(TypeRef)`: `TimedOut(String)`, `Paying(PaymentV2)`
+/// - `Single(TypeRef)`: `Failed(String)`, `Paying(PaymentV2)`
 /// - `Fields(Vec<FieldDecl>)`: `Draining { child: ChildHandle, target: DrainTarget }`
 #[derive(Debug, Clone)]
 pub enum VariantPayload {

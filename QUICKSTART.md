@@ -84,7 +84,8 @@ external Bank {
 }
 ```
 - **`emit`** — one-way fire-and-forget (no reply).
-- **`send`** — two-way outbox request. Requires an explicit `timeout:` argument (`E0311`) and lists every possible reply (including `TimedOut` and `UncertainCrash`).
+- **`send`** queues a request. Supply an explicit `timeout:` in milliseconds (`E0311`). A constant must be in `1..2147483647` (`E0321`). The runtime checks computed values too.
+- Every remote operation declares `TimedOut`. Writes also declare `UncertainCrash`. With `safe_until: Instant` add `Expired` for a send skipped at or after the cutoff. These automatic replies take no application payload (`E0320`). A timer event with the same name is a separate input.
 - **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
 
 Compiled clients check external arguments and replies at runtime, including nested records and refinements. For example, `Granted(String)` rejects a numeric permit even from JavaScript. After an invalid reply the original recovery rules still apply. A well-formed string alone cannot establish which payment was approved.
@@ -264,7 +265,7 @@ linear type JobHandle { job_id: String }
 - **`terminal` states cannot hold linear values** (`E0206`). This check tracks local handles. It cannot establish which external job actually finished.
 - You can **only** `close` a handle inside an `external` reply that authorizes it (`E0207`):
   ```gamma
-  send run_job(id: String, timeout: Duration) -> Done closes JobHandle | TimedOut
+  send run_job(id: String, timeout: Duration) -> Done closes JobHandle | TimedOut | UncertainCrash
   ```
 - Inside **`if let`**, linear values are **borrowed read-only** from a variable or field (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
 
