@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { tlcSummary } from "@gamma/cli/tlc.mjs";
+import { requireSends, sendCoverage } from "./send-evidence.mjs";
 import { replayCoverage } from "./pairs.mjs";
 import { policies, policyCoverage, windowOptions } from "./policies.mjs";
 import assert from "node:assert/strict";
@@ -289,5 +290,41 @@ test("publish evidence includes the selected input and its corresponding visible
       edit(r.witnesses.find(w => w.name === name).trace.at(-1), r);
       assert.equal(policyCoverage(p, r, p.hash), false, name);
     }
+  }
+});
+test("the archive has to show both source arguments for every printed job", () => {
+  const first = {
+    name: "Send_correct_job", target: "Spool.create", line: 47, sites: [26],
+    equalities: [
+      { field: "key", equals: ["arg", "operation"] }, { field: "content", equals: ["arg", "content"] },
+    ],
+  };
+  const second = {
+    name: "Send_correct_lookup", target: "Spool.inspect", line: 48, sites: [19, 19, 29, 29],
+    equalities: [{ field: "key", equals: ["arg", "operation"] }],
+  };
+  const good = {
+    sendAgreements: [first, second],
+    runtimeOnly: [first, second].map(({ name, target, line }) => ({ name: name.slice(5), target, line })),
+    replay: "gamma verify print.gamma --require 'Send_correct_job' --require 'Send_correct_lookup'",
+  };
+  assert.deepEqual(requireSends("PrintJob"), ["--require", first.name, "--require", second.name]);
+  const ok = sendCoverage("PrintJob", good);
+  assert.deepEqual(ok, { sendRules: 2, sites: 5, comparisons: 6 });
+  assert.match(renderSummary([{ ok: true, program: "PrintJob", ...ok }]), /\| PrintJob \| 2 \| 5 \| 6 \|/);
+  for (const edit of [
+    r => { delete r.sendAgreements; },
+    r => { r.sendAgreements.push(r.sendAgreements[0]); },
+    r => { r.sendAgreements[1].sites.pop(); },
+    r => { r.sendAgreements[0].sites[0] = 0; },
+    r => { r.sendAgreements[0].equalities.pop(); },
+    r => { r.sendAgreements[0].equalities[0].equals[1] = "content"; },
+    r => { r.sendAgreements[1].target = "Spool.create"; },
+    r => { r.runtimeOnly[1].line--; },
+    r => { r.replay = "gamma verify print.gamma"; },
+  ]) {
+    const bad = structuredClone(good);
+    edit(bad);
+    assert.equal(sendCoverage("PrintJob", bad), null);
   }
 });

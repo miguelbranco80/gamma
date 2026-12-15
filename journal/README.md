@@ -216,3 +216,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 150. [Before the runtime guard](2026-12-15-before-the-guard.md) checks every construction against a requested equality and demonstrates a wrong fee shared by the rule and implementation.
 151. [Which file defines this helper?](2026-12-15-who-owns-the-call.md) fixes a compiled request that called the importer’s function and checks a second dependency with the same module name.
 152. [What is in the handle?](2026-12-15-facts-by-case.md) checks the approved request and all cancellation paths, and measures where the analysis still has to stop.
+153. [What the code and the guard agree on](2026-12-15-send-evidence.md) pins the expected fields, constructions and expression for each supported request in the shipped examples.

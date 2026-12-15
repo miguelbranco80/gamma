@@ -50,6 +50,18 @@ npx gamma verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout
 
 `npm run test:app` exercises HTTP, SQLite and process termination. `npm run verify:tla` runs the scheduler and payout checks with trace replay. The [starter tests](starter.test.mjs) check the generated TLA+ action, reproduce the README’s payout traces, catch a one-cent error in the bank adapter and exercise the documented mistakes and the JSON from `gamma run --help`. The [six projects](../04-bench/exp6-first-use/README.md) distinguish a changed program from a changed host.
 
+## Check requests before they leave
+
+```sh
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
+  --require Send_compliance_order --require Send_authorized_payment
+node --test 04-bench/send-rules.test.mjs scripts/evidence.test.mjs
+```
+
+[CI](send-evidence.mjs) names the operations, fields, lowered construction counts and expected expressions independently of the application. Seven programs currently have twenty [source checks](../compiler/README.md#checking-each-construction). A retry can make one line appear twice. The thirty-nine constructions have sixty-six comparisons in total. A record equality counts once. Read `sendAgreements` in the program's `report.json`.
+
+This check assumes a fresh instance, successful evaluation and faithful execution. The runtime still enforces the predicate. The [fee theorem](../04-bench/exp4-payments/proof/Rule.lean.in) independently states the amount due. An edit to the fee helper can preserve every equality between callers and guards yet fail that theorem and CI’s expected expression.
+
 ## Check the order, commit and receipt
 
 [The outcome checks](verify-outcomes.mjs) run `gamma verify` on both terminal and resumable Payout, the Pi approval workflow, the parcel starter and room reservations. The standalone command above expects a new directory. The full run stores these results in `verified-outcomes/` beside the independent [original experiment](../04-bench/exp8-outcomes/README.md) in `outcomes/`.

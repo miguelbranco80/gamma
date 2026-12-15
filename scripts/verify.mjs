@@ -3,6 +3,7 @@
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage, windowOptions } from "./policies.mjs";
+import { requireSends } from "./send-evidence.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
 import { workerEvidence, scheduleEvidence } from "./worker-evidence.mjs";
 import { verifyCapturedHistories, verifyOutcomes } from "./verify-outcomes.mjs";
@@ -78,6 +79,25 @@ const programs = [
       "Inv_checks_keep_requests", "Inv_drains_keep_requests", "Inv_requests_have_handles",
       "Live_checking_eventually_progresses", "Live_draining_eventually_finishes",
       "Live_approval_eventually_finishes", "Live_settling_eventually_finishes"],
+  },
+  {
+    file: "compiler/starter/main.gamma", name: "Dispatch", required: [],
+    rules: { original_parcel: "Desk.issue" },
+  },
+  {
+    file: "04-bench/exp6-first-use/files/main.gamma", name: "Archive", required: ["Inv_archive_evidence"],
+    rules: {
+      inspect_target: "Vault.inspect", lookup_target: "Vault.lookup", destination: "Vault.publish",
+      stored_digest: "Vault.publish::Stored", recovered_digest: "Vault.lookup::Found",
+    },
+  },
+  {
+    file: "04-bench/exp6-first-use/print/main.gamma", name: "PrintJob", required: [],
+    rules: { correct_job: "Spool.create", correct_lookup: "Spool.inspect" },
+  },
+  {
+    file: "04-bench/exp6-first-use/rooms/main.gamma", name: "Reserve", required: [],
+    rules: { same_room: "Calendar.check", same_request: "Calendar.claim", same_slot: "Calendar.lookup" },
   },
   {
     file: "04-bench/exp2-payout/tests/fixtures/transfer.gamma",
@@ -204,7 +224,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   const dest = path.join(out, "policy-" + name);
   const named = [...required, ...policy.required];
   const ok = gate("Owner policy " + name, gamma, "verify", file, "--policy", policy.file, "--out", dest,
-    ...windowOptions(policy), ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
+    ...requireSends(name), ...windowOptions(policy), ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
   const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
   if (!ok) {
     for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
@@ -227,7 +247,7 @@ function checkSnapshot(file, compiled) {
 function verify({ name, binding, file, required, rules, fair }) {
   const dest = path.join(out, name);
   const ok = gate("Bounded model " + name, gamma, "verify", file, "--out", dest,
-    ...required.flatMap(key => ["--require", key]));
+    ...requireSends(name), ...required.flatMap(key => ["--require", key]));
   if (!ok) {
     const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
     for (const d of report.diagnostics) annotate(file, d.line, d.code + " " + d.message);

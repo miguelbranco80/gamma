@@ -1,5 +1,6 @@
 // The source checker and the archive must agree before CI reports coverage.
 import { isDeepStrictEqual } from "node:util";
+import { sendCoverage } from "./send-evidence.mjs";
 import { tlcSummary } from "@gamma/cli/tlc.mjs";
 
 // Check graph completeness against the final TLC summary. Dashed
@@ -15,7 +16,8 @@ export function controlArchive(report, dot, log) {
 }
 
 export function modelCoverage({ name, file, required, rules = {}, fair = [] }, report) {
-  const ok = report?.schema === 1 && report.status === "bounded" && report.file === file &&
+  const sends = sendCoverage(name, report);
+  const ok = sends !== null && report?.schema === 1 && report.status === "bounded" && report.file === file &&
     Number.isSafeInteger(report.distinctStates) && report.distinctStates > 0 &&
     report.bounds?.instances === 1 && report.bounds.maxDeferred === 2 &&
     report.inputCoverage?.states === report.distinctStates &&
@@ -38,7 +40,7 @@ export function modelCoverage({ name, file, required, rules = {}, fair = [] }, r
       fair.map(name => "fair " + name).sort());
   if (!ok) return { name: "Evidence " + name, ok: false };
   return {
-    name: "Evidence " + name, ok, program: name, states: report.distinctStates,
+    name: "Evidence " + name, ok, program: name, states: report.distinctStates, ...sends,
     inputs: report.inputCoverage.inputs, edges: report.inputCoverage.edges,
     rules: report.runtimeOnly.length, claims: report.claims.length, assumptions: report.assumptions.length, fairness: report.weakFairness.length,
     fair, report: name + "/report.json",
@@ -54,6 +56,14 @@ export function renderSummary(results) {
     "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules | Eligible inputs | Edges |", "|---|---:|---:|---:|---:|---:|---:|---:|"];
   for (const r of results.filter(r => r.program && r.ok)) {
     summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} | ${r.inputs} | ${r.edges} |`);
+  }
+  const requests = results.filter(r => r.program && r.ok && r.sendRules);
+  if (requests.length) {
+    const sum = key => requests.reduce((total, r) => total + r[key], 0);
+    summary.push("", "### Outgoing values before execution", "",
+      `The source analysis established ${sum("sendRules")} request rules at ${sum("sites")} constructions in ${requests.length} programs. It compared ${sum("comparisons")} fields or complete records. This is conditional on evaluation in a fresh instance. A retry may have its own construction on the same line. Storage, incoming evidence and actual delivery need separate checks.`,
+      "", "| Program | Rules | Sends and calls | Field and record comparisons |", "|---|---:|---:|---:|");
+    for (const r of requests) summary.push(`| ${r.program} | ${r.sendRules} | ${r.sites} | ${r.comparisons} |`);
   }
   const promises = results.filter(r => r.ok && r.fair?.length);
   if (promises.length) {
