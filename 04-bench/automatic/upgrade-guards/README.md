@@ -75,13 +75,17 @@ The [source check](../../../compiler/bin/model/guard-provenance.mjs) retains a f
 
 The [payment controls](records.test.mjs) check whole records. The previous Payout code always supplies the same six fields that the restored rules require. Change the fee on a single amount of 73,125 and a saved order with fee 731 and net 72,394 fails on startup.
 
-[Restoring the owner checks](survey.mjs) on 22 stripped programs gave 28 restrictions. The original code preserves admission on all 24 request routes. Four reply routes are open. Three already produced rejections on previously saved jobs.
+[Restoring the owner checks](survey.mjs) on 22 stripped programs gave 28 restrictions. The previous code preserves admission for all 24 request routes under the stated assumptions. Each of the other four restrictions rejected a simulated reply on both a pending request and a claimed one. These were `Vault.publish::Stored`, `Vault.lookup::Found`, `Objects.inspect::Present` and `Repository.find::Known`. In `summary.json`, `open` counts the four cases where the equations still permit a difference. `reproduced` counts the four differences observed in SQLite. This leaves no unresolved case in this survey.
 
 ## What if the old command came from a Writer?
 
 The [typed comparison](queue.test.mjs) shares the same batch and one or two subjects between both builds. The earlier Writer must accept the assignment. Each applicable `from` rule checks the head and optional tail. That alone permits a command for a different subject.
 
 The [queue proof](../../../compiler/bin/model/guard-queue.mjs) infers which saved fields copy the assignment. It checks those equalities on initialization and every earlier decision, including retries. When an answer advances the queue, the proof compares new requests with the remaining subject. This assumes intact SQLite rows and cancellation of prior requests on entry. A conditional answer or one that could retain earlier requests leaves the proof open. The [controls](queue-proof.test.mjs) repeat each script with Z3. Preservation requires `sat unsat sat unsat` for an initial assignment, a violation of the saved equalities, an admitted old exchange and a possible rejection.
+
+The [restart search](../../../compiler/bin/model/guard-writer.mjs) runs the previous task to its wait and lets SQLite assign the Writer. It checks each proposed difference again on the actual command and queue. On both copies the previous caller stays fixed. If a proposed reply would fail the original rules, the search can sample replies to the actual request. Both builds still check every reply. A simulated local verifier accepts only an exact echo of a remote reply to a request containing the queued subject. The [tests](writer.test.mjs) exercise a bad receipt that only the previous Writer passes to its caller. If the previous caller also rejects the receipt, there is no successful baseline delivery. Other controls expose a missing second subject and reuse of the old head after the first reply.
+
+This search tries up to two callers at one instant, 48 paths per search of at most eight decisions each and twelve checkpoints. It makes no claim about an actual verifier, transport, service or combined upgrade of both partners.
 
 ## What if the first rejected command is impossible?
 

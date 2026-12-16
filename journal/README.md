@@ -434,3 +434,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 365. [The first job was already printing](2026-12-16-timer-pump-first-claim.md) a timer can claim a job before its first retry. The full suite caught a false alarm.
 366. [One queue on both sides of an upgrade](2026-12-16-old-assignment-values.md) compare an optional second caller even when the first one matches.
 367. [Which caller owns the next write?](2026-12-16-prove-the-active-subject.md) a queue proof checks every path that could carry the old subject into the next request.
+368. [The caller still waiting after a Writer upgrade](2026-12-16-writer-reply-upgrade.md) the last of 28 restored rules now has a concrete pair of jobs to inspect.

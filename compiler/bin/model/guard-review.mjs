@@ -49,6 +49,9 @@ export function printGuards(e,value,log=console.log) {
     if (w.before.queued?.length && !w.after.queued.length) {
       log("    Only the previous build queued "+w.before.queued[0].operation+". The Writer never ran.");
     }
+    if (w.before.caller?.resumed && !w.after.caller.resumed) {
+      log("    The previous Writer resumed "+w.queue.operation+" by echoing the simulated reply. With the candidate, the same caller stayed in "+w.after.caller.state+".");
+    }
   }
   const lost = report.checks.filter(c=>c.status==="loss");
   const proof = e.guardProvenance;

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { admission, checkLossProposal } from "./guard-evidence.mjs";
+import { assignedLoss, assignments, linkAssignment, writeAssignment } from "./guard-writer.mjs";
 import { requireThat, same } from "./load.mjs";
 import { examples } from "./sample-values.mjs";
 import { beforeHandoff } from "./scripted-peer.mjs";
@@ -53,13 +54,14 @@ async function prefixFor(p, target, gaps) {
   }
 }
 
-function snapshot(store) {
-  const [frame, other] = store.db.prepare("SELECT * FROM envelopes").all();
-  requireThat(frame && !other, "Expected one saved instance");
-  const calls = store.db.prepare("SELECT * FROM outbox ORDER BY attempt_id").all();
+function snapshot(store, instance) {
+  const frames = store.db.prepare("SELECT * FROM envelopes ORDER BY id").all();
+  const frame = instance ? frames.find(f => f.id === instance) : frames[0];
+  requireThat(frame && (instance || frames.length === 1), "Missing or ambiguous saved instance");
+  const calls = store.db.prepare("SELECT * FROM outbox ORDER BY instance_id,attempt_id").all();
   const local = store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_calls'").get()
     ? store.db.prepare("SELECT * FROM local_calls ORDER BY seq").all() : [];
-  return { frame, calls, local };
+  return { frame, frames, calls, local };
 }
 
 function command(row) {
@@ -69,7 +71,7 @@ function command(row) {
 }
 
 function observed(store, target, expected) {
-  const { frame, calls } = snapshot(store);
+  const { frame, calls } = snapshot(store, target.instance);
   requireThat(same(JSON.parse(frame.context_json), target.lost.context), "Stored context differs from model");
   const row = calls.find(c => c.attempt_id === expected.attemptId && c.instance_id === frame.id);
   requireThat(row && same(command(row), expected), "Stored command changed");
@@ -80,20 +82,23 @@ function replay(p, path, target, cmd, at, baseline) {
   const { machine } = p;
   const store = new SqliteGammaStore({ dbPath: path, bootId: "reopened", nowMs: () => at });
   try {
+    const image = () => snapshot(store, target.instance);
     linkCaller(p, store);
-    requireThat(!snapshot(store).local.length, "Expected a checkpoint before local handoff");
+    const checkCaller = p.replayCaller && linkAssignment(p, store, target, cmd);
+    if (!checkCaller) requireThat(!image().local.length, "Expected a checkpoint before local handoff");
     const { id } = observed(store, target, cmd);
     const { protocol } = machine;
-    const { context, result } = target.lost;
+    const { context, result, queue } = target.lost;
     const desired = baseline ? { accepted: true } : target.lost.after;
-    const check = input => admission(() => protocol.command(input, context));
-    for (const row of snapshot(store).calls) {
+    const check = input => admission(() => protocol.command(input, context, queue));
+    for (const row of image().calls) {
       if (!["Pending", "Dispatched"].includes(row.status)) continue;
+      requireThat(row.instance_id === id, "Unexpected concurrent peer request");
       const test = check(command(row));
       const selected = row.attempt_id === cmd.attemptId && !result;
       requireThat(selected ? same(test, desired) : test.accepted, "Unexpected request rejection");
     }
-    let prior = snapshot(store);
+    let prior = image();
     let response = admission(() => store.upgrade(machine));
     let event;
     if (result) {
@@ -101,7 +106,7 @@ function replay(p, path, target, cmd, at, baseline) {
       observed(store, target, cmd);
       // This is a possible typed answer, never evidence of adapter behavior.
       protocol.reply(cmd.kind, result);
-      const actual = admission(() => protocol.exchange(cmd.kind, cmd.payload, context, result));
+      const actual = admission(() => protocol.exchange(cmd.kind, cmd.payload, context, result, queue));
       requireThat(same(actual, desired), "Unexpected reply admission");
       if (cmd.status === "Pending") {
         store.claimPendingOutbox(id, at, protocol.command);
@@ -112,7 +117,7 @@ function replay(p, path, target, cmd, at, baseline) {
         ...(Object.hasOwn(result, "value") && { payload: result.value }) };
       protocol.event(event);
       const runner = createRunner(machine, store, { execEmit() {}, execSend() { throw new Error("Unexpected send"); } });
-      prior = snapshot(store);
+      prior = image();
       response = admission(() => {
         const delivery = runner.dispatch(id, event);
         requireThat(delivery.accepted && !delivery.duplicate && !delivery.deferred, "Reply was not accepted");
@@ -120,11 +125,12 @@ function replay(p, path, target, cmd, at, baseline) {
       if (baseline) cmd = { ...cmd, status: "Settled" };
     }
     requireThat(same(response, desired), "Observed release outcome differs from direct admission");
-    if (!baseline) requireThat(same(prior, snapshot(store)), "Envelope or outbox changed on rejection");
+    if (!baseline) requireThat(same(prior, image()), "Envelope, queue or outbox changed on rejection");
     const { state, version } = observed(store, target, cmd);
     const outcome = { ...response, state, version, status: cmd.status };
+    if (checkCaller) outcome.caller = checkCaller();
     if (p.replayWriter) {
-      const rows = snapshot(store).local;
+      const rows = image().local;
       requireThat(rows.length <= 1 && rows.every(r => r.caller === id && r.wait_tag === state &&
         r.operation === machine.local.operation && r.batch === null && r.answer_json === null),
         "Unexpected local handoff");
@@ -144,14 +150,20 @@ async function trial(dir, pair, target, found, claimed, gaps) {
     cmd.claimGen++;
   }
   const files = ["seed", "previous", "candidate"].map(name => join(dir, name + ".sqlite"));
-  await writeCheckpoint(pair[0], files[0], prefix, gaps);
+  if (found.run) await writeAssignment(found, files[0], claimed);
+  else await writeCheckpoint(pair[0], files[0], prefix, gaps);
   const [before, after] = pair.map((p, index) => {
     copyFileSync(files[0], files[index + 1]);
     return replay(p, files[index + 1], target, cmd, at, index === 0);
   });
   requireThat(same(before.event, after.event), "Different reply identities");
-  return { phase: target.reply ? "reply" : "reopen", operation: target.operation, reply: target.reply,
+  const message = before.event
+    ? "The candidate rejects simulated " + before.event.kind + " and leaves the request " + after.outcome.status + "."
+    : "The candidate rejects a saved " + cmd.status + " request for " + target.operation + " on startup.";
+  return { message, phase: target.reply ? "reply" : "reopen", operation: target.operation, reply: target.reply,
     prefix, context: target.lost.context, command: cmd, ...(before.event && { event: before.event }),
+    ...(found.run && { queue: found.queue, fromAssignedQueue: true }),
+    ...(target.sampledReply && { sampledReply: true }),
     before: before.outcome, after: after.outcome };
 }
 
@@ -166,7 +178,8 @@ export async function guardHistories(compiler, files, evidence, provenance) {
   try {
     const pair = await Promise.all(files.map(async file => program(compiler, file, await program(compiler, file))));
     requireThat(same(pair.map(p => p.info.digest), evidence.digests), "Build changed before guard history");
-    if (pair.some(p => p.machine.local)) {
+    const writer = pair[0].machine.local?.role === "writer";
+    if (!writer && pair.some(p => p.machine.local)) {
       requireThat(pair.every(p => p.machine.local?.role === "task") && same(pair[0].machine.local, pair[1].machine.local),
         "A Writer requires an assigned caller queue");
       // Hold the actual previous peer fixed while changing only the task.
@@ -179,6 +192,7 @@ export async function guardHistories(compiler, files, evidence, provenance) {
     const hints = provenance?.status==="analyzed" && same(provenance.digests,evidence.digests) ? provenance.checks : [];
     if (targets.length > bounds.targets) gaps.add("Target limit");
     const deadline = performance.now() + 5000;
+    const samples = writer && await assignments(compiler, files[0], pair, report, targets, gaps, deadline);
     for (const original of targets.slice(0, bounds.targets)) {
       let target = original;
       if (performance.now() > deadline) { gaps.add("Time limit"); break; }
@@ -188,9 +202,17 @@ export async function guardHistories(compiler, files, evidence, provenance) {
         gaps.add("Synthetic response " + target.reply);
         continue;
       }
-      let found = await prefixFor(pair[0], target, gaps);
-      if (!found && performance.now()<deadline) {
-        const hint = hints.find(c=>c.operation===target.operation && c.reply===target.reply);
+      let found;
+      const hint = hints.find(c=>c.operation===target.operation && c.reply===target.reply);
+      if (writer) {
+        const selected = assignedLoss(pair, original, samples, gaps);
+        if (!selected) {
+          if (hint?.status !== "preserved") gaps.add("No rejected assigned exchange for " + target.operation);
+          continue;
+        }
+        ({ found, target } = selected);
+      } else found = await prefixFor(pair[0], target, gaps);
+      if (!writer && !found && performance.now()<deadline) {
         if (hint?.proposal) try {
           const lost = checkLossProposal(pair,target,hint.proposal);
           if (!same(lost,original.lost)) {
@@ -205,7 +227,7 @@ export async function guardHistories(compiler, files, evidence, provenance) {
         try {
           const witness = await attempt();
           requireThat(same(witness, await attempt()), "Could not repeat exchange history");
-          report.witnesses.push({ ...witness, replayed: true, ...(target!==original && {fromOldEquations:true}) });
+          report.witnesses.push({ ...witness, replayed: true, ...(!writer && target!==original && {fromOldEquations:true}) });
         } catch (error) { gaps.add(error.message); }
       }
     }

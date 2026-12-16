@@ -41,6 +41,11 @@ function comparison(r,e,add) {
     const item = guard.operation+" #"+guard.command.attemptId;
     add(guard.phase==="reopen" ? "The new code rejects saved "+item+" on startup." :
       "The new code rejected "+guard.event.kind+" and left "+item+" "+guard.after.status+".");
+    if (guard.before.caller?.resumed && !guard.after.caller.resumed) {
+      add("With that reply the caller reached "+guard.before.caller.state+" before the edit. Now it stays in "+guard.after.caller.state+".");
+    } else if (guard.before.queued?.length && !guard.after.queued.length) {
+      add("Only the previous program queued "+guard.before.queued[0].operation+".");
+    }
   }
   if (saved) add("The new code rejects "+(saved.path ?? saved.event)+" = "+value(saved.value)+" from "+saved.state+".");
   if (e.guardAdmission?.status==="loss" && !guard) {

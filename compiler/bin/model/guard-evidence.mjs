@@ -117,9 +117,14 @@ function confirm(pair, check, values, before, after) {
 // A second search can propose a different old tuple. Assert no loss
 // until both generated validators have actually checked that proposal.
 export function checkLossProposal(pair,{operation,reply,queue},values) {
+  const tuple=exchange(pair[0],reply,values,queue);
+  return checkLoss(pair,{operation,reply},tuple);
+}
+
+export function checkLoss(pair,{operation,reply},tuple) {
+  requireThat((tuple.result?.tag ?? null) === reply, "Mismatched guard reply");
   const op=pair[0].layout.operations[operation];
   const check={operation,readonly:op.mode==="read",expiry:Object.hasOwn(op.replies,"Expired")};
-  const tuple=exchange(pair[0],reply,values,queue);
   return {...tuple,before:replay(pair[0],check,tuple,true),after:replay(pair[1],check,tuple,false)};
 }
 

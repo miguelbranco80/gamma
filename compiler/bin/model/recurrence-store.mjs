@@ -91,7 +91,7 @@ export async function replay(p, prefix, target, second) {
     "Writer timeouts need one real caller and no local answer");
   let now = 0, round, emitted;
   const store = new SqliteGammaStore({
-    dbPath: ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => {
+    dbPath: target?.checkpoint?.dbPath ?? ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => {
       decisions.push(t);
       if (target?.witness) committed.push(t);
     },
@@ -189,7 +189,7 @@ export async function replay(p, prefix, target, second) {
       for (const c of batch.callers) await run(c.id,c.path,undefined,true);
       const assigned = batch.flush();
       if (!target) return assigned;
-      requireThat((target.frontier || target.witness) && same(assigned.input,target.path[0].input),
+      requireThat((target.frontier || target.witness || target.checkpoint) && same(assigned.input,target.path[0].input),
         "Two-item batch changed on replay");
       id = assigned.input.init.batch;
     } else if (prefix) {
@@ -205,6 +205,19 @@ export async function replay(p, prefix, target, second) {
     }
     const start = trace.length + (target.start ?? 0);
     await run(id, target.path, target.start);
+    if (target.checkpoint) {
+      // A guard comparison needs the actual assigned prefix, optionally
+      // interrupted after the claim and before any adapter work.
+      const { pending } = target.path.at(-1).frame;
+      requireThat(prefix && writer && id !== caller && pending.length === 1, "Expected one Writer request");
+      batch?.verify();
+      if (target.checkpoint.claimed) {
+        const claims = store.claimPendingOutbox(id, now, p.writer.machine.protocol.command);
+        requireThat(same(claims, [claimFor(pending[0], id)]), "Different Writer claim");
+      }
+      const rows = db.prepare("SELECT * FROM local_calls ORDER BY seq").all();
+      return { id, now, trace, rows };
+    }
     if (target.witness) {
       batch.verify();
       const role = target.witness;
