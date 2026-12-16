@@ -304,3 +304,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 235. [The empty space needed by an alarm](2026-12-16-deferred-archive.md) the independent archive reader now checks both kinds of queue entry.
 236. [The third reply](2026-12-16-the-third-reply.md) one further shared input can reveal an earlier ordering decision.
 237. [The divisor has to be safe before choosing a branch](2026-12-16-before-a-calculation.md) check calculations before assuming that their decisions succeed.
+238. [Follow a record into the decision](2026-12-16-follow-a-record.md) retain the fields of a local helper through calls, updates and choices.

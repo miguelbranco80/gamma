@@ -143,11 +143,7 @@ impl Plan<'_> {
                 args,
                 ..
             } => {
-                if let Some(f) = p.functions.iter().find(|f| {
-                    f.name == *callee
-                        && record(p, &f.ret_ty.name).is_some()
-                        && f.params.len() == args.len()
-                }) {
+                if let Some(f) = super::record_result(p, callee, args.len()) {
                     // A pure helper gets fresh bindings. Its arguments are
                     // evaluated eagerly even if a field is discarded.
                     let mut local = Env::new();

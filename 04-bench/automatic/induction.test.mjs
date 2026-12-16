@@ -9,6 +9,8 @@ import { compile, hash } from "../../compiler/bin/model/load.mjs";
 import { inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { inductionChanges } from "../../compiler/bin/model/induction-text.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
+import { program } from "../../compiler/bin/model/upgrade-store.mjs";
+import { advance } from "../../compiler/bin/model/decision-model.mjs";
 import { variants } from "../auto-holdout/fresh/conference/variants.mjs";
 import { invoke, stripped } from "./bare.mjs";
 
@@ -233,4 +235,66 @@ machine Inbox uses Box {
   db.dispatchEvent(m, "test", { kind: "Release" });
   assert.deepEqual(db.getState("test").state, { tag: "Waiting", value: 1 });
   assert.deepEqual(db.claimPendingOutbox("test", 0).map(c => c.payload.n), [37]);
+});
+
+test("record helpers use a fresh scope, argument order, updates and both arms of a conditional", async t => {
+  const { file, prove } = setup(t);
+  const src = `module Weigh
+version 1
+type Load { id: String, weight: Int }
+fn replace(weight: Int, item: Load) -> Load {
+  let item = item with { weight: weight }
+  item
+}
+fn choose(left: Load, right: Load, swap: Bool) -> Load {
+  if swap { right } else { left }
+}
+event { Release }
+states v1 { Held(Load) terminal Done }
+machine Weigh(id: String, weight: Int, item: Load, swap: Bool) {
+  init() => {
+    let right = replace(weight, item)
+    let left = Load { id: id, weight: weight }
+    enter Held(choose(left, right, swap))
+  }
+  state Held(load) after 3s => Expired {
+    on Release => enter Done
+    on Expired => enter Done
+  }
+}`;
+  for (const [i, code] of [src, src.replace("weight: weight }", "weight: item.weight }"),
+    src.replace("weight: weight }", "weight: weight + 1 }")].entries()) {
+    const proof = prove(code);
+    const facts = state(proof, "Held").facts;
+    assert.equal(facts.some(f => f.a === "saved.weight" && f.op === "==" && f.b === "start.weight"), i === 0);
+    assert.ok(!facts.some(f => f.a === "saved.id" && f.op === "==" && f.b === "start.id"));
+    const plan = inductionPlan(gamma, file, proof.digest);
+    assert.deepEqual(plan.timers, [{ state: "Held", event: "Expired", delayMs: 3000 }]);
+    assert.deepEqual(plan.callers, ["Release"]);
+    const p = await program(gamma, file);
+    for (const swap of [false, true]) {
+      const init = { swap, id: "left", weight: 12, item: { id: "right", weight: 23 } };
+      const { frame } = advance(p, undefined, { atMs: 0, init });
+      assert.deepEqual(frame.state.value, { id: swap ? "right" : "left", weight: swap ? [12, 23, 13][i] : 12 });
+    }
+  }
+});
+
+test("terms for nested outgoing records distinguish text, numeric fields and omitted controls", t => {
+  const { file, dir, prove } = setup(t);
+  writeFileSync(join(dir, "protocol.gamma"), stripped("04-bench/exp4-payments/protocol.gamma"));
+  const proof = prove(stripped("04-bench/exp4-payments/payout-v2.gamma"));
+  const { handlers } = inductionPlan(gamma, file, proof.digest);
+  const sends = handlers.flatMap(h => h.routes.flatMap(r => r.sends));
+  const sent = sends.find(s => s.operation === "Bank.post");
+  assert.deepEqual(sent.shape, {
+    "sent.order.fee": "Int", "sent.order.net": "Int", "sent.order.gross": "Int",
+    "sent.order.operation": "String", "sent.order.payee": "String", "sent.order.currency": "String",
+    "sent.permit": "String",
+  });
+  assert.deepEqual(Object.keys(sent.fields).sort(), Object.keys(sent.shape).sort());
+  assert.notEqual(sent.fields["sent.order.operation"], sent.fields["sent.order.payee"]);
+  const entry = sends.find(s => s.operation === "Ledger.record");
+  assert.ok(entry.fields["sent.item.payment.fee"]);
+  assert.equal(entry.shape["sent.item.payment.fee"], "Int");
 });

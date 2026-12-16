@@ -95,7 +95,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A possible bad value in a state overapproximation may never be stored.
+- [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A possible bad value in a state overapproximation may never be stored.
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. After equal unfinished views [one common input](04-bench/automatic/order-followup.test.mjs) (`895004a`) can distinguish two private choices. An unfinished difference can resolve itself later. Longer continuations, concurrent owners, local peers and crashes remain outside this search.
 

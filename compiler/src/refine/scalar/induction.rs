@@ -25,6 +25,12 @@ fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
         })
 }
 
+fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a FnDecl> {
+    p.functions.iter().find(|f| {
+        f.name == callee && f.params.len() == arity && f.ret_ty.args.is_empty() && record(p, &f.ret_ty.name).is_some()
+    })
+}
+
 // Only validated primitive domains are assumed. Ignoring an alias's
 // refinement increases the set of values to check. Keep source spellings
 // until the independent replay reads a generated TypeScript field.
@@ -105,6 +111,8 @@ struct Plan<'a> {
     paths: usize,
     sites: Vec<String>,
     work: usize,
+    projections: usize,
+    nesting: usize,
 }
 
 #[derive(Clone, Default)]
@@ -148,12 +156,82 @@ impl Plan<'_> {
         }
     }
 
+    // Scalar projections of an expression *when it returns*. An
+    // untranslated field or exhausted budget leaves an unknown value.
+    // In particular never carry a replaced record's old projection.
     fn value(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
+        if self.projections >= 8192 || self.nesting >= 24 {
+            self.gaps.insert("Record projection budget exceeded".into());
+            return Env::new();
+        }
+        self.projections += 1;
+        self.nesting += 1;
+        let value = self.project(dest, env, expr);
+        self.nesting -= 1;
+        value
+    }
+
+    fn project(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
         if let Some(source) = name(expr) {
             return copy(env, &source, dest);
         }
         let mut result = Env::new();
         match expr {
+            Expr::Block { lets, tail, .. } => {
+                let mut local = env.clone();
+                for binding in lets {
+                    let value = self.value(&binding.name, &local, &binding.value);
+                    clear(&mut local, &binding.name);
+                    local.extend(value);
+                }
+                return self.value(dest, &local, tail);
+            }
+            Expr::Call {
+                module: None,
+                callee,
+                args,
+                ..
+            } => {
+                let Some(f) = record_result(self.p, callee, args.len()) else {
+                    if let Some(v) = self.scalar(env, expr) {
+                        result.insert(dest.to_string(), v);
+                    }
+                    return result;
+                };
+                // Evaluate all arguments in the caller, then start a fresh
+                // function scope. No machine field is visible implicitly.
+                let mut local = Env::new();
+                for (param, arg) in f.params.iter().zip(args) {
+                    local.extend(self.value(&param.name, env, arg));
+                }
+                return self.value(dest, &local, &f.body);
+            }
+            Expr::Field { base, field, .. } => {
+                let body = self.value("$record", env, base);
+                return copy(&body, &format!("$record.{field}"), dest);
+            }
+            Expr::If {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                let left = self.value(dest, env, then_expr);
+                let right = self.value(dest, env, else_expr);
+                let test = self.scalar(env, cond).filter(|v| v.kind == Kind::Boolean);
+                for (key, a) in left {
+                    let Some(b) = right.get(&key).filter(|b| a.kind == b.kind) else {
+                        continue;
+                    };
+                    if let Some(t) = &test {
+                        let term = format!("(ite {} {} {})", t.term, a.term, b.term);
+                        let safe = format!("(and {} (ite {} {} {}))", t.ok, t.term, a.ok, b.ok);
+                        result.insert(key, self.q.value(a.kind, term, safe));
+                    } else if a.term == b.term {
+                        result.insert(key, a);
+                    }
+                }
+            }
             Expr::RecordLit { fields, .. } => self.fields(dest, &mut result, env, fields),
             Expr::RecordWith { base, updates, .. } => {
                 result = self.value(dest, env, base);
@@ -190,11 +268,14 @@ impl Plan<'_> {
                     ..
                 } => {
                     let mut fields = Env::new();
+                    let mut outgoing = Shape::new();
                     for arg in args {
                         if !local && matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
                             continue;
                         }
-                        fields.extend(self.value(&format!("sent.{}", arg.param.name), &route.env, arg.value));
+                        let key = format!("sent.{}", arg.param.name);
+                        component(self.p, &mut outgoing, &key, &arg.param.ty, 0);
+                        fields.extend(self.value(&key, &route.env, arg.value));
                     }
                     let kind = if *local {
                         "local"
@@ -204,21 +285,18 @@ impl Plan<'_> {
                         "write"
                     };
                     route.sends.push(format!(
-                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}}}}"#,
+                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}},"shape":{{{}}}}}"#,
                         string(key),
                         string(guard),
-                        terms(&fields)
+                        terms(&fields),
+                        primitives(self.p, &outgoing)
                     ));
                     if let Some(name) = bind {
                         clear(&mut route.env, name);
                     }
                 }
                 Step::Borrow {
-                    binding,
-                    yes,
-                    no,
-                    line,
-                    ..
+                    binding, yes, no, line, ..
                 } => {
                     self.gaps.insert(format!("Either borrow arm at L{line}"));
                     let bit = self.q.variable(Kind::Boolean, "borrow").term;
@@ -277,16 +355,14 @@ impl Plan<'_> {
                     a.tests.push(v.term.clone());
                     r.tests.push(format!("(not {})", v.term));
                 } else {
-                    self.gaps
-                        .insert(format!("Either test result at L{}", cond.line()));
+                    self.gaps.insert(format!("Either test result at L{}", cond.line()));
                 }
                 self.walk(routes, a, yes)?;
                 self.walk(routes, r, no)?;
             }
             Exit::Case { arms, scrutinee, .. } => {
                 self.evaluate_condition(&r, scrutinee);
-                self.gaps
-                    .insert(format!("Any match arm at L{}", scrutinee.line()));
+                self.gaps.insert(format!("Any match arm at L{}", scrutinee.line()));
                 for arm in arms {
                     let mut branch = r.clone();
                     if let Some(b) = arm.binding {
@@ -387,6 +463,8 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         paths: 0,
         sites: vec![],
         work: 0,
+        projections: 0,
+        nesting: 0,
     };
     let mut saved = BTreeMap::new();
     let mut states = vec![];
@@ -415,6 +493,20 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
             }
         }
     }
+    let callers = p.events.iter().map(|e| e.tag.clone()).collect::<Vec<_>>();
+    let timers = machine
+        .states
+        .iter()
+        .filter_map(|s| {
+            let t = s.source.timer.as_ref()?;
+            Some(format!(
+                r#"{{"state":{},"event":{},"delayMs":{}}}"#,
+                string(&s.source.state_tag),
+                string(&t.event_name),
+                t.duration_ms
+            ))
+        })
+        .collect::<Vec<_>>();
     let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
     let numbers = plan
         .q
@@ -426,13 +518,15 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
     Ok(format!(
         concat!(
             r#"{{"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""constants":[{}],"strings":[{}],"gaps":[{}]}}"#
+            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"gaps":[{}]}}"#
         ),
         string(&source),
         string(&plan.q.lines),
         primitives(p, &context),
         states.join(","),
         plan.rows.join(","),
+        strings(&callers),
+        timers.join(","),
         numbers,
         strings(&plan.q.strings),
         strings(&plan.gaps.into_iter().collect::<Vec<_>>())
