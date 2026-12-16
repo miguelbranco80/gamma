@@ -119,14 +119,34 @@ test("deadline and timeout can change independently of the body, or remain equiv
   assert.equal(same.change,undefined);
 });
 
-test("an adapter-only timeout change cannot supply evidence even if SQLite kept the original", async t => {
+test("a changed timeout in the claim group is caught before adapter comparison", async t => {
   const claim = SqliteGammaStore.prototype.claimPendingOutbox;
   t.mock.method(SqliteGammaStore.prototype,"claimPendingOutbox",function(...args) {
     return claim.apply(this,args).map(c => ({ ...c, timeoutMs:c.timeoutMs + 1 }));
   });
   const r = await search(t,parcel,tie);
   assert.equal(r.status,"no-replay");
-  assert.match(r.firstRejection,/Adapter request/);
+  assert.equal(r.firstRejection,"Claim differs from issued command");
+  assert.equal(r.change,undefined);
+});
+
+test("a timeout changed only on the adapter copy cannot supply evidence", async t => {
+  // The runner hands execSend a copy of each request. Keep both the
+  // recorded group and the row intact, changing only that last copy.
+  const clone = globalThis.structuredClone;
+  let altered = 0;
+  t.mock.method(globalThis,"structuredClone",function(value,...args) {
+    const copy = clone(value,...args);
+    if (value?.instanceId==="sample" && value.kind===entry.kind.split("::")[0] && value.claimGen===1) {
+      copy.timeoutMs++;
+      altered++;
+    }
+    return copy;
+  });
+  const r = await search(t,parcel,tie);
+  assert.ok(altered>0);
+  assert.equal(r.status,"no-replay");
+  assert.equal(r.firstRejection,"Adapter request differs from issued command");
   assert.equal(r.change,undefined);
 });
 

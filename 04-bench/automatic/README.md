@@ -777,7 +777,7 @@ The [corpus comparison](bounds/README.md) starts each proof without the graph. O
 
 ### Can we reach the sixth payment?
 
-The [replay](../../compiler/bin/model/replay-commands.mjs) compares every issued command with the saved rows, the complete group of claims returned by SQLite and the calls the adapter actually saw. A claimed sibling can be cancelled before the handoff. The comparison covers each step of one scripted boot, including requests that have already settled.
+The [replay](../../compiler/bin/model/replay-commands.mjs) compares every issued command with the saved rows, the complete group of claims returned by SQLite and the calls the adapter actually saw. A claimed sibling can be cancelled before the handoff. The comparison covers each step of one scripted boot, including requests that have already settled. Run `node --test 04-bench/automatic/source-claims.test.mjs` to change the timeout in the group and, separately, on the adapter's private copy. The two controls require distinct diagnostics.
 
 Run `node --test 04-bench/automatic/bound-replay.test.mjs`. The comparison needs just the two programs. The [tests](bound-replay.test.mjs) remove owner requirements, then either increase the retry threshold or reset the stored attempt count on every retry.
 
