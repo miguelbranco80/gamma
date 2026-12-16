@@ -548,11 +548,15 @@ From the repository root, after the compiler build and with Z3, TLC and process 
 
 ```sh
 compiler/bin/gamma review 04-bench/automatic/observatory.gamma --recover
-node --test 04-bench/automatic/after-loss.test.mjs
+node --test 04-bench/automatic/after-loss.test.mjs 04-bench/automatic/after-loss-audit.test.mjs
 node 04-bench/automatic/after-loss-corpus.mjs gamma-reports/after-loss
 ```
 
 When a camera exposure loses its reply, a mount alignment and a three-second sleep precede the first read. The [source check](../../compiler/bin/model/loss-proof.mjs) proves that its ticket equals the earlier plate. The [restart sample](../../compiler/bin/model/loss-samples.mjs) finds the actual issuing decision and the new dispatch. A changed query asks for a different ticket. The [independent camera](after-loss.test.mjs) exposes the plate twice when that query misses. Changing the camera's own SQL lookup also duplicates the exposure with unchanged Gamma. Sending the band as a ticket establishes a different equality. Only the application owner can choose between those meanings.
+
+A [separate audit](after-loss-audit.test.mjs) runs seven variants over all 27 triples of small inputs. The schedules use ordinary SQLite and a hand-written service, without consulting solver assignments or the generated crash search. All 405 claimed field comparisons agreed. The wrong choice of field was still provable. A retry that changes the plate also leaves future queries open, even though all 27 initial queries match.
+
+Thirteen nested-record variants each open four SQLite owners in succession. They interrupt two write replies and one intervening read reply by throwing in the adapter and reopening the database. Every later request is compared to **each** earlier interrupted write, including the reclaimed read. All 218 claimed equalities agreed across 91 request pairs. A final mutant changes a plate only on the second crash. The ordinary one-kill search saw matching requests, the source check left that field open, and the repeated interruptions exposed the change. These controls exercise particular schedules. They do not establish the correctness of the translation.
 
 The checker remembers one arbitrary issued write. A stay can retain that attempt. Entry retires it, including re-entry to the same state. The missing reply must match the live route. After the handler the original values survive as separate solver variables through arbitrarily many decisions. The [induction check](../../compiler/bin/model/induction.mjs) rejects any candidate equality that fails on a new issuance, a possible intervening step or a later send. `current/after-loss.smt2` checks the retained conjunction. Stable source expressions use a separate all-sites check. A repeated event name alone cannot identify an input occurrence.
 
