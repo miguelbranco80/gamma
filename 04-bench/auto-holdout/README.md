@@ -160,3 +160,29 @@ Give the frozen compiler only the source in a fresh directory, then both release
 ## A radio desk
 
 [Seventeen programs](radio/README.md) supply eight errors, three deliberate changes, five refactors and the original. The first comparison left three equivalent edits and two policy changes open. A [second reading](radio/README.md#second-run-at-582cd63) proved the five refactors and showed changes to the desk's actual display. The one-file verdicts were unchanged.
+
+## What did the short report leave out?
+
+We took 49 one-file inspections from the [locker and podcast](field/README.md) and [radio](radio/README.md) experiments. These familiar programs include 26 faulty changes, three originals, thirteen refactors and seven policy changes. Each reader received the same neutral instructions, hashed IDs in the same order, no answer key, source or owner requirements. Each could compare their own reports. One agent saw only the first version of `--brief`. Another saw only the full text.
+
+Choose `inspect` for a specific likely implementation mistake and identify the discrepancy. Choose `question` for a concrete unusual policy choice for the owner. Use `open` for everything else. The same difference can be welcome in one program and unwanted in another. There was no quota.
+
+| Reading | Lines excluding separators | Inspect among 26 faulty cases | Inspect among 23 others | Questions on all cases |
+| --- | ---: | ---: | ---: | ---: |
+| First short report | 353 | 9 | 0 | 21 |
+| Detailed report | 3,524 | 16 | 0 | 6 |
+
+The [recorded judgments](brief-readers.json) count **cases**, including one where both readers identified an overflow and the author objected to a late dispatch. The full reader saw a cancelled request after a successful handoff. The short reader noticed two one-millisecond changes that the full reader left as questions. Neither reading establishes author intent. Different agents can differ even on identical evidence. We have no measurement of human speed or accuracy.
+
+To reconstruct the reading material, use the prerequisites of both experiments and run from the root after `npm ci` and `npm run build:compiler`. The [formatter](reader.mjs) uses the current compiler for the short report and the stored CLI text for the full one. Run both on the same revision when comparing today's views. Give a new reader only one text file. Keep the index and [score](score-readers.mjs) private until they answer.
+
+```sh
+lab=04-bench/auto-holdout
+work="$(mktemp -d)"
+node "$lab/field/run.mjs" prepare "$work/field"
+node "$lab/field/run.mjs" single "$work/field"
+node "$lab/radio/prepare.mjs" "$work/radio/sealed"
+node "$lab/radio/review.mjs" single "$work/radio"
+node "$lab/reader.mjs" "$work/field" "$work/radio" "$work/reading"
+node "$lab/score-readers.mjs"
+```

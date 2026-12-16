@@ -420,3 +420,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 351. [One receipt, two answers](2026-12-16-one-receipt-two-answers.md) a direct reply and a matching lookup both opened the locker but printed different information.
 352. [The loop has two speeds](2026-12-16-the-loop-has-two-speeds.md) a wait can return after several different timeouts. The identity of a waiting caller matters too.
 353. [Which expression runs first?](2026-12-16-which-expression-runs-first.md) all 61 edits with matching results in the helper experiment now have proofs.
+354. [What a short report hides](2026-12-16-what-a-short-report-hides.md) two separate readers tried to spot mistakes with only one version of each program.

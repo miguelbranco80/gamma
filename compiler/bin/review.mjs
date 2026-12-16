@@ -43,6 +43,7 @@ import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
+import { brief } from "./model/brief.mjs";
 import { printReview } from "./model/review-text.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
@@ -304,7 +305,7 @@ async function review(files, recover) {
 
 try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
+    brief: { type: "boolean" }, json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
   } });
   requireThat([1, 2].includes(positionals.length), "Expected gamma review <program.gamma> or gamma review <before.gamma> <after.gamma>");
   report.files = positionals;
@@ -315,8 +316,9 @@ try {
 finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 if (out) {
   try { writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" }); }
-  catch (error) { report.error = error.message; report.status = "unverified"; }
+  catch (error) { report.error = error.message; report.status = "unverified"; out = undefined; }
 }
 if (args.includes("--json")) console.log(JSON.stringify(report, null, 2));
+else if (args.includes("--brief")) console.log(brief(report,out));
 else printReview(report, out);
 process.exitCode = exit[report.status] ?? 2;
