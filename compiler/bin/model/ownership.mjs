@@ -3,6 +3,7 @@
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { actions, advance, starts } from "./decision-model.mjs";
 import { compile, requireThat, same } from "./load.mjs";
+import { compareOrigins } from "./ownership-choice.mjs";
 import { confirm, follow } from "./ownership-store.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -10,6 +11,7 @@ import { program } from "./upgrade-store.mjs";
 const bounds = { depth: 8, decisions: 1024, replays: 16, arguments: 4, payloads: 3, replay: 0, elapsedMs: 86400000 };
 const key = (reply, s) => JSON.stringify([reply, s.state, s.line, s.ordinal]);
 const wire = slot => slot.split(".").map((k, i) => i && !k.startsWith("@") ? k : "value");
+const origin = p => [p.state, ...p.slots[0].slice(1)].join(".");
 
 function consistent({ sends, stays }, { slots, introduced }) {
   if (introduced || !sends.some(s => same(slots[0], wire(s.slot)))) return false;
@@ -39,6 +41,56 @@ async function search(compiler, file, digest, targets, report, gaps) {
   const pair = { plain: plain.machine, observed: build.observed[name], closes: build.observed.$releases };
   requireThat(pair.plain && pair.observed && Array.isArray(pair.closes), "Missing handle observer");
   report.digest = build.digest;
+  const bySite = new Map(targets);
+  const run = (stats, gaps, visit) => walk(p, pair, stats, gaps, (reply, close, history) => {
+    const id = key(reply, close);
+    const site = bySite.get(id);
+    return site && visit(site, history, id);
+  });
+  run(report, gaps, (row, history, id) => {
+    if (!targets.has(id)) return;
+    const proposal = follow(history);
+    // An equal-looking history can differ only in its ownership
+    // path. Keep looking after the first successful direct move.
+    if (!row.sample || proposal.introduced) {
+      report.replays++;
+      const sample = confirm(pair, history, proposal);
+      // Two nominal types can have the same representation.
+      const earlier = sample.introduced?.alsoClosed;
+      if (earlier) {
+        const id = key(earlier.reply, earlier);
+        earlier.resource = bySite.get(id)?.resource;
+      }
+      if (row.continuity.status === "carried" && !consistent(row.continuity, sample)) {
+        report.status = "disagreement";
+        report.error = "The committed handle path contradicts the source proof for " + row.reply;
+        row.sample = sample;
+        return true;
+      }
+      row.sample = sample;
+      if (sample.introduced) row.message = message(row, sample);
+      if (row.message || row.continuity.status === "carried") targets.delete(id);
+      return !targets.size;
+    }
+  });
+  if (report.error) return;
+  const choice = compareOrigins(report.sites, pair, run, consistent);
+  if (choice) report.choice = choice;
+  if (choice?.witness) {
+    const { reply, resource, paths, equalFields } = choice.witness;
+    choice.message = "The same " + reply.event.kind + " for #" + reply.event.attemptId +
+      " closed the " + resource + " originally in " + paths.map(origin).join(" or ") + "." +
+      (equalFields ? " Both had identical fields." : "");
+  }
+  if (choice?.status === "disagreement") {
+    report.status = "disagreement";
+    report.error = choice.error;
+  }
+}
+
+// The second search gets its own queue and budget. Finding a pair
+// cannot crowd out the confirmation of a different close site.
+function walk(p, pair, report, gaps, visit) {
   const steps = [];
   const observed = { ...p, machine: observe(pair, steps) };
   const todo = [{ path: [] }];
@@ -64,33 +116,7 @@ async function search(compiler, file, digest, targets, report, gaps) {
         const { closes } = steps[0];
         const history = [...path, { input, ...steps[0] }];
         if (closes.length === 1 && event?.attemptId !== undefined) {
-          const id = key(event.kind, closes[0]);
-          const row = targets.get(id);
-          if (row) {
-            const proposal = follow(history);
-            // An equal-looking history can differ only in its ownership
-            // path. Keep looking after the first successful direct move.
-            if (!row.sample || proposal.introduced) {
-              report.replays++;
-              const sample = confirm(pair, history, proposal);
-              // Two nominal types can have the same representation.
-              const earlier = sample.introduced?.alsoClosed;
-              if (earlier) {
-                const id = key(earlier.reply, earlier);
-                earlier.resource = report.sites.find(s => key(s.reply, s) === id)?.resource;
-              }
-              if (row.continuity.status === "carried" && !consistent(row.continuity, sample)) {
-                report.status = "disagreement";
-                report.error = "The committed handle path contradicts the source proof for " + row.reply;
-                row.sample = sample;
-                return;
-              }
-              row.sample = sample;
-              if (sample.introduced) row.message = message(row, sample);
-              if (row.message || row.continuity.status === "carried") targets.delete(id);
-              if (!targets.size) return;
-            }
-          }
+          if (visit(event.kind, closes[0], history)) return;
         }
         if (!next.observation.done && history.length <= bounds.depth) todo.push({ frame: next.frame, path: history });
       } catch (e) {
@@ -132,6 +158,12 @@ export function printOwnership(report, log = console.log) {
     ", the code always carries the whole handle from the issuing decision on fresh starts.");
   for (const s of changes.slice(0, 3)) log("  SQLite · " + s.message);
   if (changes.length) log("    Replies were simulated. Rebuilding a handle can be intentional.");
+  const c = report.choice;
+  if (c?.status === "replayed" && c.witness) {
+    log("  SQLite · " + c.message);
+    const route = p => (p.inputs.map(i => i.event.kind).join(" → ") || "no intervening input") + " → " + origin(p);
+    log("    Same claim and simulated reply · " + c.witness.paths.map(route).join(" · "));
+  } else if (c?.error) log("  Could not compare close paths. " + c.error);
   const open = report.sites.length - carried.length - changes.length;
   if (open) log("  No confirmed ownership result at " + open + " other close " + (open === 1 ? "site." : "sites."));
 }

@@ -791,6 +791,14 @@ The [source check](../../compiler/src/verify/forward/identity/continuity.rs) fol
 
 The [observer](../../compiler/bin/model/ownership-store.mjs) follows moves and validator copies within one generated decision. Across serialization it needs a unique location and checks the committed state, command, attempt and claim on a reopened store. The observer and plain executable must agree. The search tries up to 1,024 decisions through eight events after startup and 16 replays. It skips deferred deliveries, bound local workers and system crash or expiry answers. A missing sample is inconclusive. The stripped scheduler, payout and drain task had 4, 6 and 1 release sites respectively. All 11 had a source argument and a matching replay.
 
+### Which of two original handles did the answer close?
+
+Run `node --test 04-bench/automatic/ownership-choice.test.mjs`. The [pair of histories](../../compiler/bin/model/ownership-choice.mjs) holds the entire committed prefix, claimed call and timed reply fixed. In a two-ticket machine, reversing Arm and Switch after issue changed which **original** ticket the answer closed. Both tickets were present at issue. Even every field and the declared key can agree.
+
+Review records the two paths at `evidence.ownership.choice.witness`. The comparison follows the object through helper validations and its exact stored location between commits. It checks rows and claims before branching, then the actual received event and settlement on each path. The stores reopen before delivery. This is a store test without runner recovery. Either path might be correct. Moving one ticket temporarily and closing the same original does not count.
+
+The separate search has the same limits as the first. It skips cases with only one possible original location per reply and state. Failure to find a pair leaves uniqueness open.
+
 ### Which request fields match?
 
 A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.

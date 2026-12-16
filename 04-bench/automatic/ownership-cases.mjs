@@ -86,3 +86,33 @@ export const concurrent = stale.replace(" lanes(left, right)", "")
   .replace("on Desk.finish.right::Done => {", "else {")
   .replace("on Desk.finish.left::TimedOut => stay Waiting(s)", "")
   .replace("on Desk.finish.right::TimedOut", "on Desk.finish::TimedOut");
+
+export const twins = `module Twin
+version 1
+linear type Ticket { label: String }
+external Rack {
+  send readonly clear(label: String, timeout: Duration)
+    -> Cleared closes Ticket(label) | TimedOut
+}
+event { Switch }
+states v1 { Busy { left: Ticket, right: Ticket } Last(Ticket) terminal Done }
+machine Twin(order: String) uses Rack {
+  init() => {
+    send Rack.clear(order, timeout: 1s)
+    enter Busy { left: Ticket { label: order }, right: Ticket { label: order } }
+  }
+  state Busy(s) {
+    on Switch => stay Busy { left: s.right, right: s.left }
+    on Rack.clear::TimedOut => stay Busy(s)
+    on Rack.clear::Cleared => {
+      close s.left
+      send Rack.clear(s.right.label, timeout: 1s)
+      enter Last(s.right)
+    }
+  }
+  state Last(t) {
+    ignore Switch
+    on Rack.clear::TimedOut => { send Rack.clear(t.label, timeout: 1s) stay Last(t) }
+    on Rack.clear::Cleared => { close t enter Done }
+  }
+}`;

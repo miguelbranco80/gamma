@@ -62,12 +62,12 @@ export function follow(records) {
 
 const id = "held";
 const tables = ["envelopes", "outbox", "timers", "deferred_inbox", "consumed_events"];
-export function confirm(pair, path, proposal) {
+export function confirm(pair, path, proposal, captureIssue = false) {
   const root = mkdtempSync(join(tmpdir(), "gamma-handle-"));
   const records = [], trace = [], claims = new Map();
   const { plain, closes } = pair;
   const watched = observe(pair, records);
-  let now = 0, a, b;
+  let now = 0, a, b, issue;
   const open = (name, bootId) => new SqliteGammaStore({
     dbPath: join(root, name + ".sqlite"), bootId, nowMs: () => now,
   });
@@ -76,8 +76,25 @@ export function confirm(pair, path, proposal) {
     requireThat(same(result, fn(b, watched)), "The observer changed the SQLite execution");
     return result;
   };
-  const check = () => {
-    for (const table of tables) both(db => db.db.prepare("SELECT * FROM " + table + " ORDER BY rowid").all());
+  const check = () => tables.map(table =>
+    both(db => db.db.prepare("SELECT * FROM " + table + " ORDER BY rowid").all()));
+  const claimPending = () => {
+    const batch = both((db, m) => db.claimPendingOutbox(id, now, m.protocol.command));
+    for (const claim of batch) {
+      requireThat(!claims.has(claim.attemptId), "Duplicate claim");
+      claims.set(claim.attemptId, claim);
+    }
+  };
+  // For a pair of histories the worker must already own the request
+  // before the first intervening input. Include even the unrelated rows.
+  const capture = i => {
+    if (!captureIssue || i !== proposal.queued) return;
+    claimPending();
+    const claim = claims.get(proposal.command.attemptId);
+    const state = both(db => db.getState(id)).state;
+    requireThat(claim && both(db => db.ownsClaim(claim)) && same(state, path[i].step.nextState),
+      "Different ownership checkpoint");
+    issue = { atMs: now, trace: [...trace], claim, state, rows: check() };
   };
   try {
     closes.length = 0;
@@ -88,15 +105,12 @@ export function confirm(pair, path, proposal) {
     trace.push(initial.input);
     check();
     requireThat(records.length === 1 && same(records[0].step, initial.step), "Different initial decision");
+    capture(0);
     for (const [i, { input, step }] of path.entries()) {
       if (!i) continue;
       const event = { ...input.event };
       if (event.attemptId !== undefined) {
-        const batch = both((db, m) => db.claimPendingOutbox(id, now, m.protocol.command));
-        for (const claim of batch) {
-          requireThat(!claims.has(claim.attemptId), "Duplicate claim");
-          claims.set(claim.attemptId, claim);
-        }
+        claimPending();
         const claim = claims.get(event.attemptId);
         requireThat(claim && claim.kind === event.kind.split("::")[0] && claim.claimGen === event.claimGen,
           "Wrong claim identity");
@@ -126,6 +140,7 @@ export function confirm(pair, path, proposal) {
         same(saved.closes, path[i].closes) && same(both(db => db.getState(id)).state, saved.step.nextState),
         "Committed history differed from the planned steps");
       trace.push({ atMs: now, event });
+      capture(i);
     }
     const final = trace.at(-1).event;
     const row = both(db => db.db.prepare("SELECT * FROM outbox WHERE instance_id = ? AND attempt_id = ?")
@@ -135,7 +150,8 @@ export function confirm(pair, path, proposal) {
       "The original attempt did not settle");
     const actual = follow(records);
     requireThat(same(actual, proposal), "Different handle provenance on replay");
-    return { ...actual, trace, restarted: true, claimGen: final.claimGen, nextState: records.at(-1).step.nextState.tag };
+    return { ...actual, trace, restarted: true, claimGen: final.claimGen, nextState: records.at(-1).step.nextState.tag,
+      ...(issue && { issue }) };
   } finally {
     a?.close(); b?.close();
     rmSync(root, { recursive: true, force: true });

@@ -447,3 +447,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 378. [A timeout is a different path from losing the owner](2026-12-16-timeout-and-owner-change.md) one example adds one only under a new owner. Two matching proofs now require two pairs of executions.
 379. [One receipt in particular](2026-12-16-only-one-receipt.md) Z3 supplied the missing reference. Both deliveries had to run and commit before review showed a difference.
 380. [Six thousand decisions and no booking](2026-12-16-printing-without-a-booking.md) another agent supplied a print desk and 22 edits. The one-file and comparison results fell well short.
+381. [Which original ticket did the reply close?](2026-12-16-which-original-ticket.md) the same handoff and answer can close different original tickets, even when every field agrees.
