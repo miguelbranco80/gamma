@@ -36,6 +36,7 @@ import { needsReleaseReplay, releaseWitnesses } from "./model/release-witness.mj
 import { upgrade } from "./model/upgrade.mjs";
 import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
+import { compareGuards } from "./model/guard-review.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { printReview } from "./model/review-text.mjs";
 
@@ -175,6 +176,7 @@ async function review(files, recover) {
       const histories = await retainedValues(compiler, files, validators);
       if (histories) e.validatorHistories = histories;
     }
+    await compareGuards(compiler,files,e,out);
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
@@ -229,6 +231,10 @@ async function review(files, recover) {
     report.error = "A claimed write field equality disagrees with SQLite.";
     return "failed";
   }
+  if (e.guardAdmission?.status === "disagreement") {
+    report.error = "The generated exchange guard contradicts its model.";
+    return "failed";
+  }
   if (e.validators?.status === "disagreement") {
     report.error = "A validator model disagrees with a generated validator or public input.";
     return "failed";
@@ -246,7 +252,7 @@ async function review(files, recover) {
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
-  if (e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
@@ -267,6 +273,7 @@ async function review(files, recover) {
   }
   // A proof of the common decisions can settle a syntactic change, e.g.
   // cents / 100 and (cents / 10) / 10. Keep its source differences visible.
+  if (e.guardAdmission?.status === "loss") return "review";
   if (report.changes.some(x => x.basis !== "source" || e.proof.status !== "proved")) return "review";
   if (e.proof.status === "proved" && e.proof.enforcement === "included"
       && e.proof.proven.includes("freshDecisionEquivalence")) return "preserved";

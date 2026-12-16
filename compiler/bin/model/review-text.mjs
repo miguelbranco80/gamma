@@ -15,6 +15,7 @@ import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printRecurrence } from "./recurrence.mjs";
+import { printGuards } from "./guard-review.mjs";
 import { printAnswers } from "./answer-text.mjs";
 import { printWriteOutcomes } from "./write-outcomes.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
@@ -393,6 +394,7 @@ function compare(r, e) {
   }
   printChanges(r);
   if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
+  printGuards(e,value);
   if (e.proof && !c && !e.sourceReplay?.change) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
@@ -407,7 +409,7 @@ function compare(r, e) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
   if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change) &&
-      e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {
+      e.guardHistories?.status !== "changed" && e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {
     if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
@@ -419,7 +421,7 @@ function compare(r, e) {
     }
   }
   console.log(e.upgrade ? "  Upgrade samples cover selected histories only." :
-    e.validatorHistories?.status === "changed" ? "  Targeted SQLite restarts only. Adapter replies are simulated." :
+    e.validatorHistories?.status === "changed" || e.guardHistories?.status === "changed" ? "  Targeted SQLite restarts only. Adapter replies are simulated." :
     "  No live upgrade was exercised in this comparison.");
 }
 

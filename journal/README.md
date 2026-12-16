@@ -399,3 +399,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 330. [Which request did this answer?](2026-12-16-the-request-that-was-answered.md) mark a live attempt and follow its values through intervening inputs.
 331. [How late can the next alarm be?](2026-12-16-latest-alarm.md) separate repeated resets with a fixed cutoff from a caller that can keep renewing an alarm.
 332. [The room that became inadmissible](2026-12-16-which-old-requests.md) compare admission of commands and replies across two releases with the same public signatures.
+333. [Booked, but still reserving](2026-12-16-booked-but-still-reserving.md) restore an actual ticket before deciding that a guard change breaks existing work.

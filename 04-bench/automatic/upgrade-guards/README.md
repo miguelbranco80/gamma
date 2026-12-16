@@ -29,3 +29,20 @@ The [scalar encoding](../../../compiler/src/refine/scalar/guards.rs) tracks inte
 Equality requires a positive example and exclusion of both differences. An empty old domain, an unsupported value, different builds or a solver limit leave the question open. This check targets scalar values and flat records. It excludes local ports and rules about an outstanding local queue.
 
 The old program might never send a value its own rules permit. Protocol admission by itself cannot establish a failed upgrade. The generated guards also say nothing about which reply the service actually returns.
+
+## Can the old machine really send that value?
+
+Run `node --test 04-bench/automatic/upgrade-guards/history.test.mjs` to exercise the real runner, including a saved command and an answer in flight. Here is the startup failure from the root after the setup above.
+
+```sh
+old=04-bench/exp6-first-use/rooms/main.gamma
+work="$(mktemp -d)"
+sed 's/place == room/place == room \&\& place != "X-73125"/' "$old" > "$work/next.gamma"
+compiler/bin/gamma review "$old" "$work/next.gamma" --out "$work/review"
+```
+
+The expected outcome is `CHANGED` with exit 1. See `evidence.guardAdmission.checks` for the Z3 answers and replay each script in `guards/` under the output directory. Compare in the order common, lost, added. A typed loss without a saved example calls for review. A change can have another reason, such as a directly observed difference on fresh inputs.
+
+For each lost tuple the [restart check](../../../compiler/bin/model/guard-history.mjs) tries to produce the exact old command by running the previous build. It closes SQLite, copies the file and reopens one copy with each build. A witness in `evidence.guardHistories` must match the original context, body, clock settings and attempt. A rejected reply must leave the same claim open. Both runs repeat from scratch. Limits include six targets, 16 prefixes per target and a depth of three. Only ordinary replies are supplied. The check uses synthetic replies and runs a single machine.
+
+The [separate API test](history.test.mjs) uses the room service’s supplied local Calendar. Two copies of one saved ticket both reserve the slot for Ada. One reports `Booked`. A new rule refuses the other confirmation and the ticket remains `Reserving`. Adding a guard to an old service that already sends matching rooms illustrates the opposite case. Its old validator allowed a different room. The old code never produces that particular mismatch in the experiment.
