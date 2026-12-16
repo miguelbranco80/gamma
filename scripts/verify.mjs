@@ -515,6 +515,8 @@ try {
       "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-pair.test.mjs");
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
       "04-bench/automatic/initial.test.mjs");
+    gate("Lean repetition of the recorded service decisions", process.execPath, "--test",
+      "04-bench/automatic/iteration-lean.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs",

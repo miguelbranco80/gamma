@@ -344,3 +344,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 275. [Which payment finished?](2026-12-16-which-payment-finished.md) follow the head of a batch as precisely as its optional tail.
 276. [How long is a message?](2026-12-16-how-long-is-a-message.md) keep a string limit separate from the meaning of a payment key.
 277. [Can it repeat?](2026-12-16-can-it-repeat.md) check the decision that makes another turn possible.
+278. [A fresh ID every turn](2026-12-16-a-fresh-id-every-turn.md) check the induction argument about repeating decisions in Lean.

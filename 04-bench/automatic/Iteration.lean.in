@@ -1,0 +1,136 @@
+-- Captured Gamma decisions. A numeric key represents a complete saved
+-- value and request, excluding only the delivery ID. An answer key is
+-- the exact operation and reply. Trust the extraction of those values,
+-- the independence flags and the recorded transitions from the program.
+-- No transport, physical clock, storage or recipient is represented.
+inductive Source where
+  | fresh
+  | incoming
+  | clock
+  | literal (n : Nat)
+
+structure Edge where
+  input : Nat
+  answer : Nat
+  output : Nat
+  issued : Source
+  allocations : Nat
+  requests : Nat
+  extra : Nat
+  readsId : Bool
+  readsClock : Bool
+  cancels : Bool
+
+def follows (e : Edge) (s : Nat) : Bool :=
+  e.input == s && e.allocations == 1 && e.requests == 1 && e.extra == 0 &&
+  !e.readsId && !e.readsClock && !e.cancels
+
+def closedFrom (s : Nat) : List Edge → Option Nat
+  | [] => some s
+  | e :: es =>
+    if follows e s then
+      match e.issued with
+      | .fresh => closedFrom e.output es
+      | _ => none
+    else none
+
+def issue (a : Source) (now id : Nat) : Nat :=
+  match a with
+  | .fresh => id + 1
+  | .incoming => id
+  | .clock => now
+  | .literal n => n
+
+structure Receipt where
+  attempt : Nat
+  answer : Nat
+
+structure Result where
+  live : Nat
+  pending : Nat
+  settled : List Receipt
+
+def run (clock : Nat → Nat) (s id : Nat) : List Edge → Option Result
+  | [] => some ⟨s, id, []⟩
+  | e :: es =>
+    if follows e s then
+      match run clock e.output (issue e.issued (clock id) id) es with
+      | none => none
+      | some r => some { r with settled := ⟨id, e.answer⟩ :: r.settled }
+    else none
+
+-- This schedule labels each answer with a strictly consecutive ID.
+def schedule (id : Nat) : List Edge → List Receipt
+  | [] => []
+  | e :: es => ⟨id, e.answer⟩ :: schedule (id + 1) es
+
+def turns (es : List Edge) : Nat → List Edge
+  | 0 => []
+  | n + 1 => es ++ turns es n
+
+private theorem one (es : List Edge) (s t : Nat) (ok : closedFrom s es = some t)
+    (clock : Nat → Nat) (id : Nat) :
+    run clock s id es = some ⟨t, id + es.length, schedule id es⟩ := by
+  induction es generalizing s id with
+  | nil =>
+    have st : s = t := Option.some.inj ok
+    rw [st]
+    rfl
+  | cons e es ih =>
+    unfold closedFrom at ok
+    unfold run
+    cases h : follows e s with
+    | false => rw [h] at ok; contradiction
+    | true =>
+      rw [h] at ok
+      cases k : e.issued <;> rw [k] at ok
+      · have tail := ih e.output ok (id+1)
+        rw [List.length_cons, ← Nat.add_assoc, Nat.add_right_comm]
+        change (match run clock e.output (id+1) es with
+          | none => none
+          | some r => some { r with settled := ⟨id, e.answer⟩ :: r.settled }) = _
+        rw [tail]
+        rfl
+      all_goals contradiction
+
+private theorem append (xs ys : List Edge) (s t u : Nat)
+    (a : closedFrom s xs = some t) (b : closedFrom t ys = some u) :
+    closedFrom s (xs ++ ys) = some u := by
+  induction xs generalizing s with
+  | nil =>
+    have st : s = t := Option.some.inj a
+    rw [st]
+    exact b
+  | cons e xs ih =>
+    unfold closedFrom at a
+    rw [List.cons_append]
+    unfold closedFrom
+    cases h : follows e s with
+    | false => rw [h] at a; contradiction
+    | true =>
+      rw [h] at a
+      cases k : e.issued <;> rw [k] at a
+      · exact ih e.output a
+      all_goals contradiction
+
+private theorem countAppend (xs ys : List Edge) :
+    (xs ++ ys).length = ys.length + xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons e xs ih => rw [List.cons_append,List.length_cons,List.length_cons,ih]; rfl
+
+private theorem repeatable (es : List Edge) (s : Nat) (ok : closedFrom s es = some s)
+    (n id : Nat) (clock : Nat → Nat) :
+    run clock s id (turns es n) = some ⟨s, id + n * es.length, schedule id (turns es n)⟩ := by
+  have loops : closedFrom s (turns es n) = some s := by
+    induction n with
+    | zero => rfl
+    | succ k ih => exact append es (turns es k) s s s ok ih
+  have count : (turns es n).length = n * es.length := by
+    clear loops
+    induction n with
+    | zero => rw [Nat.zero_mul]; rfl
+    | succ k ih =>
+      rw [turns,countAppend,ih,Nat.succ_mul]
+  rw [← count]
+  exact one (turns es n) s s loops clock id

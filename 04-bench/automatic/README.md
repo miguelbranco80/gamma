@@ -253,6 +253,22 @@ An [independent compiler pass](../../compiler/src/refine/scalar/induction/ambien
 
 [Independent tests](iteration.test.mjs) enumerate 64 transition tables with three live values and one exit. With the exact starting point and period as hints, all 38 cycles closed and all 26 finite programs stopped. The driver also checked each decision across 760 actual dispatches while advancing the clock. A control stops at attempt six and gets no proof even though it repeats twice on SQLite.
 
+### Does the repetition argument survive a separate proof?
+
+The [Lean experiment](Iteration.lean.in) checks the extracted transition table independently of the loop search. With Lean 4.22.0 on PATH or `LEAN` set to its executable, the built compiler, Node 24, Z3 and TLC, run the following from the root.
+
+```sh
+out=$(mktemp -d)
+file=04-bench/exp5-publish/indexer.gamma
+compiler/bin/gamma review "$file" --out "$out/run"
+node 04-bench/automatic/iteration-lean.mjs "$file" "$out/run/report.json" "$out/proof"
+node --test 04-bench/automatic/iteration-lean.test.mjs
+```
+
+Inspect `tables.json`, `Iteration.lean`, `lean.log` and `report.json` under `"$out/proof"`. The [extractor](iteration-lean.mjs) reruns each recorded decision and interns all its live data before and after. The generated theorem quantifies over a natural starting ID, any number of repetitions and an arbitrary clock function. The live configuration comes back, the pending ID increases by repetitions times period and every recorded answer settles under the next consecutive ID. This is an abstract machine with natural numbers. The compiler, extraction and input independence analysis remain trusted. SQLite supplies separate evidence of reachability.
+
+The [test](iteration-lean.test.mjs) checked twelve theorems with no reported axioms. It then bypassed the JavaScript checker and changed ten transition tables directly. Lean rejected each one, including a request reusing the incoming ID and an extra effect.
+
 ## Which call answered?
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. Interchangeable [reads in batches](bounds/bounds.test.mjs) can share the same handler when issued on entry. A new handler that clears a checklist after only one answer can still have exactly the same names as the old one. The [count of prerequisites](#what-has-to-happen-first) distinguishes them. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
