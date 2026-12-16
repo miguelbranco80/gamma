@@ -330,7 +330,8 @@ function printSourceReplay(change) {
   if (!change) return;
   console.log("  SQLite ·", change.path, value(change.before), "→", value(change.after),
     "after", change.sharedInputs, "shared inputs.");
-  for (const { init, event, atMs } of change.inputs) {
+  for (const { init, event, atMs, claimAtMs } of change.inputs) {
+    if (claimAtMs !== undefined) console.log("    " + duration(claimAtMs), "start pending requests");
     const data = init ?? event?.payload;
     console.log("    " + duration(atMs), (event?.kind ?? "start") + (data === undefined ? "" : " " + value(data)));
   }

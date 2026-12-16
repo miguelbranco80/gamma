@@ -66,6 +66,15 @@ function difference(a, b, x, y, translate, gaps) {
     if (p.operation !== q.operation || p.kind !== q.kind) effects.push("true");
     else {
       const changes = fields(p.fields, q.fields, p.shape, q.shape);
+      // The runner consumes these arguments outside the request body.
+      // Target a different clock or timeout only when both commands run.
+      for (const field of ["safeUntil","timeout"]) {
+        const x = p[field], y = q[field];
+        if (x === null || y === null) gaps.add("unknown request timing");
+        else if (x === undefined || y === undefined) {
+          if (x !== y) changes.push("true");
+        } else changes.push(neq(old(x),y));
+      }
       effects.push(neq(old(p.when),q.when));
       if (changes.length) effects.push(and([old(p.when),q.when,or(changes)]));
     }

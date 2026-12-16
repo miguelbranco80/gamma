@@ -293,8 +293,18 @@ impl Plan<'_> {
                 } => {
                     let mut fields = Env::new();
                     let mut outgoing = Shape::new();
+                    let mut timing = String::new();
                     for arg in args {
                         if !local && matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
+                            // The runner consumes these separately from the payload.
+                            // Distinguish an opaque expression from an absent cutoff.
+                            let key = codegen_ts::to_camel(&arg.param.name);
+                            let value = self
+                                .scalar(&route.env, arg.value)
+                                .filter(|v| v.kind == Kind::Number)
+                                .map(|v| string(&v.term))
+                                .unwrap_or_else(|| "null".into());
+                            timing.push_str(&format!(r#","{key}":{value}"#));
                             continue;
                         }
                         let key = format!("sent.{}", arg.param.name);
@@ -309,7 +319,7 @@ impl Plan<'_> {
                         "write"
                     };
                     route.sends.push(format!(
-                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}},"shape":{{{}}}}}"#,
+                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}},"shape":{{{}}}{timing}}}"#,
                         string(key),
                         string(guard),
                         terms(&fields),

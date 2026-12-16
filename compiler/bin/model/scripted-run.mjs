@@ -93,8 +93,16 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     event.claimGen = 2;
   }
   async function step(input) {
-    const { atMs, event, init } = input;
+    const { atMs, event, init, claimAtMs } = input;
     requireThat(atMs >= now && (!init || atMs === startMs), "Unexpected simulated clock");
+    // A queued group need not reach its adapters at commit time. Delay
+    // the actual pump, never the timeout on an already claimed request.
+    if (claimAtMs !== undefined) {
+      requireThat(Number.isSafeInteger(claimAtMs) && now <= claimAtMs && claimAtMs <= atMs &&
+        !init && event?.attemptId && !event.timerId && !event.kind.endsWith("::Expired") &&
+        !outstanding.has(event.attemptId), "Invalid scheduled claim");
+      now = claimAtMs;
+    }
     const start = trace.length;
     let delivered = event;
     if (init) runner.create(id, init);
@@ -106,6 +114,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     } else if (event.attemptId) {
       await claim([event]);
       const request = outstanding.get(event.attemptId);
+      if (claimAtMs !== undefined) requireThat(request.sent === claimAtMs, "Different adapter start time");
       const tag = event.kind.split("::")[1];
       if (witness && tag === "TimedOut" && witness.nextRead) {
         await retryRead(witness.nextRead, atMs);
@@ -138,7 +147,9 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       if (witness) requireThat(result.accepted, "Caller event rejected");
     }
     check();
-    return { steps: trace.slice(start), delivered: init ? { init } : { event: delivered } };
+    const answer = init ? { init } : { event: delivered };
+    if (claimAtMs !== undefined) answer.claimAtMs = claimAtMs;
+    return { steps: trace.slice(start), delivered: answer };
   }
   async function finish(lateAnswers = false) {
     for (const request of outstanding.values()) {

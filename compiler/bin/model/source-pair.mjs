@@ -14,6 +14,27 @@ import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, literals: 64, pairs: 512, values: inputValues, decisions: 512, replays: 24 };
 
+// A single pump claims the pending group. For consecutive ordinary
+// replies, try the earliest dispatch at which *all* would beat their
+// timeouts. Earlier answers may have to move too. This is a candidate
+// schedule only. Re-evaluate guards and let both stores run the pump.
+function schedules(inputs,steps,index,frame) {
+  if (!inputs[0]?.event?.attemptId) return inputs;
+  const pending = frame.pending.slice();
+  let claimAtMs = frame.now;
+  for (const { event, fields } of steps.slice(index)) {
+    const [kind,tag] = event.split("::");
+    if (!tag || ["Expired","TimedOut","UncertainCrash"].includes(tag)) break;
+    const i = pending.findIndex(c => c.kind === kind);
+    if (i === -1) break;
+    const [command] = pending.splice(i,1);
+    claimAtMs = Math.max(claimAtMs,fields.now - command.timeoutMs + 1);
+  }
+  if (claimAtMs <= frame.now) return inputs;
+  const delayed = inputs.map(i => ({ ...i, claimAtMs, atMs:Math.max(i.atMs,claimAtMs) }));
+  return [...delayed,...inputs];
+}
+
 async function replay(previous,current,proposal,result,gaps,tried) {
   const { steps, target, digest } = proposal;
   const x = result.explored;
@@ -21,7 +42,7 @@ async function replay(previous,current,proposal,result,gaps,tried) {
     const step = steps[index];
     const inputs = inputsFor(current, step, frame, gaps);
     if (!inputs.length) gaps.add("no matching input");
-    for (const input of inputs) {
+    for (const input of schedules(inputs,steps,index,frame)) {
       if (x.decisions >= bounds.decisions || x.replays >= bounds.replays) {
         gaps.add("execution budget"); return;
       }
