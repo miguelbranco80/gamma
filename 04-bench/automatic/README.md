@@ -1157,6 +1157,16 @@ This uses every incoming route even when example search has a smaller path budge
 
 Run `node --test 04-bench/automatic/view-safety.test.mjs`. In each of twelve programs, creation can save a multiple of three from zero through nine. An update can save one more than any of those. Among the twelve possible numbers subtracted from the divisor, four can never turn it into zero. The [tests](view-safety.test.mjs) exercise four starts and all sixteen one-update cases per program. All four proofs and eight real failures agree with these independent results. Erasing one assignment from the analysis invalidates the corresponding proof.
 
+### Can a check at startup protect a later read?
+
+The bill in the [read test](view-replay.test.mjs) is unreadable for quantity 411. Add the executable rule `enforce admitted on Meter.check(q) => q != 411`. If that request really uses the order quantity on every start, a later `Known` reply cannot produce the unreadable bill. Changing the request to use another field loses the guarantee.
+
+Run `node --test 04-bench/automatic/view-guards.test.mjs`. The [startup check](../../compiler/bin/model/initial-guards.mjs) keeps each route, including any that send nothing. Each request uses its own arguments. Only immutable context passes to a later decision. A new event setting the amount is free to supply 411. Each text literal receives one number across **all** the launch rules. Otherwise one rule's `"cold"` and another's `"hot"` might accidentally mean the same thing.
+
+A result under `safety.checks[].proof.requiresStartGuards` requires enforcement in the running program. Inspect `safety.startGuards` for the assumed requests, fields and one independently accepted SQLite launch. An open read gets a second search when the first example failed a guard. The second search has the same bounds and its own counts at `withStartGuards`. It still requires an actual committed result and failed read. No proof follows from a failed search. Startup rules with text joins or local queues, rules on later sends and replies, and migrations can leave questions open.
+
+The [finite test](view-guards.test.mjs) tried 50 launches in each of nine programs. Of 309 admitted launches, 57 produced a failing read on the chosen continuation. The check proved four versions safe and reproduced all four kinds of failure. The ninth rejected every launch. Two rules on a single string supplied a separate control where only `"cold"` reproduces the failure.
+
 ### Can the solver find a failing input?
 
 Run `node --test 04-bench/automatic/expression-replay.test.mjs`. In [the weighing example](expression-replay.test.mjs), an ordinary sample of 40 decisions found no error. The [search](../../compiler/bin/model/source-prefix.mjs) chose an initial weight strictly between 12,000 and 12,346, a second value of 35,434 and a final submission of 34,567. The two submissions sum to 70,001. That opens the guard, then the divisor is zero. An independent run reproduced the failure, checked that the failed step rolled back and supplied another value that succeeded.

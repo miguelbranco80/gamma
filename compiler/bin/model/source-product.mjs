@@ -18,12 +18,12 @@ const side = obj => Object.fromEntries(Object.entries(obj).filter(([k]) => saved
 // Integers representing strings have meaning only in their source file.
 // Extend each list by all missing literals from the other, then translate
 // the old numbers into the new ones. All remaining atoms map to themselves.
-export function atoms(a,b,limit) {
+export function atoms(a,b,limit,namespace = old) {
   const strings = [...new Set([...b,...a])];
   requireThat(strings.length <= limit, "Too many distinct string literals for paired search");
   const ordinals = [...new Set([...a,...b])].map(s => strings.indexOf(s));
   function translate(term, type) {
-    const x = old(term);
+    const x = namespace(term);
     if (type !== "String") return x;
     return ordinals.reduceRight((rest,j,i) =>
       i === j ? rest : "(ite " + eq(x,i) + " " + j + " " + rest + ")", x);

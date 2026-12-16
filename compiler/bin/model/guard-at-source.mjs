@@ -57,7 +57,7 @@ function question(plan,target,out,index,until) {
   return row;
 }
 
-function launch(p,fresh,input,checks) {
+export function launch(p,fresh,input,checks=[]) {
   if (!valid(p,input)) return;
   let decided,blocked;
   try { decided=decision(p,undefined,input); }

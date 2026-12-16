@@ -1,5 +1,6 @@
 // Use source conditions to propose concrete input sequences. These
-// formulas deliberately omit the queue, guards and local worker state.
+// formulas omit the queue and local worker state. A caller can supply
+// necessary startup conditions to refine an otherwise rejected input.
 // A model is only a test input. An unsatisfiable query proves nothing
 // about paths beyond this search or the reachability of the goal.
 import { spawnSync } from "node:child_process";
@@ -116,8 +117,9 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, r
   explored.paths = paths.length;
   if (!paths.length) { gaps.add("no prefix"); return; }
   const max = Math.max(...paths.map(p => p.length));
-  requireThat(max * plan.smt.length <= bounds.bytes, "Source path header too large");
-  const head = Array.from({ length: max }, (_,i) => rename(plan.smt, i));
+  const start = plan.startConditions ?? "";
+  requireThat(max * plan.smt.length+start.length <= bounds.bytes, "Source path header too large");
+  const head = Array.from({ length: max }, (_,i) => rename(i===0 ? plan.smt+start : plan.smt, i));
   const queries = paths.map(p => query(p, plan, bounds));
   // A second, earlier decision may supply a request field needed to
   // exercise this target. This only narrows candidate test inputs.

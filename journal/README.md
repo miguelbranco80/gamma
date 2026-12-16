@@ -488,3 +488,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 419. [Which destination did we save?](2026-12-16-which-destination-did-we-save.md) payout and the scheduler remember the choice through cleanup.
 420. [Which ticket supplied the label?](2026-12-16-which-ticket-supplied-the-label.md) a key can match even when the request reads one handle and closes another.
 421. [A review that can finish](2026-12-16-a-review-that-can-finish.md) the hosted run ran out of time, and a local test missed a stronger verdict.
+422. [One number, two inputs](2026-12-16-one-number-two-inputs.md) a guard on the wrong field can hide a failing read from sampling.

@@ -5,13 +5,14 @@ import { ContractError, sameValue as same } from "../../../runtime/src/index.ts"
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
+import { initialGuards } from "./initial-guards.mjs";
 import { and } from "./induction-logic.mjs";
 import { requireThat } from "./load.mjs";
 import { checkCommands } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
-import { viewSafety,viewSites } from "./view-safety.mjs";
+import { viewSafety,viewSites,guardedViews } from "./view-safety.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
@@ -67,7 +68,7 @@ async function confirm(p, path, view, expected) {
   }, { startMs: path[0].input.atMs });
 }
 
-async function exercise(compiler, file, plan, targets, result, gaps) {
+async function exercise(compiler, file, plan, targets, result, gaps, initial) {
   let p, fresh;
   const stats = result.explored;
   const full = () => stats.decisions >= bounds.decisions || stats.replays >= bounds.replays;
@@ -112,7 +113,8 @@ async function exercise(compiler, file, plan, targets, result, gaps) {
       } catch (e) { gaps.add(e.message.slice(0,128)); }
     }
   }
-  const search = { ...plan, smt: plan.smt + plan.snapshots.smt, strings: plan.snapshots.strings };
+  const search = { ...plan, smt: plan.smt + plan.snapshots.smt, strings: initial?.strings ?? plan.snapshots.strings,
+    startConditions: initial?.header };
   for (const proposal of proposals(search, targets, result, gaps, bounds)) {
     if (!p) {
       p = await enforcedProgram(compiler, file);
@@ -126,12 +128,14 @@ async function exercise(compiler, file, plan, targets, result, gaps) {
   }
 }
 
+const statistics = () => ({ paths:0, satisfiable:0, assignments:0, decisions:0, rejected:0, guarded:0, reads:0, replays:0 });
+
 export async function viewReplay(compiler, file, proof, out) {
   const open = proof?.snapshotEvaluation?.sites?.filter(s => s.status === "open" && /^view v\d+$/.test(s.event));
   if (!open?.length || proof.status !== "proved") return;
   const gaps = new Set();
   const result = { status: "unverified", bounds, open: open.length,
-    explored: { paths: 0, satisfiable: 0, assignments: 0, decisions: 0, rejected: 0, guarded: 0, reads: 0, replays: 0 },
+    explored: statistics(),
     scope: "Generated views on fresh SQLite snapshots with executable guards. Simulated clock and replies. No upgrades or real services.",
     limits: "The target guides input selection. Another calculation in the same view can fail. No failure in this search does not prove safety." };
   try {
@@ -141,12 +145,30 @@ export async function viewReplay(compiler, file, proof, out) {
     // the replay budget. Still try to reproduce a failure independently.
     result.safety = viewSafety(plan,sites,out);
     await exercise(compiler, file, plan, goals(sites,gaps), result, gaps);
+    if (!result.firstFailure && result.safety.checks.some(c=>c.reason==="A possible write remains")) {
+      try {
+        const guarded = await initialGuards(compiler,file,plan,await enforcedProgram(compiler,file));
+        if (guarded) {
+          guardedViews(result.safety,plan,sites,out,guarded);
+          // Keep the original independent probes. A solver can choose
+          // the same value for two inputs even when the guard refuses it.
+          const unresolved = sites.filter((s,i)=>result.safety.checks[i]?.status!=="proved");
+          if (unresolved.length && result.explored.guarded) {
+            const retry = {explored:statistics()};
+            result.withStartGuards = retry.explored;
+            await exercise(compiler,file,plan,goals(unresolved,gaps),retry,gaps,guarded);
+            if (retry.firstFailure) result.firstFailure=retry.firstFailure;
+          }
+        }
+      } catch(e) { gaps.add(e.message.slice(0,140)); }
+    }
     if (result.firstFailure) {
       const {target} = result.firstFailure;
       for (const check of result.safety.checks) if (check.target===target && check.status==="proved")
         check.status="disagreement";
     }
-    result.status = result.firstFailure ? "failed" : result.explored.reads ? "sampled" : "no-replay";
+    result.status = result.firstFailure ? "failed" :
+      result.explored.reads || result.withStartGuards?.reads ? "sampled" : "no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }

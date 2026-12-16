@@ -112,6 +112,9 @@ test("guards, input filters and a rollback cannot supply a committed read failur
   const blocked=await guarded.read();
   assert.ok(blocked.explored.guarded>0);
   assert.equal(blocked.status,"no-replay");
+  assert.equal(blocked.safety.checks[0].status,"proved");
+  assert.equal(blocked.safety.checks[0].proof.requiresStartGuards,true);
+  assert.equal(blocked.safety.startGuards.sites[0].operation,"Meter.check");
   const candidate=text=>bill.replace("resume quantity","resume "+text);
   const filtered=await fixture(t,candidate("if quantity == 411 { 0 } else { quantity }")).read();
   assert.equal(filtered.status,"no-replay");

@@ -22,7 +22,7 @@ export function viewSites(plan,open) {
   });
 }
 
-function check({target,read,site,routes,tag},plan,out,index,until) {
+function check({target,read,site,routes,tag},plan,out,index,until,initial) {
   const row={target,paths:routes.length,status:"open"};
   try {
     requireThat(performance.now()<until,"View check budget exhausted");
@@ -30,6 +30,7 @@ function check({target,read,site,routes,tag},plan,out,index,until) {
     requireThat(!site.text,"String length needs a separate condition");
     const conditions=routes.map(({h,r})=>{
       const terms=[h.domain,h.valid,r.when,read.domain,site.when];
+      if (initial) terms.push(initial.link(h));
       requireThat(terms.every(x=>typeof x==="string" && x.length),"Incomplete incoming conditions");
       // Only direct primitive cells. Nested sum payloads may have
       // arbitrary contents when the containing alternative is absent.
@@ -42,7 +43,7 @@ function check({target,read,site,routes,tag},plan,out,index,until) {
     const active=or(conditions);
     const script="; "+target.label+" at line "+target.line+". Fresh decisions only.\n"+
       "; Any possible write, then any possible write followed by failure.\n"+
-      plan.smt+plan.snapshots.smt+test(active)+test(and([active,"(not "+site.safe+")"]));
+      plan.smt+plan.snapshots.smt+(initial?.header??"")+test(active)+test(and([active,"(not "+site.safe+")"]));
     const answers=solve(script,limits,2500).split("\n");
     requireThat(answers.length===2 && answers.every(a=>a==="unsat" || a==="sat"),"Incomplete solver response");
     if (answers[0]!=="sat" || answers[1]!=="unsat") {
@@ -50,6 +51,7 @@ function check({target,read,site,routes,tag},plan,out,index,until) {
       return row;
     }
     row.proof={digest:hash(script),expected:answers};
+    if (initial) row.proof.requiresStartGuards=true;
     if (out) {
       row.proof.file="view-writes-"+index+".smt2";
       writeFileSync(join(out,row.proof.file),script,{flag:"wx"});
@@ -65,4 +67,12 @@ export function viewSafety(plan,sites,out) {
   return {digest:plan.digest,checks,bounds:limits,skipped:sites.length-checks.length,
     scope:"The listed calculations after successful fresh decisions over validated inputs. No old rows, migration or recipient effects.",
     limits:"Assumes the compiler, scalar and snapshot projections, and Z3. A possible assignment may never reach storage."};
+}
+
+export function guardedViews(report,plan,sites,out,initial) {
+  const until=performance.now()+limits.ms;
+  report.startGuards=initial.evidence;
+  report.limits+=" Guarded proofs additionally require the startup request checks and immutable context to agree with execution.";
+  report.checks=report.checks.map((row,i)=>row.reason==="A possible write remains" ?
+    check(sites[i],plan,out,i,until,initial) : row);
 }
