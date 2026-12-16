@@ -86,7 +86,7 @@ export async function searchReceipts(compiler,file,p,ordinary,tests,report,gaps,
     let fields;
     stats.queries++;
     try {
-      plan ??= inductionPlan(compiler,file,p.info.digest);
+      plan ??= inductionPlan(compiler,file,p.info.digest,{receipts:true});
       fields = proposeReceipt(p,plan,row,original);
     } catch (e) { gaps.add(e.message.slice(0,140)); continue; }
     if (!fields) continue;

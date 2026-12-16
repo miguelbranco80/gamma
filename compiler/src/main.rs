@@ -229,12 +229,12 @@ fn main() {
                 }
             }
         }
-        "__induction-plan" | "__exchange-plan" | "__observation-plan" => {
+        "__induction-plan" | "__exchange-plan" | "__observation-plan" | "__receipt-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
-            let plan = if cmd == "__observation-plan" {
-                refine::observation_plan
-            } else {
-                refine::induction_plan
+            let plan = match cmd {
+                "__observation-plan" => refine::observation_plan,
+                "__receipt-plan" => refine::receipt_plan,
+                _ => refine::induction_plan,
             };
             match plan(&module, label) {
                 Ok(text) if cmd == "__exchange-plan" => {

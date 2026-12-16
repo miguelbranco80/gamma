@@ -14,22 +14,34 @@ const scalar = t => t==="Bool" ? "boolean" : t==="String" ? "string" : "number";
 
 // Missing output terms must not make two states look equal. Check the
 // complete wire shape independently of the compiler's scalar projection.
-export function complete(p,s,r) {
+export function complete(p,s,r,variant) {
   if (!s?.terminal || !p.machine.terminalTags.has(s.tag) || r.sends.length) return false;
   const {layout,machine} = p;
-  const keys = new Set(Object.keys(s.shape).filter(k=>r.updates[k]!==undefined)
-    .map(k=>k.split(".").slice(1).map(wireKey).join(".")));
+  const fields = variant ? variant.shape : s.shape;
+  const keys = new Map(Object.entries(fields).filter(([k])=>r.updates[k]!==undefined)
+    .map(([k,t])=>[k.split(".").slice(1).map(wireKey).join("."),t]));
   function covers(shape,path,depth) {
     if (depth>12) return false;
     if (typeof shape==="string") {
       if (Object.hasOwn(layout.types,shape)) return covers(layout.types[shape],path,depth+1);
-      return ["Int","Nat","Bool","String","Instant","Duration"].includes(shape) && keys.has(path.join("."));
+      const key = path.join(".");
+      if (!["Int","Nat","Bool","String","Instant","Duration"].includes(shape)) return false;
+      // Consume each projected variant field exactly once, with its declared type.
+      return variant ? keys.get(key)===shape && keys.delete(key) : keys.has(key);
     }
     if (shape?.[0]==="refined") return covers(shape[1],path,depth+1);
     return shape?.[0]==="record" && Object.entries(shape[1]).every(([k,x])=>covers(x,[...path,k],depth+1));
   }
-  const shape = layout.states[machine.version][s.tag];
-  return shape===null || covers(shape,[],0);
+  let shape = layout.states[machine.version][s.tag];
+  // Only a receipt route with a statically selected constructor supplies
+  // this argument. Check its entire active payload against the wire type.
+  if (variant) {
+    const sum = typeof shape==="string" && layout.types[shape];
+    if (sum?.[0]!=="variants" || typeof variant.tag!=="string" || !Object.hasOwn(sum[1],variant.tag) ||
+        !Object.keys(fields).every(saved) || keys.size!==Object.keys(r.updates).length) return false;
+    shape = sum[1][variant.tag];
+  }
+  return (shape===null || covers(shape,[],0)) && (!variant || !keys.size);
 }
 
 export function copy(h,index) {

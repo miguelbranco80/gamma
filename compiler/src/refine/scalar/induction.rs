@@ -135,11 +135,18 @@ fn name(e: &Expr) -> Option<String> {
     }
 }
 
+#[derive(Clone, Copy)]
+enum Projection {
+    Standard,
+    Views,
+    Receipts,
+}
+
 struct Plan<'a> {
     p: &'a Program,
     record_tests: &'a crate::checker::equalities::Index<'a>,
     results: &'a BTreeMap<String, Vec<String>>,
-    observe: bool,
+    projection: Projection,
     q: Query,
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
@@ -156,14 +163,14 @@ impl<'a> Plan<'a> {
         p: &'a Program,
         record_tests: &'a crate::checker::equalities::Index<'a>,
         results: &'a BTreeMap<String, Vec<String>>,
-        observe: bool,
+        projection: Projection,
         q: Query,
     ) -> Self {
         Self {
             p,
             record_tests,
             results,
-            observe,
+            projection,
             q,
             rows: vec![],
             gaps: Default::default(),
@@ -182,7 +189,7 @@ impl<'a> Plan<'a> {
 pub(super) fn guard_predicate(p: &Program, q: &mut Query, env: &Env, e: &Expr) -> Check<Value> {
     let index = crate::checker::equalities::Index::checked(p)?;
     let results = BTreeMap::new();
-    let mut plan = Plan::new(p, &index, &results, false, std::mem::take(q));
+    let mut plan = Plan::new(p, &index, &results, Projection::Standard, std::mem::take(q));
     let value = plan.pure(p, env, e, 0).and_then(|v| v.scalar());
     *q = plan.q;
     value.ok_or_else(|| format!("Unsupported guard expression on line {}", e.line()))
@@ -405,6 +412,8 @@ impl Plan<'_> {
                 self.evaluate_target(&r, target, payload, *timer);
                 self.paths += 1;
                 ensure(self.paths <= 1024, "Too many source paths")?;
+                let (payload, variant) = self.receipt_variant(target, payload)
+                    .unwrap_or_else(|| (*payload, String::new()));
                 let mut updates = match payload {
                     TransitionPayload::Unit => Env::new(),
                     TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
@@ -421,7 +430,7 @@ impl Plan<'_> {
                 }
                 let observed = self.observation(&target.tag, &updates);
                 routes.push(format!(
-                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}}}"#,
+                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
                     string(&target.tag),
                     string(&and(&r.tests)),
                     terms(&updates),
@@ -526,18 +535,22 @@ pub(crate) fn witness_plan(
     label: &str,
     results: &BTreeMap<String, Vec<String>>,
 ) -> Check<String> {
-    build(module, label, results, false)
+    build(module, label, results, Projection::Standard)
 }
 
 pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {
-    build(module, label, &BTreeMap::new(), true)
+    build(module, label, &BTreeMap::new(), Projection::Views)
+}
+
+pub(crate) fn receipt_plan(module: &Module, label: &str) -> Check<String> {
+    build(module, label, &BTreeMap::new(), Projection::Receipts)
 }
 
 fn build(
     module: &Module,
     label: &str,
     results: &BTreeMap<String, Vec<String>>,
-    observe: bool,
+    projection: Projection,
 ) -> Check<String> {
     let p = module.program;
     let machine = module.machine.as_ref().ok_or("Expected a machine")?;
@@ -561,7 +574,7 @@ fn build(
         }
     }
     let record_tests = crate::checker::equalities::Index::checked(p)?;
-    let fresh = || Plan::new(p, &record_tests, results, observe, Query::default());
+    let fresh = || Plan::new(p, &record_tests, results, projection, Query::default());
     let mut plan = fresh();
     let mut saved = BTreeMap::new();
     let mut states = vec![];

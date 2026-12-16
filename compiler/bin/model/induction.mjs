@@ -27,9 +27,9 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest, { exchange = false, views = false } = {}) {
-  requireThat(!(exchange && views),"Choose one source projection");
-  const cmd = views ? "__observation-plan" : exchange ? "__exchange-plan" : "__induction-plan";
+export function inductionPlan(compiler, file, digest, { exchange = false, views = false, receipts = false } = {}) {
+  requireThat([exchange,views,receipts].filter(Boolean).length<=1,"Choose one source projection");
+  const cmd = receipts ? "__receipt-plan" : views ? "__observation-plan" : exchange ? "__exchange-plan" : "__induction-plan";
   const input = JSON.parse(invoke(compiler,[cmd,file]));
   const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
   plan.digest = hash(plan.source);

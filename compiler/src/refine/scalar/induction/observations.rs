@@ -5,7 +5,7 @@ use super::{copy, object, terms, Env, Kind, Plan, Shape};
 
 impl Plan<'_> {
     pub(super) fn observation(&mut self, tag: &str, updates: &Env) -> String {
-        if !self.observe || self.p.views.is_empty() {
+        if !matches!(self.projection, super::Projection::Views) || self.p.views.is_empty() {
             return String::new();
         }
         let mut values = Env::new();

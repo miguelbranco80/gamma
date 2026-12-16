@@ -23,9 +23,9 @@ function slot(p,plan,from,event,index) {
 
 function branch(p,states,r) {
   const state = states.get(r.to);
-  requireThat(r.entered && !r.localReplies.length && complete(p,state,r),
+  requireThat(r.entered && !r.localReplies.length && complete(p,state,r,r.variant),
     "Not every reply enters a fully represented terminal state");
-  const fields = Object.keys(state.shape);
+  const fields = Object.keys(r.variant ? r.variant.shape : state.shape);
   requireThat(fields.every(k=>r.updates[k]!==undefined),"Incomplete terminal value");
   return fields;
 }
@@ -54,12 +54,14 @@ export function receiptEquation(p,plan,q) {
   requireThat(edges.some(e=>e.reads.length),"No lookup on this path");
   requireThat(a.routes.length*c.routes.length*edges.length<=receiptBounds.routes,"Too many receipt branches");
   const states = new Map(plan.states.map(s=>[s.tag,s]));
-  const fields = new Map([...a.routes,...c.routes].map(r=>[r.to,branch(p,states,r)]));
+  const fields = new Map([...a.routes,...c.routes].map(r=>[r,branch(p,states,r)]));
   const common = and([a.domain,b.domain,c.domain,link(a.vars,b.vars,k=>start(k)||saved(k)),
     link(a.vars,c.vars,k=>start(k)||input(k)),or(edges.map(e=>e.transfer))]);
   const comparisons = [];
   for (const left of a.routes) for (const right of c.routes) {
-    const changed = left.to!==right.to ? "true" : or(fields.get(left.to).map(k=>
+    const other = left.to!==right.to || left.variant?.tag!==right.variant?.tag;
+    requireThat(other || same(fields.get(left),fields.get(right)),"Inconsistent terminal fields");
+    const changed = other ? "true" : or(fields.get(left).map(k=>
       distinct(left.updates[k],right.updates[k])));
     comparisons.push(and([left.when,right.when,changed]));
   }
@@ -119,7 +121,7 @@ export function agreement(p,plan,samples,out) {
 
 export function receiptAgreement(compiler,file,p,samples,out) {
   try {
-    const plan = inductionPlan(compiler,file,p.info.digest);
+    const plan = inductionPlan(compiler,file,p.info.digest,{receipts:true});
     return agreement(p,plan,samples,out);
   } catch (e) { return { rows:[],error:e.message.slice(0,240) }; }
 }

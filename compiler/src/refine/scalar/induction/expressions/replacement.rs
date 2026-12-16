@@ -138,7 +138,7 @@ fn evaluate<T>(
 ) -> Check<(String, T)> {
     let index = Index::checked(p)?;
     let results = BTreeMap::new();
-    let mut plan = Plan::new(p, &index, &results, false, std::mem::take(q));
+    let mut plan = Plan::new(p, &index, &results, super::super::Projection::Standard, std::mem::take(q));
     let mut valid = vec![];
     for param in args {
         valid.push(

@@ -2,10 +2,33 @@
 //! asks whether a successful commit can select this particular constructor.
 //! No saved input is constrained by these terms. A missing bit cannot
 //! establish an exclusion, even if another path always chooses one arm.
-use super::{Env, Kind, Plan};
-use crate::ast::Expr;
+use super::{primitives, shape, string, variants, Env, Kind, Plan, Projection};
+use crate::ast::{Expr, StateVariantDecl, TransitionPayload, VariantPayload};
 
 impl Plan<'_> {
+    // Only the receipt projection unwraps a known terminal constructor.
+    // Each route has one active payload. An indirect result stays opaque.
+    pub(super) fn receipt_variant<'a>(
+        &self,
+        target: &StateVariantDecl,
+        value: &'a TransitionPayload,
+    ) -> Option<(&'a TransitionPayload, String)> {
+        let VariantPayload::Single(ty) = &target.payload else { return None };
+        if !matches!(self.projection, Projection::Receipts) || !target.is_terminal || !ty.args.is_empty() {
+            return None;
+        }
+        let TransitionPayload::Expr(expr) = value else { return None };
+        let Expr::Variant { tag, payload, .. } = expr.as_ref() else { return None };
+        let arm = variants::named(self.p, &ty.name)?.iter().find(|a| a.tag == *tag)?;
+        let fields = shape(self.p, "saved", &arm.payload);
+        let label = format!(
+            r#","variant":{{"tag":{},"shape":{{{}}}}}"#,
+            string(tag),
+            primitives(self.p, &fields)
+        );
+        Some((payload, label))
+    }
+
     pub(super) fn returned_bits(
         &mut self,
         names: &[String],
