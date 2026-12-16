@@ -1,0 +1,69 @@
+module Stocktake
+version 1
+
+event {
+  Count { bin: String, badge: String, units: Nat }
+  Cancel
+}
+
+external Inventory {
+  send post(sheet: String, bin: String, units: Nat, timeout: Duration)
+    -> Accepted | Rejected | TimedOut | UncertainCrash
+}
+
+type Ticket { status: String, posted: Option<Nat> }
+type Reading { badge: String, units: Nat, deadline: Instant }
+
+states v1 {
+  Open
+  Matching(Reading)
+  Posting(Nat)
+  terminal Recorded(Nat)
+  terminal Review
+  terminal Cancelled
+}
+
+machine Stocktake(sheet: String, bin: String) uses Inventory {
+  init() => { enter Open }
+
+  state Open {
+    on Cancel => { enter Cancelled }
+    on Count(e) => {
+      if e.bin != bin { stay Open }
+      else {
+        enter Matching(Reading { badge: e.badge, units: e.units, deadline: now + 5m })
+      }
+    }
+  }
+
+  state Matching(first) after 5m => Elapsed {
+    on Cancel => { enter Cancelled }
+    on Elapsed => { enter Review }
+    on Count(e) => {
+      if now >= first.deadline { enter Review }
+      else if e.bin != bin || e.badge == first.badge { stay Matching(first) }
+      else if e.units != first.units { enter Review }
+      else {
+        send Inventory.post(sheet, bin, first.units, timeout: 2s)
+        enter Posting(first.units)
+      }
+    }
+  }
+
+  state Posting(units) {
+    ignore Count
+    ignore Cancel
+    on Inventory.post::Accepted => { enter Recorded(units) }
+    on Inventory.post::Rejected => { enter Review }
+    on Inventory.post::{TimedOut | UncertainCrash} => { enter Review }
+  }
+}
+
+view v1 -> Ticket {
+  Open => Ticket { status: "Open", posted: None }
+  Matching => Ticket { status: "Counting", posted: None }
+  Posting => Ticket { status: "Posting", posted: None }
+  Recorded(units) => Ticket { status: "Recorded", posted: Some(units) }
+  Review => Ticket { status: "Review", posted: None }
+  Cancelled => Ticket { status: "Cancelled", posted: None }
+}

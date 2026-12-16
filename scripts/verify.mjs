@@ -488,6 +488,7 @@ try {
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
       "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs",
       "04-bench/automatic/saved-replies.test.mjs", "04-bench/automatic/direct-replies.test.mjs");
+    gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",
       "04-bench/automatic/reply-data.test.mjs", "04-bench/automatic/lost-replies.test.mjs");
     gate("Stops and simultaneous inputs on SQLite", process.execPath, "--test", "04-bench/automatic/deadlock-replay.test.mjs", "04-bench/automatic/orders.test.mjs");

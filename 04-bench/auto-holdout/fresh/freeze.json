@@ -1,0 +1,15 @@
+{
+  "hashes": {
+    "warehouse": {
+      "cases": "2b6774d37d226a4d5f996bfbd8f711d98f16a1e28b713f2c2ab95bc3762ca4bc",
+      "oracle": "8b3ba5b6112eb918c0598d9c5712de1a3b62e0dcc4e09a07c1d550f51e74ac65"
+    },
+    "conference": {
+      "cases": "e4c36d2b375c2ebaef418e5ecc7ae17184f60a1a8dafbf684b04cefc12e5a4c5",
+      "oracle": "45894b5a9b1a6a397cb4c39d567c9f4bc3e5f924de55fd2c1c1f35ad30c60c78"
+    }
+  },
+  "programs": 25,
+  "schedules": 1518,
+  "observations": "d8f1611eca7501b839879d54bf1588def2d15b273840239b350271578fa3aa6c"
+}

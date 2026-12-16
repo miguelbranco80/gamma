@@ -99,6 +99,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. [The five local entries](04-bench/automatic/recovery.test.mjs) exercise one caller per batch and one kind of evidence. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
 
+- [ ] **A second caller can be invisible to the comparison.** At `c476f67` the [conference exercise](04-bench/auto-holdout/fresh/README.md) reached one report but missed six of eight concrete regressions. A search needs distinct people and coordinated data. Only two unchanged controls out of seven acceptable variants across both applications were approved.
+
 - [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. It can still miss the branch `cents * 2 == 24690` after visiting every named handler. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) now finds that input, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.
 
 - [x] **Completed histories could block startup** (`bbaa0ca`). [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.

@@ -1,0 +1,67 @@
+module Conference
+version 1
+
+type Report { reviewer: String, score: Nat, expert: Bool }
+
+fn eligible(author: String, reviewer: String, score: Nat) -> Bool {
+  reviewer != author && score >= 1 && score <= 5
+}
+
+event {
+  Review { reviewer: String, score: Nat, expert: Bool }
+  Withdraw { by: String }
+}
+
+states v1 {
+  Submitted
+  OneReport(Report)
+  terminal Oral
+  terminal Poster
+  terminal Declined
+  terminal Withdrawn
+}
+
+machine Submission(author: String) {
+  init() => { enter Submitted }
+
+  state Submitted {
+    on Withdraw(w) => {
+      if w.by == author { enter Withdrawn }
+      else { stay Submitted }
+    }
+    on Review(r) => {
+      if eligible(author, r.reviewer, r.score) {
+        enter OneReport(Report { reviewer: r.reviewer, score: r.score, expert: r.expert })
+      } else { stay Submitted }
+    }
+  }
+
+  state OneReport(first) {
+    on Withdraw(w) => {
+      if w.by == author { enter Withdrawn }
+      else { stay OneReport(first) }
+    }
+    on Review(r) => {
+      if r.reviewer == first.reviewer || !eligible(author, r.reviewer, r.score) {
+        stay OneReport(first)
+      } else {
+        let total = first.score + r.score
+        if first.score < 3 || r.score < 3 || total < 7 || !(first.expert || r.expert) {
+          enter Declined
+        } else {
+          if total >= 9 { enter Oral }
+          else { enter Poster }
+        }
+      }
+    }
+  }
+}
+
+view v1 -> String {
+  Submitted => "Submitted"
+  OneReport => "Under review"
+  Oral => "Oral"
+  Poster => "Poster"
+  Declined => "Declined"
+  Withdrawn => "Withdrawn"
+}
