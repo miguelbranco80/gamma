@@ -343,3 +343,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 274. [The last usable request ID](2026-12-16-last-usable-request.md) an open calculation pointed to a real storage limit.
 275. [Which payment finished?](2026-12-16-which-payment-finished.md) follow the head of a batch as precisely as its optional tail.
 276. [How long is a message?](2026-12-16-how-long-is-a-message.md) keep a string limit separate from the meaning of a payment key.
+277. [Can it repeat?](2026-12-16-can-it-repeat.md) check the decision that makes another turn possible.

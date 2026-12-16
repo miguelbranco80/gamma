@@ -40,13 +40,15 @@ for (const { file, sha256 } of corpus(out).filter(e => e.executable)) {
       assert.equal(a.digest, b.digest);
       assert.equal(b.digest, c.digest);
       assert.equal(c.attemptId - a.attemptId, events.length);
+      assert.equal(hit.iteration.status,"proved",file + " " + mode + " " + hit.iteration.reason);
+      assert.deepEqual(events.slice(0,hit.period),hit.iteration.edges.map(e => e.event));
       row[mode] = hit;
     }
     assert.ok(bare.programs.every(p => p.enforcements === 0));
     assert.ok(original.programs.some(p => p.enforcements > 0));
   } else assert.equal(bare, undefined);
   rows.push(row);
-  console.log(file, row.route ? "replayed twice in each build" : "no abstract candidate");
+  console.log(file, row.route ? "replayed twice, decision cycle proved in each build" : "no abstract candidate");
 }
 assert.equal(rows.length, 22);
 assert.equal(rows.filter(row => row.route).length, 6);

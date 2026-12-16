@@ -2,6 +2,7 @@
 //! every commit, even when its input can never be delivered. An unknown
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
+mod ambient;
 mod evaluations;
 mod expressions;
 mod text;
@@ -444,8 +445,8 @@ impl Plan<'_> {
         self.walk(&mut routes, route, d)?;
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}]}}"#,
-            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(",")
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"ambient":{}}}"#,
+            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), ambient::reads(d)
         ));
         Ok(())
     }

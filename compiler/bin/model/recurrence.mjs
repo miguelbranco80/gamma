@@ -1,13 +1,15 @@
 // Is one no-loss service loop from the abstract graph executable? Use
 // the labels as search hints only. Discover arguments and reply values
 // in generated decisions, then try the whole path in a fresh real runner.
-// This is finite evidence. It cannot discharge or refute a progress proof.
+// The finite run alone cannot establish repeatability. Check the decision
+// law separately, only after reaching a closed live cycle.
 import { resolve } from "node:path";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { advance } from "./decision-model.mjs";
 import { same } from "./load.mjs";
 import { inputs, load, Unsupported } from "./recovery.mjs";
 import { distinct, examples } from "./sample-values.mjs";
+import { iteration } from "./iteration.mjs";
 import { ordinary, replay } from "./recurrence-store.mjs";
 
 const bounds = Object.freeze({ arguments: 4, replies: 8, prefix: 6, path: 24, decisions: 512, stores: 16 });
@@ -27,7 +29,7 @@ function hint(progress) {
   return { trace, start: cycleStart, period: word.length };
 }
 
-function search() {
+function search(compiler) {
   const reasons = new Set();
   let tried = 0, stores = 0;
   function rejected(error) {
@@ -139,7 +141,8 @@ function search() {
           // Any disagreement on this complete replay is a test failure.
           const result = await run(actual, prefix, route);
           const frame = route.path[guide.start].frame;
-          return { ...result, tried, stores, alarms: frame.timers, pending: frame.pending[0] };
+          const law = iteration(compiler, worker ? actual.writer : actual, src.queue, route);
+          return { ...result, tried, stores, alarms: frame.timers, pending: frame.pending[0], iteration:law };
         }
       }
     }
@@ -156,7 +159,7 @@ export async function replayLoop(compiler, file, report, peerFile) {
     const p = await load(compiler, file, false, peerFile);
     const worker = !!p.writer && resolve(file) === resolve(p.writer.file);
     const actual = await ordinary(compiler, p);
-    const run = await search()(p, worker, actual, guide);
+    const run = await search(compiler)(p, worker, actual, guide);
     return {
       status: "replayed", bounds, ...run, programs: [actual.info, ...(actual.writer ? [actual.writer.info] : [])],
       ...(p.local && { local: p.local, gaps: p.gaps }),
@@ -187,5 +190,11 @@ export function printRecurrence(r, log = console.log) {
     r.boundaries.map(b => b.attemptId).join(", ") + ".");
   log("    " + (prefix.length ? "After " + prefix.map(t => t.event).join(", ") + " we" : "We") +
     " simulated " + summary + " at " + first.atMs + " ms.");
-  log("    Later IDs can change a branch. Time and real service replies can also change.");
+  if (r.iteration?.status === "proved") {
+    log("    These decisions can repeat for any number of turns with those replies and fresh IDs, even as time advances.");
+    log("    This concerns the program only. Real services, storage and counter limits may prevent another turn.");
+  } else {
+    if (r.iteration) log("    Further repetition is open. " + r.iteration.reason + ".");
+    log("    Later IDs can change a branch. Time and real service replies can also change.");
+  }
 }

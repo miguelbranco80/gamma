@@ -58,6 +58,7 @@ test("three boundaries expose fresh work, fixed clock and the actual timeout bef
   const file = example("exp4-payments/payout-v2");
   const r = await replayLoop(gamma, file, graph(file));
   repeated(r, [3, 5, 7]);
+  assert.equal(r.iteration.status,"proved",r.iteration.reason);
   assert.deepEqual(r.trace.map(t => t.event), ["Init", "Approvals.check::Granted", "Bank.post::TimedOut",
     ...Array(4).fill("Bank.lookup::NotFound")]);
   assert.equal(r.trace[r.start].atMs, 5000);
@@ -145,6 +146,8 @@ test("a real assigned caller remains in the queue when the storage evidence diff
   writeFileSync(join(dir, "payout.gamma"), read("payout-v2"));
   const r = await trial(writer, guide);
   repeated(r, [2, 4, 6]);
+  assert.equal(r.iteration.status,"proved",r.iteration.reason);
+  assert.deepEqual(r.iteration.proof.queue.head,r.trace[3].args.head);
   assert.deepEqual(r.programs.map(v => v.enforcements), [5, 2]);
   assert.deepEqual(r.trace.slice(0, r.start + 1).map(t => t.event),
     ["Init", "Approvals.check::Granted", "Bank.post::Posted", "Init", "Storage.write::Submitted"]);
@@ -189,6 +192,8 @@ test("a two-state route reaches the same write again with the same revision and 
   repeated(r, [1, 3, 5]);
   assert.deepEqual(r.trace.map(t => t.event), ["Init", "Objects.inspect::Present", "Init",
     "Repository.current::Head", "Repository.apply::Moved", "Repository.current::Head", "Repository.apply::Moved"]);
+  assert.equal(r.iteration.status,"proved",r.iteration.reason);
+  assert.deepEqual(r.iteration.edges.map(e => [e.from,e.to]),[["Reading","Applying"],["Applying","Reading"]]);
   const [read, write, read2, write2] = r.trace.slice(-4);
   assert.deepEqual(write.request.payload, write2.request.payload);
   assert.equal(write.request.readonly, false);
@@ -236,6 +241,8 @@ test("fresh IDs can change a later branch despite three equal live images", asyn
     }`);
   const hit = await trial(threshold);
   repeated(hit, [1, 3, 5]);
+  assert.equal(hit.iteration.status,"open");
+  assert.match(hit.iteration.reason,/attempt ID/);
   const text = [];
   printRecurrence(hit, line => text.push(line));
   assert.match(text.join("\n"), /Later IDs/);

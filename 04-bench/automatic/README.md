@@ -228,7 +228,7 @@ Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.
 
 ```sh
 out=$(mktemp -d)
-node --test 04-bench/automatic/recurrence.test.mjs
+node --test 04-bench/automatic/recurrence.test.mjs 04-bench/automatic/iteration.test.mjs
 node 04-bench/automatic/recurrence-corpus.mjs "$out/programs"
 compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma
 ```
@@ -244,6 +244,14 @@ Of 22 programs, the graph suggested six loops even with callers quiet and servic
 | Print | The spool kept reporting `Empty`. |
 
 Each repetition uses one outstanding call, a fixed simulated clock, no caller or process failure, and adapter answers we supply. A provider can forbid those answers. One control repeats with fresh attempt IDs 1, 3 and 5, then makes a different decision on attempt 6. Neither three equal live images nor a failed search settles whether the loop lasts forever.
+
+### Can it repeat again?
+
+All six examples also have a conditional [proof of repetition](../../compiler/bin/model/iteration.mjs), with and without their original rules. Inspect `evidence.recurrence.iteration`. The SQLite prefix supplies a real starting point. Then check one full cycle of **ordinary answers** against the exact saved data, context, assigned work and pending request. Every step must consume that request, create just one replacement and leave no timer, cutoff, cancellation, deferred work, local answer or other effect. The last step restores the first live configuration.
+
+An [independent compiler pass](../../compiler/src/refine/scalar/induction/ambient.rs) visits the entire handler including unchosen branches. A clock read, attempt binding, cancellation or keyed receipt can prevent dropping a changing input. Delivery IDs alone are abstracted. A data field called `id` still has to agree. With fresh IDs and those exact answers, these decisions can therefore be composed any finite number of times. The proof trusts the compiler traversal, the generated deterministic expressions, the checked rules and the supplied answers. Storage, real scheduling and the provider may stop a repetition.
+
+[Independent tests](iteration.test.mjs) enumerate 64 transition tables with three live values and one exit. With the exact starting point and period as hints, all 38 cycles closed and all 26 finite programs stopped. The driver also checked each decision across 760 actual dispatches while advancing the clock. A control stops at attempt six and gets no proof even though it repeats twice on SQLite.
 
 ## Which call answered?
 
