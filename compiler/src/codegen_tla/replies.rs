@@ -1,13 +1,18 @@
-//! Split a handled reply on one public Bool chosen by the contract.
+//! Split a handled reply on one saved or contract-selected public Bool.
 //! Split before exploring the handler even when the handler ignores the
 //! field. The two possible inputs need not produce different outputs.
+use super::booleans::Term;
+use super::numbers::Fields;
 use super::{Diagnostic, EventPattern, PathFacts};
 use crate::codegen_tla::values::Value;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(super) struct Flags {
+    // Remember only the source contract's lifetime observations.
     pub(super) fields: BTreeMap<String, String>,
+    // Input alternatives can also be needed for a saved data decision.
+    pub(super) inputs: BTreeMap<String, String>,
     errors: Vec<Diagnostic>,
 }
 
@@ -52,7 +57,7 @@ impl Flags {
         if patterns.len() > 1
             && patterns
                 .iter()
-                .any(|p| self.fields.contains_key(&p.event_key))
+                .any(|p| self.inputs.contains_key(&p.event_key))
         {
             patterns.chunks(1).collect()
         } else {
@@ -62,7 +67,7 @@ impl Flags {
 
     pub fn cases(&self, patterns: &[EventPattern], facts: PathFacts) -> Vec<PathFacts> {
         let [p] = patterns else { return vec![facts] };
-        let Some(field) = self.fields.get(&p.event_key) else {
+        let Some(field) = self.inputs.get(&p.event_key) else {
             return vec![facts];
         };
         [false, true]
@@ -71,7 +76,8 @@ impl Flags {
                 let mut case = facts.clone();
                 case.flag = Some(value);
                 if let Some(var) = &p.binding {
-                    case.vars.bind(var, Value::Reply(field.clone(), value));
+                    let record = Fields::bits([(field.clone(), Term::Constant(value))]);
+                    case.vars.bind(var, Value::Record(record));
                 }
                 case
             })

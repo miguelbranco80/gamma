@@ -123,7 +123,8 @@ function assignment(text, multi, allowed) {
   return { keep, remove, sends };
 }
 
-function model({ tla, module }) {
+function model({ tla, module, report }) {
+  const inputs = new Map(Object.entries(report.projection?.replyInputs ?? {}));
   assert.ok(tla.startsWith("---- MODULE " + module + " ----\n") && tla.trimEnd().endsWith("===="));
   const get = re => one([...tla.matchAll(re)], re.source)[1];
   assert.equal(get(/^Spec == (.+)$/gm), "Init /\\ [][Next]_vars /\\ Fairness");
@@ -162,7 +163,7 @@ function model({ tla, module }) {
       actions.set(label, label === "ClockAdvancePastSafe" ? label : row[1]);
     }
   }
-  const steps = new Map();
+  const steps = new Map(), selected = new Set();
   for (const label of ["Init", ...labels]) {
     const init = label === "Init", body = sections.get(label);
     assert.ok(body && actions.has(label), "action missing from the generated relation " + label);
@@ -194,8 +195,19 @@ function model({ tla, module }) {
       "missing reply guard " + label);
     if (update.remove) assert.equal(update.remove, reply, "wrong retired operation");
     if (reply && update.keep) assert.equal(update.remove, reply, "reply left pending");
-    steps.set(label, { label, event, from, next: next?.slice(1, -1), reply, ...update });
+    // Reply input labels are not state or history bits. Check them
+    // against the declared projection before using them during execution.
+    const annotations = conditions.filter(line => line.startsWith("\\* Reply input"));
+    let replyInput;
+    if (reply && label.startsWith("Step_") && inputs.has(event)) {
+      const marker = /^\\\* Reply input (\w+) = (true|false)$/.exec(one(annotations, "reply input on " + label));
+      assert.ok(marker && marker[1] === inputs.get(event), "unexpected input field on " + label);
+      selected.add(event);
+      replyInput = { field: marker[1], value: marker[2] === "true" };
+    } else assert.equal(annotations.length, 0, "unexpected reply input on " + label);
+    steps.set(label, { label, event, from, next: next?.slice(1, -1), reply, replyInput, ...update });
   }
+  assert.equal(selected.size, inputs.size, "unused reply input");
   return { vars, tags, terminal, steps, multi, domain };
 }
 
@@ -271,12 +283,20 @@ export function graph(input, limits) {
     assert.deepEqual([...kept, ...step.sends].sort(), after.pending, "outbox at " + label);
     assert.ok(!outgoing[src].has(label), "duplicate edge " + label);
     outgoing[src].set(label, id);
-    return { src, dst, label, event: step.event, sends: step.sends };
+    return { src, dst, label, event: step.event, sends: step.sends, replyInput: step.replyInput };
   });
   const reached = new Set([start]);
   for (const s of reached) {
     assert.ok(outgoing[s].size, "incomplete graph at " + s);
-    for (const i of outgoing[s].values()) reached.add(edges[i].dst);
+    const inputs = new Map();
+    for (const i of outgoing[s].values()) {
+      const { dst, event, replyInput } = edges[i];
+      reached.add(dst);
+      if (!replyInput) continue;
+      if (!inputs.has(event)) inputs.set(event, new Set());
+      inputs.get(event).add(replyInput.value);
+    }
+    for (const [event, values] of inputs) assert.equal(values.size, 2, "missing input for " + event);
   }
   assert.equal(reached.size, vertices.length, "disconnected graph");
   const operations = sorted(new Set([...steps.values()].flatMap(s => s.sends)));

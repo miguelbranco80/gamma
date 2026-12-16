@@ -2,7 +2,7 @@
 // possible vertex, or starting over at another vertex with the same state
 // name after each step, can miss a disagreement or manufacture one.
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
-import { requireThat, same } from "./load.mjs";
+import { requireThat, same, wireKey } from "./load.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -29,7 +29,7 @@ function saved(value) {
 // TypeScript field spelling. Only the latter elides underscores.
 function savedName(slot) {
   if (!slot.startsWith("field_")) return slot;
-  return "field_" + slot.slice(6).replace(/_+([^_]?)/g, (_, c) => c.toUpperCase());
+  return "field_" + wireKey(slot.slice(6));
 }
 
 function follow(g, from, taken, edgeIds) {
@@ -50,6 +50,7 @@ function follow(g, from, taken, edgeIds) {
       if (edge.label === "TerminalStutter") continue;
       if (edge.event !== taken.event || before.replay !== taken.replay) continue;
       if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
+      if (edge.replyInput && taken.replyBits?.["field_" + wireKey(edge.replyInput.field)] !== edge.replyInput.value) continue;
       if (!matches(g.vertices[edge.dst]) || !eq([...edge.sends].sort(), taken.sends)) continue;
       after.add(edge.dst);
       edgeIds.add(index);
@@ -71,6 +72,7 @@ function detail(p, old, input) {
       commands.push({ kind: t.operation, payload: t.subject, local: true });
     }
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
+      replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
   });
   // Count handled replies, excluding ignored inputs. A real attempt is
@@ -207,7 +209,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, selected reply fields, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {

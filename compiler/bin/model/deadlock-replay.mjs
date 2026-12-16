@@ -2,7 +2,7 @@
 // then check committed decisions from a fresh, uninstrumented SQLite run.
 import { scriptedRun } from "./scripted-run.mjs";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
-import { requireThat, same } from "./load.mjs";
+import { requireThat, same, wireKey } from "./load.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { candidates } from "./compare-probe.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
@@ -34,7 +34,7 @@ function matches(want, step, input) {
     step.phase === "Replay" ? "ReplayIgnore" : input.event.timerId ? "IgnoreTimer" : "IgnoreReply";
   if (want.action.split("_")[0] !== action) return false;
   const flag = want.replyFlag;
-  return !flag || input.event?.payload?.[flag.field] === flag.value;
+  return !flag || input.event?.payload?.[wireKey(flag.field)] === flag.value;
 }
 
 function callers(machine, tag) {

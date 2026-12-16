@@ -100,6 +100,8 @@ pub(super) fn schema(p: &Program, payload: &VariantPayload) -> BTreeSet<Slot> {
 pub(crate) enum Term {
     Constant(bool),
     Read(Slot),
+    // Temporary marker used only for the policy-free dependency pass.
+    Input(String),
     Not(Box<Term>),
     And(Box<Term>, Box<Term>),
     Or(Box<Term>, Box<Term>),
@@ -154,7 +156,21 @@ impl Term {
                 a.visit(record);
                 b.visit(record);
             }
-            Self::Constant(_) | Self::Unknown => {}
+            Self::Constant(_) | Self::Unknown | Self::Input(_) => {}
+        }
+    }
+
+    pub(super) fn inputs(&self, fields: &mut BTreeSet<String>) {
+        match self {
+            Self::Input(name) => {
+                fields.insert(name.clone());
+            }
+            Self::Not(a) => a.inputs(fields),
+            Self::And(a, b) | Self::Or(a, b) | Self::Equal(a, b) => {
+                a.inputs(fields);
+                b.inputs(fields);
+            }
+            _ => {}
         }
     }
 
@@ -166,7 +182,7 @@ impl Term {
             Self::And(a, b) => format!("BitAnd({}, {})", a.render(), b.render()),
             Self::Or(a, b) => format!("BitOr({}, {})", a.render(), b.render()),
             Self::Equal(a, b) => format!("BitEqual({}, {})", a.render(), b.render()),
-            Self::Unknown => "2".into(),
+            Self::Unknown | Self::Input(_) => "2".into(),
         }
     }
 }

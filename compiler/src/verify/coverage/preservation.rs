@@ -75,7 +75,7 @@ fn actions<'a>(m: &'a TlaOutput, base: &TlaOutput) -> Result<Vec<(Action<'a>, &'
             continue;
         }
         let action = if let Some(path) = &at.choice {
-            let flag = if let Some(field) = base.flags.get(&at.event) {
+            let flag = if let Some(field) = base.reply_inputs.get(&at.event) {
                 let Some((key, b)) = &at.reply_flag else {
                     return Err(format!("missing ordinary reply flag on {label}"));
                 };

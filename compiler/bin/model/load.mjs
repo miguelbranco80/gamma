@@ -13,6 +13,8 @@ export const hash = data => createHash("sha256").update(data).digest("hex");
 export const read = file => readFileSync(file, "utf8");
 export const json = file => JSON.parse(read(file));
 export const tag = key => key.split("/")[0];
+// The model retains Gamma record keys. Generated TypeScript uses camel case.
+export const wireKey = name => name.replace(/_+([^_]?)/g, (_, c) => c.toUpperCase());
 // A durable route is Service.method or Service.method.lane. The lane
 // selects a handler inside Gamma. Both lanes reach the same recipient.
 export const methodOf = route => route.split(".").slice(0, 2).join(".");

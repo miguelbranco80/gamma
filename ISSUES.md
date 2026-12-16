@@ -83,7 +83,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Conditional releases and unknown values.** [Comparing an unkeyed close](04-bench/automatic/release-risk.test.mjs) can reveal a real difference between an issued request and a job. A field that is only closed on one branch, or hidden by a computation, can still lack any observed close.
 
-- [ ] **Unknown Boolean from a reply.** When a machine saves a Boolean reply field and tests it later, a policy selecting that field can split the ordinary graph's unknown value. `E0826` can reject a policy that works when embedded. Keep the graph preservation check.
+- [ ] **Unknown Boolean from a reply.** A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can now be selected without an owner policy. Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.
 

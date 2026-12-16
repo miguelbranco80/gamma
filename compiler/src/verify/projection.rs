@@ -142,6 +142,10 @@ impl Projection {
             }));
             format!("{}:{entries}", string(&path.label()))
         }));
+        let inputs = map(m
+            .reply_inputs
+            .iter()
+            .map(|(e, f)| format!("{}:{}", string(e), string(f))));
         let selections = map(m
             .flags
             .iter()
@@ -152,7 +156,7 @@ impl Projection {
             .flat_map(|(e, f)| [format!("{e}.{f}=false"), format!("{e}.{f}=true")])
             .collect();
         let data = format!(
-            r#"{{"views":{table},"replyFlags":{selections},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{"views":{table},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),

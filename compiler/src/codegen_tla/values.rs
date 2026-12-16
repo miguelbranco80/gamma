@@ -7,9 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Value {
     Saved,
-    // A concrete choice for a selected field of this reply. It can pass
-    // through local aliases but is never inferred from a saved field.
-    Reply(String, bool),
     Flag(bool),
     Bit(Term),
     Field(String),
@@ -218,7 +215,6 @@ impl Bindings {
                     Term::Read(ref slot) if !self.booleans.contains(slot) => Unknown,
                     term => Bit(term),
                 },
-                Reply(name, value) if &name == field => Flag(value),
                 _ => Unknown,
             },
             Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {

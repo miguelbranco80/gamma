@@ -6,7 +6,7 @@ use crate::codegen_tla::booleans::Term;
 pub(super) fn evaluate(before: Option<&State>, term: &Term) -> Option<bool> {
     let value = |t| evaluate(before, t);
     match term {
-        Term::Unknown => None,
+        Term::Unknown | Term::Input(_) => None,
         Term::Constant(b) => Some(*b),
         Term::Read(slot) => *before?.bits.get(&slot.key())?,
         Term::Not(x) => Some(!value(x)?),

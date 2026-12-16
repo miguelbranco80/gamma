@@ -103,6 +103,12 @@ On the `5a59ac6` sources the [corpus job](bounds/README.md) tried 85,128 inputs 
 
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
+### Does the saved answer still control a later decision?
+
+Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-replies.test.mjs`. In [the archive](saved-replies.test.mjs) a service returns two flags. The code saves one, then a caller asks to finish. The ordinary graph has the same six states, eight steps and one fairness group as the model with a policy observing this flag. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) follows a field through the saved value and later decision. It needs no contract to distinguish the two answers.
+
+Invert the flag during execution. The graph still offers both destinations and the same number of requests. Following the selected answer exposes the mismatch. Another control overwrites the saved flag in SQLite. The store control uses the actual answer as its independent expectation. A separate test gives two concurrent reads all four pairs of answers, in both orders. A policy observing a different field still has to preserve the ordinary model.
+
 ## Do answers end the loop?
 
 Run `node --test 04-bench/automatic/service.test.mjs` and `cargo test --manifest-path compiler/Cargo.toml automatic::service`. The [conditional search](../../compiler/src/verify/coverage/automatic/service.rs) keeps ordinary fairness and asks two additional questions once callers stop. What if recurring losses on a route imply recurring service answers there? What if continuously enabled local replies arrive?

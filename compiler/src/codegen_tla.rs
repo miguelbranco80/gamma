@@ -10,6 +10,7 @@ pub(crate) use paths::Guard;
 use paths::PathFacts;
 mod relation;
 mod replies;
+pub(crate) mod reply_inputs;
 mod resources;
 mod timers;
 mod values;
@@ -63,6 +64,7 @@ pub struct TlaOutput {
     pub renewals: BTreeSet<String>,
     pub views: views::Views,
     pub flags: BTreeMap<String, String>,
+    pub reply_inputs: BTreeMap<String, String>,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -207,6 +209,10 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         vars: Bindings::reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
+    memory.replies.inputs = reply_inputs::infer(prog, machine, cur_sv, reaction)?;
+    // Explicit observations take precedence. A different ordinary input
+    // field is still caught when comparing an external policy graph.
+    memory.replies.inputs.extend(memory.replies.fields.clone());
     let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
@@ -605,7 +611,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             decisions: leaf.facts.decisions.clone(), result: leaf.facts.result.clone(),
                         }),
                         event: ev_key.clone(), line: leaf.line,
-                        reply_flag: leaf.facts.flag.map(|b| (memory.replies.fields[ev_key].clone(), b)),
+                        reply_flag: leaf.facts.flag.map(|b| (memory.replies.inputs[ev_key].clone(), b)),
                     };
                     let remember = is_global || observed.contains(ev_key);
                     if direct {
@@ -741,7 +747,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns, deferred_timers,
-        views, flags: memory.replies.fields, counts: memory.counts, numbers: memory.numbers,
+        views, flags: memory.replies.fields, reply_inputs: memory.replies.inputs,
+        counts: memory.counts, numbers: memory.numbers,
         booleans: memory.booleans, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
@@ -780,6 +787,9 @@ fn emit_action(
     slot_fields: &[String],
 ) {
     let _ = writeln!(out, "{} ==", act_name);
+    if let Some(bit) = leaf.facts.flag {
+        let _ = writeln!(out, "  \\* Reply input {} = {bit}", memory.replies.inputs[ev_key]);
+    }
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
     if matches!(delivery, Delivery::Replay { .. }) {
         emit_replay_guard(out, from_state, ev_key);
@@ -869,8 +879,8 @@ fn emit_action(
     }
     if matches!(delivery, Delivery::Replay { remember: true } | Delivery::Input { remember: true }) {
         let mut add = vec![ev_key.to_owned()];
-        if let Some(b) = leaf.facts.flag {
-            add.push(replies::label(ev_key, &memory.replies.fields[ev_key], b));
+        if let (Some(b), Some(field)) = (leaf.facts.flag, memory.replies.fields.get(ev_key)) {
+            add.push(replies::label(ev_key, field, b));
         }
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{{}}}", quote_set(&add));
     } else {

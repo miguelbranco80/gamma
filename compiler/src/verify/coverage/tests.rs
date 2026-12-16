@@ -1,4 +1,5 @@
 mod boolean_mutants;
+mod input_mutants;
 mod policy_mutants;
 use super::*;
 use crate::{
@@ -124,6 +125,7 @@ fn mutate_exported_relation() {
     policy_mutants::check_projection();
     counted_reads();
     boolean_mutants::audit();
+    input_mutants::audit();
     deferred_timers();
     branch_loss();
     reply_bits();

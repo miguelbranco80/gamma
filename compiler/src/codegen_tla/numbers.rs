@@ -84,6 +84,16 @@ pub(crate) struct Fields {
 }
 
 impl Fields {
+    pub(super) fn bits(fields: impl IntoIterator<Item = (String, Term)>) -> Self {
+        Self {
+            changes: fields
+                .into_iter()
+                .map(|(name, t)| (name, Update::Boolean(t)))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     pub(super) fn from(value: Value) -> Self {
         match value {
             Value::Saved => Self {

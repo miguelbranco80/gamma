@@ -68,6 +68,20 @@ impl<'p> Claims<'p> {
                 "observed Boolean fields differ from the source contract".into(),
             ));
         }
+        let declared = crate::codegen_tla::reply_inputs::declared(p);
+        if c.flags
+            .iter()
+            .any(|(e, f)| model.reply_inputs.get(e) != Some(f))
+            || model
+                .reply_inputs
+                .iter()
+                .any(|(e, f)| !declared.get(e).is_some_and(|row| row.contains(f)))
+        {
+            return Err((
+                0,
+                "reply inputs differ from the declared Boolean fields".into(),
+            ));
+        }
         if c.counts != bounds {
             return Err((
                 0,

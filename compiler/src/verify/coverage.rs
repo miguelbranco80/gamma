@@ -320,7 +320,7 @@ pub(super) fn check<'a>(
                 .locations
                 .get(label)
                 .and_then(|loc| loc.reply_flag.as_ref());
-            let selected = claims.flags.get(event).zip(flag);
+            let selected = model.reply_inputs.get(event).zip(flag);
             if recorded.map(|(name, b)| (name, *b)) != selected {
                 return Err((
                     *line,
@@ -331,7 +331,8 @@ pub(super) fn check<'a>(
                 flags.insert((key, bit));
             }
             let handled = key.starts_with("Step_") || key.starts_with("Replay_");
-            if !claims.history(Some(s), handled.then_some(event), flag, next) {
+            let observed = flag.filter(|_| claims.flags.contains_key(event));
+            if !claims.history(Some(s), handled.then_some(event), observed, next) {
                 return Err((
                     *line,
                     format!("event history differs from source after {label}"),
@@ -362,7 +363,7 @@ pub(super) fn check<'a>(
                 ));
             }
             if key.starts_with("Step_") || key.starts_with("Replay_") {
-                if let Some(field) = claims.flags.get(&input.event) {
+                if let Some(field) = model.reply_inputs.get(&input.event) {
                     for bit in [false, true] {
                         if !flags.contains(&(key.as_str(), bit)) {
                             return Err((
