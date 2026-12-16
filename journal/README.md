@@ -433,3 +433,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 364. [Check the whole payment when a rule changes](2026-12-16-payment-record-guards.md) three stricter rules compare all six fields, even across a helper.
 365. [The first job was already printing](2026-12-16-timer-pump-first-claim.md) a timer can claim a job before its first retry. The full suite caught a false alarm.
 366. [One queue on both sides of an upgrade](2026-12-16-old-assignment-values.md) compare an optional second caller even when the first one matches.
+367. [Which caller owns the next write?](2026-12-16-prove-the-active-subject.md) a queue proof checks every path that could carry the old subject into the next request.

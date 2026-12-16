@@ -75,11 +75,13 @@ The [source check](../../../compiler/bin/model/guard-provenance.mjs) retains a f
 
 The [payment controls](records.test.mjs) check whole records. The previous Payout code always supplies the same six fields that the restored rules require. Change the fee on a single amount of 73,125 and a saved order with fee 731 and net 72,394 fails on startup.
 
-[Restoring the owner checks](survey.mjs) on 22 stripped programs gave 28 restrictions. The typed comparison can now express all 28. The previous program preserves admission on 19 of them. Three reply restrictions produced six concrete histories. The other six changes need a relationship between the old command and the actual assignment.
+[Restoring the owner checks](survey.mjs) on 22 stripped programs gave 28 restrictions. The original code preserves admission on all 24 request routes. Four reply routes are open. Three already produced rejections on previously saved jobs.
 
 ## What if the old command came from a Writer?
 
 The [typed comparison](queue.test.mjs) shares the same batch and one or two subjects between both builds. The earlier Writer must accept the assignment. Each applicable `from` rule checks the head and optional tail. That alone permits a command for a different subject.
+
+The [queue proof](../../../compiler/bin/model/guard-queue.mjs) infers which saved fields copy the assignment. It checks those equalities on initialization and every earlier decision, including retries. When an answer advances the queue, the proof compares new requests with the remaining subject. This assumes intact SQLite rows and cancellation of prior requests on entry. A conditional answer or one that could retain earlier requests leaves the proof open. The [controls](queue-proof.test.mjs) repeat each script with Z3. Preservation requires `sat unsat sat unsat` for an initial assignment, a violation of the saved equalities, an admitted old exchange and a possible rejection.
 
 ## What if the first rejected command is impossible?
 

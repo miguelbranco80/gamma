@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
+import { queueCertificate } from "./guard-queue.mjs";
 import { hash, requireThat, same, wireKey } from "./load.mjs";
 import { model } from "./solver-values.mjs";
 
@@ -94,12 +95,14 @@ function check(plan,target,dir,index,deadline) {
   const row = {operation,reply,status:"open"};
   try {
     requireThat(query,target.reason ?? "Missing guard query");
-    const {lines,fields,assertions,strings} = equations(plan,target);
+    const {lines,fields,assertions,strings,assigned,header=""} = query.queue
+      ? queueCertificate(plan,target) : equations(plan,target);
     Object.assign(row,{lines,fields});
-    if (!fields.length) { row.reason="No common immutable expression at all old sends"; return row; }
+    if (assigned) row.assigned=assigned;
+    else if (!fields.length) { row.reason="No common immutable expression at all old sends"; return row; }
     const script = "; "+operation+(reply ? "::"+reply : "")+" at lines "+lines.join(", ")+". "+JSON.stringify(fields)+"\n"+
       "; "+query.variables.map(v=>v.id+"="+v.field).join(" ")+"\n"+
-      "; Text atoms "+JSON.stringify(strings)+"\n"+query.smt+
+      "; Text atoms "+JSON.stringify(strings)+"\n"+header+query.smt+
       assertions.map(s=>"(assert "+s+")\n").join("")+
       "(assert oldAccepts)\n(check-sat)\n(assert (not newAccepts))\n(check-sat)\n";
     requireThat(script.length<=(4<<20) && performance.now()<deadline,"Guard provenance budget exhausted");
@@ -109,18 +112,22 @@ function check(plan,target,dir,index,deadline) {
       writeFileSync(join(dir,row.file),script,{flag:"wx"});
     }
     const answers=invoke("z3",["-in","-smt2","-T:2"],script).split(/\r?\n/);
-    requireThat(answers.length===2 && answers.every(x=>x==="sat"||x==="unsat"),"Incomplete solver result");
-    row.answers={previous:answers[0],lost:answers[1]};
-    if (answers[0]!=="sat") row.reason="Empty old domain under the equations";
-    else if (answers[1]==="sat") {
+    const questions=assigned ? ["initial","invariant","previous","lost"] : ["previous","lost"];
+    requireThat(answers.length===questions.length && answers.every(x=>x==="sat"||x==="unsat"),"Incomplete solver result");
+    row.answers=Object.fromEntries(questions.map((name,i)=>[name,answers[i]]));
+    if (assigned && row.answers.initial!=="sat") row.reason="No initial Writer assignment";
+    else if (assigned && row.answers.invariant!=="unsat") row.reason="The saved queue correspondence is not inductive";
+    else if (row.answers.previous!=="sat") row.reason="Empty old domain under the equations";
+    else if (row.answers.lost==="sat") {
       row.reason="The old equations still allow a rejected exchange";
       // A search hint only. Even a tuple matching every known equation
       // must pass both generated protocols and a real old history check.
       if (performance.now()<deadline) try {
         const ids=query.variables.map(v=>v.id).join(" ");
         const r=invoke("z3",["-in","-smt2","-T:2"],script+"(get-value ("+ids+"))\n").replaceAll("\r","");
-        requireThat(r.startsWith("sat\nsat\n"),"Inconsistent proposal query");
-        row.proposal=model({...query,strings},r.slice(8));
+        const prefix=answers.join("\n")+"\n";
+        requireThat(r.startsWith(prefix),"Inconsistent proposal query");
+        row.proposal=model({...query,strings},r.slice(prefix.length));
         for (const {field,term} of fields) if (term[0]==="+") {
           const value=proposedText(term,row.proposal);
           if (value!==undefined) row.proposal["request."+field]=value;
@@ -137,7 +144,7 @@ export function guardProvenance(compiler,files,admission,out) {
   const report = {
     status:"unverified", checks:[],
     scope:"Only narrowed guards. Assume a fresh instance of the previous build issued the request and its context and body are unchanged. Reply checks require both builds to admit the request.",
-    limits:"All-site expressions and guard lowering are trusted. A positive model need not be reachable. No claim about migrated or imported rows, handler behavior or actual service replies.",
+    limits:"Trust old decisions, guard lowering and SQLite assignment, advance and cancellation of prior work on entry. A positive model need not be reachable. No claim about migrated or imported rows, handler behavior or actual service replies.",
   };
   try {
     requireThat(files.length===2,"Expected two Gamma sources");

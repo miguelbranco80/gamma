@@ -58,6 +58,8 @@ export function printGuards(e,value,log=console.log) {
     const covered=safe.slice(0,3).map(name).join(", ")+(safe.length>3 ? " and "+(safe.length-3)+" more" : "");
     log("  The guard is stricter for "+covered+". It preserves admission for requests the previous code issued.");
     log("    Assumes fresh starts, unchanged requests and context. Reply checks require an admitted request.");
+    if (safe.some(c=>c.assigned))
+      log("    The Writer proof covers one or two assigned callers, including the change of queue head after a reply.");
   }
   if (proof?.error) log("  Could not confirm preservation of issued requests.",proof.error);
   const missing = lost.find(c=>![...witnesses,...safe].some(w=>sameRoute(w,c)));
