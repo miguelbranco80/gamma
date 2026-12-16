@@ -1,0 +1,182 @@
+// Fresh, ordinary builds. Only the adapter answers are synthetic. The
+// runner claims each new request and dispatches its own correlated reply.
+import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { hash, requireThat, same } from "./load.mjs";
+import { bind, Unsupported } from "./recover-local.mjs";
+import { program } from "./upgrade-store.mjs";
+
+const caller = "sample";
+
+export async function ordinary(compiler, p) {
+  const fresh = (source, digest) => program(compiler, source.file, { layout: source.layout, info: { digest } });
+  const task = await fresh(p, p.local?.task.compiled ?? p.digest);
+  const writer = p.writer && await fresh(p.writer, p.writer.digest);
+  return { ...task, writer, local: p.local };
+}
+
+// A full image of *live* SQLite state, including private state, exact
+// deadlines, queue generations and all peer rows. Keep the actual numeric
+// counters and history separate. Never normalize IDs inside user data.
+function image(db, id, now, paired) {
+  const rows = name => db.prepare("SELECT * FROM " + name + " ORDER BY rowid").all();
+  const live = { now, envelopes: rows("envelopes"), outbox: [] };
+  const own = live.envelopes.find(row => row.id === id);
+  const counters = { version: own.ver, next: own.next_attempt_id };
+  // The store repeats the revision inside explicit ignore metadata.
+  // Compare its binding before removing that second copy of the counter.
+  if (own.ignored_json && own.ignored_json !== "[]") {
+    const meta = JSON.parse(own.ignored_json);
+    requireThat(Array.isArray(meta) && meta.length === 5 && meta[0] === id &&
+      meta[1] === own.schema_ver && meta[2] === own.ver && meta[3] === JSON.parse(own.state_json).tag &&
+      Array.isArray(meta[4]) && meta[4].every(x => typeof x === "string"), "Inconsistent saved ignore metadata");
+    meta[2] = null;
+    own.ignored_json = JSON.stringify(meta);
+  }
+  delete own.ver;
+  delete own.next_attempt_id;
+  const history = [];
+  for (const row of rows("outbox")) {
+    if (row.instance_id === id && row.status === "Settled") { history.push(row); continue; }
+    if (row.instance_id === id && row.status === "Pending") {
+      requireThat(counters.attemptId === undefined, "Multiple pending attempts at a repeat boundary");
+      counters.attemptId = row.attempt_id;
+      delete row.attempt_id;
+    }
+    live.outbox.push(row);
+  }
+  const tables = ["machine_owners", "runtime_requirements", "consumed_events", "timers", "deferred_inbox",
+    "sqlite_sequence", ...(paired ? ["local_binding", "local_calls"] : [])];
+  const found = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
+  requireThat(same(found.sort(), ["envelopes", "outbox", ...tables].sort()), "Unexpected durable table");
+  for (const table of tables) live[table] = rows(table);
+  return { live, history, counters };
+}
+
+function check(db, machine, id, frame, version, local) {
+  const saved = db.prepare("SELECT * FROM envelopes WHERE id=?").get(id);
+  requireThat(saved?.schema_ver === machine.version && saved.is_terminal === 0 &&
+    saved.ver === version && saved.next_attempt_id === frame.next &&
+    same(JSON.parse(saved.context_json), frame.context) && same(JSON.parse(saved.state_json), frame.state),
+    "Saved context, private state or counters disagree with the decision");
+  const pending = db.prepare(`SELECT * FROM outbox WHERE instance_id=? AND status <> 'Settled' ORDER BY attempt_id`)
+    .all(id).map(row => ({ ...row, payload_json: JSON.parse(row.payload_json) }));
+  requireThat(same(pending, frame.pending.map(cmd => ({
+    instance_id: id, status: "Pending", attempt_id: cmd.attemptId, claim_gen: 0,
+    kind: cmd.kind, payload_json: cmd.payload, readonly: +cmd.readonly, timeout_ms: cmd.timeoutMs,
+    safe_until_ms: cmd.safeUntilMs ?? null, boot_id: null, lease_until_ms: null,
+  }))), "Stored request or generation disagrees with the decision");
+  const alarms = db.prepare(`SELECT * FROM timers WHERE instance_id=? AND status='Active' ORDER BY timer_id`)
+    .all(id).map(t => ({ name: t.name, due: t.due_at_ms }));
+  const inbox = db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id=? ORDER BY seq")
+    .all(id).map(row => JSON.parse(row.event_json));
+  requireThat(same(alarms, frame.timers) && same(inbox, frame.deferred),
+    "Stored deadlines or queued events disagree with the decision");
+  if (id !== caller) return;
+  const wait = local?.waiting();
+  if (!frame.waiting) requireThat(!wait, "Unexpected local wait");
+  else requireThat(wait?.caller === caller && wait.wait_tag === frame.state.tag &&
+    wait.operation === frame.waiting.operation && wait.attempt_id === frame.waiting.attemptId &&
+    same(JSON.parse(wait.subject_json), frame.waiting.subject), "Local subject or caller changed");
+}
+
+// A successful discovery of the caller prefix returns the real single-item
+// batch. A final replay reconstructs that same batch, without seeding any rows.
+export async function replay(p, prefix, target) {
+  const trace = [], decisions = [], snapshots = [];
+  let now = 0, round;
+  const store = new SqliteGammaStore({
+    dbPath: ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => decisions.push(t),
+  });
+  try {
+    const { db } = store;
+    const local = p.writer && bind(p, store, caller, () => { throw new Error("Unexpected local answer"); });
+    const effects = {
+      execEmit() { throw new Error("Unexpected emit"); },
+      async execSend(claim) {
+        requireThat(round && !round.seen && same(claim, round.claim), "Unexpected, changed or stale claim");
+        const row = db.prepare("SELECT * FROM outbox WHERE instance_id=? AND attempt_id=?")
+          .get(claim.instanceId, claim.attemptId);
+        requireThat(row?.status === "Dispatched" && row.claim_gen === 1 && row.kind === claim.kind &&
+          row.boot_id === store.bootId && row.lease_until_ms === now + store.leaseDurationMs &&
+          same(JSON.parse(row.payload_json), claim.payload) && !!row.readonly === claim.readonly &&
+          row.timeout_ms === claim.timeoutMs && row.safe_until_ms === claim.safeUntilMs,
+          "Dispatched row disagrees with the claim");
+        round.seen = row;
+        if (round.reply.tag === "TimedOut") now += claim.timeoutMs;
+        return structuredClone(round.reply);
+      },
+    };
+    const task = createRunner(p.machine, store, effects);
+    const writer = p.writer && createRunner(p.writer.machine, store, effects);
+
+    function record(id, machine, step, version) {
+      const [row] = decisions;
+      const { input, frame, reply } = step;
+      requireThat(decisions.length === 1 && row.instanceId === id && row.nowMs === now && now === frame.now &&
+        !row.deferred && row.stateTag === frame.state.tag && row.phase === (reply ? "Step" : "Init") &&
+        row.eventKind === (input.event?.kind ?? "Init"), "Expected exactly one matching committed decision");
+      decisions.length = 0;
+      check(db, machine, id, frame, version, local);
+      const line = reply ? machine.source.states[trace.at(-1).state].on[row.eventKind] : machine.source.init;
+      trace.push({ instance: id, machine: machine.name, atMs: now, event: row.eventKind, line, state: row.stateTag,
+        ...(reply ? { request: round.claim, reply } : { args: input.init }) });
+    }
+
+    async function run(id, path, cycle) {
+      const driver = id === caller ? task : writer;
+      const machine = id === caller ? p.machine : p.writer.machine;
+      for (const [i, step] of path.entries()) {
+        if (i === 0) {
+          if (id === caller) requireThat(driver.create(id, step.input.init).accepted, "Start failed");
+        } else {
+          const [cmd] = path[i - 1].frame.pending;
+          const claim = { ...cmd, instanceId: id, claimGen: 1, safeUntilMs: cmd.safeUntilMs ?? null };
+          round = { claim, reply: step.reply };
+          const stats = await driver.pump(id);
+          requireThat(round.seen && same(stats,
+            { intentsDispatched: 1, abandonedRecovered: 0, timersFired: 0, intentsExpired: 0 }),
+            "Expected one new claim, no timer, expiry or recovery");
+          const row = db.prepare("SELECT * FROM outbox WHERE instance_id=? AND attempt_id=?").get(id, cmd.attemptId);
+          requireThat(same({ ...row }, { ...round.seen, status: "Settled" }), "Claim did not settle exactly");
+        }
+        record(id, machine, step, i + 1);
+        if (id !== caller) {
+          check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local);
+          requireThat(local.waiting()?.batch === id, "Writer no longer owns the original live call");
+        }
+        if (cycle !== undefined && i >= cycle) snapshots.push(image(db, id, now, !!local));
+      }
+    }
+
+    let id = caller;
+    if (prefix) {
+      await run(id, prefix);
+      const wait = local.waiting();
+      requireThat(wait && wait.batch === null, "Expected one unassigned call");
+      id = local.flush();
+      requireThat(id, "Expected the real queue to assign the call");
+      const queue = local.request(id);
+      const init = { batch: id, head: queue.head, tail: queue.tail };
+      if (!target) return { queue, input: { atMs: now, init } };
+      requireThat(same(init, target.path[0].input.init), "Batch allocation changed on replay");
+    }
+    const start = trace.length + target.start;
+    await run(id, target.path, target.start);
+    const n = target.period;
+    requireThat(snapshots.length === 2 * n + 1, "Missing repeat steps");
+    for (let i = 1; i < snapshots.length; i++) {
+      const { history, counters, live } = snapshots[i], last = snapshots[i - 1];
+      requireThat(["version", "next", "attemptId"].every(k => counters[k] === last.counters[k] + 1) &&
+        counters.next === counters.attemptId + 1 && history.length === last.history.length + 1 &&
+        history.at(-1).attempt_id === last.counters.attemptId && same(history.slice(0, -1), last.history),
+        "Expected a fresh attempt and one more unchanged settled request");
+      if (i >= n && !same(live, snapshots[i - n].live))
+        throw new Unsupported("The live SQLite rows differ, including timer identities and peer state");
+    }
+    const boundaries = [0, n, 2 * n].map(i => {
+      const { live, counters, history } = snapshots[i];
+      return { step: start + i, ...counters, settled: history.length, digest: hash(JSON.stringify(live)) };
+    });
+    return { trace, start, period: n, boundaries };
+  } finally { store.close(); }
+}

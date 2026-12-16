@@ -199,6 +199,29 @@ The [execution audit](../../compiler/bin/model/ranking-audit.mjs) matched 49,503
 
 `proved` or `conditional` means only finitely many successful handlers can commit, under the listed assumptions. A job can stop processing because it needs a caller, rejects a reply, or waits forever. `open` leaves an infinite sequence possible in the abstraction. No claim here bounds elapsed time or guarantees a successful result.
 
+### Which loops actually repeated?
+
+Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.
+
+```sh
+out=$(mktemp -d)
+node --test 04-bench/automatic/recurrence.test.mjs
+node 04-bench/automatic/recurrence-corpus.mjs "$out/programs"
+compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma
+```
+
+Of 22 programs, the graph suggested six loops even with callers quiet and services answering. All six ran twice in succession in SQLite, first in a stripped build and independently with their original rules. [The runner](../../compiler/bin/model/recurrence-store.mjs) compared live rows at every turn, including hidden fields, the pending request body and settings, timers with generations, deferred events and the peer's queue. The envelope revision and attempt counters advanced. Each step added one settled request to the untouched history.
+
+| Program | Replies that kept it busy |
+| --- | --- |
+| Payments v1 and v2 | After a post timeout, the bank kept reporting `NotFound`. |
+| Payment Writer | Storage confirmed a different operation or posting. The assigned payment was still waiting. |
+| Git Indexer | The repository returned a head and then reported that it had moved again. |
+| Files | The vault kept reporting `Unavailable`. |
+| Print | The spool kept reporting `Empty`. |
+
+Each repetition uses one outstanding call, a fixed simulated clock, no caller or process failure, and adapter answers we supply. A provider can forbid those answers. One control repeats with fresh attempt IDs 1, 3 and 5, then makes a different decision on attempt 6. Neither three equal live images nor a failed search settles whether the loop lasts forever.
+
 ## Which call answered?
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. Interchangeable [reads in batches](bounds/bounds.test.mjs) can share the same handler when issued on entry. A new handler that clears a checklist after only one answer can still have exactly the same names as the old one. The [count of prerequisites](#what-has-to-happen-first) distinguishes them. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.

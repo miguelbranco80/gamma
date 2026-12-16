@@ -6,6 +6,7 @@ import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printInduction } from "./induction-text.mjs";
+import { printRecurrence } from "./recurrence.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
@@ -482,7 +483,10 @@ export function printReview(r, out) {
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   if (agreed) printLossLookups(r.lossLookups ?? [], both);
   candidateExamples(e, both);
-  if (!both && agreed) describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
+  if (!both && agreed) {
+    describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
+    printRecurrence(e.recurrence);
+  }
   printSamples(r, e, false);
   console.log("  Business requirements and actual recipients need separate checks.");
   if (out) console.log("  Evidence", out);
