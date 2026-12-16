@@ -61,17 +61,20 @@ impl Inputs<'_> {
         Ok(x.clone())
     }
 
-    // A scalar binds at the source name. A flat record can only be read
-    // through named projections. Do not silently skip any wire components.
+    // Keep source names for evaluation and wire names for replay. Reject
+    // the whole comparison on any unsupported or truncated projection.
     fn fields(&mut self, path: &str, fields: &[FieldDecl], domain: &mut Vec<String>) -> Check<Env> {
         ensure(!fields.is_empty(), "Empty record in exchange")?;
-        fields
-            .iter()
-            .map(|f| {
-                let key = format!("{path}.{}", to_camel(&f.name));
-                Ok((format!(".{}", f.name), self.scalar(&key, &f.ty, domain)?))
-            })
-            .collect()
+        ensure(path.split('.').count() < 6, "Exchange record nesting limit")?;
+        let mut parts = Env::new();
+        for f in fields {
+            let key = format!("{path}.{}", to_camel(&f.name));
+            for (suffix, v) in self.input(&key, &f.ty, domain)? {
+                let name = format!(".{}{suffix}", f.name);
+                ensure(parts.insert(name, v).is_none(), "Duplicate record member")?;
+            }
+        }
+        Ok(parts)
     }
 
     fn input(&mut self, path: &str, ty: &TypeRef, domain: &mut Vec<String>) -> Check<Env> {
@@ -149,7 +152,8 @@ impl Inputs<'_> {
                 bind(&mut env, bindings.next().ok_or("Missing exchange binding")?, parts)?;
             }
             ensure(bindings.next().is_none(), "Extra exchange binding")?;
-            let v = self.q.expr(p, &env, &rule.predicate, 0)?;
+            let v = self.q.expr(p, &env, &rule.predicate, 0)
+                .or_else(|_| super::induction::guard_predicate(p, self.q, &env, &rule.predicate))?;
             ensure(v.kind == Kind::Boolean, "Non-Boolean exchange predicate")?;
             let domain = if rule.reply.is_none() {
                 &mut request

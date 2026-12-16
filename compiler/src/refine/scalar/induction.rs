@@ -151,6 +151,43 @@ struct Plan<'a> {
     text: Option<text::Text>,
 }
 
+impl<'a> Plan<'a> {
+    fn new(
+        p: &'a Program,
+        record_tests: &'a crate::checker::equalities::Index<'a>,
+        results: &'a BTreeMap<String, Vec<String>>,
+        observe: bool,
+        q: Query,
+    ) -> Self {
+        Self {
+            p,
+            record_tests,
+            results,
+            observe,
+            q,
+            rows: vec![],
+            gaps: Default::default(),
+            paths: 0,
+            sites: vec![],
+            work: 0,
+            projections: 0,
+            nesting: 0,
+            text: None,
+        }
+    }
+}
+
+// Use only the checked expression evaluator. A partial decision projection
+// is insufficient for a two-sided comparison of guard admission.
+pub(super) fn guard_predicate(p: &Program, q: &mut Query, env: &Env, e: &Expr) -> Check<Value> {
+    let index = crate::checker::equalities::Index::checked(p)?;
+    let results = BTreeMap::new();
+    let mut plan = Plan::new(p, &index, &results, false, std::mem::take(q));
+    let value = plan.pure(p, env, e, 0).and_then(|v| v.scalar());
+    *q = plan.q;
+    value.ok_or_else(|| format!("Unsupported guard expression on line {}", e.line()))
+}
+
 #[derive(Clone, Default)]
 struct Route {
     env: Env,
@@ -524,21 +561,7 @@ fn build(
         }
     }
     let record_tests = crate::checker::equalities::Index::checked(p)?;
-    let fresh = || Plan {
-        p,
-        record_tests: &record_tests,
-        results,
-        observe,
-        q: Query::default(),
-        rows: vec![],
-        gaps: Default::default(),
-        paths: 0,
-        sites: vec![],
-        work: 0,
-        projections: 0,
-        nesting: 0,
-        text: None,
-    };
+    let fresh = || Plan::new(p, &record_tests, results, observe, Query::default());
     let mut plan = fresh();
     let mut saved = BTreeMap::new();
     let mut states = vec![];

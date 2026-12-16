@@ -285,7 +285,7 @@ impl Plan<'_> {
         })
     }
 
-    fn pure(&mut self, p: &Program, env: &Env, expr: &Expr, depth: usize) -> Option<Evaluated> {
+    pub(super) fn pure(&mut self, p: &Program, env: &Env, expr: &Expr, depth: usize) -> Option<Evaluated> {
         self.allowance(depth)?;
         let d = depth + 1;
         if let Some(source) = name(expr) {
@@ -326,7 +326,7 @@ impl Plan<'_> {
                 }
                 let a = self.pure(p, env, lhs, d)?.scalar()?;
                 let b = self.pure(p, env, rhs, d)?.scalar()?;
-                if op == "+" && a.kind == Kind::Text && b.kind == Kind::Text {
+                if !self.q.guard_joins && op == "+" && a.kind == Kind::Text && b.kind == Kind::Text {
                     let text = self.text.as_mut()?;
                     return Some(Evaluated::one(text.append(&mut self.q, a, b)?));
                 }

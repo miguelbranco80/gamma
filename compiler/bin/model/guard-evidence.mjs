@@ -63,13 +63,16 @@ function exchange(reply, values) {
   const data = { context: {}, request: {} };
   if (reply !== null) data.reply = { tag: reply };
   for (const [path, x] of Object.entries(values)) {
-    const [root, key, field] = path.split(".");
-    requireThat(Object.hasOwn(data, root) && !!key && path.split(".").length <= 3, "Unexpected guard input");
-    const part = data[root];
-    if (field) {
+    const [root, ...fields] = path.split(".");
+    requireThat(Object.hasOwn(data, root) && fields.length && fields.length <= 5 && fields.every(Boolean),
+      "Unexpected guard input");
+    let part = data[root];
+    const field = fields.pop();
+    for (const key of fields) {
       if (!Object.hasOwn(part, key)) Object.defineProperty(part, key, { value: {}, enumerable: true });
-      Object.defineProperty(part[key], field, { value: x, enumerable: true });
-    } else Object.defineProperty(part, key, { value: x, enumerable: true });
+      part = part[key];
+    }
+    Object.defineProperty(part, field, { value: x, enumerable: true });
   }
   const { context, request } = data;
   return { context, request, ...(data.reply && { result: data.reply }) };
