@@ -482,3 +482,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 413. [A different way to fail](2026-12-16-a-different-way-to-fail.md) excluding a model path can leave a real violation.
 414. [Changing the same input twice](2026-12-16-changing-the-same-input-twice.md) one substitution can change several pieces of an answer.
 415. [Two inputs in one label](2026-12-16-two-inputs-one-label.md) literal splits guide a search across an earlier direct copy.
+416. [Who owns the room?](2026-12-16-who-owns-the-room.md) two submissions make the same lookup and receive the same answer.

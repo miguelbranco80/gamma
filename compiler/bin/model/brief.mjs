@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { guardLines } from "./guard-at-source-text.mjs";
+import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
@@ -239,6 +240,7 @@ function notable(e,r,add) {
     const {l,x} = mismatch;
     add("After a lost reply, "+l.write+" used "+x.from+" "+value(x.example.sent)+". "+l.read+" used "+x.to+" "+value(x.example.asked)+".");
   }
+  for (const line of ticketLookupLines(e.ticketLookups)) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);

@@ -39,6 +39,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { requireThat, same } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
+import { ticketLookups } from "./model/ticket-lookups.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
 import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
@@ -299,6 +300,10 @@ async function review(files, recover) {
     }
   }
   report.lossLookups = lossLookups(e.current, e.recovery);
+  if (!both && e.currentExecutions?.status === "sampled" && report.lossLookups.length) {
+    const pairs = await ticketLookups(compiler,candidate,e.currentExecutions.program.digest,writes,report.lossLookups);
+    if (pairs) e.ticketLookups = pairs;
+  }
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
     return "failed";

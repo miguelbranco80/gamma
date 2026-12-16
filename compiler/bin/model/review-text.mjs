@@ -3,6 +3,7 @@ import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
 import { recoverySummary } from "./recovery-text.mjs";
+import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printAfterLoss } from "./loss-review.mjs";
 import { printExchanges } from "./exchange-text.mjs";
@@ -686,6 +687,8 @@ export function printReview(r, out) {
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   printOwnership(e.ownership);
   if (agreed) printLossLookups(r.lossLookups ?? [], both);
+  if (agreed) for (const line of ticketLookupLines(e.ticketLookups)) console.log("  " + line);
+  if (e.ticketLookups?.error) console.log("  Two-ticket comparison unavailable.", e.ticketLookups.error);
   if (agreed) printAfterLoss(e.afterLoss,e.recovery,both);
   candidateExamples(e, both);
   if (!both && agreed) {

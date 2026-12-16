@@ -878,6 +878,23 @@ The [tests](lost-replies.test.mjs) check both commands on opposite sides of a pr
 
 Across 22 stripped programs, 14 pairs of operations gave 21 field comparisons, counting a common record once. Sixteen shared an expression, five were unknown. Fourteen field comparisons also had matching values in a sampled restart, including one with unknown source. Local pairs are excluded from that last count. A correct lookup key says nothing about whether the recipient can still receive an earlier command.
 
+### Can two tickets ask the same question?
+
+In the [room example](../exp6-first-use/rooms/main.gamma) two reservations can lose their replies. Both look up the same room and time. What happens if the only reply is the first ticket's ID?
+
+```sh
+compiler/bin/gamma review 04-bench/exp6-first-use/rooms/main.gamma --brief
+node --test 04-bench/automatic/ticket-lookups.test.mjs
+```
+
+The ordinary review shows `Booked` and `Conflict`. Change `owner == operation` to `owner != ""` and it shows `Booked` on both tickets. A separate SQLite calendar which accepts only the first reservation confirmed the difference. The reviewer needs to know whether the room can be shared.
+
+[Compare two tickets](../../compiler/bin/model/ticket-lookups.mjs) from different submissions to the same keyed task. The [replay](../../compiler/bin/model/ticket-lookup-run.mjs) requires two actual handoffs of different write bodies and identical lookup bodies in one SQLite store. It checks request, claim, trace and queue rows. If one reply can finish both tickets, it also reads their public views. The adapter still receives the ticket ID separately.
+
+Inspect `evidence.ticketLookups`. Search covers ordinary reads before one isolated write with no dispatch cutoff, followed by an immediate read from the same service. A simulated timeout and a new service owner after handoff exercise separate paths. No process is killed. The 18-prefix search varies the ID and at most one other argument. Missing a pair leaves the question open.
+
+The [independent controls](ticket-lookups.test.mjs) exercise 192 ticket pairs across 12 small programs. Five programs allow a common read after distinct writes. The search reproduced all five on both paths and reported no such pair on the other seven. A nested field, a refused lookup and a refused common reply are separate cases.
+
 ### What survives an intervening decision?
 
 Try `node --test 04-bench/automatic/receipt-key-groups.test.mjs`. One [crate dispatcher](../auto-holdout/supply/README.md) asks for transfer `X-286` on the initial lookup, then depot `Rigi` on each of the next two. The row is already committed. The caller still sees a waiting transfer. A proof about the first answer leaves the later polls open.
