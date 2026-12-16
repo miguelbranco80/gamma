@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -61,6 +62,14 @@ async function review(files, recover) {
   }
   await inspect("current", candidate);
   if (e.current.status === "invalid") return "invalid";
+  if (e.current.status === "counterexample") {
+    e.deadlock = await deadlockReplay(compiler, candidate, e.current);
+    if (e.deadlock && e.deadlock.status !== "replayed") {
+      report.blocked = e.deadlock.status === "caller-wait"
+        ? "SQLite still accepts caller inputs at the end of the model path."
+        : "The model's deadlock has no confirmed SQLite replay.";
+    }
+  }
   report.connections = connections(e.current);
   report.replyOrigins = originRows(e.current);
   // This source question can still be answered when TLC cannot model
@@ -81,7 +90,8 @@ async function review(files, recover) {
   }
   if (recover) check("recovery", "recover", [candidate]);
   const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
-  if (e.recovery?.status === "failed" || e.current.status === "counterexample" ||
+  const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
+  if (e.recovery?.status === "failed" || failure ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";

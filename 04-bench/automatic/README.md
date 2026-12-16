@@ -27,6 +27,12 @@ In the first report, the approval and the bank receive the same order, the permi
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
 
+### Can the instance actually get stuck?
+
+Run `node --test 04-bench/automatic/deadlock-replay.test.mjs`. The [tests](deadlock-replay.test.mjs) leave a timer spent, settle a reply that was ignored, skip a retry and cancel a concurrent call. In each case a new SQLite instance got stuck on the indicated path. The check uses the real runner to claim work, fire timers, replay deferred events and settle answers. It tests for pending obligations in the store and consults `wake()` and the caller declarations.
+
+An impossible arithmetic comparison can still take both arms in the model. A genuine stop after 31 days also goes unconfirmed. The [search](../../compiler/bin/model/deadlock-replay.mjs) stops at 32 model steps, 4,096 candidates, 32 database runs or 30 simulated days. It skips crashes, abstract clock advances, local peers and additional model assumptions. The report keeps both the model trace and the replay status. A bounded FIFO filled by callers can appear stuck while the real store still accepts more calls.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.

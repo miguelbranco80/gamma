@@ -1,3 +1,4 @@
+import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
@@ -125,6 +126,7 @@ export function printReview(r, out) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
   }
+  if (e.deadlock) printDeadlock(e.current, e.deadlock);
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? []);
   for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
