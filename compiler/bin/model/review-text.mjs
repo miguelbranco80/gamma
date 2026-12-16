@@ -312,6 +312,7 @@ function printChange(c, guarded) {
   console.log(" ", path, show(c.before), "→", show(c.after));
   if (c.publicChange) console.log(" ", c.publicChange.path, value(c.publicChange.before), "→", value(c.publicChange.after));
   if (c.input) console.log("  Start", value(c.input));
+  if (c.event && c.rolledBack) console.log("  Then dispatch", value(c.event), "Both SQLite transactions rolled back.");
   if (!c.trace?.length) return;
   const lines = c.trace.map(({ atMs, init, event }) => {
     if (init) return "start " + value(init);

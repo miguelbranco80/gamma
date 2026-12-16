@@ -57,8 +57,14 @@ function verdict(files) {
   const r = spawnSync(gamma, ["refine", ...files, "--json"], { encoding: "utf8", timeout: 20000 });
   assert.ifError(r.error);
   const report = JSON.parse(r.stdout);
-  assert.ok(["proved", "unverified"].includes(report.status));
-  assert.equal(r.status, report.status === "proved" ? 0 : 2);
+  assert.ok(["proved", "changed"].includes(report.status));
+  assert.equal(r.status, report.status === "proved" ? 0 : 1);
+  if (report.status === "changed") {
+    assert.equal(report.change.rolledBack, true);
+    assert.equal(report.change.input.init.bound, 0);
+    assert.deepEqual(report.change.event.payload, { size: 0 });
+    assert.notDeepEqual(report.change.before, report.change.after);
+  }
   return report.status;
 }
 
@@ -93,7 +99,7 @@ try {
       assert.equal(changed, partial && left !== right);
       // Identical division failures, or identical Positive failures
       // carrying the one canonical zero, preserve the first public error.
-      assert.equal(status, partial && left !== right ? "unverified" : "proved");
+      assert.equal(status, partial && left !== right ? "changed" : "proved");
       stats[changed ? "changed" : status === "proved" ? "proved" : "inconclusive"]++;
       stats.pairs++;
     }

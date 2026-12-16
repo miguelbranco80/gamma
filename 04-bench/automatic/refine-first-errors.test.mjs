@@ -8,7 +8,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { compile } from "../../compiler/bin/model/load.mjs";
+import { compile, hash } from "../../compiler/bin/model/load.mjs";
+import { describe } from "../../compiler/bin/model/compare-runtime.mjs";
+import { replayOrder } from "../../compiler/bin/model/order-replay.mjs";
+import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const max = "9007199254740991";
@@ -101,10 +104,13 @@ for (const [name, left, right, n, bound, before, after] of cases) {
     await check(files[1], n, bound, after);
     for (const order of [files, files.toReversed()]) {
       const report = compare(order);
-      assert.ok(["unverified", "changed"].includes(report.status));
-      if (report.status === "unverified") {
-        assert.ok(report.obligations.some(o => o.kind === "order" && o.status === "model"), report.error);
-      }
+      assert.equal(report.status, "changed", report.error);
+      assert.ok(report.obligations.some(o => o.kind === "order" && o.status === "model"), report.error);
+      const { change } = report;
+      assert.equal(change.rolledBack, true);
+      assert.notDeepEqual(change.before, change.after);
+      await check(order[0], change.event.payload, change.input.init.bound, change.before);
+      await check(order[1], change.event.payload, change.input.init.bound, change.after);
       assert.deepEqual(report.proven, []);
     }
   });
@@ -138,7 +144,7 @@ test("two calls to one helper can have independent failing inputs", async t => {
   await check(b.files[0], 0, 2, arithmetic("/"));
   await check(b.files[1], 0, 2, rejected(0));
   const report = compare(b.files);
-  assert.equal(report.status, "unverified");
+  assert.equal(report.status, "changed");
   assert.equal(report.obligations[0].status, "model");
 });
 
@@ -186,4 +192,115 @@ test("a changed predicate string remains observable on the same rejected integer
   await check(files[1], 0, 0, later);
   assert.notEqual(compare(files).status, "proved");
   assert.notEqual(compare(files.toReversed()).status, "proved");
+});
+
+test("a caller can reach errors on two uncommon inputs supplied by the order model", async t => {
+  const { files } = pair(t, "Int { 12 / (p - 34627) }",
+    "Positive { if p < 12345 { 12345 - p } else { p - 12345 } }",
+    s => s.replace("Nat where self <= 2", "Nat"));
+  const r = compare(files);
+  assert.equal(r.status, "changed", r.error);
+  assert.equal(r.change.input.init.bound, 12345);
+  assert.equal(r.change.event.payload, 34627);
+  await check(files[0], 34627, 12345, arithmetic("/"));
+  await check(files[1], 34627, 12345, rejected(0));
+});
+
+test("independent failures can be impossible together or hidden behind another event", t => {
+  for (const transform of [
+    s => s.replace("right(bound)", "right(n)").replace("-> Positive { p }", "-> Positive { 2 - p }"),
+    s => s.replace("init() => enter Ready", "init() => { if bound == 0 { enter Less } else { enter Ready } }"),
+    s => s.replace("event { Score", "event { Begin Score").replace("v1 { Ready", "v1 { Initial Ready")
+      .replace("init() => enter Ready", "init() => enter Initial\n  state Initial { on Begin => enter Ready ignore Score }")
+      .replace("state Ready { on", "state Ready { ignore Begin on"),
+  ]) {
+    const { files } = pair(t, divide, positive, transform);
+    const r = compare(files);
+    assert.equal(r.obligations[0]?.status, "model", r.error);
+    assert.equal(r.status, "unverified");
+    assert.equal(r.change, undefined);
+  }
+  const { files } = pair(t, divide, positive);
+  const excluded = compare([...files, "--decisions-only"]);
+  assert.equal(excluded.status, "unverified");
+  assert.equal(excluded.enforcement, "excluded");
+});
+
+const prefix = s => s
+  .replace("event { Score(Count) }", `event { Score(Count) }
+external Desk { emit choose(n: Count) send readonly find(timeout: Duration) -> Ok | TimedOut }`)
+  .replace("Trial(bound: Count)", "Trial(bound: Count) uses Desk")
+  .replace("init() => enter Ready", "init() => { emit Desk.choose(bound) send Desk.find(timeout: 3s) enter Ready }")
+  .replace("state Ready { on Score", `state Ready after 4s => Expire {
+    on Expire => enter Less
+    on Desk.find::{Ok | TimedOut} => enter Less
+    on Score`);
+
+test("the same admitted input fails twice without consuming its ID, timer or pending request", async t => {
+  const { files } = pair(t, divide, positive, prefix);
+  const { status, change } = compare(files);
+  assert.equal(status, "changed");
+  const { instanceId, atMs, init } = change.input;
+  for (const [i, file] of files.entries()) {
+    const { bindings: { trialMachine } } = await compile(gamma, file);
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => atMs });
+    try {
+      const emits = [];
+      const runner = createRunner(trialMachine, store, { execEmit: x => emits.push(x), execSend: assert.fail });
+      runner.create(instanceId, init);
+      for (let retry = 0; retry < 2; retry++) {
+        assert.throws(() => runner.dispatch(instanceId, change.event), i ? rejected(0) : arithmetic("/"));
+        assert.equal(store.db.isTransaction, false);
+        assert.equal(runner.getState(instanceId).version, 1);
+        assert.equal(store.db.prepare("SELECT count(*) n FROM consumed_events").get().n, 0);
+        assert.equal(store.db.prepare("SELECT status FROM outbox").get().status, "Pending");
+        assert.equal(store.db.prepare("SELECT due_at_ms FROM timers WHERE status='Active'").get().due_at_ms, 4000);
+        assert.equal(emits.length, 1);
+      }
+    } finally { store.close(); }
+  }
+});
+
+test("the replay itself rejects different prefixes even without the source check", async t => {
+  const { files } = pair(t, divide, positive, prefix);
+  async function load(file) {
+    const probe = new URL("../../compiler/bin/model/compare-runtime.mjs", import.meta.url).href;
+    const { layout } = describe((await compile(gamma, file, probe)).bindings.trialMachine.protocol);
+    const machine = (await compile(gamma, file)).bindings.trialMachine;
+    return { machine, layout, views: {}, hints: { integers: [], strings: [] } };
+  }
+  const old = await load(files[0]), source = readFileSync(files[1], "utf8");
+  const model = { "first.p": 0, "second.p": 0 };
+  assert.equal(replayOrder([old, await load(files[1])], model).rolledBack, true);
+  for (const edit of [
+    s => s.replace("Desk.choose(bound)", "Desk.choose(1)"),
+    s => s.replace("3s", "2s"),
+    s => s.replace("4s", "5s"),
+    s => s.replace("right(p: Count) -> Positive", "right(p: Count) -> Int").replace("12 / p", "p"),
+  ]) {
+    const next = edit(source);
+    assert.notEqual(source, next);
+    writeFileSync(files[1], next);
+    assert.equal(replayOrder([old, await load(files[1])], model), undefined);
+  }
+});
+
+test("review saves the model beside the changed public error and keeps evaluation failure first", t => {
+  const { files, dir } = pair(t, divide, positive);
+  const out = join(dir, "review");
+  const run = spawnSync(gamma, ["review", ...files, "--json", "--out", out], { encoding: "utf8", timeout: 60000 });
+  assert.ifError(run.error);
+  assert.equal(run.status, 1, run.stderr);
+  const report = JSON.parse(run.stdout), proof = report.evidence.proof;
+  assert.equal(report.status, "failed");
+  assert.equal(proof.status, "changed");
+  assert.deepEqual(proof, JSON.parse(readFileSync(join(out, "proof", "report.json"), "utf8")));
+  assert.deepEqual(proof.change.before, arithmetic("/"));
+  assert.deepEqual(proof.change.after, rejected(0));
+  const [item] = proof.obligations;
+  assert.equal(item.status, "model");
+  assert.deepEqual(item.assignment, { "first.p": 0, "second.p": 0 });
+  const smt = join(out, "proof", item.file);
+  assert.equal(hash(readFileSync(smt)), item.digest);
+  assert.equal(execFileSync("z3", [smt], { encoding: "utf8" }).trim(), "sat\nsat");
 });

@@ -322,6 +322,10 @@ The checker follows the first expression that always runs, up to eight levels. T
 
 An `order` obligation considers independent valid inputs to the two calls. Z3 must find at least one input pair and rule out every pair with an unmatched failure. A model can be unreachable in the actual handler. The check covers the public error name, message and applicable operator, refinement name, predicate and rejected value. It excludes JavaScript stack traces. Even two calls that always fail can preserve the first error. Check [evaluation safety](../04-bench/automatic/README.md#can-this-expression-fail) separately.
 
+Suppose `12 / count` can divide by zero and a second helper can reject a zero budget. Can the caller trigger both at once? [Replay](bin/model/order-replay.mjs) uses model values as suggestions. Both ordinary builds must accept the same start and validate the same caller event with their rules enabled. Gamma compares the initial acceptance, views, callbacks and every SQLite row. To report a changed error both dispatches must throw different public errors, finish their transactions and leave the rows and callbacks unchanged.
+
+The search uses time zero, up to six starts, four public event kinds and six payloads per kind. It stops at the first caller event and skips keyed and local workflows. A miss leaves the model `unverified`. In `gamma refine --json`, `change.input` and `change.event` give the actual replay. The separate `obligations` entry keeps the helper model. A review can still say `failed` when a safety check reproduces an evaluation failure, even with `evidence.proof.status` set to `changed`.
+
 ### Why can a helper overflow while a refactor still passes?
 
 The [subtitle service](../04-bench/auto-holdout/field/subtitle/app.gamma) accepts two cues when `shift >= -120 && shift <= 120`. Someone rewrites this as `shift * shift <= 14400`. Directly calling that helper with 100,000,000 fails because its square exceeds Gamma's safe integer range. Can this program ever do that?

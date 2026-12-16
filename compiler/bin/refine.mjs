@@ -10,6 +10,7 @@ import { describe, sameValue } from "./model/compare-runtime.mjs";
 import { examples, hints } from "./model/sample-values.mjs";
 import { advance } from "./model/decision-model.mjs";
 import { model } from "./model/solver-values.mjs";
+import { replayOrder } from "./model/order-replay.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
 const report = {
@@ -65,7 +66,7 @@ function solve(query, index) {
   const order = query.kind === "order";
   if (order) item.kind = "order";
   const saved = query.kind === "migration";
-  if (saved) Object.assign(item, { variables: query.variables, strings: query.strings });
+  if (saved || order) Object.assign(item, { variables: query.variables, strings: query.strings });
   (saved ? report.migration : report).obligations.push(item);
   if (out) {
     item.file = (saved ? "migration-" : "obligation-") + (index + 1) + ".smt2";
@@ -240,7 +241,13 @@ try {
   for (const [i, query] of plan.queries.entries()) {
     const assignment = solve(query, i);
     if (!assignment) continue;
-    requireThat(query.kind !== "order", "The first error may depend on call order. No path from a fresh start was established.");
+    if (query.kind === "order") {
+      report.limits.push("Helper arguments only suggest inputs. Only a first caller event at time zero with rules enabled can show a changed error.");
+      const change = includeRules && replayOrder(pair, assignment);
+      requireThat(change, "The first error may depend on call order. No path from a fresh start was established.");
+      report.change = change;
+      break;
+    }
     requireThat(query.kind !== "reaction", query.label + " may differ or fail. No path from a fresh start was established.");
     const change = replay(pair, query, assignment);
     requireThat(change, query.label + " may differ or fail. No different successful start was reproduced.");
@@ -271,10 +278,11 @@ else {
   }
   if (report.change) {
     console.log("  Start", JSON.stringify(report.change.input));
+    if (report.change.event) console.log("  Then dispatch", JSON.stringify(report.change.event), "Both SQLite transactions rolled back.");
     console.log(" ", report.change.path, JSON.stringify(report.change.before), "→", JSON.stringify(report.change.after));
   }
   for (const rename of report.renamed ?? []) console.log("  Private slot", rename.before, "→", rename.after);
-  if (report.normalizations.length) console.log("  Matched using", report.normalizations.join(", "));
+  if (report.status === "proved" && report.normalizations.length) console.log("  Matched using", report.normalizations.join(", "));
   const existing = report.incomingMigration;
   if (existing?.status === "unverified") console.log("  Existing migration not established.", existing.reason);
   const m = report.migration;
@@ -285,7 +293,7 @@ else {
     console.log("  Migration for", item.label, item.status);
     if (item.example) console.log("  Typed snapshot, reachability unknown", JSON.stringify(item.example));
   }
-  for (const o of report.obligations) console.log(" ", o.label, o.status, o.assignment ? JSON.stringify(o.assignment) : "");
+  for (const o of report.obligations) console.log(" ", o.label, o.status, o.assignment ? JSON.stringify(o.assignment) : "", o.modelScope ?? "");
   for (const line of [...report.assumptions, ...report.limits]) console.log(" ", line);
 }
 process.exitCode = { proved: 0, changed: 1, unverified: 2 }[report.status];

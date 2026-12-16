@@ -1134,6 +1134,7 @@ node --test 04-bench/automatic/zero-values.test.mjs
 node --test 04-bench/automatic/refine-first-errors.test.mjs
 node 04-bench/automatic/refine-call-matrix.mjs
 node 04-bench/automatic/refine-error-matrix.mjs
+node 04-bench/automatic/refine-error-matrix.mjs --nested
 ```
 
 The [five probes](zero-values.test.mjs) pass JavaScript `-0` to generated functions, decisions, a keyed task, events and a clock. Compare the live result, emitted value or exception directly. Serializing first would hide the difference.
@@ -1143,6 +1144,12 @@ The [comparison](refine-call-matrix.mjs) gives a local name to one of two calls.
 The [larger experiment](refine-error-matrix.mjs) pairs 22 helpers, including each helper with itself. Each pair runs through both generated clients on all 16 combinations of `-0`, `0`, `1` and `2`. Across 253 pairs and 4,048 paired executions, the first rule proved 38 equivalent, including 16 with two helpers that can fail. The runner distinguished 192 pairs and none received a proof. Another 23 had identical outcomes and remained unresolved.
 
 Following the first expression that always runs and comparing rejected result paths raised that proof count to 61, including 39 pairs with two partial helpers. The same 192 differences still received no proof. The finite checks test the implementation independently. The solver checks all valid arguments, even when a helper accepts the full `Nat` range.
+
+The [caller replay](../../compiler/bin/model/order-replay.mjs) then reproduced all six differences in the first matrix in both directions and all 192 in the second. For each reported input in the second matrix, the independently recorded client errors matched both reports exactly. In the [invoice](refine-cases.test.mjs), one payload needs zero units in the item and 100 in the policy. A control passes the same count to both calls, making their two failures mutually exclusive. Another needs a second caller event. Both controls retain the independent helper model and stay unverified.
+
+Run `node --test 04-bench/automatic/refine-first-errors.test.mjs`. One [test](refine-first-errors.test.mjs) dispatches the same event ID twice after a notification, a request and a timer. Both attempts fail without consuming the ID or changing the saved work. Another checks that `gamma review --out` retains the changed error, the solver assignment and the matching SMT file even when evaluation safety fails.
+
+The `--nested` run uses 22 different helpers with conditional branches, short-circuit tests and unused parameters. It gave 153 replayed changes and 57 proofs. Another 43 comparisons produced matching results on all 16 inputs and remained open. The distinction matters when an argument can fail before entering a function.
 
 ### Which caller got the second answer?
 

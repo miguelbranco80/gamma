@@ -1,5 +1,6 @@
 // Optional exhaustive check. Node 24, Z3 on PATH, npm run build:compiler
 // node 04-bench/automatic/refine-error-matrix.mjs
+// node 04-bench/automatic/refine-error-matrix.mjs --nested
 // Use the generated public methods as the oracle. No solver term, search
 // example or predicted failure enters the choice of inputs or replies.
 import assert from "node:assert/strict";
@@ -13,7 +14,31 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const domain = [-0, 0, 1, 2];
 const max = "9007199254740991";
-const helpers = [
+const nested = process.argv.includes("--nested");
+const helpers = nested ? [
+  "Int { p }",
+  "Int { checked(p) / p }",
+  "Int { 12 / p }",
+  "Positive { p }",
+  "Other { p }",
+  "Int { first(p, 12 / p) }",
+  "Int { first(checked(p), 12 / p) }",
+  "Int { first(p, other(p)) }",
+  "Int { first(other(p), checked(p)) }",
+  "Int { first(12 / p, checked(p)) }",
+  "Int { first(p, if p == 0 { 12 / p } else { p }) }",
+  "Int { if p != 0 && checked(p) > 0 { p } else { 12 / p } }",
+  "Int { if checked(p) > 0 { p } else { 12 / p } }",
+  "Int { if 12 / p == 0 { p } else { checked(p) } }",
+  "Int { let bad = 12 / p let next = checked(p) next }",
+  "Int { let bad = checked(p) let next = 12 / p next }",
+  "Int { let bad = first(p, 12 / p) let next = checked(p) next }",
+  "Positive { if p > 0 { p } else { other(p) } }",
+  "Positive { if p > 0 { p } else { 12 / p } }",
+  "Int { -checked(p) }",
+  "Duration { p - 1 }",
+  "Nat { p - 2 }",
+] : [
   "Int { p }",
   "Int { 12 / p }",
   "Int { 12 / (p - 1) }",
@@ -48,7 +73,7 @@ type Positive = Nat where self > 0
 type Other = Nat where self > 0
 type Unit = Nat where self == 1
 fn checked(n: Positive) -> Int { n }
-fn ignore(x: Int, y: Int) -> Int { y }
+${nested ? "fn first(n: Positive, ignored: Int) -> Int { n }\nfn other(n: Other) -> Int { n }" : "fn ignore(x: Int, y: Int) -> Int { y }"}
 ${functions.join("\n")}
 event { Submit(Size) }
 states v1 { Ready terminal Below terminal AboveOrEqual }
@@ -106,12 +131,26 @@ try {
       assert.deepEqual(before, after, `f${i} and f${j} disagree despite a proof`);
       counts.proved++;
       if (i > 0) counts.bothPartialProved++;
-    } else if (!isDeepStrictEqual(before, after)) counts.changed++;
-    else counts.unresolved++;
+    } else if (proof.status === "changed") {
+      const { change } = proof;
+      const index = n => domain.findIndex(x => Object.is(x, n));
+      const value = index(change.event.payload), bound = index(change.input.init.bound);
+      assert.ok(value >= 0 && bound >= 0 && change.rolledBack && change.replayed);
+      const k = value * domain.length + bound;
+      assert.notDeepEqual(before[k], after[k]);
+      const defined = x => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== undefined));
+      assert.deepEqual(change.before, defined(before[k]));
+      assert.deepEqual(change.after, defined(after[k]));
+      counts.changed++;
+    } else {
+      assert.deepEqual(before, after, `unreplayed change in f${i} or f${j}`);
+      counts.unresolved++;
+    }
     counts.inputPairs += before.length;
     counts.pairs++;
   }
-  assert.deepEqual(counts,
-    { pairs: 253, inputPairs: 4048, proved: 61, bothPartialProved: 39, changed: 192, unresolved: 0 });
+  assert.deepEqual(counts, nested
+    ? { pairs: 253, inputPairs: 4048, proved: 57, bothPartialProved: 35, changed: 153, unresolved: 43 }
+    : { pairs: 253, inputPairs: 4048, proved: 61, bothPartialProved: 39, changed: 192, unresolved: 0 });
   console.log(JSON.stringify(counts));
 } finally { rmSync(dir, { recursive: true, force: true }); }

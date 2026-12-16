@@ -24,7 +24,7 @@ function program(t, source) {
 function compare(expected, before, after) {
   const p = spawnSync(gamma, ["refine", before, after, "--json"], { encoding: "utf8", timeout: 20_000 });
   assert.ifError(p.error);
-  assert.equal(p.status, expected === "proved" ? 0 : 2, p.stdout + p.stderr);
+  assert.equal(p.status, { proved: 0, changed: 1, unverified: 2 }[expected], p.stdout + p.stderr);
   const result = JSON.parse(p.stdout);
   assert.equal(result.status, expected, p.stdout);
   assert.deepEqual(result.proven, expected === "proved" ? ["freshDecisionEquivalence"] : []);
@@ -426,8 +426,12 @@ test("two partial calls can swap the first observed error", solver, async t => {
   const left = checkout.replace("cap: Cents) -> Nat", "cap: Cents) -> Cents")
     .replace("row.number_of_units * row.unit_price", "row.unit_price / row.number_of_units");
   const a = program(t, left), b = program(t, extract(left));
-  compare("unverified", a, b);
-  compare("unverified", b, a);
+  for (const order of [[a, b], [b, a]]) {
+    const { change } = compare("changed", ...order);
+    assert.equal(change.input.init.cap, 10000);
+    assert.equal(change.event.payload.row.numberOfUnits, 0);
+    assert.equal(change.rolledBack, true);
+  }
   await assert.rejects(bill(a), { name: "ArithmeticError" });
   await assert.rejects(bill(b), { name: "RefinementError" });
 });
@@ -480,7 +484,9 @@ test("independent helper parameters may share names and fail on disjoint values"
     .replace("Scan { row: Row }", "Scan { row: Row, policy: Row }");
   const call = s => s.replace("allowance(cap)", "allowance(scan.policy)");
   const a = program(t, call(left)), b = program(t, call(extract(left)));
-  const report = compare("unverified", a, b);
+  const report = compare("changed", a, b);
+  assert.equal(report.change.event.payload.row.numberOfUnits, 0);
+  assert.equal(report.change.event.payload.policy.numberOfUnits, 100);
   assert.equal(report.obligations[0].status, "model");
   assert.equal(report.obligations[0].assignment["first.row.numberOfUnits"], 0);
   assert.equal(report.obligations[0].assignment["second.row.numberOfUnits"], 100);
