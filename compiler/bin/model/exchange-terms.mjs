@@ -52,7 +52,7 @@ function leaves(term) {
 }
 
 function justification(g, f, args, occurrence) {
-  const given = new Set();
+  const given = new Set(), fixed = new Set();
   let level = 0, usesInput = false;
   for (const path of leaves(f.term)) {
     if (path[0] === "input" && occurrence && path[1] === g.h.event) usesInput = true;
@@ -60,12 +60,18 @@ function justification(g, f, args, occurrence) {
     else {
       const request = args.get(JSON.stringify(path));
       if (request) given.add(request);
-      else if (g.keyField && path[1] === wireKey(g.keyField.slice(6))) level = Math.max(1,level);
-      else level = 2;
+      else {
+        const key = g.row.startChecks?.equal.find(k => JSON.stringify(k.split(".").slice(1).map(wireKey)) ===
+          JSON.stringify(path.slice(1)));
+        if (key) fixed.add(key);
+        else if (g.keyField && path[1] === wireKey(g.keyField.slice(6))) level = Math.max(1,level);
+        else level = 2;
+      }
     }
   }
   return { mode: ["exchange", "sameKey", "sameStart"][level], source: f,
-    ...(usesInput && { occurrence }), ...(given.size && { requestFields: [...given] }) };
+    ...(usesInput && { occurrence }), ...(given.size && { requestFields: [...given] }),
+    ...(fixed.size && { fixedArguments: [...fixed] }) };
 }
 
 export function proveTerms(plan, groups) {
@@ -90,7 +96,7 @@ export function proveTerms(plan, groups) {
         if (prior === proof.mode) {
           // A second derivation can explain which occurrence was used.
           // Keep the local one if both direct and global reasoning work.
-          if (g.terms?.has(k) || !proof.occurrence) continue;
+          if (g.terms?.has(k) || !(proof.occurrence || proof.fixedArguments)) continue;
           proof.alsoScalar = true;
         }
         g.proved.set(k,proof.mode);

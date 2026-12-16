@@ -530,6 +530,10 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         })
         .collect::<Vec<_>>();
     let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+    let joins = plan.q.text_joins.iter()
+        .map(|row| format!("[{}]", strings(row)))
+        .collect::<Vec<_>>()
+        .join(",");
     let numbers = plan
         .q
         .numbers
@@ -540,7 +544,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
     Ok(format!(
         concat!(
             r#"{{"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"gaps":[{}]}}"#
+            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}]}}"#
         ),
         string(&source),
         string(&plan.q.lines),
@@ -551,6 +555,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         timers.join(","),
         numbers,
         strings(&plan.q.strings),
+        joins,
         strings(&plan.gaps.into_iter().collect::<Vec<_>>())
     ))
 }

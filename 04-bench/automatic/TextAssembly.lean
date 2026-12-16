@@ -68,6 +68,28 @@ theorem twoInputs (start a b sep suffix : Text) (middle : Nat) :
     rw [len, len] at lengths
     exact Nat.ne_of_gt (Nat.lt_add_of_pos_left (Nat.add_pos_left (Nat.succ_pos 0) _)) lengths
 
+-- The SMT comparison uses two total functions on names of strings.
+-- These definitions witness the ground equations even with empty inputs.
+def afterPrefix (combined known : Text) := combined.drop known.length
+def beforeSuffix (combined suffix : Text) := combined.take (combined.length - suffix.length)
+
+theorem removePrefix (a b : Text) : afterPrefix (a ++ b) a = b := by
+  induction a with
+  | nil => rfl
+  | cons x xs ih => exact ih
+
+private theorem minusWidth (a b : Nat) : (a + b) - b = a := by
+  induction b with
+  | zero => rfl
+  | succ b ih =>
+    change Nat.succ (a+b) - Nat.succ b = a
+    rw [Nat.succ_sub_succ, ih]
+
+theorem removeSuffix (a b : Text) : beforeSuffix (a ++ b) b = a := by
+  rw [beforeSuffix, len, minusWidth, List.take_left]
+
+#print axioms removePrefix
+#print axioms removeSuffix
 #print axioms oneInput
 #print axioms twoInputs
 end TextAssembly

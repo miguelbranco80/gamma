@@ -95,6 +95,9 @@ struct Query {
     lines: String,
     variables: Vec<String>,
     strings: Vec<String>,
+    // (result, left, right) of each typed string concatenation. The
+    // exchange proof can add cancellation without changing scalar proofs.
+    text_joins: Vec<[String; 3]>,
     inputs: Vec<String>,
     domains: Vec<String>,
     next: usize,

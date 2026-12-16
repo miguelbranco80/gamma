@@ -87,6 +87,9 @@ export function exchangeMessages(report, limit = 3) {
       const fields = row.fields.filter(f => f.determinedBy === mode).map(f => f.name);
       if (fields.length) lines.push("    " + label + " · " + fields.join(", "));
     }
+    const common = new Set(row.fields.flatMap(f => f.derivation?.fixedArguments ?? []));
+    if (common.size) lines.push("    With that input, queueing the write requires matching " +
+      [...common].map(k => k.slice(6)).join(", ") + ".");
     const second = row.pairs?.find(p => p.from === "secondCaller");
     if (second) lines.push("    Changing the second ticket with identical Writer answers changed " + second.changed.join(", "));
     for (const p of row.pairs ?? []) {

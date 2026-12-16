@@ -103,7 +103,7 @@ export function exchangeGroups(plan, { machine, key, layout }, bounds, gaps) {
 // fields and the selected input are shared. An unsupported term leaves its
 // observation free, never a reason to rule out a path. Even the saved
 // states, other inputs, and the clocks may differ between the two copies.
-function formula(plan, g) {
+function formula(plan, g, context) {
   let fresh = 0, declarations = "";
   function names(shape) {
     return Object.fromEntries(entries(shape).map(([k,type]) => {
@@ -141,13 +141,37 @@ function formula(plan, g) {
   // Successively hold fixed more context. Both runs may still observe
   // different routes, other replies and times, even at identical starts.
   g.row.checks = ["exchange", ...(g.keyField ? ["sameKey"] : []), "sameStart"];
+  body += "(push 1)\n";
   for (const mode of g.row.checks) {
     const keys = mode === "sameKey" ? [g.keyField] : mode === "sameStart" ? Object.keys(plan.context) : [];
     for (const key of keys) body += "(assert " + equal(left.start[key],right.start[key]) + ")\n";
     for (const k of g.fields)
       body += "(push 1)\n(assert (distinct " + left.write[k] + " " + right.write[k] + "))\n(check-sat)\n(pop 1)\n";
   }
+  body += "(pop 1)\n";
+  // No common key or start is assumed here. A comparison that selected
+  // this write can itself establish equality of a starting argument.
+  for (const key of context)
+    body += "(push 1)\n(assert (distinct " + left.start[key] + " " + right.start[key] + "))\n(check-sat)\n(pop 1)\n";
   return body + "(pop 1)\n";
+}
+
+// Text values are integer names. Give the solver only equations true
+// of concatenation, without constraining the rest of its string model.
+// If either component is known it can be removed. If neither is known,
+// two different pairs can still denote the same text. TextAssembly.lean
+// checks both removals and exhibits just such a collision.
+function joins(terms) {
+  if (!terms.length) return "";
+  let body = "(declare-fun joinText (Int Int) Int)\n" +
+    "(declare-fun beforeSuffix (Int Int) Int)\n(declare-fun afterPrefix (Int Int) Int)\n";
+  for (const [result,a,b] of terms)
+    for (let i = 0; i < 4; i++) {
+      body += rename("(assert (= " + result + " (joinText " + a + " " + b + ")))\n" +
+        "(assert (= " + a + " (beforeSuffix " + result + " " + b + ")))\n" +
+        "(assert (= " + b + " (afterPrefix " + result + " " + a + ")))\n", i);
+    }
+  return body;
 }
 
 export function proveExchanges(plan, groups, bounds) {
@@ -155,13 +179,21 @@ export function proveExchanges(plan, groups, bounds) {
   if (!jobs.length) return;
   requireThat(plan.smt.length * 4 <= bounds.bytes, "Exchange header too large");
   let script = [0,1,2,3].map(i => rename(plan.smt,i)).join("");
+  const words = plan.joins ?? [];
+  script += joins(words);
+  const context = words.length ? entries(plan.context).filter(([k,t]) =>
+    t === "String" && !k.includes("#")).map(([k]) => k).slice(0,bounds.fields) : [];
   let count = 0;
   for (const g of jobs) {
     if (g.records.length) g.row.recordCheck = count;
     count += g.records.length;
     g.row.check = count;
-    script += formula(plan, g);
+    script += formula(plan, g, context);
     count += 1 + g.row.checks.length * g.fields.length;
+    if (context.length) {
+      g.row.startChecks = { query: count, fields: context, equal: [] };
+      count += context.length;
+    }
     requireThat(script.length <= bounds.bytes, "Exchange queries too large");
   }
   const answers = solve(script, bounds).split("\n");
@@ -173,6 +205,9 @@ export function proveExchanges(plan, groups, bounds) {
     g.kept = new Set(g.records.filter((_,j) => !g.row.reason &&
       answers[g.row.recordCheck + j] === "unsat").map(c => c.write));
     g.proved = new Map();
+    const starts = g.row.startChecks;
+    if (starts && !g.row.reason)
+      starts.equal = starts.fields.filter((_,j) => answers[starts.query+j] === "unsat");
     if (!g.row.reason) for (const [j,k] of g.fields.entries()) {
       const mode = g.row.checks.find((_,m) => answers[i + 1 + m*g.fields.length + j] === "unsat");
       if (mode) g.proved.set(k,mode);

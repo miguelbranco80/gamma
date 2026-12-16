@@ -39,7 +39,7 @@ test("Lean checks the single-argument and two-input algebra without axioms", () 
     { encoding:"utf8",timeout:20000 });
   assert.ifError(r.error);
   assert.equal(r.status,0,r.stderr+r.stdout);
-  assert.deepEqual(r.stdout.trim().split(/\r?\n/),["oneInput","twoInputs"]
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/),["removePrefix","removeSuffix","oneInput","twoInputs"]
     .map(s => "'TextAssembly." + s + "' does not depend on any axioms"));
 });
 

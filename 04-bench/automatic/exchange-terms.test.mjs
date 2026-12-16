@@ -151,8 +151,14 @@ test("a handled approval can be refused. A direct write uses that very payload",
     assert.equal(field(any,name).status,"varies");
     assert.equal(field(any,name).determinedBy,undefined);
   }
-  assert.equal(field(direct,"key").determinedBy,"sameStart");
-  assert.equal(field(direct,"token.req").determinedBy,"sameStart");
+  assert.deepEqual(direct.startChecks.equal,["start.req"]);
+  for (const name of ["key","token.req"]) {
+    assert.equal(field(direct,name).determinedBy,"exchange");
+    assert.deepEqual(field(direct,name).derivation.fixedArguments,["start.req"]);
+  }
+  assert.deepEqual(any.startChecks.equal,[]);
+  assert.equal(field(any,"key").status,"varies");
+  assert.equal(field(direct,"amount").status,"varies");
   const lookup = payouts.find(x=>x.event==="Bank.bank_lookup::NotFound");
   assert.equal(field(lookup,"token.req").derivation.requestFields[0].name,"Bank.bank_lookup.key");
   assert.equal(field(lookup,"token.req").determinedBy,"exchange");

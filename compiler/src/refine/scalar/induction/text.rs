@@ -68,6 +68,7 @@ impl Text {
         self.joins += 1;
         let mut result = q.variable(Kind::Text, "joined");
         result.ok = and(&[left.ok, right.ok]);
+        q.text_joins.push([result.term.clone(), left.term, right.term]);
         self.joined.insert(result.term.clone());
         self.values.insert(result.term.clone(), width);
         Some(result)
