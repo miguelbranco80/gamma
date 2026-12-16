@@ -94,7 +94,7 @@ fn main() {
     if cmd == "compat" {
         process::exit(compat::run(input_path, &args[3..]));
     }
-    if matches!(cmd, "run" | "observe" | "compose" | "audit") {
+    if matches!(cmd, "run" | "observe" | "compose" | "audit" | "compare") {
         let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin").join(format!("{cmd}.mjs"));
         let mut node = process::Command::new("node");
         node.arg(runner).arg(env::current_exe().expect("compiler path")).args(&args[2..]);

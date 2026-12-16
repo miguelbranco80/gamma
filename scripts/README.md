@@ -2,6 +2,8 @@
 
 Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counterexample or the [parcel project](../FIRST_15_MINUTES.md) to make a change that violates a policy. Use the full suite here when changing the compiler, runtime or benchmark applications. Run every command in this guide at the root of a checkout.
 
+[Release comparisons](compare.test.mjs) use the [two-program command](../compiler/README.md#finding-a-behavior-change) and replay selected differences using SQLite. One preserved example demonstrates a missed calculation even after every named handler ran.
+
 ## Tools
 
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
@@ -44,7 +46,7 @@ npm run verify:tla
 cargo test --locked --manifest-path compiler/Cargo.toml verify::coverage::tests::mutate_exported_relation -- --ignored --exact --nocapture
 node 04-bench/exp7-pi/driver/model/tiny.mjs
 node --test 04-bench/windows.test.mjs 04-bench/delivery-audit/*.test.mjs
-node --test scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
+node --test scripts/compare.test.mjs scripts/starter.test.mjs 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs
 mkdir -p gamma-reports
 node scripts/verify-outcomes.mjs gamma-reports/verified-outcomes
 node 04-bench/exp7-pi/driver/probe.mjs

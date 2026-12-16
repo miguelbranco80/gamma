@@ -134,6 +134,8 @@ When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` st
 
 Use `gamma compat previous.gamma candidate.gamma` to check the declared history against a real prior release. This additionally compares public shapes, deferred events, timers, outstanding operations and explicit handlers at each destination (`E0410`–`E0416`). It accepts the same version or a single upgrade. Check the [limits](compiler/README.md#comparing-releases) before relying on it.
 
+Use [`gamma compare previous.gamma candidate.gamma`](compiler/README.md#finding-a-behavior-change) to look for changed commands or public results on fresh runs. `SAMPLED` covers only the generated inputs. Owner enforcement is omitted.
+
 ### 8. `machine` (the transition rules)
 ```gamma
 machine Billing(id: String) uses Bank {

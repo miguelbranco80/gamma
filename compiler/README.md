@@ -9,6 +9,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **`gamma new <new-directory>`** creates a [parcel desk](starter/README.md) with a task, SQLite adapter, executable tests, outcome rule and separate policy. Use `gamma new --machine <new-directory>` for a [pickup counter](starter/machine/README.md) with event payloads and a generated client. Both refuse existing directories.
 
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts, arguments and automatic replies (`E0311`/`E0312`/`E0318`/`E0320`/`E0321`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`, `E0704`).
+- **[`gamma compare <previous.gamma> <candidate.gamma>`](#finding-a-behavior-change)** looks for a public difference under the same generated inputs.
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
 - **[`gamma lean <file.gamma> --enforce External.operation`](#checking-request-rules)** exports the conjunction of matching request predicates.
@@ -134,6 +135,22 @@ Compare two complete source trees with each release's imports beside it. Using t
 | `E0416` | A previously published view disappears or changes type |
 
 The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different helper body, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
+
+## Finding a behavior change
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma compare "$app/payout.gamma" "$app/payout-v2.gamma" --require views,replies
+node --test scripts/compare.test.mjs
+```
+
+The [comparison](bin/model/compare.mjs) explores two fresh starts in parallel using the same generated arguments, events, answers and clock. It compares API names, pending commands including their payloads, timers, emits, local transfers, caller deferral, public views and results. It keeps private state separate. It generates small examples from the declared types, tries timer boundaries, and uses failed scalar equalities to propose other inputs. A decision difference must reproduce on fresh builds without the equality probe.
+
+- `CHANGED` (exit 1) means a public declaration changed or a decision differs on the printed inputs. The author judges whether the change was intended.
+- `SAMPLED` (exit 0) means these samples did not differ. Inspect `uncovered` in `--json`. Both implementations retain type and refinement checks. **Owner enforcement is omitted on both sides**, so changing a runtime guard alone can be invisible. `ignoredEnforcements` counts those rules for each program.
+- `UNVERIFIED` (exit 2) includes failed builds, exhausting the decision budget and missing required observations. Repeat `--require` for `init`, `events`, `replies`, `recovery`, `timers`, `defer`, `sends`, `emits`, `local`, `views` or `terminal`. Each named class must occur on both sides with its listed entries exercised. `--require all` requires all listed entries and rejects detected truncation by depth, time or queue. Visiting all handlers can still miss values and branches.
+
+Defaults are `--depth 6` inputs after creation, `--limit 100000` paired decisions, `--elapsed-ms 2592000000` and `--replay 2` queued caller events. A search starts at time zero. Per side it considers up to twelve starting values, four payload samples per shape and at most two extra equality probes per seed. `--out NEW_DIR` saves `report.json`. Comparisons exercise generated decisions under hypothetical replies. They omit real workers, deliveries and saved-version migrations. Run [compat](#comparing-releases) as well.
 
 ## Running a service
 

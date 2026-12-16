@@ -1,0 +1,198 @@
+// Search for a short observable change under identical, typed inputs.
+// No temporal abstraction or language equivalence claim is made here.
+import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
+import { candidates } from "./compare-probe.mjs";
+import { describe } from "./compare-runtime.mjs";
+import { compile, requireThat } from "./load.mjs";
+import { hints } from "./sample-values.mjs";
+import { actions, advance, starts } from "./decision-model.mjs";
+
+export const defaults = { depth: 6, limit: 100000, elapsedMs: 30 * 86400000, replay: 2, arguments: 12, payloads: 4, probes: 2 };
+export const classes = ["init", "events", "replies", "recovery", "timers", "defer", "sends", "emits", "local", "views", "terminal"];
+
+async function program(compiler, file, probing = true) {
+  const bridge = new URL(probing ? "./compare-probe.mjs" : "./compare-runtime.mjs", import.meta.url).href;
+  const { bindings, digest } = await compile(compiler, file, bridge);
+  const entries = Object.entries(bindings).filter(([name, v]) => name.endsWith("Machine") && describe(v?.protocol));
+  requireThat(entries.length === 1, "Expected a single executable machine or task in " + file);
+  const [[name, machine]] = entries;
+  const { layout, ignored } = describe(machine.protocol);
+  const views = bindings[name.slice(0, -"Machine".length) + "Views"] ?? {};
+  const key = bindings.gammaEntry?.model?.key ?? null;
+  return {
+    machine, views, key, layout, hints: hints(bindings, machine),
+    info: { file, machine: machine.name, version: machine.version, digest, ignoredEnforcements: ignored },
+  };
+}
+
+function surface({ machine, key, views }) {
+  return {
+    machine: machine.name, key,
+    events: [...machine.inputs.events].sort(), replies: [...machine.inputs.replies].sort(),
+    local: machine.local && { role: machine.local.role, reply: machine.local.reply }, views: Object.keys(views).sort(),
+  };
+}
+
+function delta(a, b, path = "") {
+  if (sameValue(a, b)) return;
+  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const child = Array.isArray(a) ? "[" + k + "]" : (path ? "." : "") + k;
+      const change = delta(Object.hasOwn(a, k) ? a[k] : undefined, Object.hasOwn(b, k) ? b[k] : undefined, path + child);
+      if (change) return change;
+    }
+  }
+  const missing = { absent: true };
+  return { path, before: a === undefined ? missing : a, after: b === undefined ? missing : b };
+}
+
+function coverage({ machine, layout, views }) {
+  const missing = Object.fromEntries(classes.map(c => [c, new Set()]));
+  const seen = new Set();
+  function hit(c, label) { seen.add(c); missing[c].delete(label); }
+  function kindOf(kind) {
+    if (machine.inputs.timers.has(kind)) return "timers";
+    if (kind === machine.local?.reply) return "local";
+    if (/::(Expired|UncertainCrash)$/.test(kind)) return "recovery";
+    return kind.includes("::") ? "replies" : "events";
+  }
+  missing.init.add(machine.name);
+  for (const name of Object.keys(views)) missing.views.add(name);
+  for (const tag of machine.terminalTags) missing.terminal.add(tag);
+  for (const [state, source] of Object.entries(machine.source.states)) {
+    for (const name of Object.keys(source.on)) missing[kindOf(name)].add(state + "." + name);
+    for (const name of source.defer) missing.defer.add(state + "." + name);
+  }
+  for (const name of machine.inputs.replies) missing.sends.add(name.split("::")[0]);
+  for (const [name, op] of Object.entries(layout.operations)) if (op.mode === "emit") missing.emits.add(name);
+  if (machine.local) missing.local.add(machine.local.operation);
+
+  function cover(state, input, step) {
+    if (!input) hit("init", machine.name);
+    else if (step.deferred) hit("defer", state + "." + input.kind);
+    else if (Object.hasOwn(machine.source.states[state].on, input.kind)) hit(kindOf(input.kind), state + "." + input.kind);
+    for (const cmd of step.outboxCmds) hit("sends", cmd.kind);
+    for (const emit of step.emits) hit("emits", emit.kind);
+    for (const item of step.transfers ?? []) hit("local", item.operation);
+    if (machine.terminalTags.has(step.nextState.tag)) hit("terminal", step.nextState.tag);
+  }
+  function observed(observation) {
+    for (const name of Object.keys(observation.views ?? {})) hit("views", name);
+  }
+  return { missing, seen, cover, observed };
+}
+
+function step(program, frame, input, tracker) {
+  try {
+    const result = advance(program, frame, input, tracker?.cover);
+    tracker?.observed(result.observation);
+    return result;
+  } catch (error) {
+    // A decision which now fails on a shared input is an observable change.
+    // Model errors themselves always stop the search as unverified.
+    if (!(error instanceof ProtocolError || error instanceof RefinementError || error instanceof ArithmeticError)) throw error;
+    return { observation: { accepted: true, failed: error.name }, error: error.message };
+  }
+}
+
+function run(pair, frames, input, trackers) {
+  const results = pair.map((p, i) => step(p, frames[i], input, trackers?.[i]));
+  const [a, b] = results;
+  const change = delta(a.observation, b.observation);
+  if (change) {
+    const [_, area, index] = /^(pending|emits|transfers)\[(\d+)\]/.exec(change.path) ?? [];
+    if (area) {
+      const item = a.observation[area]?.[index] ?? b.observation[area]?.[index];
+      change.operation = item.operation ?? item.kind;
+    }
+  }
+  if (!change && (a.error || b.error)) throw new Error("Both decisions failed. " + (a.error || b.error));
+  requireThat(change || a.observation.accepted, "Both programs rejected a generated input");
+  return { change, frames: results.map(r => r.frame), done: a.observation.done };
+}
+
+function replay(pair, trace) {
+  let frames = [];
+  for (const input of trace) {
+    const next = run(pair, frames, input);
+    if (next.change) return next.change;
+    frames = next.frames;
+  }
+}
+
+function search(pair, bounds, trackers, explored, truncated) {
+  const api = delta(...pair.map(surface), "api");
+  if (api) return { ...api, trace: [], kind: "interface" };
+
+  const queue = [{ frames: [], trace: [] }];
+  const seen = new Set();
+  for (let i = 0; i < queue.length; i++) {
+    const { frames, trace } = queue[i];
+    const seeds = trace.length ? actions(pair, frames, bounds, truncated) : starts(pair, bounds);
+    for (const { input, extra, execute } of candidates(pair, seeds, bounds.probes)) {
+      if (explored.steps === bounds.limit) {
+        truncated.add("limit");
+        throw new Error("Reached the step budget before finishing the requested samples");
+      }
+      explored.steps++;
+      if (!trace.length) explored.starts++;
+      explored.depth = Math.max(explored.depth, trace.length);
+      explored.elapsedMs = Math.max(explored.elapsedMs, input.atMs);
+      if (extra) explored.probes++;
+      const next = execute(() => run(pair, frames, input, trackers));
+      if (next.change) {
+        return { ...next.change, trace: [...trace, input], kind: "decision" };
+      }
+      if (next.done) continue;
+      const state = JSON.stringify(next.frames);
+      if (seen.has(state)) continue;
+      seen.add(state);
+      if (trace.length >= bounds.depth) { truncated.add("depth"); continue; }
+      queue.push({ frames: next.frames, trace: [...trace, input] });
+    }
+  }
+  requireThat(explored.starts, "No shared inputs could be exercised");
+}
+
+function gaps(tracker) {
+  return Object.fromEntries(classes.filter(c => tracker.missing[c].size).map(c => [c, [...tracker.missing[c]]]));
+}
+
+export async function compare(compiler, files, bounds = defaults, required = []) {
+  const pair = await Promise.all(files.map(f => program(compiler, f)));
+  const trackers = pair.map(coverage);
+  const explored = { starts: 0, steps: 0, depth: 0, elapsedMs: 0, probes: 0 };
+  const truncated = new Set();
+  let change, error;
+  try {
+    const found = search(pair, bounds, trackers, explored, truncated);
+    if (found?.kind === "decision") {
+      const plain = await Promise.all(files.map(f => program(compiler, f, false)));
+      requireThat(pair.every((p, i) => p.info.digest === plain[i].info.digest), "Program changed during replay");
+      const { trace, kind, ...expected } = found;
+      const repeated = replay(plain, JSON.parse(JSON.stringify(trace)));
+      requireThat(sameValue(expected, repeated), "A changed decision failed to replay");
+      found.replayed = true;
+    }
+    change = found;
+  } catch (e) { error = e.message; }
+  const sampled = classes.filter(c => trackers.every(t => t.seen.has(c)));
+  const [before, after] = trackers.map(gaps);
+  const missing = required.filter(c => c === "all"
+    ? Object.keys(before).length || Object.keys(after).length || truncated.size
+    : !sampled.includes(c) || before[c] || after[c]);
+  if (!change && !error && !["views", "sends", "emits", "terminal", "local", "timers", "defer"].some(c => sampled.includes(c))) {
+    error = "No observable work, view or terminal reached";
+  }
+  if (!change && !error && missing.length) error = "Required coverage missing for " + missing.join(", ");
+  return {
+    schema: 1, status: change ? "changed" : error ? "unverified" : "sampled",
+    before: pair[0].info, after: pair[1].info,
+    scope: "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
+    limits: ["Sampled values, event orders and clock boundaries. No branch completeness or equivalence.",
+      "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
+    bounds, explored, proven: [], sampled,
+    uncovered: { before, after, bounds: [...truncated], required: missing },
+    ...(change && { change }), ...(error && { error }),
+  };
+}

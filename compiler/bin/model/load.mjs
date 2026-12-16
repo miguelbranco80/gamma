@@ -48,11 +48,10 @@ export function expand(template, bindings) {
   return value;
 }
 
-export async function compile(compiler, entry) {
+export async function compile(compiler, entry, runtime = new URL("../../../runtime/src/index.ts", import.meta.url).href) {
   const scratch = mkdtempSync(join(tmpdir(), "gamma-model-"));
   try {
     const output = join(scratch, "entry.ts");
-    const runtime = new URL("../../../runtime/src/index.ts", import.meta.url).href;
     const result = spawnSync(compiler, ["build", entry, output, "--runtime-import", runtime], { encoding: "utf8", timeout: 20000 });
     if (result.error) throw result.error;
     requireThat(result.status === 0, result.stderr.trim() || "Build failed");

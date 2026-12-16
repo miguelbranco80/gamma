@@ -233,3 +233,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 164. [Sending on the way out](2026-12-16-sending-on-the-way-out.md) explains a disagreement between the model and two ways of driving SQLite.
 165. [A deferred approval outlives the job](2026-12-16-a-deferred-approval-outlives-the-job.md) follows an inferred path through a real SQLite restart in two applications.
 166. [Five is an output](2026-12-16-five-is-an-output.md) derives the send limit, changes it to six and removes it entirely.
+167. [A previous release supplies evidence](2026-12-16-previous-release-as-evidence.md) uses identical inputs to expose a fee change and a wrong recovery ID, then misses an arithmetic guard.
