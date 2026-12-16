@@ -1,3 +1,4 @@
+mod policy_mutants;
 use super::*;
 use crate::{
     checker::Checker, codegen_tla::emit_tla, decision::Module, parser::Parser, verify::tlc,
@@ -118,6 +119,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[test]
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
+    policy_mutants::check_projection();
     deferred_timers();
     branch_loss();
     reply_bits();

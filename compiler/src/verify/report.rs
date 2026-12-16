@@ -112,7 +112,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"policyPreservation":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -136,6 +136,7 @@ impl Report<'_> {
                     r#"{{"line":{},"source":{}}}"#, line, optional(self.snippet(*line))
                 ))))),
             windows,
+            self.preservation.as_ref().map_or_else(|| "null".into(), |p| p.json()),
             self.projection.json(),
             optional(self.tlc.as_deref()),
             string(&self.replay),
@@ -195,6 +196,7 @@ impl Report<'_> {
                 println!("  L{line} data choice left open  {}", self.snippet(*line).unwrap_or(""));
             }
         }
+        if let Some(p) = &self.preservation { p.print(); }
         if let Some(facts) = &self.lineage { facts.print(); }
         if let Some(report) = &self.automatic { report.print(); }
         for w in self.windows.iter().filter(|w| w.checked) {

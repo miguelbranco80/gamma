@@ -2,7 +2,7 @@
 //! text before a graph viewer can merge two edges with the same endpoints.
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(in crate::verify) struct State {
     pub seen: BTreeSet<String>,
     pub recent: Option<BTreeSet<String>>,
@@ -83,6 +83,23 @@ impl State {
                 sent.insert(key.into(), value.parse().ok()?);
             } else if let Some(name) = key.strip_prefix("num_") {
                 numbers.insert(name.into(), value.parse().ok()?);
+            } else if !matches!(
+                key,
+                "state"
+                    | "outbox"
+                    | "deferred"
+                    | "replay_pending"
+                    | "seen"
+                    | "recent"
+                    | "retryTurns"
+                    | "timerTurn"
+                    | "cutoffTurn"
+                    | "past_safe_until"
+                    | "linear_live"
+                    | "required_live"
+            ) {
+                // A policy comparison must never erase an unknown variable.
+                return None;
             }
         }
         let required = if handles.is_empty() {

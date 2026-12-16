@@ -67,7 +67,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Learn from code without a handwritten claim** (`971c092`). [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
 
-- [ ] **Does adding an owner policy preserve behavior on a new program?** The [five shipped policies](scripts/policy-graphs.mjs) have explicit maps back to the ordinary graphs. CI checks every history and outgoing choice in those models. The general CLI needs a mapping when an observation splits one action, changes which data is kept, or intentionally makes an open decision precise. A mistake shared by both translations can still pass.
+- [x] **Does adding an owner policy preserve behavior on a new program?** [The CLI](compiler/src/verify/coverage/preservation.rs) compares every reachable history and choice with the ordinary model before a `--policy` pass. The [five reviewed mappings](scripts/policy-graphs.mjs) provide an independent comparison in CI. A change that intentionally removes an impossible branch can still be refused (`E0826`). A mistake shared by both translations can still pass. [Controls and limits](journal/2026-12-16-observing-a-new-program.md).
 
 - [x] **An unused clock doubles the reachable graph (`aa58829`).** [Compare the archives](04-bench/compare-clocks.mjs) before and after dropping the unused variable, action and fairness assumption.
 

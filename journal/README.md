@@ -244,3 +244,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 175. [Kill the Writer as well](2026-12-16-restart-a-local-handoff.md) the remaining five programs now participate in recovery tests.
 176. [Where a solver beat a full handler checklist](2026-12-16-two-kinds-of-release-evidence.md) equivalent fees and a changed payment ID tested the boundary.
 177. [What must have happened first?](2026-12-16-what-must-have-happened.md) a common prefix fact can disappear without a change to the send.
+178. [Observing a new program](2026-12-16-observing-a-new-program.md) a policy can change what the checker observes.

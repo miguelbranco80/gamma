@@ -142,12 +142,13 @@ impl Views {
         let TransitionPayload::Expr(expr) = payload else {
             return Err(unsupported(leaf.line));
         };
-        let mut remaining = vec![(&**expr, vec![])];
-        while let Some((value, mut guards)) = remaining.pop() {
+        let mut remaining = vec![(&**expr, vec![], vec![])];
+        while let Some((value, mut guards, mut path)) = remaining.pop() {
             match value {
                 Expr::Variant { tag, .. } if domain.contains(tag) => {
                     let mut selected = leaf.clone();
                     selected.facts.guards.extend(guards);
+                    selected.facts.result = path;
                     selected
                         .enum_updates
                         .insert(self.slot.clone().unwrap(), Tag::Literal(tag.clone()));
@@ -160,11 +161,15 @@ impl Views {
                     ..
                 } => {
                     if let super::values::Value::Flag(b) = leaf.facts.vars.eval(cond) {
-                        remaining.push((if b { then_expr } else { else_expr }, guards));
+                        path.push(usize::from(!b));
+                        remaining.push((if b { then_expr } else { else_expr }, guards, path));
                     } else {
                         guards.push(Guard::Open(cond.line()));
-                        remaining.push((else_expr, guards.clone()));
-                        remaining.push((then_expr, guards));
+                        let mut other = path.clone();
+                        other.push(1);
+                        path.push(0);
+                        remaining.push((else_expr, guards.clone(), other));
+                        remaining.push((then_expr, guards, path));
                     }
                 }
                 _ => return Err(unsupported(value.line())),

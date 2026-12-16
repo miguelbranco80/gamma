@@ -32,6 +32,8 @@ CI runs the [automatic request proofs](../04-bench/automatic/bounds/README.md) o
 
 ## Does adding a policy change the program?
 
+The [CLI](../compiler/README.md#keeping-a-public-policy-outside-the-implementation) checks preservation automatically on each otherwise successful `--policy` run. CI requires its graph sizes and fairness group counts to match a separate calculation for five programs. The two calculations use different mappings.
+
 [This comparison](policy-graphs.mjs) reads both `Control.dot` graphs for each of the five reviewed policies. It removes only the extra history, counts and result tags listed for that example. Every observed state must correspond to an ordinary state. Check its complete list of actions and destinations there. The two possible answers to `Catalog.publish` must both remain available under one fairness condition. A fair step that only changed the extra history would also fail the comparison.
 
 A successful run adds `policy-graphs.json` to the archive. To check a saved run from the root, pass its directory.
@@ -40,7 +42,7 @@ A successful run adds `policy-graphs.json` to the archive. To check a saved run 
 node --input-type=module -e 'import {comparePolicies} from "./scripts/policy-graphs.mjs"; console.table(comparePolicies(process.argv[1]))' gamma-reports/verify-EXAMPLE
 ```
 
-The [experiment](../journal/2026-12-15-policy-observer.md) changed the compiler in a disposable copy. Switching the two handlers during policy attachment preserved both JSON reports byte for byte. The policy model now reported rejection after cancellation. CI also checks four changes to the graphs in memory. This comparison is deliberately specific to the shipped models. A different representation or a decision to refine a previously open choice may need a new comparison. Errors shared by both exports require a separate oracle.
+The [experiment](../journal/2026-12-15-policy-observer.md) changed the compiler in a disposable copy. Switching the two handlers during policy attachment preserved both JSON reports byte for byte. The policy model now reported rejection after cancellation. CI also checks four changes to the graphs in memory. The script is deliberately specific to the shipped models. The CLI derives its mapping from source choices and the original observations. [Compiler controls](../compiler/src/verify/coverage/tests/policy_mutants.rs) change an attachment, a destination, a single history and fairness. Errors shared by both exports require a separate oracle.
 
 ## Run a smaller check
 

@@ -99,3 +99,58 @@ impl Report<'_> {
         (self.file, line, &self.source)
     }
 }
+
+// Verify the saved, pre-attachment source independently. Its original
+// contract stays in place, including any declared scheduling assumptions.
+// A companion policy may be the only claim, so do not require a claim here.
+pub(super) fn preserve(
+    source: &Program,
+    file: &str,
+    observed: &crate::codegen_tla::TlaOutput,
+    checked: &super::coverage::Checked,
+    jar: &std::path::Path,
+    out: Option<&std::path::Path>,
+) -> Result<super::coverage::Preservation, String> {
+    use super::{codegen_tla, coverage, tlc, Module};
+    use std::fs;
+
+    let module = Module::lower(source).map_err(|d| d.message)?;
+    let model = codegen_tla::emit_tla(&module, file).map_err(|errors| {
+        format!(
+            "ordinary model: {}",
+            errors
+                .iter()
+                .map(|d| d.message.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )
+    })?;
+    let name = &source.module_name;
+    let dir = out.map(|p| p.join("ordinary"));
+    let io = |e: std::io::Error| format!("ordinary model: {e}");
+    if let Some(dir) = &dir {
+        fs::create_dir(dir).map_err(io)?;
+        fs::write(dir.join(format!("{name}.tla")), &model.tla).map_err(io)?;
+        fs::write(dir.join(format!("{name}.cfg")), &model.cfg).map_err(io)?;
+    }
+    let workspace = tlc::Workspace::new().map_err(io)?;
+    let result = workspace
+        .run(jar, name, &model, dir.as_deref())
+        .map_err(io)?;
+    if !result.complete {
+        let reason = result.failure.clone().unwrap_or_else(|| result.error());
+        return Err(format!(
+            "ordinary control search did not complete. {reason}"
+        ));
+    }
+    let graph = workspace.control(dir.as_deref()).map_err(io)?;
+    let plain = coverage::check(
+        source,
+        &model,
+        &graph,
+        result.distinct.unwrap_or(0),
+        result.generated.unwrap_or(0),
+    )
+    .map_err(|(line, message)| format!("ordinary graph at line {line}: {message}"))?;
+    plain.compare_policy(&model, checked, observed)
+}

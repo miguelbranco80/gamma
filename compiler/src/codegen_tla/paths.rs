@@ -67,6 +67,10 @@ impl Guard {
 pub(super) struct PathFacts {
     pub vars: Bindings,
     pub guards: Vec<Guard>,
+    // Position in the source decision, independent of leaf numbering.
+    // Observing a reply flag may fold a previously open branch.
+    pub decisions: Vec<usize>,
+    pub result: Vec<usize>,
     pub fields: Fields,
     pub sent_deadlines: BTreeMap<String, (Update, usize)>,
     pub bindings: usize,
@@ -94,6 +98,8 @@ struct Path {
 impl Path {
     fn split(mut self, guard: Guard) -> (Self, Self) {
         let mut pass = self.clone();
+        pass.facts.decisions.push(0);
+        self.facts.decisions.push(1);
         pass.facts.guards.push(guard.clone());
         self.facts.guards.push(guard.opposite());
         (pass, self)
@@ -211,6 +217,7 @@ impl Path {
                 Exit::Branch { cond, yes, no } => {
                     let value = path.facts.vars.eval(cond);
                     if let Value::Flag(b) = value {
+                        path.facts.decisions.push(usize::from(!b));
                         path.walk(if b { yes } else { no }, leaves, views)?;
                         continue;
                     }
@@ -222,8 +229,9 @@ impl Path {
                 Exit::Case {
                     scrutinee, arms, ..
                 } => {
-                    for arm in arms {
+                    for (index, arm) in arms.iter().enumerate() {
                         let mut chosen = path.clone();
+                        chosen.facts.decisions.push(index);
                         let vars = &mut chosen.facts.vars;
                         let guard = Guard::pattern(vars, scrutinee, arm.tag);
                         if let Some(name) = arm.binding {

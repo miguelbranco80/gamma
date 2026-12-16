@@ -46,6 +46,8 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Protocol policy tests](policy.test.mjs) omit an entire prerequisite from the original payout, remove all successful outcomes and compare what the task policies can observe. Run `node --test 04-bench/policy.test.mjs` with installed dependencies, compiler and TLC. [Concurrent runs](../journal/2026-12-14-shared-modules.md) use private directories for TLC standard modules. The full verification archive keeps the refusal model and both unreachable searches under `policy-refusal/`. Both must be unreachable. A missing verdict or a tool failure fails this test.
 
+[Policy preservation](policy-preservation.test.mjs) exercises a deferred timer, a caller guard, a changing counter threshold and a reply that splits the final answer. It includes an intentionally refused comparison. Run `node --test 04-bench/policy-preservation.test.mjs` with installed dependencies, the built compiler and TLC.
+
 [Public contract controls](observations.test.mjs) rename private checkpoints and alter caller-visible behavior in both applications. Run `node --test 04-bench/observations.test.mjs` after building the compiler.
 
 [Composition controls](pair-controls.mjs) change a command, queue order, recipient result or progress assumption and check the exact failure. Run `node 04-bench/pair-controls.mjs` with Node 24, installed dependencies, the built compiler and TLC as above. The last line gives the evidence directory.

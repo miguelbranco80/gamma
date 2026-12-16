@@ -77,6 +77,24 @@ impl<'p> Claims<'p> {
         Ok(c)
     }
 
+    // Project an extended event history to precisely what this source
+    // requested. Do not infer visibility from which events happened to run.
+    pub(super) fn retain_history(&self, state: &mut State) {
+        state.seen.retain(|key| {
+            self.remember.contains(key.as_str())
+                || key
+                    .strip_suffix("=true")
+                    .or_else(|| key.strip_suffix("=false"))
+                    .and_then(|name| name.rsplit_once('.'))
+                    .is_some_and(|(e, field)| self.flags.get(e).is_some_and(|f| f == field))
+        });
+        if self.pairs.is_empty() {
+            state.recent = None;
+        } else if let Some(recent) = &mut state.recent {
+            recent.retain(|pair| self.pairs.contains_key(pair));
+        }
+    }
+
     fn observe(&mut self, f: &'p Formula) {
         use Formula::*;
         match f {

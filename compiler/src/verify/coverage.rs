@@ -5,12 +5,14 @@ mod automatic;
 mod claims;
 mod dot;
 mod effects;
+mod preservation;
 mod progress;
 mod windows;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED, MAX_DEFERRED_TIMERS};
 use crate::ast::{ExternalOp, Program};
 pub(super) use automatic::Automatic;
 pub(super) use dot::State;
+pub(super) use preservation::Preservation;
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) use windows::Window;
 

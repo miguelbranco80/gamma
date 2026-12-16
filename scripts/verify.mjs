@@ -208,6 +208,8 @@ function controlMutations() {
   const ok = p.status === 0 && log.includes("test result: ok. 1 passed;") &&
     (log.match(/no Step_Open_API_a__Ok successor/g) ?? []).length === 2 &&
     ["no Defer_Open_Go successor", "no Step_Open_Deadline successor", "no ClockAdvancePastSafe successor",
+      "single-history loss: policy loses", "changed attachment: no matching ordinary choice",
+      "changed stutter: policy changes whether fair step", "separate alternatives: policy changes weak fairness",
       "initial control state differs", "timer generation differs", "outbox differs", "resource presence differs",
       "dropped answer: missing input API.a::Ok.accepted=true", "changed answer: event history differs", "wrong label: trace observation differs", "missing field: observed Boolean fields",
       "destination differs", "missing branch Step_Open_API_a__Ok_1", "changed public result: saved enum", "source invariant Inv_public_ready does not hold", "source invariant Inv_twice does not hold", "event history differs from source after Step_Open_Stop",
@@ -243,6 +245,14 @@ function verifyPolicyGraphs() {
   const entry = { name: "Preserve program choices under owner policies", ok: false };
   try {
     const projections = comparePolicies(out);
+    // Require agreement with the independent, hand-reviewed projections.
+    for (const { program, ...counts } of projections) {
+      const pathToReport = path.join(out, "policy-" + program, "report.json");
+      const { policyPreservation: check } = JSON.parse(readFileSync(pathToReport, "utf8"));
+      if (check?.status !== "preserved" || Object.entries(counts).some(([key, n]) => check[key] !== n)) {
+        throw new Error("CLI policy comparison disagrees for " + program);
+      }
+    }
     writeFileSync(path.join(out, "policy-graphs.json"), JSON.stringify(projections, null, 2) + "\n");
     Object.assign(entry, { projections, ok: true });
   } catch (error) {
@@ -482,7 +492,7 @@ try {
       path.join(out, "managed-restarts.json"));
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/automatic/progress.test.mjs", "04-bench/automatic/terminal.test.mjs", "04-bench/automatic/requests.test.mjs", "04-bench/automatic/lineage.test.mjs", "04-bench/automatic/history.test.mjs", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
-      "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/reply-flags.test.mjs", "04-bench/send-rules.test.mjs", "04-bench/modules.test.mjs", "04-bench/policy.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs", "04-bench/deferred-timers.test.mjs",
+      "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/reply-flags.test.mjs", "04-bench/send-rules.test.mjs", "04-bench/modules.test.mjs", "04-bench/policy.test.mjs", "04-bench/policy-preservation.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs", "04-bench/deferred-timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/compare.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",

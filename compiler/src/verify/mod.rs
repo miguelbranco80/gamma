@@ -86,6 +86,7 @@ struct Report<'a> {
     file: &'a str,
     source: String,
     policy: Option<policy::Policy>,
+    preservation: Option<coverage::Preservation>,
     status: &'static str,
     diagnostics: Vec<Diagnostic>,
     claims: Vec<(String, usize)>,
@@ -139,6 +140,7 @@ impl Report<'_> {
             }
         }
         self.source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let original = opts.policy.as_ref().map(|_| program.clone());
         if let Some(file) = &opts.policy {
             self.diagnostics = Checker::check(&program);
             if !self.diagnostics.is_empty() {
@@ -337,6 +339,18 @@ impl Report<'_> {
             if opts.automatic {
                 self.automatic = Some(checked.automatic(&program, &model, omitted));
             }
+            if let Some(source) = original.as_ref().filter(|_| self.diagnostics.is_empty()) {
+                match policy::preserve(source, file_name, &model, &checked, &jar, opts.out.as_deref()) {
+                    Ok(summary) => self.preservation = Some(summary),
+                    Err(message) => {
+                        // These paths belong to the extended graph only.
+                        for w in &mut self.witnesses { w.status = "unverified"; }
+                        for w in &mut self.windows { w.checked = false; }
+                        self.issue("E0826", machine.decl.line, format!("could not confirm policy preservation ({message})"));
+                        return Ok(());
+                    }
+                }
+            }
             self.coverage = Some(checked.summary);
             if self.diagnostics.is_empty() {
                 self.status = if opts.automatic { "analyzed" } else { "bounded" };
@@ -409,6 +423,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         file,
         source: String::new(),
         policy: None,
+        preservation: None,
         status: "unverified",
         diagnostics: vec![],
         claims: vec![],

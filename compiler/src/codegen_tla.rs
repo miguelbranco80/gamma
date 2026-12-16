@@ -26,8 +26,19 @@ use crate::checker::Diagnostic;
 pub const MAX_DEFERRED: usize = 2;
 pub const MAX_DEFERRED_TIMERS: usize = 2;
 
+/// Source choices behind one handler action. Several observed actions can
+/// descend from the same choice, including branches on a single line.
+#[derive(Debug, Clone)]
+pub struct Choice {
+    pub from: String,
+    pub to: String,
+    pub decisions: Vec<usize>,
+    pub result: Vec<usize>,
+}
+
 #[derive(Debug, Clone)]
 pub struct Location {
+    pub choice: Option<Choice>,
     pub event: String,
     pub reply_flag: Option<(String, bool)>,
     pub line: usize,
@@ -413,7 +424,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
     // Init derived directly from `machine.init.body`
     let init_leaf = init_leaves.first().expect("init block must have a transition");
-    locations.insert("Init".to_owned(), Location { reply_flag: None, event: "init".into(), line: init_leaf.line });
+    locations.insert("Init".to_owned(), Location { choice: None, reply_flag: None, event: "init".into(), line: init_leaf.line });
     let _ = writeln!(tla, "Init ==");
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
     resources.init(&mut tla, init_leaf);
@@ -486,7 +497,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             // Redefer in another state keeps the old item in place.
             if timers.named(def_ev) && !firing { continue; }
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
-            actions.push((act.clone(), Location { reply_flag: None, event: def_ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { choice: None, reply_flag: None, event: def_ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
@@ -514,7 +525,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
                     line: *line, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
@@ -533,7 +544,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             if timers.owns(s_tag, ev) {
                 // The store retires an ignored timer too. No handled-event bit is set.
                 let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
                 let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
                 let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
                 let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
@@ -544,7 +555,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 continue;
             }
             let act = format!("ReplayIgnore_{}_{}", s_tag, sanitize(ev));
-            actions.push((act.clone(), Location { reply_flag: None, event: ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
             emit_replay_guard(&mut tla, s_tag, ev);
             emit_dequeue(&mut tla, s_tag, s_tag);
@@ -580,6 +591,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     let act = format!("Step_{}_{}{}", s_tag, sanitize(ev_key), suffix);
 
                     let location = Location {
+                        choice: Some(Choice {
+                            from: s_tag.clone(), to: leaf.next_state.clone(),
+                            decisions: leaf.facts.decisions.clone(), result: leaf.facts.result.clone(),
+                        }),
                         event: ev_key.clone(), line: leaf.line,
                         reply_flag: leaf.facts.flag.map(|b| (memory.replies.fields[ev_key].clone(), b)),
                     };
