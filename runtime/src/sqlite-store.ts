@@ -1,7 +1,7 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
-import { ProtocolError, sameValue } from "./protocol.ts";
+import { ProtocolError, sameValue, snapshotValue } from "./protocol.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
@@ -130,7 +130,7 @@ export class SqliteGammaStore {
     this.nowMs = () => {
       const value = clock.call(this);
       if (!Number.isSafeInteger(value)) throw new ProtocolError("now", "Instant");
-      return value;
+      return value === 0 ? 0 : value;
     };
     this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
     this.onTrace = opts.onTrace;
@@ -592,7 +592,7 @@ export class SqliteGammaStore {
       const ids = attempts(1);
       const alloc = ids.allocate;
       if (machine.protocol) {
-        args = structuredClone(args);
+        args = snapshotValue(args);
         machine.protocol.arguments(args);
       }
       const ctx = (machine.extractContext ? machine.extractContext(args) : {}) as Ctx;
@@ -774,7 +774,7 @@ export class SqliteGammaStore {
         isTerminal = machine.terminalTags.has(curState.tag);
       }
 
-      if (machine.protocol) event = structuredClone(event);
+      if (machine.protocol) event = snapshotValue(event);
       // Validate the delivery channel *before* touching either claim. Otherwise
       // a single malformed event could settle an attempt and fail to fire a timer.
       const reply = event.kind.includes("::");

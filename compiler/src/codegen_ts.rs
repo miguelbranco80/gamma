@@ -72,6 +72,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         }
         let _ = writeln!(out, "  createManagedMachine,");
         let _ = writeln!(out, "  defineProtocol, defineValues,");
+        let _ = writeln!(out, "  snapshotValue as $snapshotValue,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
             let _ = writeln!(out, "  openTaskService, type ServiceOptions,");
             if local.is_some() {
@@ -104,6 +105,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  arithmetic as $arith, sameValue as $same,");
         if has_functions { let _ = writeln!(out, "  defineValues,"); }
+        if has_refinements { let _ = writeln!(out, "  snapshotValue as $snapshotValue,"); }
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
         }
@@ -329,6 +331,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         let _ = writeln!(out, "export const {}Views = {{", to_lower_camel(&machine.name));
         for view in &prog.views {
             let _ = writeln!(out, "  {}($snapshot: {}): {} {{", view.name, cur_state_ty, ts_type(&view.result));
+            let _ = writeln!(out, "    $snapshot = $snapshotValue($snapshot);");
             let _ = writeln!(out, "    switch ($snapshot.tag) {{");
             for arm in &view.arms {
                 let _ = writeln!(out, "      case \"{}\": {{", arm.tag);
@@ -352,6 +355,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     if let Some(mig) = prog.migrations.iter().find(|m| m.to_ver == prog.version) {
         let _ = writeln!(out, "// {}:{}", source_filename, mig.line);
         let _ = writeln!(out, "export function migrateV{}ToV{}(old: {}, ctx: {}): {} {{", mig.from_ver, mig.to_ver, old_state_ty, ctx_ty, cur_state_ty);
+        let _ = writeln!(out, "  old = $snapshotValue(old); ctx = $snapshotValue(ctx);");
         for p in &machine.params {
             let camel = to_camel(&p.name);
             let _ = writeln!(out, "  const {} = ctx.{};", local_ident(&p.name), camel);
@@ -461,12 +465,14 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         })
         .collect();
     let _ = writeln!(out, "  extractContext(args): {} {{", ctx_ty);
+    let _ = writeln!(out, "    args = $snapshotValue(args);");
     let _ = writeln!(out, "    return {{ {} }};", ctx_fields.join(", "));
     let _ = writeln!(out, "  }},\n");
 
     // init()
     let _ = writeln!(out, "  // {}:{}", source_filename, machine.init.line);
     let _ = writeln!(out, "  init(args, allocAttemptId, nowMs, ctx): StepResult<{}> {{", cur_state_ty);
+    let _ = writeln!(out, "    args = $snapshotValue(args); ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);");
     for p in &machine.params {
         let camel = to_camel(&p.name);
         if refined_aliases.contains_key(&p.ty.name) {
@@ -507,6 +513,8 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     // step()
     let evidence = if keyed_replies.is_empty() { "" } else { ", $request" };
     let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx{evidence}): StepResult<{}> {{", cur_state_ty);
+    let _ = writeln!(out, "    state = $snapshotValue(state); event = $snapshotValue(event);");
+    let _ = writeln!(out, "    ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);");
     for p in &machine.params {
         let camel = to_camel(&p.name);
         let _ = writeln!(out, "    const {} = ctx.{};", local_ident(&p.name), camel);
@@ -819,6 +827,7 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
                     };
                     let pred_display = crate::json::string(&pred_ts);
                     let _ = writeln!(out, "export function assert{}(value: {}): {} {{", name, base_ts, name);
+                    let _ = writeln!(out, "  value = $snapshotValue(value);");
                     let _ = writeln!(out, "  const self = value;");
                     let _ = writeln!(out, "  if (!({})) {{", pred_ts);
                     let _ = writeln!(out, "    throw new RefinementError(\"{}\", {}, value);", name, pred_display);

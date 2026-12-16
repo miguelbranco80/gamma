@@ -52,7 +52,7 @@ A helper inside a library calls siblings in that library. Use the module name fo
 ```gamma
 fn double(x: Int) -> Int { x * 2 }
 ```
-Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Every numeric literal and duration in milliseconds must fit the safe integer range from −9,007,199,254,740,991 to 9,007,199,254,740,991. Generated arithmetic checks operands and intermediate results. Integer division truncates toward zero. Overflow or division by zero raises `ArithmeticError` and rolls back the current decision. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
+Pure computation only (`+`, `-`, `*`, `/`, `==`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `!`, `if`/`else`, `match`, `let`). Every numeric literal and duration in milliseconds must fit the safe integer range from −9,007,199,254,740,991 to 9,007,199,254,740,991. Generated arithmetic checks operands and intermediate results. Integer division truncates toward zero. Gamma has one zero. Passing JavaScript `-0` gives `0`, including on an immediate reply. Overflow or division by zero raises `ArithmeticError` and rolls back the current decision. `send` is a statement. Embedding it in an expression fails with `E0101`. Pure functions cannot do I/O, read the wall clock, or touch randomness.
 
 Generated functions validate parameters and results, including nested records and refined values, even when called directly from JavaScript. A pure function does not require a running service.
 

@@ -1096,3 +1096,16 @@ The service in this experiment accepts late commands. Deduplication by the whole
 Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired-writes.test.mjs) adds a second exposure to [a camera controller](observatory.gamma). The generated worker dies on either side of recording exposure 2. On restart, recovery of exposure 1 changes state and retires exposure 2 without committing its reply. The [report](../../compiler/bin/model/retired-writes.mjs) checks instance, attempt, generation, operation, payload and outbox status. It shows one example per affected crash point. The two local checkpoints match. An ordinary simulated recipient has one more record in the later crash.
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
+
+### Can the caller see a difference before the database does?
+
+After `npm run build:compiler` with Node 24 and Z3 on the path, run from the root.
+
+```sh
+node --test 04-bench/automatic/zero-values.test.mjs
+node 04-bench/automatic/refine-call-matrix.mjs
+```
+
+The [five probes](zero-values.test.mjs) pass JavaScript `-0` to generated functions, decisions, a keyed task, events and a clock. Compare the live result, emitted value or exception directly. Serializing first would hide the difference.
+
+The [comparison](refine-call-matrix.mjs) gives a local name to one of two calls in a comparison. This can reverse evaluation. It covers 54 pairs of tiny programs, both proof directions and 540 input pairs, including both JavaScript zeros. With one integer zero the checker proves 42 pairs equal. Six change the first error and six remain unproved despite equal observations. The finite inputs are a check on the proofs. They do not justify extending them to other programs.

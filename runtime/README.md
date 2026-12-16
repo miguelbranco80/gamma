@@ -225,4 +225,6 @@ A read before a write cannot exclude another process racing the read or an earli
 
 ## Integer range
 
+[Generated code and the runtime](../04-bench/automatic/zero-values.test.mjs) use one integer zero. Passing `-0` to a generated client, clock, helper, decision, view or migration gives the same zero as reading it back from SQLite. This also applies to replies, emitted payloads, nested values and the value reported for a failed refinement. [Input snapshots](src/protocol.ts) copy host data before normalizing, leaving caller objects untouched. This costs a traversal of structured inputs. Use Gamma values for comparisons. JavaScript reference identity, getters and property enumeration order are outside the proof. Regenerate TypeScript alongside this runtime to cover the direct entry points.
+
 [Arithmetic](src/arithmetic.ts) accepts safe integer operands and rejects a numeric result outside ±9,007,199,254,740,991 with `ArithmeticError`. Division truncates toward zero. String concatenation requires two strings. [Tests](tests/arithmetic.test.ts) compare numeric boundaries with exact integer arithmetic and check rollback when a timer or lease deadline overflows.

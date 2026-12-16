@@ -1,4 +1,4 @@
-export { assertClose, defineValues, sameValue, defineProtocol, ProtocolError, ContractError, type Protocol } from "./protocol.ts";
+export { assertClose, defineValues, sameValue, snapshotValue, defineProtocol, ProtocolError, ContractError, type Protocol } from "./protocol.ts";
 export { ArithmeticError, arithmetic } from "./arithmetic.ts";
 export { checkedSend, EvidenceError } from "./checked-send.ts";
 export { createManagedMachine } from "./client.ts";

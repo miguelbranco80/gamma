@@ -5,6 +5,7 @@ import {
   arithmetic as $arith, sameValue as $same,
   createManagedMachine,
   defineProtocol, defineValues,
+  snapshotValue as $snapshotValue,
   type AttemptId,
   type DispatchOptions,
   type DurableAcceptance,
@@ -99,6 +100,7 @@ export interface TaskSchedulerExternals {
 
 // scheduler.gamma:101
 export function migrateV1ToV2(old: TaskSchedulerStateV1, ctx: TaskSchedulerContext): TaskSchedulerStateV2 {
+  old = $snapshotValue(old); ctx = $snapshotValue(ctx);
   const g$task_id = ctx.taskId;
   void g$task_id;
   void ctx;
@@ -203,11 +205,13 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   }),
 
   extractContext(args): TaskSchedulerContext {
+    args = $snapshotValue(args);
     return { taskId: args.taskId };
   },
 
   // scheduler.gamma:120
   init(args, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
+    args = $snapshotValue(args); ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$task_id = ctx.taskId;
     void g$task_id;
     const g$child_id = args.childId;
@@ -239,6 +243,8 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   },
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
+    state = $snapshotValue(state); event = $snapshotValue(event);
+    ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$task_id = ctx.taskId;
     void g$task_id;
     $values.check("Instant", nowMs, "now");

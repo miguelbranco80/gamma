@@ -44,6 +44,31 @@ interface Layout {
   readonly operations: Readonly<Record<string, Operation>>;
 }
 
+/** Use one zero, as in Gamma arithmetic and the JSON rows SQLite reads.
+ * Snapshot first so a host getter is read once and its data stays owned
+ * by the caller. Validation must still see fractions, NaN and extra keys. */
+export function snapshotValue<T>(value: T): T {
+  if (value === 0) return 0 as T;
+  if (!value || typeof value !== "object") return value;
+  const data = structuredClone(value);
+  const pending: object[] = [data];
+  const seen = new Set<object>();
+  for (const item of pending) {
+    if (seen.has(item)) continue;
+    seen.add(item);
+    // Leave unsupported host objects to the shape checks. In particular
+    // do not write to typed arrays that might alias a shared buffer.
+    if (!Array.isArray(item) && Object.getPrototypeOf(item) !== Object.prototype) continue;
+    const fields = item as Record<string, unknown>;
+    for (const key of Object.keys(fields)) {
+      const v = fields[key];
+      if (Object.is(v, -0)) fields[key] = 0;
+      else if (v && typeof v === "object") pending.push(v);
+    }
+  }
+  return data;
+}
+
 /** Gamma values have already passed shape validation. Records compare by
  * field, sequences by position and integers by value (including -0). */
 export function sameValue(a: unknown, b: unknown): boolean {
@@ -171,7 +196,7 @@ export function defineValues(types: Fields) {
     value<T>(type: Shape, value: T, path: string): T {
       // Snapshot data before validation. A JavaScript caller may supply
       // getters which return different values on subsequent reads.
-      const data = value !== null && typeof value === "object" ? structuredClone(value) : value;
+      const data = snapshotValue(value);
       check(type, data, path);
       return data;
     },

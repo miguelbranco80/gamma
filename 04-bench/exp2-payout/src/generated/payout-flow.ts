@@ -5,6 +5,7 @@ import {
   arithmetic as $arith, sameValue as $same,
   createManagedMachine,
   defineProtocol, defineValues,
+  snapshotValue as $snapshotValue,
   RefinementError,
   type AttemptId,
   type DispatchOptions,
@@ -70,6 +71,7 @@ export type ReceiptId = string;
 // payout.gamma:20
 export type Amount = number;
 export function assertAmount(value: number): Amount {
+  value = $snapshotValue(value);
   const self = value;
   if (!(Number.isSafeInteger(self) && ((self > 0)))) {
     throw new RefinementError("Amount", "Number.isSafeInteger(self) && ((self > 0))", value);
@@ -209,6 +211,7 @@ export interface PayoutFlowExternals {
 
 export const payoutFlowViews = {
   v1($snapshot: PayoutFlowStateV2): string {
+    $snapshot = $snapshotValue($snapshot);
     switch ($snapshot.tag) {
       case "Checking": {
         return "Pending";
@@ -246,6 +249,7 @@ export const payoutFlowViews = {
 
 // payout.gamma:113
 export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): PayoutFlowStateV2 {
+  old = $snapshotValue(old); ctx = $snapshotValue(ctx);
   const g$req = ctx.req;
   void g$req;
   const g$amount = ctx.amount;
@@ -446,11 +450,13 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   }),
 
   extractContext(args): PayoutFlowContext {
+    args = $snapshotValue(args);
     return { req: args.req, amount: args.amount };
   },
 
   // payout.gamma:128
   init(args, allocAttemptId, nowMs, ctx): StepResult<PayoutFlowStateV2> {
+    args = $snapshotValue(args); ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$req = ctx.req;
     void g$req;
     assertAmount(ctx.amount);
@@ -476,6 +482,8 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   },
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<PayoutFlowStateV2> {
+    state = $snapshotValue(state); event = $snapshotValue(event);
+    ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$req = ctx.req;
     void g$req;
     const g$amount = ctx.amount;

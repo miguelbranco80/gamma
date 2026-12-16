@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import type { MachineClientOptions } from "./client.ts";
+import { snapshotValue } from "./protocol.ts";
 import type { GammaRunner } from "./runner.ts";
 import { SqliteGammaStore, type SqliteStoreOptions, type TraceStep } from "./sqlite-store.ts";
 import { InstanceNotFoundError, ShutdownAbortError, type MachineDefinition, type StateTag } from "./types.ts";
@@ -73,7 +74,7 @@ function textId(id: string): void {
 
 function input<T extends object>(args: T, schema: Readonly<Record<string, Scalar>>): T {
   if (!args || typeof args !== "object" || Array.isArray(args)) throw new TypeError("Expected a request object");
-  const copy = structuredClone(args);
+  const copy = snapshotValue(args);
   if (Object.getPrototypeOf(copy) !== Object.prototype) throw new TypeError("Expected a request object");
   if (Object.keys(copy).length !== Object.keys(schema).length) throw new TypeError("Unexpected request fields");
   for (const [key, type] of Object.entries(schema)) {
@@ -81,8 +82,6 @@ function input<T extends object>(args: T, schema: Readonly<Record<string, Scalar
     if (!Object.hasOwn(copy, key) || !(type === "integer" || type === "natural"
       ? Number.isSafeInteger(value) && (type !== "natural" || Number(value) >= 0)
       : typeof value === type)) throw new TypeError("Invalid request field " + key);
-    // JSON storage canonicalizes negative zero. Compare the exact persisted form.
-    if (Object.is(value, -0)) (copy as Record<string, unknown>)[key] = 0;
   }
   return copy;
 }

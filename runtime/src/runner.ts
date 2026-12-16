@@ -1,3 +1,4 @@
+import { snapshotValue } from "./protocol.ts";
 import { reserve } from "./execution.ts";
 import type { SqliteGammaStore } from "./sqlite-store.ts";
 import type {
@@ -83,7 +84,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
 
     // A transport may mutate its argument. Keep the claimed route private.
     const response = await effects.execSend(structuredClone(claim));
-    const reply = machine.protocol ? structuredClone(response) : response;
+    const reply = machine.protocol ? snapshotValue(response) : response;
     machine.protocol?.reply(claim.kind, reply);
     dispatch(claim.instanceId, {
       kind: `${claim.kind}::${reply.tag}`,
