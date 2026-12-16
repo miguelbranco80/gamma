@@ -135,3 +135,52 @@ test("a shared cutoff can separate equal written branches as clocks advance",asy
     assert.equal(r.agreement.rows[0].status,"open");
   }
 });
+
+test("only an actual owner change can support the crash equation",async t=>{
+  const dir = scratch(t), file = join(dir,"app.gamma");
+  const lookup = "send Index.check(9, timeout: 1s)";
+  const source = small.replace("Posting Looking terminal","Posting Looking(Nat) terminal")
+    .replace("on Index.append::{TimedOut | UncertainCrash} => {",
+      "on Index.append::TimedOut => { "+lookup+" enter Looking(0) }\n    on Index.append::UncertainCrash => {")
+    .replace("enter Looking\n","enter Looking(1)\n").replace("state Looking {","state Looking(delta) {")
+    .replace("enter Done(v + 1)","enter Done(v + delta)")
+    .replace('String { Posting | Looking => "busy" Done(n) => "ok" Missing => "lost" }', "Nat { Posting | Looking => 0 Done(n) => n Missing => 0 }");
+  writeFileSync(file,source);
+  const r = invoke(dir,bin,["review","app.gamma","--out","proof"]);
+  const e = JSON.parse(readFileSync(join(dir,"proof/report.json"))).evidence;
+  const a = e.receiptPaths, b = e.reopenedReceipts;
+  assert.ok(a && b,r.stdout+r.stderr);
+  assert.equal(a.status,"sampled",a.error);
+  assert.equal(b.status,"sampled",b.error);
+  const [direct] = a.samples, [other] = b.samples;
+  assert.deepEqual(direct.recovered.history.reboots,[]);
+  assert.equal(a.agreement.rows[0].status,"proved");
+  assert.equal(b.agreement.rows[0].status,"open");
+  assert.equal(b.agreement.rows[0].loss,"Index.append::UncertainCrash");
+  assert.equal(other.difference.after,other.difference.before+1);
+  assert.match(r.stdout,/Index.check::Present after reopening/);
+  const { history:h } = other.recovered;
+  assert.deepEqual(h.reboots,[{ attemptId:1,kind:"Index.append",atMs:0,boot:1 }]);
+  assert.equal(h.read.boot,2);
+  assert.equal(h.read.attemptId,2);
+  assert.equal(h.inputs[0].event.kind,"Index.append::UncertainCrash");
+  assert.deepEqual(h.inputs[0].event.payload,{attemptId:1});
+  assert.deepEqual(h.inputs[1].event.payload,other.direct.history.inputs[0].event.payload);
+  assert.deepEqual(h.records,other.direct.history.records);
+  assert.equal(h.records.length,1);
+  const safe = source.replace("Looking(1)","Looking(0)");
+  writeFileSync(file,safe);
+  const p = await enforcedProgram(bin,file);
+  const seeds = {groups:new Map([["a",[[{init:{},atMs:0}]]]]),gaps:[]};
+  const accepted = await receiptPaths(bin,file,p.info.digest,seeds,undefined,dir,"UncertainCrash");
+  const [row] = accepted.agreement.rows;
+  assert.equal(row.status,"proved",row.reason);
+  assert.equal(row.proof.file,"receipt-reopened-0.smt2");
+  assert.deepEqual(invoke(dir,"z3",[row.proof.file]).stdout.trim().split(/\r?\n/),["sat","unsat"]);
+  // A lost reply need not lead to this lookup at all.
+  writeFileSync(file,safe.replace(lookup+"\n      enter Looking(0)","enter Missing"));
+  const changed = await enforcedProgram(bin,file);
+  const missing = await receiptPaths(bin,file,changed.info.digest,seeds,undefined,undefined,"UncertainCrash");
+  assert.equal(missing.status,"unreached",missing.error);
+  assert.equal(missing.agreement,undefined);
+});

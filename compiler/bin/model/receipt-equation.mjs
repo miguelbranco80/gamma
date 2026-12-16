@@ -86,7 +86,7 @@ export function checkEquation(p,plan,q,out,index=0) {
     "Possible terminal difference in the decision model" : "Could not establish a nonempty comparison" };
   const proof = { digest:hash(script),build:plan.digest,expected:["sat","unsat"] };
   if (out) {
-    proof.file = "receipt-"+index+".smt2";
+    proof.file = "receipt-"+(q.loss.endsWith("::UncertainCrash") ? "reopened-" : "")+index+".smt2";
     writeFileSync(join(out,proof.file),script,{flag:"wx"});
   }
   return { status:"proved",proof };

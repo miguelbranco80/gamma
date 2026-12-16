@@ -444,3 +444,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 375. [What if the same receipt arrives later?](2026-12-16-same-receipt-different-clock.md) the first proof skipped a branch. A real database pair is now required before asking about all matching replies.
 376. [The second owner can finish the move](2026-12-16-receipt-under-a-new-owner.md) an interrupted lookup and a lost write reply both reached the matching receipt. Varying one field exposed the checks.
 377. [A matching key can close a replacement lease](2026-12-16-an-equal-lease.md) the second reply closed a different generation. The source check and an independent replay now follow the whole handle.
+378. [A timeout is a different path from losing the owner](2026-12-16-timeout-and-owner-change.md) one example adds one only under a new owner. Two matching proofs now require two pairs of executions.

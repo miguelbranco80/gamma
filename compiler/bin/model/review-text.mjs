@@ -563,8 +563,8 @@ function candidateExamples(e, both) {
   printTicketQuestions(e.currentExecutions, e.ticketRecovery);
   printMatchingExamples(e.currentExecutions,value);
   const pairs = e.currentExecutions?.authorityPairs;
-  if (e.receiptPaths?.status === "unverified")
-    console.log("  Could not replay the receipt comparison.", e.receiptPaths.error);
+  for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status === "unverified")
+    console.log("  Could not replay the receipt comparison.", r.error);
   if (both) {
     const counts = [
       [e.orders?.differences.length, "order differences"],
@@ -572,6 +572,7 @@ function candidateExamples(e, both) {
       [e.writeOutcomes?.callers.length, "examples of callers retiring requests"],
       [e.writeOutcomes?.answers.length, "matching terminal answers"],
       [e.receiptPaths?.samples.filter(s => s.difference).length, "receipt differences"],
+      [e.reopenedReceipts?.samples.filter(s => s.difference).length, "receipt differences after reopening"],
       [pairs?.pairs.length, "same-answer comparisons"],
       [pairs?.crossedFields?.length, "crossed fields"],
     ].filter(([n]) => n);
@@ -587,7 +588,7 @@ function candidateExamples(e, both) {
   printAnswers(e.currentAnswers,value);
   printRepeatedCallers(e.repeatedCallers);
   printWriteOutcomes(e.writeOutcomes,value);
-  printReceiptPaths(e.receiptPaths,value);
+  printReceiptPaths(e.receiptPaths,value,e.reopenedReceipts);
   printPairs(pairs);
 }
 

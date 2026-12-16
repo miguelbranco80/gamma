@@ -238,7 +238,9 @@ async function review(files, recover) {
   if (e.currentExecutions?.status === "sampled") {
     e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes,e.afterLoss,
       out && join(out,"current"));
-    if (e.receiptPaths?.status === "disagreement") {
+    e.reopenedReceipts = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes,e.afterLoss,
+      out && join(out,"current"),"UncertainCrash");
+    if ([e.receiptPaths,e.reopenedReceipts].some(x=>x?.status === "disagreement")) {
       report.error = "The same receipt in SQLite contradicts a proved terminal equality.";
       return "failed";
     }
@@ -308,7 +310,8 @@ async function review(files, recover) {
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.recoveryRequestLimits?.status === "unverified"
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
-      || e.receiptPaths?.status === "unverified" || e.afterLoss?.samples?.status === "unverified") return "unverified";
+      || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
+      || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   if (!both) return "analyzed";

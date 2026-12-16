@@ -86,7 +86,7 @@ function proposals(p,type,args) {
   return distinct([...echo,...bound.slice(0,2),...mixed,...bound,...values]).slice(0,bounds.values);
 }
 
-function route(p,inputs,stats,gaps,proof) {
+function route(p,inputs,stats,gaps,proof,loss) {
   if (!inputs.length || inputs.length > bounds.steps) { gaps.add("steps"); return; }
   const prefix = [];
   for (const input of inputs) {
@@ -96,12 +96,15 @@ function route(p,inputs,stats,gaps,proof) {
   }
   const { frame } = prefix.at(-1), [write] = frame.pending;
   if (frame.pending.length !== 1 || write.readonly || (write.safeUntilMs != null && write.safeUntilMs <= frame.now) ||
-      !p.machine.inputs.replies.has(write.kind+"::TimedOut")) return;
-  const atMs = frame.now + write.timeoutMs;
-  if (!Number.isSafeInteger(atMs) || atMs <= frame.now) return;
-  const lost = attempt(p,frame,reply(write,"TimedOut",atMs),gaps);
+      !p.machine.inputs.replies.has(write.kind+"::"+loss)) return;
+  const reopen = loss==="UncertainCrash";
+  const atMs = frame.now + (reopen ? 0 : write.timeoutMs);
+  if (!Number.isSafeInteger(atMs) || (!reopen && atMs <= frame.now)) return;
+  const payload = reopen ? { attemptId:write.attemptId } : undefined;
+  const lost = attempt(p,frame,reply(write,loss,atMs,payload),gaps);
   if (!usable(lost)) return;
-  stats.timeouts++;
+  if (reopen) stats.reopens++;
+  else stats.timeouts++;
   const [read] = lost.frame.pending;
   if (!read?.readonly || lost.frame.pending.length !== 1 || !same(lost.queued,[[read]])) return;
   stats.reads++;
@@ -153,12 +156,15 @@ function* trials(p,r,stats,gaps) {
   }
 }
 
-export async function receiptPaths(compiler,file,digest,seeds,proof,out) {
+export async function receiptPaths(compiler,file,digest,seeds,proof,out,loss="TimedOut") {
   if (!seeds.groups.size) return;
+  requireThat(["UncertainCrash","TimedOut"].includes(loss),"Invalid loss tag");
   const gaps = new Set(seeds.gaps), best = new Map();
-  const explored = { prefixes:0,timeouts:0,reads:0,proposals:0,replays:0 };
+  const explored = { prefixes:0,timeouts:0,reopens:0,reads:0,proposals:0,replays:0 };
   const report = { status:"unverified",bounds,explored,samples:[],
-    scope:"Real SQLite runs with the same prefix, recorded write and hypothetical typed payload. Compare immediate reply with a simulated timeout at the adapter deadline followed by one read from the same service.",
+    scope:loss==="UncertainCrash" ?
+      "Real SQLite runs with the same prefix, recorded write and hypothetical typed payload. Compare the immediate answer with a read from the same service after reopening under a new owner. No process kill." :
+      "Real SQLite runs with the same prefix, recorded write and hypothetical typed payload. Compare immediate reply with a simulated timeout at the adapter deadline followed by one read from the same service.",
     limits:"Unique shared reply types. A lookup matches whole arguments or a proved projection also matched at runtime. No assumption of a shared business key, correct recipient or required equality. Clocks differ. Terminal views or raw results only. Samples do not establish equivalence." };
   try {
     const p = await enforcedProgram(compiler,file);
@@ -168,7 +174,7 @@ export async function receiptPaths(compiler,file,digest,seeds,proof,out) {
     outer: for (const group of seeds.groups.values()) for (const inputs of group) {
       if (explored.prefixes >= bounds.prefixes) { gaps.add("prefixes"); break outer; }
       explored.prefixes++;
-      const r = route(p,inputs,explored,gaps,proof);
+      const r = route(p,inputs,explored,gaps,proof,loss);
       if (!r) continue;
       for (const test of trials(p,r,explored,gaps)) {
         if ((best.get(test.key)?.rank ?? 0) < test.rank) best.set(test.key,test);
@@ -188,22 +194,27 @@ export async function receiptPaths(compiler,file,digest,seeds,proof,out) {
   return { ...report,gaps:[...gaps] };
 }
 
-export function printReceiptPaths(report,value) {
-  if (report?.status !== "sampled") return;
-  for (const row of report.agreement?.rows.filter(r=>r.status==="proved").slice(0,3) ?? []) {
+export function printReceiptPaths(report,value,reopened) {
+  const active = [report,reopened].filter(r=>r?.status==="sampled");
+  const samples = active.flatMap(r=>r.samples);
+  const rows = active.flatMap(r=>r.agreement?.rows.filter(x=>x.status==="proved") ?? []);
+  const groups = Map.groupBy(rows,r=>JSON.stringify([r.from,r.direct,r.recovered,r.checking]));
+  for (const group of [...groups.values()].slice(0,3)) {
+    const [row] = group, losses = group.map(r=>r.loss).join(" or ");
     console.log("  Proved from " + row.from + " · " + row.direct + " and " + row.recovered +
-      " after " + row.loss + " via " + row.checking);
+      " after " + losses + " via " + row.checking);
     console.log("    Same receipt and starting data → same terminal state and value if both paths finish.");
   }
-  for (const s of report.samples.filter(s=>!s.difference && s.sameTerminal===false).slice(0,3)) {
+  for (const s of samples.filter(s=>!s.difference && s.sameTerminal===false).slice(0,3)) {
     const [first] = s.direct.history.inputs, [lost,last] = s.recovered.history.inputs;
     console.log("  Same displayed answer, different terminal data · " + first.event.kind +
       " versus " + last.event.kind + " after " + lost.event.kind + ".");
   }
-  for (const { direct,recovered,difference,control } of report.samples.filter(s => s.difference).slice(0,3)) {
+  for (const { direct,recovered,difference,control } of samples.filter(s => s.difference).slice(0,3)) {
     const a = direct.history.inputs[0], b = recovered.history.inputs[1];
+    const when = recovered.history.reboots.length ? "reopening" : "timeout";
     console.log("  Same typed reply payload · " + a.event.kind + " at " + a.atMs + " ms and " +
-      b.event.kind + " after timeout at " + b.atMs + " ms");
+      b.event.kind + " after " + when + " at " + b.atMs + " ms");
     console.log("    " + difference.path.join(".") + " → " + value(difference.before) + " directly, " +
       value(difference.after) + " via lookup.");
     if (control) console.log("    Changing " + (control.field.path.join(".") || "the payload") + " from " +

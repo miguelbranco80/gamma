@@ -187,12 +187,14 @@ function ordering(e,add) {
 }
 
 function notable(e,r,add) {
-  if (e.receiptPaths?.status==="sampled") {
-    const s = e.receiptPaths.samples.find(x=>x.difference);
+  for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
+    const s = r.samples.find(x=>x.difference);
     if (s) {
       const {before,after,path:p} = s.difference;
-      add("Same receipt · "+field(p)+" was "+value(before)+" directly and "+value(after)+" after lookup.");
+      const via = r===e.reopenedReceipts ? "after reopening" : "after lookup";
+      add("Same receipt · "+field(p)+" was "+value(before)+" directly and "+value(after)+" "+via+".");
       if (s.control) add("Changing only "+(s.control.field.path.join(".")||"the reply")+" changed only the "+s.control.changed+" answer.");
+      break;
     }
   }
   const mismatch = r.lossLookups?.flatMap(l=>l.links.filter(x=>x.example?.equal===false).map(x=>({l,x})))[0];
@@ -311,7 +313,7 @@ function issues(r,e,add) {
     else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
     else add("Declared checks · "+c.status);
   }
-  for (const x of [e.currentExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.afterLoss?.samples]) {
+  for (const x of [e.currentExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterLoss?.samples]) {
     if (!["unverified","failed","disagreement"].includes(x?.status)) continue;
     const message = x.error ?? x.disagreement?.error ?? x.failure?.message;
     if (message) add(message);
