@@ -11,6 +11,7 @@ import { requireThat } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
+import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
@@ -78,6 +79,9 @@ async function review(files, recover) {
   if (model?.timers.length || model?.operations.some(o => o.maxPending > 1) ||
       model?.operations.filter(o => !o.local).length > 1 || e.current.diagnostics.some(d => ["E0807", "E0804"].includes(d.code))) {
     e.orders = await orderSamples(compiler, candidate);
+  }
+  if (e.currentExecutions?.status === "sampled") {
+    e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);
   }
   report.connections = connections(e.current);
   report.replyOrigins = originRows(e.current);

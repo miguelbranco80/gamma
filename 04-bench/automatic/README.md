@@ -216,6 +216,14 @@ Of 51 reached operations, 25 have at least one required handler. Every modeled r
 
 All three models with live linear obligations have a way to reach zero from every snapshot, yet each admits a fair path that never empties them. For example a caller can stop submitting work, or the environment can keep returning timeouts. The diagnostic concerns the count being nonzero. It cannot identify which individual job is still owed.
 
+### How many different people does that take?
+
+Run `node --test 04-bench/automatic/repeated-caller.test.mjs`. A model that requires two counts can still accept the same count twice. The [caller check](../../compiler/bin/model/repeated-caller.mjs) finds operations and endings requiring multiple handled events of one kind. It tries equal data with fresh IDs and redelivers the first ID as a control. The ordinary SQLite runner keeps its executable guards.
+
+On the [25 programs](../auto-holdout/fresh/README.md) the two examples accepting the same badge or the same reviewer showed up. Two counts queued a post for 100 units. Two reviews could give any of the three decisions, depending on the repeated score. Redelivery of the initial ID made no progress. The [tests](repeated-caller.test.mjs) reopen the store at every input and reverse the ID control.
+
+The search allows six submissions at time zero and 128 scenarios. It needs a caller payload and no local peer. It stops at the first queued request, deferred event or terminal. A missing witness establishes nothing. Even two different badges would not establish two different people.
+
 ## Which values agree?
 
 Run `node --test 04-bench/automatic/lineage.test.mjs` after the setup above. On the 22 programs, 63 of 78 top-level arguments to operations are [fixed expressions](../../compiler/src/verify/forward/lineage.rs) over instance inputs and constants. Four more copy one or more incoming event kinds. Eleven have other sources, including composite records that mix the two. Nested fields are reported separately. Timeouts and cutoffs are outside this count.

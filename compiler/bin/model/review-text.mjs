@@ -2,6 +2,7 @@ import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
+import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
 const list = names => names.join(", ");
@@ -240,6 +241,7 @@ export function printReview(r, out) {
   }
   if (e.currentExecutions?.status !== "disagreement") printLossLookups(r.lossLookups ?? [], r.files.length === 2);
   printOrders(e.orders);
+  printRepeatedCallers(e.repeatedCallers);
   printPairs(e.currentExecutions?.authorityPairs);
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
