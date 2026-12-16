@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { batchRecovery } from "./model/batch-recovery.mjs";
 import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
@@ -196,6 +197,7 @@ async function review(files, recover) {
   }
   if (recover) {
     check("recovery", "recover", [candidate]);
+    if (e.recovery.local) e.batchRecovery = await batchRecovery(compiler, e.recovery);
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
     e.ticketRecovery = ticketRecovery(e.currentExecutions, e.recovery);
     recoveredAnswers(e.currentAnswers,e.recovery);
@@ -257,14 +259,15 @@ async function review(files, recover) {
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
   const claimed = e.currentContract?.witnesses?.some(w => w.sourceCheck?.status === "refuted") ||
     (e.currentContract?.status === "counterexample" && e.currentContract.claims.some(c => c.status === "violated"));
-  if (e.recovery?.status === "failed" || e.recoveryEquations?.status === "disagreement" || failure || claimed ||
+  if (e.recovery?.status === "failed" || e.batchRecovery?.status === "failed" ||
+      e.recoveryEquations?.status === "disagreement" || failure || claimed ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
-      || e.currentAnswers?.recovery?.status === "unverified"
+      || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";

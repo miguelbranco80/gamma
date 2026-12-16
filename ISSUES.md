@@ -175,7 +175,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Lookup identity after recovery.** [Source comparisons and restarts](04-bench/automatic/README.md#what-survives-an-intervening-decision) now follow a missing reply through further decisions, including a new caller or retry alarm. [Overlapping work](04-bench/automatic/after-loss.test.mjs) now has separate examples when the claim, the handled lost reply and the resulting durable row agree. The order alone cannot identify the intended subject of a later read. A read can provably use the wrong field. Only the recipient knows its actual key.
 
-- [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. Extra branches try one caller after a wait, a nested read echo, a pump after a repeat and [later simultaneous writes](04-bench/automatic/README.md#when-cancellation-arrives-too-late). A local cancellation can leave a recipient record without a corresponding reply. [The five local entries](04-bench/automatic/recovery.test.mjs) still exercise one caller per generated batch and one kind of evidence. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
+- [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. Extra branches try one caller after a wait, a nested read echo, a pump after a repeat and [later simultaneous writes](04-bench/automatic/README.md#when-cancellation-arrives-too-late). A local cancellation can leave a recipient record without a corresponding reply. [Five local entries](04-bench/automatic/recovery.test.mjs) now have a [two-caller comparison](04-bench/automatic/batch-recovery.test.mjs) in `review --recover`. Reordered work, other encodings and histories where a service sends multiple conflicting receipts remain open. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
 
 - [ ] **Distinct submissions.** [Repeated caller samples](04-bench/automatic/repeated-caller.test.mjs) (`45341a3`) separate the same event ID from identical data with a fresh ID. They stop before any preceding remote work. A badge or reviewer field can be copied between users.
 
@@ -284,7 +284,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **A raw envelope read hid valid loop proofs.** A [throwing getter](04-bench/automatic/iteration.test.mjs) detected that `4dd12fd` read IDs even when only the reply value mattered. Keep the check and take a snapshot at the payload binding.
+- [x] **A raw envelope read hid valid loop proofs.** (`5d7f40e`) A [throwing getter](04-bench/automatic/iteration.test.mjs) detected that `4dd12fd` read IDs even when only the reply value mattered. Keep the check and take a snapshot at the payload binding.
 
 - [x] **Two observable zeros for one proved value.** (`4dd12fd`) [A live result or refinement error](04-bench/automatic/zero-values.test.mjs) retained JavaScript `-0`, even though arithmetic and SQLite returned `0`. Check the generated client and direct entry points before serialization.
 

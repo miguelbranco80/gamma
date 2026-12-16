@@ -25,6 +25,30 @@ import { printReleaseRisks } from "./release-witness.mjs";
 import { jobEquation } from "./regressions.mjs";
 
 const list = names => names.join(", ");
+function printBatch(batch) {
+  if (batch.status !== "sampled") {
+    console.log("  Shared Writer, two callers " + batch.status + ". " + batch.error);
+    const seen = batch.observed;
+    if (seen) {
+      const detail = seen.carriesOther && !seen.carriesSubject ?
+        " carried caller " + (2-seen.slot) + "'s record alone." :
+        " could not be matched to the waiting caller.";
+      console.log("    Caller " + (seen.slot+1) + " is waiting. " +
+        seen.claim.kind + " #" + seen.claim.attemptId + detail);
+    }
+    return;
+  }
+  console.log("  Shared Writer, " + batch.tickets.length + " callers. Both tickets matched after " +
+    batch.cases.length + " process kills. Each stale reply was rejected.");
+  for (const [i, t] of batch.tickets.entries()) {
+    console.log("    Caller " + (i+1) + " waited on " + t.claim.kind + " #" + t.claim.attemptId + ". " +
+      (t.writerWrites.length ? "Earlier writes for this caller included #" + t.writerWrites.join(", #") :
+        "No earlier Writer write carried this caller's record") + ".");
+    if (batch.writeGap?.caller === t.id) console.log("    " + batch.writeGap.detail);
+  }
+  console.log("    One FIFO batch, one recovery owner, time fixed, simulated answers.");
+}
+
 const value = x => {
   const text = JSON.stringify(x) ?? "absent";
   return text.length > 125 ? text.slice(0, 124) + "…" : text;
@@ -577,6 +601,7 @@ export function printReview(r, out) {
     if (both) console.log("  Recovery tests cover the candidate only.");
     recoverySummary(e.recovery, r.lossLookups?.map(l => l.write));
     printRecoveryEquations(e.recoveryEquations);
+    if (e.batchRecovery) printBatch(e.batchRecovery);
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {

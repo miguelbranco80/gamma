@@ -1109,3 +1109,23 @@ node 04-bench/automatic/refine-call-matrix.mjs
 The [five probes](zero-values.test.mjs) pass JavaScript `-0` to generated functions, decisions, a keyed task, events and a clock. Compare the live result, emitted value or exception directly. Serializing first would hide the difference.
 
 The [comparison](refine-call-matrix.mjs) gives a local name to one of two calls in a comparison. This can reverse evaluation. It covers 54 pairs of tiny programs, both proof directions and 540 input pairs, including both JavaScript zeros. With one integer zero the checker proves 42 pairs equal. Six change the first error and six remain unproved despite equal observations. The finite inputs are a check on the proofs. They do not justify extending them to other programs.
+
+### Which caller got the second answer?
+
+With Node 24, a built compiler, the [verification tools](../../scripts/README.md#tools) and `SIGKILL` support, run from the root.
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover
+compiler/bin/gamma review 04-bench/exp5-publish/publish.gamma --recover
+node --test 04-bench/automatic/batch-recovery.test.mjs
+```
+
+The [probe](../../compiler/bin/model/batch-probe.mjs) starts two calls and observes overlapping adapter claims. Both callers can have attempt 1. One Writer takes their records from the local queue in FIFO order.
+
+For each caller, kill the process in the evidence check, inside the nested caller decision after staging the answer, then separately after commit. [Read the dead worker's file](../../compiler/bin/model/batch-recovery.mjs) before recovery can repair anything. Before commit, each interruption must leave the original waiting ticket and dispatched read. On restart, that read gets a new generation. After commit, the answer and resumed ticket must both be present. Try an old delivery and compare both results and every decision with a run without interruption.
+
+Both payment versions, their Writer and two publisher entry points gave six stops each, with and without contracts. An edit that looked up the first payment again after its caller resumed still got two correct answers after another retry. Checking the actual intermediate command against the waiting caller caught the discrepancy.
+
+Another edit omitted the second payment from the first write. A synthetic receipt could complete that ticket anyway. See `writeGap` in the report. The shipped `queued_batch` rule rejects the edited command. Whether any real service can return older evidence without a fresh write needs a separate requirement.
+
+One owner, one fixed clock, one schedule and synthetic answers. These are 60 interruptions across ten entry points, including multiple ways to run the same application. See the [search](../../compiler/bin/model/batch-plan.mjs) for limits on inputs, requests and answer shapes.

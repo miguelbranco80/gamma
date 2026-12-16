@@ -25,7 +25,13 @@ test("after a restart only the worker's own watch can supply evidence for comple
   assert.equal(p.status,0,p.stderr+p.stdout);
   assert.match(p.stdout,/This example ran after a worker restart/);
   const {evidence:e}=JSON.parse(readFileSync(join(dir,"proof/report.json")));
-  const {currentAnswers:r,recovery:restarted}=e;
+  const {currentAnswers:r,recovery:restarted,batchRecovery:batch}=e;
+  assert.match(p.stdout,/Both tickets matched after 6 process kills/);
+  assert.match(p.stdout,/Caller 2 waited on Storage.watch #3/);
+  assert.equal(batch.status,"sampled",batch.error);
+  assert.equal(batch.cases.length,6);
+  assert.equal(batch.compiled,restarted.compiled);
+  assert.deepEqual(batch.tickets.map(t=>t.writerWrites),[[1],[1]]);
   assert.equal(r.status,"analyzed",r.error);
   assert.equal(r.recovery.status,"sampled",r.recovery.error);
   assert.equal(r.recovery.role,"writer");
