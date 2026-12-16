@@ -227,7 +227,12 @@ async function review(files, recover) {
     }
   }
   if (e.currentExecutions?.status === "sampled") {
-    e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes,e.afterLoss);
+    e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes,e.afterLoss,
+      out && join(out,"current"));
+    if (e.receiptPaths?.status === "disagreement") {
+      report.error = "The same receipt in SQLite contradicts a proved terminal equality.";
+      return "failed";
+    }
   }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {

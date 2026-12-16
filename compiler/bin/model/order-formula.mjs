@@ -14,7 +14,7 @@ const scalar = t => t==="Bool" ? "boolean" : t==="String" ? "string" : "number";
 
 // Missing output terms must not make two states look equal. Check the
 // complete wire shape independently of the compiler's scalar projection.
-function complete(p,s,r) {
+export function complete(p,s,r) {
   if (!s?.terminal || !p.machine.terminalTags.has(s.tag) || r.sends.length) return false;
   const {layout,machine} = p;
   const keys = new Set(Object.keys(s.shape).filter(k=>r.updates[k]!==undefined)

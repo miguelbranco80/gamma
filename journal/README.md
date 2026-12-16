@@ -441,3 +441,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 372. [A reading from before the crash](2026-12-16-reading-before-restart.md) reconstruct the same measurement history separately for each resumed execution.
 373. [Carry the question across an edit](2026-12-16-recheck-the-old-margin.md) retrying an earlier constant keeps a harmless rewrite distinct from losing three crates of reserve.
 374. [Can a reviewer see the margin?](2026-12-16-short-report-margins.md) the short report now shows a proved request limit and a separate sweep checks the radio interval.
+375. [What if the same receipt arrives later?](2026-12-16-same-receipt-different-clock.md) the first proof skipped a branch. A real database pair is now required before asking about all matching replies.

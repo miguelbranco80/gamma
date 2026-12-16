@@ -4,6 +4,7 @@ import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
+import { receiptAgreement } from "./receipt-equation.mjs";
 import { echoVariants,receiptFields } from "./receipt-fields.mjs";
 import { answer,change,replayReceipts } from "./receipt-run.mjs";
 import { distinct,examples } from "./sample-values.mjs";
@@ -152,7 +153,7 @@ function* trials(p,r,stats,gaps) {
   }
 }
 
-export async function receiptPaths(compiler,file,digest,seeds,proof) {
+export async function receiptPaths(compiler,file,digest,seeds,proof,out) {
   if (!seeds.groups.size) return;
   const gaps = new Set(seeds.gaps), best = new Map();
   const explored = { prefixes:0,timeouts:0,reads:0,proposals:0,replays:0 };
@@ -179,12 +180,26 @@ export async function receiptPaths(compiler,file,digest,seeds,proof) {
       report.samples.push(await replayReceipts(ordinary,test,explored));
     }
     report.status = report.samples.length ? "sampled" : "unreached";
+    if (report.samples.length) {
+      report.agreement = receiptAgreement(compiler,file,p,report.samples,out);
+      if (report.agreement.rows.some(r=>r.status==="disagreement")) report.status = "disagreement";
+    }
   } catch (e) { report.samples = []; report.error = e.message.slice(0,240); }
   return { ...report,gaps:[...gaps] };
 }
 
 export function printReceiptPaths(report,value) {
   if (report?.status !== "sampled") return;
+  for (const row of report.agreement?.rows.filter(r=>r.status==="proved").slice(0,3) ?? []) {
+    console.log("  Proved from " + row.from + " · " + row.direct + " and " + row.recovered +
+      " after " + row.loss + " via " + row.checking);
+    console.log("    Same receipt and starting data → same terminal state and value if both paths finish.");
+  }
+  for (const s of report.samples.filter(s=>!s.difference && s.sameTerminal===false).slice(0,3)) {
+    const [first] = s.direct.history.inputs, [lost,last] = s.recovered.history.inputs;
+    console.log("  Same displayed answer, different terminal data · " + first.event.kind +
+      " versus " + last.event.kind + " after " + lost.event.kind + ".");
+  }
   for (const { direct,recovered,difference,control } of report.samples.filter(s => s.difference).slice(0,3)) {
     const a = direct.history.inputs[0], b = recovered.history.inputs[1];
     console.log("  Same typed reply payload · " + a.event.kind + " at " + a.atMs + " ms and " +

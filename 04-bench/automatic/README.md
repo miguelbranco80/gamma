@@ -97,6 +97,21 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### When do the two answers always agree?
+
+```sh
+node --test 04-bench/automatic/receipt-equation.test.mjs 04-bench/automatic/receipt-conditional-send.test.mjs
+scratch=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --out "$scratch/proof"
+z3 "$scratch/proof/current/receipt-0.smt2"
+```
+
+Start in Booking. Keep the saved move and the original arguments the same. Give `Moved` a receipt, or lose the answer to a timeout, enter Checking and give `Found` the same receipt. If both paths commit, the complete final data agrees. The clocks need not match. A missing or dishonest reply, different lookup, further work, intervening event or new send falls outside this statement.
+
+Read `evidence.receiptPaths.agreement.rows` for the exact events and states. [The comparison](../../compiler/bin/model/receipt-equation.mjs) needs two real SQLite endings. The first Z3 answer (`sat`) checks that the source route pair is possible in its abstraction. The second (`unsat`) excludes different terminal tags or fields, including data hidden from a view. Missing intermediate fields become unconstrained. Every terminal field must be represented. Tree size is limited to 256 branch combinations and the script to 8 MiB. An open formula alone cannot establish a reachable difference. A proof contradicted by the sample or its control fails review.
+
+To [replay the survey](receipt-equations.mjs), pass one or more existing review directories. For example, after [running the corpus](after-loss-corpus.mjs) use `node 04-bench/automatic/receipt-equations.mjs gamma-reports/after-loss`. In the first run, 22 stripped programs, 32 field cases, 17 radio cases and 28 crate cases supplied 66 comparisons. 61 had proofs. Three had observed public differences and two task results exceeded the scalar projection. Programs can share source and the search can miss reply pairs.
+
 ### Which fields still agree on a cold restart?
 
 Run `node --test 04-bench/automatic/answer-recovery.test.mjs` and `compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover`. The [Writer](../exp4-payments/writer.gamma) finishes only when the operation and posting agree with the entry sent to storage. The caller and Writer both use attempt one. A claim needs the right participant, instance, attempt and generation. The [replay](../../compiler/bin/model/answer-recovery.mjs) checks the build, the request bodies and [which answer SQLite committed](#which-reply-did-sqlite-commit) before adding examples. Separate branches after the kill never share claims or states.

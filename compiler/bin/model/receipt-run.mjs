@@ -57,7 +57,8 @@ async function replay(p,prefix,test,stats) {
   const direct = { ending:a.ending,history:a.history };
   const recovered = { ending:b.ending,history:b.history };
   const difference = change(answer(a.ending),answer(b.ending));
-  return { start:a.start,write:a.write,direct,recovered,...(difference && { difference }) };
+  const sameTerminal = sameValue(test.direct.frame.state,test.recovered.frame.state);
+  return { start:a.start,write:a.write,direct,recovered,sameTerminal,...(difference && { difference }) };
 }
 
 export async function replayReceipts(p,test,stats) {
@@ -70,7 +71,7 @@ export async function replayReceipts(p,test,stats) {
     const changed = ["direct","recovered"].filter(k => !sameValue(answer(sample[k].ending),answer(other[k].ending)));
     requireThat(field && changed.length === 1 && same(sample.start,other.start) && same(sample.write,other.write) &&
       same(sample.recovered.history.read,other.recovered.history.read),"Different receipt control");
-    sample.control = { field,changed:changed[0],direct:other.direct,recovered:other.recovered };
+    sample.control = { field,changed:changed[0],sameTerminal:other.sameTerminal,direct:other.direct,recovered:other.recovered };
   }
   return { type,matching,...sample };
 }
