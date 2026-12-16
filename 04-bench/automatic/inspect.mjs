@@ -28,6 +28,9 @@ for (const { file, sha256 } of samples) {
   const top = fields.filter(f => f.name.split(".").length === 3);
   rows.push({
     file, sha256, states, edges, inputs, abstract: !!openGuards.length,
+    remoteLoop: Number(a.conditionalProgress.activeLoopWithRemoteOnly),
+    localLoop: Number(a.conditionalProgress.activeLoopWithLocalOnly),
+    withReplies: Number(!!a.conditionalProgress.activeLoopWithBoth),
     requestHistories: a.history.filter(h => h.kind === "request").length,
     afterHandler: a.history.filter(h => h.kind === "request" && h.alwaysHandled.length).length,
     liveObligations: !!a.obligations.liveIn.length,

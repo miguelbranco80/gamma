@@ -6,6 +6,7 @@ mod history;
 mod recipient;
 mod report;
 mod requests;
+mod service;
 mod timing;
 use super::{progress, Checked, Program, State, TlaOutput};
 use crate::ast::ExternalOp;
@@ -59,6 +60,7 @@ pub(in crate::verify) struct Automatic {
     no_terminal: Evidence,
     busy: Evidence,
     quiet: Evidence,
+    service: service::Progress,
     attempts: BTreeMap<String, Attempt>,
     timers: BTreeMap<String, Timer>,
     deferred: BTreeMap<String, Deferred>,
@@ -251,6 +253,7 @@ impl Checked<'_> {
             no_terminal: g.nodes(|i| !terminals.is_empty() && !can_finish[i]),
             busy: g.forever(active, |_| true),
             quiet: g.forever(active, |e| !e.caller),
+            service: service::analyze(&g, p, &attempts, active),
             attempts,
             timers,
             deferred,

@@ -54,6 +54,23 @@ The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output 
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
 
+## Do answers end the loop?
+
+Run `node --test 04-bench/automatic/service.test.mjs` and `cargo test --manifest-path compiler/Cargo.toml automatic::service`. The [conditional search](../../compiler/src/verify/coverage/automatic/service.rs) keeps ordinary fairness and asks two additional questions once callers stop. What if recurring losses on a route imply recurring service answers there? What if continuously enabled local replies arrive?
+
+| Extra assumptions | Programs with a possible endless active path out of 22 |
+| --- | ---: |
+| None | 13 |
+| Only local replies | 13 |
+| Only recurring remote answers | 7 |
+| Both | 6 |
+
+The scheduler needs just the remote assumption for `ChildRuntime.cancel_child`. Payout with parallel checks needs it on both cancellation routes. The publisher needs `Objects.inspect` and the local `Catalog.publish`. Ending active work includes waiting for another caller.
+
+All six remaining loops can repeat **without further losses**. Both payment tasks can keep hearing `NotFound`. The Writer can keep receiving a mismatched confirmation. The indexer can keep seeing a moved reference. Files can receive `Unavailable`, and Print can receive `Empty`. Writer and indexer have abstract data choices. SQLite reproduced 100 absent lookups followed by a positive one, and 100 mismatched confirmations followed by a matching one. An earlier write may still be on its way. Ending a wait on the first negative answer would change the outcome.
+
+An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/service/tests.rs) checked 104,976 graphs. It tracks which losses, answers and fairness conditions a repeating walk actually visits. Five mutations lost enabledness, counted another route's answers, combined local checkpoints, omitted a required answer from a witness or removed a whole component prematurely. Each failed the enumeration.
+
 ## Which call answered?
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.

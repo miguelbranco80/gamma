@@ -3,7 +3,7 @@
 use super::{progress, Checked, Program, State, TlaOutput};
 use std::collections::{BTreeSet, VecDeque};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Step<'a> {
     pub to: usize,
     pub label: &'a str,
@@ -225,18 +225,27 @@ impl<'a> Graph<'a> {
         keep: impl Fn(&Step) -> bool,
     ) -> Option<Finding> {
         let allowed: Vec<_> = (0..self.states.len()).map(allowed).collect();
+        let fair = self.fair_components(&allowed, |_, e| keep(e));
+        self.witness(&fair, |_, e| keep(e), |_, _| vec![])
+    }
+
+    pub(super) fn fair_components(
+        &self,
+        allowed: &[bool],
+        keep: impl Fn(usize, &Step) -> bool,
+    ) -> Vec<Vec<usize>> {
         if !allowed.contains(&true) {
-            return None;
+            return vec![];
         }
         let mut net = progress::cycles::Graph::new(allowed.len());
         for (s, row) in self.steps.iter().enumerate().filter(|(s, _)| allowed[*s]) {
             for e in row {
-                net.observe(s, e.to, &e.groups, keep(e));
+                net.observe(s, e.to, &e.groups, keep(s, e));
             }
         }
         let mut inside = vec![false; allowed.len()];
         let mut accepting = vec![];
-        for part in net.components(&allowed) {
+        for part in net.components(allowed) {
             for &s in &part {
                 inside[s] = true;
             }
@@ -248,7 +257,18 @@ impl<'a> Graph<'a> {
                 accepting.push(part);
             }
         }
-        let mut component = vec![None; allowed.len()];
+        accepting
+    }
+
+    // A conditional check may require visiting additional edges in
+    // the chosen component. The ordinary weak fairness search needs none.
+    pub(super) fn witness(
+        &self,
+        accepting: &[Vec<usize>],
+        keep: impl Fn(usize, &Step) -> bool,
+        extra: impl Fn(&[usize], &[bool]) -> Vec<Edge>,
+    ) -> Option<Finding> {
+        let mut component = vec![None; self.states.len()];
         for (i, part) in accepting.iter().enumerate() {
             for &s in part {
                 component[s] = Some(i);
@@ -257,6 +277,7 @@ impl<'a> Graph<'a> {
         let mut found = self.nodes(|s| component[s].is_some())?;
         let start = *self.order.iter().find(|&&s| component[s].is_some())?;
         let part = &accepting[component[start].unwrap()];
+        let mut inside = vec![false; self.states.len()];
         for &s in part {
             inside[s] = true;
         }
@@ -270,7 +291,7 @@ impl<'a> Graph<'a> {
                 for (i, e) in self.steps[s].iter().enumerate() {
                     if e.groups.contains(group) {
                         enabled = true;
-                        if inside[e.to] && keep(e) {
+                        if inside[e.to] && keep(s, e) {
                             return Some((s, Some(i)));
                         }
                     }
@@ -279,13 +300,14 @@ impl<'a> Graph<'a> {
             });
             visits.insert(visit.expect("fair component has a visit for every group"));
         }
+        visits.extend(extra(part, &inside).into_iter().map(|(s, i)| (s, Some(i))));
         let trace = &mut found.example.trace;
         let begin = trace.len() - 1;
         found.example.cycle_start = Some(begin);
         let mut at = start;
         for (goal, edge) in visits.into_iter().chain([(start, None)]) {
             if at != goal {
-                self.extend_trace(trace, at, |s| s == goal, |_, e| inside[e.to] && keep(e));
+                self.extend_trace(trace, at, |s| s == goal, |s, e| inside[e.to] && keep(s, e));
                 at = goal;
             }
             if let Some(i) = edge {

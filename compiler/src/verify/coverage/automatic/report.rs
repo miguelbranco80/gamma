@@ -105,6 +105,7 @@ impl Automatic {
             concat!(
                 r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
+                r#""conditionalProgress":{},"#,
                 r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"recipientWrites":{},"timing":{},"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
             ),
             self.omitted.0,
@@ -118,6 +119,7 @@ impl Automatic {
             example(&self.no_terminal),
             example(&self.busy),
             example(&self.quiet),
+            self.service.json(),
             ignored,
             operations,
             timers,
@@ -281,5 +283,61 @@ impl Automatic {
                 &d.retained,
             );
         }
+        if self.quiet.is_some() {
+            let p = &self.service;
+            if !p.routes.unavailable.is_empty() {
+                println!(
+                    "  No adapter reply declared for  {}",
+                    tags(&p.routes.unavailable)
+                );
+            }
+            if !p.routes.remote.is_empty() || !p.routes.local.is_empty() {
+                println!("  What if services make progress after callers stop?");
+                if !p.routes.remote.is_empty() {
+                    println!("    Assume repeated losses forever on a route imply repeated adapter replies there.");
+                    println!("    Timeouts and abandoned writes count as losses. Expiry and cancellation do not.");
+                    println!("    Any adapter reply counts, including negative answers.");
+                }
+                if !p.routes.local.is_empty() {
+                    println!("    Assume each continuously enabled local reply arrives.");
+                }
+                if let Some(chosen) = &p.sufficient {
+                    println!("  One sufficient set to end active work  {}", tags(chosen));
+                } else {
+                    show("Can still stay active under these assumptions", &p.combined);
+                }
+                if !p.continuable {
+                    println!("  Some snapshots have no fair continuation under these assumptions.");
+                }
+            }
+        }
+    }
+}
+
+impl service::Progress {
+    fn json(&self) -> String {
+        let r = &self.routes;
+        let sufficient = self
+            .sufficient
+            .as_ref()
+            .map_or_else(|| "null".into(), names);
+        format!(
+            concat!(
+                r#"{{"remoteRoutes":{},"localCalls":{},"noAdapterReply":{},"#,
+                r#""lossEvents":{},"adapterEvents":{},"allSnapshotsHaveFairContinuation":{},"#,
+                r#""activeLoopWithRemoteOnly":{},"activeLoopWithLocalOnly":{},"#,
+                r#""activeLoopWithBoth":{},"oneMinimalSetToEndActiveWork":{}}}"#,
+            ),
+            names(&r.remote),
+            names(&r.local),
+            names(&r.unavailable),
+            names(&r.loss),
+            names(&r.answer),
+            self.continuable,
+            self.remote_loop,
+            self.local_loop,
+            example(&self.combined),
+            sufficient
+        )
     }
 }
