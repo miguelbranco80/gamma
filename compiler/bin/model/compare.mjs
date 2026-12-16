@@ -2,13 +2,14 @@
 // No temporal abstraction or language equivalence claim is made here.
 import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
 import { candidates } from "./compare-probe.mjs";
+import { revisions, revisit } from "./compare-revisit.mjs";
 import { decision, enforcedProgram, supported } from "./compare-rules.mjs";
 import { describe } from "./compare-runtime.mjs";
 import { compile, requireThat } from "./load.mjs";
 import { hints } from "./sample-values.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
-export const defaults = { depth: 6, limit: 100000, elapsedMs: 30 * 86400000, replay: 2, arguments: 12, payloads: 4, probes: 2 };
+export const defaults = { depth: 6, limit: 100000, elapsedMs: 30 * 86400000, replay: 2, arguments: 12, payloads: 4, probes: 2, revisits: 32 };
 export const classes = ["init", "events", "replies", "recovery", "timers", "defer", "sends", "emits", "local", "views", "terminal"];
 
 export async function program(compiler, file, probing = true) {
@@ -134,22 +135,27 @@ function search(pair, bounds, trackers, explored, truncated) {
   const api = delta(...pair.map(surface), "api");
   if (api) return { ...api, trace: [], kind: "interface" };
 
+  function count(input, depth) {
+    if (explored.steps === bounds.limit) {
+      truncated.add("limit");
+      throw new Error("Reached the step budget before finishing the requested samples");
+    }
+    explored.steps++;
+    if (!depth) explored.starts++;
+    explored.depth = Math.max(explored.depth, depth);
+    explored.elapsedMs = Math.max(explored.elapsedMs, input.atMs);
+  }
+
+  const prior = revisions(pair, bounds, truncated);
   const queue = [{ frames: [], trace: [] }];
   const seen = new Set();
   for (let i = 0; i < queue.length; i++) {
     const { frames, trace } = queue[i];
     const seeds = trace.length ? actions(pair, frames, bounds, truncated) : starts(pair, bounds);
     for (const { input, extra, execute } of candidates(pair, seeds, bounds.probes)) {
-      if (explored.steps === bounds.limit) {
-        truncated.add("limit");
-        throw new Error("Reached the step budget before finishing the requested samples");
-      }
-      explored.steps++;
-      if (!trace.length) explored.starts++;
-      explored.depth = Math.max(explored.depth, trace.length);
-      explored.elapsedMs = Math.max(explored.elapsedMs, input.atMs);
+      count(input, trace.length);
       if (extra) explored.probes++;
-      const next = execute(() => run(pair, frames, input, trackers));
+      const next = execute(() => run(pair, frames, input, trackers), prior.observe(trace, input));
       if (next.change) {
         return { ...next.change, trace: [...trace, input], kind: "decision" };
       }
@@ -163,6 +169,22 @@ function search(pair, bounds, trackers, explored, truncated) {
     }
   }
   requireThat(explored.starts, "No shared inputs could be exercised");
+
+  // Finish the ordinary breadth-first search first. Revisions use the
+  // remaining budget and cannot displace the original samples.
+  for (const { trace, editedInput } of prior.traces) {
+    const result = revisit(pair, bounds, trace, (frames, input, depth) => {
+      count(input, depth);
+      if (!depth) explored.revisits++;
+      explored.revisitSteps++;
+      return run(pair, frames, input, trackers);
+    });
+    if (result.unavailable) explored.unavailable++;
+    if (result.blocked) explored.bothRejected++;
+    if (result.change) {
+      return { ...result.change, trace: result.trace, kind: "decision", revisit: { editedInput, observedAt: trace.length - 1 } };
+    }
+  }
 }
 
 function gaps(tracker) {
@@ -173,11 +195,13 @@ export async function compare(compiler, files, bounds = defaults, required = [],
   requireThat(options && typeof options === "object" && Object.keys(options).every(k => k === "enforced") &&
     (options.enforced === undefined || typeof options.enforced === "boolean"), "Invalid comparison options");
   const { enforced = false } = options;
+  bounds = { ...defaults, ...bounds };
+  requireThat(Number.isInteger(bounds.revisits) && bounds.revisits >= 0 && bounds.revisits <= 128, "Expected 0 to 128 revisits");
   const pairOf = prior => Promise.all(files.map((file, i) => enforced
     ? enforcedProgram(compiler, file, prior?.[i]) : program(compiler, file, !prior)));
   const pair = await pairOf();
   const trackers = pair.map(coverage);
-  const explored = { starts: 0, steps: 0, depth: 0, elapsedMs: 0, probes: 0 };
+  const explored = { starts: 0, steps: 0, depth: 0, elapsedMs: 0, probes: 0, revisits: 0, revisitSteps: 0, unavailable: 0 };
   if (enforced) explored.bothRejected = 0;
   const truncated = new Set();
   let change, error;
@@ -187,9 +211,13 @@ export async function compare(compiler, files, bounds = defaults, required = [],
     if (found?.kind === "decision") {
       const plain = await pairOf(pair);
       requireThat(pair.every((p, i) => p.info.digest === plain[i].info.digest), "Program changed during replay");
-      const { trace, kind, ...expected } = found;
-      const repeated = replay(plain, JSON.parse(JSON.stringify(trace)));
-      requireThat(sameValue(expected, repeated), "A changed decision failed to replay");
+      const { trace, kind, revisit: revision, ...expected } = found;
+      const inputs = JSON.parse(JSON.stringify(trace));
+      const repeated = revision
+        ? revisit(plain, bounds, inputs, (frames, input) => run(plain, frames, input))
+        : { change: replay(plain, inputs), trace: inputs };
+      requireThat(repeated.trace?.length === trace.length && sameValue(expected, repeated.change),
+        "A changed decision failed to replay");
       found.replayed = true;
     }
     change = found;
@@ -220,6 +248,7 @@ export async function compare(compiler, files, bounds = defaults, required = [],
       ? "Fresh generated decisions with runtime guards. Synthetic replies, including local caller answers. No worker queue, verifier, storage or upgrades."
       : "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
     limits: ["Sampled values, event orders and clock boundaries. No branch completeness or equivalence.",
+      "Revisited traces change one earlier scalar, without solving for arithmetic inputs or combining edits.",
       "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
     bounds, explored, proven: [], sampled,
     uncovered: { before, after, bounds: [...truncated], required: missing },

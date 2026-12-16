@@ -173,6 +173,12 @@ Run `node --test 04-bench/automatic/enforced.test.mjs`. The [controls](enforced.
 
 Self-comparison on the 22 public programs with their shipped rules gave 19 sampled results, two local workers needing queue state and one scheduler that hit the step budget. The payment task and publisher rejected some synthetic local receipts on both sides. Counting those cases separately keeps a refusal from masquerading as a successful exchange. The comparison omits the worker, its verifier and the actual recipient.
 
+## A different value on an earlier step
+
+Run `node --test 04-bench/automatic/revisit.test.mjs`. A guard tested only after the bank times out rejects an original payout of 12,345. [Replaying a single edit](../../compiler/bin/model/compare-revisit.mjs) finds the changed amount. The [controls](revisit.test.mjs) reproduce the refusal in SQLite. They also use a later caller event to change a nested field of an earlier event and a timer to change a previous reply. Changing the earlier value can change which timer was armed. Reusing the old firing in that case would invent a difference.
+
+One comparison can suggest a literal value for one field. Requiring two new field values at once or a solution to `amount * 2 == 24690` still evaded these samples. The tests execute both missed cases separately. Across the 22 public programs, comparing each with itself under the shipped rules added 128 paired decisions, all in the full payout. All 22 kept their previous classifications.
+
 ## Upgrading a saved instance
 
 Run `node --test scripts/refine-migration.test.mjs`. The [direct copy check](../../compiler/README.md#checking-equivalent-decisions) covered the private rename between the two payment tasks. To isolate the migration we explicitly excluded the five newer executable rules. Swapping a posting and its permit in one arm left the fresh proof and declaration comparison intact. An old SQLite instance upgraded successfully and showed the permit where the caller expected the posting. `--require-migration` blocked it. Of four ways to fill two fields from two strings only the correct one passed, even though all four agree on equal sample values.

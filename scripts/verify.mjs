@@ -482,7 +482,8 @@ try {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs");
-    gate("Generated runtime guard comparisons", process.execPath, "--test", "04-bench/automatic/enforced.test.mjs");
+    gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
+      "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");
     gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/review.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;

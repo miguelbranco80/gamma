@@ -1,21 +1,23 @@
 // During exploration only, record scalar equalities that evaluated false.
 // Generated code receives the real Boolean. Recheck every reported change
-// with a fresh build importing compare-runtime directly, without this probe.
+// with a fresh build importing the ordinary comparison runtime, without this probe.
 export * from "./compare-runtime.mjs";
 export { sameValue } from "./value-probe.mjs";
 import { inspect, alternatives } from "./value-probe.mjs";
 import { accepts } from "./sample-values.mjs";
 
-function probe(pair, input, decide, suggest) {
-  const { result, pairs } = inspect(decide);
+export const fromRunner = event => event?.timerId !== undefined || /::(Expired|UncertainCrash)$/.test(event?.kind);
+
+// Only edit typed data. Never touch keys, tags, attempts, claim
+// generations, scheduled times or payloads manufactured by the runner.
+export function* substitutions(pair, input, pairs) {
   const { init, event } = input;
-  if (result.change || !pairs.size || event?.timerId || /::(Expired|UncertainCrash)$/.test(event?.kind)) return result;
+  if (fromRunner(event)) return;
   for (const data of alternatives(init ?? event.payload, pairs, init && pair[0].key)) {
     const candidate = init ? { ...input, init: data } : { ...input, event: { ...event, payload: data } };
     if (pair.some(({ machine: { protocol } }) => accepts(() =>
-      init ? protocol.arguments(data) : protocol.event(candidate.event))) && !suggest(candidate)) break;
+      init ? protocol.arguments(data) : protocol.event(candidate.event)))) yield candidate;
   }
-  return result;
 }
 
 export function* candidates(pair, seeds, limit) {
@@ -28,12 +30,18 @@ export function* candidates(pair, seeds, limit) {
       seen.add(key);
       yield {
         input, extra: index > 0,
-        execute(decide) {
-          if (queue.length > limit) return decide();
-          return probe(pair, input, decide, extra => {
-            if (!seen.has(JSON.stringify(extra))) queue.push(extra);
-            return queue.length <= limit;
-          });
+        execute(decide, observe) {
+          if (queue.length > limit && !observe) return decide();
+          const { result, pairs } = inspect(decide);
+          if (result.change || !pairs.size) return result;
+          observe?.(pairs);
+          if (queue.length <= limit) {
+            for (const extra of substitutions(pair, input, pairs)) {
+              if (!seen.has(JSON.stringify(extra))) queue.push(extra);
+              if (queue.length > limit) break;
+            }
+          }
+          return result;
         },
       };
     }

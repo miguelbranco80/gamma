@@ -9,14 +9,14 @@ let report;
 try {
   const string = { type: "string" };
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    json: { type: "boolean" }, enforced: { type: "boolean" }, out: string, depth: string, limit: string, "elapsed-ms": string, replay: string,
+    json: { type: "boolean" }, enforced: { type: "boolean" }, out: string, depth: string, limit: string, "elapsed-ms": string, replay: string, revisits: string,
     require: { ...string, multiple: true },
   } });
   requireThat(positionals.length === 2, "Expected gamma compare <before.gamma> <after.gamma>");
   const bounds = { ...defaults };
   for (const [flag, key, min, max] of [
     ["depth", "depth", 1, 24], ["limit", "limit", 1, 250000],
-    ["elapsed-ms", "elapsedMs", 0, Number.MAX_SAFE_INTEGER], ["replay", "replay", 0, 12],
+    ["elapsed-ms", "elapsedMs", 0, Number.MAX_SAFE_INTEGER], ["replay", "replay", 0, 12], ["revisits", "revisits", 0, 128],
   ]) {
     const value = values[flag];
     if (value === undefined) continue;
@@ -46,6 +46,9 @@ else {
   }
   if (explored) {
     console.log(" ", explored.steps, "paired decisions,", explored.starts, "starts, up to", explored.depth, "inputs after start");
+    if (explored.revisits) {
+      console.log(" ", explored.revisits, "revised traces,", explored.unavailable, "with a changed schedule");
+    }
     if (report.guardCoverage) {
       console.log(" ", report.before.enforcements, "→", report.after.enforcements, "runtime rules,", explored.bothRejected,
         "sampled decisions rejected by both builds");
