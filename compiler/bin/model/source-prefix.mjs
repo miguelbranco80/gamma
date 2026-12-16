@@ -110,7 +110,7 @@ export function solve(script, bounds, timeout = 7000) {
   return r.stdout.trim().replaceAll("\r","");
 }
 
-export function* proposals(plan, targets, report, gaps, bounds = prefixLimits) {
+export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, restrict) {
   const paths = prefixes(plan, targets, bounds, gaps);
   const { explored } = report;
   explored.paths = paths.length;
@@ -119,6 +119,9 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits) {
   requireThat(max * plan.smt.length <= bounds.bytes, "Source path header too large");
   const head = Array.from({ length: max }, (_,i) => rename(plan.smt, i));
   const queries = paths.map(p => query(p, plan, bounds));
+  // A second, earlier decision may supply a request field needed to
+  // exercise this target. This only narrows candidate test inputs.
+  if (restrict) for (const q of queries) q.test = and([q.test,restrict(q.path)]);
   // Prefer familiar clock starts if equally useful. In particular, a
   // user-supplied duration may already overflow one millisecond into
   // the epoch. A very large start would obscure which input matters.

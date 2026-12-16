@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { cutoffChanges } from "./model/issue-text.mjs";
@@ -106,6 +107,8 @@ async function inspect(name, file, observeWrite) {
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
     const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
     if (fields) report.evidence.currentExchanges = fields;
+    const answers = await answerFields(compiler,file,facts.digest,out && dir);
+    if (answers) report.evidence.currentAnswers = answers;
   }
   const expressions = await expressionReplay(compiler, file, facts);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
@@ -209,6 +212,10 @@ async function review(files, recover) {
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {
     report.error = "The active timer or its saved instant disagrees with the decision analysis.";
+    return "failed";
+  }
+  if (e.currentAnswers?.status === "disagreement") {
+    report.error = e.currentAnswers.disagreement.error ?? "A request and reply in SQLite contradict a source comparison.";
     return "failed";
   }
   if (e.currentExchanges?.status === "disagreement") {

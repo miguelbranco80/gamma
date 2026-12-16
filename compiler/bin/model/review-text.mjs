@@ -14,6 +14,7 @@ import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printRecurrence } from "./recurrence.mjs";
+import { printAnswers } from "./answer-text.mjs";
 import { printWriteOutcomes } from "./write-outcomes.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
@@ -524,6 +525,7 @@ function candidateExamples(e, both) {
     return;
   }
   printOrders(e.orders);
+  printAnswers(e.currentAnswers,value);
   printRepeatedCallers(e.repeatedCallers);
   printWriteOutcomes(e.writeOutcomes,value);
   printPairs(pairs);

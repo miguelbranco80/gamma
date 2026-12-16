@@ -67,6 +67,24 @@ The check needs one live write, no prior handoff to that method and at most one 
 
 A second comparison in `evidence.writeOutcomes.answers` holds the write and starting history fixed. Can a normal reply with an empty test table and a lost reply after a recorded write lead to the same terminal tag and public result? The ordinary reply is a hypothesis. Whether a provider actually permits that history needs separate evidence. Check both emission lists before comparing other effects.
 
+### Does this reply match its own request?
+
+Run these commands from the root with Node 24, the release compiler, TLC and Z3.
+
+```sh
+node --test 04-bench/automatic/answer-fields.test.mjs 04-bench/automatic/answer-oracle.test.mjs
+compiler/bin/gamma review 04-bench/auto-holdout/field/pickup/app.gamma --out locker
+z3 locker/current/answer-fields.smt2
+```
+
+For `Locker.release::Released` to take the machine from `Releasing` to `Opened`, the parcel, station, bay and lease must agree with the request. A failed confirmation can go to `Refer` with different values. A result belongs to a specific transition. The [inference](../../compiler/bin/model/answer-fields.mjs) marks any one request at issuance and carries its arguments through every possible stay until entry retires it. This includes stays that may already have settled it, so it can miss a relation. No earlier release or owner file is needed.
+
+See `evidence.currentAnswers`. Each row compares projected request and answer fields of compatible scalar types. Search includes differently named fields. An empty answer path denotes the whole payload. `equal` and `different` are conditional source results. Z3 should answer `sat` and `unsat` for the independent final checks. An `open` result establishes neither. The [replay](../../compiler/bin/model/answer-replay.mjs) checks actual committed states, stored requests, claims, deliveries and guards. Index zero in `examples` is a valid index into `traces`. A row without an example can be unreachable. Local ports need a real partner.
+
+The short message favors a field that must differ, or a changing field alongside a required agreement. Names guide presentation only. On the [32 locker and caption programs](../auto-holdout/field/README.md), this highlighted `p01`, `p05`, `p07`, `s01` and `s03`. For `s01` a French reply that leads to `Queued` must name a different file. We knew the edits before developing this question. Of 208 transitions with comparisons, 192 had an example. Of 280 conditional field relations, 278 had a matching replay. Both missing examples involved a French request retired before it could finish in `s05`. These are facts about program behavior. Deciding which values the service should echo requires independent intent.
+
+[Independent trials](answer-oracle.test.mjs) reverse simultaneous deliveries of the same method, change state through stay and re-entry and alter an earlier request in a script. Each actual handoff has to match its own attempt. These runs use one fresh worker with bounded steps and no migration or deferred remote replies.
+
 ### Do simultaneous events give different answers?
 
 See also [two ways to lose a distinction](timing/README.md#two-questions-now-visible-in-ordinary-review). A lane can ask for the same reading as its sibling. Two different endings can give the caller the same card. Review prints these as questions with committed examples.

@@ -507,6 +507,8 @@ try {
       "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs");
     gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
     gate("Two replies in either order", process.execPath, "--test", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
+    gate("Request fields and their own answers", process.execPath, "--test",
+      "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
     gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",
       "04-bench/automatic/exchange-routes.test.mjs", "04-bench/automatic/approval-amount.test.mjs", "04-bench/automatic/accepted-input.test.mjs", "04-bench/automatic/exchange-terms.test.mjs", "04-bench/automatic/exchange-variations.test.mjs", "04-bench/automatic/earlier-retries.test.mjs", "04-bench/automatic/after-input.test.mjs", "04-bench/automatic/record-flow.test.mjs", "04-bench/automatic/exchanges.test.mjs",

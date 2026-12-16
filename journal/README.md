@@ -396,3 +396,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 327. [What did the whole record check?](2026-12-16-one-record-four-facts.md) follow a validated record comparison without making the author repeat every field.
 328. [Can one private state become two?](2026-12-16-two-ways-to-recover.md) compare customer observations and check the worker and saved database separately.
 329. [Did the adapter even see that request?](2026-12-16-which-claim.md) check a whole prefix of claims, including work that never reaches the adapter.
+330. [Which request did this answer?](2026-12-16-the-request-that-was-answered.md) mark a live attempt and follow its values through intervening inputs.
