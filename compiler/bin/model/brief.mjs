@@ -362,8 +362,10 @@ function issues(r,e,add) {
   const c = e.currentContract;
   if (c && c.status!=="no-claims") {
     const bad = c.claims?.find(x=>x.status==="violated");
-    if (bad) add("Bounded model · "+bad.name+" at line "+bad.line+" was violated.");
-    else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
+    if (bad) {
+      add("Bounded model · "+bad.name+" at line "+bad.line+" was violated.");
+      if (bad.execution?.summary) add(bad.execution.summary);
+    } else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
     else add("Declared checks · "+c.status);
   }
   for (const x of [e.currentExecutions,e.previousExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {

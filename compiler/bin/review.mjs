@@ -28,6 +28,7 @@ import { exchanges } from "./model/exchanges.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
+import { checkViolation } from "./model/invariant-replay.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { sourceFacts, recheckRequestLimits } from "./model/induction.mjs";
 import { ticketRecovery } from "./model/ticket-answers.mjs";
@@ -174,6 +175,8 @@ async function review(files, recover) {
   const writes = writeSeeds();
   await inspect("current", candidate, writes.observe);
   if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
+  try { checkViolation(e.currentContract, e.currentInduction?.digest); }
+  catch (error) { report.error = error.message; return "failed"; }
   if (e.current.status === "counterexample") {
     e.deadlock = await deadlockReplay(compiler, candidate, e.current,
       { facts:e.currentInduction, out:out && join(out,"current") });

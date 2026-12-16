@@ -444,6 +444,25 @@ Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/w
 
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
+### Can the running program violate the invariant?
+
+For a failed state invariant in the program or a policy, Gamma attempts to reach a committed SQLite state where the same assertion is false. It checks the original predicate on the observed result. Both `verify` and `review` retain the TLC failure and `E0807`. In a review, look under `evidence.currentContract`. In `verify --json` start at `claims`.
+
+| `execution.status` on the violated claim | What happened |
+| --- | --- |
+| `replayed` | SQLite reached a violation along the projected steps of the model example. |
+| `other-execution` | SQLite reached a violation through a separate search. The displayed model path remains unconfirmed. |
+| `unreplayed` | The bounded search found no committed violation. |
+| `unsupported` or `unavailable` | This check could not run or attest the result. |
+
+Read `execution.inputs`, `observed.trace`, `rows` and `proof` together. A replay checks step order, state and available model projections. The clock and external replies are simulated. The model may leave data unspecified. A fresh search can miss a real counterexample. A finite run never certifies a liveness violation.
+
+```sh
+node --test 04-bench/automatic/invariant-replay.test.mjs
+```
+
+In the [controls](invariant-replay.test.mjs), an abstract branch takes `x < 5 && x > 7`. No number satisfies it. A different transition reaches the same public answer. Another case reopens a worker with a dispatched payment and finds a new payment pending. The rare string case shows why the report leaves a missed example open.
+
 ### Which model witnesses have a real execution?
 
 [Replay through SQLite](witness-replay/README.md) uses a witness already in the program or policy. Run `node --test 04-bench/automatic/witness-replay/probe.test.mjs` and `node 04-bench/automatic/witness-replay/corpus.mjs "$scratch/witnesses"` after `scratch=$(mktemp -d)`, with Node 24, Java, TLC, Z3 and the built compiler.

@@ -5,6 +5,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { conflict } from "./witness-store.mjs";
 import { bounds, search } from "./witness-search.mjs";
+import { violation, violationSummary } from "./invariant-replay.mjs";
 
 const scope = [
   "One generated execution with simulated time and hypothetical external replies. This does not establish any recipient commit.",
@@ -32,8 +33,10 @@ const digest = hash(client);
 let build;
 for (const [i,w] of witnesses.entries()) {
   let row;
+  const failed = w.status === "violated" && w.name.startsWith("Inv_");
   try {
-    requireThat(w.status === "reached" && w.sourceCheck?.status !== "refuted", "Expected an open model witness");
+    requireThat(failed || (w.status === "reached" && w.sourceCheck?.status !== "refuted"),
+      "Expected a failed invariant or open model witness");
     if (i >= 64) throw Error("Reached the limit of 64 witness samples");
     build ??= enforcedProgram(compiler,file);
     const p = await build;
@@ -42,18 +45,18 @@ for (const [i,w] of witnesses.entries()) {
     const needs = q => q[0] === "linear" || q[0] === "holds" ||
       q.slice(1).some(x=>Array.isArray(x) && needs(x));
     const program = needs(w.term) ? { ...p,linear } : p;
-    row = await search(compiler,file,program,w.term,w);
+    row = failed ? await violation(compiler,file,program,w) : await search(compiler,file,program,w.term,w);
     if (program.linear) row.linearTypes = linear;
     if (row.status === "replayed" || row.status === "other-execution") {
-      requireThat(row.proof.holds && row.proof.atoms.length && row.observed.trace.length,
-        "Missing committed witness evidence");
+      requireThat(row.proof.holds === !failed && row.proof.atoms.length && row.observed.trace.length,
+        "Missing committed execution evidence");
       const impossible = conflict(row.observed,w.sourceCheck);
       if (impossible) row = { ...row, status:"disagreement", conflict:impossible };
     }
   } catch (e) {
     row = { status:"unavailable", term:w.term, reason:e.message };
   }
-  const summary = describe(row);
+  const summary = failed ? violationSummary(row) : describe(row);
   const { status, ...details } = row;
   const data = JSON.stringify({ status, summary, digest, bounds, scope, ...details });
   process.stdout.write([w.name,status,summary,data].join("\t")+"\n");

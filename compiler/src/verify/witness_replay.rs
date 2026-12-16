@@ -1,8 +1,8 @@
-//! Optional positive evidence for an explicit witness. Supply the same
+//! Optional execution evidence for a witness or failed invariant. Supply the same
 //! formula and generated program as verification, never a report on disk.
 //! No positive sample can discharge a new universal obligation.
 use super::{Module, Report};
-use crate::ast::{Formula, ViewValue};
+use crate::ast::{ContractItem, Formula, ViewValue};
 use crate::json::string;
 use std::io::Write;
 use std::path::Path;
@@ -79,12 +79,17 @@ impl Sample {
             string(summary)
         );
         let (digest, tail) = data.strip_prefix(&prefix)?.split_once('"')?;
+        let proof = if name.starts_with("Inv_") {
+            r#""proof":{"holds":false,"atoms":["#
+        } else {
+            r#""proof":{"holds":true,"atoms":["#
+        };
         if digest.len() != 64
             || !digest.bytes().all(|c| c.is_ascii_hexdigit())
             || !tail.starts_with(',')
             || !data.ends_with('}')
             || summary.chars().any(char::is_control)
-            || observed && !data.contains(r#""proof":{"holds":true,"atoms":["#)
+            || observed && !data.contains(proof)
         {
             return None;
         }
@@ -98,6 +103,29 @@ impl Sample {
 }
 
 impl Report<'_> {
+    // A finite run can violate a state invariant. It cannot establish
+    // failure of liveness. Keep this evidence separate from witnesses.
+    pub(super) fn sample_violation(&self, module: &Module, label: &str) -> Option<(String, Sample)> {
+        let key = self.failed.as_deref()?;
+        let id = key.strip_prefix("Inv_")?;
+        let items = &module.program.contract.as_ref()?.items;
+        let formula = items.iter().find_map(|item| match item {
+            ContractItem::Invariant { name, formula, .. } if name == id => Some(formula),
+            _ => None,
+        })?;
+        let predicate = term(formula);
+        let query = format!(
+            r#"{{"name":{},"status":"violated","term":{},"trace":{}}}"#,
+            string(key),
+            predicate,
+            self.trace_json(&self.trace)
+        );
+        let result = self.sample(module, label, &query)?;
+        let mut lines = result.lines();
+        let sample = Sample::read(key, lines.next()?)?;
+        lines.next().is_none().then_some((predicate, sample))
+    }
+
     // An explicitly required example is an additional, existential
     // check on the existing predicate. No model verdict can replace it.
     pub(super) fn check_examples(&mut self) {
@@ -143,20 +171,7 @@ impl Report<'_> {
                 )
             })
             .collect();
-        let client = crate::codegen_ts::emit_typescript(module, label, "@gamma/runtime");
-        // Runtime types retain the original names, but linear annotations
-        // are erased. Export the names alone. Infer presence on the saved
-        // value independently of the model's linear_live and lin_* bits.
-        let linear: Vec<_> = crate::projection::linear_types(module.program)
-            .into_iter()
-            .collect();
-        let input = format!(
-            r#"{{"client":{},"linear":[{}],"witnesses":[{}]}}"#,
-            string(&client),
-            crate::json::strings(&linear),
-            queries.join(",")
-        );
-        let Some(output) = run(self.file, &input) else {
+        let Some(output) = self.sample(module, label, &queries.join(",")) else {
             return;
         };
         let mut lines = output.lines();
@@ -178,6 +193,22 @@ impl Report<'_> {
         {
             w.sample = Some(sample);
         }
+    }
+
+    fn sample(&self, module: &Module, label: &str, queries: &str) -> Option<String> {
+        let client = crate::codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+        // Runtime types retain the original names, but linear annotations
+        // are erased. Export the names alone. Infer presence on the saved
+        // value independently of the model's linear_live and lin_* bits.
+        let linear: Vec<_> = crate::projection::linear_types(module.program)
+            .into_iter()
+            .collect();
+        let input = format!(
+            r#"{{"client":{},"linear":[{}],"witnesses":[{queries}]}}"#,
+            string(&client),
+            crate::json::strings(&linear),
+        );
+        run(self.file, &input)
     }
 }
 

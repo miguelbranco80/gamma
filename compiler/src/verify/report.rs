@@ -56,8 +56,14 @@ impl Report<'_> {
                 "unverified"
             };
             let (file, line, _) = self.origin(*line);
+            let extra = if status == "violated" && name.starts_with("Inv_") {
+                match &self.violation {
+                    Some((predicate, sample)) => format!(r#","term":{predicate},"execution":{}"#, sample.json),
+                    None => r#","execution":{"status":"unavailable","summary":"SQLite sampling unavailable"}"#.into(),
+                }
+            } else { String::new() };
             format!(
-                r#"{{"name":{},"file":{},"line":{line},"status":"{status}"}}"#,
+                r#"{{"name":{},"file":{},"line":{line},"status":"{status}"{extra}}}"#,
                 string(name), string(file)
             )
         }));
@@ -220,8 +226,14 @@ impl Report<'_> {
             if file == self.file { println!("  L{line} {name}"); }
             else { println!("  {file}:{local} {name}"); }
         }
-        if self.witnesses.iter().any(|w| w.sample.as_ref().is_some_and(|s| s.observed)) {
-            println!("  SQLite samples use simulated time and external replies. Paths below come from the model. See --json for actual steps.");
+        if let Some((_, sample)) = &self.violation {
+            println!("  {}", sample.summary);
+        } else if self.failed.as_ref().is_some_and(|n| n.starts_with("Inv_")) {
+            println!("  SQLite sampling unavailable. The model violation remains unconfirmed.");
+        }
+        if self.violation.as_ref().is_some_and(|(_, s)| s.observed) ||
+            self.witnesses.iter().any(|w| w.sample.as_ref().is_some_and(|s| s.observed)) {
+            println!("  SQLite samples use simulated time and external replies. Printed paths come from the model. See --json for actual steps.");
         }
         for w in &self.witnesses {
             let (file, line, _) = self.origin(w.line);

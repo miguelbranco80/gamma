@@ -116,6 +116,7 @@ struct Report<'a> {
     trace: Vec<Trace>,
     replay: String,
     failed: Option<String>,
+    violation: Option<(String, witness_replay::Sample)>,
     tlc: Option<String>,
     control_status: Option<&'static str>,
     outcome_json: Option<String>,
@@ -402,6 +403,7 @@ impl Report<'_> {
             });
             self.failed = claim.map(|(key, _)| key.clone());
             self.issue("E0807", claim.map_or(0, |(_, n)| *n), message.clone());
+            self.violation = self.sample_violation(&module, file_name);
         } else {
             return Err(outcome.error());
         }
@@ -505,6 +507,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         trace: vec![],
         replay,
         failed: None,
+        violation: None,
         tlc: None,
         control_status: None,
         outcome_json: None,

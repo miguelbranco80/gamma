@@ -525,6 +525,7 @@ function printDeclared(c) {
     const steps = c.trace?.map(s => s.event + " → " + s.state) ?? [];
     if (steps.length > 6) steps.splice(2, steps.length - 5, "…");
     if (steps.length) console.log("  Contract trace", steps.join(" · "));
+    for (const v of violated) if (v.execution?.summary) console.log(" ",v.execution.summary);
   } else if (c.status !== "no-claims") {
     console.log("  Declared requirements", c.status + ".");
   }
