@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { requireThat } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
+import { lossLookups } from "./model/lost-replies.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { releaseWitnesses } from "./model/release-witness.mjs";
@@ -23,6 +24,7 @@ const report = {
     "Automatic graph facts concern one fresh instance under the printed model limits and default fairness. Data choices may be open.",
     "Owner policies, static claims and companion files require their own checks. The fresh proof, comparison, recovery and upgrade samples retain executable rules.",
     "Connections show input origins and equal arguments within one fresh instance, assuming successful evaluation. They say nothing about who issued a value or what it authorizes.",
+    "Loss lookups link reads directly triggered by missing write replies in the model. Same fields need not name the same resource. A crash example uses the sampled recipient.",
     "A pair holds one answer and any corresponding request constant, with executable guards. Other requests, recipient state or caller knowledge can differ.",
     "Differences can be intended. Losing a field match or a path restriction is evidence for review, not a business error.",
     "A compatible declaration and equal fresh decisions do not prove that old checkpoints upgrade correctly or that a recipient is honest.",
@@ -96,6 +98,11 @@ async function review(files, recover) {
     }
   }
   if (recover) check("recovery", "recover", [candidate]);
+  report.lossLookups = lossLookups(e.current, e.recovery);
+  if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
+    report.error = "A recovered request contradicts the source comparison.";
+    return "failed";
+  }
   const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
   if (e.recovery?.status === "failed" || failure ||

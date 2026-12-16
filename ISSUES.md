@@ -87,11 +87,15 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Saved Boolean from a reply** (`2b7a3d1`). A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can be selected without an owner policy.
 
+- [x] **Saved but unused receipt** (`e92d8a8`). [Whole reply data](04-bench/automatic/reply-data.test.mjs) can reach the final state while no public view or outgoing message uses it. A review now distinguishes this from the choice of reply kind.
+
 - [ ] **Partially used replies.** The [reply data pass](compiler/src/verify/forward/reply_data.rs) follows simple aliases and complete state copies. It does not establish which fields of a partly consumed record influence a later decision or whether a stored value matters to an external reader.
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.
+
+- [ ] **Lookup identity after recovery.** [Direct comparisons](04-bench/automatic/lost-replies.test.mjs) can establish a common expression or show mismatched values across a restart. An intervening decision or several pending requests can obscure which action motivated a read. Only the recipient knows its actual key.
 
 - [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. [The five local entries](04-bench/automatic/recovery.test.mjs) exercise one caller per batch and one kind of evidence. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
 

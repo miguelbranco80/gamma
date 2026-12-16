@@ -1,4 +1,5 @@
 import { recoverySummary } from "./recovery-text.mjs";
+import { printLossLookups } from "./lost-replies.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
@@ -236,6 +237,7 @@ export function printReview(r, out) {
     if (r.files.length === 2) console.log("  Recovery tests cover the candidate only.");
     recoverySummary(e.recovery);
   }
+  if (e.currentExecutions?.status !== "disagreement") printLossLookups(r.lossLookups ?? [], r.files.length === 2);
   printOrders(e.orders);
   printPairs(e.currentExecutions?.authorityPairs);
   if (e.deadlock) printDeadlock(e.current, e.deadlock);

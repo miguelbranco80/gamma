@@ -3,7 +3,7 @@ import { isDeepStrictEqual as same } from "node:util";
 // State only what the two analyses establish. The source follows values
 // through *all* constructors. The graph asks whether the answer is required
 // before every occurrence. Two equal literals give no evidence of shared input.
-function usesArgument(term) {
+export function usesArgument(term) {
   if (!term || typeof term !== "object") return false;
   if (Array.isArray(term)) return term[0] === "arg" || term.slice(1).some(usesArgument);
   return Object.values(term).some(usesArgument);

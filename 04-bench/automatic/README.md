@@ -169,6 +169,14 @@ Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` a
 
 The [comparison](../../compiler/bin/model/crossed-fields.mjs) requires one matching record parameter on each side, an identified answer that supplies part of the write, distinct scalar values and direct copies from the same input or adjacent starting arguments. [The tests](crossed-fields.test.mjs) check posted orders in SQLite, reuse a field twice, add an ambiguous parameter, vary the issuing quote and reverse a train journey on purpose. A reversal is a fact about the inputs. It does not tell us the intended direction of travel.
 
+### Which order gets looked up?
+
+Run `node --test 04-bench/automatic/lost-replies.test.mjs`. On the [room reservation](../exp6-first-use/rooms/main.gamma), replace the slot with the room in the lookup after a lost reply. [The comparison](../../compiler/bin/model/lost-replies.mjs) follows direct write-to-read edges labelled timeout or uncertain crash. It can match a renamed parameter through a unique shared expression using a starting argument. Corresponding fields with different expressions can still be equal. A matching constant in one execution cannot establish equality for all starts.
+
+The [tests](lost-replies.test.mjs) check both commands on opposite sides of a process kill. The observed example requires one outstanding write, a matching attempt, generation and payload, and the newly issued read on that recovery path. A log entry may intervene. An intervening decision, deferred event or multiple outstanding requests rules out this particular explanation.
+
+Across 22 stripped programs, 14 pairs of operations gave 21 field comparisons, counting a common record once. Sixteen shared an expression, five were unknown. Fourteen field comparisons also had matching values in a sampled restart, including one with unknown source. Local pairs are excluded from that last count. A correct lookup key says nothing about whether the recipient can still receive an earlier command.
+
 ### Does the reply data reach any decision or output?
 
 Run `node --test 04-bench/automatic/reply-data.test.mjs`. [A printer](../auto-holdout/badge.gamma) waits for a caption, then for ink to dry. Change the print argument to the original person's name. The data still goes through two states. No condition, command or public view reads the caption. In a second edit both possible receipts reach the final state but the view always returns the same string. Independent [SQLite controls](reply-data.test.mjs) vary the received values, including the recovered receipt.

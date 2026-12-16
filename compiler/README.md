@@ -154,6 +154,8 @@ With a timer or potentially simultaneous requests, [order samples](bin/model/ord
 
 The first lines of a changed review give the differing field and a replay where one exists. Times in comparison traces are simulated, and replies are hypothetical. An immediate timeout can be supplied by the adapter. A sleep or alarm uses its own due time.
 
+When a missing write reply directly causes a read, [`lossLookups`](bin/model/lost-replies.mjs) compares the fields used to write and to look up the result. `arg.order` and `arg.person` show different sources. They could still have the same value. With `--recover`, a single outstanding write and the next read can supply an actual pair of values. Only the recipient can say which fields it uses to identify an order.
+
 Add `--recover` for [disposable recovery samples](#testing-process-failure) on the last file. The short report separates a second write issued by the program from a duplicate delivered by the transport. This needs process interruption support. `--json` includes the individual reports and limits. `--out NEW_DIR` saves those reports, graphs and evidence for later inspection. These inputs and counterexamples may contain application data. Keep owner specifications, policies, outcome checks and real recipient tests in their own CI jobs. A preserved refactor can preserve a bug.
 
 ## Comparing releases
