@@ -2,6 +2,7 @@
 // new outbox row. The pump that fires a timer can also claim its request.
 import { ContractError } from "../../../runtime/src/index.ts";
 import { candidates } from "./compare-probe.mjs";
+import { pumpIssue, pumpTime } from "./issue-pump.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
@@ -29,7 +30,7 @@ function* schedules(steps) {
   yield steps;
 }
 
-async function confirm(p,path,commands) {
+async function confirm(p,path,commands,probe) {
   return scriptedRun(p,async run => {
     let prior, state;
     const trace = [];
@@ -60,13 +61,14 @@ async function confirm(p,path,commands) {
         return { disagreement:{ kind,attemptId,safeUntilMs,payload,stored:row,call,trace } };
       rows.push({ attemptId,safeUntilMs:row.safe_until_ms,claimedAtMs:call?.atMs });
     }
-    return { trace,rows,state,atMs:prior.input.atMs };
+    const observed = { trace,rows,state,atMs:prior.input.atMs };
+    return probe ? probe(run,observed) : observed;
   },{ startMs:path[0].input.atMs });
 }
 
 function remember(result,row,{ trace,rows,state,atMs }) {
   let index;
-  for (const { attemptId,safeUntilMs,claimedAtMs } of rows) {
+  for (const { attemptId,safeUntilMs,claimedAtMs,pump } of rows) {
     function value(key) {
       if (key === "now") return atMs;
       if (key === "safe_until") return safeUntilMs;
@@ -78,7 +80,7 @@ function remember(result,row,{ trace,rows,state,atMs }) {
       const zone = order(leftMs,rightMs);
       if (field.examples[zone]) continue;
       index ??= result.traces.push(trace)-1;
-      const evidence = { trace:index,attemptId,atMs,safeUntilMs,leftMs,rightMs,claimedAtMs };
+      const evidence = { trace:index,attemptId,atMs,safeUntilMs,leftMs,rightMs,claimedAtMs,pump };
       field.examples[zone] = evidence;
       if (!field.possible.includes(zone))
         result.disagreement = { operation:row.operation,check:field.check,zone,evidence };
@@ -127,6 +129,22 @@ export async function replayIssues(compiler,file,p,plan,goals,result,gaps) {
       catch { gaps.add("unconfirmed prefix"); continue; }
       if (confirmed.disagreement) { result.disagreement = confirmed.disagreement; return; }
       x.confirmed++;
+      // A failed optional continuation must not discard a confirmed
+      // issuance. Replay it on a fresh database and check the same prefix.
+      const test = pumpTime(confirmed,target.row,bounds);
+      if (test && !full()) {
+        x.replays++;
+        try {
+          const trial = await confirm(fresh,prefix,commands,(run,again) => same(again,confirmed)
+            ? pumpIssue(run,commands[0],test) : { disagreement:{ test,again } });
+          if (trial?.disagreement) {
+            result.disagreement = { ...trial.disagreement,trace:confirmed.trace };
+            return;
+          }
+          if (trial) { confirmed.rows[0].pump = trial; x.confirmed++; }
+          else gaps.add("isolated pump unavailable");
+        } catch { gaps.add("unconfirmed pump"); }
+      }
       remember(result,target.row,confirmed);
     }
   }

@@ -88,7 +88,9 @@ z3 "$out/pay/current/issue-cutoffs.smt2"
 node --test 04-bench/automatic/issue-cutoffs.test.mjs
 ```
 
-For each handler and operation with `safe_until`, the [source check](../../compiler/bin/model/issue-cutoff.mjs) compares the decision's `now`, the dispatch cutoff and each projected incoming state `Instant`. In `evidence.currentCutoffs`, each relation has three solver answers in order of before, at and after. Only `unsat` excludes an order. A proof applies when a decision successfully queues that operation. Without a [matching SQLite example](../../compiler/bin/model/issue-replay.mjs), any exclusion stays conditional. Replays use fresh starts and hypothetical responses. The cutoff may intentionally differ from a stored date. The check leaves actual handoff and recipient behavior open.
+For each handler and operation with `safe_until`, the [source check](../../compiler/bin/model/issue-cutoff.mjs) compares the decision's `now`, the dispatch cutoff and each projected incoming state `Instant`. In `evidence.currentCutoffs`, each relation has three solver answers in order of before, at and after. Only `unsat` excludes an order. A proof applies when a decision successfully queues that operation. Without a [matching SQLite example](../../compiler/bin/model/issue-replay.mjs), any exclusion stays conditional. Replays use fresh starts and hypothetical responses. The cutoff may intentionally differ from a stored date.
+
+For an already expired request, [try a pump](../../compiler/bin/model/issue-pump.mjs) immediately. For a later cutoff, try a pump at the saved date. This extra trial requires one live request and no competing timer due. It checks the persisted lease, attempt, claim generation and data against the test adapter, or confirms the worker settled the request with `Expired` and skipped the adapter. A real service may run on a different schedule. The recipient's behavior stays open.
 
 ### When is the timer due?
 

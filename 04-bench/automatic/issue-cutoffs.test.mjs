@@ -107,10 +107,14 @@ test("queue before the saved date, queue at the cutoff, and hand off after the s
   assert.equal(b.relations[1].status,"open");
   const later = b.relations[1].examples.after;
   assert.ok(later.leftMs > later.rightMs && later.atMs < later.rightMs);
+  assert.deepEqual(later.pump,{ atMs:later.rightMs,field:"saved.closes_at",
+    attemptId:later.attemptId,claimGen:1,status:"adapter" });
   assert.deepEqual(b.relations[2].possible,["before"]);
   assert.deepEqual(await print(b.machine,101,2100),[2101,[[2100,2101]],0,"Sent"]);
   assert.deepEqual(c.relations[0].possible,["before","at"]);
-  assert.equal(c.relations[0].examples.at.atMs,c.relations[0].examples.at.safeUntilMs);
+  const tie = c.relations[0].examples.at;
+  assert.equal(tie.atMs,tie.safeUntilMs);
+  assert.deepEqual(tie.pump,{ atMs:tie.atMs,attemptId:tie.attemptId,claimGen:1,status:"expired" });
   assert.deepEqual(await print(c.machine,2100,2100),[2100,[],1,"Closed"]);
   assert.deepEqual(cutoffChanges(a.r,a.r),[]);
   assert.deepEqual(cutoffChanges(a.r,b.r).map(x => [x.basis,x.left]),[["SQLite","safe_until"]]);
@@ -166,6 +170,7 @@ test("late concurrent replies can queue an expired request despite a shorter ada
   assert.ok(front.claimAtMs > start.atMs && front.atMs <= back.atMs && back.atMs-front.claimAtMs < 1000);
   assert.equal(back.atMs-start.atMs,2000);
   assert.equal(at.safeUntilMs,back.atMs);
+  assert.deepEqual(at.pump,{ atMs:back.atMs,attemptId:3,claimGen:1,status:"expired" });
   const fixed = await check(t,concurrent.replace("now > end","now >= end"));
   assert.deepEqual(fixed.relations[0].possible,["before"]);
 });
@@ -191,6 +196,7 @@ test("review shows a later cutoff without assigning a policy or changing a singl
   writeFileSync(join(dir,"changed.gamma"),reset);
   const one = invoke(dir,gamma,["review","changed.gamma"]);
   assert.equal(one.status,0,one.stdout);
+  assert.match(one.stdout,/test adapter called at saved.closes_at/);
   assert.match(one.stdout,/SQLite safe_until \d+ ms after saved.closes_at/);
   const both = invoke(dir,gamma,["review",file,"changed.gamma","--out","proof"]);
   const report = JSON.parse(readFileSync(join(dir,"proof/report.json")));
@@ -211,6 +217,7 @@ test("the second issue of the same operation can already be past its cutoff",asy
   assert.deepEqual(relations[0].possible,["before","at","after"]);
   const past = relations[0].examples.after;
   assert.equal(past.attemptId,2);
+  assert.equal(past.pump,undefined);
   assert.equal(past.atMs,past.safeUntilMs+1);
   assert.equal(relations[1].examples.before.attemptId,2);
   assert.equal(relations[1].examples.at.attemptId,1);
@@ -224,4 +231,25 @@ test("the second issue of the same operation can already be past its cutoff",asy
     assert.deepEqual(db.db.prepare("SELECT safe_until_ms FROM outbox ORDER BY attempt_id").all().map(x => x.safe_until_ms),
       [2100,2098]);
   } finally { db.close(); }
+});
+
+test("a later handoff needs the original payload, attempt and persisted lease",async t => {
+  const { file } = fixture(t,reset);
+  const { claimPendingOutbox } = SqliteGammaStore.prototype;
+  for (const mutation of ["payload","lease"]) {
+    const mock = t.mock.method(SqliteGammaStore.prototype,"claimPendingOutbox",function(...args) {
+      const claims = claimPendingOutbox.apply(this,args);
+      if (mutation === "payload") claims[0].payload.page = "changed";
+      else this.db.exec("UPDATE outbox SET lease_until_ms=lease_until_ms+1");
+      return claims;
+    });
+    const r = await issueCutoffs(gamma,file);
+    mock.mock.restore();
+    assert.equal(r.status,"disagreement");
+    const { actual,before,after } = r.disagreement;
+    assert.equal(before.attempt_id,actual[0].attemptId);
+    assert.equal(after.claim_gen,actual[0].claimGen);
+    if (mutation === "payload") assert.notDeepEqual(JSON.parse(before.payload_json),actual[0].payload);
+    else assert.equal(after.lease_until_ms,actual[0].atMs+30001);
+  }
 });

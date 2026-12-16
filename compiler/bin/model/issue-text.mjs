@@ -5,13 +5,16 @@ const exact = f => f.status === "proved" && f.possible.length === 1 ? f.possible
 function phrase(f,zone,example) {
   const delta = example && zone !== "at" ? Math.abs(example.leftMs-example.rightMs) + " ms " : "";
   if (f.left === "safe_until" && zone === "at") return "safe_until equals " + label(f.right);
-  return (f.left === "now" ? "queued " : "safe_until ") + delta + zone + " " + label(f.right);
+  const p = example?.pump;
+  const observed = p?.status === "adapter" && p.field === f.right ? " · test adapter called at " + label(f.right) :
+    p?.status === "expired" && f.right === "safe_until" ? " · immediate pump returned Expired" : "";
+  return (f.left === "now" ? "queued " : "safe_until ") + delta + zone + " " + label(f.right) + observed;
 }
 
 function describe(f) {
-  if (exact(f)) return "proved " + phrase(f,exact(f));
   const priority = f.left === "now" ? ["after","at"] : ["after","before"];
   const zone = priority.find(z => f.examples[z]);
+  if (exact(f) && !f.examples[zone]?.pump) return "proved " + phrase(f,exact(f));
   if (zone) return "SQLite " + phrase(f,zone,f.examples[zone]);
   return f.left === "now" ? "freshness at queue time open" : "relation to " + label(f.right) + " open";
 }

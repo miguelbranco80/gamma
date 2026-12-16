@@ -99,7 +99,7 @@ export async function issueCutoffs(compiler,file,digest,out) {
   const gaps = new Set();
   const result = { status:"unverified",bounds,
     scope:"On successful decisions queuing a dated request, compare the decision clock, dispatch cutoff and projected incoming state dates.",
-    limits:"Only unsat excludes an order. Trusts the scalar translation and Z3. SQLite examples use fresh starts and hypothetical replies. No policy, handoff time or recipient outcome inferred.",
+    limits:"Only unsat excludes an order. Trusts the scalar translation and Z3. SQLite examples use fresh starts and hypothetical replies. Pumps use a test adapter. No policy, actual handoff guarantee or recipient outcome inferred.",
     explored:{ paths:0,satisfiable:0,assignments:0,decisions:0,replays:0,confirmed:0 },traces:[] };
   try {
     const plan = inductionPlan(compiler,file,digest);

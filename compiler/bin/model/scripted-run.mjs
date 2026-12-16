@@ -49,6 +49,17 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   function pump() {
     rounds.push(runner.pump(id).catch(e => { if (e !== stop) error ??= e; }));
   }
+  // Start a real round without supplying any adapter answer. A fresh
+  // request remains held in execSend until the end of the script.
+  async function pumpAt(atMs) {
+    requireThat(Number.isSafeInteger(atMs) && atMs >= now,"Invalid pump time");
+    now = atMs;
+    const start = trace.length;
+    pump();
+    await setImmediate();
+    check();
+    return trace.slice(start);
+  }
   async function claim(events, setupMs = 0) {
     const requests = events.filter(e => e.attemptId && !e.kind.endsWith("::Expired"));
     if (requests.some(e => !outstanding.has(e.attemptId))) {
@@ -164,7 +175,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     // Real binding for prefixes that stop before local handoff. Never
     // manufacture a local answer or attest evidence on behalf of a peer.
     open();
-    return await script({ trace, calls, emits, claim, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
+    return await script({ trace, calls, emits, claim, pumpAt, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
   } finally {
     try { await finish(); } finally { store?.close(); }
   }
