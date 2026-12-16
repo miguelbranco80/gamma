@@ -179,6 +179,12 @@ In the payout example, replacing `attempts + 1` with `attempts + 2` can leave th
 
 The [tests](saved-counters.test.mjs) exercise exact counts, upper buckets and unknown values. A top bucket of five admits all counts from five upwards. An unknown count cannot rule out a path, and the review counts such samples separately. All fields must agree on a common possible vertex. In the 22-program run only the parallel payout used this projection, with 220 exact comparisons among 8,544 decisions. Run `node --test 04-bench/automatic/saved-counters.test.mjs`.
 
+### Is the same work still outstanding?
+
+The payment model knows which check handles are still present. [Compare those tags](../../compiler/bin/model/saved-slots.mjs) after every decision, along with the target selected for a future cancellation reply. A shared field spelling only matters in the states that own that field. The model still lacks the identity inside a handle.
+
+Run `node --test 04-bench/automatic/saved-slots.test.mjs`. Moving a job to the other field, changing `Retry` to `Stop` or changing the destination after a cancellation all fail against the original model. Replacing the job ID alone passes this particular check. The [controls](saved-slots.test.mjs) also distinguish an absent job from a present job whose own constructor is called `None`. The corpus run compared 14,396 presence indicators and 13,485 saved constructors across three programs.
+
 ### Does the saved answer still control a later decision?
 
 Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-replies.test.mjs`. In [the archive](saved-replies.test.mjs) a service returns two flags. The code saves one, then a caller asks to finish. The ordinary graph has the same six states, eight steps and one fairness group as the model with a policy observing this flag. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) follows a field through the saved value and later decision. It needs no contract to distinguish the two answers.

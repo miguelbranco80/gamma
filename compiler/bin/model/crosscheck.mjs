@@ -7,6 +7,7 @@ import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { counterStep } from "./saved-counters.mjs";
+import { slotStep } from "./saved-slots.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -107,9 +108,12 @@ function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
   for (const [i, taken] of result.path.entries()) {
     const next = follow(g, at, taken, edgeIds);
     if (!next.length) return { miss: { before: at, taken, reason: "No matching step" } };
-    const checked = counterStep(g, next, taken, result.snapshots[i].next.value, stats);
-    if (checked.miss) return checked;
-    at = checked.vertices;
+    const payload = result.snapshots[i].next.value;
+    const numbers = counterStep(g, next, taken, payload, stats);
+    if (numbers.miss) return numbers;
+    const saved = slotStep(g, numbers.vertices, taken, payload, stats);
+    if (saved.miss) return saved;
+    at = saved.vertices;
   }
   const { waiting, pending, deferred, state } = result.frame;
   const expected = { state: state.tag, pending: pending.map(c => c.kind), deferred: deferred.map(e => e.kind) };
@@ -259,7 +263,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans and counter buckets, selected reply fields, projected public answers on committed snapshots, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, counter buckets, inline enum tags, optional handle presence, selected reply fields, projected public answers on committed snapshots, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {

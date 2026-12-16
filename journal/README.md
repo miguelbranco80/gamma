@@ -350,3 +350,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 281. [The second ticket](2026-12-16-the-second-ticket.md) check which edit a later publication actually belongs to.
 282. [Same ending, opposite answer](2026-12-16-same-ending-opposite-answer.md) keep the actual response on the same path as the reply.
 283. [The first wrong count](2026-12-16-first-wrong-count.md) inspect the retry counter before it changes an observable choice.
+284. [One job in the wrong place](2026-12-16-one-job-wrong-place.md) check which optional field holds the surviving obligation.

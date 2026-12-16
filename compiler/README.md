@@ -140,7 +140,7 @@ node --test 04-bench/automatic/review.test.mjs
 
 [Public answers](../04-bench/automatic/README.md#what-will-the-caller-actually-see) are compared on committed states, including literal strings and Booleans selected by a returned constructor. `evidence.currentExecutions.publicCoverage` lists paths, open states and mapped answers seen only in the model. A disagreement on a sampled path must replay before the report attributes it to the executable.
 
-On each sampled decision, [saved counters](../04-bench/automatic/README.md#do-the-counters-actually-match) must agree with the same candidate path as the other fields. See `explored.savedCounters` for exact comparisons, values in the final bucket and unknowns.
+On each sampled decision, [saved counters](../04-bench/automatic/README.md#do-the-counters-actually-match) must agree with the same candidate path as the other fields. See `explored.savedCounters` for exact comparisons, values in the final bucket and unknowns. [Optional handles and saved enum fields](../04-bench/automatic/README.md#is-the-same-work-still-outstanding) give separate `explored.savedSlots` counts for presence and constructors. Neither establishes identity inside a handle.
 
 The [execution samples](bin/model/crosscheck.mjs) spend any remaining allowance on combinations of small caller records. `evidence.currentExecutions.terminalCoverage` separates reached endings from `modeledOnly`. A missing execution can mean insufficient samples or an impossible branch left open by the model. Even a sample of every ending can miss a wrong intermediate step.
 

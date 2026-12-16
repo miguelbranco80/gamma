@@ -197,12 +197,16 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
 
     // Find every state field whose type is a user enum (`slot_<field>`) or `Option<Linear>` (`lin_<field>`)
     let mut enum_slots: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut slot_states: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let resources = resources::Resources::collect(prog, cur_sv, &linear_types, &mut errors);
 
     for st in &cur_sv.states {
         if let VariantPayload::Fields(fs) = &st.payload {
             for f in fs {
                 if let Some(variants) = user_enums.get(&f.ty.name) {
+                    if automatic {
+                        slot_states.entry(format!("slot_{}", f.name)).or_default().push(st.tag.clone());
+                    }
                     let domain = enum_slots.entry(f.name.clone()).or_default();
                     for tag in variants {
                         if !domain.contains(tag) { domain.push(tag.clone()); }
@@ -355,6 +359,16 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
     let _ = writeln!(tla, "TerminalStates == {{{}}}", quote_set(&terminal_states));
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
     if automatic {
+        // Field names can recur with unrelated meanings in other states.
+        // Record the active states without adding any history to the graph.
+        for (tag, fields) in &resources.optional {
+            for field in fields {
+                slot_states.entry(format!("lin_{field}")).or_default().push(tag.clone());
+            }
+        }
+        for (slot, tags) in slot_states {
+            let _ = writeln!(tla, "\\* Saved slot {slot} in {{{}}}", quote_set(&tags));
+        }
         for (path, answers) in &views.answers {
             let tags: Vec<_> = answers.keys().cloned().collect();
             let _ = writeln!(tla, "\\* Public path {} in {{{}}}", path.label(), quote_set(&tags));
