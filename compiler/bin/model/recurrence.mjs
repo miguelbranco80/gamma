@@ -6,7 +6,7 @@
 import { resolve } from "node:path";
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { advance } from "./decision-model.mjs";
-import { same } from "./load.mjs";
+import { requireThat, same } from "./load.mjs";
 import { inputs, load, Unsupported } from "./recovery.mjs";
 import { distinct, examples } from "./sample-values.mjs";
 import { iteration } from "./iteration.mjs";
@@ -65,10 +65,10 @@ function search(compiler, adjust = false) {
     return replay(p, prefix, route);
   }
 
-  function step(p, previous, input, reply) {
+  function step(p, previous, input, reply, allowEmits = false) {
     let steps = 0;
     const { frame, observation: o } = advance(p, previous, input, () => steps++);
-    if (!o.accepted || o.done || o.deferred || steps !== 1 || o.emits.length ||
+    if (!o.accepted || o.done || o.deferred || steps !== 1 || (!allowEmits && o.emits.length) ||
         o.transfers.some(t => t.kind !== "call") || frame.timers.some(t => t.due <= frame.now)) return;
     if (frame.waiting ? frame.pending.length !== 0 : frame.pending.length !== 1) return;
     return { frame, input, reply };
@@ -143,7 +143,7 @@ function search(compiler, adjust = false) {
     }
   }
 
-  async function find(p, worker, actual, guide, variants = [guide]) {
+  async function* launches(p, worker, actual) {
     for (const init of inputs(p, bounds.arguments)) {
       const first = attempt(() => step(p, undefined, { atMs: 0, init }));
       if (!first) continue;
@@ -156,26 +156,32 @@ function search(compiler, adjust = false) {
           src = assigned(p.writer, batch.queue);
           start = attempt(() => step(src, undefined, batch.input));
         }
-        if (!start || start.frame.state.tag !== guide.trace[0].state) continue;
-        for (const candidate of variants) for (const route of routes(src, candidate, [start])) {
-          // Any disagreement on this complete replay is a test failure.
-          const result = await run(actual, prefix, route);
-          const frame = route.path[route.start].frame;
-          const law = iteration(compiler, worker ? actual.writer : actual, src.queue, route);
-          if (candidate !== guide) {
-            if (law.status === "unverified") throw new Error(law.reason);
-            if (law.status !== "proved") { reasons.add(law.reason); continue; }
-          }
-          return { ...result, tried, stores, alarms:frame.timers, pending:frame.pending[0], iteration:law,
-            ...(candidate !== guide && { adjusted:{ start:route.start,period:route.period } }) };
+        if (start) yield { start,src,prefix,tried,stores };
+      }
+    }
+  }
+
+  async function find(p, worker, actual, guide, variants = [guide]) {
+    for await (const { start,src,prefix } of launches(p,worker,actual)) {
+      if (start.frame.state.tag !== guide.trace[0].state) continue;
+      for (const candidate of variants) for (const route of routes(src, candidate, [start])) {
+        // Any disagreement on this complete replay is a test failure.
+        const result = await run(actual, prefix, route);
+        const frame = route.path[route.start].frame;
+        const law = iteration(compiler, worker ? actual.writer : actual, src.queue, route);
+        if (candidate !== guide) {
+          if (law.status === "unverified") throw new Error(law.reason);
+          if (law.status !== "proved") { reasons.add(law.reason); continue; }
         }
+        return { ...result, tried, stores, alarms:frame.timers, pending:frame.pending[0], iteration:law,
+          ...(candidate !== guide && { adjusted:{ start:route.start,period:route.period } }) };
       }
     }
     const message = "No repeat in the sampled decisions" + (reasons.size ? " (" + [...reasons].join(", ") + ")" : "");
     if (adjust && changed) {
       const choices = nearby(guide);
       if (choices.length) {
-        const run = await search(compiler)(p,worker,actual,guide,choices);
+        const run = await search(compiler).find(p,worker,actual,guide,choices);
         run.adjusted.original = { start:guide.start,period:guide.period,tried,stores,reason:message };
         run.adjusted.variants = choices.length;
         run.adjusted.limits = "Second search with the same budgets. Up to four extra prefix steps and four periods of the shortest label word.";
@@ -184,7 +190,37 @@ function search(compiler, adjust = false) {
     }
     throw new Unsupported(message);
   }
-  return find;
+  return { find,launches,step };
+}
+
+// Take one real assignment. Timeout discovery may supply remote replies,
+// never a Writer initializer, fabricated batch, caller or local answer.
+export async function writerStart(compiler,file,digest) {
+  const probe = await load(compiler,file,false);
+  requireThat(probe.writer?.digest===digest && resolve(file)===resolve(probe.writer.file),
+    "The selected Writer changed during timeout analysis");
+  const actual = await ordinary(compiler,probe);
+  const { launches,step } = search(compiler);
+  for await (const launch of launches(probe,true,actual)) {
+    const { src } = launch;
+    const caller = launch.prefix.at(-1).frame;
+    if (caller.pending.length || caller.timers.length || caller.deferred.length || !caller.waiting) continue;
+    function advanceWriter(frame,input) {
+      const [cmd] = frame.pending;
+      const { event } = input;
+      if (!cmd || event.attemptId!==cmd.attemptId || event.claimGen!==1 ||
+          !event.kind.startsWith(cmd.kind+"::") || cmd.safeUntilMs != null && frame.now >= cmd.safeUntilMs) return;
+      const tag = event.kind.split("::")[1];
+      if (["Expired","UncertainCrash"].includes(tag) ||
+          input.atMs !== frame.now + (tag==="TimedOut" ? cmd.timeoutMs : 0)) return;
+      const reply = event.payload === undefined ? { tag } : { tag,value:event.payload };
+      src.machine.protocol.reply(cmd.kind,reply);
+      src.machine.protocol.exchange(cmd.kind,cmd.payload,frame.context,reply,src.queue);
+      return step(src,frame,input,reply,true);
+    }
+    return { ...launch,actual,advanceWriter,gaps:probe.gaps };
+  }
+  throw new Unsupported("No confirmed Writer assignment in the caller search");
 }
 
 // Direct experiments can insist on exactly the proposed graph boundaries.
@@ -204,7 +240,7 @@ async function analyze(compiler, file, report, peerFile, adjust) {
     const p = await load(compiler, file, false, peerFile);
     const worker = !!p.writer && resolve(file) === resolve(p.writer.file);
     const actual = await ordinary(compiler, p);
-    const run = await search(compiler, adjust)(p,worker,actual,guide);
+    const run = await search(compiler, adjust).find(p,worker,actual,guide);
     return {
       status: "replayed", bounds, ...run, programs: [actual.info, ...(actual.writer ? [actual.writer.info] : [])],
       ...(p.local && { local: p.local, gaps: p.gaps }),

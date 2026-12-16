@@ -86,7 +86,10 @@ function check(db, machine, id, frame, version, local, batchCaller = false) {
 // reconstructs it from scratch, without seeding rows or local events.
 export async function replay(p, prefix, target, second) {
   const trace = [], decisions = [], snapshots = [], committed = [];
-  let now = 0, round;
+  const timeout = target?.timeout === true, emits = [];
+  if (timeout) requireThat(prefix && p.writer && !second && !target.frontier && !target.witness,
+    "Writer timeouts need one real caller and no local answer");
+  let now = 0, round, emitted;
   const store = new SqliteGammaStore({
     dbPath: ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => {
       decisions.push(t);
@@ -98,7 +101,10 @@ export async function replay(p, prefix, target, second) {
     const batch = second && batchReplay(p,store,[prefix,second],() => round,check);
     const local = batch || (p.writer && bind(p, store, caller, () => { throw new Error("Unexpected local answer"); }));
     const effects = {
-      execEmit() { throw new Error("Unexpected emit"); },
+      execEmit(cmd) {
+        if (!emitted) throw new Error("Unexpected emit");
+        emitted.push(cmd);
+      },
       async execSend(claim) {
         requireThat(round && !round.seen && same(claim, round.claim), "Unexpected, changed or stale claim");
         const row = db.prepare("SELECT * FROM outbox WHERE instance_id=? AND attempt_id=?")
@@ -136,6 +142,13 @@ export async function replay(p, prefix, target, second) {
       const driver = isTask ? task : writer;
       const machine = isTask ? p.machine : p.writer.machine;
       for (const [i, step] of path.entries()) {
+        if (timeout && !isTask) {
+          emitted = [];
+          if (i > cycle) {
+            requireThat(step.reply?.tag === "TimedOut","A different reply occurred during the timeout period");
+            emits.push(emitted);
+          }
+        }
         if (i === 0) {
           if (isTask) {
             requireThat(step.input.atMs === now, "Caller start uses a different clock");
@@ -157,8 +170,17 @@ export async function replay(p, prefix, target, second) {
         else if (!isTask) {
           check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local);
           requireThat(local.waiting()?.batch === id, "Writer no longer owns the original live call");
+          if (timeout) requireThat(same(local.request(id),target.queue),"Assigned work changed during timeout replay");
         }
-        if (cycle !== undefined && i >= cycle) snapshots.push(repetitionImage(db, id, now, !!local));
+        if (cycle !== undefined && i >= cycle) {
+          const snap = repetitionImage(db,id,now,!!local);
+          if (timeout) {
+            // record() already checked the advancing clock at every step.
+            snap.atMs = snap.live.now;
+            delete snap.live.now;
+          }
+          snapshots.push(snap);
+        }
       }
     }
 
@@ -223,8 +245,9 @@ export async function replay(p, prefix, target, second) {
     }
     const boundaries = [0, n, 2 * n].map(i => {
       const { live, counters, history } = snapshots[i];
-      return { step: start + i, ...counters, settled: history.length, digest: hash(JSON.stringify(live)) };
+      return { step: start + i, ...counters, settled: history.length, digest: hash(JSON.stringify(live)),
+        ...(timeout && { atMs:snapshots[i].atMs }) };
     });
-    return { trace, start, period: n, boundaries };
+    return { trace, start, period: n, boundaries, ...(timeout && { emits }) };
   } finally { store.close(); }
 }

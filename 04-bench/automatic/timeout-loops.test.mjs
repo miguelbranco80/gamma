@@ -220,3 +220,151 @@ test("a store that changes only the next duration contradicts the generated comm
   assert.match(r.disagreement.error,/SQLite queue/);
   assert.equal(r.rows[0].proof,undefined);
 });
+
+const rotating = `module Rotation
+version 1
+external Api {
+  emit log(id: Nat)
+  send readonly first(id: Nat, timeout: Duration) -> Ready | TimedOut
+  send readonly second(id: Nat, timeout: Duration) -> Ready | TimedOut
+}
+states v1 { First(Nat) Second(Nat) terminal Done }
+machine Rotation uses Api {
+  init() => { send Api.first(4, timeout: 5ms) enter First(4) }
+  state First(n) {
+    on Api.first::TimedOut => {
+      emit Api.log(n)
+      send Api.second(n + 1, timeout: 8ms)
+      enter Second(n + 1)
+    }
+    on Api.first::Ready => enter Done
+  }
+  state Second(n) {
+    on Api.second::TimedOut => {
+      send Api.first(n - 1, timeout: 5ms)
+      enter First(n - 1)
+    }
+    on Api.second::Ready => enter Done
+  }
+}`;
+
+test("a rotation restores every phase including unequal durations, payloads and emits",async t => {
+  const { run,machine } = fixture(t);
+  const r = await run(rotating);
+  assert.equal(r.status,"analyzed",r.error ?? r.disagreement?.error);
+  const row = r.rows.find(r=>r.from==="First");
+  assert.equal(row.status,"proved",row.reason);
+  const { sample,proof } = row;
+  assert.equal(sample.period,2);
+  assert.deepEqual(sample.trace.map(s=>s.atMs),[0,5,13,18,26]);
+  assert.deepEqual(sample.boundaries.map(b=>b.attemptId),[1,3,5]);
+  assert.deepEqual(sample.emits.map(e=>e.length),[1,0,1,0]);
+  const [other] = proof.following;
+  assert.deepEqual([other.state,other.command.kind,other.command.timeoutMs,other.command.payload],
+    [{ tag:"Second",value:5 },"Api.second",8,{id:5}]);
+  const p = await machine();
+  assert.equal(checkTimeoutIteration(gamma,p,proof),row.line);
+  const { digest,...data } = structuredClone(proof);
+  const verify = () => checkTimeoutIteration(gamma,p,{ ...data,digest:hash(JSON.stringify(data)) });
+  data.following[0].command.timeoutMs++;
+  assert.throws(verify,/does not close/);
+  data.following = [];
+  assert.throws(verify,/does not close/);
+});
+
+test("a later phase can read time, even with matching endpoints and full intermediate agreement",async t => {
+  const { run } = fixture(t);
+  const r = await run(rotating.replace("send Api.first(n - 1","if now >= 39 { enter Done } else { send Api.first(n - 1")
+    .replace("enter First(n - 1)","enter First(n - 1) }"));
+  assert.equal(r.status,"analyzed",r.error ?? r.disagreement?.error);
+  const row = r.rows.find(r=>r.from==="First");
+  assert.equal(row.sample.period,2);
+  assert.deepEqual(row.sample.boundaries.map(b=>b.atMs),[0,13,26]);
+  assert.equal(row.status,"open");
+  assert.match(row.reason,/clock/);
+  assert.equal(row.proof,undefined);
+});
+
+const payments = name => resolve(import.meta.dirname,"../exp4-payments/" + name + ".gamma");
+
+test("a Writer keeps the exact assigned caller and cannot rely on a fabricated queue",async t => {
+  const file = payments("writer");
+  const r = await timeoutLoops(gamma,file);
+  const [row] = proved(r);
+  const { proof,sample } = row;
+  assert.equal(r.local.task.version,2);
+  assert.equal(proof.queue.operation,"Ledger.record");
+  assert.deepEqual(proof.queue.head,proof.command.payload.item);
+  assert.deepEqual(sample.trace.map(t=>t.event),["Init","Approvals.check::Granted","Bank.post::Posted",
+    "Init","Storage.write::Submitted","Storage.watch::TimedOut","Storage.watch::TimedOut"]);
+  const fresh = async file => program(gamma,file,await program(gamma,file));
+  const p = await fresh(file);
+  const { digest,...data } = structuredClone(proof);
+  const check = () => checkTimeoutIteration(gamma,p,{ ...data,digest:hash(JSON.stringify(data)) });
+  assert.equal(check(),row.line);
+  data.queue.head.payment.payee += "other";
+  assert.throws(check,/Contract queued_item/);
+  delete data.queue;
+  assert.throws(check,/assigned queue/);
+
+  // Start independently with different numbers, data and pump delays.
+  const task = await fresh(payments("payout-v2"));
+  let now = 230;
+  const db = new SqliteGammaStore({ dbPath:":memory:",bootId:"caller",nowMs:()=>now });
+  t.after(()=>db.close());
+  const queue = db.linkWriter(task.machine,p.machine,assert.fail);
+  const runner = createRunner(task.machine,db,{ async execSend(c) {
+    if (c.kind==="Approvals.check") return {tag:"Granted",value:"permit"};
+    assert.equal(c.kind,"Bank.post");
+    return {tag:"Posted",value:"entry"};
+  } });
+  runner.create("alice",{ operation:"transfer-27",payee:"Alice",currency:"CHF",gross:7200 });
+  for (let i=0; i<2; i++) await runner.pump("alice");
+  const batch = queue.flush();
+  assert.ok(batch);
+  const saved = () => db.db.prepare("SELECT * FROM local_calls WHERE caller='alice'").get();
+  const before = saved();
+  assert.equal(before.batch,batch);
+  assert.equal(before.answer_json,null);
+  const writer = createRunner(p.machine,db,{ async execSend(c) {
+    if (c.kind==="Storage.write") return {tag:"Submitted"};
+    assert.equal(c.kind,"Storage.watch");
+    assert.deepEqual(c.payload.item,JSON.parse(before.subject_json));
+    assert.equal(c.timeoutMs,5000);
+    now += c.timeoutMs;
+    return {tag:"TimedOut"};
+  } });
+  for (let i=0; i<=20; i++) {
+    now += i;
+    assert.equal((await writer.pump(batch)).intentsDispatched,1);
+    assert.equal(writer.getState(batch).state.tag,"Watching");
+    assert.equal(runner.getState("alice").state.tag,"Recording");
+    assert.deepEqual(saved(),before);
+  }
+});
+
+test("without a peer there is no Writer proof and changed waiting data fails replay",async t => {
+  const { run,dir } = fixture(t);
+  const read = name => stripped("04-bench/exp4-payments/" + name + ".gamma");
+  writeFileSync(join(dir,"protocol.gamma"),read("protocol"));
+  const unavailable = await run(read("writer"));
+  assert.equal(unavailable.status,"unsupported",unavailable.error);
+  assert.match(unavailable.reason,/matching local peer/);
+  assert.equal(unavailable.rows[0].proof,undefined);
+
+  writeFileSync(join(dir,"task.gamma"),read("payout"));
+  let changes = 0;
+  const proto = SqliteGammaStore.prototype;
+  const original = proto.persistTransitionInTx;
+  t.mock.method(proto,"persistTransitionInTx",function(...args) {
+    original.apply(this,args);
+    if (args[4].outboxCmds.some(c=>c.kind==="Storage.watch" && c.attemptId===3)) {
+      changes += this.db.prepare("UPDATE local_calls SET subject_json=json_set(subject_json,'$.posting','changed')").run().changes;
+    }
+  });
+  const drift = await run(read("writer"));
+  assert.ok(changes);
+  assert.equal(drift.status,"disagreement",drift.error);
+  assert.match(drift.disagreement.error,/Local subject|Assigned work/);
+  assert.equal(drift.rows[0].proof,undefined);
+});

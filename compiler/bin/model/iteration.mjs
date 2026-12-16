@@ -128,29 +128,46 @@ export function iteration(compiler,p,queue,route) {
   } catch (e) { return { status:e instanceof Unsupported ? "open" : "unverified",reason:e.message.slice(0,240) }; }
 }
 
-// A separate, single-step theorem for timeout retries. A real timeout
-// consumes time, so require the full positive duration and forbid every
-// cutoff or active timer. A deterministic log can be repeated too.
+// A timeout consumes time. Every command must have a positive duration
+// and no cutoff. Each decision must restore the next exact state and
+// request, including the one that wraps around. Deterministic emits can
+// recur too. A proof checked alone establishes closure, not reachability.
+export const maxTimeoutPeriod = 4;
 export function checkTimeoutIteration(compiler,p,proof) {
   const { digest:expected,...data } = proof;
-  const { program,context,state,command,emits } = data;
+  const { program,context,state,command,emits,following = [],queue } = data;
   requireThat(data.schema === "timeout" && program === p.info.digest && digest(data) === expected,
     "Changed program or timeout data");
   const { machine } = p;
-  requireThat(machine.local?.role !== "writer" && Array.isArray(emits) &&
-    Number.isSafeInteger(command.timeoutMs) && command.timeoutMs > 0, "Expected a timed request without assigned work");
+  requireThat(Array.isArray(following) && following.length < maxTimeoutPeriod,"Expected a short timeout period");
+  requireThat((machine.local?.role === "writer") === !!queue, "Missing or unexpected assigned queue");
+  if (queue) {
+    requireThat(queue.operation===machine.local.operation && same(queue.tail,{tag:"None"}),"Expected a single assigned caller");
+    machine.protocol.arguments({ ...context,head:queue.head,tail:queue.tail });
+  }
   machine.protocol.context(context);
   const plan = inductionPlan(compiler,p.info.file,program);
-  const line = independent(plan,machine,state.tag,command.kind + "::TimedOut");
-  const here = { state,command,reply:{ tag:"TimedOut" } };
-  for (const [at,id] of [[0,2],[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER],[1,Symbol("fresh")]])
-    step(machine,context,undefined,here,here,at,id,emits);
+  const word = [{ state,command,emits },...following];
+  let line;
+  for (const [i,phase] of word.entries()) {
+    const { state,command,emits } = phase;
+    requireThat(Array.isArray(emits) && Number.isSafeInteger(command.timeoutMs) &&
+      command.timeoutMs > 0, "Expected a timed request");
+    const source = independent(plan,machine,state.tag,command.kind + "::TimedOut");
+    line ??= source;
+    const here = { state,command,reply:{ tag:"TimedOut" } };
+    for (const [at,id] of [[0,2],[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER],[1,Symbol("fresh")]])
+      step(machine,context,queue,here,word[(i+1)%word.length],at,id,emits);
+  }
   requireThat(digest(data) === expected,"Changed timeout input");
   return line;
 }
 
-export function timeoutIteration(compiler,p,frame,emits) {
-  const data = { schema:"timeout",program:p.info.digest,context:frame.context,...image(frame),emits };
+export function timeoutIteration(compiler,p,frames,emits,queue) {
+  const context = frames[0].context;
+  requireThat(frames.length === emits.length && frames.every(f=>same(f.context,context)), "Changing context or missing emits");
+  const [first,...following] = frames.map((f,i)=>({ ...image(f),emits:emits[i] }));
+  const data = { schema:"timeout",program:p.info.digest,context,...first,...(following.length && { following }),...(queue && { queue }) };
   const saved = JSON.parse(JSON.stringify(data));
   requireThat(same(saved,data),"A value changed in the timeout file");
   const proof = { ...saved,digest:digest(saved) };

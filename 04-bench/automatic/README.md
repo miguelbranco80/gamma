@@ -483,7 +483,9 @@ The [scheduler](../exp1-scheduler/scheduler.gamma) can stay in Draining. At 0, 5
 
 In another [test](timeout-loops.test.mjs) we reopened the database across 32 timeouts, then returned `Drained`. The scheduler reached Cancelled. A managed runner also aborted four hanging requests and accepted a real answer on the next call.
 
-The [matrix](timeout-loop-matrix.mjs) runs 64 transition tables with 760 SQLite deliveries. The initial search found all 26 reachable fixed points. It gave no proof to 26 terminating tables or 12 rotating loops. Nineteen repeated waits in eleven of the 22 applications had proofs both with and without contracts. A Writer serving an assigned queue needs additional evidence.
+The [matrix](timeout-loop-matrix.mjs) runs 64 transition tables with 760 SQLite deliveries. Of those, 26 return immediately to the same work. Another 12 return only after two or three timeouts. Each of the 38 cycles now has a proof. The 26 terminating tables received none. The search permits at most four timeouts per cycle. Every phase must agree, including its command, duration, clock advance and emissions. A fifth step can escape the search.
+
+A shared Writer needs an [actual assignment](../../compiler/bin/model/recurrence-store.mjs). Reproduce the caller's wait and flush the queue. Each observed phase must preserve the exact waiting record. A new posting during the timeout invalidates the replay. In a separate run the caller stayed in Recording across 20 timeouts. With one assigned item, three more repeated waits qualified for proofs. Across 22 programs we now have 22 such proofs in 13 programs with the original contracts and the same findings after their removal. A local answer, simultaneous batches and changes to the queue remain outside this argument.
 
 ### What if the graph suggests the wrong period?
 

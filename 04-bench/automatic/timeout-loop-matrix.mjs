@@ -32,14 +32,14 @@ machine Status uses Api {
 }`;
 }
 
-// Walk each table without constructing a Gamma program. A cycle that
-// rotates through two or three values is outside this one-step proof.
+// Walk each table without constructing a Gamma program. Recover the exact
+// values and period independently of the analyzer and SQLite.
 function expected(table) {
   const seen = new Set();
   let n = 0;
   while (n !== 3 && !seen.has(n)) { seen.add(n); n = table[n]; }
   if (n === 3) return { kind:"finite",steps:seen.size };
-  return { kind:n === table[n] ? "fixed" : "rotation",steps:19,n };
+  return { kind:n === table[n] ? "fixed" : "rotation",steps:19,word:[...seen].slice([...seen].indexOf(n)) };
 }
 
 async function independent(machine,table,oracle) {
@@ -72,9 +72,19 @@ async function tables(out) {
     const result = await timeoutLoops(gamma,file);
     assert.equal(result?.status,"analyzed",String(table) + " " + result?.error);
     const [row] = result.rows;
-    assert.equal(row.status==="proved",oracle.kind==="fixed",String(table));
-    assert.equal(!!row.sample,oracle.kind==="fixed",String(table));
-    if (row.proof) assert.deepEqual([row.proof.state.value,row.proof.command.payload.id],[oracle.n,oracle.n]);
+    assert.equal(row.status==="proved",oracle.kind!=="finite",String(table));
+    assert.equal(!!row.sample,oracle.kind!=="finite",String(table));
+    if (row.proof) {
+      const word = [row.proof,...(row.proof.following ?? [])];
+      assert.deepEqual(word.map(w=>w.state.value),oracle.word);
+      assert.deepEqual(word.map(w=>w.command.payload.id),oracle.word);
+      assert.equal(row.sample.period,oracle.word.length);
+      const [a,b,c] = row.sample.boundaries;
+      assert.equal(a.digest,b.digest);
+      assert.equal(a.digest,c.digest);
+      assert.equal(c.atMs-a.atMs,14*oracle.word.length);
+      assert.equal(c.attemptId-a.attemptId,2*oracle.word.length);
+    }
     totals[oracle.kind]++;
     totals.calls += await independent((await ordinary(file)).machine,table,oracle);
   }
@@ -87,23 +97,25 @@ async function examples(out) {
   const rows = corpus(bare).filter(r=>r.executable);
   assert.equal(rows.length,22);
   for (const [mode,dir] of [["bare",bare],["original",root]]) {
-    let proved = 0, programs = 0, skipped = 0;
+    let proved = 0, programs = 0, assigned = 0;
     for (const row of rows) {
       const file = join(dir,row.file);
       const result = await timeoutLoops(gamma,file);
       if (!result) continue;
       row[mode] = result;
-      if (result.status==="unsupported") {
-        assert.match(result.reason,/assigned caller queue/);
-        skipped += result.rows.length;
-        continue;
-      }
       assert.equal(result.status,"analyzed",file + " " + (result.error ?? result.disagreement?.error));
       const p = await ordinary(file);
       if (mode==="bare") assert.equal(p.info.enforcements,0);
       for (const r of result.rows) {
         assert.equal(r.status,"proved",file + " " + r.operation);
         assert.equal(checkTimeoutIteration(gamma,p,JSON.parse(JSON.stringify(r.proof))),r.line);
+        if (p.machine.local?.role==="writer") {
+          const init = r.sample.trace.find(step=>step.machine===p.machine.name && step.event==="Init");
+          assert.deepEqual(init.args,{ batch:r.proof.context.batch,head:r.proof.queue.head,tail:{ tag:"None" } });
+          assert.equal(r.proof.queue.operation,p.machine.local.operation);
+          assert.equal(r.sample.trace[0].machine,result.local.task.program);
+          assigned++;
+        } else assert.equal(r.proof.queue,undefined);
         const [a,b,c] = r.sample.boundaries;
         assert.equal(a.digest,c.digest);
         assert.equal(a.digest,b.digest);
@@ -113,8 +125,8 @@ async function examples(out) {
       }
       programs++;
     }
-    assert.deepEqual({ programs,proved,skipped },{ programs:11,proved:19,skipped:3 });
-    console.log(mode,{ programs,proved,skipped });
+    assert.deepEqual({ programs,proved,assigned },{ programs:13,proved:22,assigned:3 });
+    console.log(mode,{ programs,proved,assigned });
   }
   const keys = r => r?.rows.map(c=>[c.from,c.operation,c.status]);
   for (const row of rows) assert.deepEqual(keys(row.bare),keys(row.original),row.file);

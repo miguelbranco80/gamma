@@ -5,9 +5,10 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { and } from "./induction-logic.mjs";
-import { timeoutIteration } from "./iteration.mjs";
+import { maxTimeoutPeriod, timeoutIteration } from "./iteration.mjs";
 import { hash, requireThat, same } from "./load.mjs";
-import { repetitionImage } from "./recurrence-store.mjs";
+import { writerStart } from "./recurrence.mjs";
+import { repetitionImage, replay as replayAssigned } from "./recurrence-store.mjs";
 import { Unsupported } from "./recover-local.mjs";
 import { checkCommands, RequestMismatch } from "./replay-commands.mjs";
 import { beforeHandoff } from "./scripted-peer.mjs";
@@ -16,7 +17,7 @@ import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
-const bounds = { ...prefixLimits, decisions:512, stores:16 };
+const bounds = { ...prefixLimits, decisions:512, stores:16, period:maxTimeoutPeriod };
 const id = "sample";
 
 // The same label on a stay is insufficient. Do not drop IDs inside
@@ -24,14 +25,31 @@ const id = "sample";
 function single(f,operation) {
   const [c] = f.pending;
   return !f.timers.length && !f.deferred.length && !f.waiting && f.pending.length === 1 &&
-    c.kind === operation && c.safeUntilMs == null && c.attemptId + 1 === f.next;
+    (!operation || c.kind === operation) && c.safeUntilMs == null && c.attemptId + 1 === f.next;
 }
 
-function repeated(before,after,operation) {
-  const [cmd] = before.pending;
-  return single(after,operation) && same(before.context,after.context) && same(before.state,after.state) &&
-    after.next === before.next + 1 && same(after.pending,[{ ...cmd,attemptId:before.next }]) &&
-    after.now === before.now + cmd.timeoutMs;
+function repeated(before,after) {
+  return same(before.context,after.context) && same(before.state,after.state) &&
+    same(after.pending,[{ ...before.pending[0],attemptId:after.next-1 }]);
+}
+
+// No repeated labels or solver values determine the period. Follow
+// actual timeouts until the starting live image returns, then require
+// every intermediate phase to agree on the next lap as well.
+function repeat(start,first,take) {
+  const turns = [];
+  let frame = start, period;
+  for (let i=0; i < (period ? 2*period : bounds.period); i++) {
+    const [{ kind,attemptId,timeoutMs }] = frame.pending;
+    const atMs = frame.now+timeoutMs;
+    const next = i===0 ? first : take(frame,{ atMs,event:{ kind:kind+"::TimedOut",attemptId,claimGen:1 } });
+    if (!next || !single(next.frame) || next.frame.next !== frame.next+1 || next.frame.now !== atMs) return;
+    frame = next.frame;
+    if (period && !repeated(turns[i-period].frame,frame)) return;
+    if (!period && repeated(start,frame)) period = i+1;
+    turns.push(next);
+  }
+  if (period) return { period,turns };
 }
 
 function boundary(run,rows,frame,paired,last) {
@@ -43,25 +61,27 @@ function boundary(run,rows,frame,paired,last) {
       counters.next !== frame.next || run.store.findDueTimers(id,Number.MAX_SAFE_INTEGER).length ||
       live.deferred_inbox.length || live.local_calls?.length)
     throw new RequestMismatch("SQLite changed the live timeout configuration");
-  if (last && (!same(last.live,live) || history.length !== last.history.length+1 ||
+  if (last && (history.length !== last.history.length+1 ||
       history.at(-1).attempt_id !== last.report.attemptId || !same(history.slice(0,-1),last.history)))
     throw new RequestMismatch("Expected unchanged live rows and one more settlement");
   return { live,history,report:{ atMs:now,...counters,settled:history.length,digest:hash(JSON.stringify(live)) } };
 }
 
-async function replay(p,path) {
+async function replay(p,path,period) {
   return scriptedRun(p,async run => {
-    const trace = [], boundaries = [], issued = [], emits = [];
-    let previous;
+    const trace = [], boundaries = [], issued = [], emits = [], images = [];
     for (const [i,step] of path.entries()) {
       const prior = run.emits.length;
       const actual = await commitStep(run,step);
       const rows = checkCommands(run,issued,step);
       trace.push({ atMs:step.input.atMs,...actual,state:run.state().tag });
-      if (i < path.length-3) continue;
-      previous = boundary(run,rows,step.frame,!!p.machine.local,previous);
-      const next = previous.report;
-      const last = boundaries.at(-1);
+      if (i < path.length-2*period-1) continue;
+      const priorImage = images.at(-1);
+      const image = boundary(run,rows,step.frame,!!p.machine.local,priorImage);
+      if (images.length >= period && !same(images.at(-period).live,image.live))
+        throw new RequestMismatch("Different live rows at the same point in two timeout cycles");
+      const next = image.report;
+      const last = priorImage?.report;
       if (last) {
         const call = run.calls.at(-1);
         emits.push(run.emits.slice(prior));
@@ -69,28 +89,47 @@ async function replay(p,path) {
             next.atMs - call.atMs !== call.timeoutMs || next.version !== last.version + 1)
           throw new RequestMismatch("Different timeout handoff, duration or revision");
       }
-      boundaries.push(next);
+      if (images.length%period===0) boundaries.push(next);
+      images.push(image);
     }
-    return { trace,boundaries,emits };
+    return { trace,boundaries,emits,period };
   });
 }
 
+// Exclude one-way paths into a retry. A state/operation cycle is only a
+// search hint. Its guards, payloads and even its length might be wrong.
 function goals(plan,rows) {
-  const targets = [];
+  const edges = [], targets = [], groups = new Map();
   for (const h of plan.handlers) {
     if (!h.event?.endsWith("::TimedOut")) continue;
     const operation = h.event.split("::")[0];
-    let row;
-    for (const r of h.routes) {
-      if (r.to !== h.from) continue;
-      for (const s of r.sends) if (s.operation === operation) {
-        if (!row) {
-          row = { from:h.from,operation,status:"open" };
-          rows.push(row);
-        }
-        targets.push({ h,goal:and([r.when,s.when]),target:row });
+    for (const r of h.routes) for (const s of r.sends)
+      edges.push({ h,operation,from:h.from+" "+operation,to:r.to+" "+s.operation,goal:and([r.when,s.when]),cutoff:s.safeUntil });
+  }
+  // Preserve all direct questions, including unsupported cutoffs. Never
+  // extend through a command known to have an absolute dispatch cutoff.
+  const outgoing = Map.groupBy(edges.filter(e=>!e.cutoff),e=>e.from);
+  function returns(from,to) {
+    const seen = new Set([from]);
+    let wave = [from];
+    for (let depth=1; depth<bounds.period && wave.length; depth++) {
+      const next = [];
+      for (const tag of wave) for (const edge of outgoing.get(tag) ?? []) {
+        if (edge.to===to) return true;
+        if (!seen.has(edge.to)) { seen.add(edge.to); next.push(edge.to); }
       }
+      wave = next;
     }
+    return false;
+  }
+  for (const { h,operation,from,to,goal,cutoff } of edges) {
+    if (from!==to && (cutoff || !returns(to,from))) continue;
+    if (!groups.has(from)) {
+      const row = { from:h.from,operation,status:"open" };
+      groups.set(from,row);
+      rows.push(row);
+    }
+    targets.push({ h,goal,target:groups.get(from) });
   }
   return targets;
 }
@@ -98,7 +137,7 @@ function goals(plan,rows) {
 export async function timeoutLoops(compiler,file,digest) {
   const gaps = new Set();
   const result = { status:"unverified",bounds,rows:[],
-    scope:"One reachable saved state, fixed context and a single remote request. Each full timeout consumes one request and queues an identical replacement with a fresh ID. No active timer, cutoff, queued input, local handoff or other delivery.",
+    scope:"Each full timeout consumes the single request and queues one fresh request. A complete cycle restores the exact saved state, context and request except for the delivery ID. No active timer, cutoff, queued input, local handoff or other delivery.",
     limits:"Conditional on repeated timeouts, successful commits and any emitted actions returning. The decision law trusts checked lowering and pure functions. Clock, ID and storage limits apply to the runner. No promise about external effects or a physically infinite execution. A service fairness assumption may exclude this pattern.",
     explored:{ paths:0,satisfiable:0,assignments:0,decisions:0,stores:0 } };
   try {
@@ -108,15 +147,23 @@ export async function timeoutLoops(compiler,file,digest) {
     const p = await enforcedProgram(compiler,file);
     requireThat(p.info.digest === plan.digest,"Program changed during timeout analysis");
     result.digest = plan.digest;
-    if (p.machine.local?.role === "writer") return { ...result,status:"unsupported",reason:"Needs an assigned caller queue" };
     const x = result.explored;
+    const writer = p.machine.local?.role === "writer" && await writerStart(compiler,file,plan.digest);
+    if (writer) {
+      x.decisions += writer.tried;
+      x.stores += writer.stores;
+      result.local = writer.actual.local;
+      result.assignment = "One real caller and one assigned item. Its caller stays waiting for this Writer throughout the cycle.";
+      for (const gap of writer.gaps) gaps.add(gap);
+    }
     const full = () => result.disagreement || x.decisions >= bounds.decisions || x.stores >= bounds.stores;
     const tried = new Set();
-    let fresh;
+    let fresh = writer ? writer.actual.writer : undefined;
     function take(frame,input) {
-      if (!valid(p,input) || !Number.isSafeInteger(input.atMs) || input.atMs > bounds.elapsedMs) return;
+      if (full() || !valid(p,input) || !Number.isSafeInteger(input.atMs) || input.atMs > bounds.elapsedMs) return;
       x.decisions++;
       try {
+        if (writer) return frame ? writer.advanceWriter(frame,input) : writer.start;
         const step = decision(p,frame,input);
         if (step.frame && !step.frame.waiting) return { input,...step };
       } catch (e) {
@@ -129,7 +176,8 @@ export async function timeoutLoops(compiler,file,digest) {
       if ((frame?.state.tag ?? null) !== step.from) return;
       const last = path.length+1 === steps.length;
       if (last && !single(frame,row.operation)) return;
-      for (const input of inputsFor(p,step,frame,gaps)) {
+      const options = writer && !frame ? [writer.start.input] : inputsFor(p,step,frame,gaps);
+      for (const input of options) {
         if (full() || row.sample || x.decisions >= limit) return;
         const next = take(frame,input);
         if (!next) continue;
@@ -137,11 +185,9 @@ export async function timeoutLoops(compiler,file,digest) {
           if (next.frame.state.tag === step.to) await visit(row,steps,next.frame,[...path,next],limit);
           continue;
         }
-        if (!repeated(frame,next.frame,row.operation) || full()) continue;
-        const [again] = inputsFor(p,step,next.frame,gaps);
-        if (!again) continue;
-        const second = take(next.frame,again);
-        if (!second || !repeated(next.frame,second.frame,row.operation)) continue;
+        const cycle = repeat(frame,next,(f,input) => x.decisions < limit && take(f,input));
+        if (!cycle) continue;
+        const { period,turns } = cycle;
         const token = JSON.stringify([row.operation,path.map(s => s.input)]);
         if (tried.has(token)) continue;
         tried.add(token);
@@ -149,14 +195,18 @@ export async function timeoutLoops(compiler,file,digest) {
         if (fresh.info.local) result.local = fresh.info.local;
         x.stores++;
         try {
-          row.sample = await replay(fresh,[...path,next,second]);
-          const [firstEmits,secondEmits] = row.sample.emits;
-          const checked = timeoutIteration(compiler,fresh,frame,firstEmits);
-          requireThat(same(firstEmits,secondEmits),"The two timeout decisions emitted different actions");
+          const route = [...path,...turns];
+          row.sample = writer ? await replayAssigned(writer.actual,writer.prefix,{
+            path:route,start:path.length-1,period,timeout:true,queue:writer.src.queue,
+          }) : await replay(fresh,route,period);
+          const frames = [frame,...turns.slice(0,period-1).map(t=>t.frame)];
+          const emits = row.sample.emits;
+          const checked = timeoutIteration(compiler,fresh,frames,emits.slice(0,period),writer?.src?.queue);
+          requireThat(same(emits.slice(0,period),emits.slice(period)),"Timeout cycles emitted different actions");
           Object.assign(row,checked);
           row.status = "proved";
         } catch (e) {
-          if (e instanceof RequestMismatch || (row.sample && !(e instanceof Unsupported)))
+          if (e instanceof RequestMismatch || ((writer || row.sample) && !(e instanceof Unsupported)))
             result.disagreement = { operation:row.operation,error:e.message };
           else if (row.sample) row.reason = e.message;
           else gaps.add(e.message.slice(0,140));
@@ -169,7 +219,10 @@ export async function timeoutLoops(compiler,file,digest) {
     }
     if (!result.disagreement && result.rows.some(r => !r.sample)) gaps.add(full() ? "timeout search budget" : "no confirmed isolated repeat");
     result.status = result.disagreement ? "disagreement" : "analyzed";
-  } catch (e) { result.error = e.message.slice(0,240); }
+  } catch (e) {
+    if (e instanceof Unsupported) { result.status = "unsupported"; result.reason = e.message; }
+    else result.error = e.message.slice(0,240);
+  }
   return { ...result,gaps:[...gaps] };
 }
 
@@ -180,13 +233,16 @@ export function printTimeoutLoops(result,log = console.log) {
     return;
   }
   const examples = result.rows.filter(r => r.sample).slice(0,3);
+  if (examples.length && result.assignment) log("  " + result.assignment);
   for (const row of examples) {
     const [a,b,c] = row.sample.boundaries;
-    log("  " + row.from + " · " + row.operation + " timed out twice. SQLite queued the same " +
+    const { period } = row.sample;
+    const observed = period === 1 ? "timed out twice" : "returned after " + period + " timeouts, twice";
+    log("  " + row.from + " · " + row.operation + " " + observed + ". SQLite queued the same " +
       "request on attempts " + [a,b,c].map(t => t.attemptId).join(", ") + " at " +
       [a,b,c].map(t => t.atMs).join(", ") + " ms.");
     if (row.status === "proved") log("    L" + row.line + " restarts the same wait after each " + (b.atMs-a.atMs) +
-      " ms timeout, while no other input arrives and commits keep succeeding.");
+      (period===1 ? " ms timeout" : " ms cycle") + ", while no other input arrives and commits keep succeeding.");
     else log("    Further repetition is open. " + row.reason + ".");
   }
   if (examples.some(r => r.status === "proved"))
