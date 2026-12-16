@@ -7,12 +7,21 @@ import { requireThat } from "./load.mjs";
 
 export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness } = {}) {
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
-  const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
+  const id = "sample", trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
+  // The runner can retire a claimed sibling before handing it off.
+  // Retain the group as returned by SQLite, distinct from execSend.
+  class ObservedStore extends SqliteGammaStore {
+    claimPendingOutbox(...args) {
+      const group = super.claimPendingOutbox(...args);
+      claims.push(...structuredClone(group));
+      return group;
+    }
+  }
   const stop = new Error("End of script");
   let now = startMs, handoff = 0, error, before, store, runner, boot = 0;
   function open() {
     boot++;
-    store = new SqliteGammaStore({
+    store = new ObservedStore({
       dbPath: witness?.dbPath ?? ":memory:", bootId: witness ? "replay-" + boot : "replay", nowMs: () => now,
       leaseDurationMs: witness?.leaseMs,
       onTrace({ phase, eventKind, stateTag, stateValue, deferred, nowMs, instanceId }) {
@@ -175,7 +184,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     // Real binding for prefixes that stop before local handoff. Never
     // manufacture a local answer or attest evidence on behalf of a peer.
     open();
-    return await script({ trace, calls, emits, claim, pumpAt, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
+    return await script({ trace, calls, claims, emits, claim, pumpAt, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
   } finally {
     try { await finish(); } finally { store?.close(); }
   }

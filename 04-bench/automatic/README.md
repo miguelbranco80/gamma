@@ -751,6 +751,8 @@ The [corpus comparison](bounds/README.md) starts each proof without the graph. O
 
 ### Can we reach the sixth payment?
 
+The [replay](../../compiler/bin/model/replay-commands.mjs) compares every issued command with the saved rows, the complete group of claims returned by SQLite and the calls the adapter actually saw. A claimed sibling can be cancelled before the handoff. The comparison covers each step of one scripted boot, including requests that have already settled.
+
 Run `node --test 04-bench/automatic/bound-replay.test.mjs`. The comparison needs just the two programs. The [tests](bound-replay.test.mjs) remove owner requirements, then either increase the retry threshold or reset the stored attempt count on every retry.
 
 After both edits the [search](../../compiler/bin/model/bound-replay.mjs) found the same concrete difference. In two fresh SQLite instances, the fifth negative lookup, 70 simulated seconds after startup, puts the previous program in `NeedsReconciliation` and the candidate in `RetryWait`. This is the first visible change after 18 common inputs. The new program queues a sixth payment at 75 seconds and a sixth lookup at 85 seconds. The latter row is still pending when the search stops.

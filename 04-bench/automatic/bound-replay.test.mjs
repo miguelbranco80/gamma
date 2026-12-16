@@ -290,3 +290,22 @@ test("a larger batch only on an alternative start must replay its own initial co
     assert.equal(broken.explored.sqlite, 0);
   }
 });
+
+test("a mismatched sibling claim cannot justify the same count", async t => {
+  const { inspect, run } = setup(t);
+  const previous = inspect(fewer), current = inspect(batch);
+  const store = SqliteGammaStore.prototype;
+  const claim = store.claimPendingOutbox;
+  for (const change of [c=>c.timeoutMs++,c=>c.instanceId="another"]) {
+    let changed=0;
+    t.mock.method(store,"claimPendingOutbox",function(...args) {
+      const claims = claim.apply(this,args);
+      for (const c of claims) if (c.attemptId===2) { change(c); changed++; }
+      return claims;
+    });
+    const [trial] = (await run(previous,current)).trials;
+    assert.ok(changed);
+    assert.equal(trial.status,"unreplayed");
+    t.mock.restoreAll();
+  }
+});

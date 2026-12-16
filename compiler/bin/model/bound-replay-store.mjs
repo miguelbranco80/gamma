@@ -6,25 +6,11 @@ import { commitStep, decision } from "./guided-replay.mjs";
 import { requireThat, same } from "./load.mjs";
 import { delta } from "./compare.mjs";
 
-const command = ({ attemptId, kind, payload, readonly, timeoutMs, safeUntilMs }) =>
-  ({ attemptId, kind, payload: payload ?? null, readonly: !!readonly, timeoutMs, safeUntilMs: safeUntilMs ?? null });
-
-function outbox(run) {
-  return run.store.db.prepare(`SELECT attempt_id AS attemptId, kind, payload_json, readonly,
-      timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs, status, claim_gen AS claimGen
-    FROM outbox ORDER BY attempt_id`).all().map(({ payload_json, readonly, ...r }) =>
-      ({ ...r, readonly: !!readonly, payload: JSON.parse(payload_json) }));
-}
+import { checkCommands, outbox } from "./replay-commands.mjs";
 
 async function record(p, run, step, expected, operation) {
   const delivered = await commitStep(run, step);
-  expected.push(...step.queued.flat().map(command));
-  const rows = outbox(run);
-  requireThat(same(rows.map(command), expected), "SQLite queue differs from generated requests");
-  // A correct row alone cannot establish the budget seen by a simulated adapter.
-  const issued = new Map(expected.map(c => [c.attemptId,c]));
-  requireThat(run.calls.every(c => same(command(c),issued.get(c.attemptId))),
-    "Adapter request differs from issued command");
+  const rows = checkCommands(run,expected,step);
   const requests = rows.filter(r => r.status === "Pending" || r.status === "Dispatched")
     .map(({ kind, payload, readonly, timeoutMs, safeUntilMs }) => ({ kind, payload, readonly, timeoutMs, safeUntilMs }));
   const state = run.state(), done = p.machine.terminalTags.has(state.tag);
