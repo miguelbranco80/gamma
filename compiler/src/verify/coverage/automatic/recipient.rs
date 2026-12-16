@@ -166,7 +166,12 @@ pub(super) fn analyze(
     let mut limits = BTreeMap::new();
     if !events.is_empty() {
         let components = Components::new(g);
-        let max = |labels: &Tags| components.bound(g, labels).0.map(|v| v[g.initial]);
+        let max = |labels: &Tags| {
+            components
+                .bound(g, |label| usize::from(labels.contains(label)))
+                .0
+                .map(|v| v[g.initial])
+        };
         for event in events {
             let mut handled = Tags::new();
             let mut sources = Tags::new();

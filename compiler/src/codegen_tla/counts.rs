@@ -9,7 +9,11 @@ pub(crate) struct Counts(BTreeMap<String, u64>);
 pub(crate) fn variable(key: &str) -> String {
     let (ext, op) = key.split_once('.').unwrap();
     if let Some((method, lane)) = op.split_once('.') {
-        return format!("sent_lane_{}_{ext}_{}_{method}_{lane}", ext.len(), method.len());
+        return format!(
+            "sent_lane_{}_{ext}_{}_{method}_{lane}",
+            ext.len(),
+            method.len()
+        );
     }
     format!("sent_{}_{ext}_{op}", ext.len())
 }
@@ -41,20 +45,27 @@ impl Counts {
     }
 
     pub(super) fn init(&self, out: &mut String, sends: &[String]) {
-        for (key, var, _) in self.counters() {
-            let issued = u8::from(sends.iter().any(|op| op == key));
+        for (key, var, cap) in self.counters() {
+            let issued = (sends.iter().filter(|op| *op == key).count() as u64).min(cap);
             let _ = writeln!(out, "  /\\ {var} = {issued}");
         }
     }
 
     pub(super) fn step(&self, out: &mut String, sends: &[String]) {
-        // The existing overlap check excludes two sends of the same
-        // operation in one commit. Account for reissue on stay as well.
         for (key, var, cap) in self.counters() {
-            if sends.iter().any(|op| op == key) {
+            let added = sends.iter().filter(|op| *op == key).count() as u64;
+            if added == 1 {
                 let _ = writeln!(
                     out,
                     "  /\\ {var}' = IF {var} < {cap} THEN {var} + 1 ELSE {var}"
+                );
+            } else if added >= cap {
+                let _ = writeln!(out, "  /\\ {var}' = {cap}");
+            } else if added > 0 {
+                let limit = cap - added;
+                let _ = writeln!(
+                    out,
+                    "  /\\ {var}' = IF {var} < {limit} THEN {var} + {added} ELSE {cap}"
                 );
             } else {
                 let _ = writeln!(out, "  /\\ UNCHANGED {var}");

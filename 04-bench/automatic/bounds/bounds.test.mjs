@@ -93,7 +93,7 @@ test("count Init, respect parallel labels and certify zero requests at an unreac
   reject((_, rows) => rows[0].kind = "read", /ambiguous request kind/);
   reject((_, rows) => rows[1].issueActions.pop(), /issue actions/);
   reject((_, rows) => rows[1].witness.trace[1].action = "Step_Sending_Sink_put__Saved", /invalid witness/);
-  reject((_, rows) => rows[0].maxSends++, /initial count/);
+  reject((_, rows) => rows[0].maxSends++, /invalid finite maximum/);
   reject(a => a.dot = a.dot.replace(/^-?\d+ -> -?\d+ \[label=.*\n/m, ""), /DOT edge count/);
   reject(a => a.log = a.log.replace("0 states left on queue", "1 states left on queue"), /TLC summary/);
   reject(a => a.report.policy = "owner", /strictly equal/);
@@ -110,6 +110,9 @@ test("count Init, respect parallel labels and certify zero requests at an unreac
 
   // Bypass the JS reader too. Lowering a rank breaks the all-edges theorem,
   // and a witness must select an actual graph edge.
+  // The same name appearing twice in one command list must count twice.
+  kernel(s => s.replace(/initialIssues : List Nat := \[(\d+)\]/, "initialIssues : List Nat := [$1, $1]"),
+    /type mismatch|application type mismatch/i);
   kernel(s => s.replace(/^def request\d+Rank \(s : Nat\) : Nat := .+$/m,
     match => match.split(" (s :")[0] + " (_ : Nat) : Nat := 0"), /decide[\s\S]*is false/);
   kernel(s => s.replace(/selected \d+ rfl/, "selected 999 rfl"), /type mismatch[\s\S]*pick edges 999/);

@@ -269,3 +269,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 200. [Freeze the checks before opening the examples](2026-12-16-freeze-the-checks.md) the first assessment separates diagnoses, facts, differences and inconclusive results.
 201. [Where the question comes from](2026-12-16-where-the-question-comes-from.md) some questions belong to the language, others to a prior release or the participants in a protocol.
 202. [The answers hidden from the compiler](2026-12-16-blind-commands.md) compares 40 first attempts with the independent traces and three blinded readers.
+203. [Two requests in one step](2026-12-16-two-issues-in-one-step.md) rechecks the count in the graph search, archive reader and Lean.

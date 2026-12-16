@@ -11,7 +11,7 @@ structure Arc where
 
 /- GRAPH -/
 
-def issue (op : Nat) (names : List Nat) : Nat := if names.contains op then 1 else 0
+def issue (op : Nat) (names : List Nat) : Nat := names.count op
 
 inductive Walk (op : Nat) : Nat → Nat → Prop where
   | start : Walk op initial (issue op initialIssues)

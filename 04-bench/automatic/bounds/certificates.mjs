@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { limits } from "./archive.mjs";
 
-const cost = (edge, op) => Number(edge.sends.includes(op));
+const occurrences = (names, op) => names.filter(name => name === op).length;
+const cost = (edge, op) => occurrences(edge.sends, op);
 const loss = (edge, op) => edge.event === op + "::TimedOut" || edge.event === op + "::UncertainCrash";
 const natural = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -11,7 +12,7 @@ function path(g, witness, op) {
   const { trace, tags } = witness;
   assert.ok(Array.isArray(trace) && trace.length && trace.length <= 2 * g.vertices.length + 1, "witness length");
   assert.deepEqual(tags, [...new Set(trace.map(t => t.state))].sort(), "witness tags");
-  const steps = [{ at: g.start, count: Number(g.initial.includes(op)) }];
+  const steps = [{ at: g.start, count: occurrences(g.initial, op) }];
   assert.deepEqual(trace[0], { state: g.vertices[g.start].tag, action: "Init", event: "Init", line: null });
   for (const { state, action, event, line } of trace.slice(1)) {
     const { at, count } = steps.at(-1);
@@ -25,9 +26,12 @@ function path(g, witness, op) {
 
 function finite(g, { operation: op, remaining: r, maxSends, witness }, steps) {
   assert.equal(witness.cycleStart, null, "unexpected cycle for a finite maximum");
-  assert.ok(natural(maxSends) && maxSends <= g.vertices.length, "invalid finite maximum");
+  // A finite optimum has a simple attaining path. Charge each of its
+  // (at most V-1) edges the largest observed number of fresh requests.
+  const cap = (g.vertices.length - 1) * g.edges.reduce((n, e) => Math.max(n, cost(e, op)), 0);
+  assert.ok(natural(maxSends) && maxSends <= steps[0].count + cap, "invalid finite maximum");
   assert.ok(Array.isArray(r) && r.length === g.vertices.length &&
-    r.every(n => natural(n) && n < g.vertices.length), "bad remaining table for " + op);
+    r.every(n => natural(n) && n <= cap), "bad remaining table for " + op);
   assert.equal(steps[0].count + r[g.start], maxSends, "initial count and rank for " + op);
   assert.equal(steps.at(-1).count, maxSends, "witness does not attain the maximum for " + op);
   const parents = g.vertices.map(() => []);

@@ -42,13 +42,17 @@ impl Components {
         Self { parts, owner }
     }
 
-    pub(super) fn bound(&self, g: &Graph, sends: &BTreeSet<String>) -> (Option<Vec<usize>>, Example) {
+    pub(super) fn bound(
+        &self,
+        g: &Graph,
+        issues: impl Fn(&str) -> usize,
+    ) -> (Option<Vec<usize>>, Example) {
         let mut remaining = vec![0; g.steps.len()];
         for (i, part) in self.parts.iter().enumerate().rev() {
             let mut best = 0;
             for &s in part {
                 for (index, e) in g.steps[s].iter().enumerate() {
-                    let weight = usize::from(sends.contains(e.label));
+                    let weight = issues(e.label);
                     if self.owner[e.to] == i {
                         if weight > 0 {
                             // Reach this edge, take it and return to the
@@ -76,7 +80,7 @@ impl Components {
             &mut path.trace,
             g.initial,
             |u| remaining[u] == 0,
-            |s, e| remaining[s] == usize::from(sends.contains(e.label)) + remaining[e.to],
+            |s, e| remaining[s] == issues(e.label) + remaining[e.to],
         );
         (Some(remaining), path)
     }
@@ -132,9 +136,9 @@ pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) 
             if !m.routes.iter().any(|r| r.sends.contains(&operation)) {
                 continue;
             }
-            // E0804 excludes two sends of the same operation in one
-            // commit. The checked graph maps every sending label to a
-            // unique source route, including replayed inputs.
+            // Use the full multiplicity of the operation on each
+            // pre-render branch. Entry may retire all previous calls.
+            let count = |sends: &[String]| sends.iter().filter(|op| **op == operation).count();
             let mut labels: BTreeSet<String> = checked
                 .routes
                 .iter()
@@ -144,10 +148,10 @@ pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) 
             if init.contains(&operation) {
                 labels.insert("Init".into());
             }
-            let (remaining, witness) = components.bound(g, &labels);
-            let maximum = remaining
-                .as_ref()
-                .map(|v| v[g.initial] + usize::from(labels.contains("Init")));
+            let (remaining, witness) = components.bound(g, |label| {
+                checked.routes.get(label).map_or(0, |r| count(&r.sends))
+            });
+            let maximum = remaining.as_ref().map(|v| v[g.initial] + count(init));
             let kind = if *local {
                 "local"
             } else if *readonly {
@@ -229,7 +233,13 @@ mod tests {
                 continue;
             }
             tested += 1;
-            let (rank, path) = Components::new(&g).bound(&g, &labels);
+            let parts = Components::new(&g);
+            let (rank, path) = parts.bound(&g, |label| usize::from(labels.contains(label)));
+            let (weighted, _) = parts.bound(&g, |label| if label == "issue" { 3 } else { 0 });
+            assert_eq!(
+                weighted.as_ref().map(|r| r[1]),
+                (highest < 3).then_some(3 * highest)
+            );
             assert_eq!(
                 rank.as_ref().map(|r| r[1]),
                 (highest < 3).then_some(highest)
