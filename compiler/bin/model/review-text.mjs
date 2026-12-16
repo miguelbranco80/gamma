@@ -34,7 +34,7 @@ function printOrders(orders) {
     if (!o.requests.length) return "(unfinished)";
     return "(unfinished, " + list(o.requests.slice(0, 3).map(r => r.kind)) + " outstanding)";
   };
-  for (const d of orders.differences.toSorted((a, b) => rank(a) - rank(b)).slice(0, 3)) {
+  for (const d of orders.differences.toSorted((a, b) => rank(a) - rank(b)).slice(0, 1)) {
     const [a, b] = d.before.map(label);
     console.log("  Order matters at", duration(d.atMs), "in", d.state + " for", d.change.path);
     if (d.followup) console.log("    Observations match after the pair. Both then receive", label(d.followup), "at", duration(d.followup.atMs));
@@ -42,7 +42,8 @@ function printOrders(orders) {
     console.log("   ", b, "first gives", value(d.change.after), suffix(d.outcomes[1]));
   }
   if (orders.differences.length) {
-    if (orders.differences.length > 3) console.log("   ", orders.differences.length - 3, "more order differences in --json");
+    const more = orders.differences.length - 1;
+    if (more) console.log("   ", more, more === 1 ? "more order difference in --json" : "more order differences in --json");
     console.log("  Same inputs, two SQLite runs with a simulated clock and hypothetical replies.");
   } else if (orders.explored.skipped && !orders.explored.compared) {
     console.log("  No complete event pair replayed.", orders.gaps.slice(0, 3).join(", "));
@@ -119,7 +120,6 @@ function describe(current, connections, replies, replyRules) {
   if (!a) return;
   const g = current.inputCoverage;
   console.log("  Model explored", g.states, "snapshots and", g.edges, "steps." + (a.openGuards ? " Some data tests allow both branches." : ""));
-  if (a.omittedRuntimeRules) console.log("  Model omits", a.omittedRuntimeRules, "runtime rules.");
   if (a.noTerminalRoute) console.log("  No way to finish from", list(a.noTerminalRoute.tags));
   if (a.obligations.noRouteToEmpty) console.log("  Jobs can get stranded in", list(a.obligations.noRouteToEmpty.tags));
   if (a.fairActiveLoopWithoutNewCallers) {
@@ -219,7 +219,7 @@ function describe(current, connections, replies, replyRules) {
         m.maxDistinctPayloads === null ? "unknown" : bound(m.maxDistinctPayloads));
     }
     if (writes.length > 6) console.log("   ", writes.length - 6, "more in --json");
-    console.log("  Commits stay within the distinct body limit only with atomic, lasting deduplication by method and body.");
+    console.log("  With lasting atomic deduplication by method and full body, distinct bodies also bound recipient commits.");
   }
 }
 
@@ -238,51 +238,48 @@ function printChange(c, guarded) {
     return duration(atMs) + " " + event.kind + attempt + payload;
   });
   if (lines.length > 8) lines.splice(3, lines.length - 6, "…");
-  console.log("  Replayed" + (guarded ? " with executable guards" : "") + " ·", lines.join(" → "));
+  console.log("  Replayed" + (guarded ? " with executable guards" : "") + " using simulated replies");
+  let text = "    ";
+  for (const step of lines) {
+    const sep = text.trim() ? " → " : "";
+    if (sep && text.length + sep.length + step.length > 108) { console.log(text); text = "    → " + step; }
+    else text += sep + step;
+  }
+  console.log(text);
 }
 
-export function printReview(r, out) {
-  const e = r.evidence;
-  console.log(r.status.toUpperCase(), r.files.join(" → "));
-  if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
-  for (const part of [e.compatibility, e.previous, e.current]) {
-    for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
-      console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
-    }
+// Results comparing two builds come first. Changing the inputs to a
+// single build is a different experiment, even if the numbers differ.
+function printChanges(r) {
+  if (!r.changes.length) return;
+  const priority = x => x.basis === "declaration" ? 0 : x.kind === "request-bound" ? 1 :
+    x.basis === "model" ? 3 : 2;
+  const rows = r.changes.toSorted((a,b) => priority(a) - priority(b));
+  console.log("  Changes in declarations, source or model facts");
+  for (const item of rows.slice(0, 6)) {
+    const at = item.lines?.length ? " L" + item.lines.join(",") : "";
+    console.log("   ", item.subject + at, "·", item.text, "(" + (item.basis ?? "source") + ")");
   }
+  if (rows.length > 6) console.log("   ", rows.length - 6, "more in --json");
+  if (rows.some(x => x.kind === "request-bound")) {
+    console.log("  A weaker bound alone does not show an extra request.");
+  }
+}
+
+function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
   if (c) printChange(c, !!e.search?.change);
-  if (e.recovery) {
-    if (r.files.length === 2) console.log("  Recovery tests cover the candidate only.");
-    recoverySummary(e.recovery);
-  }
-  if (e.currentExecutions?.status !== "disagreement") printLossLookups(r.lossLookups ?? [], r.files.length === 2);
-  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") printInduction(e.currentInduction);
-  printOrders(e.orders);
-  printRepeatedCallers(e.repeatedCallers);
-  printPairs(e.currentExecutions?.authorityPairs);
-  if (e.deadlock) printDeadlock(e.current, e.deadlock);
-  if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
-  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
-  for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
-    if (!runs) continue;
-    const { explored: x, disagreement, firstFailure } = runs;
-    const prefix = r.files.length === 2 ? name + " execution" : "Execution";
-    if (runs.status === "sampled") {
-      const inspected = name === "Current" ? e.current : e.previous;
-      const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
-        (runs.truncated.includes("limit") ? " Input limit reached." : "");
-      console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
-      const only = runs.terminalCoverage?.modeledOnly ?? [];
-      if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
-    } else {
-      console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
-      const d = disagreement ?? firstFailure;
-      if (d?.trace) console.log("  Replay without owner guards", d.trace.map(t => t.event?.kind ?? value(t.init)).join(" → "));
-      if (d?.taken) console.log("  Missing step", value(d.taken));
-      if (d?.field) console.log("  Check", d.field);
+  if (e.upgrade) {
+    const { status, explored, change } = e.upgrade;
+    console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
+    if (change) {
+      const events = xs => xs.flatMap(x => x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")]);
+      console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
+      console.log(" ", change.operation ?? "", change.path, value(change.before), "→", value(change.after));
     }
+    if (e.proof?.migration) console.log("  Saved field correspondence", e.proof.migration.status);
   }
+  printChanges(r);
   if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
   if (e.proof && !c) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
@@ -298,7 +295,8 @@ export function printReview(r, out) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
   if (!c && e.search) {
-    console.log("  Search", e.search.status + ".", e.search.error ?? "A sample without a difference cannot establish equivalence.");
+    if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
+    else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
   }
   if (!c && e.search?.uncovered) {
     const { before, after } = e.search.uncovered;
@@ -306,27 +304,90 @@ export function printReview(r, out) {
       if (unseen.terminal?.length) console.log(" ", side + ", comparison never reached", list(unseen.terminal.slice(0, 6)));
     }
   }
-  if (e.upgrade) {
-    const { status, explored, change } = e.upgrade;
-    console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
-    if (change) {
-      const events = xs => xs.flatMap(x => x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")]);
-      console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
-      console.log(" ", change.operation ?? "", change.path, value(change.before), "→", value(change.after));
-    }
-    if (e.proof?.migration) console.log("  Saved field correspondence", e.proof.migration.status);
-  }
-  if (r.changes.length) {
-    console.log("  Changes in source or model facts");
-    for (const item of r.changes.slice(0, 6)) {
-      const at = item.lines?.length ? " L" + item.lines.join(",") : "";
-      console.log("   ", item.subject + at, "·", item.text);
-    }
-    if (r.changes.length > 6) console.log("   ", r.changes.length - 6, "more in --json");
-  }
-  if (r.files.length === 2) console.log(e.upgrade
+  console.log(e.upgrade
     ? "  Upgrade samples cover selected histories only."
     : "  No live upgrade was exercised in this comparison.");
+}
+
+function printScope(e, both) {
+  const a = e.current?.automatic;
+  if (!a?.omittedContractItems) return;
+  const count = a.omittedContractItems, n = a.omittedRuntimeRules;
+  const what = n ? " including " + n + " executable " + (n === 1 ? "rule" : "rules") : "";
+  console.log("  Automatic model sets aside", count, "contract " + (count === 1 ? "item" : "items") + what + ".");
+  if (both) console.log("  The equivalence check includes executable guards.");
+  console.log("  Run gamma verify separately for declared properties.");
+}
+
+function printSamples(r, e, failures) {
+  for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
+    if (!runs) continue;
+    const sampled = runs.status === "sampled";
+    if (failures === sampled) continue;
+    const { explored: x, disagreement, firstFailure } = runs;
+    const prefix = r.files.length === 2 ? name + " execution" : "Execution";
+    if (sampled) {
+      const inspected = name === "Current" ? e.current : e.previous;
+      const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
+        (runs.truncated.includes("limit") ? " Input limit reached." : "");
+      console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+      const only = runs.terminalCoverage?.modeledOnly ?? [];
+      if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
+    } else {
+      console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
+      const d = disagreement ?? firstFailure;
+      if (d?.trace) console.log("  Replay without owner guards", d.trace.map(t => t.event?.kind ?? value(t.init)).join(" → "));
+      if (d?.taken) console.log("  Missing step", value(d.taken));
+      if (d?.field) console.log("  Check", d.field);
+    }
+  }
+}
+
+function candidateExamples(e, both) {
+  const pairs = e.currentExecutions?.authorityPairs;
+  if (both) {
+    const counts = [
+      [e.orders?.differences.length, "order differences"],
+      [e.repeatedCallers?.witnesses.length, "repeated submissions"],
+      [pairs?.pairs.length, "same-answer comparisons"],
+      [pairs?.crossedFields?.length, "crossed fields"],
+    ].filter(([n]) => n);
+    if (counts.length) {
+      console.log("  Within the candidate alone ·", counts.map(([n,s]) => n + " " + (n === 1 ? s.slice(0,-1) : s)).join(", ") + ".");
+      console.log("    Run gamma review on the candidate alone for examples.");
+    }
+    if (e.orders?.error || pairs?.error) console.log("  Some candidate examples unavailable. See --json.");
+    return;
+  }
+  printOrders(e.orders);
+  printRepeatedCallers(e.repeatedCallers);
+  printPairs(pairs);
+}
+
+export function printReview(r, out) {
+  const e = r.evidence, both = r.files.length === 2;
+  console.log(r.status.toUpperCase(), r.files.join(" → "));
+  if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
+  for (const part of [e.compatibility, e.previous, e.current]) {
+    for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
+      console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
+    }
+  }
+  if (e.deadlock) printDeadlock(e.current, e.deadlock);
+  printSamples(r, e, true);
+  if (both) compare(r, e);
+  printScope(e, both);
+  if (e.recovery) {
+    if (both) console.log("  Recovery tests cover the candidate only.");
+    recoverySummary(e.recovery, r.lossLookups?.map(l => l.write));
+  }
+  const agreed = e.currentExecutions?.status !== "disagreement";
+  if (!both && agreed) printInduction(e.currentInduction);
+  if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
+  if (agreed) printLossLookups(r.lossLookups ?? [], both);
+  candidateExamples(e, both);
+  if (!both && agreed) describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
+  printSamples(r, e, false);
   console.log("  Business requirements and actual recipients need separate checks.");
   if (out) console.log("  Evidence", out);
 }

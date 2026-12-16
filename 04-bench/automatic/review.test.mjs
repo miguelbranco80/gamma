@@ -6,6 +6,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { stripped } from "./bare.mjs";
+import { printReview } from "../../compiler/bin/model/review-text.mjs";
+
+function render(report) {
+  const previous = console.log, lines = [];
+  try {
+    console.log = (...xs) => lines.push(xs.join(" "));
+    printReview(report);
+    return lines.join("\n");
+  } finally { console.log = previous; }
+}
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const intro = stripped("04-bench/exp2-payout/intro/payout.gamma");
@@ -63,6 +73,10 @@ test("no difference alerts for identical fresh starts", t => {
   assert.equal(e.proof.status, "proved");
   assert.equal(e.compatibility.status, "compatible");
   assert.ok(!e.search);
+  const text = render(r);
+  assert.match(text, /^PRESERVED.*\n[^]*Proved equal fresh decisions[^]*Within the candidate alone/);
+  assert.doesNotMatch(text, /100 → 1|Two runs with the same Approve|Order matters at/);
+  assert.ok(e.currentExecutions.authorityPairs.pairs.some(p => p.event === "Approve"));
 });
 
 test("a caller can lose a prerequisite before a write", t => {
@@ -100,6 +114,10 @@ test("read new retry and deadline facts even when sampling falls short", t => {
   const bank = kind => facts(kind).find(f => f.subject === "Bank.bank_payout");
   assert.equal(bank("send-limit").from, 5);
   assert.equal(bank("send-limit").to, null);
+  assert.equal(bank("request-bound").from, 5);
+  const text = render(r);
+  assert.match(text, /Bank.bank_payout · Lost proof of at most 5 requests per instance/);
+  assert.ok(text.indexOf("Lost proof") < text.indexOf("Within the candidate alone"));
   assert.equal(bank("payload-limit").from, 1);
   assert.equal(bank("payload-limit").to, 2);
   assert.equal(bank("cutoff").to.firstOffsetMs, 8 * 86400000);
@@ -256,6 +274,7 @@ test("equal guards can reject creation even when the control graph admits a paym
   const { r, run } = trial(t, guarded, guarded + "\n", [], true);
   assert.equal(r.status, "preserved", r.error);
   const text = run([]).stdout;
+  assert.match(text, /Automatic model sets aside 1 contract item including 1 executable rule/);
   assert.match(text, /Model samples omit executable guards/);
   assert.match(text, /Equal guards can reject/);
   const actual = run(["--recover"]);

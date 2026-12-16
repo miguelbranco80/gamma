@@ -1,11 +1,12 @@
 // Keep the new property separate from a concrete change or a sampled path.
 // In particular, losing a proof need not mean that the property is false.
 const stateField = k => k === "saved" || k.startsWith("saved.");
-const label = k => typeof k === "string" ? k.replace(/^saved\./, "") : k;
+const label = k => typeof k === "string" ? k.replace(/^saved\./, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
 const list = tags => tags.length < 2 ? tags.join("") : tags.slice(0, -1).join(", ") + " and " + tags.at(-1);
 
 function describe(f) {
   const op = { "==": "equals", "!=": "differs from", "<=": "is at most", ">=": "is at least" }[f.op];
+  if (f.op === "==" && String(f.a).startsWith("queued(")) return label(f.b) + " equals " + label(f.a);
   return label(f.a) + " " + op + " " + label(f.b);
 }
 
@@ -160,9 +161,23 @@ function compareRules(old, next, added) {
   return changes;
 }
 
+// This is a comparison of upper bounds. A higher bound need never be reached.
+function requestChanges(old, next) {
+  const changes = [];
+  for (const a of old.requests) {
+    const b = next.requests.find(r => r.operation === a.operation);
+    if (!b || a.upperBound === null || (b.upperBound !== null && b.upperBound <= a.upperBound)) continue;
+    changes.push({ kind: "request-bound", basis: "source", subject: a.operation,
+      from: a.upperBound, to: b.upperBound, fact: { a: "queued(" + a.operation + ")", op: "<=", b: a.upperBound },
+      text: b.upperBound === null ? "Lost proof of at most " + a.upperBound + " requests per instance"
+        : "Proved upper bound on queued requests changed from " + a.upperBound + " to " + b.upperBound });
+  }
+  return changes;
+}
+
 export function inductionChanges(old, next) {
   if (old?.status !== "proved" || next?.status !== "proved") return [];
-  const changes = [];
+  const changes = requestChanges(old, next);
   for (const previous of old.states) {
     const current = next.states.find(s => s.tag === previous.tag);
     if (!current || current.excluded || previous.excluded) continue;

@@ -44,7 +44,8 @@ function printRepeated(report, limit = Infinity) {
       "send", operation, "again");
     console.log("   ", counts.ordinary, "ordinary records,", counts.idempotent, "with exact deduplication.");
   }
-  if (report.programRepeats.length > limit) console.log("   ", report.programRepeats.length - limit, "more methods in --json");
+  const more = report.programRepeats.length - limit;
+  if (more > 0) console.log("   ", more, more === 1 ? "more method in --json" : "more methods in --json");
 }
 
 export function describeRecovery(report) {
@@ -107,7 +108,7 @@ export function describeRecovery(report) {
 
 // Keep one short execution at the point of uncertainty. Repeating a
 // program request and copying traffic in the adapter are separate tests.
-export function recoverySummary(p) {
+export function recoverySummary(p, followedByRead = []) {
   if (p.status !== "sampled") {
     console.log("  Recovery", p.status + ".", p.message ?? "");
     return;
@@ -115,9 +116,12 @@ export function recoverySummary(p) {
   const clip = s => s.length > 135 ? s.slice(0, 134) + "…" : s;
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
   if (p.programRepeats.length) {
-    console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") + ". One example per method.");
+    console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") + ".");
   } else console.log("  No repeated write by the program in these samples.");
-  printRepeated(p, 2);
+  // Prioritize the write whose uncertain outcome prompts a read.
+  const priority = r => followedByRead.includes(r.operation) ? 0 : 1;
+  const programRepeats = p.programRepeats.toSorted((a,b) => priority(a) - priority(b));
+  printRepeated({ ...p, programRepeats }, 2);
   printDelayed(p, 1);
   console.log("  One recovery owner. Replies and recipients are simulated.");
   const row = p.cases.find(c => c.cut === "after-write");

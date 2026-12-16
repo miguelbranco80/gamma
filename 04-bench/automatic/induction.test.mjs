@@ -45,6 +45,10 @@ test("the bound and the meaning of attempts follow from successful steps, withou
   assert.deepEqual(request(a, "Bank.bank_payout").counters,
     ["Paying", "Reconciling", "RetryWait"].map(state => ({ state, field: "saved.attempts", shift: 0 })));
   assert.deepEqual(request(c, "Bank.bank_payout").counters, []);
+  assert.deepEqual(inductionChanges(a, c).filter(d => d.kind === "request-bound").map(d => [d.from, d.to]),
+    [[5,null], [5,null]]);
+  assert.deepEqual(inductionChanges(a, b).filter(d => d.kind === "request-bound").map(d => [d.from, d.to]),
+    [[5,6], [5,6]]);
   assert.ok(inductionChanges(a, c).some(d => d.fact.a === "queued(Bank.bank_payout)" && d.subject === "Paying"));
   assert.ok(state(a, "RetryWait").facts.some(f => f.a === "saved.attempts" && f.op === "<=" && f.b === 4));
   assert.ok(a.stats.rounds > 2);
