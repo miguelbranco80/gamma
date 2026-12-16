@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { callerWaitLines } from "./caller-exits.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
@@ -220,6 +221,7 @@ function ordering(e,add) {
 }
 
 function notable(e,r,add) {
+  for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of receiptActionLines(e)) add(line);
   for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
     const s = r.samples.find(x=>x.difference);
@@ -326,7 +328,7 @@ function facts(e,r,add) {
     .sort((a,b)=>Number(related.has(b.operation))-Number(related.has(a.operation)) || b.upperBound-a.upperBound);
   if (writes.length) add("Proved queue limits per fresh instance · "+first(writes.slice(0,2).map(b=>b.operation+" ≤ "+b.upperBound))+".");
   const work = x.liveWork;
-  if (work?.status==="proved" && work.rows.length) {
+  if (work?.status==="proved" && work.rows.length && !callerWaitLines(work).length) {
     if (work.gaps.length) {
       const g = work.gaps[0];
       if (work.gaps.length===1 && g.callers?.length) add("A wait in "+g.tag+" can need caller input. Handlers include "+first(g.callers)+".");

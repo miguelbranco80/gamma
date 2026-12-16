@@ -637,6 +637,18 @@ The delivery condition is substantial. In the [SQLite controls](live-work.test.m
 
 Run `node --test 04-bench/automatic/live-work.test.mjs` and `node 04-bench/automatic/live-work-corpus.mjs "$out/programs"` after the bounds run above. The [corpus check](live-work-corpus.mjs) rechecked 76 descriptions of live work and enumerated all 687 candidate delivery sets across the programs. The executable audit compared 49,956 nonterminal snapshots. Minimality is relative to these conservative descriptions.
 
+### Can the caller get out of this wait?
+
+A payout times out and a lookup reports `Missing`. In a [variant of payout](caller-exits.test.mjs), `NeedsReview` accepts `Recheck` only when the two halves of a payment in whole cents agree. At two cents `Recheck(1)` queues a lookup. At one cent **no sequence of calls** can leave `NeedsReview`, queue a request or set a timer. Both runs use the same external replies and the same last caller input. The difference is the starting amount.
+
+A graph can contain a route out while some real inputs make that route impossible. [Replay the waiting instance](../../compiler/bin/model/caller-exits.mjs) with executable guards. Confirm the idle wake decision in SQLite and the absence of live claims, requests, timers and deferred inputs. Propose facts on the stored and starting values. Remove facts that a future caller can change. Check every caller route for an exit or a broken fact. A later call can help even when the first fails. The proof must survive all of them.
+
+See `currentExecutions.liveWork.callerExits.rows[].closed`. A saved proof needs an assignment for each caller handler and an impossibility result for **any** exit or broken fact. Run `z3` on `current/caller-wait-0.smt2` using the actual filename in `closed.proof.file`. `exit` can hold a separate working example. No conclusion follows from finding neither. A closed wait may be intentional. Values, notifications and public answers can still change. This covers fresh single-machine instances, simulated replies, successful calls and rollback on failure. Local peers, caller deferral, upgrades and work at the remote service remain outside this check.
+
+Run `node --test 04-bench/automatic/caller-exits.test.mjs` and `node 04-bench/automatic/caller-exits-matrix.mjs`. The [finite comparison](caller-exits-matrix.mjs) checks 81 retry programs with three starts each. Of 243 starts, 81 could finish immediately on a call, 72 required more calls, and 90 could never finish. In 36 of those 90 the stored number could still change. The [other controls](caller-exits.test.mjs) include 256 payment and retry combinations plus photo exports where a single earlier flag changes the outcome after a missing receipt. The search tries up to eight earlier flag changes when all the sampled callers behave the same way.
+
+We also ran the 22 example programs with and without contracts. Each pass reached 11 candidate waits in six programs. Every wait had an example of a working exit and none had a confirmed closed example. An exit on one input says nothing about another saved value.
+
 ### Which loops actually repeated?
 
 Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.

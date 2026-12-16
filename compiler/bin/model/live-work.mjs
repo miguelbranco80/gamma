@@ -5,6 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { callerWaitText } from "./caller-exits.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { observed } from "./invariant-samples.mjs";
@@ -253,5 +254,6 @@ export function printLiveWork(work,ranking,log = console.log) {
     log("  If handlers stop before a terminal tag, the final state must be one of these.");
     for (const g of work.gaps) log("    " + g.tag +
       (g.callers.length ? " handles " + g.callers.join(", ") + "." : " has no proved next step."));
+    for (const row of work.callerExits?.rows ?? []) if (row.closed) log("    "+callerWaitText(row,true));
   }
 }

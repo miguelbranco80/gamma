@@ -14,6 +14,7 @@ import { matchingExamples } from "./matching-examples.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
+import { callerExits } from "./caller-exits.mjs";
 import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
@@ -181,6 +182,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   if (induction?.digest || induction?.status === "proved")
     requireThat(induction.digest === p.info.digest, "Program changed since source induction");
   if (induction?.status === "proved") report.liveWork = liveWork(compiler,p,out);
+  const waits = callerExits(p,report.liveWork);
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
@@ -202,6 +204,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     const result = match(g, vertices, step, matched, audit, requests, prefix, e);
     if (result.miss) return { change: result.miss };
     if (step.commands.length || step.observation.done || step.received) exchanges?.observe(step, prefix);
+    waits?.observe(frame,step.frame,prefix);
     e.starts += Number(!frame);
     e.decisions += step.path.length;
     e.depth = Math.max(e.depth, trace.length);
@@ -308,6 +311,14 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     return "failed";
   }
   requireThat(e.starts, "No accepted start");
+  if (waits) {
+    const exits = await waits.check(compiler,file,out);
+    report.liveWork.callerExits = exits;
+    if (exits.status==="disagreement") {
+      report.disagreement=exits.disagreement;
+      return "disagreement";
+    }
+  }
   if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
   return "sampled";
 }

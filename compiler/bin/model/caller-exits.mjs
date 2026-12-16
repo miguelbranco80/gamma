@@ -1,0 +1,337 @@
+// A caller handler can exist without any sequence of calls able to
+// revive a particular idle instance. Search only proposes a checkpoint.
+// Require a guarded SQLite run there and closure under every future call.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { substitutions } from "./compare-probe.mjs";
+import { enforcedProgram } from "./compare-rules.mjs";
+import { commitStep, decision } from "./guided-replay.mjs";
+import { and, or } from "./induction-logic.mjs";
+import { inductionPlan } from "./induction.mjs";
+import { observed } from "./invariant-samples.mjs";
+import { hash, requireThat, same } from "./load.mjs";
+import { checkCommands } from "./replay-commands.mjs";
+import { scriptedRun } from "./scripted-run.mjs";
+import { solve } from "./source-prefix.mjs";
+
+const limits = { tags:8, samples:12, histories:2, flags:8, steps:16, runs:24, bytes:4<<20, fields:24, rounds:5, ms:5000 };
+const idle = frame => frame && !frame.pending.length && !frame.timers.length && !frame.waiting && !frame.deferred.length;
+const test = term => "(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
+const holds = (term,f) => term ? "("+(f.equal ? "=" : "distinct")+" "+term+" "+f.term+")" : "false";
+const number = n => n<0 ? "(- "+(-n)+")" : String(n);
+
+// Propose facts true at this checkpoint. A counter may change
+// forever while never taking the one value that lets the caller out.
+// Only literal strings have fixed names in the scalar projection.
+function fixed(plan,snapshot,context,state) {
+  const fields = [], alternatives = [];
+  const literals = [...new Set(plan.constants.filter(Number.isSafeInteger))].slice(0,8);
+  for (const [key,type] of Object.entries({...plan.context,...snapshot.shape})) {
+    const value = observed({start:context,saved:state.value},key);
+    const save = (v,term) => (value===v ? fields : alternatives).push({key,equal:value===v,value:v,term});
+    if (type==="String" && typeof value==="string") {
+      const code = plan.strings.indexOf(value);
+      if (code>=0) save(value,String(code));
+      else for (const [i,s] of plan.strings.slice(0,8).entries()) save(s,String(i));
+    } else if (type==="Bool" && typeof value==="boolean") save(value,String(value));
+    else if (Number.isSafeInteger(value)) {
+      save(value,number(value));
+      if (!key.startsWith("start.")) for (const v of literals) if (v!==value) save(v,number(v));
+    }
+  }
+  return [...fields,...alternatives].slice(0,limits.fields);
+}
+
+function checked(plan,p,tag) {
+  const state = p.machine.source.states[tag];
+  const snapshot = plan.states.find(s=>s.tag===tag);
+  requireThat(snapshot && !snapshot.terminal && !p.machine.terminalTags.has(tag),"Missing active state");
+  const events = [...p.machine.inputs.events];
+  requireThat(same(new Set(plan.callers),new Set(events)) && events.every(e=>!state.defer.includes(e)),
+    "Caller set differs or a caller can be deferred");
+  const callers = events.filter(e=>Object.hasOwn(state.on,e));
+  const handlers = plan.handlers.filter(h=>h.from===tag && events.includes(h.event));
+  requireThat(handlers.length && handlers.every(h=>h.routes.length) &&
+    same(handlers.map(h=>h.event).sort(),callers.sort()),"Missing caller handler");
+  const timer = plan.timers.find(t=>t.state===tag);
+  requireThat(timer?.event===state.timer,"Timer coverage differs");
+  return {snapshot,handlers,timer,callers};
+}
+
+// Ignored calls preserve the idle checkpoint. Failed steps roll back.
+// All other caller routes must preserve the proposed region, including
+// those which the sample search never took.
+function questions({handlers,timer,snapshot},facts) {
+  const changes = facts.map(()=>[]), active = [], exits = [];
+  let size = 0;
+  for (const h of handlers) {
+    const pre = and([h.domain,h.valid,...facts.map(f=>{
+      requireThat(Object.hasOwn(h.vars,f.key),"Missing input field");
+      return holds(h.vars[f.key],f);
+    })]);
+    active.push(and([pre,or(h.routes.map(r=>r.when))]));
+    for (const r of h.routes) {
+      const step = and([pre,r.when]);
+      size += step.length*(1+r.sends.length+facts.length);
+      requireThat(size<=limits.bytes,"Caller wait query too large");
+      if (r.to!==snapshot.tag || (timer && r.entered)) {
+        exits.push(step);
+        continue;
+      }
+      for (const s of r.sends) exits.push(and([step,s.when]));
+      for (const [i,f] of facts.entries()) if (!f.key.startsWith("start.")) {
+        changes[i].push(and([step,"(not "+holds(r.updates[f.key],f)+")"]));
+      }
+    }
+  }
+  return {active,violations:[or(exits),...changes.map(or)]};
+}
+
+// Drop guesses a caller can change, then try again with fewer facts.
+// Rerun the final proof from scratch with the smallest simple explanation
+// found. A SAT question per handler guards against a contradictory premise.
+export function callerClosure(plan,p,{context,state},until=Infinity) {
+  requireThat(p.info.digest===plan.digest && !p.machine.local,"Different build or a local participant");
+  requireThat(plan.smt.length<=limits.bytes,"Caller wait header too large");
+  const model = checked(plan,p,state.tag);
+  function ask(terms,header="") {
+    requireThat(performance.now()<until,"Caller wait budget reached");
+    const script = header+plan.smt+terms.map(test).join("");
+    const answers = solve(script,limits,2500).split("\n");
+    requireThat(answers.length===terms.length && answers.every(x=>x==="sat" || x==="unsat"),
+      "Incomplete caller wait check");
+    return {script,answers};
+  }
+  let facts = fixed(plan,model.snapshot,context,state);
+  for (let round=0; round<limits.rounds; round++) {
+    const {answers:[exit,...changed]} = ask(questions(model,facts).violations);
+    if (exit==="sat") return;
+    if (changed.includes("sat")) {
+      facts = facts.filter((_,i)=>changed[i]==="unsat");
+      continue;
+    }
+    // Equality makes the weaker exclusions on that value redundant.
+    facts = facts.filter(f=>f.equal || !facts.some(g=>g.equal && g.key===f.key));
+    if (facts.length) {
+      const trials = [[],...facts.slice(0,8).map(f=>[f])];
+      const q = ask(trials.map(fs=>or(questions(model,fs).violations)));
+      facts = trials[q.answers.indexOf("unsat")] ?? facts;
+    }
+    const {active,violations} = questions(model,facts);
+    const {script,answers} = ask([...active,or(violations)],
+      "; One assignment per caller handler, then any exit, new work or broken premise.\n");
+    if (answers.at(-1)!=="unsat" || answers.slice(0,-1).includes("unsat")) return;
+    return {script,callers:model.callers,facts:facts.map(({key,value,equal})=>({key,value,equal})),
+      proof:{digest:hash(script),expected:answers}};
+  }
+}
+
+function includes(facts,{context,state}) {
+  return facts.every(f=>{
+    const v = observed({start:context,saved:state.value},f.key);
+    return typeof v===typeof f.value && (v===f.value)===f.equal;
+  });
+}
+
+function stopped(run,frame,rows) {
+  const db = run.store.db;
+  requireThat(idle(frame) && run.wake().kind==="Blocked" &&
+    !rows.some(r=>r.status==="Pending" || r.status==="Dispatched") &&
+    !db.prepare("SELECT 1 FROM timers WHERE status='Active'").get() &&
+    !db.prepare("SELECT 1 FROM deferred_inbox").get(),"Instance has other work");
+}
+
+// Replay the caller as well as the prefix. A proof is about the idle
+// snapshot *before* that input. A successful call supplies a real witness
+// that the state and at least one of its handlers can be reached.
+async function replay(p,fresh,path,tag,closed) {
+  return scriptedRun(fresh,async run=>{
+    let frame, rows, before;
+    const issued = [];
+    for (const [i,raw] of path.entries()) {
+      // The sampler can propose an immediate timeout. Use the real
+      // claim and deadline, then recheck the resulting stored values.
+      let atMs = Math.max(raw.atMs,frame?.now ?? 0);
+      if (raw.event?.kind.endsWith("::TimedOut")) {
+        const id = raw.event.attemptId;
+        const cmd = frame.pending.find(c=>c.attemptId===id);
+        requireThat(cmd,"Missing command before timeout");
+        const sent = run.calls.find(c=>c.attemptId===id)?.atMs ?? frame.now;
+        atMs = sent+cmd.timeoutMs;
+        requireThat(Number.isSafeInteger(atMs),"Unsafe timeout date");
+      }
+      const input = {...raw,atMs};
+      if (i===path.length-1) {
+        stopped(run,frame,rows);
+        const event = input.event.kind;
+        requireThat(frame.state.tag===tag && p.machine.inputs.events.has(event) &&
+          Object.hasOwn(p.machine.source.states[tag].on,event),"Not a handled caller");
+        before = {state:run.state(),context:run.store.getContext("sample")};
+      }
+      const next = decision(p,frame,input);
+      requireThat(next.frame,"Invalid input");
+      await commitStep(run,{input,...next});
+      frame = next.frame;
+      rows = checkCommands(run,issued,next);
+      requireThat(same(run.state(),frame.state) && same(run.store.getContext("sample"),frame.context),
+        "Stored state or context differs");
+    }
+    const n = run.trace.length;
+    await run.finish(true);
+    requireThat(n===run.trace.length,"A late answer committed");
+    const pending = rows.filter(r=>r.status==="Pending" || r.status==="Dispatched").map(c=>c.kind);
+    const timers = run.store.db.prepare("SELECT name FROM timers WHERE status='Active' ORDER BY timer_id").all().map(t=>t.name);
+    requireThat(same(pending,frame.pending.map(c=>c.kind)) && same(timers,frame.timers.map(t=>t.name)),
+      "SQLite work differs from proposed result");
+    const waiting = frame.state.tag===tag && !pending.length && !timers.length;
+    requireThat(waiting===closed,"Caller changed the proposed result");
+    if (waiting) stopped(run,frame,rows);
+    return {before,trace:run.trace,calls:run.calls,after:{state:run.state(),pending,timers}};
+  },{startMs:path[0].atMs});
+}
+
+export function callerExits(p,work) {
+  if (p.machine.local || work?.status!=="proved" || work.digest!==p.info.digest) return;
+  const eligible = work.gaps.filter(g=>g.callers.length);
+  if (!eligible.length) return;
+  const tags = new Map(eligible.slice(0,limits.tags).map(g=>
+    [g.tag,{...g,still:new Map(),leaves:[]}]));
+  const skips = new Set();
+  if (tags.size<eligible.length) skips.add("tags");
+  function observe(before,after,path) {
+    const row = tags.get(before?.state.tag);
+    if (!row || !idle(before) || !row.callers.includes(path.at(-1).event?.kind)) return;
+    if (path.length>limits.steps) { skips.add("steps"); return; }
+    if (path.some(i=>i.event?.kind.endsWith("::UncertainCrash"))) { skips.add("crash"); return; }
+    let paths = row.leaves;
+    if (after.state.tag===row.tag && idle(after)) {
+      const key = JSON.stringify([before.state,before.context]);
+      let candidate = row.still.get(key);
+      if (!candidate) {
+        if (row.still.size>=limits.samples) { skips.add("samples"); return; }
+        candidate = {before,paths:[]};
+        row.still.set(key,candidate);
+      }
+      paths = candidate.paths;
+    }
+    if (paths.length<limits.histories) paths.push(path);
+  }
+  // A wide record can spend the entire value budget before its
+  // last flag ever changes. Keep the final caller input fixed. Try
+  // toggling one earlier Boolean and require a full replay as usual.
+  function otherFlags(probe,row,result) {
+    const path = row.leaves[0] ?? row.still.values().next().value?.paths[0];
+    if (!path || (row.leaves.length && row.still.size)) return;
+    const flips = new Map([[true,[false]],[false,[true]]]);
+    for (let i=path.length-2; i>=0; i--) {
+      if (path[i].event?.kind.endsWith("::TimedOut")) continue;
+      try {
+        for (const changed of substitutions([probe],path[i],flips)) {
+          if (result.flags>=limits.flags) { skips.add("flags"); return; }
+          result.flags++;
+          const next = path.with(i,changed);
+          let before,frame;
+          try {
+            for (const input of next) {
+              before = frame;
+              frame = decision(probe,before,input).frame;
+              if (!frame) break;
+            }
+          } catch (e) { skips.add(e.name); continue; }
+          if (frame && before?.state.tag===row.tag) observe(before,frame,next);
+        }
+      } catch (e) { skips.add(e.message.slice(0,100)); }
+    }
+  }
+  async function check(compiler,file,out) {
+    const result = {status:"sampled",digest:p.info.digest,bounds:limits,examined:0,flags:0,runs:0,rows:[],
+      scope:"One fresh instance at a replayed, unfinished wait. An exit changes tag, queues a request or arms a timer. A closed wait admits no such exit under any sequence of caller inputs.",
+      limits:"Trusts the checked source projection, generated code, SQLite semantics and Z3. Data and emitted notifications may still change. Prefixes use simulated time and hypothetical replies. Other histories, upgrades and local peers are outside this check."};
+    const until = performance.now()+limits.ms;
+    try {
+      const plan = inductionPlan(compiler,file,p.info.digest);
+      const probe = await enforcedProgram(compiler,file);
+      const fresh = await enforcedProgram(compiler,file,probe);
+      requireThat(probe.info.digest===p.info.digest,"Source changed before caller replay");
+      async function witness(row,paths,closed) {
+        for (const path of paths) {
+          if (result.runs>=limits.runs || performance.now()>=until) { skips.add("budget"); break; }
+          result.runs++;
+          try { return await replay(probe,fresh,path,row.tag,closed); }
+          catch (e) { skips.add(e.message.slice(0,100)); }
+        }
+      }
+      for (const source of tags.values()) {
+        const row = {tag:source.tag};
+        result.rows.push(row);
+        try {
+          otherFlags(probe,source,result);
+          if (source.leaves.length) row.exit = await witness(row,source.leaves,false);
+          for (const {before,paths} of source.still.values()) {
+            result.examined++;
+            let candidate = callerClosure(plan,p,before,until);
+            if (!candidate) continue;
+            const sample = await witness(row,paths,true);
+            if (!sample) continue;
+            if (!same(sample.before,{state:before.state,context:before.context})) {
+              candidate = callerClosure(plan,p,sample.before,until);
+              if (!candidate) continue;
+            }
+            const {script,proof,facts,callers} = candidate;
+            if (!includes(facts,sample.before) ||
+                !includes(facts,{state:sample.after.state,context:sample.before.context}) ||
+                (row.exit && includes(facts,row.exit.before))) {
+              result.status="disagreement";
+              result.disagreement={check:"caller wait",tag:row.tag,facts,sample,exit:row.exit,
+                reason:"A guarded SQLite run contradicted the caller wait proof in "+row.tag};
+              result.skipped=[...skips];
+              return result;
+            }
+            if (out) {
+              proof.file = "caller-wait-"+(result.rows.length-1)+".smt2";
+              writeFileSync(join(out,proof.file),script,{flag:"wx"});
+            }
+            row.closed = {facts,callers,proof,sample};
+            break;
+          }
+        } catch (e) { skips.add(e.message.slice(0,120)); }
+      }
+    } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
+    result.skipped = [...skips];
+    return result;
+  }
+  return { observe,check };
+}
+
+function conditions(row) {
+  return row.closed.facts.map(f=>f.key+(f.equal ? " = " : " ≠ ")+JSON.stringify(f.value)).join(", ");
+}
+
+function another(row) {
+  const {facts}=row.closed;
+  const {before:{state,context:start},trace,after} = row.exit;
+  const other = facts.map(f=>f.key+" = "+JSON.stringify(observed({start,saved:state.value},f.key))).join(", ");
+  const changed = other && other.length<=96 ? " with "+other : "";
+  const effect = after.state.tag!==row.tag ? "entered "+after.state.tag :
+    after.pending.length ? "queued "+after.pending[0] : "armed "+after.timers[0];
+  return "In another run"+changed+", "+trace.at(-1).event+" "+effect+".";
+}
+
+export function callerWaitText(row,example=false) {
+  const fixed = conditions(row);
+  const detail = fixed && fixed.length<=96 ? " with "+fixed : "";
+  const text = "SQLite reached idle state "+row.tag+detail+". From there, no sequence of caller inputs ("+
+    row.closed.callers.join(", ")+") can leave this state, queue a request or set a timer.";
+  return example && row.exit ? text+" "+another(row) : text;
+}
+
+export function callerWaitLines(work) {
+  const exits = work?.callerExits;
+  const row = exits?.status==="sampled" && exits.rows.find(r=>r.closed);
+  if (!row) return [];
+  const fixed = conditions(row);
+  const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";
+  const lines = ["Idle in "+row.tag+detail+". No series of calls can leave this state, queue a request or set a timer."];
+  if (row.exit) lines.push(another(row));
+  return lines;
+}
