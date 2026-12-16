@@ -3,6 +3,7 @@
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { wireKey } from "./load.mjs";
 import { examples, distinct } from "./sample-values.mjs";
+import { tagSlot } from "./induction-logic.mjs";
 
 export const inputValues = 4;
 export const fault = e => e instanceof ArithmeticError || e instanceof RefinementError || e instanceof ProtocolError;
@@ -14,7 +15,7 @@ export function substitute(seed, fields, roles) {
   let value = seed;
   // Choose outer constructors before filling their payloads. Inactive
   // slots are arbitrary model values and must not leak into the event.
-  const order = key => key.split(".").length * 2 - Number(/\.#is(Some|Ok)$/.test(key));
+  const order = key => key.split(".").length * 2 - Number(tagSlot(key));
   const entries = Object.entries(fields);
   if (entries.some(([k]) => k.includes("#"))) entries.sort(([a],[b]) => order(a)-order(b));
   for (const [name, v] of entries) {
@@ -27,8 +28,14 @@ export function substitute(seed, fields, roles) {
         const tag = part === "#isSome" ? (v ? "Some" : "None") : (v ? "Ok" : "Err");
         return obj?.tag === tag ? obj : { tag };
       }
+      if (part.startsWith("#is_")) {
+        // Other arms have false indicators, never replacement values.
+        const tag = part.slice(4);
+        return !v || obj?.tag === tag ? obj : { tag };
+      }
       if (part.startsWith("#")) {
-        if (obj?.tag !== part.slice(1)) return obj;
+        const tag = part.startsWith("#as_") ? part.slice(4) : part.slice(1);
+        if (obj?.tag !== tag) return obj;
         return { tag: obj.tag, value: replace(obj.value,at+1) };
       }
       const key = wireKey(part);

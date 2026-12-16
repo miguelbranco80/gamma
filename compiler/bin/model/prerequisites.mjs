@@ -1,7 +1,7 @@
 // A necessary condition on one decision. Group all the ways to enter
 // that state or queue that operation in the same handler. One path is
 // enough to refute a proposed condition. No evidence of sufficiency.
-import { and, or, compact, holds, invariant, numeric } from "./induction-logic.mjs";
+import { and, or, compact, holds, invariant, numeric, tagSlot } from "./induction-logic.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 
 const limit = { names: 12, guesses: 6000, steps: 1024 };
@@ -9,13 +9,13 @@ const limit = { names: 12, guesses: 6000, steps: 1024 };
 function* guesses(fields, numbers) {
   for (const [i, [a, type]] of fields.entries()) {
     if (type === "Bool") for (const b of [true, false]) yield { a, op: "==", b };
-    if (/\.#is(Some|Ok)$/.test(a)) continue;
+    if (tagSlot(a)) continue;
     if (numeric(type)) for (const b of numbers) {
       if (b > 0 || type !== "Nat") yield { a, op: ">=", b };
       yield { a, op: "<=", b };
     }
     for (const [b, ty] of fields.slice(i + 1)) {
-      if (/\.#is(Some|Ok)$/.test(b)) continue;
+      if (tagSlot(b)) continue;
       if (ty !== type && !(numeric(type) && numeric(ty))) continue;
       for (const op of ["==", "!="]) yield { a, op, b };
       if (type === "Bool") for (const op of ["or", "orNot"]) yield { a, op, b };
@@ -52,8 +52,9 @@ function compress(facts, known) {
 export function activePayload(vars,keys,claim) {
   const selected = new Set();
   for (const k of keys) if (typeof k === "string") {
-    for (const part of k.matchAll(/\.#(Some|Ok|Err)(?=\.|$)/g)) {
-      const test = vars[k.slice(0,part.index) + (part[1] === "Some" ? ".#isSome" : ".#isOk")];
+    for (const part of k.matchAll(/\.#(Some|Ok|Err|as_(\w+))(?=\.|$)/g)) {
+      const tag = part[2] ? ".#is_" + part[2] : part[1] === "Some" ? ".#isSome" : ".#isOk";
+      const test = vars[k.slice(0,part.index) + tag];
       if (!test) return "false";
       selected.add(part[1] === "Err" ? "(not " + test + ")" : test);
     }

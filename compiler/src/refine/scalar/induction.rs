@@ -22,9 +22,10 @@ use crate::{
 use std::collections::BTreeMap;
 
 type Shape = BTreeMap<String, String>;
+const SLOT_LIMIT: usize = 64;
 
-fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
-    // Keep ordinary aliases transparent when projecting a record argument.
+fn declaration<'a>(p: &'a Program, name: &str) -> Option<&'a TypeDecl> {
+    // Keep ordinary aliases transparent when projecting a record or sum.
     // Refined and generic aliases need separate admission semantics.
     let mut current = name;
     for _ in 0..=12 {
@@ -32,12 +33,12 @@ fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
             .chain(&p.imported_modules)
             .flat_map(|m| &m.types)
             .filter(|d| match d {
-                TypeDecl::Record { name, .. } | TypeDecl::Alias { name, .. } => name == current,
-                _ => false,
+                TypeDecl::Record { name, .. } | TypeDecl::Enum { name, .. }
+                | TypeDecl::Alias { name, .. } => name == current,
             });
         let (Some(definition), None) = (definitions.next(), definitions.next()) else { return None };
         match definition {
-            TypeDecl::Record { fields, .. } => return Some(fields),
+            TypeDecl::Record { .. } | TypeDecl::Enum { .. } => return Some(definition),
             TypeDecl::Alias { base, refinement: None, .. } if base.args.is_empty() => {
                 current = &base.name;
             }
@@ -45,6 +46,11 @@ fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
         }
     }
     None
+}
+
+fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
+    let TypeDecl::Record { fields, .. } = declaration(p, name)? else { return None };
+    Some(fields)
 }
 
 fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a FnDecl> {
@@ -56,36 +62,45 @@ fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a F
 // Only validated primitive domains are assumed. Ignoring an alias's
 // refinement increases the set of values to check. Keep source spellings
 // until the independent replay reads a generated TypeScript field.
-fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
+fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, named: bool) {
     // Keep the same record depth whether or not the path passes through
-    // an Option or Result. A plain saved.head.payment.operation should
+    // a variant. A plain saved.head.payment.operation should
     // be available whenever saved.tail.#Some.payment.operation would be.
-    if depth > 4 || out.len() >= 64 {
+    if depth > 4 || out.len() >= SLOT_LIMIT {
         return;
     }
     if !ty.args.is_empty() {
-        variants::slots(p, out, key, ty, depth);
+        variants::slots(p, out, key, ty, depth, named);
     } else if super::kind(p, &ty.name).is_ok() {
         out.insert(key.into(), ty.name.clone());
     } else if let Some(fields) = record(p, &ty.name) {
         for f in fields {
-            component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1);
+            component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1, named);
         }
+    } else if named {
+        variants::slots(p, out, key, ty, depth, named);
     }
 }
 
-fn shape(p: &Program, key: &str, payload: &VariantPayload) -> Shape {
+fn components(p: &Program, roots: Vec<(String, &TypeRef)>, depth: u8) -> Shape {
     let mut out = Shape::new();
-    match payload {
-        VariantPayload::Unit => {}
-        VariantPayload::Single(ty) => component(p, &mut out, key, ty, 0),
-        VariantPayload::Fields(fields) => {
-            for f in fields {
-                component(p, &mut out, &format!("{key}.{}", f.name), &f.ty, 1);
-            }
+    // Spend only spare slots on named sums. A wide enum at the start
+    // of a record must not displace a previously projected sibling.
+    for named in [false, true] {
+        for (key, ty) in &roots {
+            component(p, &mut out, key, ty, depth, named);
         }
     }
     out
+}
+
+fn shape(p: &Program, key: &str, payload: &VariantPayload) -> Shape {
+    match payload {
+        VariantPayload::Unit => Shape::new(),
+        VariantPayload::Single(ty) => components(p, vec![(key.into(), ty)], 0),
+        VariantPayload::Fields(fields) => components(p, fields.iter()
+            .map(|f| (format!("{key}.{}", f.name), &f.ty)).collect(), 1),
+    }
 }
 
 fn object<'a>(entries: impl Iterator<Item = (&'a String, &'a String)>) -> String {
@@ -212,6 +227,7 @@ impl Plan<'_> {
             domains.push(self.q.domain(self.p, evaluations::base(self.p, ty), &v)?);
             env.insert(name.clone(), v);
         }
+        domains.extend(variants::domains(&env));
         Ok((env, domains))
     }
 
@@ -339,7 +355,7 @@ impl Plan<'_> {
                     ..
                 } => {
                     let mut fields = Env::new();
-                    let mut outgoing = Shape::new();
+                    let mut roots = vec![];
                     let mut timing = String::new();
                     for arg in args {
                         if !local && matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
@@ -355,9 +371,10 @@ impl Plan<'_> {
                             continue;
                         }
                         let key = format!("sent.{}", arg.param.name);
-                        component(self.p, &mut outgoing, &key, &arg.param.ty, 0);
+                        roots.push((key.clone(), &arg.param.ty));
                         fields.extend(self.value(&key, &route.env, arg.value));
                     }
+                    let outgoing = components(self.p, roots, 0);
                     let kind = if *local {
                         "local"
                     } else if *readonly {
@@ -366,11 +383,12 @@ impl Plan<'_> {
                         "write"
                     };
                     route.sends.push(format!(
-                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}},"shape":{{{}}}{timing}}}"#,
+                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}},"shape":{{{}}},"slots":{{{}}}{timing}}}"#,
                         string(key),
                         string(guard),
                         terms(&fields),
-                        primitives(self.p, &outgoing)
+                        primitives(self.p, &outgoing),
+                        types(self.p, &outgoing, true)
                     ));
                     if let Some(name) = bind {
                         clear(&mut route.env, name);
@@ -512,9 +530,7 @@ impl Plan<'_> {
             }
         } else {
             for f in &self.p.machine.as_ref().unwrap().init.params {
-                let key = format!("init.{}", f.name);
-                component(self.p, &mut inputs, &key, &f.ty, 0);
-                bindings.push((key, &f.name));
+                bindings.push((format!("init.{}", f.name), &f.name));
             }
         }
         inputs.insert("now".to_string(), "Instant".to_string());
@@ -570,10 +586,11 @@ fn build(
         .iter()
         .find(|s| s.version == p.version)
         .ok_or("Missing schema")?;
-    let mut context = Shape::new();
-    for f in &machine.decl.params {
-        component(p, &mut context, &format!("start.{}", f.name), &f.ty, 0);
-    }
+    let start = machine.decl.params.iter().map(|f| (format!("start.{}", f.name), &f.ty));
+    let init = machine.decl.init.params.iter().map(|f| (format!("init.{}", f.name), &f.ty));
+    let initial = components(p, start.chain(init).collect(), 0);
+    let context = initial.iter().filter(|(k, _)| k.starts_with("start."))
+        .map(|(k, v)| (k.clone(), v.clone())).collect::<Shape>();
     let mut events: BTreeMap<_, _> = p.events.iter().map(|e| (e.tag.clone(), &e.payload)).collect();
     for ext in &p.externals {
         for op in &ext.ops {
@@ -606,7 +623,7 @@ fn build(
         ));
         saved.insert(&s.tag, fields);
     }
-    plan.handler(&context, None, machine.decl.init.line, &machine.initial)?;
+    plan.handler(&initial, None, machine.decl.init.line, &machine.initial)?;
     for state in &machine.states {
         let source = saved.get(&state.source.state_tag).ok_or("Missing state schema")?;
         for r in &state.reactions {

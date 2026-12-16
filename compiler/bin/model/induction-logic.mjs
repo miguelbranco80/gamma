@@ -5,6 +5,7 @@ export const or = xs => xs.length ? "(or " + xs.join(" ") + ")" : "false";
 const number = x => x < 0 ? "(- " + -x + ")" : String(x);
 
 export const numeric = type => ["Nat", "Int"].includes(type);
+export const tagSlot = k => /\.#is(?:Some|Ok|_\w+)$/.test(k);
 const value = (vars, key) => typeof key === "string" ? vars[key] : number(key);
 
 // All SMT names and terms come from the compiler or a sequence number.

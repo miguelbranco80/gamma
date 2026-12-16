@@ -48,6 +48,9 @@ function shared(a, b, translate, gaps) {
 }
 
 function difference(a, b, x, y, translate, gaps, views) {
+  // Only this search compares hidden slots, guarded by all enclosing
+  // constructors below. Keep them out of unconditional scalar facts.
+  const projected = s => ({ ...s.shape, ...s.slots });
   function fields(prev, next, shape, other) {
     const diffs = [];
     for (const [k,v] of Object.entries(prev)) {
@@ -80,7 +83,7 @@ function difference(a, b, x, y, translate, gaps, views) {
     const q = b.sends[i];
     if (p.operation !== q.operation || p.kind !== q.kind) effects.push("true");
     else {
-      const changes = fields(p.fields, q.fields, p.shape, q.shape);
+      const changes = fields(p.fields, q.fields, projected(p), projected(q));
       // The runner consumes these arguments outside the request body.
       // Target a different clock or timeout only when both commands run.
       for (const field of ["safeUntil","timeout"]) {
@@ -96,7 +99,7 @@ function difference(a, b, x, y, translate, gaps, views) {
   }
   // Private state and route changes are only search hints. Two identical
   // views over different terminal tags need not be distinguishable.
-  const values = fields(a.updates,b.updates,x.shape,y.shape);
+  const values = fields(a.updates,b.updates,projected(x),projected(y));
   const terminal = x.terminal || y.terminal;
   if (a.to !== b.to || a.entered !== b.entered || x.terminal !== y.terminal) values.push("true");
   if (!effects.length && !values.length) return;

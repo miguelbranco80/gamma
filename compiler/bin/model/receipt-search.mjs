@@ -28,6 +28,11 @@ function field(root,key) {
   for (const k of key.split(".").slice(1)) {
     if (value===undefined) return;
     if (k==="#isSome" || k==="#isOk") return value?.tag===k.slice(3);
+    if (k.startsWith("#is_")) return value?.tag===k.slice(4);
+    if (k.startsWith("#as_")) {
+      value = value?.tag===k.slice(4) ? value.value : undefined;
+      continue;
+    }
     value = k.startsWith("#") ? value?.tag===k.slice(1) ? value.value : undefined : value?.[wireKey(k)];
   }
   return value;

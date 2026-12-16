@@ -485,3 +485,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 416. [Who owns the room?](2026-12-16-who-owns-the-room.md) two submissions make the same lookup and receive the same answer.
 417. [The order finished but the read failed](2026-12-16-the-order-finished-but-the-read-failed.md) a public calculation can fail after a successful commit.
 418. [Which values can a fresh run store?](2026-12-16-which-values-can-a-fresh-run-store.md) a stored value can be outside the current program’s writes.
+419. [Which destination did we save?](2026-12-16-which-destination-did-we-save.md) payout and the scheduler remember the choice through cleanup.

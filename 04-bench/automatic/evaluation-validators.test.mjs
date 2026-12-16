@@ -119,8 +119,14 @@ test("a repaired draft and an inactive payload have no failing validator", async
   await probe(t,framed("Result<Delta,String>",'enter Applied(if saved == 17 { Err("zero") } else { Ok(saved - 17) })'),{valid:true});
 });
 
-test("an unrepresented named tag cannot be listed as a checked active payload",async t=>{
-  await probe(t,framed("Named","let value = Set(saved-17) enter Applied(value)"),{unsupported:true});
+test("a named constructor carried through a let checks only the selected payload",async t=>{
+  const source = framed("Named","let value = Set(saved-17) enter Applied(value)");
+  const hit = await probe(t,source);
+  assert.equal(hit.target.label,"Applied.Set");
+  await probe(t,source.replace("= Set(saved-17)", "= if saved == 17 { Skip } else { Set(saved-17) }"),{valid:true});
+  // An incomplete tag set must still surface an unsupported obligation.
+  const wide = Array.from({length:64},(_,i)=>"Case"+i).join(" | ");
+  await probe(t,source.replace("| Skip","| "+wide),{unsupported:true});
 });
 
 test("an anonymous state update, emit and send must pass their destination schemas",async t=>{

@@ -69,7 +69,17 @@ test("conditional string and unreachable value checks stay separate from proved 
   assert.equal(r.evaluation.counts.proved, 0);
   assert.equal(r.evaluation.sites[0].text.copies, 1);
   assert.equal(r.evaluation.sites[0].text.fixed, 1);
-  const opaque = check(program("enter End(match n { Small => 1 Large => 0 })", "Size", "type Size = Small | Large"));
+  const selection = "enter End(match n { Small => 1 Large => 0 })";
+  const size = "type Size = Small | Large";
+  const direct = check(program(selection,"Size",size));
+  assert.deepEqual(labels(direct), [["End","proved"]]);
+  assert.ok(direct.evaluation.proof);
+  assert.deepEqual(labels(check(program(selection.replace("Large => 0","Large => 1 / 0"),"Size",size))),
+    [["End","open"]]);
+  // A tag beyond the record projection limit still cannot justify a proof.
+  const boxes = ["Size","A","B","C","D"].map((ty,i)=>"type "+"ABCDE"[i]+" { item: "+ty+" }");
+  const opaque = check(program(selection.replace("match n","match n"+".item".repeat(5)),
+    "E",[size,...boxes].join("\n")));
   assert.deepEqual(labels(opaque), [["End","unsupported"]]);
   assert.equal(opaque.evaluation.proof, undefined);
   const empty = check(program("enter End(1 / (n - n))", "Never", "type Never = Int where self > 4 && self < 4"));

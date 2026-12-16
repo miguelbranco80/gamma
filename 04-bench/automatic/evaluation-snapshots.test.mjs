@@ -120,11 +120,23 @@ view v1 -> Int { Done(r) => match r { Fixed => 4 Quote(n) => 100 / n } }`;
   const safe = await setup(t,code.replace("100 / n","if n == 0 { 0 } else { 100 / n }"));
   assert.equal(safe.report.counts.proved,1);
 
-  // A computed enum is outside this direct projection fragment.
+  // A nested enum still needs every declared choice even if this
+  // machine's fresh start always constructs Fixed.
   const nested = code.replace("states v1","type Box { choice: ResultTag }\nstates v1")
     .replace("Done(ResultTag)","Done(Box)").replace("Done(Fixed)","Done(Box { choice:Fixed })")
     .replace("match r {","match r.choice {");
-  const opaque = await setup(t,nested);
+  const box = await setup(t,nested);
+  assert.equal(box.report.counts.open,1);
+  const quote = {tag:"Done",value:{choice:state.value}};
+  box.bindings.valuationMachine.protocol.state(1,quote);
+  assert.throws(()=>box.bindings.valuationViews.v1(quote),ArithmeticError);
+  const repaired = await setup(t,nested.replace("100 / n","if n == 0 { 0 } else { 100 / n }"));
+  assert.equal(repaired.report.counts.proved,1);
+  assert.equal(repaired.bindings.valuationViews.v1(quote),0);
+
+  const tags = Array.from({length:64},(_,i)=>"Tag"+i);
+  const opaque = await setup(t,nested.replace("Fixed | Quote","Fixed | "+tags.join(" | ")+" | Quote")
+    .replace("Fixed => 4", "Fixed => 4 "+tags.map(tag=>tag+" => 4").join(" ")));
   assert.equal(opaque.report.counts.unsupported,1);
   assert.equal(opaque.report.proof,undefined);
 });

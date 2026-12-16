@@ -209,7 +209,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Amounts hidden by match arms (`6c03f9e`).** Both [frozen comparisons](04-bench/auto-holdout/measure/README.md) missed the exact stock case. [Tag and payload tracking](04-bench/automatic/variants.test.mjs) now finds the changed slip. Conditional payload facts must prove the corresponding constructor is present.
 - [x] **Computed matches in helpers.** (`6e72f8b`) [Pure expressions](04-bench/automatic/pure-matches.test.mjs) now preserve selected tags and eager checks through supported local and imported functions.
-- [ ] **Opaque matches.** Large values, custom variants and some nested expressions can still hide a match choice.
+- [ ] **Opaque matches.** [Named variants](04-bench/automatic/README.md#which-destination-did-we-save) now preserve the saved choices in payout and the scheduler. A large set of alternatives, ambiguous constructors, deep fields and some computed expressions can still hide the choice.
 - [x] **The reported limit can come from an unrelated literal.** (`9c44f81`) [Numeric proposals](04-bench/automatic/numeric-thresholds.test.mjs) recover 2,913 instead of 18, compare saved fields and check signed offsets on every decision.
 - [ ] **Is this bound ever attained?** The proof can allow a lower endpoint rejected by a validator. A loose bound may still be useful. An executable example at the endpoint needs a separate test.
 

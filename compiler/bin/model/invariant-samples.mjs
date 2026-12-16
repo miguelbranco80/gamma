@@ -13,6 +13,8 @@ export function observed(vars, field) {
   return path.reduce((x, k) => {
     if (k === "#isSome") return x?.tag === "Some" ? true : x?.tag === "None" ? false : undefined;
     if (k === "#isOk") return x?.tag === "Ok" ? true : x?.tag === "Err" ? false : undefined;
+    if (k.startsWith("#is_")) return typeof x?.tag === "string" ? x.tag === k.slice(4) : undefined;
+    if (k.startsWith("#as_")) return x?.tag === k.slice(4) ? x.value : undefined;
     if (k.startsWith("#")) return x?.tag === k.slice(1) ? x.value : undefined;
     return Object.hasOwn(x ?? {}, wireKey(k)) ? x[wireKey(k)] : undefined;
   }, vars[role]);

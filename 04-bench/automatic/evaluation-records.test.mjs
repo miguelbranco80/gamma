@@ -81,7 +81,8 @@ machine Destination(n: Int) {
 test("a helper’s known named variant checks its active payload and eager arguments",async t => {
   const drain = setup(t,stripped("04-bench/exp2-payout/tests/fixtures/drain.gamma"));
   assert.equal(drain.sites.find(s => s.label === "Draining.target").status,"proved");
-  assert.ok(drain.proof.gaps.some(x => x.includes("Unknown match arm")));
+  assert.deepEqual(drain.proof.gaps,[]);
+  assert.deepEqual(drain.proof.states.filter(s=>s.excluded).map(s=>s.tag),["Cancelled"]);
   assert.equal(setup(t,answer.replace("Destination(n: Int)","Destination(n: Fine)")).sites[0].status,"proved");
   const invalid = setup(t,answer);
   assert.equal(invalid.sites[0].status,"open");

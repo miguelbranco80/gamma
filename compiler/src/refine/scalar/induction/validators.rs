@@ -69,10 +69,10 @@ fn needed<'a>(
                     needed(p, &field.ty, &format!("{path}.{}", field.name), work, out)?;
                 }
             } else if let Some(choices) = variants::named(p, name) {
-                // An indirect named sum has no tag slots. A constrained
-                // payload still needs a visible unsupported obligation.
+                // Keep every obligation even if the projection budget
+                // could not represent the tag or its payload.
                 for arm in choices {
-                    let name = format!("{path}.#choice.{}", arm.tag);
+                    let name = format!("{path}.#as_{}", arm.tag);
                     match &arm.payload {
                         VariantPayload::Unit => {}
                         VariantPayload::Single(t) => needed(p, t, &name, work, out)?,
@@ -93,8 +93,7 @@ fn needed<'a>(
 }
 
 // A helper validates its declared result before returning. The eager
-// expression check already includes that check, including named variants
-// whose tags cannot otherwise be projected through an intermediate value.
+// expression check already includes that check.
 fn checked_result(p: &Program, expr: &Expr, target: &TypeRef) -> bool {
     fn same(a: &TypeRef, b: &TypeRef) -> bool {
         a.name == b.name
@@ -169,7 +168,7 @@ impl Plan<'_> {
                 continue;
             }
             let path = key[ROOT.len()..]
-                .replace(".#choice.", ".")
+                .replace(".#as_", ".")
                 .replace(".#", ".");
             let label = format!("{label}{path}");
             let test = variants::active(&values, &key);

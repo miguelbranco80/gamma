@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash, requireThat } from "./load.mjs";
-import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
+import { and, or, numeric, holds, compact, invariant, tagSlot } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
 import { requestLimits } from "./request-limits.mjs";
 import { evaluations } from "./evaluations.mjs";
@@ -141,14 +141,17 @@ function prepare(plan) {
     if (op.used) header += "(declare-const h" + i + " Int)\n";
   }
   const numbers = thresholds(plan);
-  const states = new Map();
+  const states = new Map(), named = [];
   let guesses = 0;
   for (const { tag, shape, slots } of plan.states) {
     const facts = candidates(plan.context, shape, operations, numbers);
     // Only an outer tag can be read unconditionally. A nested tag or
     // payload is meaningful only on paths selecting its constructor.
     for (const a of Object.keys(slots ?? {})) {
-      if (/^[^#]+\.#is(Some|Ok)$/.test(a)) for (const b of [true,false]) facts.push({ a, op:"==", b });
+      if (tagSlot(a) && a.indexOf("#") === a.lastIndexOf("#")) {
+        if (a.includes(".#is_")) named.push({ tag, a });
+        else for (const b of [true,false]) facts.push({ a, op:"==", b });
+      }
       // The witness plan also asks if a particular terminal result can
       // be ruled out. Missing projections discard this fact as usual.
       if (a.startsWith("saved.#returns.")) facts.push({ a, op:"==", b:false });
@@ -169,6 +172,15 @@ function prepare(plan) {
       states.get(tag).facts.push(fact);
       guesses++;
     }
+  }
+  // A large sum repeated across many states must not displace the
+  // original vocabulary or prevent certification of the whole model.
+  let skippedTags = 0;
+  for (const { tag, a } of named) {
+    if (!incoming.has(tag)) continue;
+    if (guesses + 2 > caps.facts) { skippedTags++; continue; }
+    for (const b of [true,false]) states.get(tag).facts.push({ a, op:"==", b });
+    guesses += 2;
   }
   for (const [j, step] of steps.entries()) {
     const { h, r } = step;
@@ -192,7 +204,8 @@ function prepare(plan) {
     }
     Object.assign(step, { pre, post, guard: and(assumptions), id: "s" + j });
   }
-  return { header, states, steps, operations, numbers, guesses, hints, terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
+  return { header, states, steps, operations, numbers, guesses, hints, skippedTags,
+    terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
 }
 
 // Initially even "this state cannot occur" is a conjecture. Seed the
@@ -306,6 +319,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
   }
   model.rules = statesOnly ? [] : prerequisites(model, check, stats);
   const gaps = [...plan.gaps];
+  if (model.skippedTags) gaps.push("Skipped " + model.skippedTags + " constructor tests at the state fact limit");
   if (stats.unresolved) gaps.push("Some state conjectures were unresolved and discarded.");
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");

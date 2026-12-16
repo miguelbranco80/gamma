@@ -2,7 +2,7 @@
 //! value separate from its projections. Reading one field, ignoring an
 //! argument, or selecting a constant result cannot erase eager work.
 use super::{and, clear, copy, name, record, variants, Env, Kind, Plan, Value};
-use crate::ast::{Expr, Program, TransitionPayload, TypeRef, VariantPayload};
+use crate::ast::{Expr, ExprMatchArm, Program, TransitionPayload, TypeRef, VariantPayload};
 use crate::codegen_ts::to_camel;
 mod equality;
 mod replacement;
@@ -51,12 +51,8 @@ fn ite(test: &str, yes: &str, no: &str) -> String {
 pub(super) fn absent(fields: &Env, key: &str) -> bool {
     key.match_indices(".#").any(|(i, _)| {
         let arm = key[i + 2..].split('.').next().unwrap();
-        let Some((tag, positive)) = variants::tag(arm) else {
-            return false;
-        };
-        fields
-            .get(&format!("{}.{tag}", &key[..i]))
-            .is_some_and(|v| v.kind == Kind::Boolean && v.term == (!positive).to_string())
+        variants::bit(fields, &key[..i], arm)
+            .is_some_and(|(v, positive)| v.term == (!positive).to_string())
     })
 }
 
@@ -136,6 +132,25 @@ impl Plan<'_> {
                         .map(|f| field(&f.name, &f.ty))
                         .collect::<Option<Vec<_>>>()?;
                     Some(and(&checks))
+                } else if let Some(arms) = variants::named(p, name) {
+                    let mut checks = Vec::new();
+                    for arm in arms {
+                        let path = format!("#as_{}", arm.tag);
+                        let bit = &fields.get(&format!("{key}.#is_{}", arm.tag))?.term;
+                        if bit == "false" {
+                            continue;
+                        }
+                        let check = match &arm.payload {
+                            VariantPayload::Unit => continue,
+                            VariantPayload::Single(t) => field(&path, t)?,
+                            VariantPayload::Fields(fs) => and(&fs
+                                .iter()
+                                .map(|f| field(&format!("{path}.{}", f.name), &f.ty))
+                                .collect::<Option<Vec<_>>>()?),
+                        };
+                        checks.push(ite(bit, &check, "true"));
+                    }
+                    Some(and(&checks))
                 } else {
                     self.q.domain(p, name, fields.get(key)?).ok()
                 }
@@ -151,8 +166,11 @@ impl Plan<'_> {
         let mut fields = Env::new();
         let keep = self.q.keep_known_tags;
         let known_tag = |key: &str, kind, term: &str| {
-            keep && kind == Kind::Boolean && matches!(term, "true" | "false")
-                && (key.ends_with(".#isOk") || key.ends_with(".#isSome"))
+            let slot = key.rsplit('.').next().unwrap();
+            let builtin = matches!(slot, "#isOk" | "#isSome");
+            kind == Kind::Boolean
+                && matches!(term, "true" | "false")
+                && (slot.starts_with("#is_") || builtin && (keep || key.contains(".#as_")))
         };
         let neutral = |key: &str, other: &Value| {
             // Under an absent parent either bit is a valid filler. For
@@ -245,9 +263,8 @@ impl Plan<'_> {
         })
     }
 
-    // Named sums do not have persistent scalar slots yet. For a helper
-    // that constructs a known arm, check its actual payload and return
-    // validator. Keep any later choice of arm unconstrained.
+    // A helper returning a known constructor can still validate its
+    // argument even if the whole sum exceeds the projection budget.
     fn returned(
         &mut self,
         p: &Program,
@@ -260,17 +277,23 @@ impl Plan<'_> {
             if let Some(choices) = variants::named(p, &ty.name) {
                 self.allowance(depth)?;
                 let d = depth + 1;
-                let safe = match body {
+                match body {
                     Expr::Variant { tag, payload, .. } => {
                         let variant = choices.iter().find(|v| v.tag == *tag)?;
-                        match (&variant.payload, payload) {
+                        let mut projection = variants::constructor_tags(p, ROOT, tag);
+                        let safe = match (&variant.payload, payload) {
                             (VariantPayload::Unit, TransitionPayload::Unit) => "true".into(),
                             (VariantPayload::Single(t), TransitionPayload::Expr(e)) => {
                                 let v = self.pure(p, env, e, d)?;
+                                if let Some((fields, path)) = &mut projection {
+                                    fields.extend(v.at(path));
+                                }
                                 and(&[v.safe, self.admits(p, t, &v.fields, ROOT, d)?])
                             }
                             _ => return None,
-                        }
+                        };
+                        let fields = projection.map(|(fields, _)| fields).unwrap_or_default();
+                        return Some(Evaluated { fields, safe });
                     }
                     Expr::If {
                         cond,
@@ -284,14 +307,10 @@ impl Plan<'_> {
                         }
                         let yes = self.returned(p, env, then_expr, ty, d)?;
                         let no = self.returned(p, env, else_expr, ty, d)?;
-                        and(&[test.ok, ite(&test.term, &yes.safe, &no.safe)])
+                        return Some(self.merge(test, yes, no));
                     }
-                    _ => return None,
-                };
-                return Some(Evaluated {
-                    fields: Env::new(),
-                    safe,
-                });
+                    _ => {}
+                }
             }
         }
         let value = self.pure(p, env, body, depth)?;
@@ -300,6 +319,44 @@ impl Plan<'_> {
             fields: value.fields,
             safe: and(&[value.safe, validated]),
         })
+    }
+
+    // A checked match is exhaustive. A missing flag prevents a pure
+    // evaluation, even when another arm happens to be projectable.
+    // Each body sees only its own binding. Test the scrutinee's safety
+    // once and evaluate the safety of only the selected body.
+    fn named_match(
+        &mut self,
+        p: &Program,
+        env: &Env,
+        input: Evaluated,
+        arms: &[ExprMatchArm],
+        depth: usize,
+    ) -> Option<Evaluated> {
+        let mut result = None;
+        for arm in arms.iter().rev() {
+            let bit = input.fields.get(&format!("{ROOT}.#is_{}", arm.tag))?;
+            if bit.kind != Kind::Boolean {
+                return None;
+            }
+            if bit.term == "false" {
+                continue;
+            }
+            let mut local = env.clone();
+            if let Some(binding) = &arm.binding {
+                clear(&mut local, binding);
+                let payload = format!("{ROOT}.#as_{}", arm.tag);
+                local.extend(copy(&input.fields, &payload, binding));
+            }
+            let body = self.pure(p, &local, &arm.body, depth)?;
+            result = Some(match result {
+                Some(other) => self.merge(bit.clone(), body, other),
+                None => body,
+            });
+        }
+        let mut result = result?;
+        result.safe = and(&[input.safe, result.safe]);
+        Some(result)
     }
 
     pub(super) fn pure(&mut self, p: &Program, env: &Env, expr: &Expr, depth: usize) -> Option<Evaluated> {
@@ -364,16 +421,17 @@ impl Plan<'_> {
                 Some(self.merge(test, a, b))
             }
             Expr::Variant { tag, payload, .. } => {
-                let (field, yes) = variants::tag(tag)?;
-                let mut fields = Env::from([(
-                    format!("{ROOT}.{field}"),
-                    super::super::atom(Kind::Boolean, yes.to_string()),
-                )]);
+                let (mut fields, path) = variants::constructor_tags(p, ROOT, tag)?;
                 let safe = match payload {
-                    TransitionPayload::Unit if tag == "None" => "true".into(),
+                    TransitionPayload::Unit if tag == "None" || variants::tag(tag).is_none() => "true".into(),
                     TransitionPayload::Expr(e) if tag != "None" => {
                         let inner = self.pure(p, env, e, d)?;
-                        fields.extend(inner.at(&format!("{ROOT}.#{tag}")));
+                        fields.extend(inner.at(&path));
+                        inner.safe
+                    }
+                    TransitionPayload::Fields(fs) if variants::tag(tag).is_none() => {
+                        let inner = self.object(p, env, None, fs, d)?;
+                        fields.extend(inner.at(&path));
                         inner.safe
                     }
                     _ => return None,
@@ -384,6 +442,13 @@ impl Plan<'_> {
                 scrutinee, arms, ..
             } => {
                 let input = self.pure(p, env, scrutinee, d)?;
+                let tags = input.fields.keys().filter(|k| k.starts_with("$.#is_")).count();
+                if tags > 0 {
+                    if tags != arms.len() {
+                        return None;
+                    }
+                    return self.named_match(p, env, input, arms, d);
+                }
                 if arms.len() != 2 {
                     return None;
                 }
