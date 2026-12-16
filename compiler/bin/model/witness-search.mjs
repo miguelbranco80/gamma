@@ -71,7 +71,7 @@ export async function search(compiler, file, p, term, witness) {
     try {
       const path=JSON.parse(JSON.stringify(next.path));
       const result=await committed({ ...plain,linear:p.linear },term,path,guided?model:undefined);
-      return { status:guided?"replayed":"other-execution",inputs:path.map(s=>s.input), ...result };
+      return { status:guided?"replayed":"other-execution", ...result };
     } catch (e) { row.firstFailure ??= e.message; }
   }
   // Never use matching state names as evidence that a view predicate held.

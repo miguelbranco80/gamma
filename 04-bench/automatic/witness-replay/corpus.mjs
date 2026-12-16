@@ -36,6 +36,7 @@ for (const [source,owner=source] of apps) {
     totals.local+=Number(!!w.local);
     if (["replayed","other-execution"].includes(w.status)) {
       assert.ok(w.observed.trace.length && w.proof.holds && w.proof.atoms.length);
+      assert.deepEqual(w.inputs,w.observed.trace.filter(t=>t.input).map(t=>({atMs:t.atMs,...t.input})));
     } else {
       assert.equal(w.proof,undefined);
       assert.ok(w.reason);

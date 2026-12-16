@@ -3,6 +3,7 @@
 import { pairs, controls, evidence as pairEvidence, histories } from "./pairs.mjs";
 import { controlArchive, modelCoverage, renderSummary } from "./evidence.mjs";
 import { policies, policyCoverage, windowOptions } from "./policies.mjs";
+import { examples, committedExamples } from "./witness-evidence.mjs";
 import { requireSends } from "./send-evidence.mjs";
 import { comparePolicies } from "./policy-graphs.mjs";
 import { requestEvidence } from "./request-evidence.mjs";
@@ -227,7 +228,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   const dest = path.join(out, "policy-" + name);
   const named = [...required, ...policy.required];
   const ok = gate("Owner policy " + name, gamma, "verify", file, "--policy", policy.file, "--out", dest,
-    ...requireSends(name), ...windowOptions(policy), ...[...named, ...Object.keys(policy.paths)].flatMap(key => ["--require", key]));
+    ...requireSends(name), ...windowOptions(policy), ...[...named, ...Object.keys(policy.paths), ...examples(policy)].flatMap(key => ["--require", key]));
   const report = JSON.parse(readFileSync(path.join(dest, "report.json"), "utf8"));
   if (!ok) {
     for (const d of report.diagnostics) annotate(d.file, d.line, d.code + " " + d.message);
@@ -235,7 +236,7 @@ function verifyPolicy({ name, file, required, rules, fair }, policy) {
   }
   const archived = createHash("sha256").update(readFileSync(path.join(dest, "owner.policy"))).digest("hex");
   const valid = modelCoverage({ name, file, required: named, rules, fair }, report).ok &&
-    policyCoverage(policy, report, archived) && archivedControl(dest, report);
+    policyCoverage(policy, report, archived) && committedExamples(policy, report) && archivedControl(dest, report);
   results.push({ name: "Owner evidence " + name, ok: valid, owner: name, states: report.distinctStates,
     checks: policy.required.length, paths: Object.keys(policy.paths).length, windows: report.requestWindows });
   if (!valid) annotate(policy.file, 1, "Changed external contract, missing claim or unconfirmed witness");
@@ -530,7 +531,7 @@ try {
     process.env.GAMMA_REFUSAL_EVIDENCE = path.resolve(out, "policy-refusal");
     gate("Source diagnostics and CI evidence", process.execPath, "--test", "04-bench/automatic/progress.test.mjs", "04-bench/automatic/service.test.mjs", "04-bench/automatic/terminal.test.mjs", "04-bench/automatic/requests.test.mjs", "04-bench/automatic/recipient.test.mjs", "04-bench/automatic/lineage.test.mjs", "04-bench/automatic/history.test.mjs", "04-bench/automatic/origin-execution.test.mjs", "04-bench/verify-cli.test.mjs", "04-bench/outcomes.test.mjs", "04-bench/outcome-controls.test.mjs", "04-bench/outcome-graph.test.mjs",
       "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/automatic/timing.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/reply-flags.test.mjs", "04-bench/send-rules.test.mjs", "04-bench/modules.test.mjs", "04-bench/policy.test.mjs", "04-bench/policy-preservation.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs", "04-bench/deferred-timers.test.mjs",
-      "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/compare.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
+      "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/witness-evidence.test.mjs", "scripts/compare.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",
       "04-bench/delivery-audit/disputes.test.mjs", "04-bench/delivery-audit/orders.test.mjs");

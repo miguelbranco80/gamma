@@ -21,7 +21,7 @@ The ordinary `review` command does this for embedded witnesses. `verify` also in
 | `execution.status = unavailable` | The worker could not run or its evidence did not match this build. |
 | `status = refuted` | A source proof excluded every matching endpoint. The model trace remains available. There is no positive sample. |
 
-`execution.inputs` contains the actual script. `observed` records the committed steps, saved public answers and requests. `proof.atoms` reports each observation that made the formula true or false. Both operands of a disjunction are checked. A queued or ignored event contributes no handled occurrence. The endpoint follows all immediate replays.
+`execution.inputs` contains the actual deliveries, including persistent timer IDs. [The CI archive reader](../../../scripts/witness-evidence.mjs) compares them with the recorded inputs for each required policy example. `observed` records the committed steps, saved public answers and requests. `proof.atoms` reports each observation that made the formula true or false. Both operands of a disjunction are checked. A queued or ignored event contributes no handled occurrence. The endpoint follows all immediate replays.
 
 ## Require the example in CI
 

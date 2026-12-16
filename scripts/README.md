@@ -48,6 +48,12 @@ node --input-type=module -e 'import {comparePolicies} from "./scripts/policy-gra
 
 The [experiment](../journal/2026-12-15-policy-observer.md) changed the compiler in a disposable copy. Switching the two handlers during policy attachment preserved both JSON reports byte for byte. The policy model now reported rejection after cancellation. CI also checks four changes to the graphs in memory. The script is deliberately specific to the shipped models. The CLI derives its mapping from source choices and the original observations. [Compiler controls](../compiler/src/verify/coverage/tests/policy_mutants.rs) change an attachment, a destination, a single history and fairness. Errors shared by both exports require a separate oracle.
 
+### What actually ran for a witness?
+
+For every witness already named by [the five policy runs](policies.mjs), CI also requires `Example_NAME`. The sixteen questions use their existing formulas. A failure to supply a committed example blocks this build. [The archive check](witness-evidence.mjs) checks input values and times against the delivered history, reply generations against settled outbox rows, lost replies against database reopens, and pending and sent operations against all the rows. A claimed replay must agree with the reported model path and final projected answer. An alternative path may satisfy the same formula. Inspect `witnesses[].execution` for the actual history and `witnesses[].trace` for TLC's path.
+
+Run `node --test scripts/witness-evidence.test.mjs` for [changed archives](witness-evidence.test.mjs). The check covers these policy examples. Agreement within an archive cannot establish that a recipient committed anything.
+
 ## Run a smaller check
 
 After `npm ci` and the tool setup, choose the relevant command.

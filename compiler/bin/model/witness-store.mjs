@@ -43,18 +43,22 @@ export async function committed(p, term, path, model) {
     leaseMs:retry ? 1 : undefined };
   try {
     return await scriptedRun(p, async run => {
+      const inputs = [];
       for (const [i,step] of path.entries()) {
         const next = path[i+1]?.input;
         // A strictly earlier read deadline can explain an otherwise
         // simultaneous timeout and success. Require an actual retry.
         witness.nextRead = next?.atMs === step.input.atMs && next.event?.attemptId &&
           !/::(TimedOut|Expired|UncertainCrash)$/.test(next.event.kind) ? next.event : undefined;
-        await commitStep(run,step);
+        // The proposal points at a timer slot. The store delivers a
+        // durable timer ID. Report only the actual delivery.
+        const delivered = await commitStep(run,step);
+        inputs.push({ atMs:step.input.atMs, ...delivered });
       }
       const { trace, calls } = run;
       const { states, reboots, reclaims } = witness;
       const rows = run.store.db.prepare("SELECT attempt_id AS id, kind, status, claim_gen AS generation FROM outbox ORDER BY attempt_id").all();
-      return { ...evidence(p,term,{ state:run.state(), trace, states, rows },model), calls, reboots, reclaims };
+      return { ...evidence(p,term,{ state:run.state(), trace, states, rows },model), inputs, calls, reboots, reclaims };
     }, { witness });
   } finally {
     if (dir) rmSync(dir,{recursive:true,force:true});

@@ -221,6 +221,11 @@ contract {
     assert.equal(fifth.rows.filter(r=>r.kind==="Bank.bank_payout").length,5);
     assert.equal(fifth.observed.trace.filter(s=>s.event==="RetryNow").length,4);
     assert.equal(fifth.proof.atoms[0].observed,5);
+    const retired = fifth.inputs.filter(x=>x.event?.kind==="RetryNow");
+    // Two previous states already allocated the first two timer IDs.
+    assert.deepEqual(retired.map(x=>x.event.timerId),[3,4,5,6]);
+    assert.deepEqual(retired,fifth.observed.trace.filter(s=>s.event==="RetryNow")
+      .map(s=>({atMs:s.atMs,...s.input})));
   });
 });
 
