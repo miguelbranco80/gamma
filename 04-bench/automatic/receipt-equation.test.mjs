@@ -131,8 +131,16 @@ test("a shared cutoff can separate equal written branches as clocks advance",asy
     const groups = new Map([["check",[[{init:{limit},atMs:0}]]]]);
     const r = await receiptPaths(bin,file,p.info.digest,{groups,gaps:new Set()});
     assert.equal(r.status,"sampled",r.error);
-    assert.equal(r.samples[0].sameTerminal,limit>1000);
-    assert.equal(r.agreement.rows[0].status,"open");
+    const [row] = r.agreement.rows, [s] = r.samples;
+    assert.equal((row.initial ?? s).sameTerminal,limit>1000);
+    assert.equal(row.status,"open");
+    assert.equal(s.sameTerminal,false);
+    if (limit>1000) {
+      assert.equal(s.suggested.changedClock,true);
+      assert.equal(s.direct.history.inputs[0].atMs < limit,true);
+      const at = s.recovered.history.inputs.at(-1).atMs;
+      assert.ok(at>=limit && at<2000);
+    }
   }
 });
 

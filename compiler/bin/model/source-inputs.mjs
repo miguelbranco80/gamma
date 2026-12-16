@@ -10,7 +10,7 @@ const noKey = (p, k) => !Object.hasOwn(p ?? {}, k);
 
 // Use Gamma spellings for reasoning and the generated wire schema for
 // execution. Fill only unmodeled fields (e.g. optional data) from examples.
-function substitute(seed, fields, roles) {
+export function substitute(seed, fields, roles) {
   let value = seed;
   // Choose outer constructors before filling their payloads. Inactive
   // slots are arbitrary model values and must not leak into the event.

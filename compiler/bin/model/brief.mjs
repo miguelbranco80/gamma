@@ -193,6 +193,11 @@ function notable(e,r,add) {
       const {before,after,path:p} = s.difference;
       const via = r===e.reopenedReceipts ? "after reopening" : "after lookup";
       add("Same receipt · "+field(p)+" was "+value(before)+" directly and "+value(after)+" "+via+".");
+      if (s.direct.ending.tag!==s.recovered.ending.tag) {
+        const f = s.suggested?.field;
+        add((f ? "With "+(f.path.join(".")||"the reply")+" = "+value(f.after)+" · " : "")+
+          s.direct.ending.tag+" directly, "+s.recovered.ending.tag+" "+via+".");
+      }
       if (s.control) add("Changing only "+(s.control.field.path.join(".")||"the reply")+" changed only the "+s.control.changed+" answer.");
       break;
     }

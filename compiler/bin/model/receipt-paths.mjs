@@ -4,6 +4,7 @@ import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
+import { searchReceipts } from "./receipt-search.mjs";
 import { receiptAgreement } from "./receipt-equation.mjs";
 import { echoVariants,receiptFields } from "./receipt-fields.mjs";
 import { answer,change,replayReceipts } from "./receipt-run.mjs";
@@ -181,14 +182,22 @@ export async function receiptPaths(compiler,file,digest,seeds,proof,out,loss="Ti
       }
     }
     const ordinary = best.size && await program(compiler,file,p);
+    const tests = [];
     for (const test of [...best.values()].sort((x,y) => y.rank-x.rank)) {
       if (explored.replays + (test.control ? 4 : 2) > bounds.replays) { gaps.add("replays"); continue; }
       report.samples.push(await replayReceipts(ordinary,test,explored));
+      tests.push(test);
     }
     report.status = report.samples.length ? "sampled" : "unreached";
     if (report.samples.length) {
       report.agreement = receiptAgreement(compiler,file,p,report.samples,out);
       if (report.agreement.rows.some(r=>r.status==="disagreement")) report.status = "disagreement";
+      else await searchReceipts(compiler,file,p,ordinary,tests,report,gaps,(test,payload,t,u)=>{
+        const again = (frame,step,atMs)=>attempt(p,frame,{atMs,event:{...step.input.event,payload}},gaps);
+        const direct = again(test.frame,test.direct,t), recovered = again(test.lost.frame,test.recovered,u);
+        if ([direct,recovered].every(s=>usable(s) && p.machine.terminalTags.has(s.frame.state.tag)))
+          return { ...test,direct,recovered,control:undefined };
+      });
     }
   } catch (e) { report.samples = []; report.error = e.message.slice(0,240); }
   return { ...report,gaps:[...gaps] };
@@ -210,11 +219,18 @@ export function printReceiptPaths(report,value,reopened) {
     console.log("  Same displayed answer, different terminal data · " + first.event.kind +
       " versus " + last.event.kind + " after " + lost.event.kind + ".");
   }
-  for (const { direct,recovered,difference,control } of samples.filter(s => s.difference).slice(0,3)) {
+  for (const { direct,recovered,difference,control,suggested } of samples.filter(s => s.difference).slice(0,3)) {
     const a = direct.history.inputs[0], b = recovered.history.inputs[1];
     const when = recovered.history.reboots.length ? "reopening" : "timeout";
     console.log("  Same typed reply payload · " + a.event.kind + " at " + a.atMs + " ms and " +
       b.event.kind + " after " + when + " at " + b.atMs + " ms");
+    if (suggested?.field) {
+      const {path,before,after} = suggested.field;
+      console.log("    With " + (path.join(".") || "the reply") + " changed from " + value(before) +
+        " to " + value(after) + ", the two paths finished in " + direct.ending.tag + " and " + recovered.ending.tag + ".");
+    } else if (direct.ending.tag!==recovered.ending.tag) {
+      console.log("    Ended in " + direct.ending.tag + " directly and " + recovered.ending.tag + " via lookup.");
+    }
     console.log("    " + difference.path.join(".") + " → " + value(difference.before) + " directly, " +
       value(difference.after) + " via lookup.");
     if (control) console.log("    Changing " + (control.field.path.join(".") || "the payload") + " from " +
