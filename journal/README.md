@@ -266,3 +266,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 197. [One command, two questions](2026-12-16-one-command-two-questions.md) a source inspection can include a loop while a release gate demands a proof.
 198. [The parcel was chosen earlier](2026-12-16-the-parcel-was-chosen-earlier.md) replays one edited field after a later test reveals a missing value.
 199. [Which permit did the program use?](2026-12-16-which-permit.md) the correct payment subject can still travel with a grant for another subject.
+200. [Freeze the checks before opening the examples](2026-12-16-freeze-the-checks.md) the first assessment separates diagnoses, facts, differences and inconclusive results.

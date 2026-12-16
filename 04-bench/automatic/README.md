@@ -56,6 +56,15 @@ A second author prepared six applications with 40 inputs and 134 executed schedu
 
 Record the first attempted diagnosis by the compiler alone, later comparisons with an earlier version and the independent observations separately. A suggestion to inspect a reachable state counts as evidence only if the path explains the specific failure. Flagging every edit would catch both intentional changes too.
 
+### First assessment protocol
+
+The executable is frozen at `852961c` before reading any of the 40 programs. Use the supplied implementation only, then the prior release where one is available. Make no new policy, per-example hints, adapters or input overrides. Keep a separate record of `check`, `verify --automatic`, generated crash samples and `review`, including their exit states. Compile each candidate as it stands. An invalid or unsupported case remains in the denominator. Preserve the first run even if the compiler is improved later.
+
+1. Count an automatic diagnosis only when an existing check fails for the actual reason or reports the specific failing execution. Count a relevant risk or a change in a property separately. Merely pointing at a state or blocking an unfamiliar edit earns no diagnostic credit.
+2. Separate the ability to distinguish a change from judging whether it was intended. Record clean and intentional programs that would be stopped. Never turn a manually inferred rule into an automatic success.
+3. Have independent reviewers attempt a diagnosis from anonymized command output before reading the answer key. Keep the evidence from one file separate from the release comparison. This tests readability for agents. It supplies no human reading times.
+4. Score the independent recipient and adapter runs separately. The compiler does not see those applications' backends. If two cases have identical source their differing external outcomes cannot be learned from that input alone.
+
 ## Inspection result
 
 Build the current compiler, install TLC as in [the guide](../../compiler/README.md#checking-a-contract), and use the archived `scratch` tree from above.
