@@ -3,7 +3,7 @@
 //! Generic sums have a tag and the fields of only the selected payload.
 use super::{absent, and, ite, variants, Env, Evaluated, Kind, Plan, Value, ROOT};
 use crate::{
-    ast::{FnDecl, Program, TypeDecl, TypeRef},
+    ast::{FieldDecl, FnDecl, Program, TypeDecl, TypeRef},
     checker::equalities::Index,
     codegen_ts::to_camel,
     refine::{
@@ -13,6 +13,8 @@ use crate::{
     },
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+mod commits;
 
 type Layout = BTreeMap<String, String>;
 
@@ -94,12 +96,51 @@ fn selected(p: &Program, shape: &Layout, v: &Evaluated) -> Check<Vec<Value>> {
     Ok(result)
 }
 
-fn evaluate(q: &mut Query, p: &Program, f: &FnDecl, env: &Env) -> Check<(String, Evaluated)> {
+fn inputs(a: &Program, b: &Program, x: &[FieldDecl], y: &[FieldDecl]) -> Check<(Query, Env)> {
+    ensure(
+        a.imported_modules.is_empty()
+            && b.imported_modules.is_empty()
+            && x.len() == y.len()
+            && x.iter()
+                .zip(y)
+                .all(|(l, r)| l.name == r.name && l.ty.name == r.ty.name),
+        "Expected matching local parameters",
+    )?;
+    let schema =
+        |p: &Program, fields: &[FieldDecl]| layout(p, fields.iter().map(|f| (f.name.as_str(), &f.ty)));
+    let inputs = schema(a, x)?;
+    ensure(inputs == schema(b, y)?, "Changed input schema")?;
+    let mut q = Query {
+        keep_known_tags: true,
+        ..Query::default()
+    };
+    let mut env = Env::new();
+    let mut wires = BTreeSet::new();
+    for (key, ty) in &inputs {
+        let wire = to_camel(key);
+        ensure(wires.insert(wire.clone()), "Duplicate input field")?;
+        let v = q.variable(kind(a, ty)?, &wire);
+        // Inactive slots can always be filled by a primitive value.
+        // A refined payload need not have *any* inhabiting value.
+        let base = q.domain(a, evaluations::base(a, ty), &v)?;
+        q.inputs.push(base);
+        env.insert(key.clone(), v);
+    }
+    Ok((q, env))
+}
+
+fn evaluate<T>(
+    q: &mut Query,
+    p: &Program,
+    args: &[FieldDecl],
+    env: &Env,
+    compute: impl FnOnce(&mut Plan) -> Check<T>,
+) -> Check<(String, T)> {
     let index = Index::checked(p)?;
     let results = BTreeMap::new();
     let mut plan = Plan::new(p, &index, &results, false, std::mem::take(q));
     let mut valid = vec![];
-    for param in &f.params {
+    for param in args {
         valid.push(
             plan.admits(p, &param.ty, env, &param.name, 0)
                 .ok_or("Missing input validator")?,
@@ -107,12 +148,10 @@ fn evaluate(q: &mut Query, p: &Program, f: &FnDecl, env: &Env) -> Check<(String,
     }
     // No text abstraction or fallback expression. A single unrepresented
     // calculation, including an eager argument, prevents the replacement.
-    let result = plan
-        .returned(p, env, &f.body, &f.ret_ty, 0)
-        .ok_or("Unsupported helper expression")?;
+    let result = compute(&mut plan)?;
     ensure(
         plan.gaps.is_empty() && plan.q.text_joins.is_empty(),
-        "Incomplete helper",
+        "Incomplete evaluation",
     )?;
     *q = plan.q;
     Ok((and(&valid), result))
@@ -125,49 +164,22 @@ impl Query {
         x: &FnDecl,
         y: &FnDecl,
     ) -> Check<String> {
-        ensure(
-            a.imported_modules.is_empty() && b.imported_modules.is_empty(),
-            "Imported helper",
-        )?;
-        let shape = |p: &Program, f: &FnDecl| -> Check<_> {
-            let inputs = layout(p, f.params.iter().map(|f| (f.name.as_str(), &f.ty)))?;
-            let result = layout(p, std::iter::once((ROOT, &f.ret_ty)))?;
-            Ok((inputs, result))
-        };
-        let (inputs, result) = shape(a, x)?;
+        let (mut q, env) = inputs(a, b, &x.params, &y.params)?;
+        let result = layout(a, std::iter::once((ROOT, &x.ret_ty)))?;
         ensure(
             x.ret_ty.name == y.ret_ty.name
-                && x.params.len() == y.params.len()
-                && x.params
-                    .iter()
-                    .zip(&y.params)
-                    .all(|(l, r)| l.name == r.name && l.ty.name == r.ty.name)
-                && inputs.keys().chain(result.keys()).any(|k| k.contains('.')),
-            "Expected a matching structured signature",
+                && env.keys().chain(result.keys()).any(|k| k.contains('.'))
+                && result == layout(b, std::iter::once((ROOT, &y.ret_ty)))?,
+            "Expected matching structured signatures",
         )?;
-        let (other_inputs, other_result) = shape(b, y)?;
-        ensure(
-            inputs == other_inputs && result == other_result,
-            "Changed helper schema",
-        )?;
-        let mut q = Query {
-            keep_known_tags: true,
-            ..Query::default()
+        let mut body = |p: &Program, f: &FnDecl| {
+            evaluate(&mut q, p, &f.params, &env, |plan| {
+                plan.returned(p, &env, &f.body, &f.ret_ty, 0)
+                    .ok_or("Unsupported helper expression".into())
+            })
         };
-        let mut env = Env::new();
-        let mut wires = BTreeSet::new();
-        for (key, ty) in &inputs {
-            let wire = to_camel(key);
-            ensure(wires.insert(wire.clone()), "Duplicate input field")?;
-            let v = q.variable(kind(a, ty)?, &wire);
-            // Inactive slots can always be filled by a primitive value.
-            // A refined payload need not have *any* inhabiting value.
-            let base = q.domain(a, evaluations::base(a, ty), &v)?;
-            q.inputs.push(base);
-            env.insert(key.clone(), v);
-        }
-        let (left, l) = evaluate(&mut q, a, x, &env)?;
-        let (right, r) = evaluate(&mut q, b, y, &env)?;
+        let (left, l) = body(a, x)?;
+        let (right, r) = body(b, y)?;
         q.inputs.push(format!("(or {left} {right})"));
         q.domains.extend([left, right]);
         let first = selected(a, &result, &l)?;

@@ -6,6 +6,7 @@ use super::{fresh, Env, Kind, Query, Subject, Value};
 use crate::{
     ast::*,
     codegen_ts::{emit_expr, to_camel},
+    decision::{Exit, Module},
     refine::{emitted, ensure, normalize::Common, Check},
 };
 use std::collections::BTreeSet;
@@ -96,9 +97,64 @@ fn private(name: &str) -> String {
     format!("gammaProofSlotCall{name}")
 }
 
-// Each projection is an independent input, even if two fields have the
-// same name or type. Only flatten validated, one-level record payloads.
-fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern) -> Check<Vec<FieldDecl>> {
+// Pair only handlers whose outer conditional or its prelude changed.
+// Query the original, checked expressions, never the substituted copy.
+// Rechecking the whole program keeps helpers, protocol and all unrelated
+// handlers identical, including executable guards when reattached.
+pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Vec<String>)> {
+    for p in [a, b] {
+        if p.machine.as_ref()?.is_task
+            || !p.imported_modules.is_empty()
+            || p.externals.iter().any(ExternalDecl::is_local)
+        {
+            return None;
+        }
+    }
+    let left = Module::lower(a).ok()?.machine?;
+    let right = Module::lower(b).ok()?.machine?;
+    let mut candidate = b.clone();
+    let mut queries = vec![];
+    let states = &mut candidate.machine.as_mut()?.handlers;
+    for ((s, t), copy) in left.states.iter().zip(&right.states).zip(states) {
+        if s.source.state_tag != t.source.state_tag || s.source.binding != t.source.binding
+            || s.source.needs_active_timer() != t.source.needs_active_timer()
+        {
+            return None;
+        }
+        for (i, (old, new)) in s.reactions.iter().zip(&t.reactions).enumerate() {
+            let ([x], [y]) = (old.patterns, new.patterns) else { continue };
+            if x.event_key != y.event_key || x.binding != y.binding {
+                continue;
+            }
+            match (&old.body.exit, &new.body.exit) {
+                (Exit::Branch { cond: u, .. }, Exit::Branch { cond: v, .. })
+                    if same(u, v) && old.body.steps.len() == new.body.steps.len() => continue,
+                (Exit::Branch { .. }, _) | (_, Exit::Branch { .. }) => {}
+                _ => continue,
+            }
+            if queries.len() >= 8 {
+                return None;
+            }
+            let label = format!("{} on {}", s.source.state_tag, x.event_key);
+            let xs = inputs(a, s.source, x, true).ok()?;
+            let ys = inputs(b, t.source, y, true).ok()?;
+            queries.push(Query::pure_decisions(a, b, &xs, &ys, &old.body, &new.body, &label).ok()?);
+            copy.ons.get_mut(i)?.body = s.source.ons.get(i)?.body.clone();
+        }
+    }
+    if queries.is_empty() {
+        return None;
+    }
+    let source = emitted(a).ok()?;
+    if emitted(&candidate).ok()? != source {
+        return None;
+    }
+    Some((Common { left: a.clone(), right: candidate, source, rules: vec![] }, queries))
+}
+
+// Scalar replacements use one level of projections. Whole-decision
+// comparisons need all fields and the enclosing record's type.
+fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern, whole: bool) -> Check<Vec<FieldDecl>> {
     let caller = p.events.iter().find(|e| e.tag == pat.event_key).map(|e| &e.payload);
     let payload = caller
         .or_else(|| {
@@ -124,11 +180,25 @@ fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern) -> Check<Vec<Fiel
     let mut fields = p.machine.as_ref().unwrap().params.clone();
     let mut names: BTreeSet<_> = fields.iter().map(|f| to_camel(&f.name)).collect();
     ensure(names.insert("now".into()), "Ambiguous handler clock")?;
+    if whole {
+        fields.push(FieldDecl {
+            name: "now".into(),
+            ty: TypeRef { name: "Instant".into(), args: vec![], line: 0 },
+            line: 0,
+        });
+    }
     for (binding, payload) in [(&state.binding, &source.payload), (&pat.binding, payload)] {
-        let Some(name) = binding else { continue };
+        let Some(name) = binding else {
+            ensure(!whole || matches!(payload, VariantPayload::Unit), "Unbound handler payload")?;
+            continue;
+        };
         ensure(names.insert(to_camel(name)), "Shadowed handler input")?;
         let members = match payload {
             VariantPayload::Fields(fs) => fs,
+            VariantPayload::Single(ty) if whole => {
+                fields.push(FieldDecl { name: name.clone(), ty: ty.clone(), line: 0 });
+                continue;
+            }
             VariantPayload::Single(ty) => {
                 let Some(fs) = p.types.iter().find_map(|t| match t {
                     TypeDecl::Record { name, fields, .. } if *name == ty.name => Some(fields),
@@ -168,8 +238,8 @@ fn compare(
     // A variant itself is never a scalar. Introduce a fresh input for
     // its validated payload only inside the selected match arm.
     let split = |fields: Vec<FieldDecl>| fields.into_iter().partition::<Vec<_>, _>(|f| f.ty.args.is_empty());
-    let (xs, variants) = split(inputs(a, state, event)?);
-    let (ys, _) = split(inputs(b, state, event)?);
+    let (xs, variants) = split(inputs(a, state, event, false)?);
+    let (ys, _) = split(inputs(b, state, event, false)?);
     let env = q.parameters(a, b, &xs, &ys, true)?;
     let mut proof = Proof {
         a,

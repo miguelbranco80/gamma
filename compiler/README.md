@@ -328,6 +328,10 @@ For one caller event, earlier tests can justify a changed argument, payload or l
 
 This [handler check](../scripts/refine-reactions.test.mjs) accepts scalars, flat records and scalar payloads selected by matching a validated `Option` or `Result`. It can check a changed eager `let`. Where an unchanged guard falls outside the solver, both arms must pass on the full incoming domain. This solver pass excludes tasks, imports, local ports and grouped cases. A branch reversal proved by this solver needs two direct payload-free destinations. The solver can consider saved values unreachable from a fresh start. For a model, `reference` identifies which version supplied the path. `bothDefined` covers the replaced expressions on that path. If the other program branches differently it may still fail before committing.
 
+When an outer condition changes or a handler gains local bindings, the [whole decision check](src/refine/scalar/induction/expressions/replacement/commits.rs) can compare the two trees. Both must be total. On every common path they must choose the same destination, terminal flag, entry behavior, timer and full payload. For example, a redundant `stay` can preserve a pending read while a fresh entry with identical data cancels it. Run `node --test 04-bench/automatic/refine-commits.test.mjs`.
+
+This last comparison covers up to eight changed handlers with one event each, local calculations, conditionals and direct commits. Each tree has at most eight leaves and five levels of branching. Sends, cancellations, emitted events, linear obligations, grouped matches, imports, local calls and tasks are outside this rule. All unchanged code including enforcement still has to agree.
+
 A [generated client](../04-bench/automatic/zero-values.test.mjs) sees the same integer `0` for `n` and `n + 0` even when JavaScript supplies `-0`. Earlier builds could distinguish these before a database read. Rebuild the bindings and update the [runtime](../runtime/README.md) together.
 
 ### Can naming a calculation change the result?

@@ -70,3 +70,15 @@ node 04-bench/automatic/reply-paths.mjs --refill "$work"
 ```
 
 The [counter](../../automatic/reply-paths.mjs) reuses the saved graphs from the single run above. With `--refill` it regenerates reply inputs, checks that every earlier witnessed source, event and destination still has a witness outside restart tests, and compares execution coverage on the programs with additional or timed examples. Across all 23 versions, the first follow-up found 46 new endings. Seeing the same two endings in two releases tells us little about whether they require the same receipt.
+
+## Which edits preserve every fresh decision?
+
+After generating the release directory, run
+
+```sh
+node "$app/refine.mjs" "$out"
+```
+
+The [driver](refine.mjs) checks the original and each edited source against the frozen key and passes just programs to the compiler. It checks both directions with enforcement on and runs Z3 again on every successful solver obligation. Use a fresh directory for a new run.
+
+One edit separated two grouped loss handlers. Three edits changed a pure helper, including how a quote is compared and how ties are decided. Two rewrote decisions in a handler. All six preserved fresh decisions in both directions. Ten archived queries each returned `sat` then `unsat`. None of the 32 directions for the other edits produced a proof. Failure to prove something leaves the question of a reachable difference open. Replay the independent examples with `exercise.mjs` as well.

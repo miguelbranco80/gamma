@@ -452,3 +452,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 383. [The whole selected quote](2026-12-16-the-whole-selected-quote.md) three more equivalences from comparing the chosen arm and every field in it.
 384. [The other read is still out](2026-12-16-the-other-read-is-still-out.md) five more interruptions at a booking, including a late withdrawal and a changed order.
 385. [The last eligible offer](2026-12-16-the-last-eligible-offer.md) a one-character edit admits Hill at the alarm while Pier remains too late.
+386. [Same data, different work](2026-12-16-same-data-different-work.md) all six print desk refactors pass both ways including the two that rewrote entire branches.

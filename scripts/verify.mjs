@@ -483,7 +483,7 @@ try {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs",
-      "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
+      "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
       "04-bench/automatic/refine-first-errors.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
@@ -508,8 +508,10 @@ try {
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
     gate("Radio refactor equivalence", process.execPath, "04-bench/auto-holdout/radio/refine.mjs", path.join(out, "radio"));
     const desk = path.join(out,"print-desk");
-    if (gate("Generate print desk releases", process.execPath, "04-bench/auto-holdout/dispatch/releases.mjs", desk))
+    if (gate("Generate print desk releases", process.execPath, "04-bench/auto-holdout/dispatch/releases.mjs", desk)) {
       gate("Independent print desk histories", process.execPath, "04-bench/auto-holdout/dispatch/exercise.mjs", desk);
+      gate("Print desk refactor equivalence", process.execPath, "04-bench/auto-holdout/dispatch/refine.mjs", desk);
+    }
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");
     gate("Depot refactor equivalence", process.execPath, "04-bench/auto-holdout/supply/refine.mjs", path.join(out, "depot"));
     gate("Order and equality in total guards", process.execPath, "04-bench/automatic/refine-guard-matrix.mjs");
