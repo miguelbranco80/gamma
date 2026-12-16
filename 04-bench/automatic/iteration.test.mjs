@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { SqliteGammaStore, createRunner } from "../../runtime/src/index.ts";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { checkIteration } from "../../compiler/bin/model/iteration.mjs";
-import { replayLoop, printRecurrence } from "../../compiler/bin/model/recurrence.mjs";
+import { replayLoop, reviewLoop, printRecurrence } from "../../compiler/bin/model/recurrence.mjs";
 import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { invoke } from "./bare.mjs";
 
@@ -56,17 +56,24 @@ function closed(r) {
   return r.iteration.proof;
 }
 
+function pollTable(i,helper=false) {
+  const table = [i%4,(i>>2)%4,(i>>4)%4];
+  const values = [];
+  let n = 0;
+  while (n !== 3 && !values.includes(n)) { values.push(n); n = table[n]; }
+  const start = values.indexOf(n);
+  const next = `if n == 0 { ${table[0]} } else { if n == 1 { ${table[1]} } else { ${table[2]} } }`;
+  let code = body(`let m = ${helper ? "next(n)" : next}
+      if m == 3 { enter Done } else { send Api.read(m, timeout: 1s) stay Waiting(m) }`);
+  if (helper) code = code.replace("external Api",`fn next(n: Nat) -> Nat { ${next} }\nexternal Api`);
+  return { table,values,start,code };
+}
+
 test("all 64 three-value update tables agree with an independent trace",async t => {
   const {run,machine} = fixture(t);
   let proved = 0, finite = 0, calls = 0;
   for (let i=0; i<64; i++) {
-    const table = [i%4,(i>>2)%4,(i>>4)%4];
-    const values = [];
-    let n = 0;
-    while (n !== 3 && !values.includes(n)) { values.push(n); n = table[n]; }
-    const start = values.indexOf(n);
-    const code = body(`let m = if n == 0 { ${table[0]} } else { if n == 1 { ${table[1]} } else { ${table[2]} } }
-      if m == 3 { enter Done } else { send Api.read(m, timeout: 1s) stay Waiting(m) }`);
+    const {table,values,start,code} = pollTable(i);
     const r = await run(code,start < 0 ? guide() : guide(start,values.length-start));
     if (start < 0) {
       finite++;
@@ -205,4 +212,73 @@ test("the writer needs the same assigned caller, even when its state and request
   assert.throws(check,/Contract queued_item/);
   delete data.queue;
   assert.throws(check,/assigned queue/);
+});
+
+// All these tag traces look identical to the graph. Run all 128 actual
+// projections with GAMMA_ALL_LABELS=1, or sample three per encoding and
+// supply their same label-only shape for the rest in normal test runs.
+test("review recovers different live periods and transient starts from one projected loop",async t => {
+  const {dir,file} = fixture(t);
+  for (const helper of [false,true]) {
+    let proved = 0, finite = 0, adjusted = 0;
+    for (let i=0; i<64; i++) {
+      const {values,start,code} = pollTable(i,helper);
+      writeFileSync(file,code);
+      let report = guide();
+      if (process.env.GAMMA_ALL_LABELS === "1" || [5,9,63].includes(i)) {
+        const p = invoke(dir,gamma,["verify",file,"--automatic","--json"]);
+        report = JSON.parse(p.stdout);
+        const {cycleStart,trace} = report.automatic.conditionalProgress.activeLoopWithBoth;
+        assert.equal(cycleStart,0);
+        assert.deepEqual(trace.map(x=>x.event),["Init",answer,answer]);
+      }
+      const r = await reviewLoop(gamma,file,report);
+      if (start < 0) {
+        finite++;
+        assert.equal(r.status,"unreplayed",code);
+        continue;
+      }
+      proved++;
+      const proof = closed(r);
+      assert.equal(r.start,start);
+      const expected = values.slice(start);
+      const exact = start === 0 && 2 % expected.length === 0;
+      assert.equal(!!r.adjusted,!exact);
+      if (r.adjusted) {
+        adjusted++;
+        const {original} = r.adjusted;
+        assert.deepEqual([original.start,original.period],[0,2]);
+        assert.match(original.reason,/Live data changed/);
+        assert.equal(r.period,expected.length);
+      } else assert.equal(r.period,2);
+      for (const [j,phase] of proof.word.entries()) {
+        assert.equal(phase.state.value,expected[j % expected.length]);
+        assert.equal(phase.command.payload.id,phase.state.value);
+      }
+    }
+    assert.deepEqual([proved,finite,adjusted],[38,26,14]);
+  }
+});
+
+test("adjusted review needs a new proof, including for pending command changes",async t => {
+  const {run,dir,file} = fixture(t);
+  const changed = body("send Api.read(1, timeout: 1s) stay Waiting(n)");
+  assert.equal((await run(changed)).status,"unreplayed");
+  const r = await reviewLoop(gamma,file,guide());
+  assert.deepEqual(closed(r).word.map(x=>x.command.payload.id),[1]);
+  assert.deepEqual([r.adjusted.start,r.adjusted.period],[1,1]);
+  const hidden = body(`let a = send Api.read(1, timeout: 1s)
+      if a < 17 { stay Waiting(n) } else { stay Waiting(1) }`);
+  const later = await run(hidden,guide(1,1));
+  assert.equal(later.status,"replayed");
+  assert.equal(later.iteration.status,"open");
+  assert.equal((await reviewLoop(gamma,file,guide())).status,"unreplayed");
+  writeFileSync(file,pollTable(9,true).code);
+  const cli = invoke(dir,gamma,["review",file,"--json"]);
+  assert.equal(cli.status,0,cli.stderr);
+  const result = JSON.parse(cli.stdout).evidence.recurrence;
+  assert.deepEqual(closed(result).word.map(x=>x.state.value),[0,1,2]);
+  const lines = [];
+  printRecurrence(result,x=>lines.push(x));
+  assert.match(lines.join("\n"),/3 replies/);
 });

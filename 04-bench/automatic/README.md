@@ -253,6 +253,12 @@ An [independent compiler pass](../../compiler/src/refine/scalar/induction/ambien
 
 [Independent tests](iteration.test.mjs) enumerate 64 transition tables with three live values and one exit. With the exact starting point and period as hints, all 38 cycles closed and all 26 finite programs stopped. The driver also checked each decision across 760 actual dispatches while advancing the clock. A control stops at attempt six and gets no proof even though it repeats twice on SQLite.
 
+### What if the graph suggests the wrong period?
+
+A two-step loop through the same tag can hide a rotation through three saved values. After a mismatch in live data, `review` tries up to four extra prefix steps and four repetitions of the shortest label pattern in a second search under the same limits. It reports an adjusted loop only after both SQLite replay and the decision proof succeed. See `evidence.recurrence.adjusted` for the original proposal and the new boundaries.
+
+Run `GAMMA_ALL_LABELS=1 node --test --test-name-pattern="recovers different" 04-bench/automatic/iteration.test.mjs` to generate all 128 actual graphs. In both the inline and helper versions, the graph proposed two Busy answers from the initial state for every table. The exact proposal worked on 24 of 38 real cycles. The additional search found the other 14. In both versions all 26 terminating programs remained unconfirmed. The default CI test generates representative graphs and uses the shared labels for the rest.
+
 ### Does the repetition argument survive a separate proof?
 
 The [Lean experiment](Iteration.lean.in) checks the extracted transition table independently of the loop search. With Lean 4.22.0 on PATH or `LEAN` set to its executable, the built compiler, Node 24, Z3 and TLC, run the following from the root.

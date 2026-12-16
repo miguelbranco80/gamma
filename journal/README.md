@@ -345,3 +345,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 276. [How long is a message?](2026-12-16-how-long-is-a-message.md) keep a string limit separate from the meaning of a payment key.
 277. [Can it repeat?](2026-12-16-can-it-repeat.md) check the decision that makes another turn possible.
 278. [A fresh ID every turn](2026-12-16-a-fresh-id-every-turn.md) check the induction argument about repeating decisions in Lean.
+279. [A hidden period](2026-12-16-a-hidden-period.md) the graph suggested two turns even for a three-value rotation.

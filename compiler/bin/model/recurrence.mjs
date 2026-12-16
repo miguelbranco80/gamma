@@ -29,9 +29,28 @@ function hint(progress) {
   return { trace, start: cycleStart, period: word.length };
 }
 
-function search(compiler) {
+// Keep the projected order of labels, but try another point at which
+// live data might recur. A two-label loop can hide a three-value counter
+// rotation. Moving the start may also expose a transient first value.
+function nearby({ trace,start,period }) {
+  const word = trace.slice(start + 1);
+  const sameLabel = (a,b) => a.event === b.event && a.state === b.state;
+  const unit = word.findIndex((_,i) => period % (i+1) === 0 &&
+    word.every((a,j) => sameLabel(a,word[j%(i+1)]))) + 1;
+  const choices = [];
+  for (let offset = 0; offset <= 4; offset++) for (let scale = 1; scale <= 4; scale++) {
+    const n = scale*unit;
+    if ((!offset && n === period) || start + offset + n >= bounds.path) continue;
+    const extend = Array.from({length:offset+n},(_,i) => word[i%period]);
+    choices.push({ start:start+offset,period:n,trace:[...trace.slice(0,start+1),...extend] });
+  }
+  const cost = c => c.start + 2*c.period;
+  return choices.sort((a,b) => cost(a) - cost(b));
+}
+
+function search(compiler, adjust = false) {
   const reasons = new Set();
-  let tried = 0, stores = 0;
+  let tried = 0, stores = 0, changed = false;
   function rejected(error) {
     if (!(error instanceof ContractError || error instanceof ProtocolError ||
         error instanceof RefinementError || error instanceof ArithmeticError)) throw error;
@@ -116,6 +135,7 @@ function search(compiler) {
       if (index > start && (frame.waiting || frame.next !== prev.frame.next + 1 ||
           frame.pending[0].attemptId !== prev.frame.next)) continue;
       if (index >= start + period && !same(live(frame), live(path[index - period].frame))) {
+        changed = true;
         reasons.add("Live data changed across turns");
         continue;
       }
@@ -123,7 +143,7 @@ function search(compiler) {
     }
   }
 
-  async function find(p, worker, actual, guide) {
+  async function find(p, worker, actual, guide, variants = [guide]) {
     for (const init of inputs(p, bounds.arguments)) {
       const first = attempt(() => step(p, undefined, { atMs: 0, init }));
       if (!first) continue;
@@ -137,21 +157,46 @@ function search(compiler) {
           start = attempt(() => step(src, undefined, batch.input));
         }
         if (!start || start.frame.state.tag !== guide.trace[0].state) continue;
-        for (const route of routes(src, guide, [start])) {
+        for (const candidate of variants) for (const route of routes(src, candidate, [start])) {
           // Any disagreement on this complete replay is a test failure.
           const result = await run(actual, prefix, route);
-          const frame = route.path[guide.start].frame;
+          const frame = route.path[route.start].frame;
           const law = iteration(compiler, worker ? actual.writer : actual, src.queue, route);
-          return { ...result, tried, stores, alarms: frame.timers, pending: frame.pending[0], iteration:law };
+          if (candidate !== guide) {
+            if (law.status === "unverified") throw new Error(law.reason);
+            if (law.status !== "proved") { reasons.add(law.reason); continue; }
+          }
+          return { ...result, tried, stores, alarms:frame.timers, pending:frame.pending[0], iteration:law,
+            ...(candidate !== guide && { adjusted:{ start:route.start,period:route.period } }) };
         }
       }
     }
-    throw new Unsupported("No repeat in the sampled decisions" + (reasons.size ? " (" + [...reasons].join(", ") + ")" : ""));
+    const message = "No repeat in the sampled decisions" + (reasons.size ? " (" + [...reasons].join(", ") + ")" : "");
+    if (adjust && changed) {
+      const choices = nearby(guide);
+      if (choices.length) {
+        const run = await search(compiler)(p,worker,actual,guide,choices);
+        run.adjusted.original = { start:guide.start,period:guide.period,tried,stores,reason:message };
+        run.adjusted.variants = choices.length;
+        run.adjusted.limits = "Second search with the same budgets. Up to four extra prefix steps and four periods of the shortest label word.";
+        return run;
+      }
+    }
+    throw new Unsupported(message);
   }
   return find;
 }
 
-export async function replayLoop(compiler, file, report, peerFile) {
+// Direct experiments can insist on exactly the proposed graph boundaries.
+export function replayLoop(compiler, file, report, peerFile) {
+  return analyze(compiler,file,report,peerFile,false);
+}
+
+export function reviewLoop(compiler, file, report) {
+  return analyze(compiler,file,report,undefined,true);
+}
+
+async function analyze(compiler, file, report, peerFile, adjust) {
   const progress = report?.automatic?.conditionalProgress;
   if (!progress?.activeLoopWithBoth) return;
   try {
@@ -159,7 +204,7 @@ export async function replayLoop(compiler, file, report, peerFile) {
     const p = await load(compiler, file, false, peerFile);
     const worker = !!p.writer && resolve(file) === resolve(p.writer.file);
     const actual = await ordinary(compiler, p);
-    const run = await search(compiler)(p, worker, actual, guide);
+    const run = await search(compiler, adjust)(p,worker,actual,guide);
     return {
       status: "replayed", bounds, ...run, programs: [actual.info, ...(actual.writer ? [actual.writer.info] : [])],
       ...(p.local && { local: p.local, gaps: p.gaps }),
@@ -180,6 +225,8 @@ export async function replayLoop(compiler, file, report, peerFile) {
 export function printRecurrence(r, log = console.log) {
   if (!r) return;
   if (r.status !== "replayed") { log("  Could not reproduce this service loop in SQLite. " + r.reason); return; }
+  if (r.adjusted) log("  The graph suggested a different loop. The saved cycle starts on attempt " +
+    r.boundaries[0].attemptId + " and takes " + r.period + (r.period === 1 ? " reply." : " replies."));
   const first = r.trace[r.start];
   const prefix = r.trace.slice(0, r.start + 1).filter(t => t.reply?.tag === "TimedOut");
   const word = r.trace.slice(r.start + 1, r.start + 1 + r.period);
