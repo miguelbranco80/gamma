@@ -98,6 +98,9 @@ struct Query {
     validators: bool,
     // The release guard proof alone models partial text operations.
     guard_joins: bool,
+    // Complete replacement proofs cannot forget that a constructor's
+    // other payload is absent on both branches of a conditional.
+    keep_known_tags: bool,
     lines: String,
     variables: Vec<String>,
     strings: Vec<String>,
@@ -564,6 +567,12 @@ pub(super) fn predicate(e: &Expr) -> bool {
 }
 
 pub(super) fn function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
+    simple_function(a, b, x, y).or_else(|reason| {
+        Query::structured_helper(a, b, x, y).map_err(|_| reason)
+    })
+}
+
+fn simple_function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
     ensure(x.ret_ty.name == y.ret_ty.name, "Changed helper result type")?;
     if x.params.iter().any(|f| kind(a, &f.ty.name).is_err()) {
         return records::function(a, b, x, y);

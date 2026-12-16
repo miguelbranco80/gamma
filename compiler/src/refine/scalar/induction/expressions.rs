@@ -5,6 +5,7 @@ use super::{and, clear, copy, name, record, variants, Env, Kind, Plan, Value};
 use crate::ast::{Expr, Program, TransitionPayload, TypeRef, VariantPayload};
 use crate::codegen_ts::to_camel;
 mod equality;
+mod replacement;
 
 const ROOT: &str = "$";
 
@@ -158,6 +159,14 @@ impl Plan<'_> {
             if let Some(t) = test {
                 let term = ite(&t.term, &a.term, &b.term);
                 let safe = and(&[t.ok.clone(), ite(&t.term, &a.ok, &b.ok)]);
+                if self.q.keep_known_tags && a.kind == Kind::Boolean
+                    && matches!(term.as_str(), "true" | "false")
+                    && (key.ends_with(".#isOk") || key.ends_with(".#isSome"))
+                {
+                    let ok = self.q.bind(Kind::Boolean, safe);
+                    fields.insert(key.clone(), Value { kind: a.kind, term, ok });
+                    return;
+                }
                 let v = self.q.value(a.kind, term, safe);
                 if a.kind == Kind::Text {
                     if let Some(text) = &mut self.text {
