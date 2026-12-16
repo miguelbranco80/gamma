@@ -1192,6 +1192,14 @@ The [search](../../compiler/bin/model/view-ambiguity.mjs) revisits up to 96 shor
 
 Run `node --test 04-bench/automatic/view-ambiguity.test.mjs`. The [tests](view-ambiguity.test.mjs) also call the generated ticket API, reopen the service after printing, add a second view with a completion flag, and rule out an example by rejecting one reply. A matching answer is a question for callers. Absence of one in this search is inconclusive.
 
+### Can two completed jobs look the same after different work?
+
+Run `gamma review compiler/starter/main.gamma --brief`. The same submission in two separate stores ends with `"Cancelled"`. On one run a caller cancels before any write request. On the other the adapter accepts a write and replies `Printed("Cancelled")`. The declared service interface permits that label. The bundled adapter produces different labels.
+
+The [comparison](../../compiler/bin/model/view-terminal.mjs) asks whether **every** public version agrees between a caller ending and a directly handled ordinary write reply. It compares the entire submission and every visible field. A report needs actual SQLite commits, no write queued in the first history and a matching adapter call and settled attempt in the second. Look in `currentExecutions.viewAmbiguity.terminals.example`. The search tries up to 48 pairs, 96 answer proposals and 12 store runs. It cannot certify the recipient's effects.
+
+Run `node --test 04-bench/automatic/view-ambiguity.test.mjs`. A completion flag leaves this example intact. A result type with separate cases for `Stopped` and `Label(String)` lets the view distinguish those cases, even if the printed text is `"Cancelled"`. The controls also exercise a reply guard and the generated public API.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

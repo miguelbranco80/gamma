@@ -495,3 +495,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 426. [Can a reader recognize completion?](2026-12-16-recognizing-a-finished-ticket.md) ten public versions distinguish completion using the code already in the view.
 427. [Which labels can a print job return?](2026-12-16-reading-a-computed-label.md) all 14 ways to store a fresh answer distinguish completion, including the outcomes of a helper.
 428. [A shelf called Collected](2026-12-16-a-shelf-called-collected.md) replay the same public value before and after a real completion in SQLite.
+429. [A label called Cancelled](2026-12-16-a-label-called-cancelled.md) two completed histories give the same public answer after different work.

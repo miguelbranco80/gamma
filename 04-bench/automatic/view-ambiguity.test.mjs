@@ -114,3 +114,84 @@ test("a reply rule can forbid the exact example even when rule-free sampling per
   assert.doesNotMatch(guarded.text,/both while in Looking/);
   assert.equal(guarded.completion.versions[0].writes[0].status,"open");
 });
+
+test("one submission can finish with Cancelled either before dispatch or after printing",async t=>{
+  const {file,text,r}=review(t,desk,true);
+  const {withoutWrite:a,withWrite:b,answers}=r.terminals.example;
+  assert.match(text,/same final answer "Cancelled".*Cancel issued no write.*handed off Desk.issue and got Printed/);
+  assert.deepEqual(answers,{v1:"Cancelled"});
+  assert.deepEqual(a.inputs[0],b.inputs[0]);
+  assert.deepEqual(a.writesIssued,[]);
+  assert.equal(b.writesIssued.length,1);
+  assert.deepEqual(b.calls.map(c=>c.kind),["Desk.check","Desk.issue"]);
+  assert.equal(b.inputs.at(-1).event.kind,"Desk.issue::Printed");
+  assert.equal(b.inputs.at(-1).event.payload,"Cancelled");
+
+  const {bindings:{openDispatch}}=await compile(bin,file);
+  const [scope,id]=JSON.parse(a.inputs[0].init.operation);
+  const body={parcel:a.inputs[0].init.parcel};
+  const outputs=[];
+  for (const cancel of [true,false]) {
+    const labels=[];
+    const service=openDispatch({db:":memory:",externals:{Desk:{
+      check:()=>({tag:"Ready"}),
+      issue:payload=>{labels.push(payload.parcel);return {tag:"Printed",value:"Cancelled"};},
+      lookup:()=>{throw Error("unexpected recovery");},
+    }}});
+    try {
+      const ticket=service.for(scope).submit(id,body);
+      if (cancel) assert.equal(ticket.cancel(),true);
+      else {
+        assert.equal(await service.step(),1);
+        assert.equal(await service.step(),1);
+      }
+      assert.equal(await service.step(),0);
+      outputs.push({answer:ticket.status("v1"),labels});
+    } finally {await service.close();}
+  }
+  assert.deepEqual(outputs,[{answer:"Cancelled",labels:[]},{answer:"Cancelled",labels:[body.parcel]}]);
+});
+
+test("a completion flag alone still merges two terminal outcomes. Distinguishing the result works",t=>{
+  const flag=desk.slice(0,desk.indexOf("view v1"))+`
+type Status { finished: Bool, text: String }
+view v1 -> Status {
+  Checking | Printing | Recovering => Status { finished: false, text: "Waiting" }
+  Returned(answer) => Status { finished: true, text: answer }
+}
+`;
+  const flagged=review(t,flag);
+  assert.deepEqual(flagged.completion.versions[0].paths,["v1.finished"]);
+  assert.deepEqual(flagged.questions,[]);
+  assert.deepEqual(flagged.r.terminals.example.answers,{v1:{finished:true,text:"Cancelled"}});
+
+  const typed=flag.slice(0,flag.indexOf("type Status"))
+    .replace("task Dispatch(","type PrintResult = UnknownParcel | Stopped | Label(String)\ntask Dispatch(")
+    .replace("-> String key operation","-> PrintResult key operation")
+    .replace('return "Unknown parcel"',"return UnknownParcel")
+    .replace('return "Cancelled"',"return Stopped")
+    .replace("return label","return Label(label)")+`
+type Status { phase: String, label: Option<String> }
+view v1 -> Status {
+  Checking | Printing | Recovering => Status { phase: "Working", label: None }
+  Returned(answer) => match answer {
+    UnknownParcel => Status { phase: "Unknown", label: None }
+    Stopped => Status { phase: "Cancelled", label: None }
+    Label(text) => Status { phase: "Printed", label: Some(text) }
+  }
+}`;
+  const done=review(t,typed);
+  assert.deepEqual(done.completion.versions[0].paths,["v1.phase"]);
+  assert.ok(done.r.terminals.attempts>0);
+  assert.equal(done.r.terminals.example,undefined);
+  assert.doesNotMatch(done.text,/same final answer/);
+});
+
+test("a reply guard forbidding the conflicting printer text bars the contrast",t=>{
+  const ban=desk.replace("contract {",`contract {
+  enforce label on Desk.issue::Printed(key, sent, answer) => answer != "Cancelled"`);
+  const {r}=review(t,ban);
+  assert.ok(r.terminals.attempts>0);
+  assert.equal(r.terminals.example,undefined);
+  assert.equal(r.questions[0].answer,"Printing label");
+});

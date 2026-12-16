@@ -10,6 +10,8 @@ gamma explain main.gamma Printing
 
 [The task](main.gamma) checks parcel `P42`, issues its label and looks it up after a lost reply. [The desk](adapters.mjs) writes the label to its own SQLite file before returning `TimedOut`. [The demo](demo.mjs) closes both databases and resumes the same ticket. Each run uses a fresh temporary directory. [The tests](desk.test.mjs) check the actual number of commands and stored labels.
 
+Try `gamma review main.gamma --brief`. A desk that can return **any** string can give a label named `"Cancelled"`. This example's adapter prefixes its labels with `"Label "`. If callers need to tell these cases apart regardless of the adapter, return a distinct case for a printed label and keep the text in its own field.
+
 Try changing `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Run `gamma check main.gamma` and then `npm test`. The change is well typed. The test shows an unknown parcel reaching the printer. Restore the original line before continuing.
 
 For optional verification, use Java 21 and run `npm run tools:tlc` at the Gamma checkout root. Inside your project, `npm run verify` checks [a separate policy](main.policy) against a finite model. Try the same change and follow the events in the failing trace. The policy checks event order. [The outcome rule](main.outcomes.json) also compares the parcel and order key at the printer, the key at lookup and the final label shown in `v1`. The `enforce` check on the actual parcel runs during execution. The demo assumes the desk can eventually find its own label. A permanently missing label can leave a real ticket waiting.

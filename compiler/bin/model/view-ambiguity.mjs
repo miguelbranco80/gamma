@@ -2,6 +2,7 @@
 // Only show equal answers that survive execution with guards in SQLite.
 import { ArithmeticError,ContractError,ProtocolError,RefinementError,sameValue } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
+import { compareTerminals,terminalLine,terminalPairs } from "./view-terminal.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram,supported } from "./compare-rules.mjs";
 import { advance } from "./decision-model.mjs";
@@ -85,13 +86,14 @@ async function commit(p,trace,readings) {
       inputs.push({...delivered,atMs:input.atMs});
       stored.push(actual);
     }
-    return {inputs,readings:stored,calls:run.calls,trace:run.trace};
+    return {inputs,readings:stored,calls:run.calls,trace:run.trace,writesIssued:issued.filter(c=>!c.readonly)};
   },{startMs:trace[0].atMs});
 }
 
 export function ambiguitySearch(p,completion) {
   const open=completion?.versions.filter(v=>v.status==="open" && !v.writes?.some(w=>w.status==="separated"));
-  if (!open?.length) return;
+  const contrast=completion && Object.keys(p.layout.events).length && Object.values(p.layout.operations).some(o=>o.mode==="write");
+  if (!open?.length && !contrast) return;
   const versions=open.slice(0,limits.versions).map(v=>v.version), groups=new Map(), gaps=new Set();
   if (open.length>versions.length) gaps.add("versions");
   function observe(step,trace) {
@@ -123,12 +125,16 @@ export function ambiguitySearch(p,completion) {
     const report={status:"sampled",versions,limits,seeds:seeds.length,proposals:0,runs:0,questions:[],
       scope:"Same successful read in one version on a single execution, before and after completion. "+
         "Fresh SQLite with executable rules and simulated inputs. Missing examples are inconclusive."};
+    const pairs=contrast && terminalPairs(p,seeds);
+    if (!versions.length && !pairs) return;
     if (!seeds.length) return {...report,status:"unreached",gaps:[...gaps]};
     try {
       const probe=await enforcedProgram(compiler,file);
       requireThat(probe.info.digest===p.info.digest,"Program changed before comparing answers");
       supported([probe]);
-      let plain;
+      let ordinary;
+      const plain=async()=>ordinary??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,probe));
+      if (pairs) report.terminals=await compareTerminals(p,probe,plain,pairs,{sample,edits,commit});
       outer: for (const v of versions) {
         const seen=new Set();
         for (const proposed of candidates(seeds,v)) {
@@ -141,10 +147,10 @@ export function ambiguitySearch(p,completion) {
           const readings=sample(probe,trace);
           if (!readings || !overlap(readings,v)) continue;
           if (report.runs>=limits.runs) { gaps.add("runs"); break outer; }
-          plain??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,probe));
+          const fresh=await plain();
           report.runs++;
           try {
-            const history=await commit(plain,trace,readings);
+            const history=await commit(fresh,trace,readings);
             const answer=overlap(history.readings,v);
             requireThat(answer,"No repeated answer after replay");
             report.questions.push({...answer,history});
@@ -160,8 +166,11 @@ export function ambiguitySearch(p,completion) {
 
 export function ambiguityLines(runs,value) {
   if (runs?.status!=="sampled") return [];
-  return (runs.viewAmbiguity?.questions??[]).map(({version,answer,at,history})=>{
+  const lines=(runs.viewAmbiguity?.questions??[]).map(({version,answer,at,history})=>{
     const live=history.readings[at].tag, event=end(history.inputs).event.kind;
     return version+" returned "+value(answer)+" both while in "+live+" and after "+event+" finished the job.";
   });
+  const line=terminalLine(runs,value);
+  if (line) lines.push(line);
+  return lines;
 }
