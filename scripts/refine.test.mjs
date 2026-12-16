@@ -308,3 +308,14 @@ test("string atoms and Boolean models round-trip as typed Gamma data", solver, t
   assert.deepEqual([change.before, change.after], ["ok", "other"]);
   run("unverified", source, mutate(t, source, '"ok"', 'who + "!"'));
 });
+
+test("moving nested cases or if-let lines leaves decisions intact, changing a literal does not", t => {
+  const payout = "04-bench/exp2-payout/payout.gamma";
+  const moved = mutate(t, payout, "module PayoutFlow", "\n// Review only\n\nmodule PayoutFlow");
+  const proof = run("proved", payout, moved);
+  assert.notEqual(proof.before.digest, proof.after.digest);
+  assert.deepEqual(proof.obligations, []);
+  const first = mutate(t, payout, '"payout_started"', '"_m288"');
+  const second = mutate(t, payout, '"payout_started"', '"_m289"');
+  run("unverified", first, second);
+});

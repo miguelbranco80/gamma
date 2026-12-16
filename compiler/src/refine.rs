@@ -3,6 +3,7 @@
 //! programs after a closed set of transformations, each with a checked
 //! precondition. Scalar replacements additionally need total equality proofs.
 mod frames;
+mod positions;
 mod scalar;
 
 use crate::{ast::*, checker::Checker, codegen_ts, decision::Module, json, load_program_recursive};
@@ -81,8 +82,10 @@ fn input(path: &str) -> Check<Input> {
 fn emitted(p: &Program) -> Check<String> {
     // Remove only source annotations produced with this exact fixed label.
     // There is no text substitution inside expressions or string literals.
+    let mut module = checked(p)?;
+    positions::canonicalize(&mut module);
     Ok(
-        codegen_ts::emit_typescript(&checked(p)?, "proof.gamma", "@gamma/runtime")
+        codegen_ts::emit_typescript(&module, "proof.gamma", "@gamma/runtime")
             .lines()
             .filter(|line| !line.trim_start().starts_with("// proof.gamma:"))
             .collect::<Vec<_>>()
