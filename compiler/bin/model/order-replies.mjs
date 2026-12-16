@@ -89,12 +89,15 @@ function inspect(frame,pair,expected,run,actual,retired,cancelled) {
     check(actual.common.calls.length===2 && !actual.calls.length);
     const issued = [...cancelled,...expected.pending];
     check(db.prepare("SELECT COUNT(*) AS n FROM outbox").get().n===2+issued.length);
+    actual.issued = [];
     for (const cmd of issued) {
       const row = get.get(cmd.attemptId);
       check(row?.status===(cancelled.includes(cmd) ? "Cancelled" : "Pending") &&
         row.claimGen===0 && row.kind===cmd.kind &&
         row.readonly===Number(cmd.readonly) && row.timeoutMs===cmd.timeoutMs &&
         row.safeUntilMs===(cmd.safeUntilMs??null) && same(JSON.parse(row.body),cmd.payload));
+      actual.issued.push({attemptId:cmd.attemptId,kind:row.kind,status:row.status,
+        payload:JSON.parse(row.body),readonly:!!row.readonly,timeoutMs:row.timeoutMs,safeUntilMs:row.safeUntilMs});
     }
   }
   if (actual.outcome.done) check(!actual.outcome.requests.length &&

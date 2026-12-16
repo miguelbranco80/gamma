@@ -6,7 +6,7 @@ import { solve } from "./source-prefix.mjs";
 import { requestRanges } from "./order-ranges.mjs";
 
 const test = s=>"(push 1)\n(assert "+s+")\n(check-sat)\n(pop 1)\n";
-const observed = run=>({requests:run.outcome.requests,
+const observed = run=>({requests:run.outcome.requests,issued:run.issued,
   attempts:run.steps.map(s=>({attemptId:s.event.attemptId,status:s.status}))});
 
 // Keep this theorem separate from terminal equality. It permits a
@@ -17,8 +17,8 @@ export async function requestOrders({plan,p,bounds,head,out,report,record,tryGoa
   if (!seeds.length) return;
   const explored = {decisions:0,executions:0,compared:0,different:0};
   const result = {checks,explored,
-    scope:"Same fresh start, named ordinary answers on the original two attempts, same instant, no other action. Compare ordered pending commands after both deliveries, including retirement by the first.",
-    limits:"Successful executions only. Timers do not fire between answers. No claim about intermediate states, caller views, delivery or intent. Trusts scalar projection and Z3."};
+    scope:"Same fresh start, named ordinary answers on the original two attempts, same instant, no other action. Compare ordered pending command fields after both deliveries, including retirement by the first.",
+    limits:"Successful executions only. Timers do not fire between answers. Excludes attempt numbers, cancelled work, intermediate states, caller views, delivery and intent. Trusts scalar projection and Z3."};
   let script = head;
   for (const seed of seeds) {
     const row = {state:seed.state,events:seed.pair.map(s=>s.event.kind),status:"open"};

@@ -89,6 +89,8 @@ In `evidence.orders.orderCheck.requests` look for a pair with a concrete replay.
 
 On the same 22 original and 22 stripped programs, [Pi](../exp7-pi/driver/parallel.gamma) preserves the same next read across a stay. [Payout](../exp2-payout/payout.gamma) supplies three concrete differences. For instance, if both checks fail, reversing their order changes which cancellation is queued. The original runtime guards apply in the original program. This search has its own eight pairs, 256 route combinations per pair, 256 generated decisions and 24 SQLite executions.
 
+Run `node 04-bench/automatic/order-request-matrix.mjs` to [check 24 programs](order-request-matrix.mjs) against all 192 two-bit histories in SQLite. The pending fields differed in 20 programs and matched in four. In two of those four, the history still differed. An earlier command can be cancelled before dispatch, leaving a different payload in a cancelled row or changing the surviving attempt number. The proof excludes both. See `example.orders[].issued` for the actual rows created during each replay.
+
 ### How far can an outgoing value move?
 
 For a named pair of ordinary replies, the [range check](../../compiler/bin/model/order-ranges.mjs) asks which integer values can appear in the pending queue after either order. The [caption checks](order-requests.test.mjs) reach −120 and 120. Comparing truncated ten-unit bins admits −129 and 129. Another edit changes only the minimum to −80. None of those ranges says which policy is right. A [scale](scales.gamma) variation produces only even values between −14 and 10.

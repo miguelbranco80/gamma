@@ -503,6 +503,7 @@ try {
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");
+    gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
     gate("Two replies in either order", process.execPath, "--test", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
     gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",

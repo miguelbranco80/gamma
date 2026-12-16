@@ -137,6 +137,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Order differences hiding behind a data test.** (`ace9756`) The [two 60,000 ms cases](04-bench/automatic/timing/README.md) now have two orders reproduced with the same answers.
 - [x] **Two identical readings or answers.** (`b92da38`) [Matched examples](04-bench/automatic/matching-examples.test.mjs) show identical concurrent request bodies or two separately authored outcomes that look the same. They prompt review without asserting intent.
 - [ ] **A consistent choice can be wrong.** [Reply rules](04-bench/automatic/reply-outcomes.test.mjs) can expose a reversed comparison, a missing tie and an exception to a margin calculation. These rules cover two integer answers and a few field expressions. Public labels are samples. Which outcome should win still needs an independent expectation.
+- [ ] **What happened before the pending commands agreed?** The [reply comparison](04-bench/automatic/README.md#do-both-orders-queue-the-same-work) (`7384e3e`, `48d6f6c`) checks surviving fields. It can show a difference in the example histories. Different cancelled attempts, their numbers and handoffs between deliveries still need separate analysis.
+
 - [ ] **Order differences after later inputs.** [Source-guided reply checks](04-bench/automatic/order-replies.test.mjs) reproduce both [timing edits](04-bench/automatic/timing/README.md) missed by 32 sampled pairs. The equality proof covers selected launch replies only. Later states, timeouts, intervening work and differences hidden until another input remain open.
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 

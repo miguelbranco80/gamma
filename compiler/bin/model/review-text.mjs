@@ -49,8 +49,8 @@ function printOrders(orders) {
   }
   const sameRequests = orders.orderCheck?.requests?.checks.find(c=>c.status==="proved");
   if (sameRequests) {
-    console.log("  Proved the same pending requests in either order for",sameRequests.events.join(" and "));
-    console.log("    Same fresh start and reply time, no intervening action. Covers the queue after both deliveries only.");
+    console.log("  Proved the same pending request fields in either order for",sameRequests.events.join(" and "));
+    console.log("    Same fresh start and reply time, no intervening action. Excludes attempt numbers and cancelled work.");
   }
   const range = orders.orderCheck?.requests?.ranges?.rows.find(r=>r.status==="proved" && r.lower.value!==r.upper.value);
   if (range) {
