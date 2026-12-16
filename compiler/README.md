@@ -262,6 +262,8 @@ When `E0417` is the only diagnostic, a two-file `review` also [compares scalar a
 
 For lost inputs, [a targeted restart](../04-bench/automatic/README.md#could-the-old-program-really-store-that-value) can turn the alert into `CHANGED`. Look under `evidence.validatorHistories` for the old prefix, the stored context, queued caller or outstanding request, and what failed. For nested inputs `path` identifies the leaf and `payload` gives the full value. Lack of a replay cannot make the release compatible.
 
+The [guard comparison](../04-bench/automatic/upgrade-guards/README.md) checks value-dependent admission of remote requests and replies separately from structural compatibility. It retains bindings, validators and eager intermediate failures.
+
 The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different handler calculation, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
 
 ## Checking equivalent decisions

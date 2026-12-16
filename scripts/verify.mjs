@@ -487,6 +487,7 @@ try {
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
+    gate("Retained command and reply admission", process.execPath, "--test", "04-bench/automatic/upgrade-guards/admission.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
       "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs",
       "04-bench/automatic/validator-evidence.test.mjs", "04-bench/automatic/validator-history.test.mjs");

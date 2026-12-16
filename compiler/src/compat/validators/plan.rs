@@ -120,7 +120,7 @@ fn events(p: &Program, name: &str) -> Vec<String> {
     events
 }
 
-fn generated(p: &Program, path: &str) -> Result<String, String> {
+pub(in crate::compat) fn generated(p: &Program, path: &str) -> Result<String, String> {
     let label = Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())

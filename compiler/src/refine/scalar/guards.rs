@@ -1,0 +1,176 @@
+//! Compare old and new admission on the *same* immutable context, stored
+//! request and reply. A failed predicate or arithmetic trap denies admission.
+//! Request preservation is independent of any reply. Compare reply guards on
+//! requests admitted by both releases so a failed reopen is reported once.
+use super::{and, ensure, json, kind, to_camel, Check, Env, Kind, Query, Value};
+use crate::ast::*;
+use std::collections::BTreeSet;
+
+struct Inputs<'a> {
+    p: &'a Program,
+    q: &'a mut Query,
+    shared: &'a mut Env,
+    seen: BTreeSet<String>,
+}
+
+impl Inputs<'_> {
+    fn scalar(&mut self, path: &str, ty: &TypeRef, domain: &mut Vec<String>) -> Check<Value> {
+        ensure(ty.args.is_empty(), "Unsupported generic exchange field")?;
+        ensure(
+            self.seen.insert(path.into()) && self.seen.len() <= 64,
+            "Duplicate or excessive exchange fields",
+        )?;
+        let k = kind(self.p, &ty.name)?;
+        let x = self
+            .shared
+            .entry(path.into())
+            .or_insert_with(|| self.q.variable(k, path));
+        ensure(x.kind == k, "Changed exchange scalar")?;
+        domain.push(self.q.domain(self.p, &ty.name, x)?);
+        Ok(x.clone())
+    }
+
+    // A scalar binds at the source name. A flat record can only be read
+    // through named projections. Do not silently skip any wire components.
+    fn fields(&mut self, path: &str, fields: &[FieldDecl], domain: &mut Vec<String>) -> Check<Env> {
+        ensure(!fields.is_empty(), "Empty record in exchange")?;
+        fields
+            .iter()
+            .map(|f| {
+                let key = format!("{path}.{}", to_camel(&f.name));
+                Ok((format!(".{}", f.name), self.scalar(&key, &f.ty, domain)?))
+            })
+            .collect()
+    }
+
+    fn input(&mut self, path: &str, ty: &TypeRef, domain: &mut Vec<String>) -> Check<Env> {
+        if ty.args.is_empty() {
+            for decl in std::iter::once(self.p)
+                .chain(&self.p.imported_modules)
+                .flat_map(|p| &p.types)
+            {
+                if let TypeDecl::Record { name, fields, .. } = decl {
+                    if *name == ty.name {
+                        return self.fields(path, fields, domain);
+                    }
+                }
+            }
+        }
+        Ok(Env::from([(String::new(), self.scalar(path, ty, domain)?)]))
+    }
+
+    fn admission(&mut self, operation: &str, reply: Option<&str>) -> Check<(String, String)> {
+        let p = self.p;
+        let machine = p.machine.as_ref().ok_or("Missing machine")?;
+        let mut request = vec![];
+        let mut answer = vec![];
+        let mut context = Env::new();
+        for f in &machine.params {
+            let path = format!("context.{}", to_camel(&f.name));
+            let parts = self.input(&path, &f.ty, &mut request)?;
+            bind(&mut context, &f.name, &parts)?;
+        }
+        let (params, replies) = p
+            .externals
+            .iter()
+            .find_map(|ext| {
+                ext.ops.iter().find_map(|op| match op {
+                    ExternalOp::Send {
+                        local: false,
+                        name,
+                        params,
+                        replies,
+                        ..
+                    } if format!("{}.{name}", ext.name) == operation => Some((params, replies)),
+                    _ => None,
+                })
+            })
+            .ok_or("Missing retained remote operation")?;
+        let mut args = vec![];
+        for f in params
+            .iter()
+            .filter(|f| !matches!(f.name.as_str(), "timeout" | "safe_until"))
+        {
+            let path = format!("request.{}", to_camel(&f.name));
+            args.push(self.input(&path, &f.ty, &mut request)?);
+        }
+        let result = if let Some(tag) = reply {
+            let variant = replies.iter().find(|r| r.tag == tag).ok_or("Missing retained reply")?;
+            match &variant.payload {
+                VariantPayload::Unit => None,
+                VariantPayload::Single(ty) => Some(self.input("reply.value", ty, &mut answer)?),
+                VariantPayload::Fields(fs) => Some(self.fields("reply.value", fs, &mut answer)?),
+            }
+        } else {
+            None
+        };
+        for item in p.contract.iter().flat_map(|c| &c.items) {
+            let ContractItem::Enforce(rule) = item else { continue };
+            if format!("{}.{}", rule.ext, rule.operation) != operation
+                || (rule.reply.is_some() && rule.reply.as_deref() != reply)
+            {
+                continue;
+            }
+            ensure(rule.source.is_none(), "Guard depends on an outstanding local queue")?;
+            let mut env = context.clone();
+            let mut bindings = rule.bindings.iter();
+            for parts in args.iter().chain(result.iter().filter(|_| rule.reply.is_some())) {
+                bind(&mut env, bindings.next().ok_or("Missing exchange binding")?, parts)?;
+            }
+            ensure(bindings.next().is_none(), "Extra exchange binding")?;
+            let v = self.q.expr(p, &env, &rule.predicate, 0)?;
+            ensure(v.kind == Kind::Boolean, "Non-Boolean exchange predicate")?;
+            let domain = if rule.reply.is_none() {
+                &mut request
+            } else {
+                &mut answer
+            };
+            domain.extend([v.ok, v.term]);
+        }
+        Ok((and(&request), and(&answer)))
+    }
+}
+
+fn bind(env: &mut Env, name: &str, parts: &Env) -> Check<()> {
+    ensure(super::fresh(env, name), "Shadowed exchange binding")?;
+    for (suffix, x) in parts {
+        env.insert(format!("{name}{suffix}"), x.clone());
+    }
+    Ok(())
+}
+
+pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option<&str>) -> Check<String> {
+    let mut q = Query {
+        validators: true,
+        ..Query::default()
+    };
+    let mut shared = Env::new();
+    let mut side = |p: &Program| {
+        let mut args = Inputs {
+            p,
+            q: &mut q,
+            shared: &mut shared,
+            seen: BTreeSet::new(),
+        };
+        let (request, answer) = args.admission(operation, reply)?;
+        Ok::<_, String>((request, answer, args.seen))
+    };
+    let (a, x, fields) = side(old)?;
+    let (b, y, other) = side(new)?;
+    ensure(fields == other, "Changed exchange inputs")?;
+    let (base, before, after) = if reply.is_some() {
+        (format!("(and {a} {b})"), x, y)
+    } else {
+        ("true".into(), a, b)
+    };
+    let text = format!(
+        "(set-option :produce-models true)\n{}(assert {base})\n(define-fun oldAccepts () Bool {before})\n(define-fun newAccepts () Bool {after})\n",
+        q.lines
+    );
+    Ok(format!(
+        r#"{{"variables":[{}],"strings":[{}],"smt":{}}}"#,
+        q.variables.join(","),
+        json::strings(&q.strings),
+        json::string(&text)
+    ))
+}

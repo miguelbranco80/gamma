@@ -106,6 +106,13 @@ fn main() {
         }
         return;
     }
+    if cmd == "__guard-plan" && args.len() == 4 {
+        match compat::guard_plan(input_path, &args[3]) {
+            Ok(text) => println!("{text}"),
+            Err(reason) => { eprintln!("{reason}"); process::exit(2); }
+        }
+        return;
+    }
     if cmd == "__validator-plan" && args.len() == 4 {
         match compat::validator_plan(input_path, &args[3]) {
             Ok(text) => println!("{text}"),

@@ -6,6 +6,7 @@ pub(super) mod reactions;
 pub(super) mod migration;
 pub(crate) mod induction;
 pub(crate) mod validators;
+pub(crate) mod guards;
 
 use super::{ensure, Check};
 use crate::{
