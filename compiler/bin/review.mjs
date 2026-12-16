@@ -89,8 +89,10 @@ async function inspect(name, file, observeWrite) {
   const dir = join(out ?? temporary, name);
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
+  const answers = name==="current" && facts.digest ? await answerFields(compiler,file,facts.digest,out && dir) : undefined;
+  if (answers) report.evidence.currentAnswers = answers;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite);
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
@@ -121,8 +123,6 @@ async function inspect(name, file, observeWrite) {
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
     const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
     if (fields) report.evidence.currentExchanges = fields;
-    const answers = await answerFields(compiler,file,facts.digest,out && dir);
-    if (answers) report.evidence.currentAnswers = answers;
   }
   const expressions = await expressionReplay(compiler, file, facts);
   if (expressions) report.evidence[name + "Expressions"] = expressions;

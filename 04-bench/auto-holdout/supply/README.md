@@ -80,3 +80,13 @@ node "$suite/tally.mjs"
 ```
 
 For a fresh blind reading share only `single-short.txt` or `single-full.txt` from the output. The [tally](tally.mjs) checks the archived IDs, source hashes and case counts. We have yet to measure how long people take or how often they reach the same conclusion.
+
+## An accepted scan
+
+In the first review the ordinary model comparison never got past the loaders. The separate answer check already had an accepted history for six crates. [Reusing those inputs](../../../compiler/bin/model/crosscheck.mjs) means that the graph comparison can replay the whole sequence and check the actual request. The [control](../../automatic/reply-paths.test.mjs) replaces the model with one where a good receipt ends in Stopped. The original comparison misses the change. Replaying the accepted scan reveals the missing step.
+
+Run `node --test 04-bench/automatic/reply-paths.test.mjs`. The cancellation, abandoned write and weakened receipt cases now each have a pair of runs on one file. Even if one program returns the same answer in both runs, the recipient can have different records.
+
+To compare execution coverage using the same graphs, run `node 04-bench/automatic/reply-paths.mjs "$out/reviews"` after `single` above. The [counter](../../automatic/reply-paths.mjs) also accepts output roots from the [locker](../field/README.md), [radio](../radio/README.md) and [22 program](../../automatic/after-loss-corpus.mjs) runs. Use `node 04-bench/automatic/after-loss-corpus.mjs "$out/stripped"` for the last group. Keep source, solver results and model graph together. Missing archives abort the run.
+
+Across those 99 programs the check replayed 721 paths and 2,725 more decisions, in addition to 173,156 existing ones. The new pass reached two additional terminal states in each of the 28 depot programs. It added no further endings in the other 71. The program's declared requirements and the service's interpretation of a receipt remain separate questions.

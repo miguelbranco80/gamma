@@ -524,7 +524,7 @@ try {
     gate("Stops and simultaneous inputs on SQLite", process.execPath, "--test", "04-bench/automatic/deadlock-replay.test.mjs", "04-bench/automatic/deadlock-path.test.mjs", "04-bench/automatic/bound-replay.test.mjs", "04-bench/automatic/reply-outcomes.test.mjs", "04-bench/automatic/orders.test.mjs", "04-bench/automatic/order-followup.test.mjs");
     gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/brief.test.mjs", "04-bench/automatic/review.test.mjs", "04-bench/automatic/witness-results.test.mjs", "04-bench/automatic/witness-replay/required.test.mjs", "04-bench/automatic/witness-replay/probe.test.mjs", "04-bench/automatic/witness-source.test.mjs", "04-bench/automatic/declared.test.mjs", "04-bench/automatic/permits.test.mjs",
       "04-bench/auto-holdout/readable.test.mjs", "04-bench/automatic/repeated-caller.test.mjs",
-      "04-bench/automatic/receipt-fields.test.mjs", "04-bench/automatic/receipt-paths.test.mjs", "04-bench/automatic/write-outcomes.test.mjs",
+      "04-bench/automatic/reply-paths.test.mjs", "04-bench/automatic/receipt-fields.test.mjs", "04-bench/automatic/receipt-paths.test.mjs", "04-bench/automatic/write-outcomes.test.mjs",
       "04-bench/automatic/timeout-loops.test.mjs", "04-bench/automatic/iteration.test.mjs", "04-bench/automatic/recurrence.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Executed job comparisons", process.execPath, "--test",

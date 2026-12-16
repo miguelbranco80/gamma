@@ -523,6 +523,8 @@ function printSamples(r, e, failures) {
       const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
         (runs.truncated.includes("limit") ? " Input limit reached." : "");
       console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+      const more = x.replyPaths?.additionalEndings;
+      if (more?.length) console.log("    Replaying guarded reply examples in the model also reached", list(more)+".");
       const only = runs.terminalCoverage?.modeledOnly ?? [];
       if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
     } else {

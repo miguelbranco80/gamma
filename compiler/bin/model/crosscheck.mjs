@@ -22,7 +22,7 @@ import { candidates } from "./compare-probe.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
 const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
-const defaults = { depth: 32, limit: 6000, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
+const defaults = { depth: 32, limit: 6000, replySteps: 216, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 // Compare only known Boolean facts against the actual generated state.
@@ -171,7 +171,7 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out) {
+async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out, answers) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
@@ -252,6 +252,40 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
       }
     }
   }
+  // The solver found these inputs and a separate, guarded SQLite run
+  // committed them. Start over in the graph comparison. Never import a
+  // state, assumed match, solver assignment or claimed coverage.
+  if (!report.disagreement && answers?.status==="analyzed" && answers.traces?.length) {
+    requireThat(answers.digest===p.info.digest,"Reply samples belong to another build");
+    const before = new Set(reached);
+    const paths = answers.traces.filter(t=>!t.recovery);
+    const extra = e.replyPaths = { available:paths.length, completed:0, attempts:0, skipped:0 };
+    for (const {trace} of paths) {
+      // Stored timer IDs are database row IDs, whereas this graph
+      // execution numbers only the timers still active.
+      if (trace.length>bounds.depth+1 || extra.attempts+trace.length>(bounds.replySteps??0) ||
+          trace.some(x=>x.event?.timerId!==undefined || x.atMs>bounds.elapsedMs)) {
+        extra.skipped++;
+        continue;
+      }
+      let row = { frames:[],trace:[] };
+      for (const input of trace) {
+        const prefix = [...row.trace,input];
+        extra.attempts++;
+        const result = exercise(row,input,prefix);
+        if (result.change) {
+          report.disagreement = await reproduce(compiler,file,p.info.digest,g,prefix,result.change,audit);
+          break;
+        }
+        if (result.blocked) break;
+        row = { ...result,trace:prefix };
+        if (row.done) break;
+      }
+      if (report.disagreement) break;
+      if (row.trace.length===trace.length) extra.completed++;
+    }
+    extra.additionalEndings = [...reached].filter(x=>!before.has(x)).sort();
+  }
   report.terminalCoverage = {
     reached: [...reached].sort(),
     modeledOnly: [...terminals].filter(tag => !reached.has(tag)).sort(),
@@ -270,7 +304,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite, answers) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
@@ -308,7 +342,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       }
       matches?.observe(step, prefix);
     } };
-    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out);
+    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers);
     if (report.disagreement?.check === "live work" && report.liveWork) report.liveWork.status = "contradicted";
     if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
     if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);
