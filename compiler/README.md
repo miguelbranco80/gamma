@@ -410,6 +410,10 @@ The [analysis](src/verify/coverage/automatic.rs) runs on the validated, labelled
 
 `automatic.obligations` lists states with at least one linear obligation. `noRouteToEmpty` means there is no path to a snapshot without obligations. `neverEmpty` shows a possible fair execution where some obligation stays live. The specific obligation can change along that execution.
 
+[`automatic.timing`](src/verify/coverage/automatic/timing.rs) follows `safe_until` per operation. A `fixed` first offset also passes the fixed-window check. A `reused` value can be copied from an immutable argument or a prior decision without a known duration. `once` means no repeated issue was seen. `unverified` gives a gap and `unreached` has no issuing path. A repeated issue could be for a new job. No provider retention period is assumed.
+
+The same section compares direct saved-field clock tests to the state's entry timer. Offsets are `equal` or `different` only when all source entries agree and every `stay` preserves the value. The guard operator matters at a tie. Helper calls and compound tests can be absent. `timerRetirements` lists direct timer entries that retire pending attempts. No physical delivery order follows from comparing two delays.
+
 `automatic.requests` gives a maximum for each operation in the model, including initialization. If `maxSends` is a number, `witness` reaches it and `remaining` bounds the suffix from each snapshot, ordered by signed TLC fingerprint. A null maximum means a reachable repeatable loop issues another request. `issueActions` lists the reached actions that issue one. For writes, `reissueAfterLoss` shows a path with another request for that operation after a timeout or `UncertainCrash`. Requests can be for different jobs. A single send can still lead to multiple physical deliveries.
 
 To check the per-operation request maxima independently, pass the archive to the [Lean proof generator](../04-bench/automatic/bounds/README.md). It takes the model and graph as input. No per-application theorem or expected number is required.

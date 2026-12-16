@@ -90,6 +90,12 @@ The [SQLite cross-check](origin-execution.test.mjs) runs four input combinations
 
 Changing all four calls to agree on the wrong order would preserve the equality. A constant ID is also stable. A stable field can still be a poor key. These facts permit a review of the implemented relationships without having to predict them first. They give no authority to the component that supplied the permit.
 
+## Which clock is running?
+
+Run `node --test 04-bench/automatic/timing.test.mjs 04-bench/windows.test.mjs`. The [timing analysis](../../compiler/src/verify/coverage/automatic/timing.rs) inferred six days for payout and one reused timestamp for the scheduler. An eight-day edit still used one fixed window. Only the supplied six-day check objected. Refreshing a cutoff on retry lost the equality. A renamed field still carried the timestamp after a restart.
+
+Of four comparisons to an entry timer, only appointments had a provable common offset. The two scheduler checks and payout's retry wake compare against an older deadline. Five combinations of timer and command could retire a pending call. In [Pi](../exp7-pi/driver/deadline.gamma), both orderings ran on SQLite. An alarm scheduled for 30 milliseconds need not run before a reply to a call with a five-second timeout.
+
 ## How many times can this happen?
 
 [The counter](../../compiler/src/verify/coverage/automatic/requests.rs) works on each operation separately. Count initialization. A step that inserts a fresh command costs one, even if a new attempt replaces the same operation. A cycle with such a step gives arbitrarily many sends. Otherwise collapse each strongly connected component and work backwards to find the largest remaining count. A path attaining that count establishes tightness. Prefixes can stop anywhere. An infinite loop need not be fair to allow arbitrarily many finite repetitions.

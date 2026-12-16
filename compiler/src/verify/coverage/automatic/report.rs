@@ -105,7 +105,7 @@ impl Automatic {
             concat!(
                 r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
-                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"recipientWrites":{},"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
+                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"recipientWrites":{},"timing":{},"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
             ),
             self.omitted.0,
             self.omitted.1,
@@ -124,6 +124,7 @@ impl Automatic {
             deferred,
             requests,
             self.recipients.json(),
+            self.timing.json(),
             histories,
             names(&self.live),
             example(&self.occupied),
@@ -253,6 +254,7 @@ impl Automatic {
                 &a.retained,
             );
         }
+        self.timing.print();
         for t in self.timers.values() {
             show(
                 &format!("{} consumed without rearming", t.event),

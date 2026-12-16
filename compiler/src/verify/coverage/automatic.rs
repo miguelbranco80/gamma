@@ -6,6 +6,7 @@ mod history;
 mod recipient;
 mod report;
 mod requests;
+mod timing;
 use super::{progress, Checked, Program, State, TlaOutput};
 use crate::ast::ExternalOp;
 use graph::{Finding, Graph};
@@ -46,6 +47,7 @@ pub(in crate::verify) struct Automatic {
     unreached: Tags,
     active: usize,
     requests: Vec<requests::Bound>,
+    timing: timing::Timing,
     recipients: recipient::Writes,
     history: Vec<history::History>,
     live: Tags,
@@ -241,6 +243,7 @@ impl Checked<'_> {
             unreached,
             recipients: recipient::analyze(&g, self, p, m, lineage, &requests),
             requests,
+            timing: timing::analyze(&g, self, p, m),
             active: (0..states.len()).filter(|&i| active(i)).count(),
             waits: tags(&|i| !terminal(i) && !active(i)),
             ignored,
