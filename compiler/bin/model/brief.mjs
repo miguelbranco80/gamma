@@ -16,6 +16,7 @@ import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
+import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { same,wireKey } from "./load.mjs";
 
@@ -222,6 +223,7 @@ function ordering(e,add) {
 
 function notable(e,r,add) {
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
+  for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);
   for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
     const s = r.samples.find(x=>x.difference);

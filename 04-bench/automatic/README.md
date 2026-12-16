@@ -1184,6 +1184,14 @@ The compiler identifies direct copies into a Boolean or text answer, including a
 
 Run `node --test 04-bench/automatic/view-completion-fresh.test.mjs`. The [checks](view-completion-fresh.test.mjs) compare 81 label tables with 324 executions. An arbitrary shelf name can overlap with `"Collected"`. A decision excluding that name makes the proof go through, even with infinitely many other possible shelf names.
 
+### Can the same answer mean still waiting and finished?
+
+`gamma review compiler/starter/machine/main.gamma --brief` reports `"Collected"` after an arrival and after pickup. It changed the earlier shelf name to `"Collected"`. The [parcel task](../../compiler/starter/main.gamma) can likewise report `"Printing label"` while waiting for the printer and after the printer replies with that text. The shipped [adapter](../../compiler/starter/adapters.mjs) prefixes its labels. The second example uses the full declared interface.
+
+The [search](../../compiler/bin/model/view-ambiguity.mjs) revisits up to 96 short histories and tries changing one typed input at a time. It compares a complete view version with itself on the same job. In `currentExecutions.viewAmbiguity.questions`, `at` selects the earlier read and `allVersions` says whether every other version also agreed. Each history must run in fresh SQLite, including guard checks, command and claim matching, and any deferred replay. Each read sees a committed state. The stored completion flag has to change.
+
+Run `node --test 04-bench/automatic/view-ambiguity.test.mjs`. The [tests](view-ambiguity.test.mjs) also call the generated ticket API, reopen the service after printing, add a second view with a completion flag, and rule out an example by rejecting one reply. A matching answer is a question for callers. Absence of one in this search is inconclusive.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

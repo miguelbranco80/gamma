@@ -1,5 +1,6 @@
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
+import { ambiguityLines } from "./view-ambiguity.mjs";
 import { printCompletion } from "./view-completion.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
@@ -580,6 +581,7 @@ function printSamples(r, e, failures) {
 
 function candidateExamples(e, both) {
   printCompletion(e.currentExecutions,value);
+  for (const line of ambiguityLines(e.currentExecutions,value)) console.log(" ",line);
   printTicketQuestions(e.currentExecutions, e.ticketRecovery);
   printMatchingExamples(e.currentExecutions,value);
   const pairs = e.currentExecutions?.authorityPairs;

@@ -9,6 +9,7 @@ import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
+import { ambiguitySearch } from "./view-ambiguity.mjs";
 import { freshCompletion } from "./view-completion-fresh.mjs";
 import { viewCompletion, checkCompletion } from "./view-completion.mjs";
 import { ticketAnswers } from "./ticket-answers.mjs";
@@ -192,6 +193,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   report.viewCompletion = viewCompletion(p,source);
   if (report.viewCompletion)
     report.viewCompletion.fresh = freshCompletion(compiler,file,p,source.projection,report.viewCompletion,out);
+  const ambiguity = ambiguitySearch(p,report.viewCompletion);
   function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
     const [frame] = frames;
     e.tried++;
@@ -216,6 +218,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     if (step.observation.done) {
       reached.add(step.frame.state.tag);
       tickets?.observe(step.observation.views, prefix);
+      ambiguity?.observe(step,prefix);
     }
     return { frames: [step.frame], vertices: result.vertices, requests: result.requests, done: step.observation.done };
   }
@@ -324,6 +327,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
       return "disagreement";
     }
   }
+  if (ambiguity) report.viewAmbiguity = await ambiguity.replay(compiler,file);
   if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
   return "sampled";
 }
