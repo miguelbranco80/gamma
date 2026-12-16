@@ -360,3 +360,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 291. [Which approval?](2026-12-16-first-approval.md) pin the occurrence when searching for different writes after the same input.
 292. [What the lookup fixes](2026-12-16-what-the-lookup-fixes.md) recover original arguments from exact copies and joined text.
 293. [Where the number lands](2026-12-16-where-the-number-lands.md) ask whether a computed value is legal in the field that receives it.
+294. [What an approval keeps](2026-12-16-what-an-approval-keeps.md) check the saved epoch without committing to the result of a string test.

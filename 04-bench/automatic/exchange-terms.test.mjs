@@ -146,6 +146,7 @@ test("a handled approval can be refused. A direct write uses that very payload",
   const any = payouts.find(x=>x.event==="Approve" && x.later);
   for (const name of ["token.approver","token.epoch"]) {
     assert.equal(field(direct,name).derivation.occurrence,"same-decision");
+    assert.equal(field(direct,name).derivation.alsoScalar,true);
     assert.equal(field(direct,name).determinedBy,"exchange");
     assert.equal(field(any,name).status,"varies");
     assert.equal(field(any,name).determinedBy,undefined);

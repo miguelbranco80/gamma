@@ -68,6 +68,24 @@ impl Plan<'_> {
         self.pure(self.p, env, expr, 0)
     }
 
+    // An opaque concatenation in a guard need not hide a result's
+    // other fields. Give each join a fresh arbitrary value while
+    // evaluating the expression. Never export that value as a saved
+    // string, even indirectly through a conditional or an alias.
+    pub(super) fn result_fields(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
+        let previous = self.text.replace(super::text::Text::default());
+        let value = self.checked(env, expr);
+        let text = std::mem::replace(&mut self.text, previous).unwrap();
+        let mut fields = value.map(|v| v.at(dest)).unwrap_or_default();
+        if text.has_joins() {
+            // Preserve the existing opaque treatment of a scalar result.
+            // Only a structured result exposes independent projections.
+            fields.remove(dest);
+            fields.retain(|_, v| v.kind != Kind::Text || !text.joined(&v.term));
+        }
+        fields
+    }
+
     fn allowance(&mut self, depth: usize) -> Option<()> {
         if self.projections >= 8192 || self.nesting + depth >= 24 || self.q.visits >= 4096 {
             self.gaps.insert("Pure expression budget exceeded".into());

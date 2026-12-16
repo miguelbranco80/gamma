@@ -3,7 +3,7 @@
 //! at most fixed + copies * L UTF-16 units. The contents of a joined
 //! string remain arbitrary, including when it participates in a guard.
 use super::{and, Kind, Query, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Default)]
 struct Width {
@@ -25,6 +25,7 @@ pub(super) struct Text {
     values: BTreeMap<String, Width>,
     limit: Width,
     joins: usize,
+    joined: BTreeSet<String>,
 }
 
 impl Text {
@@ -46,6 +47,9 @@ impl Text {
     }
 
     pub(super) fn choice(&mut self, q: &Query, key: &str, a: &str, b: &str) {
+        if self.joined.contains(a) || self.joined.contains(b) {
+            self.joined.insert(key.into());
+        }
         let width = self.width(q, a).longer(self.width(q, b));
         self.values.insert(key.into(), width);
     }
@@ -64,8 +68,17 @@ impl Text {
         self.joins += 1;
         let mut result = q.variable(Kind::Text, "joined");
         result.ok = and(&[left.ok, right.ok]);
+        self.joined.insert(result.term.clone());
         self.values.insert(result.term.clone(), width);
         Some(result)
+    }
+
+    pub(super) fn has_joins(&self) -> bool {
+        self.joins != 0
+    }
+
+    pub(super) fn joined(&self, term: &str) -> bool {
+        self.joined.contains(term)
     }
 
     pub(super) fn metadata(self) -> String {

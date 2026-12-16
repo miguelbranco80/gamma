@@ -223,7 +223,7 @@ impl Plan<'_> {
                 ..
             } => {
                 let Some(f) = record_result(self.p, callee, args.len()) else {
-                    return self.checked(env, expr).map(|v| v.at(dest)).unwrap_or_default();
+                    return self.result_fields(dest, env, expr);
                 };
                 // Evaluate all arguments in the caller, then start a fresh
                 // function scope. No machine field is visible implicitly.
@@ -234,7 +234,7 @@ impl Plan<'_> {
                 return self.value(dest, &local, &f.body);
             }
             Expr::Match { .. } | Expr::Call { .. } => {
-                return self.checked(env, expr).map(|v| v.at(dest)).unwrap_or_default();
+                return self.result_fields(dest, env, expr);
             }
             Expr::Field { base, field, .. } => {
                 let body = self.value("$record", env, base);

@@ -77,7 +77,6 @@ export function proveTerms(plan, groups) {
     const local = g.targets.every(t => t.direct) &&
       direct.filter(r => r.state === g.h.from && r.event === g.h.event);
     for (const k of g.fields) {
-      if (g.proved.get(k) === "exchange") continue;
       for (const [fields, occurrence] of [
         [local?.length === 1 ? local[0].fields : [], "same-decision"],
         [all, once ? "only-handler-occurrence" : null],
@@ -85,8 +84,15 @@ export function proveTerms(plan, groups) {
         const f = field(fields,g.targets,k);
         if (!f) continue;
         const proof = justification(g,f,args,occurrence);
-        if (!proof || (g.proved.has(k) &&
-            g.row.checks.indexOf(g.proved.get(k)) <= g.row.checks.indexOf(proof.mode))) continue;
+        if (!proof) continue;
+        const prior = g.proved.get(k);
+        if (prior && g.row.checks.indexOf(prior) < g.row.checks.indexOf(proof.mode)) continue;
+        if (prior === proof.mode) {
+          // A second derivation can explain which occurrence was used.
+          // Keep the local one if both direct and global reasoning work.
+          if (g.terms?.has(k) || !proof.occurrence) continue;
+          proof.alsoScalar = true;
+        }
         g.proved.set(k,proof.mode);
         (g.terms ??= new Map()).set(k,proof);
       }
