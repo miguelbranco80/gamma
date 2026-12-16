@@ -2,24 +2,9 @@
 // that state or queue that operation in the same handler. One path is
 // enough to refute a proposed condition. No evidence of sufficiency.
 import { and, or, compact, holds, invariant, numeric } from "./induction-logic.mjs";
+import { dependencies } from "./numeric-thresholds.mjs";
 
 const limit = { names: 12, guesses: 6000, steps: 1024 };
-const identifier = /\b[tx]\d+\b/g;
-
-// Only guess facts over variables occurring in a branch test. This is
-// a size optimization. Proof and execution use the complete predicates.
-function dependencies(header) {
-  const inputs = new Map();
-  for (const line of header.split("\n")) {
-    const [id, ...args] = line.match(identifier) ?? [];
-    if (!id?.startsWith("t")) continue;
-    inputs.set(id, new Set(args.flatMap(k => [...(inputs.get(k) ?? [k])])));
-  }
-  return (h, tests) => {
-    const ids = new Set(tests.flatMap(t => (t.match(identifier) ?? []).flatMap(k => [...(inputs.get(k) ?? [k])])));
-    return Object.entries({ ...h.shape, ...h.slots }).filter(([k]) => ids.has(h.vars[k]));
-  };
-}
 
 function* guesses(fields, numbers) {
   for (const [i, [a, type]] of fields.entries()) {
@@ -50,8 +35,6 @@ function compress(facts, known) {
   // Remove weaker presentations of the same comparison.
   return fs.filter(f => {
     if (typeof f.b === "string") {
-      if (["<=", ">=", "!="].includes(f.op) && fs.some(g => g.a === f.a && g.b === f.b &&
-        (g.op === "==" || g.op === "<" || g.op === ">"))) return false;
       if (f.op === "or" || f.op === "orNot") return !fs.some(g =>
         (g.a === f.a || g.a === f.b) && g.op === "==" && g.b === (f.op === "or"));
     }
@@ -97,7 +80,7 @@ function groups(model) {
 
 export function prerequisites(model, check, stats) {
   const used = dependencies(model.header);
-  const pending = [], questions = [];
+  const pending = [], questions = [], selected = [];
   const totals = stats.prerequisites = { groups: 0, skipped: 0, guesses: 0, proved: 0 };
   let prefix = model.header;
   for (const s of model.steps) {
@@ -113,6 +96,17 @@ export function prerequisites(model, check, stats) {
     const options = [...guesses(fields, model.numbers)];
     if (totals.guesses + options.length > limit.guesses) { totals.skipped++; continue; }
     totals.guesses += options.length;
+    selected.push({ h, pre, parts, fields, key, options });
+  }
+  // Reserve space for all original groups before spending any remaining
+  // budget on new probes. A skipped number never drops a route.
+  for (const { h,pre,parts,fields,key,options } of selected) {
+    const extra = model.hints.extra(parts.map(p => p.s.r));
+    for (const f of guesses(fields,extra)) if (Number.isSafeInteger(f.b)) {
+      if (totals.guesses >= limit.guesses) { model.hints.stats.truncated++; break; }
+      options.push(f);
+      totals.guesses++;
+    }
     const id = "group" + pending.length;
     const any = or(parts.map(({ s, when }) => and([s.id, when])));
     prefix += "(define-fun " + id + " () Bool " + any + ")\n";

@@ -10,6 +10,7 @@ import { and, or, numeric, holds, compact, invariant } from "./induction-logic.m
 import { outgoing } from "./outgoing-facts.mjs";
 import { evaluations } from "./evaluations.mjs";
 import { ranking } from "./ranking.mjs";
+import { thresholds as numericThresholds } from "./numeric-thresholds.mjs";
 import { prerequisites, obligations } from "./prerequisites.mjs";
 
 const caps = { paths: 1024, states: 96, methods: 12, facts: 8000, rounds: 128, checks: 40000, bytes: 16 << 20 };
@@ -92,6 +93,22 @@ function candidates(context, shape, operations, numbers) {
   return out;
 }
 
+// Extra probes never displace the original state candidates. Compare
+// two numeric fields even when neither one has any useful literal bound.
+function* stronger(shape, operations, extra, context) {
+  const fields = Object.entries({ ...context, ...shape }).filter(([,type]) => numeric(type));
+  for (const [i,[a]] of fields.entries()) if (context && saved(a)) {
+    for (const [b] of fields.slice(0,i)) for (const op of ["<",">","<=",">="]) yield { a,op,b };
+  }
+  for (const b of extra) {
+    for (const [a,type] of fields) if (saved(a)) {
+      if (type !== "Nat" || b > 0) yield { a, op:">=", b };
+      if (type !== "Nat" || b >= 0) yield { a, op:"<=", b };
+    }
+    if (b >= 0) for (const { operation } of operations) yield { a:count(operation), op:"<=", b };
+  }
+}
+
 function prepare(plan) {
   let header = plan.smt;
   const steps = plan.handlers.flatMap(h => h.routes.map(r => ({ h, r })));
@@ -127,6 +144,18 @@ function prepare(plan) {
     states.set(tag, { tag, excluded: true, facts });
   }
   requireThat(states.size === plan.states.length && !states.has(null), "Ambiguous state schema");
+  const hints = numericThresholds(plan,numbers,script => invoke("z3",["-in","-smt2","-T:2"],script));
+  const incoming = Map.groupBy(steps,s => s.r.to);
+  for (const { tag, shape } of plan.states) {
+    if (!operations.length && !Object.values(shape).some(numeric)) continue;
+    const routes = (incoming.get(tag) ?? []).map(s => s.r);
+    const extra = hints.extra(routes,{ propagate:true, counts:operations.length > 0 });
+    for (const fact of stronger(shape,operations,extra,plan.context)) {
+      if (guesses >= caps.facts) { hints.stats.truncated++; break; }
+      states.get(tag).facts.push(fact);
+      guesses++;
+    }
+  }
   for (const [j, step] of steps.entries()) {
     const { h, r } = step;
     requireThat(states.has(r.to) && (h.from === null || states.has(h.from)), "Unknown state");
@@ -149,15 +178,14 @@ function prepare(plan) {
     }
     Object.assign(step, { pre, post, guard: and(assumptions), id: "s" + j });
   }
-  return { header, states, steps, operations, numbers, guesses, terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
+  return { header, states, steps, operations, numbers, guesses, hints, terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
 }
 
 // Initially even "this state cannot occur" is a conjecture. Seed the
 // analysis only from initial decisions. Recheck every outgoing path when
 // a source state loses any hypothesis, including paths back to itself.
-function infer(model, check, stats) {
+function infer(model, check, stats, work = new Set([null])) {
   const { states, steps } = model;
-  let work = new Set([null]);
   while (work.size) {
     requireThat(++stats.rounds <= caps.rounds, "Induction did not converge within the round limit");
     const active = steps.filter(s => work.has(s.h.from));
@@ -209,11 +237,34 @@ function certificate(model) {
 export function induct(plan, out) {
   const model = prepare(plan);
   const { states, operations, guesses, steps } = model;
-  const stats = { paths: steps.length, guesses, rounds: 0, checks: 0 };
+  const stats = { paths: steps.length, guesses, rounds: 0, checks: model.hints.stats.objectives, thresholds: model.hints.stats };
   const check = solver(stats);
   const version = invoke("z3", ["--version"]);
   infer(model, check, stats);
+  // Strengthening a reachable state requires checking *all* its incoming
+  // paths from scratch, including stays and loops, even after convergence.
+  const first = stats.thresholds.objectives;
+  const extra = model.hints.refine(model,caps.checks - stats.checks);
+  stats.checks += stats.thresholds.objectives - first;
+  if (extra.length) {
+    for (const { tag, shape } of plan.states) {
+      const s = states.get(tag);
+      if (s.excluded) continue;
+      for (const f of stronger(shape,[],extra)) {
+        if (s.facts.some(g => f.a === g.a && f.op === g.op && Number.isSafeInteger(g.b) &&
+            (f.op === "<=" ? f.b >= g.b : f.b <= g.b))) continue;
+        if (stats.guesses >= caps.facts) { stats.thresholds.truncated++; break; }
+        stats.guesses++;
+        s.facts.push(f);
+      }
+    }
+    if (stats.guesses > guesses) infer(model,check,stats,new Set([null,...states.keys()]));
+  }
   model.rules = prerequisites(model, check, stats);
+  const gaps = [...plan.gaps];
+  const { skipped, unknown, truncated } = model.hints.stats;
+  if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
+  if (stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
   const script = certificate(model);
   requireThat(script.length < caps.bytes, "Inductive certificate too large");
   const reply = invoke("z3", ["-in", "-smt2", "-T:8"], script);
@@ -246,13 +297,14 @@ export function induct(plan, out) {
   const progress = { checks: 0 };
   const ranked = ranking(plan, model, solver(progress), solve, out, proof.digest);
   ranked.checks = progress.checks;
-  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, ranking: ranked, gaps: plan.gaps,
+  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, ranking: ranked, gaps,
     outgoing: outgoing(model, solver({ checks: 0 }), solve, out, proof.digest, plan.constants),
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",
       "The initial domain can include invalid values and failed decisions. Existence of an actual start or path is not proved.",
       "Prerequisites are necessary only in the indicated handler. They can be incomplete and never establish sufficiency.",
+      "Numeric bounds are necessary. They can be loose. Reaching an endpoint requires separate evidence.",
       "A missing bound is inconclusive. A finite upper bound need not be tight. The withSingleReply bound assumes at most one handled reply per queued request on its trigger. Repetition results list their own assumptions.",
     ] };
 }

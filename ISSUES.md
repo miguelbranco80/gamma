@@ -118,7 +118,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Read copies after creation (`12f22ce`).** [Later batches](04-bench/automatic/later-batches.test.mjs) could violate the generated `TypeOK` even though SQLite accepted them. The exporter now allocates slots and checks eligibility across all handlers, including deferred replay.
 
-- [x] **A zero start masked a real overflow.** The solver now varies the initial clock. The [scheduler test](04-bench/automatic/expression-replay.test.mjs) keeps both sides of the last possible cutoff and rejects creating work beyond it.
+- [x] **A zero start masked a real overflow.** (`400cfe5`) The solver now varies the initial clock. The [scheduler test](04-bench/automatic/expression-replay.test.mjs) keeps both sides of the last possible cutoff and rejects creating work beyond it.
 
 - [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A [bounded input search](04-bench/automatic/expression-replay.test.mjs) (`dcac20b`) found a coordinated division by zero and overflow in an existing control. A possible bad value in a state overapproximation may never be stored.
 
@@ -134,7 +134,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Amounts hidden by match arms (`6c03f9e`).** Both [frozen comparisons](04-bench/auto-holdout/measure/README.md) missed the exact stock case. [Tag and payload tracking](04-bench/automatic/variants.test.mjs) now finds the changed slip. Conditional payload facts must prove the corresponding constructor is present.
 - [x] **Computed matches in helpers.** (`6e72f8b`) [Pure expressions](04-bench/automatic/pure-matches.test.mjs) now preserve selected tags and eager checks through supported local and imported functions.
-- [ ] **Opaque matches.** Large values, custom variants and some nested expressions can still hide a match choice. The numeric candidate set also sometimes shows a much weaker minimum than the one in the code.
+- [ ] **Opaque matches.** Large values, custom variants and some nested expressions can still hide a match choice.
+- [x] **The reported limit can come from an unrelated literal.** [Numeric proposals](04-bench/automatic/numeric-thresholds.test.mjs) recover 2,913 instead of 18, compare saved fields and check signed offsets on every decision.
+- [ ] **Is this bound ever attained?** The proof can allow a lower endpoint rejected by a validator. A loose bound may still be useful. An executable example at the endpoint needs a separate test.
 
 - [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. [Working backwards through arithmetic](04-bench/automatic/inverse.test.mjs) can reach `cents * 2 == 24690`. Joint conditions can still evade ordinary samples. The [paired search](04-bench/automatic/source-pair.test.mjs) (`5dccc07`) now solves across both versions and checks the proposed path in SQLite. It can miss unsupported view expressions, long prefixes or local workers. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) handles some changed functions, initial requests and caller handlers, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.
 

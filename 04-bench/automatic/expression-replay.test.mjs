@@ -95,9 +95,16 @@ test("a safe rewrite and a stale proof cannot supply a failure", async t => {
   const { file, check, run } = setup(t);
   const baseline = check(weighing);
   const changed = weighing.replace("w - 35434","w - 35433");
-  const good = await run(changed);
-  assert.ok(!good?.firstFailure);
-  assert.equal(good?.explored.satisfiable,0);
+  const good = check(changed);
+  assert.deepEqual(good.evaluation.sites.map(s => [s.label,s.status]),
+    [["condition","proved"],["Done","proved"]]);
+  assert.equal(await expressionReplay(gamma,file,good),undefined);
+  // Excluding one exact weight on the previous step is harder to
+  // express as an interval. Preserve the no-satisfying-path control.
+  const filtered = await run(weighing.replace("y > 0 &&", "y != 35434 && y > 0 &&"));
+  assert.equal(filtered.status,"no-replay");
+  assert.ok(!filtered.firstFailure);
+  assert.equal(filtered.explored.satisfiable,0);
   const stale = await expressionReplay(gamma,file,baseline);
   assert.equal(stale.status,"unverified");
   assert.match(stale.error,/changed/);

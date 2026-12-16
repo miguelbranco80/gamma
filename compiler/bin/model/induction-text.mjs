@@ -12,7 +12,8 @@ const tagTest = (a,b) => a.replace(/\.#is(Some|Ok)$/, "") + " is " + tagName(a,b
 
 function describe(f) {
   if (/\.#is(Some|Ok)$/.test(f.a)) return tagTest(label(f.a),f.b);
-  const op = { "==": "equals", "!=": "differs from", "<=": "is at most", ">=": "is at least" }[f.op];
+  const op = { "==": "equals", "!=": "differs from", "<=": "is at most", ">=": "is at least",
+    "<": "is less than", ">": "is greater than" }[f.op];
   if (f.op === "==" && String(f.a).startsWith("queued(")) return label(f.b) + " equals " + label(f.a);
   return label(f.a) + " " + op + " " + label(f.b);
 }
@@ -31,15 +32,28 @@ function predicate(f, event) {
   return a + " " + symbol[f.op] + " " + b;
 }
 
+// Only combine two independently proved inequalities. One bound
+// alone says nothing about whether its endpoint can ever be reached.
+function exactValues(facts) {
+  return facts.flatMap(f => {
+    if (Number.isSafeInteger(f.b) && [">=","<="].includes(f.op) && facts.some(g =>
+      g.a === f.a && g.b === f.b && g.plus === f.plus && g.op === (f.op === ">=" ? "<=" : ">=")))
+      return f.op === ">=" ? [{ ...f, op:"==" }] : [];
+    return [f];
+  });
+}
+
 function describeRule(row) {
-  const parts = [], seen = new Set();
-  for (const f of row.facts) {
+  const parts = [], seen = new Set(), facts = exactValues(row.facts);
+  for (const f of facts) {
     if (seen.has(f)) continue;
-    if (f.op === ">=" && typeof f.b === "number") {
-      const upper = row.facts.find(g => g.a === f.a && g.plus === f.plus && g.op === "<=" && typeof g.b === "number");
-      if (upper) {
-        parts.push(f.b + " ≤ " + predicate(upper, row.event));
-        seen.add(upper);
+    if ([">=","<="].includes(f.op) && typeof f.b === "number") {
+      const other = facts.find(g => g.a === f.a && g.plus === f.plus &&
+        g.op === (f.op === ">=" ? "<=" : ">=") && typeof g.b === "number");
+      if (other) {
+        const [lower,upper] = f.op === ">=" ? [f,other] : [other,f];
+        parts.push(lower.b + " ≤ " + predicate(upper, row.event));
+        seen.add(other);
         continue;
       }
     }
@@ -97,7 +111,7 @@ function messages(r) {
   }
   const groups = new Map();
   for (const s of r.states) {
-    const facts = s.facts.filter(f => stateField(f.a));
+    const facts = exactValues(s.facts.filter(f => stateField(f.a)));
     if (!facts.length) continue;
     const text = facts.slice(0, 4).map(describe).join(", ") + (facts.length > 4 ? ", …" : "");
     if (!groups.has(text)) groups.set(text, []);
@@ -130,6 +144,9 @@ export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
   printSafety(r.evaluation, log);
+  const t = r.stats?.thresholds;
+  if (t?.skipped || t?.unknown || t?.truncated) log("  Some numeric probes were omitted. Bounds may be loose.");
+  if (r.stats?.prerequisites?.skipped) log("  Some prerequisites reached the search limit. See --json.");
   const lines = messages(r), rules = selected(r), sends = outgoingMessages(r.outgoing);
   if (r.outgoing?.status === "unverified") log("  Outgoing equations unavailable.", r.outgoing.error);
   if (r.outgoing?.stats?.truncated) log("  Some outgoing fields reached the comparison limit.");

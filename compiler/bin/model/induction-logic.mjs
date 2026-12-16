@@ -5,7 +5,7 @@ export const or = xs => xs.length ? "(or " + xs.join(" ") + ")" : "false";
 const number = x => x < 0 ? "(- " + -x + ")" : String(x);
 
 export const numeric = type => ["Nat", "Int"].includes(type);
-const value = (vars, key) => typeof key !== "string" ? String(key) : vars[key];
+const value = (vars, key) => typeof key === "string" ? vars[key] : number(key);
 
 // All SMT names and terms come from the compiler or a sequence number.
 // Field and operation names are labels only. Omission of a field on a
@@ -21,9 +21,14 @@ export function holds(vars, { a, op, b, shift = 0, plus }) {
 }
 
 export function compact(facts) {
-  return facts.filter(f => !facts.some(g => f !== g && Number.isSafeInteger(f.b) &&
-    Number.isSafeInteger(g.b) && g.a === f.a && g.plus === f.plus && f.op === g.op &&
-    (f.op === "<=" && f.b > g.b || f.op === ">=" && f.b < g.b)));
+  return facts.filter(f => !facts.some(g => {
+    if (f === g || g.a !== f.a || g.plus !== f.plus || g.shift !== f.shift) return false;
+    if (typeof f.b === "string" && g.b === f.b)
+      return (g.op === "==" && ["<=",">="].includes(f.op)) || (g.op === "<" && ["!=","<="].includes(f.op)) ||
+        (g.op === ">" && ["!=",">="].includes(f.op));
+    return Number.isSafeInteger(f.b) && Number.isSafeInteger(g.b) && f.op === g.op &&
+      (f.op === "<=" && f.b > g.b || f.op === ">=" && f.b < g.b);
+  }));
 }
 
 export function invariant(state, vars) {
