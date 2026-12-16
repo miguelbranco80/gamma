@@ -68,8 +68,11 @@ test("a division change is invisible in ordinary samples but reproducible at adm
   const old = source("n / 3 < 24374 || n / 3 > 24374");
   const pair = [file(t, old), file(t, upgrade(old.replaceAll("24374", "24375")))];
   const dir = scratch(t), out = join(dir, "review");
-  const report = JSON.parse(run(gamma, ["review", ...pair, "--json", "--out", out], 2));
-  assert.equal(report.status, "unverified");
+  const report = JSON.parse(run(gamma, ["review", ...pair, "--json", "--out", out], 1));
+  assert.equal(report.status, "changed");
+  const history = report.evidence.validatorHistories;
+  assert.equal(history.status, "changed", JSON.stringify(history));
+  assert.deepEqual(history.witnesses.map(w => w.phase), ["deferred", "reply"]);
   const { validators, compatibility } = report.evidence;
   assert.equal(compatibility.status, "unverified");
   assert.equal(validators.status, "loss", JSON.stringify(validators));

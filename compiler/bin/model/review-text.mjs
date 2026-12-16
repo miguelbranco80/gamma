@@ -339,7 +339,8 @@ function compare(r, e) {
   if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
-  if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change)) {
+  if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change) &&
+      e.validatorHistories?.status !== "changed") {
     if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
@@ -350,9 +351,9 @@ function compare(r, e) {
       if (unseen.terminal?.length) console.log(" ", side + ", comparison never reached", list(unseen.terminal.slice(0, 6)));
     }
   }
-  console.log(e.upgrade
-    ? "  Upgrade samples cover selected histories only."
-    : "  No live upgrade was exercised in this comparison.");
+  console.log(e.upgrade ? "  Upgrade samples cover selected histories only." :
+    e.validatorHistories?.status === "changed" ? "  Targeted SQLite restarts only. Adapter replies are simulated." :
+    "  No live upgrade was exercised in this comparison.");
 }
 
 function printExpressions(e, both) {
@@ -474,6 +475,16 @@ export function printReview(r, out) {
       if (v.added) console.log("   ", v.name, "now accepts", value(v.added.value), "which previously failed.");
       if (v.reason) console.log("   ", v.name, v.reason);
     }
+  }
+  if (e.validatorHistories) {
+    const h = e.validatorHistories;
+    for (const w of h.witnesses) {
+      const acted = w.phase === "deferred" ? "reopening a previously queued" :
+        w.phase === "reply" ? "answering an old request with" : "sending";
+      console.log("  SQLite ·", acted, w.event, value(w.value), "from", w.state,
+        "worked before. The candidate rejected it with", w.after.error + ".");
+    }
+    if (h.status !== "changed") console.log("  Lost value has no confirmed old history.", h.error ?? "");
   }
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   printSamples(r, e, true);

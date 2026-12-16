@@ -24,6 +24,7 @@ import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
+import { retainedValues } from "./model/validator-history.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { printReview } from "./model/review-text.mjs";
 
@@ -137,7 +138,11 @@ async function review(files, recover) {
     ];
     check("proof", "refine", files);
     const validators = await validatorEvidence(compiler, files, e, out);
-    if (validators) e.validators = validators;
+    if (validators) {
+      e.validators = validators;
+      const histories = await retainedValues(compiler, files, validators);
+      if (histories) e.validatorHistories = histories;
+    }
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
@@ -179,7 +184,7 @@ async function review(files, recover) {
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
-  if (changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  if (e.validatorHistories?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||

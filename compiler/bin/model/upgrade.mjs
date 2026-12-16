@@ -29,7 +29,7 @@ function options(settings) {
   return { ...defaults, ...settings };
 }
 
-async function writeCheckpoint(p, path, prefix, gaps) {
+export async function writeCheckpoint(p, path, prefix, gaps) {
   const old = session(p, path, undefined, gaps);
   try {
     for (const step of prefix) await old.apply(step);
@@ -51,7 +51,7 @@ function failure(error, original, candidate) {
   throw error;
 }
 
-async function compareCopies(dir, seed, pair, at, requested, bounds, gaps, replay = false) {
+export async function compareCopies(dir, seed, pair, at, requested, bounds, gaps, replay = false) {
   const copies = mkdtempSync(join(dir, "twins-"));
   const runs = [];
   const views = pair[0].info.views;

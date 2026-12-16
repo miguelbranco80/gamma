@@ -563,6 +563,14 @@ node 04-bench/automatic/validator-matrix.mjs
 
 In the [finite exercise](validator-matrix.mjs), each of twelve predicates excludes all integers outside −8 through 8. Independently evaluating all admitted candidates for 132 ordered pairs gave two equal sets, 29 strict extensions, 90 losses and eleven empty starting sets. All classifications matched. A loss can also admit new values. An empty baseline stays unverified. The check handles up to 16 changed aliases, leaving unsupported expressions unresolved. This says which primitive values are accepted. It cannot guarantee that a particular value occurs in an actual queue.
 
+### Could the old program really store that value?
+
+Run `node --test 04-bench/automatic/validator-history.test.mjs 04-bench/automatic/validator-upgrade.test.mjs`. The [search](../../compiler/bin/model/validator-history.mjs) tries the lost value at direct caller and reply inputs. Only the old program creates jobs. We replay an old history from startup, close the database and reopen two copies. The copy reopened with the old release must work. The candidate must reject the other one at the targeted step. Confirming this twice changes `review` to `CHANGED`. The general `compat` check remains unverified. We never treat the absence of a replay as evidence of compatibility.
+
+When the score is queued before the upgrade, reopening under the new release fails. In another run, only the pending read is saved. Reopening now works, but the reply with that score fails. A third case needs a `Begin` event before the service can issue a read. The search refuses to substitute an ignored event or a reply forbidden by the original executable guard.
+
+We try at most 16 old prefixes with three inputs after startup, 24 trials and six histories. A reply needs a single pending request. No local peers or real services participate. `evidence.validatorHistories` records any successful replays, search counts and omissions.
+
 ## Restarting the program
 
 From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.
