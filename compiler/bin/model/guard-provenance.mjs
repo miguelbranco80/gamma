@@ -53,7 +53,7 @@ function formula(term,type,env,conditions,joined) {
   return "("+op+" "+x+" "+y+")";
 }
 
-function equations(plan,{operation,readonly,query}) {
+export function guardEquations(plan,{operation,readonly,query}) {
   const sites = plan.handlers.flatMap(h=>h.routes.flatMap(r=>r.sends)).filter(s=>s.operation===operation);
   requireThat(sites.length && sites.every(s=>s.kind===(readonly ? "read" : "write") && same(s.shape,sites[0].shape)),
     "Missing or inconsistent old sends");
@@ -96,7 +96,7 @@ function check(plan,target,dir,index,deadline) {
   try {
     requireThat(query,target.reason ?? "Missing guard query");
     const {lines,fields,assertions,strings,assigned,header=""} = query.queue
-      ? queueCertificate(plan,target) : equations(plan,target);
+      ? queueCertificate(plan,target) : guardEquations(plan,target);
     Object.assign(row,{lines,fields});
     if (assigned) row.assigned=assigned;
     else if (!fields.length) { row.reason="No common immutable expression at all old sends"; return row; }
@@ -139,6 +139,10 @@ function check(plan,target,dir,index,deadline) {
   return row;
 }
 
+export function guardPlan(compiler,files) {
+  return JSON.parse(invoke(compiler,["__guard-plan",...files]));
+}
+
 export function guardProvenance(compiler,files,admission,out) {
   if (admission?.status!=="loss") return;
   const report = {
@@ -148,7 +152,7 @@ export function guardProvenance(compiler,files,admission,out) {
   };
   try {
     requireThat(files.length===2,"Expected two Gamma sources");
-    const raw=JSON.parse(invoke(compiler,["__guard-plan",...files]));
+    const raw=guardPlan(compiler,files);
     report.digests=[hash(raw.before),hash(raw.after)];
     requireThat(same(report.digests,admission.digests),"Build changed before provenance check");
     const plan=inductionPlan(compiler,files[0],report.digests[0],{exchange:true});

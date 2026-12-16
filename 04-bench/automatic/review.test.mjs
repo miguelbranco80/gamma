@@ -289,12 +289,24 @@ test("review stops on a reproducible decision failure even when the graph looks 
 test("equal guards can reject creation even when the control graph admits a payment", t => {
   const guarded = intro + "\ncontract { enforce amount on Bank.pay(dest, n) => n != cents }\n";
   const { r, run } = trial(t, guarded, guarded + "\n", [], true);
-  assert.equal(r.status, "preserved", r.error);
+  assert.equal(r.evidence.proof.status, "proved");
+  assert.equal(r.status, "failed", r.error);
+  assert.equal(r.evidence.guardDomain.blockedStart, "Bank.pay");
+  assert.match(brief(r), /Cannot start.*Bank.pay/);
+  assert.match(brief(r), /SQLite refused a launch at amount/);
+  assert.match(brief(r), /share this startup failure/);
   const text = run([]).stdout;
   assert.match(text, /Automatic model sets aside 1 contract item including 1 executable rule/);
   assert.match(text, /Model samples omit executable guards/);
   assert.match(text, /Equal guards can reject/);
-  assert.match(brief(r),/Equal guards can still reject the same input/);
+  assert.match(text,/Cannot start.*Bank.pay/);
+  // Leave one admissible amount outside the default sample. Even
+  // rejection at every sampled start cannot establish impossibility.
+  const conditional = guarded.replace("n != cents", "n == 73211");
+  const { r: allowed } = trial(t, conditional, conditional + "\n", [], true);
+  assert.equal(allowed.status,"preserved",allowed.error);
+  assert.match(brief(allowed),/Equal guards can still reject the same input/);
+  assert.doesNotMatch(brief(allowed),/Cannot start/);
   const actual = run(["--recover"]);
   assert.equal(actual.status, 1);
   assert.match(actual.stdout, /Recovery tests cover the candidate only/);

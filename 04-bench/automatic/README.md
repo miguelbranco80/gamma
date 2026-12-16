@@ -1239,6 +1239,8 @@ The [controls](../../scripts/refine-reactions.test.mjs) compare compiled results
 
 ## Which answers will the program accept?
 
+[Check a program against its own rules](upgrade-guards/README.md#can-the-application-pass-its-own-rules). An executable guard can refuse a request on every possible start. Gamma combines a proof about every send with a real SQLite refusal before reporting that the program cannot start. A filter that only admits an unusual input can look just as broken on samples.
+
 Run `node --test 04-bench/automatic/enforced.test.mjs`. The [controls](enforced.test.mjs) invert a print request guard and a remote answer guard without changing the number of rules. In [`gamma compare --enforced`](../../compiler/README.md#finding-a-behavior-change), one release accepts a sample that the other refuses. Separate SQLite executions check the resulting rows. Editing an operation ID also stops the print before it can enter the queue. A disposable store with the answer check removed accepts another request's response.
 
 Self-comparison on the 22 public programs with their shipped rules gave 19 sampled results, two local workers needing queue state and one scheduler that hit the step budget. The payment task and publisher rejected some synthetic local receipts on both sides. Counting those cases separately keeps a refusal from masquerading as a successful exchange. The comparison omits the worker, its verifier and the actual recipient.

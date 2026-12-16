@@ -15,6 +15,27 @@ node --test 04-bench/automatic/upgrade-guards/*.test.mjs
 
 The [controls](admission.test.mjs) change a helper, flip two arguments with compatible types, add an arithmetic failure and change the validation of a record reply. Keeping the predicate while changing the helper can change admission. A changed guard name or reordered total test can preserve admission.
 
+## Can the application pass its own rules?
+
+A payment requests `cents`. A mistaken rule requires the amount on that request to differ from `cents`. The types match. Comparing two identical releases even proves their decisions agree. But neither release can start.
+
+[Inspect one build](../../../compiler/bin/model/guard-at-source.mjs) with `gamma review app.gamma --brief`. For each remote request or reply with an executable guard Gamma asks Z3 three questions. Is the typed domain nonempty? Can any such value pass? Can any fail? It uses equalities established at every send, including retries. An unresolved field may take extra values. For a reply, the request must pass first. For the two-slot Writer, two earlier queries must establish the initial assignment and the relation between saved data and the caller queue.
+
+- `all` means every represented typed value passes. The send might never be reached. Keep the guard for data from elsewhere.
+- `none` means every represented typed value fails. A program can legitimately exclude a reply, or choose a different path.
+- `open` covers mixed answers, an empty domain, unknown results and unsupported cases. No success by vacuity.
+
+For ordinary starts the checker tries up to 24 valid input candidates at time zero. It compares each completed decision with a second build loaded into a fresh SQLite store. A rejected launch must reproduce the same rule refusal and leave no instance, owner, pending work or deferred data. Review blocks a launch as impossible only when an unconditional send is required on every initial route, no typed request for that operation can pass and SQLite reproduces the refusal. Refusing every sampled start alone is insufficient. A changed release or incompatible declaration still gets its own verdict.
+
+Run the [independent checks](own.test.mjs) or [survey the shipped programs](own.mjs) from the repository root after the setup above.
+
+```sh
+node --test 04-bench/automatic/upgrade-guards/own.test.mjs
+node 04-bench/automatic/upgrade-guards/own.mjs "$(mktemp -d)/results"
+```
+
+Across 22 programs, nine have relevant rules. All 24 guarded requests passed the universal check. Four guarded replies stayed open. Rerunning all 96 solver answers and trying 52 starts gave no contradiction. The [Boolean test](own.test.mjs) uses a separate truth table and 64 SQLite starts. It covers all 16 predicates on a pair of Booleans and two ways of constructing the message. Eight programs must pass, eight must refuse and sixteen depend on the input. No claim about recipient behavior, imported rows or coverage of all possible programs follows.
+
 ## Check both directions
 
 The [compiler](../../../compiler/src/compat/guards.rs) starts with two structurally compatible programs. It identifies retained remote operations with rules in either version. For each, it compares command admission first. Then it compares each guarded reply on the same request in the same immutable context, restricting the question to requests both versions admit. A delivery can be impossible because the request itself failed earlier.

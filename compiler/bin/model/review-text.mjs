@@ -1,3 +1,4 @@
+import { guardLines } from "./guard-at-source-text.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
@@ -611,6 +612,7 @@ export function printReview(r, out) {
   const e = r.evidence, both = r.files.length === 2;
   console.log(r.status.toUpperCase(), r.files.join(" → "));
   if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
+  for (const line of guardLines(e.guardDomain)) console.log(" ",line);
   printSourceReplay(e.sourceReplay?.change);
   printExpressions(e, both);
   printDeclared(e.currentContract);

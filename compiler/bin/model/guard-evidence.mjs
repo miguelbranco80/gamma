@@ -18,7 +18,7 @@ function invoke(command, args, input, timeout = 15000) {
 
 // Reconstruct the exact set of retained guarded routes a second time
 // from the generated protocols. Always include the request for a reply.
-function coverage(pair, checks) {
+export function guardCoverage(pair, checks) {
   const expected = new Set();
   for (const { layout } of pair) for (const { operation, reply } of layout.rules ?? []) {
     if (!["read", "write"].includes(pair[0].layout.operations[operation]?.mode)) continue;
@@ -191,7 +191,7 @@ export async function guardEvidence(compiler, files, { out, digests } = {}) {
     report.digests = pair.map(p => p.info.digest);
     requireThat(same(report.digests, [hash(plan.before), hash(plan.after)]) && (!digests || same(report.digests, digests)) &&
       same(plan.versions, pair.map(p => p.machine.version)), "Build changed during guard comparison");
-    coverage(pair, plan.checks);
+    guardCoverage(pair, plan.checks);
     requireThat(plan.checks.length, "No retained remote enforcement");
     const dir = out && join(out, "guards");
     if (dir) mkdirSync(dir);

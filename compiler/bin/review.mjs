@@ -55,6 +55,7 @@ import { ownership } from "./model/ownership.mjs";
 import { upgrade } from "./model/upgrade.mjs";
 import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
+import { guardsAtSource } from "./model/guard-at-source.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { brief } from "./model/brief.mjs";
@@ -141,6 +142,8 @@ async function inspect(name, file, observeWrite) {
     }
   }
   if (name === "current" && consistent) {
+    const domain = await guardsAtSource(compiler,file,report.evidence.currentExecutions?.program,out && dir);
+    if (domain) report.evidence.guardDomain = domain;
     if (report.files.length===1) {
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
       if (updates) report.evidence.numericUpdates = updates;
@@ -356,6 +359,10 @@ async function review(files, recover) {
     report.error = "A claimed write field equality disagrees with SQLite.";
     return "failed";
   }
+  if (e.guardDomain?.status === "disagreement") {
+    report.error = e.guardDomain.error;
+    return "failed";
+  }
   if (e.guardProvenance?.status === "disagreement") {
     report.error = e.guardProvenance.error;
     return "failed";
@@ -384,6 +391,9 @@ async function review(files, recover) {
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  // The equivalence proof still belongs in the report. Even equal
+  // releases can have no possible successful fresh launch.
+  if (e.guardDomain?.status==="analyzed" && e.guardDomain.blockedStart) return "failed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.recoveryRequestLimits?.status === "unverified"

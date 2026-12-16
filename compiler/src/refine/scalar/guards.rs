@@ -45,6 +45,13 @@ struct Inputs<'a> {
     seen: BTreeSet<String>,
 }
 
+struct Admission {
+    request: String,
+    answer: String,
+    assigned: String,
+    typed: String,
+}
+
 impl Inputs<'_> {
     fn scalar(&mut self, path: &str, ty: &TypeRef, domain: &mut Vec<String>) -> Check<Value> {
         ensure(ty.args.is_empty(), "Unsupported generic exchange field")?;
@@ -97,7 +104,7 @@ impl Inputs<'_> {
         Ok(Env::from([(String::new(), self.scalar(path, ty, domain)?)]))
     }
 
-    fn admission(&mut self, operation: &str, reply: Option<&str>, queue: Option<&str>) -> Check<(String, String, String)> {
+    fn admission(&mut self, operation: &str, reply: Option<&str>, queue: Option<&str>) -> Check<Admission> {
         let p = self.p;
         let machine = p.machine.as_ref().ok_or("Missing machine")?;
         let mut request = vec![];
@@ -142,6 +149,9 @@ impl Inputs<'_> {
         } else {
             None
         };
+        // Preserve the type domain before adding executable rules. A
+        // reply question already assumes admission of the request.
+        let typed = if reply.is_some() { and(&answer) } else { and(&request) };
         let prefix = queue.map(|name| self.prefix(name)).transpose()?;
         for item in p.contract.iter().flat_map(|c| &c.items) {
             let ContractItem::Enforce(rule) = item else { continue };
@@ -171,7 +181,12 @@ impl Inputs<'_> {
             };
             domain.extend([v.ok, v.term]);
         }
-        Ok((and(&request), and(&answer), prefix.map_or("true".into(), |x| x.valid)))
+        Ok(Admission {
+            request: and(&request),
+            answer: and(&answer),
+            assigned: prefix.map_or("true".into(), |x| x.valid),
+            typed,
+        })
     }
 }
 
@@ -198,21 +213,22 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
             shared: &mut shared,
             seen: BTreeSet::new(),
         };
-        let (request, answer, assigned) = args.admission(operation, reply, queue)?;
-        Ok::<_, String>((request, answer, args.seen, assigned))
+        let admission = args.admission(operation, reply, queue)?;
+        Ok::<_, String>((admission, args.seen))
     };
-    let (a, x, fields, assigned) = side(old)?;
-    let (b, y, other, _) = side(new)?;
+    let (prior, fields) = side(old)?;
+    let (later, other) = side(new)?;
+    let typed = prior.typed;
     ensure(fields == other, "Changed exchange inputs")?;
     let (base, before, after) = if reply.is_some() {
-        (format!("(and {assigned} {a} {b})"), x, y)
+        (format!("(and {} {} {})", prior.assigned, prior.request, later.request), prior.answer, later.answer)
     } else {
         // A real assignment passed the earlier Writer's argument validator.
         // Its replacement must check those same values under the new rules.
-        (assigned, a, b)
+        (prior.assigned, prior.request, later.request)
     };
     let text = format!(
-        "(set-option :produce-models true)\n{}(assert {base})\n(define-fun oldAccepts () Bool {before})\n(define-fun newAccepts () Bool {after})\n",
+        "(set-option :produce-models true)\n{}(assert {base})\n(define-fun oldTyped () Bool {typed})\n(define-fun oldAccepts () Bool {before})\n(define-fun newAccepts () Bool {after})\n",
         q.lines
     );
     let joins = q

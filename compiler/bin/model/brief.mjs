@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { guardLines } from "./guard-at-source-text.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
@@ -330,6 +331,9 @@ function facts(e,r,add) {
 
 function issues(r,e,add) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
+  for (const line of guardLines(e.guardDomain,true)) add(line);
+  if (e.guardDomain?.blockedStart && e.proof?.status==="proved" && e.proof.enforcement==="included")
+    add("The two releases make equal fresh decisions. They share this startup failure.");
   for (const part of [e.compatibility,e.currentContract,e.current,e.previous]) {
     const d = part?.diagnostics?.[0];
     if (d) add([d.code,d.line ? "line "+d.line : "",d.message].filter(Boolean).join(" "));
