@@ -300,3 +300,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 231. [Half a millisecond](2026-12-16-half-a-millisecond.md) the solver assumed integer time but a host could supply a fraction.
 232. [What does the counter actually count?](2026-12-16-which-count-is-it.md) proves the retry limit again from fresh decisions, including the relation to the saved field.
 233. [The minimum score was four](2026-12-16-four-points.md) conditions inferred across decisions explain why a selection needs two high scores.
+234. [Twelve ordered, two reserved](2026-12-16-part-of-an-answer.md) a read of the reservation ID was hiding an unread quantity.

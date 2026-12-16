@@ -9,6 +9,7 @@ import { authorityPairs } from "./authority-pairs.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
+import { describe } from "./compare-runtime.mjs";
 import { candidates } from "./compare-probe.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
@@ -156,6 +157,9 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
+  // A reply can be checked separately even if the ordinary handler never
+  // reads its payload. Keep the owner declarations out of the model.
+  report.separateReplyRules = describe(p.machine.protocol).replyRules;
   if (induction?.status === "proved") {
     requireThat(induction.digest === p.info.digest, "Program changed since source induction");
   }

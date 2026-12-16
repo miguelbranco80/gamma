@@ -187,6 +187,10 @@ Run `node --test 04-bench/automatic/reply-data.test.mjs`. [A printer](../auto-ho
 
 [The source check](../../compiler/src/verify/forward/reply_data.rs) counts all possible branches, even unreachable ones. It follows plain aliases and whole state copies. A terminal result without a declared view and a value returned from a task count as possible uses. The status-only payout deliberately retains a receipt, and a file exchange checks a digest in separate owner rules. Either can show up here. On 22 stripped programs, four of 37 typed handlers were listed across those two applications.
 
+Run `node --test 04-bench/automatic/reply-fields.test.mjs` for individual fields. In a [shipment](reply-fields.test.mjs) the reservation ID reaches the next write. Varying the quantity reserved between two and seven still queued twelve. A document service used a document ID while ignoring the returned recipient. Both tests check actual SQLite outbox bodies before and after a one-line edit. Changing the recipient after construction defeats the second check.
+
+For eight record handlers in the 22 stripped machines, one had a partial read. A [publishing decision](../exp5-publish/publish.gamma) uses `accepted` and `revision`. The separate executable rules `own_revision` and `decision_matches` use `change` and `previous`. Review lists applicable rule names even though the automatic model omits them. A rule on that reply might inspect only the tag. See the actual predicate for its meaning.
+
 ## Which value reached the command?
 
 [Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.

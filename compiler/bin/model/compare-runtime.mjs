@@ -7,7 +7,9 @@ export * from "../../../runtime/src/index.ts";
 const metadata = new WeakMap();
 export function defineProtocol({ rules = [], ...layout }) {
   const result = protocol(layout);
-  metadata.set(result, { layout, ignored: rules.length });
+  const replyRules = rules.filter(r => r.reply).map(({ name, operation, reply, line }) =>
+    ({ name, target: operation + "::" + reply, line }));
+  metadata.set(result, { layout, ignored: rules.length, replyRules });
   return result;
 }
 export const describe = result => metadata.get(result);

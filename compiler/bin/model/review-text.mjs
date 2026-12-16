@@ -75,9 +75,20 @@ function printPairs(sample) {
   if (sample.pairs.length > 3) console.log(" ", sample.pairs.length - 3, "more pairs in --json");
 }
 
-function printReplyData({ replyData: data, fields }) {
-  if (!data?.onlyCopies.length) return;
-  console.log("  No condition, outgoing message or declared view uses these reply values");
+function printReplyData({ replyData: data, fields }, replyRules = []) {
+  const partial = data?.unusedFields ?? [];
+  if (!data?.onlyCopies.length && !partial.length) return;
+  const names = xs => list(xs.slice(0, 4)) + (xs.length > 4 ? " and " + (xs.length - 4) + " more" : "");
+  for (const r of partial.slice(0, 4)) {
+    if (!r.read.length) {
+      console.log("  For", r.reply, "at L" + r.line, "in", r.receivedIn + ", no decision or view reads", names(r.unused) + ".");
+      continue;
+    }
+    console.log("  For", r.reply, "at L" + r.line, "in", r.receivedIn + ", decisions and views read",
+      names(r.read), "and leave", names(r.unused), "unused.");
+  }
+  if (partial.length > 4) console.log("   ", partial.length - 4, "more replies with unused fields in --json");
+  if (data.onlyCopies.length) console.log("  No condition, outgoing message or declared view uses these reply values");
   const rows = data.onlyCopies.slice(0, 4);
   for (const r of rows) {
     console.log("   ", r.reply, "at L" + r.line, "in", r.receivedIn,
@@ -95,10 +106,14 @@ function printReplyData({ replyData: data, fields }) {
   for (const v of data.terminalLiterals.filter(v => saved.has(v.state)).slice(0, 3)) {
     console.log("    In", v.state + ", view", v.view, "at L" + v.line, "returns", value(v.value));
   }
+  const mentioned = new Set([...rows, ...partial.slice(0, 4)].map(r => r.reply));
+  for (const [reply, guards] of Map.groupBy(replyRules.filter(r => mentioned.has(r.target)), r => r.target)) {
+    console.log("    Separate runtime rules on", reply, "·", names(guards.map(r => r.name + " at L" + r.line)));
+  }
   console.log("  The reply kind can matter. This source check excludes runtime rules and direct state access.");
 }
 
-function describe(current, connections, replies) {
+function describe(current, connections, replies, replyRules) {
   const a = current.automatic;
   if (!a) return;
   const g = current.inputCoverage;
@@ -175,7 +190,7 @@ function describe(current, connections, replies) {
     }
   }
   if (connections.length > 5) console.log("   ", connections.length - 5, "more input sources in --json");
-  printReplyData(current.requestSources);
+  printReplyData(current.requestSources, replyRules);
   const releases = current.requestSources.releases;
   if (releases.length) {
     console.log("  Of", releases.length, "reply kinds used to close jobs,",
@@ -247,7 +262,7 @@ export function printReview(r, out) {
   printPairs(e.currentExecutions?.authorityPairs);
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
-  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? []);
+  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
   for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
     if (!runs) continue;
     const { explored: x, disagreement, firstFailure } = runs;

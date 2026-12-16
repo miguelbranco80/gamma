@@ -214,7 +214,10 @@ impl Flow {
 
 // A nominal state can name an imported record or an alias to one. Stop
 // after at most one visit per declaration even if aliases form a cycle.
-fn record_fields<'a>(types: &BTreeMap<&str, &'a TypeDecl>, name: &str) -> Option<&'a [FieldDecl]> {
+pub(super) fn record_fields<'a>(
+    types: &BTreeMap<&str, &'a TypeDecl>,
+    name: &str,
+) -> Option<&'a [FieldDecl]> {
     let mut current = name;
     for _ in 0..types.len() {
         match *types.get(current)? {

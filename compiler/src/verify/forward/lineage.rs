@@ -53,7 +53,7 @@ impl Lineage {
             sites: Vec::new(),
             releases: Subject::read(p, machine, &types),
             answers: Answers::default(),
-            reply_data: ReplyData::read(machine, p),
+            reply_data: ReplyData::read(machine, p, &types),
             fields: Vec::new(),
             shared: Vec::new(),
             truncated: false,

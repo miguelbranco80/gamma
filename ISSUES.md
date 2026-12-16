@@ -77,7 +77,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Confirming a reported deadlock** (`6f0bcd6`). [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails.
 
-- [ ] **Feasible paths.** The [source proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) (`9cf00b2`) can exclude some abstract states. [Necessary conditions](04-bench/automatic/README.md#which-conditions-must-hold-at-this-point) apply within a named handler. It overapproximates match arms and inputs. A missing bound remains open. Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
+- [ ] **Feasible paths.** The [source proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) (`9cf00b2`) can exclude some abstract states. [Necessary conditions](04-bench/automatic/README.md#which-conditions-must-hold-at-this-point) (`49ae117`) apply within a named handler. It overapproximates match arms and inputs. A missing bound remains open. Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
 
 - [ ] **Answers and external context.** The [paired search](04-bench/automatic/authority-pairs.test.mjs) holds a request and its answer constant across two runs. It cannot say what a real issuer knows from earlier calls. A [separate check](04-bench/automatic/crossed-fields.test.mjs) shows directly crossed inputs in corresponding records. Computed transformations, ambiguous record parameters and unsampled paths can still leave no example.
 
@@ -91,7 +91,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Saved but unused receipt** (`e92d8a8`). [Whole reply data](04-bench/automatic/reply-data.test.mjs) can reach the final state while no public view or outgoing message uses it. A review now distinguishes this from the choice of reply kind.
 
-- [ ] **Partially used replies.** The [reply data pass](compiler/src/verify/forward/reply_data.rs) follows simple aliases and complete state copies. It does not establish which fields of a partly consumed record influence a later decision or whether a stored value matters to an external reader.
+- [ ] **Partially used replies.** The [reply data pass](compiler/src/verify/forward/reply_data.rs) identifies unread top-level fields through simple aliases and complete state copies. [Reports and stock reservations](04-bench/automatic/reply-fields.test.mjs) include independent command checks. A reference can be immaterial to a result, especially inside a helper. Nested fields and external readers remain open.
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
