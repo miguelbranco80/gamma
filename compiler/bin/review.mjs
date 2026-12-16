@@ -27,6 +27,7 @@ import { lossLookups } from "./model/lost-replies.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
+import { writeSeeds, writeOutcomes } from "./model/write-outcomes.mjs";
 import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { needsReleaseReplay, releaseWitnesses } from "./model/release-witness.mjs";
@@ -72,7 +73,7 @@ function check(name, command, params) {
   return result;
 }
 
-async function inspect(name, file) {
+async function inspect(name, file, observeWrite) {
   const result = check(name, "verify", [file, "--automatic"]);
   if (result.status === "invalid") return;
   if (declared(check, name, file, result.automatic)?.status === "invalid") return;
@@ -80,7 +81,7 @@ async function inspect(name, file) {
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir);
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
@@ -118,7 +119,8 @@ async function review(files, recover) {
     check("compatibility", "compat", files);
     if (e.compatibility.status === "invalid") return "invalid";
   }
-  await inspect("current", candidate);
+  const writes = writeSeeds();
+  await inspect("current", candidate, writes.observe);
   if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
   if (e.current.status === "counterexample") {
     e.deadlock = await deadlockReplay(compiler, candidate, e.current,
@@ -139,6 +141,7 @@ async function review(files, recover) {
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);
+    e.writeOutcomes = await writeOutcomes(compiler,candidate,e.currentExecutions.program.digest,writes);
   }
   report.connections = connections(e.current);
   report.replyOrigins = originRows(e.current);

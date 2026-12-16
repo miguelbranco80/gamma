@@ -14,6 +14,7 @@ import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printRecurrence } from "./recurrence.mjs";
+import { printWriteOutcomes } from "./write-outcomes.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
@@ -491,6 +492,8 @@ function candidateExamples(e, both) {
     const counts = [
       [e.orders?.differences.length, "order differences"],
       [e.repeatedCallers?.witnesses.length, "repeated submissions"],
+      [e.writeOutcomes?.callers.length, "examples of callers retiring requests"],
+      [e.writeOutcomes?.answers.length, "matching terminal answers"],
       [pairs?.pairs.length, "same-answer comparisons"],
       [pairs?.crossedFields?.length, "crossed fields"],
     ].filter(([n]) => n);
@@ -503,6 +506,7 @@ function candidateExamples(e, both) {
   }
   printOrders(e.orders);
   printRepeatedCallers(e.repeatedCallers);
+  printWriteOutcomes(e.writeOutcomes,value);
   printPairs(pairs);
 }
 

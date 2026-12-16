@@ -55,6 +55,16 @@ Run `node --test --test-name-pattern='one expiry' 04-bench/automatic/recovery.te
 
 We reversed the order. The write was already in the adapter before the expiry. Both programs stopped with a cancelled write row, but only this second one had an effect. The test also kills the process after creation and compares both recipient histories on restart.
 
+### Can a caller finish while a write is unresolved?
+
+Run `node --test 04-bench/automatic/write-outcomes.test.mjs`. The [controls](write-outcomes.test.mjs) move a caller handler into each of two payout states. In `Paying` the caller retires a write that already reached the adapter. In `Reconciling` it retires a read after losing the write reply. Either handler can give the same terminal answer with zero or one payment recorded at a test recipient. Original payout ignores that caller in both states.
+
+Ordinary `gamma review` [samples](../../compiler/bin/model/write-outcomes.mjs) up to three short histories in each of six operation and state pairs. It tries 48 inputs and up to twelve [fresh SQLite runs](../../compiler/bin/model/write-observer.mjs) with executable guards. Each pair checks the handoff, payload, persisted claim and retirement. The simulation can reopen the worker file under a new owner or deliver a timeout. A separate SQLite file receives the write once or stays empty. No follow-up answer is invented. Look for `evidence.writeOutcomes.callers` in JSON.
+
+The check needs one live write, no prior handoff to that method and at most one following read. The caller must finish immediately. The examples assign no meaning to event names or terminal labels. If the search finds no example the question stays open.
+
+A second comparison in `evidence.writeOutcomes.answers` holds the write and starting history fixed. Can a normal reply with an empty test table and a lost reply after a recorded write lead to the same terminal tag and public result? The ordinary reply is a hypothesis. Whether a provider actually permits that history needs separate evidence. Check both emission lists before comparing other effects.
+
 ### Do simultaneous events give different answers?
 
 See also [two ways to lose a distinction](timing/README.md#two-questions-now-visible-in-ordinary-review). A lane can ask for the same reading as its sibling. Two different endings can give the caller the same card. Review prints these as questions with committed examples.

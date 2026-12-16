@@ -270,7 +270,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
@@ -304,6 +304,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       if (step.commands.length) {
         exchanges?.observe(step, prefix);
         joins?.observe(step, prefix);
+        observeWrite?.(step, prefix);
       }
       matches?.observe(step, prefix);
     } };

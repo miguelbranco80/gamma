@@ -388,3 +388,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 319. [Squaring a time difference](2026-12-16-squaring-a-time-difference.md) check each actual use of a changed helper and require separate arithmetic obligations for both reply orders.
 320. [Did the worker actually start the request?](2026-12-16-queue-or-handoff.md) replay a single live request at a saved date and distinguish a callback from a committed expiry.
 321. [Look past the first repeat](2026-12-16-after-the-retry.md) follow a repeat that timed out to find which job the next attempt actually sends.
+322. [One terminal answer, two receipt histories](2026-12-16-same-terminal-answer.md) run a caller in the middle of a write and compare outcomes with two SQLite recipients.
