@@ -96,3 +96,11 @@ The shop can answer just before, exactly at or just after the ten second alarm. 
 | `99ed7` checks expiry only | 14 | 14 | 112 |
 
 With pickup at twelve seconds and expiry at fifteen, the last edit books at pickup where the original emits Expired. [Clock comparisons](../../automatic/README.md#which-reply-wins-at-the-alarm) and [cutoff checks](../../automatic/README.md#which-date-stops-dispatch) find those two edits without the grid. These tests supply replies from a simulated shop.
+
+## What changed between releases?
+
+The [first comparison](#first-reading-at-2e4b974) was blind. After seeing its results we used these programs for development. Repeating the `pair` phase on the same files gave six preserved, 15 changed and one failed. The five intentional policy changes are among the 15. A different policy can be a perfectly good reason to ship a new release.
+
+A [timed decision](../../automatic/after-handoff.test.mjs) gave eight new differences. For example, put a cheaper but later offer against a more expensive, earlier one. The booking changes shops. A changed copy count, budget increase and offer exactly at the alarm also separate two versions.
+
+Four more differences took one step past handoff. Supply a different order number with the same shop and ticket. One desk says “Check”, the other “Reserved”. After a timeout another edit queues a second booking. Withdraw after selection and a third desk hides the outstanding work. A fourth changes the editor's instruction from “Check” to “Call”. These comparisons need no user-authored invariants. The requirements say which answers are acceptable.

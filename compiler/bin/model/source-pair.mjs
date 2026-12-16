@@ -1,10 +1,11 @@
 // A product of two source programs can guide tests into rare branches.
 // A different symbolic target or a private state is insufficient. Only
 // report a difference from actual SQLite commits on the same inputs.
+import { afterHandoff, handoffs } from "./after-handoff.mjs";
 import { ContractError } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { comparePath } from "./bound-replay-store.mjs";
-import { namedExample } from "./example-values.mjs";
+import { namedExample, readableExample } from "./example-values.mjs";
 import { decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat } from "./load.mjs";
@@ -96,46 +97,92 @@ export async function sourcePair(compiler,files,e) {
       e.boundReplay?.trials.some(t => t.change) || e.previousExpressions?.firstFailure || e.currentExpressions?.firstFailure ||
       e.currentInduction?.status !== "proved" || e.previousInduction?.status !== "proved") return;
   const tried = new Set();
-  const base = await search(compiler,files,e,tried,false);
-  if (base.change) return base;
-  const visible = await search(compiler,files,e,tried,true);
-  if (!visible) return base;
-  const { change, programs, explored, gaps, status, error, firstRejection } = visible;
-  base.views = { explored, gaps, status, error, firstRejection };
-  if (change) {
-    base.change = { ...change, guidance:"public view" };
-    base.programs = programs;
-    base.status = "changed";
-  } else if (status==="sampled" && base.status==="no-replay") base.status = status;
+  const digests = [e.previousInduction.digest,e.currentInduction.digest];
+  let built;
+  async function build() {
+    if (built) return built;
+    const pair = await Promise.all(files.map(async (file,i) => {
+      const p = await enforcedProgram(compiler,file,await program(compiler,file));
+      requireThat(p.info.digest === digests[i], "Build changed since paired search");
+      requireThat(!p.machine.local, "A local worker needs paired execution");
+      return p;
+    }));
+    requireThat(pair[0].key === pair[1].key, "Different start keys");
+    built = pair;
+    return built;
+  }
+  const inputs = { compiler, files, digests, e, build, tried };
+  const base = await search(inputs,"base");
+  const guidance = {views:"public view",alarms:"timed decision",follow:"after request"};
+  for (const mode of Object.keys(guidance)) {
+    if (base.change) break;
+    const pass = await search(inputs,mode);
+    if (!pass) continue;
+    const { change, programs, explored, gaps, status, error, firstRejection } = pass;
+    base[mode] = { explored, gaps, status, error, firstRejection, ...(mode!=="views" && {bounds:pass.bounds}) };
+    if (change) {
+      base.change = { ...change, guidance:guidance[mode] };
+      base.programs = programs;
+      base.status = "changed";
+    } else if (status==="sampled" && base.status==="no-replay") base.status = status;
+  }
   return base;
 }
 
-async function search(compiler,files,e,tried,views) {
+async function search(inputs,mode) {
+  const { compiler, files, digests, e, build, tried } = inputs;
+  const views = mode==="views";
   const gaps = new Set();
   const explored = { pairs:0, targets:0, paths:0, satisfiable:0, assignments:0, decisions:0,
     rejected:0, guarded:0, replays:0, completed:0 };
   const result = { status:"unverified", bounds, explored,
     scope:"Two fresh SQLite runs with guards, identical inputs and simulated replies. No live upgrades or actual recipients.",
-    limits:"Scalar fields, control changes and request arguments guide the search. Also try a separate search for public views under the same limits. Private states may differ. Misses give no proof of equivalence." };
+    limits:"Scalar fields, control changes and request arguments guide the search. Separate passes target views, timed decisions and one step after selected requests. Private states may differ. Misses give no proof of equivalence." };
   try {
-    const plans = files.map((file,i) => inductionPlan(compiler,file,(i ? e.currentInduction : e.previousInduction).digest,{views}));
-    if (views && plans.some(p=>!p.handlers.some(h=>h.routes.some(r=>r.views)))) return;
-    const { plan,targets } = product(...plans,explored,gaps,bounds,{views});
-    let versions;
-    for (const choice of proposals(plan,targets,result,gaps)) {
+    if (mode==="follow") {
+      const starts = handoffs(e);
+      if (!starts.length) return;
+      const pair = await build();
+      const pass = await afterHandoff(pair,starts,tried);
+      if (pass.change) {
+        const other = await readableExample(...pair,pass.change,pass.explored,pass.bounds);
+        if (other) pass.change = {...other,seed:pass.change.seed};
+      }
+      return pass;
+    }
+    let versions,plans,plan,targets;
+    if (mode==="alarms") {
+      if (!inputs.timed) return;
+      ({plan,targets} = inputs.timed);
+      explored.pairs = inputs.timed.pairs;
+      // Ask about a timer that can change issued work or active alarms.
+      // Keep shorter, productive reply routes first. A missed proposal
+      // is inconclusive, including one lost by skipping a plain stay.
+      targets = targets.filter(t=>t.rank===0 && plan.timers.some(c=>c.event===t.h.event && c.state===t.h.from));
+      if (!targets.length) return;
+      explored.targets = targets.length;
+      const reply = h=>Number(!!h.event?.includes("::"));
+      const handlers = plan.handlers.map(h=>({...h,routes:h.routes.filter(r=>
+        r.entered || Object.entries(r.updates).some(([k,v])=>h.vars[k]!==v)
+      )})).sort((a,b)=>reply(b)-reply(a));
+      plan = {...plan,handlers};
+      result.bounds = {...bounds,paths:84,perGoal:28,frontier:1300};
+    } else {
+      plans = files.map((file,i)=>inductionPlan(compiler,file,digests[i],{views}));
+      if (views && plans.some(p=>!p.handlers.some(h=>h.routes.some(r=>r.views)))) return;
+      ({plan,targets} = product(...plans,explored,gaps,bounds,{views}));
+      if (!views && plan.timers.length) inputs.timed = {plan,targets,pairs:explored.pairs};
+    }
+    for (const choice of proposals(plan,targets,result,gaps,result.bounds)) {
       if (!versions) {
-        versions = await Promise.all(files.map(async (file,i) => {
-          const p = await enforcedProgram(compiler,file,await program(compiler,file));
-          requireThat(p.info.digest === plans[i].digest, "Build changed since paired search");
-          requireThat(!p.machine.local, "A local worker needs paired execution");
-          return p;
-        }));
-        requireThat(versions[0].key === versions[1].key, "Different start keys");
+        versions = await build();
         result.programs = versions.map(p => p.info);
       }
       const change = await replay(...versions,choice,result,gaps,tried);
       if (change) {
-        const named = views && await namedExample(...versions,change,explored,bounds,plans[1]);
+        let named;
+        if (views) named = await namedExample(...versions,change,explored,bounds,plans[1]);
+        if (mode==="alarms") named = await readableExample(...versions,change,explored,result.bounds);
         result.change = named ? { ...named, target:change.target, queryDigest:change.queryDigest } : change;
         break;
       }

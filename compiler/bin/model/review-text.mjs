@@ -406,6 +406,8 @@ function printSourceReplay(change) {
   if (!change) return;
   console.log("  SQLite ·", change.path, value(change.before), "→", value(change.after),
     "after", change.sharedInputs, "shared inputs.");
+  const view = change.publicChange;
+  if (view) console.log("   ",view.path,value(view.before),"→",value(view.after));
   for (const { init, event, atMs, claimAtMs } of change.inputs) {
     if (claimAtMs !== undefined) console.log("    " + duration(claimAtMs), "start pending requests");
     const data = init ?? event?.payload;

@@ -459,3 +459,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 390. [One return, two constructors](2026-12-16-one-return-two-constructors.md) the same receipt comparison survives moving a branch into an expression.
 391. [Measure the alarm twice](2026-12-16-measure-the-alarm-twice.md) 420 schedules on the ordinary runner confirm the alarm and handoff differences.
 392. [What we can say about joined text](2026-12-16-what-we-can-say-about-joined-text.md) all 66 timeout comparisons in the survey have either a proof or an executed difference.
+393. [One step after selection](2026-12-16-one-step-after-selection.md) all 22 comparisons now have evidence, including four changes beyond the booking.

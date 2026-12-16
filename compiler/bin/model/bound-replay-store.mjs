@@ -38,6 +38,10 @@ async function baseline(previous, path, actual, operation) {
       if (difference) {
         const change = { ...difference, sharedInputs: index + 1, atMs: input.atMs, event: input.event?.kind ?? "init",
           previousState: before.state, currentState: after.state, previousCount: count, currentCount: after.count };
+        if (operation===undefined && !difference.path.startsWith("views.")) {
+          const view = delta(before.observation.views,after.observation.views,"views");
+          if (view) change.publicChange = view;
+        }
         return { status: "changed", count, trace: run.trace, change };
       }
     }
