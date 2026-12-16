@@ -6,6 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [x] **Ownership across events and delivery.** [Checker controls](compiler/src/ownership_tests.rs) prevent an incoming binding from erasing a saved job, a terminal queue from owning a deferred handle, and a notification or cancellable request from consuming it.
+
 - [x] **An undeclared runner reply leaves a request outstanding (`ee3e55f`).** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. [Interface checks](04-bench/deadlines.test.mjs) now cover the automatic reply shapes and constant transport timeout range.
 
 - [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
@@ -67,7 +69,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Learn from code without a handwritten claim** (`971c092`). [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
 
-- [x] **Does adding an owner policy preserve behavior on a new program?** [The CLI](compiler/src/verify/coverage/preservation.rs) compares every reachable history and choice with the ordinary model before a `--policy` pass. The [five reviewed mappings](scripts/policy-graphs.mjs) provide an independent comparison in CI. A change that intentionally removes an impossible branch can still be refused (`E0826`). A mistake shared by both translations can still pass. [Controls and limits](journal/2026-12-16-observing-a-new-program.md).
+- [x] **Does adding an owner policy preserve behavior on a new program?** (`37d8a17`) [The CLI](compiler/src/verify/coverage/preservation.rs) compares every reachable history and choice with the ordinary model before a `--policy` pass. The [five reviewed mappings](scripts/policy-graphs.mjs) provide an independent comparison in CI. A change that intentionally removes an impossible branch can still be refused (`E0826`). A mistake shared by both translations can still pass. [Controls and limits](journal/2026-12-16-observing-a-new-program.md).
 
 - [x] **An unused clock doubles the reachable graph (`aa58829`).** [Compare the archives](04-bench/compare-clocks.mjs) before and after dropping the unused variable, action and fairness assumption.
 

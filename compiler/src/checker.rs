@@ -1070,6 +1070,12 @@ impl<'a> Checker<'a> {
 
         for (label, val_expr) in args {
             let actual_ty = self.check_expr(val_expr, env, live, consumed, state_binding, state_fields, val_expr.line());
+            // An emit can be lost. A queued command can expire or be
+            // cancelled before delivery. Neither transfers ownership.
+            if self.is_ty_linear(&actual_ty) {
+                self.err("E0204", val_expr.line(), format!("`{kind} {key}` cannot take ownership of a linear argument"),
+                    Some("pass plain data such as the job ID and keep the handle in durable state".into()));
+            }
             match label {
                 Some(l) => {
                     if let Some(p) = param_map.get(l.as_str()) {
@@ -1214,6 +1220,12 @@ impl<'a> Checker<'a> {
                 if !all_known_events.contains(d) {
                     self.err("E0607", *dline, format!("unknown event `{}` in `defer`", d), None);
                 }
+                // Terminal entry stops replay. Until the queue participates
+                // in ownership checking, only plain payloads can wait there.
+                if self.event_payloads.get(d).is_some_and(|vp| self.is_variant_payload_linear(vp)) {
+                    self.err("E0204", *dline, format!("deferred `{d}` could strand a linear payload at completion"),
+                        Some("bind the incoming handle and keep it in a non-terminal state".into()));
+                }
                 covered.insert(d.clone());
             }
             for (ig, igline) in &sb.ignores {
@@ -1290,15 +1302,31 @@ impl<'a> Checker<'a> {
                     }
                 };
 
+                // One generated handler binds one payload. Alternative
+                // patterns must name the same variable with the same type.
+                let shape = |pat: &EventPattern| self.event_payloads.get(&pat.event_key)
+                    .map(|vp| self.resolve_variant_payload_ty(vp));
+                if !on.patterns.windows(2).all(|pair| pair[0].binding == pair[1].binding
+                    && (pair[0].binding.is_none() || shape(&pair[0]) == shape(&pair[1]))) {
+                    self.err("E0606", on.line, "grouped events must bind the same name and payload type",
+                        Some("write separate handlers for different payloads".into()));
+                    continue;
+                }
                 for pat in &on.patterns {
-                    if let Some(vp) = self.event_payloads.get(&pat.event_key).cloned() {
-                        if let Some(b) = &pat.binding {
-                            self.check_binding(b, pat.line);
-                            env.insert(b.clone(), self.resolve_variant_payload_ty(&vp));
-                            self.populate_live_from_payload(b, &vp, &mut live);
-                        } else {
-                            self.require_payload_binding(&pat.event_key, &vp, pat.line);
+                    let vp = self.event_payloads.get(&pat.event_key).cloned();
+                    if let Some(b) = &pat.binding {
+                        self.check_binding(b, pat.line);
+                        if env.get(b).is_some_and(|old| self.is_ty_linear(old)) {
+                            self.err("E0204", pat.line, format!("cannot shadow linear binding `{b}`"),
+                                Some("use a separate name for the incoming payload".into()));
                         }
+                        if let Some(vp) = &vp {
+                            env.insert(b.clone(), self.resolve_variant_payload_ty(vp));
+                            self.populate_live_from_payload(b, vp, &mut live);
+                        }
+                        break; // all alternatives share this binding
+                    } else if let Some(vp) = &vp {
+                        self.require_payload_binding(&pat.event_key, vp, pat.line);
                     }
                 }
 
@@ -1516,8 +1544,7 @@ impl<'a> Checker<'a> {
                     }
                 }
                 if let Some(b) = bind {
-                    self.check_binding(b, *line);
-                    env.insert(b.clone(), Ty::Int);
+                    self.bind_local(b, Ty::Int, *line, env, live);
                 }
                 if let Some(prot) = protected_linear {
                     self.enforce_borrowed_linear(prot, live, consumed, *line);

@@ -291,3 +291,87 @@ fn do_not_finish_while_issuing_a_command() {
     check(&application("enter Ready", "emit API.notify(id) enter Done"), None);
     check(&application("enter Ready", &format!("if id == \"x\" {{ enter Done }} else {{ {write} enter Waiting }}")), None);
 }
+
+#[test]
+fn event_and_attempt_names_cannot_take_over_a_saved_handle() {
+    let event = "
+        event { Replace(String) }
+        states v1 { Saved(Handle) terminal Done(String) }
+        machine Example {
+          init(h: Handle) => enter Saved(h)
+          state Saved(job) { on Replace(job) => enter Done(job) }
+        }";
+    check(event, Some("E0204"));
+    let two = event.replace("Replace(String)", "Replace(Handle)")
+        .replace("enter Done(job)", "stay Saved(job)");
+    check(&two, Some("E0204"));
+    check("
+        external API { send readonly read(timeout: Duration) -> OkRead | TimedOut }
+        event { Go }
+        states v1 { Saved(Handle) Waiting(AttemptId) }
+        machine Example uses API {
+          init(h: Handle) => enter Saved(h)
+          state Saved(job) { on Go => { let job = send API.read(timeout: 1s) enter Waiting(job) } }
+          state Waiting { ignore Go on API.read::{OkRead | TimedOut} => stay Waiting(1) }
+        }", Some("E0204"));
+}
+
+#[test]
+fn a_grouped_handler_binds_one_consistent_payload() {
+    let group = "
+        external API { send readonly read(timeout: Duration) -> One(Handle) | Two(Handle) | TimedOut }
+        states v1 { Ready Holding(Handle) terminal Missing }
+        machine Example uses API {
+          init() => { send API.read(timeout: 1s) enter Ready }
+          state Ready {
+            on API.read::{One(job) | Two(job)} => enter Holding(job)
+            on API.read::TimedOut => enter Missing
+          }
+          state Holding(h) {}
+        }";
+    check(group, None);
+    check(&group.replace("Two(job)", "Two(other)"), Some("E0606"));
+    check(&group.replace("Two(Handle)", "Two(String)"), Some("E0606"));
+    check(&group.replace("Two(job)", "Two"), Some("E0606"));
+}
+
+#[test]
+fn an_inert_queue_cannot_own_linear_events() {
+    let source = "
+        event { Add(Handle) Skip }
+        states v1 { Waiting terminal Done }
+        machine Example {
+          init() => enter Waiting
+          state Waiting { defer Add on Skip => enter Done }
+        }";
+    check(source, Some("E0204"));
+    check(&source.replace("Add(Handle)", "Add(Option<Pair>)"), Some("E0204"));
+    check(&source.replace("defer Add", "ignore Add"), Some("E0204"));
+    check(&source.replace("defer Add", "on Add(_) => enter Done"), Some("E0204"));
+    check(&source.replace("Add(Handle)", "Add(String)"), None);
+}
+
+#[test]
+fn a_best_effort_notification_or_cancellable_send_cannot_discharge_a_handle() {
+    let emit = "
+        external API { emit log(item: Handle) }
+        event { Skip }
+        states v1 { Held(Handle) terminal Done }
+        machine Example uses API {
+          init(h: Handle) => enter Held(h)
+          state Held(job) { on Skip => { emit API.log(job) enter Done } }
+        }";
+    check(emit, Some("E0204"));
+    check(&emit.replace("item: Handle", "item: String")
+        .replace("log(job) enter Done", "log(job.id) stay Held(job)"), None);
+    let send = "
+        external API { send readonly read(item: Maybe, timeout: Duration) -> Found | TimedOut }
+        event { Skip }
+        states v1 { Held(Handle) Waiting terminal Done }
+        machine Example uses API {
+          init(h: Handle) => enter Held(h)
+          state Held(job) { on Skip => { send API.read(item: Some(job), timeout: 1s) enter Waiting } }
+          state Waiting { on Skip => enter Done on API.read::{Found | TimedOut} => enter Done }
+        }";
+    check(send, Some("E0204"));
+}

@@ -245,3 +245,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 176. [Where a solver beat a full handler checklist](2026-12-16-two-kinds-of-release-evidence.md) equivalent fees and a changed payment ID tested the boundary.
 177. [What must have happened first?](2026-12-16-what-must-have-happened.md) a common prefix fact can disappear without a change to the send.
 178. [Observing a new program](2026-12-16-observing-a-new-program.md) a policy can change what the checker observes.
+179. [A queued send can still disappear](2026-12-16-a-send-cannot-carry-the-debt.md) the checker accepted transfers that SQLite never delivered.
