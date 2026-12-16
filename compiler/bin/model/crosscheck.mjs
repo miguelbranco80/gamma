@@ -5,6 +5,7 @@ import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtim
 import { requireThat, same, wireKey } from "./load.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
+import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -115,7 +116,10 @@ function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
     const v = g.vertices[i];
     return !v.replay && v.tag === state.tag && eq(v.pending, expected.pending) && eq(v.deferred, expected.deferred);
   });
-  return vertices.length ? { vertices, ...audit(result, requests, trace, stats) } : { miss: { before: at, expected, reason: "No matching committed snapshot" } };
+  if (!vertices.length) return { miss: { before: at, expected, reason: "No matching committed snapshot" } };
+  const checked = publicStep(g, vertices, result, stats);
+  if (checked.miss) return checked;
+  return { ...checked, ...audit(result, requests, trace, stats) };
 }
 
 async function reproduce(compiler, file, digest, g, trace, expected, audit) {
@@ -235,6 +239,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     reached: [...reached].sort(),
     modeledOnly: [...terminals].filter(tag => !reached.has(tag)).sort(),
   };
+  report.publicCoverage = publicCoverage(g, visited, p.views);
   e.possibleVertices = visited.size;
   e.possibleEdges = matched.size;
   report.truncated = [...truncation];
@@ -251,7 +256,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, selected reply fields, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, selected reply fields, projected public answers on committed snapshots, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {

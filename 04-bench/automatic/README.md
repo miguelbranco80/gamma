@@ -158,6 +158,21 @@ A timer firing can occupy the same FIFO as a caller. Run `node --test 04-bench/a
 
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
+### What will the caller actually see?
+
+Both a successful Git publication and a conflict end in `Returned`. The same `Catalog.publish::Decided` answer cannot justify either result at will. [The comparison](../../compiler/bin/model/public-answers.mjs) now keeps the deciding Boolean, result constructor and **all** visible fields on one shared set of matching TLC vertices. Only the final state after deferred replay is public. A computed or missing mapping remains open at the affected state. A business requirement written against a public field still needs a complete supported projection.
+
+With the [bounds prerequisites](bounds/README.md) available, run from the root.
+
+```sh
+out=$(mktemp -d)
+node --test 04-bench/automatic/public-answers.test.mjs
+node 04-bench/automatic/bounds/corpus.mjs "$out/programs"
+node 04-bench/automatic/public-audit.mjs "$out/programs"
+```
+
+Across 12 programs with public answers the check compared 57,648 values on 40,940 snapshots. Of 29 public paths there were 73 mapped state and path combinations and 56 left open. [Changing each reachable answer](public-audit.mjs), including individual cases of one returned result, produced 84 disagreements in 84 attempts. Four publisher edits also failed against the unchanged model, including swapping a conflict for a success. Regenerating both sides from the same wrong rule can still make them agree.
+
 ### Does the saved answer still control a later decision?
 
 Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-replies.test.mjs`. In [the archive](saved-replies.test.mjs) a service returns two flags. The code saves one, then a caller asks to finish. The ordinary graph has the same six states, eight steps and one fairness group as the model with a policy observing this flag. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) follows a field through the saved value and later decision. It needs no contract to distinguish the two answers.

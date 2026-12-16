@@ -155,8 +155,12 @@ impl Projection {
             .iter()
             .flat_map(|(e, f)| [format!("{e}.{f}=false"), format!("{e}.{f}=true")])
             .collect();
+        let observed = if m.views.automatic {
+            let slot = m.views.slot.as_ref().map_or_else(|| "null".to_owned(), |name| string(name));
+            format!(r#","viewSlot":{slot}"#)
+        } else { String::new() };
         let data = format!(
-            r#"{{"views":{table},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{"views":{table}{observed},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),

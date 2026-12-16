@@ -1,5 +1,6 @@
 //! Infer a Boolean input for an immediate or later guard. This pass
-//! does not read contract observations or view results.
+//! never reads contract observations. Automatic review may also observe
+//! a Boolean guard on the constructor of a public answer.
 use super::booleans::{self, Booleans, Slot, Term};
 use super::numbers::Fields;
 use super::values::Value;
@@ -31,6 +32,7 @@ pub(super) fn infer(
     p: &Program,
     m: &Machine<'_>,
     reaction: impl Fn(&StateBlock, &[EventPattern]) -> PathFacts,
+    views: &views::Views,
 ) -> Result<BTreeMap<String, Slot>, Vec<Diagnostic>> {
     let declared = declared(p);
     if declared.is_empty() {
@@ -40,7 +42,6 @@ pub(super) fn infer(
     // ordinary decision lowering for let aliases, copies and shadowing.
     // Discard these temporary paths before constructing either graph.
     let mut groups = vec![];
-    let views = views::Views::default();
     for state in &m.states {
         let mut handlers = vec![];
         for on in &state.reactions {
@@ -59,7 +60,7 @@ pub(super) fn infer(
                     };
                     facts.vars.bind(var, source);
                 }
-                handlers.push((patterns, paths::collect(&on.body, facts, &views)?));
+                handlers.push((patterns, paths::collect(&on.body, facts, views)?));
             }
         }
         groups.push((state.source, handlers));

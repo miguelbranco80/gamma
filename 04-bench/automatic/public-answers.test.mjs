@@ -1,0 +1,223 @@
+// Hold the archived TLC graph fixed while changing the generated program.
+// A visible difference on a single path is a translation control, not a
+// claim that one of these two programs implements the intended application.
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
+import { graph, readArchive } from "./bounds/archive.mjs";
+import { invoke, stripped } from "./bare.mjs";
+
+const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
+function setup(t, source) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-answers-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "input.gamma"), out = join(dir, "archive");
+  if (source.includes('use "./protocol.gamma"')) {
+    writeFileSync(join(dir, "protocol.gamma"), stripped("04-bench/exp5-publish/protocol.gamma"));
+  }
+  writeFileSync(file, source);
+  const run = invoke(dir, gamma, ["verify", file, "--automatic", "--out", out]);
+  assert.equal(run.status, 0, run.stderr + run.stdout);
+  const input = readArchive(out);
+  return { dir, file, out, input, g: graph(input), projection: input.report.projection,
+    probe: async (code = source) => {
+      writeFileSync(file, code);
+      return crosscheck(gamma, file, out);
+    } };
+}
+
+const publisher = stripped("04-bench/exp5-publish/publish.gamma");
+test("the same Returned state can mean the opposite public answer on the very same local reply", async t => {
+  const { projection, g, input, probe } = setup(t, publisher);
+  assert.deepEqual(projection.replyInputs, { "Catalog.publish::Decided": "accepted" });
+  assert.deepEqual(projection.replyFlags, {});
+  const decisions = g.edges.filter(e => e.event === "Catalog.publish::Decided");
+  assert.equal(decisions.length, 2);
+  for (const edge of decisions) {
+    const v = g.vertices[edge.dst];
+    assert.equal(v.tag, "Returned");
+    assert.equal(v.visible["v1.status"], edge.replyInput.value ? "Published" : "Conflict");
+  }
+  const good = await probe();
+  assert.equal(good.status, "sampled", good.error);
+  assert.ok(good.explored.publicAnswers.snapshots > 0);
+  assert.deepEqual(good.publicCoverage.modeledOnly, []);
+  assert.deepEqual(good.publicCoverage.open.map(o => o.path), ["v1.revision"]);
+  for (const [from, to] of [
+    ['"Conflict"', '"Published"'],
+    ["if decision.accepted", "if !decision.accepted"],
+    ["Conflict(decision.revision)", "Published(decision.revision)"],
+    ['status: "Pending"', 'status: "Closed"'],
+  ]) {
+    const changed = await probe(publisher.replace(from, to));
+    assert.equal(changed.status, "disagreement", changed.error);
+    const d = changed.disagreement;
+    assert.ok(d.replayed);
+    assert.equal(d.field, "views.v1.status");
+    if (d.state === "Returned") {
+      const e = d.trace.at(-1).event;
+      assert.equal(e.kind, "Catalog.publish::Decided");
+      assert.deepEqual(d.possible, [e.payload.accepted ? "Published" : "Conflict"]);
+    } else assert.deepEqual(d.possible, ["Pending"]);
+    assert.ok(!d.possible.includes(d.actual));
+  }
+  // Changing only the body of Some is beyond this finite projection.
+  assert.equal((await probe(publisher.replace("Some(rev)", 'Some("X")'))).status, "sampled");
+  const reject = (edit, reason) => {
+    const copy = structuredClone(input);
+    edit(copy);
+    assert.throws(() => graph(copy), reason);
+  };
+  reject(a => delete a.report.projection.views["v1.status"], /public paths/);
+  reject(a => delete a.report.projection.views["v1.status"].Returned, /projected states/);
+  reject(a => delete a.report.projection.views["v1.status"].Returned.Published, /result domain/);
+  reject(a => a.report.projection.viewSlot = "bogus", /result slot/);
+  reject(a => a.tla = a.tla.replace(`slot_viewResult' = "Conflict"`,
+    `slot_viewResult' = "Published"`), /result constructor/);
+});
+
+const sample = `module Receipt
+version 1
+type Verdict = Kept | Returned
+type Reply { final_answer: Bool, title: String }
+external Desk { send readonly check(timeout: Duration) -> Found(Bool) | TimedOut }
+states v1 { Start { viewResult: Verdict } terminal End(Verdict) }
+machine Receipt uses Desk {
+  init() => { send Desk.check(timeout: 1s) enter Start { viewResult: Kept } }
+  state Start(s) {
+    on Desk.check::TimedOut => enter End(Returned)
+    on Desk.check::Found(b) => enter End(if b { Kept } else { Returned })
+  }
+}
+view v1 -> Reply {
+  Start => Reply { final_answer: false, title: "à traiter" }
+  End(v) => match v {
+    Kept => Reply { final_answer: true, title: "kept" }
+    Returned => Reply { final_answer: false, title: "returned" }
+  }
+}`;
+test("source field names, a conflicting slot name and SQLite claims agree for both values", async t => {
+  const { file, probe, projection, input } = setup(t, sample);
+  assert.equal(projection.viewSlot, "viewResult_");
+  assert.deepEqual(projection.replyInputs, { "Desk.check::Found": "<payload>" });
+  assert.doesNotMatch(input.tla, /à traiter/);
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.equal(ok.publicCoverage.matched, 6);
+  const { bindings: { receiptMachine: m, receiptViews } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "views", nowMs: () => 0 });
+  t.after(() => db.close());
+  for (const flag of [false, true]) {
+    const key = String(flag);
+    db.createInstance(m, key, {});
+    const [c] = db.claimPendingOutbox(key, 0, m.protocol.command);
+    db.dispatchEvent(m, key, { kind: "Desk.check::Found", payload: flag,
+      attemptId: c.attemptId, claimGen: c.claimGen });
+    const { state } = db.getState(key);
+    assert.equal(state.value.tag, flag ? "Kept" : "Returned");
+    assert.deepEqual(receiptViews.v1(state), { finalAnswer: flag, title: flag ? "kept" : "returned" });
+  }
+  const bad = await probe(sample.replace("final_answer: true", "final_answer: false"));
+  assert.equal(bad.status, "disagreement");
+  assert.equal(bad.disagreement.field, "views.v1.final_answer");
+  assert.equal(bad.disagreement.actual, false);
+  assert.deepEqual(bad.disagreement.possible, [true]);
+});
+
+test("two matching fields on different constructors cannot satisfy one committed reading", async t => {
+  const source = sample.replace("if b", "if opaque(b)")
+    .replace("type Verdict", "fn opaque(flag: Bool) -> Bool { flag }\ntype Verdict");
+  const { probe, projection } = setup(t, source);
+  assert.deepEqual(projection.replyInputs, {});
+  const changed = await probe(source.replace('title: "kept"', 'title: "returned"'));
+  assert.equal(changed.status, "disagreement", changed.error);
+  assert.equal(changed.disagreement.field, "views.v1.title");
+  assert.deepEqual(changed.disagreement.possible, ["kept"]);
+  // Without a projected predicate the opposite mapping has the same set
+  // of answers. An input sample cannot determine which one the model meant.
+  const reversed = await probe(source.replace("opaque(b)", "!opaque(b)"));
+  assert.equal(reversed.status, "sampled", reversed.error);
+});
+
+test("a computed return leaves that terminal open while an explicit claim still requires a total mapping", async t => {
+  const source = sample.replace("if b { Kept } else { Returned }", "s.viewResult");
+  const { file, dir, projection, probe } = setup(t, source);
+  assert.equal(projection.viewSlot, null);
+  assert.deepEqual(projection.views["v1.title"], { Start: "à traiter" });
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.deepEqual(ok.publicCoverage.open, [
+    { path: "v1.final_answer", states: ["End"] },
+    { path: "v1.title", states: ["End"] },
+  ]);
+  writeFileSync(file, source + '\ncontract { witness kept: view(v1.title) == "kept" }');
+  const failure = invoke(dir, gamma, ["verify", file, "--json"]);
+  assert.equal(failure.status, 1);
+  assert.equal(JSON.parse(failure.stdout).diagnostics[0].code, "E0823");
+});
+
+test("an intermediate FIFO state is not a visible commit", async t => {
+  const source = `module Entry version 1
+event { Start Early }
+states v1 { Idle Ready terminal Done }
+machine Entry {
+  init() => enter Idle
+  state Idle { defer Early on Start => enter Ready }
+  state Ready { ignore Start on Early => enter Done }
+}
+view v1 -> String { Idle => "initial" Ready => "before" Done => "after" }`;
+  const { g, probe } = setup(t, source);
+  assert.ok(g.vertices.some(v => v.tag === "Ready" && v.replay && v.visible.v1 === "before"));
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.equal(ok.publicCoverage.matched, 3);
+  assert.equal(ok.explored.publicAnswers.snapshots, ok.explored.tried);
+  assert.ok(ok.explored.decisions > ok.explored.publicAnswers.snapshots);
+  assert.deepEqual(ok.publicCoverage.modeledOnly, []);
+});
+
+test("a saved answer selects the public constructor even on a later caller input", async t => {
+  const source = sample
+    .replace("states v1", "event { Open }\nstates v1")
+    .replace("terminal End", "Saved(Bool) terminal End")
+    .replace("state Start(s) {", "state Start(s) { ignore Open")
+    .replace("on Desk.check::Found(b) =>", "on Desk.check::Found(b) => enter Saved(b)\n  }\n  state Saved(b) { on Open =>")
+    .replace("Start => Reply", "Start | Saved => Reply");
+  const { projection, probe } = setup(t, source);
+  assert.deepEqual(projection.replyInputs, { "Desk.check::Found": "<payload>" });
+  assert.deepEqual(projection.savedBooleans, { value: ["Saved"] });
+  const good = await probe();
+  assert.equal(good.status, "sampled", good.error);
+  const flipped = await probe(source.replace("if b", "if !b"));
+  assert.equal(flipped.status, "disagreement", flipped.error);
+  assert.equal(flipped.disagreement.check, "view");
+  assert.deepEqual(flipped.disagreement.trace.slice(1).map(s => s.event.kind), ["Desk.check::Found", "Open"]);
+});
+
+test("a constructor named NONE and the inactive result slot remain distinct by state", async t => {
+  const source = sample.replaceAll("Kept", "NONE");
+  const { projection, probe } = setup(t, source);
+  assert.equal(projection.views["v1.title"].End.NONE, "kept");
+  const good = await probe();
+  assert.equal(good.status, "sampled", good.error);
+  assert.equal(good.publicCoverage.matched, 6);
+});
+
+test("a model answer can go unobserved even when every terminal tag is reached", async t => {
+  const source = sample
+    .replace("type Verdict", "fn impossible(value: Bool) -> Bool { value && !value }\ntype Verdict")
+    .replace("if b", "if impossible(b)");
+  const { probe } = setup(t, source);
+  const good = await probe();
+  assert.equal(good.status, "sampled", good.error);
+  assert.deepEqual(good.terminalCoverage.modeledOnly, []);
+  assert.deepEqual(good.publicCoverage.modeledOnly, [
+    { state: "End", path: "v1.final_answer", value: true },
+    { state: "End", path: "v1.title", value: "kept" },
+  ]);
+});

@@ -244,7 +244,7 @@ impl Report<'_> {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(self.file);
-        let model = match codegen_tla::emit_tla(&module, file_name) {
+        let model = match codegen_tla::projected(&module, file_name, opts.automatic) {
             Ok(t) => t,
             Err(errors) => {
                 self.diagnostics.extend(errors);

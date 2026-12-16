@@ -2,13 +2,17 @@
 //! match can additionally use one stored result constructor. User text
 //! never becomes TLA+ source. Only checked identifiers occur there.
 use super::{quote_set, Diagnostic, Guard, LeafTransition, Tag};
-use crate::ast::{Expr, Program, TransitionPayload, VariantPayload, ViewPath, ViewValue};
+use crate::ast::{
+    Expr, Program, TransitionPayload, TypeDecl, VariantPayload, ViewArm, ViewPath, ViewValue,
+};
+use crate::decision::{Decision, Exit, Machine};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Default)]
 pub(crate) struct Views {
     pub answers: BTreeMap<ViewPath, BTreeMap<String, Answer>>,
     pub slot: Option<String>,
+    pub automatic: bool,
     domains: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -31,13 +35,152 @@ fn literal(expr: &Expr, field: Option<&str>) -> Option<ViewValue> {
     }
 }
 
+fn project(
+    p: &Program,
+    arm: &ViewArm,
+    field: Option<&str>,
+    enums: &BTreeMap<String, Vec<String>>,
+) -> Option<Answer> {
+    if let Some(v) = literal(&arm.value, field) {
+        return Some(Answer::Literal(v));
+    }
+    let Expr::Match {
+        scrutinee, arms, ..
+    } = &arm.value
+    else {
+        return None;
+    };
+    let Expr::Ident { name, .. } = scrutinee.as_ref() else {
+        return None;
+    };
+    if arm.binding.as_ref() != Some(name) {
+        return None;
+    }
+    let state = p
+        .state_versions
+        .iter()
+        .filter(|v| v.version == p.version)
+        .flat_map(|v| &v.states)
+        .find(|s| s.is_terminal && s.tag == arm.tag)?;
+    let VariantPayload::Single(ty) = &state.payload else {
+        return None;
+    };
+    let cases = enums.get(&ty.name)?;
+    let mut answers = BTreeMap::new();
+    for a in arms {
+        answers.insert(a.tag.clone(), literal(&a.body, field)?);
+    }
+    if answers.len() != cases.len() || cases.iter().any(|key| !answers.contains_key(key)) {
+        return None;
+    }
+    Some(Answer::Cases(answers))
+}
+
+// Automatic review may use part of a view. Declared properties still need
+// a total projection. In particular an opaque result on *one* path into a
+// terminal disables constructor-based observations for that whole terminal.
+fn opaque_targets(machine: &Machine) -> BTreeSet<String> {
+    fn explicit(e: &Expr) -> bool {
+        match e {
+            Expr::Variant { .. } => true,
+            Expr::If {
+                then_expr,
+                else_expr,
+                ..
+            } => explicit(then_expr) && explicit(else_expr),
+            _ => false,
+        }
+    }
+    fn visit(body: &Decision, targets: &mut BTreeSet<String>) {
+        match &body.exit {
+            Exit::Commit {
+                target, payload, ..
+            } => {
+                if target.is_terminal
+                    && !matches!(payload, TransitionPayload::Expr(e) if explicit(e))
+                {
+                    targets.insert(target.tag.clone());
+                }
+            }
+            Exit::Branch { yes, no, .. } => {
+                visit(yes, targets);
+                visit(no, targets);
+            }
+            Exit::Case { arms, .. } => {
+                for arm in arms {
+                    visit(&arm.body, targets);
+                }
+            }
+        }
+    }
+    let mut targets = BTreeSet::new();
+    visit(&machine.initial, &mut targets);
+    for reaction in machine.states.iter().flat_map(|s| &s.reactions) {
+        visit(&reaction.body, &mut targets);
+    }
+    targets
+}
+
+// Inventory all top-level paths, including unprojectable answers. A row
+// with no entry for a state explicitly leaves that observation unknown.
+pub(super) fn automatic(p: &Program) -> BTreeMap<ViewPath, usize> {
+    let mut paths = BTreeMap::new();
+    let types: BTreeMap<_, _> = p
+        .imported_modules
+        .iter()
+        .chain([p])
+        .flat_map(|m| &m.types)
+        .map(|d| match d {
+            TypeDecl::Alias { name, .. }
+            | TypeDecl::Record { name, .. }
+            | TypeDecl::Enum { name, .. } => (name, d),
+        })
+        .collect();
+    for view in &p.views {
+        let mut name = &view.result.name;
+        let mut seen = BTreeSet::new();
+        while seen.insert(name) {
+            let Some(TypeDecl::Alias { base, .. }) = types.get(name) else {
+                break;
+            };
+            name = &base.name;
+        }
+        let mut path = |field| {
+            paths.insert(
+                ViewPath {
+                    version: view.name.clone(),
+                    field,
+                },
+                view.line,
+            );
+        };
+        match types.get(name) {
+            Some(TypeDecl::Record { fields, .. }) if !fields.is_empty() => {
+                for field in fields {
+                    path(Some(field.name.clone()));
+                }
+            }
+            _ => path(None),
+        }
+    }
+    paths
+}
+
 pub(super) fn read(
     program: &Program,
     requested: &BTreeMap<ViewPath, usize>,
     enums: &BTreeMap<String, Vec<String>>,
     slots: &mut BTreeMap<String, Vec<String>>,
+    automatic: Option<&Machine>,
 ) -> Result<Views, Vec<Diagnostic>> {
-    let mut table = Views::default();
+    let mut table = Views {
+        automatic: automatic.is_some(),
+        ..Views::default()
+    };
+    let omitted = automatic
+        .filter(|_| !requested.is_empty())
+        .map(opaque_targets)
+        .unwrap_or_default();
     let mut union = BTreeSet::new();
     for (path, line) in requested {
         let decl = program
@@ -47,9 +190,11 @@ pub(super) fn read(
             .expect("checked view name");
         let values = table.answers.entry(path.clone()).or_default();
         for arm in &decl.arms {
-            let field = path.field.as_deref();
-            let unsupported = || {
-                vec![Diagnostic {
+            let Some(answer) = project(program, arm, path.field.as_deref(), enums) else {
+                if table.automatic {
+                    continue;
+                }
+                return Err(vec![Diagnostic {
                     code: "E0823",
                     line: *line,
                     message: format!(
@@ -57,50 +202,17 @@ pub(super) fn read(
                         path.label(), arm.tag, arm.line
                     ),
                     help: Some("select a literal String or Bool in each arm, optionally matching a terminal enum directly".into()),
-                }]
+                }]);
             };
-            let answer = if let Some(v) = literal(&arm.value, field) {
-                Answer::Literal(v)
-            } else {
-                let Expr::Match {
-                    scrutinee, arms, ..
-                } = &arm.value
-                else {
-                    return Err(unsupported());
-                };
-                let Expr::Ident { name, .. } = scrutinee.as_ref() else {
-                    return Err(unsupported());
-                };
-                if arm.binding.as_ref() != Some(name) {
-                    return Err(unsupported());
+            if let Answer::Cases(cases) = &answer {
+                if omitted.contains(&arm.tag) {
+                    continue;
                 }
-                let state = program
-                    .state_versions
-                    .iter()
-                    .filter(|v| v.version == program.version)
-                    .flat_map(|v| &v.states)
-                    .find(|s| s.is_terminal && s.tag == arm.tag)
-                    .ok_or_else(unsupported)?;
-                let VariantPayload::Single(ty) = &state.payload else {
-                    return Err(unsupported());
-                };
-                let cases = enums.get(&ty.name).ok_or_else(unsupported)?;
-                let mut answers = BTreeMap::new();
-                for a in arms {
-                    let v = literal(&a.body, field).ok_or_else(unsupported)?;
-                    answers.insert(a.tag.clone(), v);
-                }
-                if answers.len() != cases.len()
-                    || cases.iter().any(|key| !answers.contains_key(key))
-                {
-                    return Err(unsupported());
-                }
-                union.extend(cases.iter().cloned());
+                union.extend(cases.keys().cloned());
                 table
                     .domains
-                    .insert(arm.tag.clone(), cases.iter().cloned().collect());
-                Answer::Cases(answers)
-            };
+                    .insert(arm.tag.clone(), cases.keys().cloned().collect());
+            }
             values.insert(arm.tag.clone(), answer);
         }
     }
@@ -160,15 +272,28 @@ impl Views {
                     else_expr,
                     ..
                 } => {
-                    if let super::values::Value::Flag(b) = leaf.facts.vars.eval(cond) {
+                    let condition = leaf.facts.vars.eval(cond);
+                    if let super::values::Value::Flag(b) = condition {
                         path.push(usize::from(!b));
                         remaining.push((if b { then_expr } else { else_expr }, guards, path));
                     } else {
-                        guards.push(Guard::Open(cond.line()));
+                        let (yes, no) = if let (true, super::values::Value::Bit(t)) =
+                            (self.automatic, condition)
+                        {
+                            (
+                                Guard::Boolean(t.clone(), true, cond.line()),
+                                Guard::Boolean(t, false, cond.line()),
+                            )
+                        } else {
+                            (Guard::Open(cond.line()), Guard::Open(cond.line()))
+                        };
                         let mut other = path.clone();
                         other.push(1);
                         path.push(0);
-                        remaining.push((else_expr, guards.clone(), other));
+                        let mut alternate = guards.clone();
+                        alternate.push(no);
+                        guards.push(yes);
+                        remaining.push((else_expr, alternate, other));
                         remaining.push((then_expr, guards, path));
                     }
                 }

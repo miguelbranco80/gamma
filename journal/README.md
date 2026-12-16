@@ -348,3 +348,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 279. [A hidden period](2026-12-16-a-hidden-period.md) the graph suggested two turns even for a three-value rotation.
 280. [The other cancellation](2026-12-16-the-other-cancellation.md) reuse an inconclusive proof search to drive a real schedule.
 281. [The second ticket](2026-12-16-the-second-ticket.md) check which edit a later publication actually belongs to.
+282. [Same ending, opposite answer](2026-12-16-same-ending-opposite-answer.md) keep the actual response on the same path as the reply.

@@ -127,8 +127,12 @@ machine Finish(flag: Bool) {
   init() => enter Done(if flag { Confirmed } else { Refused })
 }
 view v1 -> String { Done(x) => match x { Confirmed => "yes" Refused => "no" } }`;
-  const { g, policy } = setup(t, source);
-  assert.equal(g.starts.length, 1);
+  const { g, policy, verify } = setup(t, source);
+  // Automatic review projects both answers without requiring the policy.
+  // Ordinary verification still uses only the requested observations.
+  assert.equal(g.starts.length, 2);
+  assert.deepEqual(g.starts.map(s => g.vertices[s.at].visible.v1).sort(), ["no", "yes"]);
+  assert.equal(verify("witness done: is_terminal", "bounded").distinctStates, 1);
   const cases = 'witness yes: view(v1) == "yes" witness no: view(v1) == "no"';
   const a = policy(source, cases, "bounded");
   assert.equal(a.policyPreservation.status, "preserved");

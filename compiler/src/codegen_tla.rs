@@ -130,6 +130,10 @@ struct LeafTransition {
 /// - Multi-send / multi-linear mode (`outbox \subseteq OutboxOps`, per-slot `lin_<field> \in BOOLEAN`)
 ///   when a machine issues multiple concurrent `send`s in one transition or tracks `Option<Linear>` fields.
 pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec<Diagnostic>> {
+    projected(module, source_filename, false)
+}
+
+pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool) -> Result<TlaOutput, Vec<Diagnostic>> {
     // Preserve the original static checks even when a caller uses this API directly.
     if !module.model_errors.is_empty() {
         return Err(module.model_errors.clone());
@@ -208,12 +212,22 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
-    let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots)?;
+    if automatic {
+        debug_assert!(prog.contract.is_none());
+        memory.views = views::automatic(prog);
+    }
+    let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots, automatic.then_some(machine))?;
     let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
         vars: Bindings::reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
-    memory.replies.inputs = reply_inputs::infer(prog, machine, reaction)?;
+    memory.replies.inputs = reply_inputs::infer(prog, machine, reaction, &views::Views::default())?;
+    if automatic && views.slot.is_some() {
+        // Observing a result must never displace an existing input.
+        for (event, field) in reply_inputs::infer(prog, machine, reaction, &views)? {
+            memory.replies.inputs.entry(event).or_insert(field);
+        }
+    }
     // Explicit observations take precedence. A different ordinary input
     // field is still caught when comparing an external policy graph.
     memory.replies.inputs.extend(memory.replies.fields.iter()
@@ -340,6 +354,12 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "States == {{{}}}", quote_set(&all_states));
     let _ = writeln!(tla, "TerminalStates == {{{}}}", quote_set(&terminal_states));
     let _ = writeln!(tla, "GlobalEvents == {{{}}}", quote_set(&global_events));
+    if automatic {
+        for (path, answers) in &views.answers {
+            let tags: Vec<_> = answers.keys().cloned().collect();
+            let _ = writeln!(tla, "\\* Public path {} in {{{}}}", path.label(), quote_set(&tags));
+        }
+    }
     if memory.active() {
         let _ = writeln!(tla, "RecentFacts == {{{}}}", memory.domain());
     }
@@ -390,7 +410,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 "#);
     for (sf, variants) in &enum_slots {
         let mut dom = vec!["NONE".to_string()];
-        dom.extend(variants.iter().cloned());
+        dom.extend(variants.iter().filter(|tag| tag.as_str() != "NONE").cloned());
         let _ = writeln!(tla, "Slot_{}_Values == {{{}}}", sf, quote_set(&dom));
     }
     let _ = writeln!(tla);
