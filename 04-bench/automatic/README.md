@@ -47,9 +47,17 @@ Build the current compiler, install TLC as in [the guide](../../compiler/README.
 ```sh
 npm run build:compiler
 GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/inspect.mjs "$scratch/inspection"
-node --test 04-bench/automatic/progress.test.mjs 04-bench/automatic/terminal.test.mjs
+node --test 04-bench/automatic/progress.test.mjs 04-bench/automatic/terminal.test.mjs 04-bench/automatic/requests.test.mjs
 ```
 
 The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output includes one machine-readable report per program and an aggregate `inspection.json`. The first run with TLC 1.8.0 covered 425 snapshots, 1,271 eligible inputs and 1,445 labelled transitions. There were no control snapshots without some route to a terminal. **Thirteen programs could nevertheless stay active forever after new caller input stopped.** A loop of timeouts and replacement calls can do that. Six programs included waits for a caller. Five had guards left open by the abstraction.
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
+
+## How many times can this happen?
+
+[The counter](../../compiler/src/verify/coverage/automatic/requests.rs) works on each operation separately. Count initialization. A step that inserts a fresh command costs one, even if a new attempt replaces the same operation. A cycle with such a step gives arbitrarily many sends. Otherwise collapse each strongly connected component and work backwards to find the largest remaining count. A path attaining that count establishes tightness. Prefixes can stop anywhere. An infinite loop need not be fair to allow arbitrarily many finite repetitions.
+
+The [controls](requests.test.mjs) make the fifth permitted payment into six by changing the guard. They also reset the attempt number to one, removing the finite bound entirely. No assertion identifies a payment, retry field or intended limit for the compiler. The Rust controls independently explore a product of snapshots and counts over all reachable three-state graphs with missing, free and charging edges.
+
+On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 reads and 3 local transfers. Twenty-six pairs have no finite bound in the graph. Eight write pairs in five files can issue the operation again after an uncertain answer. The question worth asking then is whether these are the same job and what the recipient does with a repeated request. The control graph cannot answer that.

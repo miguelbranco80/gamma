@@ -232,3 +232,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 163. [A release name did not pin TLC](2026-12-16-pin-the-source-of-tlc.md) explains a broken CI run and a reproducible source build.
 164. [Sending on the way out](2026-12-16-sending-on-the-way-out.md) explains a disagreement between the model and two ways of driving SQLite.
 165. [A deferred approval outlives the job](2026-12-16-a-deferred-approval-outlives-the-job.md) follows an inferred path through a real SQLite restart in two applications.
+166. [Five is an output](2026-12-16-five-is-an-output.md) derives the send limit, changes it to six and removes it entirely.

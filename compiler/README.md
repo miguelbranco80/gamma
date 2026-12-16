@@ -316,6 +316,8 @@ node --test 04-bench/automatic/progress.test.mjs
 
 The [analysis](src/verify/coverage/automatic.rs) runs on the validated, labelled control graph. `report.automatic` distinguishes a caller wait from active work and a route to a terminal from reaching it on every fair run. It considers whether an attempt can be replaced, ignored or pending forever. It tracks rearmed and consumed timers, ignored replays and queued events left at a terminal. A path illustrates one reachable occurrence. `cycleStart` indexes the snapshot after which the remaining actions can repeat. `Stutter` means the environment never acts again. The tags in a finding cover at least one such snapshot per listed tag.
 
+`automatic.requests` gives a maximum for each operation in the model, including initialization. If `maxSends` is a number, `witness` reaches it and `remaining` bounds the suffix from each snapshot, ordered by signed TLC fingerprint. A null maximum means a reachable repeatable loop issues another request. `issueActions` lists the reached actions that issue one. For writes, `reissueAfterLoss` shows a path with another request for that operation after a timeout or `UncertainCrash`. Requests can be for different jobs. A single send can still lead to multiple physical deliveries.
+
 The [assumptions and bounds](#assumptions-and-bounds) apply throughout. A local writer is allowed to stop answering. A remote timeout is an answer. A caller who repeatedly resets a timer can prevent it firing. Any open guard can admit an abstract path that a real input would never take. See the [22-program experiment](../04-bench/automatic/README.md) for examples.
 
 ## Checking a contract

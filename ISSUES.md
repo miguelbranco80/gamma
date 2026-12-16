@@ -52,7 +52,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [x] **Completed histories could block startup.** [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.
+- [x] **Completed histories could block startup** (`bbaa0ca`). [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.
 
 - [x] **Terminal sends** (`426d664`). `E0609` rejects issuing a request on a path into a terminal state. [Different consumers used to disagree](journal/2026-12-16-sending-on-the-way-out.md) on delivery.
 

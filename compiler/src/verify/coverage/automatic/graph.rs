@@ -11,7 +11,7 @@ pub(super) struct Step<'a> {
     pub line: Option<usize>,
     pub caller: bool,
     pub entered: bool,
-    groups: Vec<usize>,
+    pub(super) groups: Vec<usize>,
 }
 
 impl Step<'_> {
@@ -80,7 +80,7 @@ impl<'a> Graph<'a> {
         Self::new(states, steps, initial)
     }
 
-    fn new(states: Vec<&'a State>, steps: Vec<Vec<Step<'a>>>, initial: usize) -> Self {
+    pub(super) fn new(states: Vec<&'a State>, steps: Vec<Vec<Step<'a>>>, initial: usize) -> Self {
         let mut order = vec![initial];
         let mut parents = vec![None; states.len()];
         let mut next = 0;
@@ -102,7 +102,7 @@ impl<'a> Graph<'a> {
         }
     }
 
-    fn path(mut at: usize, parents: &[Option<Edge>]) -> Vec<Edge> {
+    pub(super) fn path(mut at: usize, parents: &[Option<Edge>]) -> Vec<Edge> {
         let mut path = vec![];
         while let Some(edge) = parents[at] {
             path.push(edge);
@@ -139,6 +139,34 @@ impl<'a> Graph<'a> {
             event: e.event.into(),
             line: e.line,
         }
+    }
+
+    // Breadth-first continuation restricted to admissible edges. The caller
+    // already established that the goal can be reached.
+    pub(super) fn extend_trace(
+        &self,
+        path: &mut Vec<Point>,
+        start: usize,
+        target: impl Fn(usize) -> bool,
+        allowed: impl Fn(usize, &Step) -> bool,
+    ) {
+        let mut todo = VecDeque::from([start]);
+        let mut parents = vec![None; self.steps.len()];
+        while let Some(s) = todo.pop_front() {
+            if target(s) {
+                for (u, i) in Graph::path(s, &parents) {
+                    path.push(self.point(u, i));
+                }
+                return;
+            }
+            for (i, edge) in self.steps[s].iter().enumerate() {
+                if edge.to != start && parents[edge.to].is_none() && allowed(s, edge) {
+                    parents[edge.to] = Some((s, i));
+                    todo.push_back(edge.to);
+                }
+            }
+        }
+        unreachable!("reachable goal in a checked component")
     }
 
     // Existential reachability. This is distinct from eventual progress
@@ -257,23 +285,7 @@ impl<'a> Graph<'a> {
         let mut at = start;
         for (goal, edge) in visits.into_iter().chain([(start, None)]) {
             if at != goal {
-                let mut queue = VecDeque::from([at]);
-                let mut parents = vec![None; inside.len()];
-                while let Some(s) = queue.pop_front() {
-                    if s == goal {
-                        break;
-                    }
-                    for (i, e) in self.steps[s].iter().enumerate() {
-                        if e.to != at && inside[e.to] && parents[e.to].is_none() && keep(e) {
-                            parents[e.to] = Some((s, i));
-                            queue.push_back(e.to);
-                        }
-                    }
-                }
-                assert!(parents[goal].is_some(), "component is strongly connected");
-                for (s, i) in Self::path(goal, &parents) {
-                    trace.push(self.point(s, i));
-                }
+                self.extend_trace(trace, at, |s| s == goal, |_, e| inside[e.to] && keep(e));
                 at = goal;
             }
             if let Some(i) = edge {

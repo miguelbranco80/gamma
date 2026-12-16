@@ -25,6 +25,9 @@ for (const { file, sha256 } of samples) {
   const a = r.automatic;
   rows.push({
     file, sha256, states, edges, inputs, abstract: !!openGuards.length,
+    requestKinds: a.requests.length, unbounded: a.requests.filter(r => r.maxSends === null).length,
+    writes: a.requests.filter(r => r.kind === "write").length,
+    repeatedAfterLoss: a.requests.filter(r => r.reissueAfterLoss).length,
     noTerminal: !!a.noTerminalRoute, callerWait: !!a.callerWaits.length,
     quietLoop: !!a.fairActiveLoopWithoutNewCallers,
     pendingForever: a.operations.some(op => op.sameAttemptForever),

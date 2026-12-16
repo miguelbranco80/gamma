@@ -7,7 +7,10 @@ fn names(names: &Tags) -> String {
 
 fn example(f: &Evidence) -> String {
     let Some(f) = f else { return "null".into() };
-    let path = &f.example;
+    path_json(&f.example, &f.tags)
+}
+
+fn path_json(path: &graph::Example, tags: &Tags) -> String {
     let num = |n: Option<usize>| n.map_or_else(|| "null".into(), |n| n.to_string());
     let trace = path
         .trace
@@ -25,7 +28,7 @@ fn example(f: &Evidence) -> String {
         .join(",");
     format!(
         r#"{{"tags":{},"trace":[{trace}],"cycleStart":{}}}"#,
-        names(&f.tags),
+        names(tags),
         num(path.cycle_start)
     )
 }
@@ -41,6 +44,16 @@ fn rows<T>(map: &BTreeMap<String, T>, row: impl Fn(String, &T) -> String) -> Str
 
 impl Automatic {
     pub(in crate::verify) fn json(&self) -> String {
+        let requests = self.requests.iter().map(|b| {
+            let example = |e: &graph::Example| path_json(e, &e.trace.iter().map(|p| p.tag.clone()).collect());
+            let maximum = b.maximum.map_or_else(|| "null".into(), |v| v.to_string());
+            let rank = b.remaining.as_ref().map_or_else(|| "null".into(), |v| format!("{v:?}"));
+            let lost = b.after_loss.as_ref().map_or_else(|| "null".into(), example);
+            format!(
+                r#"{{"operation":{},"kind":{},"issueActions":{},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
+                string(&b.operation), string(b.kind), names(&b.labels), example(&b.witness)
+            )
+        }).collect::<Vec<_>>().join(",");
         let ignored = rows(&self.ignored, |state, events| {
             format!(r#"{{"state":{state},"events":{}}}"#, names(events))
         });
@@ -82,7 +95,7 @@ impl Automatic {
             concat!(
                 r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
-                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{}}}"#
+                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}]}}"#
             ),
             self.omitted.0,
             self.omitted.1,
@@ -98,7 +111,8 @@ impl Automatic {
             ignored,
             operations,
             timers,
-            deferred
+            deferred,
+            requests
         )
     }
 
@@ -106,7 +120,10 @@ impl Automatic {
         let tags = |t: &Tags| t.iter().cloned().collect::<Vec<_>>().join(", ");
         println!("  Control paths under default weak fairness. No owner claims checked.");
         if self.omitted.0 > 0 {
-            println!("  Omitted {} contract items, including {} runtime rules.", self.omitted.0, self.omitted.1);
+            println!(
+                "  Omitted {} contract items, including {} runtime rules.",
+                self.omitted.0, self.omitted.1
+            );
         }
         println!("  Active means a pending call, armed timer or ready replay.");
         if self.open {
@@ -121,12 +138,7 @@ impl Automatic {
         for (tag, inputs) in &self.ignored {
             println!("  {tag} ignores  {}", tags(inputs));
         }
-        let show = |name: &str, f: &Evidence| {
-            let Some(f) = f else {
-                return;
-            };
-            println!("  {name}  {}", tags(&f.tags));
-            let path = &f.example;
+        let explain = |path: &graph::Example| {
             let mut display = path.trace[0].tag.clone();
             for (i, pt) in path.trace.iter().enumerate().skip(1) {
                 if path.cycle_start == Some(i - 1) {
@@ -140,6 +152,27 @@ impl Automatic {
             }
             println!("    {display}");
         };
+        let show = |name: &str, f: &Evidence| {
+            let Some(f) = f else { return };
+            println!("  {name}  {}", tags(&f.tags));
+            explain(&f.example);
+        };
+        if !self.requests.is_empty() {
+            println!("  Requests queued per instance in this model, before delivery");
+        }
+        for b in &self.requests {
+            let max = b
+                .maximum
+                .map_or_else(|| "no finite limit".into(), |n| format!("at most {n}"));
+            println!("    {} ({})  {max}", b.operation, b.kind);
+            if let Some(e) = &b.after_loss {
+                println!(
+                    "    Another {} can follow an uncertain answer.",
+                    b.operation
+                );
+                explain(e);
+            }
+        }
         show("Cannot leave this state tag", &self.closed);
         if self.terminals.is_empty() {
             println!("  No terminal declared.");

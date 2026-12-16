@@ -3,6 +3,7 @@
 //! A server may be intended to wait forever or never enter a terminal.
 mod graph;
 mod report;
+mod requests;
 use super::{progress, Checked, Program, State, TlaOutput};
 use crate::ast::ExternalOp;
 use graph::{Finding, Graph};
@@ -41,6 +42,7 @@ pub(in crate::verify) struct Automatic {
     terminals: Tags,
     unreached: Tags,
     active: usize,
+    requests: Vec<requests::Bound>,
     waits: Tags,
     ignored: BTreeMap<String, Tags>,
     closed: Evidence,
@@ -53,7 +55,12 @@ pub(in crate::verify) struct Automatic {
 }
 
 impl Checked<'_> {
-    pub(in crate::verify) fn automatic(&self, p: &Program, m: &TlaOutput, omitted: (usize, usize)) -> Automatic {
+    pub(in crate::verify) fn automatic(
+        &self,
+        p: &Program,
+        m: &TlaOutput,
+        omitted: (usize, usize),
+    ) -> Automatic {
         let g = Graph::read(self, p, m);
         let states = &g.states;
         let tags = |f: &dyn Fn(usize) -> bool| -> Tags {
@@ -209,6 +216,7 @@ impl Checked<'_> {
             omitted,
             open: !self.summary.open_guards.is_empty(),
             unreached,
+            requests: requests::analyze(&g, self, p, m),
             active: (0..states.len()).filter(|&i| active(i)).count(),
             waits: tags(&|i| !terminal(i) && !active(i)),
             ignored,
