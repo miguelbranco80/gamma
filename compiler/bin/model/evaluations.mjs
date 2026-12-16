@@ -31,12 +31,17 @@ function checkText(item) {
 }
 
 function safety(plan, model, check, solve, out, induction) {
-  const alternatives = [...new Set(plan.constants.filter(x => Number.isSafeInteger(x) && x > 0))]
+  // Standalone views and migrations have their own solver header and no
+  // state invariants, queue history or current clock.
+  const standalone = model === null;
+  if (plan.error) throw Error(plan.error);
+  const header = standalone ? plan.smt : model.header;
+  const alternatives = standalone ? [] : [...new Set(plan.constants.filter(x => Number.isSafeInteger(x) && x > 0))]
     .sort((a,b) => a - b).slice(0, 32);
   const sites = [], queries = [];
-  const pre = new Map(model.steps.map(s => [s.h, s.pre]));
+  const pre = new Map(model?.steps.map(s => [s.h, s.pre]));
   for (const [handler, h] of plan.handlers.entries()) {
-    const valid = and([h.domain, h.valid, invariant(model.states.get(h.from), pre.get(h))]);
+    const valid = standalone ? h.domain : and([h.domain, h.valid, invariant(model.states.get(h.from), pre.get(h))]);
     for (const [index, site] of h.sites.entries()) {
       requireThat(sites.length < 2048, "Evaluation check budget exceeded");
       const { kind, label, line, when, safe } = site;
@@ -50,7 +55,7 @@ function safety(plan, model, check, solve, out, induction) {
       sites.push({ row, h, offset, before, failure, text:site.text });
     }
   }
-  const results = queries.length ? check(model.header, queries) : [];
+  const results = queries.length ? check(header, queries) : [];
   const margins = [];
   for (const item of sites) {
     if (!item.failure) continue;
@@ -58,6 +63,7 @@ function safety(plan, model, check, solve, out, induction) {
     else if (!results[item.offset + 1]) item.row.status = "proved";
     else {
       item.row.status = "open";
+      if (standalone) continue;
       // A valid clock can still be one millisecond short of overflow.
       // Try a sufficient margin taken from source constants. This
       // condition restricts only the clock at this decision.
@@ -68,7 +74,7 @@ function safety(plan, model, check, solve, out, induction) {
       }
     }
   }
-  const answers = margins.length ? check(model.header, margins) : [];
+  const answers = margins.length ? check(header, margins) : [];
   for (const { row, first } of sites) {
     if (first === undefined) continue;
     const i = alternatives.findIndex((_,i) => answers[first + 2*i] && !answers[first + 2*i + 1]);
@@ -81,7 +87,7 @@ function safety(plan, model, check, solve, out, induction) {
   for (const item of sites) checkText(item);
   // A queue bound for a numeric failure could miss an earlier string
   // failure in the same expression. Never conflate the two.
-  queueRequirements(sites.filter(s => !s.text), model, pre, solve);
+  if (!standalone) queueRequirements(sites.filter(s => !s.text), model, pre, solve);
 
   // Replay only the reported results. In particular, no other query
   // left an unsatisfiable assertion in scope when this check started.
@@ -98,13 +104,16 @@ function safety(plan, model, check, solve, out, induction) {
   }
   let proof;
   if (goals.length) {
-    const script = "; Uses the retained facts checked in induction.smt2 SHA256 " + induction + "\n" +
-      model.header + "; Could one of these checks fail? Expect unsat.\n(assert (or\n" + goals.join("\n") + "\n))\n(check-sat)\n";
+    const premise = standalone ? "; Declared input domains only. No reachable-state assumptions.\n" :
+      "; Uses the retained facts checked in induction.smt2 SHA256 " + induction + "\n";
+    const script = premise + header + "; Could one of these checks fail? Expect unsat.\n(assert (or\n" +
+      goals.join("\n") + "\n))\n(check-sat)\n";
     requireThat(script.length < (16 << 20), "Evaluation certificate too large");
     requireThat(solve(script) === "unsat", "Failed to certify evaluation results");
-    proof = { digest: hash(script), requires: induction, expected: ["unsat"] };
+    proof = { digest: hash(script), expected: ["unsat"] };
+    if (!standalone) proof.requires = induction;
     if (out) {
-      proof.file = "evaluations.smt2";
+      proof.file = standalone ? "snapshot-evaluations.smt2" : "evaluations.smt2";
       writeFileSync(join(out, proof.file), script, { flag: "wx" });
     }
   }
@@ -113,8 +122,13 @@ function safety(plan, model, check, solve, out, induction) {
   return { status: "analyzed", proof, sites: rows,
     counts: { total: rows.length, proved: count("proved"), excluded: count("excluded"),
       clockMargin: count("clock-margin"), stringMargin: count("string-margin"), open: count("open"), unsupported: count("unsupported") },
-    scope: "Listed scalar calculations, selected value and destination checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
-    limits: [
+    scope: standalone ?
+      "Selected view and migration expressions over the declared primitive inputs, even for unreachable snapshots." :
+      "Listed scalar calculations, selected value and destination checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
+    limits: standalone ? [
+      "Each row covers one calculation and its modeled checks. An open row may use an unreachable input. No migration compatibility, final storage validation or view correctness is established.",
+      "String limits apply to each input in UTF-16 code units on this Node version with sufficient memory. Concatenated contents remain arbitrary.",
+    ] : [
       "A proved row covers only that expression and its modeled checks. Excluded means the overapproximation ruled out reaching the site. An open query can be spurious.",
       "A calculation can fit and still fail a destination check. Each validator row checks one active field. Missing projections and unsupported checks supply no guarantee.",
       "requiresQueued is a necessary lower bound on requests queued in earlier committed decisions of the same fresh instance. It neither establishes reachability nor counts deliveries.",

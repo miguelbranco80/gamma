@@ -123,7 +123,7 @@ impl Plan<'_> {
         }
     }
 
-    fn at(
+    pub(super) fn at(
         &mut self,
         env: &Env,
         when: &str,

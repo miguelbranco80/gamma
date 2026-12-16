@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import { constants } from "node:buffer";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { ArithmeticError, RefinementError } from "../../runtime/src/index.ts";
+import { compile, hash } from "../../compiler/bin/model/load.mjs";
+import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
+import { printInduction } from "../../compiler/bin/model/induction-text.mjs";
+import { stripped } from "./bare.mjs";
+
+const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
+const solve = input => {
+  const r = spawnSync("z3",["-in","-smt2"],{input,encoding:"utf8"});
+  assert.equal(r.status,0,r.stderr+r.stdout);
+  return r.stdout.trim();
+};
+
+async function setup(t,code) {
+  const dir = mkdtempSync(join(tmpdir(),"gamma-snapshot-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file = join(dir,"main.gamma");
+  writeFileSync(file,code);
+  writeFileSync(join(dir,"approval.gamma"),stripped("04-bench/exp2-payout/approval.gamma"));
+  const result = sourceFacts(gamma,file,dir);
+  assert.equal(result.status,"proved",result.error);
+  const report = result.snapshotEvaluation;
+  assert.equal(report?.status,"analyzed",report?.error);
+  let certificate;
+  if (report.proof) {
+    assert.equal(report.proof.requires,undefined);
+    certificate = readFileSync(join(dir,report.proof.file),"utf8");
+    assert.equal(hash(certificate),report.proof.digest);
+    assert.equal(solve(certificate),"unsat");
+  }
+  const { bindings, digest } = await compile(gamma,file);
+  assert.equal(result.digest,digest);
+  return {bindings,report,result,certificate,file};
+}
+
+test("Library view and payout migration prefix bounds cover the actual generated functions",async t=>{
+  const limit = constants.MAX_STRING_LENGTH;
+  const books = await setup(t,stripped("04-bench/exp6-first-use/library/main.gamma"));
+  const {lendingViews,lendingMachine} = books.bindings;
+  for (const [tag,prefix] of [["Held","Held for "],["Issued","Issued to "]]) {
+    const row = books.report.sites.find(s=>s.from===tag);
+    assert.equal(row.status,"string-margin");
+    assert.equal(row.text.maxInput,limit-prefix.length);
+    const snap = {tag,value:{patron:"Kaʻi 🍎",error:""}};
+    lendingMachine.protocol.state(1,snap);
+    assert.equal(lendingViews.v1(snap).status,prefix+snap.value.patron);
+    const n = row.text.maxInput;
+    assert.equal(solve(books.certificate.replace("(* 1 "+n+")","(* 1 "+(n+1)+")")),"sat");
+  }
+  const payout = await setup(t,stripped("04-bench/exp2-payout/payout.gamma"));
+  const {payoutFlowMachine:m} = payout.bindings;
+  const rows = payout.report.sites.filter(s=>s.status==="string-margin");
+  assert.deepEqual(rows.map(r=>r.from),["Paying","Reconciling","RetryWait","NeedsReconciliation"]);
+  for (const {from:tag,text} of rows) {
+    const req = "Euro/😀";
+    assert.equal(text.maxInput,limit-7);
+    const old = tag==="NeedsReconciliation" ? {tag} : {tag,value:{token:{req,approver:"A",epoch:19},attempts:2,safeUntil:2000}};
+    m.protocol.state(1,old);
+    const next = m.migrate(1,old,{req,amount:1});
+    m.protocol.state(2,next);
+    assert.equal(next.value.key ?? next.value,"payout:"+req);
+  }
+});
+
+test("a safe fresh state cannot silence a view or migration failure on another valid input",async t=>{
+  const code = `module Totals
+version 2
+states v1 { terminal Done(Nat) }
+states v2 { terminal Done(Int) }
+migrate v1 -> v2 { Done(n) => Done(100 / n) }
+machine Totals { init() => enter Done(4) }
+view v1 -> Int { Done(n) => 100 / n }
+view v2 -> Positive { Done(n) => n }
+type Positive = Int where self > 0`;
+  const zero = {tag:"Done",value:0};
+  const {bindings:{totalsMachine:m,totalsViews:v},report,result,file} = await setup(t,code);
+  assert.equal(result.evaluation.counts.open,0);
+  assert.equal(report.counts.open,3);
+  assert.equal(report.proof,undefined);
+  const review = spawnSync(gamma,["review",file,"--json"],{encoding:"utf8"});
+  assert.equal(review.status,0,review.stderr);
+  const {evidence} = JSON.parse(review.stdout);
+  assert.equal(evidence.currentInduction.snapshotEvaluation.counts.open,3);
+  assert.equal(evidence.currentExpressions,undefined);
+  const lines = [];
+  printInduction(result,line=>lines.push(line));
+  assert.match(lines.join("\n"),/Views and migration on declared inputs.*3 unresolved/);
+  m.protocol.state(1,zero);
+  m.protocol.state(2,zero);
+  assert.throws(()=>m.migrate(1,zero,{}),ArithmeticError);
+  assert.throws(()=>v.v1(zero),ArithmeticError);
+  assert.throws(()=>v.v2(zero),RefinementError);
+  const repaired = await setup(t,code.replaceAll("100 / n","if n == 0 { 0 } else { 100 / n }")
+    .replace("Positive { Done(n) => n }","Positive { Done(n) => if n > 0 { n } else { 1 } }"));
+  assert.equal(repaired.report.counts.proved,3);
+  assert.equal(repaired.result.proof.digest,result.proof.digest);
+  assert.equal(repaired.bindings.totalsMachine.migrate(1,zero,{}).value,0);
+});
+
+test("a direct match checks all declared result payloads",async t=>{
+  const code = `module Valuation
+version 1
+type ResultTag = Fixed | Quote(Nat)
+states v1 { terminal Done(ResultTag) }
+machine Valuation { init() => enter Done(Fixed) }
+view v1 -> Int { Done(r) => match r { Fixed => 4 Quote(n) => 100 / n } }`;
+  const {bindings:{valuationViews:v,valuationMachine:m},report} = await setup(t,code);
+  assert.equal(report.counts.open,1);
+  assert.match(report.sites[0].label,/Quote/);
+  const state = {tag:"Done",value:{tag:"Quote",value:0}};
+  m.protocol.state(1,state);
+  assert.throws(()=>v.v1(state),ArithmeticError);
+  const safe = await setup(t,code.replace("100 / n","if n == 0 { 0 } else { 100 / n }"));
+  assert.equal(safe.report.counts.proved,1);
+
+  // A computed enum is outside this direct projection fragment.
+  const nested = code.replace("states v1","type Box { choice: ResultTag }\nstates v1")
+    .replace("Done(ResultTag)","Done(Box)").replace("Done(Fixed)","Done(Box { choice:Fixed })")
+    .replace("match r {","match r.choice {");
+  const opaque = await setup(t,nested);
+  assert.equal(opaque.report.counts.unsupported,1);
+  assert.equal(opaque.report.proof,undefined);
+});

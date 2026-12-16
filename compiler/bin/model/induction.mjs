@@ -301,10 +301,12 @@ export function induct(plan, out, { statesOnly = false } = {}) {
   const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
   const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
   stats.evaluationChecks = checks.checks;
+  const snapshotEvaluation = plan.snapshots ?
+    evaluations(plan.snapshots, null, solver({ checks:0 }), solve, out) : undefined;
   const progress = { checks: 0 };
   const ranked = ranking(plan, model, solver(progress), solve, out, proof.digest);
   ranked.checks = progress.checks;
-  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, ranking: ranked, gaps,
+  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, snapshotEvaluation, ranking: ranked, gaps,
     outgoing: outgoing(model, solver({ checks: 0 }), solve, out, proof.digest, plan.constants),
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [

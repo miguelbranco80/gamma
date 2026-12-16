@@ -122,9 +122,9 @@ function messages(r) {
   return lines;
 }
 
-function printSafety(e, log) {
+function printSafety(e, log, title = "Selected calculations and value checks") {
   if (!e) return;
-  if (e.status !== "analyzed") { log("  Expression checks unavailable.", e.error); return; }
+  if (e.status !== "analyzed") { log("  " + title + " unavailable.", e.error); return; }
   const { total, proved, excluded, clockMargin, stringMargin, open, unsupported } = e.counts;
   if (!total) return;
   const details = [proved + " proved safe"];
@@ -136,7 +136,7 @@ function printSafety(e, log) {
   if (excluded) details.push(excluded + " unreachable");
   if (open) details.push(open + " unresolved");
   if (unsupported) details.push(unsupported + " unsupported");
-  log("  Selected calculations and value checks · " + details.join(", ") + ".");
+  log("  " + title + " · " + details.join(", ") + ".");
   if (stringMargin) {
     const rows = e.sites.filter(s => s.status === "string-margin");
     const n = Math.min(...rows.map(s => s.text.maxInput));
@@ -164,6 +164,7 @@ export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
   printSafety(r.evaluation, log);
+  printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs");
   const t = r.stats?.thresholds;
   if (t?.skipped || t?.unknown || t?.truncated) log("  Some numeric probes were omitted. Bounds may be loose.");
   if (r.stats?.prerequisites?.skipped) log("  Some prerequisites reached the search limit. See --json.");

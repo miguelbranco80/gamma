@@ -6,6 +6,7 @@ mod ambient;
 mod evaluations;
 mod expressions;
 mod returns;
+mod snapshots;
 mod text;
 mod variants;
 mod validators;
@@ -490,7 +491,7 @@ pub(crate) fn witness_plan(
             }
         }
     }
-    let mut plan = Plan {
+    let fresh = || Plan {
         p,
         results,
         q: Query::default(),
@@ -503,6 +504,7 @@ pub(crate) fn witness_plan(
         nesting: 0,
         text: None,
     };
+    let mut plan = fresh();
     let mut saved = BTreeMap::new();
     let mut states = vec![];
     for s in &version.states {
@@ -552,6 +554,8 @@ pub(crate) fn witness_plan(
         })
         .collect::<Vec<_>>();
     let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+    let snapshots = fresh().snapshots(&context)
+        .unwrap_or_else(|e| format!(r#"{{"error":{}}}"#, string(&e)));
     let comparisons = plan.q.text_comparisons.iter()
         .map(|row| format!("[{}]", strings(row)))
         .collect::<Vec<_>>()
@@ -570,7 +574,7 @@ pub(crate) fn witness_plan(
     Ok(format!(
         concat!(
             r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}]}}"#
+            r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         comparisons,
         string(&source),
@@ -583,6 +587,7 @@ pub(crate) fn witness_plan(
         numbers,
         strings(&plan.q.strings),
         joins,
-        strings(&plan.gaps.into_iter().collect::<Vec<_>>())
+        strings(&plan.gaps.into_iter().collect::<Vec<_>>()),
+        snapshots
     ))
 }

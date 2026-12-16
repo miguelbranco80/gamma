@@ -22,11 +22,11 @@ const normalize = s => s.replace(/_+([^_]?)/g,(_,c)=>c.toUpperCase());
 const unwrap = n => n && [K.AsExpression,K.ParenthesizedExpression].includes(n.kind) ? unwrap(n.expression) : n;
 
 function inventory(file,{machine,layout}) {
-  const executable = [], required = [];
+  const executable = [], required = [], snapshots = [];
   const source = n => file.text.slice(n.pos,n.end).trim();
   // Match a calculation to the destination which must evaluate it.
   // A single decision label can legitimately cover several operations.
-  function destination(n) {
+  function destination(n, snapshot) {
     let path = "";
     for (let p=n.parent;p;p=p.parent) {
       if (p.kind===K.ConditionalExpression) path = "";
@@ -39,6 +39,7 @@ function inventory(file,{machine,layout}) {
         if (p.name.text.startsWith("g$")) return "let "+p.name.text.slice(2)+path;
       }
       if (p.kind===K.ReturnStatement) {
+        if (snapshot) return snapshot+path;
         const state = get(get(p.expression,"nextState"),"tag");
         if (state) return state.text+path;
       }
@@ -64,6 +65,9 @@ function inventory(file,{machine,layout}) {
       if (name?.endsWith("Machine")) section = "machine";
     }
     if (section==="helper" && n.kind===K.MethodDeclaration) owner += "."+n.name.text;
+    if (section==="view" && n.kind===K.MethodDeclaration) owner = n.name.text;
+    if (["view","upgrade"].includes(section) && n.kind===K.CaseClause &&
+        ["old.tag","$snapshot.tag"].includes(source(n.parent.parent.expression))) from = n.expression.text;
     if (section === "machine" && n.kind === K.MethodDeclaration &&
         ["init","step"].includes(n.name.text)) section = "decision";
     if (section === "decision" && n.kind === K.CaseClause && n.parent.kind === K.CaseBlock) {
@@ -116,6 +120,10 @@ function inventory(file,{machine,layout}) {
         f.startsWith("assert") ? "refinement" :
         f==="allocAttemptId" ? "allocate" : f==="$assertClose" ? "close" : null;
       if (op) executable.push({op,f,section,owner,from,events});
+      if (["view","upgrade"].includes(section) && ["arithmetic","helper"].includes(op)) {
+        const via = op==="helper" && f.startsWith("$fn$") ? f.slice(4) : undefined;
+        snapshots.push({section,owner,from,kind:op,label:destination(n,from),via});
+      }
       if (section==="decision" && ["arithmetic","helper"].includes(op)) {
         const helper = op==="helper" && f.startsWith("$fn$") ? f.slice(4) : undefined;
         expect(op,destination(n),helper);
@@ -139,7 +147,7 @@ function inventory(file,{machine,layout}) {
     n.forEachChild(c=>walk(c,section,from,events,owner));
   }
   walk(file,"module");
-  return {executable,required};
+  return {executable,required,snapshots};
 }
 
 // Count the instructions in a helper body once per emitted module,
@@ -196,21 +204,33 @@ try {
           if (!calculation) used.add(hit);
         }
       }
-      all.push({file,...collected,sites});
+      const snapshotSites = facts.snapshotEvaluation?.sites ?? [];
+      for (const dst of collected.snapshots) {
+        const view = dst.section==="view";
+        dst.match = snapshotSites.find(s=>s.from===dst.from && ["expression","value"].includes(s.kind) &&
+          (view ? s.event==="view "+dst.owner : s.event.startsWith("migrate ")) &&
+          (normalize(s.label).endsWith("."+normalize(dst.label)) ||
+            (dst.via && normalize(s.label).startsWith(normalize(dst.via)+"."))));
+      }
+      all.push({file,...collected,sites,snapshotSites});
     }
   } finally { api.close(); }
   const expected = all.flatMap(x=>x.required);
   const calls = all.flatMap(x=>x.executable);
   const rows = all.flatMap(x=>x.sites);
-  const missing = expected.filter(d=>!d.match);
+  const snapshotRows = all.flatMap(x=>x.snapshotSites);
+  const snapshotCalls = all.flatMap(x=>x.snapshots);
+  const missing = expected.concat(snapshotCalls).filter(d=>!d.match);
   for(const r of all){
-    const m=r.required.filter(d=>!d.match);
+    const m=r.required.concat(r.snapshots).filter(d=>!d.match);
     if (m.length) console.log(r.file,m.length,[...new Set(m.map(v=>v.label))]);
   }
   console.log("programs",files.length,"lexical",tally(calls.map(c=>c.section+"/"+c.op)));
   console.log("arithmetic by caller",tally(all.flatMap(r=>reachability(r.executable))));
   console.log("expected",tally(expected.map(x=>x.kind)),tally(expected.map(x=>x.match?.status??"unmatched")));
   console.log("sites",rows.length,tally(rows.map(s=>s.kind)),tally(rows.map(s=>s.status)));
+  console.log("snapshot calls",tally(snapshotCalls.map(c=>c.section+"/"+c.kind)),
+    "sites",snapshotRows.length,tally(snapshotRows.map(s=>s.status)));
   if (process.argv[2]) writeFileSync(process.argv[2],JSON.stringify(all,null,2)+"\n",{flag:"wx"});
   // Detect scanner drift if the TS emitter changes its conventions.
   for (const kind of ["timer","timeout","value","helper","arithmetic"]) {
@@ -218,6 +238,7 @@ try {
     assert.ok(n>0,"No emitted "+kind+" occurrences");
     if (kind==="timer" || kind==="timeout") assert.equal(n,rows.filter(s=>s.kind===kind).length,kind);
   }
+  for (const scope of ["view","upgrade"]) assert.ok(snapshotCalls.some(c=>c.section===scope),"No "+scope+" calls");
   assert.equal(missing.length,0,"Emitted destinations without matching evaluation labels");
 } finally {
   rmSync(dir,{recursive:true,force:true});
