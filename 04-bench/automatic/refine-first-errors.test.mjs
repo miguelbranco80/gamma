@@ -153,10 +153,45 @@ test("empty domains and equal but unclassified failures stay unverified", async 
   const report = compare(empty.files);
   assert.equal(report.status, "unverified");
   assert.match(report.error, /nonempty domain/);
-  const nested = "Int { if p == 0 { checked(p) } else { p } }";
-  const { files } = pair(t, nested, nested);
+  const nested = "Int { inside(p) }";
+  const inner = s => s.replace("fn left", "fn inside(n: Count) -> Int { checked(n) }\nfn left");
+  const { files } = pair(t, nested, nested, inner);
   for (const file of files) await check(file, 0, 0, rejected(0));
   assert.equal(compare(files).status, "unverified");
+});
+
+test("one bare Nat path can hide different rejected integers", async t => {
+  const body = "Nat { p - 2 }";
+  const { files } = pair(t, body, body, s => s.replace("right(bound)", "left(bound)"));
+  for (const file of files) await check(file, 0, 1, invalid("left.result"));
+  const report = compare(files);
+  assert.equal(report.status, "unverified");
+  const model = report.obligations[0].assignment;
+  assert.notEqual(model["first.p"], model["second.p"]);
+});
+
+test("lazy branches, local bindings and argument validation respect earlier failures", async t => {
+  const two = s => s.replace("fn left", "fn two(a: Positive, b: Other) -> Int { b }\nfn left");
+  for (const [body, same, different, error] of [
+    ["if p == 0 { checked(p) } else { p }", positive, divide, rejected(0)],
+    ["if p == 0 || checked(p) > 0 { 12 / p } else { p }", divide, positive, arithmetic("/")],
+    ["if p != 0 && checked(p) > 0 { p } else { 12 / p }", divide, positive, arithmetic("/")],
+    ["let spare = p let next = checked(spare) 12 / p", positive, divide, rejected(0)],
+    ["p + (12 / p)", divide, positive, arithmetic("/")],
+    ["two(p, p)", positive, "Other { p }", rejected(0)],
+    ["two(1, p)", "Other { p }", positive, rejected(0, "Other")],
+    ["two(p, 12 / p)", divide, positive, arithmetic("/")],
+    ["two(checked(p), 12 / p)", positive, divide, rejected(0)],
+  ]) {
+    const lhs = "Int { " + body + " }";
+    const good = pair(t, lhs, same, two);
+    for (const file of good.files) await check(file, 0, 0, error);
+    assert.equal(compare(good.files).status, "proved", body);
+    const bad = pair(t, lhs, different, two);
+    const report = compare(bad.files);
+    assert.equal(report.status, "changed", body);
+    assert.deepEqual(report.change.before, error);
+  }
 });
 
 test("an earlier checked call or ignored argument can determine the first error across the whole Nat domain", async t => {

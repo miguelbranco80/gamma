@@ -423,3 +423,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 354. [What a short report hides](2026-12-16-what-a-short-report-hides.md) two separate readers tried to spot mistakes with only one version of each program.
 355. [Can a caller actually get that error?](2026-12-16-a-model-isnt-a-call.md) dispatch can reject an input before the two calculations ever run.
 356. [Nine more lines](2026-12-16-nine-more-lines.md) two readers looked at the same 49 programs after the short report started showing outcomes.
+357. [Which errors can run?](2026-12-16-which-errors-can-run.md) a branch, an unused argument and the order of parameter checks can each select the first failure.

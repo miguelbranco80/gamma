@@ -318,7 +318,9 @@ For [adjacent calls](src/refine/normalize/order.rs) in a caller handler, one pur
 
 If both calls can fail, will the caller still get the [same first error](src/refine/scalar/records/order.rs)? Consider `12 / count` and `15 / bound`. When both divisors are zero, either order reports division by zero. Gamma checks that all earlier operands succeed and the failing operators agree. It can also match the same `Int` or `Nat` refinement rejecting the same integer. A plain `Nat`, `Duration` or `AttemptId` result rejection identifies the helper. Here the result path, type and integer must all match.
 
-The checker follows the first expression that always runs, up to eight levels. That can be the left operand, a condition, the first local binding or the first argument to a nested call. To blame a failed check on that first parameter, Gamma must also show that every later argument finished evaluating. The checker leaves other paths open, including failures inside a conditional branch.
+The checker asks when execution reaches each possible error. In `count == 0 || checked(count) > 0`, the right side cannot reject zero. In `first(count, 12 / count)`, division runs before the first parameter check. Each earlier operand and binding must succeed, the selected branch must run, and all arguments must finish before validation starts.
+
+Gamma tracks up to eight expression levels and sixteen possible causes per helper. It can use the success of a nested call without identifying errors inside that call's body. Missing causes can leave the question open. A proof still covers every valid argument.
 
 An `order` obligation considers independent valid inputs to the two calls. Z3 must find at least one input pair and rule out every pair with an unmatched failure. A model can be unreachable in the actual handler. The check covers the public error name, message and applicable operator, refinement name, predicate and rejected value. It excludes JavaScript stack traces. Even two calls that always fail can preserve the first error. Check [evaluation safety](../04-bench/automatic/README.md#can-this-expression-fail) separately.
 

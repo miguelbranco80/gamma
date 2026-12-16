@@ -1,6 +1,7 @@
 // Optional exhaustive check. Node 24, Z3 on PATH, npm run build:compiler
 // node 04-bench/automatic/refine-error-matrix.mjs
 // node 04-bench/automatic/refine-error-matrix.mjs --nested
+// node 04-bench/automatic/refine-error-matrix.mjs --order
 // Use the generated public methods as the oracle. No solver term, search
 // example or predicted failure enters the choice of inputs or replies.
 import assert from "node:assert/strict";
@@ -8,14 +9,38 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 import { compile } from "../../compiler/bin/model/load.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const domain = [-0, 0, 1, 2];
 const max = "9007199254740991";
-const nested = process.argv.includes("--nested");
-const helpers = nested ? [
+const [mode] = process.argv.slice(2);
+assert.ok(process.argv.length <= 3 && [undefined, "--nested", "--order"].includes(mode));
+const order = mode === "--order", nested = mode === "--nested";
+const helpers = order ? [
+  "Int { p }",
+  "Int { if p == 0 || checked(p) > 0 { 12 / p } else { p } }",
+  "Int { if p != 0 || checked(p) > 0 { p } else { p } }",
+  "Int { if p == 0 && other(p) > 0 { p } else { p } }",
+  "Int { if p != 0 && other(p) > 0 { p } else { checked(p) } }",
+  "Int { if p == 0 { checked(p) } else { 12 / (p - 1) } }",
+  "Int { if p == 0 { other(p) } else { 12 / (p - 1) } }",
+  "Int { let spare = p let denom = spare - 1 12 / denom }",
+  "Int { let spare = checked(p) let bad = other(p) 12 / p }",
+  "Int { let spare = 12 / p let bad = other(p) checked(p) }",
+  "Int { let a = p let b = 2 - a let c = two(1, b) 12 / c }",
+  "Int { two(p, 2 - p) }",
+  "Int { two(p, 12 / p) }",
+  "Int { two(checked(p), 12 / p) }",
+  "Int { two(12 / p, other(p)) }",
+  "Int { two(p, checked(p)) }",
+  "Int { two(checked(p), other(p)) }",
+  "Int { two(other(p), checked(p)) }",
+  "Int { p + (12 / p) }",
+  "Int { other(p) + (12 / p) }",
+  "Int { (12 / p) + other(p) }",
+  "Int { if p == 2 { two(p, 2 - p) } else { 12 / p } }",
+] : nested ? [
   "Int { p }",
   "Int { checked(p) / p }",
   "Int { 12 / p }",
@@ -66,6 +91,9 @@ const helpers = nested ? [
 function source(i, j, moved) {
   const functions = [...new Set([i, j])].map(k => `fn f${k}(p: Size) -> ${helpers[k]}`);
   const right = `f${j}(bound)`;
+  const extras = nested || order
+    ? "fn first(n: Positive, ignored: Int) -> Int { n }\nfn other(n: Other) -> Int { n }"
+    : "fn ignore(x: Int, y: Int) -> Int { y }";
   return `module Order
 version 1
 type Size = Nat where self <= 2
@@ -73,7 +101,7 @@ type Positive = Nat where self > 0
 type Other = Nat where self > 0
 type Unit = Nat where self == 1
 fn checked(n: Positive) -> Int { n }
-${nested ? "fn first(n: Positive, ignored: Int) -> Int { n }\nfn other(n: Other) -> Int { n }" : "fn ignore(x: Int, y: Int) -> Int { y }"}
+${order ? "fn two(a: Positive, b: Other) -> Int { b }\n" : ""}${extras}
 ${functions.join("\n")}
 event { Submit(Size) }
 states v1 { Ready terminal Below terminal AboveOrEqual }
@@ -149,8 +177,9 @@ try {
     counts.inputPairs += before.length;
     counts.pairs++;
   }
-  assert.deepEqual(counts, nested
-    ? { pairs: 253, inputPairs: 4048, proved: 57, bothPartialProved: 35, changed: 153, unresolved: 43 }
+  assert.deepEqual(counts, order
+    ? { pairs: 253, inputPairs: 4048, proved: 81, bothPartialProved: 59, changed: 172, unresolved: 0 }
+    : nested ? { pairs: 253, inputPairs: 4048, proved: 99, bothPartialProved: 77, changed: 153, unresolved: 1 }
     : { pairs: 253, inputPairs: 4048, proved: 61, bothPartialProved: 39, changed: 192, unresolved: 0 });
   console.log(JSON.stringify(counts));
 } finally { rmSync(dir, { recursive: true, force: true }); }

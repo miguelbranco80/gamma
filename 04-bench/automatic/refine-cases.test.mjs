@@ -414,8 +414,8 @@ test("a total helper may cross a second call even if that call can still reject"
     const a = program(t, source), b = program(t, extract(source));
     for (const [s, d] of [[a, b], [b, a]]) {
       const result = compare("proved", s, d);
-      assert.deepEqual(result.obligations.map(x => [x.label, x.status]), [["subtotal or allowance", "proved"]]);
-      assert.ok(result.normalizations.includes("a strict comparison across a total helper call"));
+      assert.deepEqual(result.obligations.map(x => [x.label, x.status]), [["first error from subtotal and allowance", "proved"]]);
+      assert.ok(result.normalizations.includes("a strict comparison preserving the first public error"));
     }
     if (!error) assert.deepEqual(await bill(a), await bill(b));
     else for (const file of [a, b]) await assert.rejects(bill(file), { name: error });

@@ -1135,6 +1135,7 @@ node --test 04-bench/automatic/refine-first-errors.test.mjs
 node 04-bench/automatic/refine-call-matrix.mjs
 node 04-bench/automatic/refine-error-matrix.mjs
 node 04-bench/automatic/refine-error-matrix.mjs --nested
+node 04-bench/automatic/refine-error-matrix.mjs --order
 ```
 
 The [five probes](zero-values.test.mjs) pass JavaScript `-0` to generated functions, decisions, a keyed task, events and a clock. Compare the live result, emitted value or exception directly. Serializing first would hide the difference.
@@ -1149,7 +1150,11 @@ The [caller replay](../../compiler/bin/model/order-replay.mjs) then reproduced a
 
 Run `node --test 04-bench/automatic/refine-first-errors.test.mjs`. One [test](refine-first-errors.test.mjs) dispatches the same event ID twice after a notification, a request and a timer. Both attempts fail without consuming the ID or changing the saved work. Another checks that `gamma review --out` retains the changed error, the solver assignment and the matching SMT file even when evaluation safety fails.
 
-The `--nested` run uses 22 different helpers with conditional branches, short-circuit tests and unused parameters. It gave 153 replayed changes and 57 proofs. Another 43 comparisons produced matching results on all 16 inputs and remained open. The distinction matters when an argument can fail before entering a function.
+Run `node 04-bench/automatic/refine-error-matrix.mjs --nested` for another 253 pairs and 4,048 paired executions. The first rule followed only the first expression that always runs. It proved 57 pairs, reproduced 153 differences and left 43 unresolved. Checking when each operation executes raised the proof count to 99, including 77 pairs with two partial helpers. The generated clients independently confirmed all 153 reported differences.
+
+One pair still has no verdict. Two calls to the same `Nat` helper return `p - 2`. For inputs 0 and 1 the rejected integers are −2 and −1. The current `ProtocolError` displays the same path and type. The proof requires even those rejected integers to match.
+
+Run `node 04-bench/automatic/refine-error-matrix.mjs --order` to change which argument fails first. For example, `two(p, 12 / p)` at zero divides before checking either parameter, while `two(checked(p), 12 / p)` fails in the first argument. Across 253 pairs and 4,048 paired executions, 81 pairs were proved equal and 172 produced different first errors. The generated clients confirmed both public errors at every reported input.
 
 ### Which caller got the second answer?
 

@@ -1,7 +1,7 @@
 //! Reversing two unchanged pure calls matters only when both fail.
 //! Each cause below is sufficient on its own to identify the first
 //! public error. Unclassified paths still need the other call to succeed.
-use super::super::{alias, and, Check, Env, Kind, Query, Subject, Value};
+use super::super::{alias, Check, Env, Kind, Query, Subject, Value};
 use super::{checked, fields};
 use crate::ast::{Expr, FnDecl, Program};
 use std::fmt::Write;
@@ -21,7 +21,6 @@ struct Cause<'a> {
 
 struct Outcome<'a> {
     success: String,
-    raw: Value,
     causes: Vec<Cause<'a>>,
 }
 
@@ -48,66 +47,100 @@ fn outcome<'a>(q: &mut Query, p: &Program, f: &'a FnDecl, env: &Env) -> Check<Ou
             value: Some(raw.term.clone()),
         });
     }
-    Ok(Outcome { success, raw, causes })
+    Ok(Outcome { success, causes })
 }
 
-// Follow only the first subexpression. It runs unconditionally with the
-// same bindings. Do not walk into later lets, a conditional branch or a
-// callee's body. Use the same scalar evaluator for all success conditions.
-fn prefix<'a>(q: &mut Query, p: &'a Program, env: &Env, mut e: &'a Expr, result: &mut Outcome<'a>) -> Check<()> {
-    let mut value = result.raw.clone();
-    for depth in 1..=8 {
-        let first = match e {
-            Expr::BinOp { op, lhs, rhs, .. } => {
-                let left = q.expr(p, env, lhs, depth)?;
-                if value.kind == Kind::Number && matches!(op.as_str(), "+" | "-" | "*" | "/") {
-                    let right = q.expr(p, env, rhs, depth)?;
-                    // With successful operands division can fail only at zero,
-                    // the other operators only on overflow.
-                    result.causes.push(Cause {
-                        error: Error::Arithmetic(op),
-                        when: format!("(and {} {} (not {}))", left.ok, right.ok, value.ok),
-                        value: None,
-                    });
-                }
-                value = left;
-                e = lhs;
-                continue;
-            }
-            Expr::Call {
-                module: None,
-                callee,
-                args,
-                ..
-            } if !args.is_empty() => {
-                let f = p.functions.iter().find(|f| f.name == *callee).ok_or("Missing helper")?;
-                let ty = &f.params.first().ok_or("Missing parameter")?.ty.name;
-                value = q.expr(p, env, &args[0], depth)?;
-                if refined(p, ty) {
-                    // JS evaluates ALL arguments before checking parameter one.
-                    let mut prior = vec![value.ok.clone()];
-                    for arg in &args[1..] {
-                        prior.push(q.expr(p, env, arg, depth)?.ok);
-                    }
-                    let valid = q.domain(p, ty, &value)?;
-                    result.causes.push(Cause {
-                        error: Error::Refinement(ty),
-                        when: format!("(and {} (not {valid}))", and(&prior)),
-                        value: Some(value.term.clone()),
-                    });
-                }
-                e = &args[0];
-                continue;
-            }
-            Expr::Block { lets, .. } if !lets.is_empty() => &lets[0].value,
-            Expr::UnaryOp { expr, .. } => expr,
-            Expr::If { cond, .. } => cond,
-            _ => break,
-        };
-        value = q.expr(p, env, first, depth)?;
-        e = first;
+// A recorded error must be reached before any other failure. Reuse the
+// checked value evaluator for each guard. Stop after eight levels or 16
+// candidate causes. There is no assumption about the remaining paths.
+fn causes<'a>(
+    q: &mut Query,
+    p: &'a Program,
+    env: &Env,
+    e: &'a Expr,
+    at: &str,
+    depth: usize,
+    out: &mut Vec<Cause<'a>>,
+) -> Check<Value> {
+    let value = q.expr(p, env, e, depth)?;
+    if depth >= 8 || out.len() >= 16 {
+        return Ok(value);
     }
-    Ok(())
+    let d = depth + 1;
+    match e {
+        Expr::BinOp { op, lhs, rhs, .. } => {
+            let left = causes(q, p, env, lhs, at, d, out)?;
+            let right_at = match op.as_str() {
+                "&&" => format!("(and {at} {} {})", left.ok, left.term),
+                "||" => format!("(and {at} {} (not {}))", left.ok, left.term),
+                _ => format!("(and {at} {})", left.ok),
+            };
+            let right = causes(q, p, env, rhs, &right_at, d, out)?;
+            if out.len() < 16 && value.kind == Kind::Number && matches!(op.as_str(), "+" | "-" | "*" | "/") {
+                // Successful operands exclude every other error at this node.
+                out.push(Cause {
+                    error: Error::Arithmetic(op),
+                    when: format!("(and {right_at} {} (not {}))", right.ok, value.ok),
+                    value: None,
+                });
+            }
+        }
+        Expr::UnaryOp { expr, .. } => {
+            causes(q, p, env, expr, at, d, out)?;
+        }
+        Expr::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            let c = causes(q, p, env, cond, at, d, out)?;
+            let yes = format!("(and {at} {} {})", c.ok, c.term);
+            let no = format!("(and {at} {} (not {}))", c.ok, c.term);
+            causes(q, p, env, then_expr, &yes, d, out)?;
+            causes(q, p, env, else_expr, &no, d, out)?;
+        }
+        Expr::Block { lets, tail, .. } => {
+            let mut local = env.clone();
+            let mut next = at.to_string();
+            for binding in lets {
+                let v = causes(q, p, &local, &binding.value, &next, d, out)?;
+                next = q.bind(Kind::Boolean, format!("(and {next} {})", v.ok));
+                local.insert(binding.name.clone(), v);
+            }
+            causes(q, p, &local, tail, &next, d, out)?;
+        }
+        Expr::Call {
+            module: None,
+            callee,
+            args,
+            ..
+        } => {
+            let f = p.functions.iter().find(|f| f.name == *callee).ok_or("Missing helper")?;
+            // JS evaluates ALL arguments before validating any parameter.
+            let mut arguments = vec![];
+            let mut next = at.to_string();
+            for arg in args {
+                let v = causes(q, p, env, arg, &next, d, out)?;
+                next = q.bind(Kind::Boolean, format!("(and {next} {})", v.ok));
+                arguments.push(v);
+            }
+            for (param, argument) in f.params.iter().zip(arguments) {
+                let ty = &param.ty.name;
+                let valid = q.domain(p, ty, &argument)?;
+                if out.len() < 16 && refined(p, ty) {
+                    out.push(Cause {
+                        error: Error::Refinement(ty),
+                        when: format!("(and {next} (not {valid}))"),
+                        value: Some(argument.term),
+                    });
+                }
+                next = q.bind(Kind::Boolean, format!("(and {next} {valid})"));
+            }
+        }
+        _ => {}
+    }
+    Ok(value)
 }
 
 // Independent arguments even for the same helper or parameter names.
@@ -132,8 +165,8 @@ pub(in crate::refine) fn call_order(p: &Program, x: &FnDecl, y: &FnDecl) -> Chec
     let mut b = outcome(&mut q, p, y, &right)?;
     // Optional evidence. If the expression budget runs out the success
     // conditions above remain valid and no new cause is inferred.
-    let _ = prefix(&mut q, p, &left, &x.body, &mut a);
-    let _ = prefix(&mut q, p, &right, &y.body, &mut b);
+    let _ = causes(&mut q, p, &left, &x.body, "true", 0, &mut a.causes);
+    let _ = causes(&mut q, p, &right, &y.body, "true", 0, &mut b.causes);
     let mut alternatives = vec![a.success, b.success];
     for l in &a.causes {
         for r in b.causes.iter().filter(|r| r.error == l.error) {
