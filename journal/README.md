@@ -498,3 +498,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 429. [A label called Cancelled](2026-12-16-a-label-called-cancelled.md) two completed histories give the same public answer after different work.
 430. [When both reply rules matter](2026-12-16-a-reply-can-exclude-a-label.md) use the checks already run before a remote handler to decide which labels a fresh ticket can return.
 431. [Guards have an order](2026-12-16-guards-have-an-order.md) a rejected order stopped a search before it could discover an accepted division by zero.
+432. [Which other payments are stuck?](2026-12-16-which-other-payments-are-stuck.md) infer odd amounts and other conditions that keep a caller from restarting the work.

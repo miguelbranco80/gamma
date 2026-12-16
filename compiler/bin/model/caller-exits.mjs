@@ -3,6 +3,7 @@
 // Require a guarded SQLite run there and closure under every future call.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { classIncludes, classText, widenWait } from "./caller-classes.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
@@ -61,13 +62,13 @@ function checked(plan,p,tag) {
 // Ignored calls preserve the idle checkpoint. Failed steps roll back.
 // All other caller routes must preserve the proposed region, including
 // those which the sample search never took.
-function questions({handlers,timer,snapshot},facts) {
+function questions({handlers,timer,snapshot},facts,check=holds) {
   const changes = facts.map(()=>[]), active = [], exits = [];
   let size = 0;
   for (const h of handlers) {
     const pre = and([h.domain,h.valid,...facts.map(f=>{
       requireThat(Object.hasOwn(h.vars,f.key),"Missing input field");
-      return holds(h.vars[f.key],f);
+      return check(h.vars[f.key],f);
     })]);
     active.push(and([pre,or(h.routes.map(r=>r.when))]));
     for (const r of h.routes) {
@@ -80,17 +81,14 @@ function questions({handlers,timer,snapshot},facts) {
       }
       for (const s of r.sends) exits.push(and([step,s.when]));
       for (const [i,f] of facts.entries()) if (!f.key.startsWith("start.")) {
-        changes[i].push(and([step,"(not "+holds(r.updates[f.key],f)+")"]));
+        changes[i].push(and([step,"(not "+check(r.updates[f.key],f)+")"]));
       }
     }
   }
   return {active,violations:[or(exits),...changes.map(or)]};
 }
 
-// Drop guesses a caller can change, then try again with fewer facts.
-// Rerun the final proof from scratch with the smallest simple explanation
-// found. A SAT question per handler guards against a contradictory premise.
-export function callerClosure(plan,p,{context,state},until=Infinity) {
+function checks(plan,p,state,until) {
   requireThat(p.info.digest===plan.digest && !p.machine.local,"Different build or a local participant");
   requireThat(plan.smt.length<=limits.bytes,"Caller wait header too large");
   const model = checked(plan,p,state.tag);
@@ -102,6 +100,14 @@ export function callerClosure(plan,p,{context,state},until=Infinity) {
       "Incomplete caller wait check");
     return {script,answers};
   }
+  return {...model,ask,until,bytes:limits.bytes-plan.smt.length,questions:(facts,check)=>questions(model,facts,check)};
+}
+
+// Drop guesses a caller can change, then try again with fewer facts.
+// Rerun the final proof from scratch with the smallest simple explanation
+// found. A SAT question per handler guards against a contradictory premise.
+export function callerClosure(plan,p,{context,state},until=Infinity) {
+  const model = checks(plan,p,state,until), {ask} = model;
   let facts = fixed(plan,model.snapshot,context,state);
   for (let round=0; round<limits.rounds; round++) {
     const {answers:[exit,...changed]} = ask(questions(model,facts).violations);
@@ -296,6 +302,30 @@ export function callerExits(p,work) {
           }
         } catch (e) { skips.add(e.message.slice(0,120)); }
       }
+      // Spend only the remaining budget on broader explanations. Keep
+      // the original proof and SQLite trace even if a search times out.
+      for (const [i,row] of result.rows.entries()) if (row.closed?.facts.length) {
+        try {
+          const model = checks(plan,fresh,row.closed.sample.before.state,until);
+          const wide = widenWait(plan,fresh.machine,row,model);
+          if (!wide) continue;
+          const {script,...claim} = wide;
+          const {sample} = row.closed;
+          if (!classIncludes(claim.condition,sample.before) ||
+              !classIncludes(claim.condition,{state:sample.after.state,context:sample.before.context}) ||
+              (row.exit && classIncludes(claim.condition,row.exit.before))) {
+            result.status="disagreement";
+            result.disagreement={check:"caller wait class",tag:row.tag,condition:claim.condition,sample,exit:row.exit,
+              reason:"A guarded SQLite run contradicted the broader caller wait proof in "+row.tag};
+            break;
+          }
+          if (out) {
+            claim.proof.file = "caller-class-"+i+".smt2";
+            writeFileSync(join(out,claim.proof.file),script,{flag:"wx"});
+          }
+          row.closed.wider = claim;
+        } catch (e) { skips.add(e.message.slice(0,120)); }
+      }
     } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
     result.skipped = [...skips];
     return result;
@@ -321,7 +351,8 @@ export function callerWaitText(row,example=false) {
   const fixed = conditions(row);
   const detail = fixed && fixed.length<=96 ? " with "+fixed : "";
   const text = "SQLite reached idle state "+row.tag+detail+". From there, no sequence of caller inputs ("+
-    row.closed.callers.join(", ")+") can leave this state, queue a request or set a timer.";
+    row.closed.callers.join(", ")+") can leave this state, queue a request or set a timer." +
+    (row.closed.wider ? " "+classText(row)+" Other matching values may never reach this wait." : "");
   return example && row.exit ? text+" "+another(row) : text;
 }
 
@@ -332,6 +363,7 @@ export function callerWaitLines(work) {
   const fixed = conditions(row);
   const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";
   const lines = ["Idle in "+row.tag+detail+". No series of calls can leave this state, queue a request or set a timer."];
+  if (row.closed.wider) lines.push(classText(row));
   if (row.exit) lines.push(another(row));
   return lines;
 }

@@ -664,6 +664,14 @@ Run `node --test 04-bench/automatic/caller-exits.test.mjs` and `node 04-bench/au
 
 We also ran the 22 example programs with and without contracts. Each pass reached 11 candidate waits in six programs. Every wait had an example of a working exit and none had a confirmed closed example. An exit on one input says nothing about another saved value.
 
+### Which other orders are stuck for the same reason?
+
+In the two-way split, **every odd amount** has the same problem once idle in `NeedsReview`. The [second proof](../../compiler/bin/model/caller-classes.mjs) can replace an observation about one amount with a condition on one field. It tries exclusions, cutoffs and divisibility. It must include the original case and at least one additional value accepted by the generated validators. Each handler needs a possible assignment both inside and outside the original example. Every step from the wider class must keep it closed, even after updates.
+
+Inspect `closed.wider.condition` and run Z3 on `closed.wider.proof.file`. The original proof and the actual SQLite sample remain separate. The new result is conditional on reaching this state without pending work. For example a format field can admit an empty string in its schema even when the current program produces only PNG or JPEG. The wider proof need not show that this third value ever occurs.
+
+Run `node --test 04-bench/automatic/caller-classes.test.mjs` and `node 04-bench/automatic/caller-classes-matrix.mjs`. The [comparison](caller-classes-matrix.mjs) covers 11 divisions of a payment and 125 different retry tables. The wider check succeeded on 64 tables. The other 61 retained their original proof alone. Among 1,125 retry starts, 111 took more than one call to escape. The longest needed four. Across both groups 211 solver certificates gave 825 matching answers.
+
 ### Which loops actually repeated?
 
 Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.
