@@ -8,6 +8,7 @@ import { inputs, load, session } from "./recovery.mjs";
 import { validateSettlements } from "./recovery-settlements.mjs";
 import { checkBodies } from "./recovery-bodies.mjs";
 import { retiredWrites } from "./retired-writes.mjs";
+import { extraCrashes } from "./reply-crashes.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16, followPrefixes: 8 };
@@ -198,11 +199,14 @@ export async function experiment(compiler, file, report, peerFile) {
   requireThat(discovery.digest === p.digest, "Program changed during discovery");
   const { prefixes, sites, cases, equalityProbes } = await discover(discovery, report.arguments, gaps);
   report.discovery = { prefixes, sites, equalityProbes };
+  const more = await extraCrashes(compiler,file,p,cases,bounds,gaps);
+  if (more) report.discovery.replyPaths = more;
   report.cases = [];
   for (const target of cases) {
     const dir = mkdtempSync(join(tmpdir(), "gamma-recover-"));
     const row = { args: target.args, cut: target.cut, kind: target.kind, state: target.state,
       machine: target.machine, instanceId: target.instanceId };
+    if (target.fromReply!==undefined) row.fromReply = target.fromReply;
     report.cases.push(row);
     try {
       const restart = crash(compiler, file, p, dir, target);

@@ -197,7 +197,19 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       }
       const queue = instanceId === id ? undefined : local.request(instanceId);
       const extra = readonly && restart?.cut === "after-write" && instanceId === restart.claim.instanceId ? [] : undefined;
-      const choices = answers(program(instanceId), claim, store.getContext(instanceId), gaps, queue,
+      let choices;
+      if (round.confirmed) {
+        // This extra script came from a separate guarded execution. Do
+        // not trust its values here. The live handoff owns the reply.
+        const [answer] = round.script;
+        requireThat(!restart && !p.writer && instanceId===id && round.calls.length===0 &&
+          round.script.length===1 && kind===round.confirmed.kind &&
+          attemptId===round.confirmed.attemptId && claimGen===1 &&
+          !["UncertainCrash","Expired"].includes(answer.tag),"A reply path used a different handoff");
+        machine.protocol.reply(kind,answer);
+        machine.protocol.exchange(kind,payload,store.getContext(instanceId),answer);
+        choices = [answer];
+      } else choices = answers(program(instanceId), claim, store.getContext(instanceId), gaps, queue,
         queue && { machine, context: store.getContext(id) }, extra);
       const reply = round.script[round.calls.length] ?? choices[0];
       requireThat((round.echo ? extra : choices)?.some(r => same(r, reply)), "A sampled reply changed on replay");
@@ -358,10 +370,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     }
 
     const due = store.findDueTimers(target, now);
-    round = { script: action.replies ?? [], calls: [], instanceId: target, echo:action.echo };
+    round = { script: action.replies ?? [], calls: [], instanceId: target, echo:action.echo, confirmed:action.confirmed };
     const recovering = stale && target === restart.claim.instanceId;
     const start = trace.length;
     const stats = await driver(target).pump(target);
+    if (round.confirmed) requireThat(round.calls.length===1 && round.calls[0].seen &&
+      stats.intentsDispatched===1 && !stats.timersFired && !stats.abandonedRecovered && !stats.intentsExpired,
+      "Reply example did not commit one ordinary handoff");
     if (target !== id) local.committed(target, round.verified, trace.slice(start));
     if (recovering) {
       requireThat(stats.abandonedRecovered > 0, "The interrupted claim did not recover");

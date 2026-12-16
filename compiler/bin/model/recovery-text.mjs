@@ -62,10 +62,19 @@ function printDispatch(r) {
     "and at simulated adapters on", routes(r.adapter.length) + ".");
 }
 
+function printExtra(report) {
+  const added = report.discovery?.replyPaths?.added;
+  if (!added?.length) return;
+  const sent = added.filter(x=>x.cut.endsWith("-write") || x.cut==="read-in-flight");
+  console.log("  Earlier replies reached",added.length,added.length===1 ? "extra crash point." : "extra crash points.",
+    "Interrupted", [...new Set(sent.map(x=>x.operation))].join(", ") + ".");
+}
+
 export function describeRecovery(report) {
   const { cases, crashes, redeliveries, programRepeats } = report;
   console.log(" ", crashes, "process kills. Durable rows matched after every restart.",
     redeliveries, "duplicate or stale deliveries ignored.");
+  printExtra(report);
   printDispatch(report.dispatchMetadata);
   printBodies(report.bodies);
   printRetiredWrites(report);
@@ -133,6 +142,7 @@ export function recoverySummary(p, followedByRead = []) {
   }
   const clip = s => s.length > 135 ? s.slice(0, 134) + "…" : s;
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
+  printExtra(p);
   printDispatch(p.dispatchMetadata);
   printBodies(p.bodies);
   printRetiredWrites(p);

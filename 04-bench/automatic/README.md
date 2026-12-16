@@ -1073,6 +1073,12 @@ Run `node --test 04-bench/automatic/recovery-settlements.test.mjs`. The [example
 
 The [observer](../../compiler/bin/model/recovery-dispatch.mjs) captures the attempt, claim generation and incoming answer before each generated step. At commit it requires exactly one matching new settled row in the same instance. A [second pass](../../compiler/bin/model/recovery-settlements.mjs) checks the serialized history against its checkpoint and its own branch of adapter calls. Expiry and uncertain crash come from the runner. Local replies use the existing participant check. A saved trace cannot replace the SQLite observation on the live run.
 
+### Can the worker reach the write?
+
+Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover` and `node --test 04-bench/automatic/reply-crashes.test.mjs`. With the original input sampler the worker never issued the move. The new search replays [solver suggestions](../../compiler/bin/model/reply-crashes.mjs) through normal caller and adapter interfaces. During discovery it saves a digest of every selected checkpoint. A separate process must reproduce the trace, claims and both databases before dying. Requests still have to agree with equations about the independently recorded starting arguments. The test also changes one argument, claim, reply, attempt and checkpoint separately.
+
+The original sampler has first choice of all 20 cases. For any missing read or write the additional pass can try up to 24 histories of at most eight events. It needs a single machine, no buffered input or due timers, and one pending call per reply with its first claim at the time of delivery. An observed response helps find the crash. The simulated service can answer differently after restart.
+
 ### Does the request survive restart?
 
 Use Z3 on PATH for the corpus driver above. Run `node --test 04-bench/automatic/outgoing-recovery.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [audit](../../compiler/bin/model/outgoing-recovery.mjs) checks operation-wide equations against the original crash input. For a Writer, the independent starting point is the recorded single-subject assignment. A method name alone cannot attribute a simulated receipt to a lane or a member of a local pair. The audit skips those receipts.

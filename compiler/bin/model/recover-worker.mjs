@@ -2,7 +2,7 @@
 // promises open. The parent requires SIGKILL *and* a matching checkpoint.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { requireThat } from "./load.mjs";
+import { hash, requireThat, same } from "./load.mjs";
 import { load, session } from "./recovery.mjs";
 
 const { compiler, file, peerFile, digest, dir, target, restart } = JSON.parse(readFileSync(0, "utf8"));
@@ -17,7 +17,12 @@ const run = session(p, {
         info.instanceId === target.instanceId &&
         (!cut.endsWith("-write") || target.slot===undefined || info.sibling===target.slot),
       "Different crash point on replay");
-    const data = { cut, ...info, ...(before ?? run.snapshot()) };
+    if (target.fromReply!==undefined) requireThat(same(target.claim,info.claim),
+      "Reply path changed the interrupted claim");
+    const image = before ?? run.snapshot();
+    if (target.fromReply!==undefined) requireThat(hash(JSON.stringify(image))===target.checkpoint,
+      "Reply path changed the saved rows or execution before the crash");
+    const data = { cut, ...info, ...image };
     function kill() {
       writeFileSync(join(dir, "checkpoint.json"), JSON.stringify(data));
       process.kill(process.pid, "SIGKILL");

@@ -12,6 +12,7 @@ const report = {
     "Generated arguments, caller events and replies. No live service. Existing protocol checks stay on.",
     "One caller and recovery owner. SIGKILL tests process failure. Power loss is outside this test.",
     "Ordinary samples merge similar frames and try two values at most per reply tag. Only one sibling varies at a time.",
+    "For a missing operation, spare cases can replay short reply histories with one pending request at each pump. No local peers.",
     "The case budget includes extra positions among concurrent writes on the same route when space permits.",
     "When a read causes a new write on the interrupted route, extra samples can echo scalar fields nested in the read.",
     "Redelivery uses the original event ID. For a single program waiting after a lost write reply, extra samples try one new caller.",

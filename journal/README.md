@@ -427,3 +427,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 358. [Empty crates](2026-12-16-empty-crates.md) one check could reach an accepted scan while another missed the entire move.
 359. [A receipt from another station](2026-12-16-another-station.md) matching fields inside a request makes a second radio mistake visible without the previous version.
 360. [One accepted scan](2026-12-16-one-accepted-scan.md) using the same inputs in a second check reached all three endings and exposed a missing model step.
+361. [Can we kill the worker at the transfer?](2026-12-16-reach-the-transfer.md) replaying guarded inputs reached seven more crash points, still within the same budget.
