@@ -14,15 +14,28 @@ const finish = load("timing/safe.gamma");
 const lane = finish.replace(".right(heat, 2,", ".right(heat, 1,");
 const label = finish.replace('result: "Lane 1"', 'result: "Lane 2"');
 
-function review(t,source) {
+function review(t,source,blockedStart) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-matching-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const file = join(dir,"main.gamma");
   writeFileSync(file,source);
   const run = invoke(dir,gamma,["review",file,"--out","evidence"]);
-  assert.equal(run.status,0,run.stderr+run.stdout);
+  assert.equal(run.status,blockedStart ? 1 : 0,run.stderr+run.stdout);
   const r = JSON.parse(readFileSync(join(dir,"evidence/report.json"),"utf8"));
-  assert.equal(r.status,"analyzed");
+  assert.equal(r.status,blockedStart ? "failed" : "analyzed");
+  assert.equal(r.evidence.guardDomain?.blockedStart,blockedStart);
+  if (blockedStart) {
+    const {checks,examples} = r.evidence.guardDomain;
+    const rule = checks.find(x=>x.operation===blockedStart && !x.reply);
+    assert.equal(rule.status,"none");
+    assert.deepEqual(rule.proof.expected,["sat","unsat","sat"]);
+    const proof = invoke(dir,"z3",[join("evidence","current",rule.proof.file)]);
+    assert.equal(proof.status,0,proof.stderr+proof.stdout);
+    assert.deepEqual(proof.stdout.trim().split(/\r?\n/),rule.proof.expected);
+    assert.ok(examples.length && examples.every(x=>x.blocked?.operation===blockedStart));
+    assert.match(run.stdout,/Cannot start.*TimerDesk\.read\.right/);
+    assert.match(run.stdout,/No state or request was saved/);
+  }
   const { currentExecutions:c } = r.evidence;
   assert.equal(c.status,"sampled",c.error);
   const { questions=[], gaps=[] } = c.matchingExamples ?? {};
@@ -59,8 +72,10 @@ test("a hedged read, a coincidental match and a blocked send produce no question
   const sometimes = lane.replace("Finish(heat: String)","Finish(heat: String, same: Bool)")
     .replace(".right(heat, 1,", ".right(heat, if same { 1 } else { 2 },");
   assert.deepEqual(review(t,sometimes).questions,[]);
-  const blocked = review(t,lane+`
-contract { enforce correct on TimerDesk.read.right(key, n) => n == 2 }`);
+  const rule = `
+contract { enforce correct on TimerDesk.read.right(key, n) => n == 2 }`;
+  assert.deepEqual(review(t,finish+rule).questions,[]);
+  const blocked = review(t,lane+rule,"TimerDesk.read.right");
   assert.deepEqual(blocked.questions,[]);
   assert.ok(blocked.gaps.length);
 });

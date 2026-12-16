@@ -8,7 +8,7 @@ The [caller tests](refine-reactions.test.mjs) and [two application suites](../04
 
 For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
 
-The [hosted job](../.github/workflows/verify.yml) allows 45 minutes for setup, verification and archiving. The individual solver and execution limits still apply. A run that times out has no passing verdict.
+The [hosted workflow](../.github/workflows/verify.yml) runs three groups in parallel. Each has 45 minutes for setup, verification and archiving. The final `verify` job requires every group. Individual solver and execution limits still apply. An interrupted or incomplete run has no passing verdict.
 
 ## Tools
 
@@ -26,7 +26,17 @@ z3 --version
 npm run verify
 ```
 
-[The workflow](../.github/workflows/verify.yml) uses the same [verification script](verify.mjs). Each run writes a fresh `gamma-reports/verify-*/` directory. Read `summary.md` locally or in the GitHub job summary. The uploaded artifact also includes reports, models, traces and available logs. A missing tool or an incomplete search leaves the claim unverified.
+[The workflow](../.github/workflows/verify.yml) uses the same [verification script](verify.mjs). Each run writes a fresh `gamma-reports/verify-*/` directory. Read `summary.md` locally or in the GitHub job summary. Each group uploads its own `gamma-verification-<group>` artifact with reports, models, traces and available logs. A missing tool or an incomplete search leaves the claim unverified.
+
+`npm run verify` runs the full sequence. To investigate one group on its own, choose one of the commands below. Each builds the compiler and labels its output as partial.
+
+| Command | Includes |
+| --- | --- |
+| `npm run verify -- --group programs` | Program and policy models, proofs, builds, application examples and comparisons |
+| `npm run verify -- --group analysis` | Automatic reviews, answer identity, ownership, source facts and public calculations |
+| `npm run verify -- --group recovery` | Trace replay, request and repetition proofs, recovery, diagnostics, delivery tests and TLC mutations |
+
+[Group checks](verify-groups.test.mjs) compare the workflow selection with the complete local list, reject unknown names and check that a failure in the last group propagates. Run `node --test scripts/verify-groups.test.mjs`.
 
 For ordinary single-machine checks and their owner policies, `Control.dot` is the raw TLC graph. The [input check](../compiler/src/verify/coverage.rs) reads labels before a viewer can merge parallel edges. It checks each enabled alternative of a handler as well as the input itself. Unresolved choices appear in `inputCoverage.openGuards`. CI compares archived counts with the final TLC log and requires the [exporter mutations](../compiler/src/verify/coverage/tests.rs) to fail for the expected reasons. For Payout, the archive must show five separate increases in the request count on the expected approval and retries. [CI](policies.mjs) also checks the three timer durations and requires the first request and retry source locations from [fixed-window verification](../compiler/README.md#keeping-the-original-payment-deadline). The [source evaluator](../compiler/src/verify/coverage/claims.rs) checks every state invariant against the graph and follows witness actions to their final snapshots. The [progress evaluator](../compiler/src/verify/coverage/progress.rs) reconstructs the delivery assumptions and checks for infinite paths violating the source formulas. CI requires the corresponding counts in `inputCoverage`. See `control-mutations.log` for changes to formulas and event history that still pass ordinary TLC. The Cargo control needs Java. The default Rust-only suite skips it and `npm run verify` explicitly executes it.
 

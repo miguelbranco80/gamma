@@ -14,6 +14,9 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+import { selection, runGroups, partialSummary } from "./verify-groups.mjs";
+
+const selected = selection(process.argv.slice(2));
 const root = path.resolve(import.meta.dirname, "..");
 process.chdir(root);
 const dir = "gamma-reports";
@@ -449,8 +452,8 @@ function workerChecks() {
   }
 }
 
-try {
-  if (gate("Compiler", "npm", "run", "build:compiler")) {
+const checks = {
+  async programs() {
     gate("TLC temporal controls", process.execPath, "04-bench/exp7-pi/driver/model/tiny.mjs",
       path.join(out, "temporal-controls.json"));
     compatibility();
@@ -533,6 +536,10 @@ try {
     gate("Request fields and their own answers", process.execPath, "--test",
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
+    delete process.env.GAMMA_REFINE_EVIDENCE;
+  },
+
+  analysis() {
     gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs", "04-bench/automatic/crossed-fields.test.mjs",
       "04-bench/automatic/exchange-routes.test.mjs", "04-bench/automatic/approval-amount.test.mjs", "04-bench/automatic/accepted-input.test.mjs", "04-bench/automatic/exchange-terms.test.mjs", "04-bench/automatic/exchange-variations.test.mjs", "04-bench/automatic/earlier-retries.test.mjs", "04-bench/automatic/after-input.test.mjs", "04-bench/automatic/request-records.test.mjs", "04-bench/automatic/record-flow.test.mjs", "04-bench/automatic/exchanges.test.mjs",
       "04-bench/automatic/writer-exchanges.test.mjs", "04-bench/automatic/reply-data.test.mjs", "04-bench/automatic/reply-fields.test.mjs", "04-bench/automatic/lost-replies.test.mjs");
@@ -541,7 +548,6 @@ try {
       "04-bench/auto-holdout/readable.test.mjs", "04-bench/automatic/ticket-lookups.test.mjs", "04-bench/automatic/repeated-caller.test.mjs",
       "04-bench/automatic/write-batches.test.mjs", "04-bench/automatic/reply-crashes.test.mjs", "04-bench/automatic/reply-paths.test.mjs", "04-bench/automatic/receipt-conditional-send.test.mjs", "04-bench/automatic/receipt-key-groups.test.mjs", "04-bench/automatic/retry-handoffs.test.mjs", "04-bench/automatic/after-read.test.mjs", "04-bench/automatic/receipt-actions.test.mjs", "04-bench/automatic/receipt-variants.test.mjs", "04-bench/automatic/receipt-equation.test.mjs", "04-bench/automatic/receipt-search.test.mjs", "04-bench/automatic/receipt-fields.test.mjs", "04-bench/automatic/receipt-paths.test.mjs", "04-bench/automatic/write-outcomes.test.mjs",
       "04-bench/automatic/timeout-loops.test.mjs", "04-bench/automatic/recurrence-timed.test.mjs", "04-bench/automatic/iteration.test.mjs", "04-bench/automatic/recurrence.test.mjs");
-    delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Executed job comparisons", process.execPath, "--test",
       "04-bench/automatic/ownership-choice.test.mjs", "04-bench/automatic/ownership-source.test.mjs", "04-bench/automatic/ownership-field.test.mjs", "04-bench/automatic/ownership.test.mjs", "04-bench/automatic/ownership-review.test.mjs",
       "04-bench/automatic/release-text.test.mjs", "04-bench/automatic/release-guards.test.mjs", "04-bench/automatic/release-identity.test.mjs", "04-bench/automatic/release-risk.test.mjs", "04-bench/automatic/release-matrix.test.mjs");
@@ -552,6 +558,9 @@ try {
       "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/absence.test.mjs", "04-bench/automatic/live-work.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
       "04-bench/automatic/timer-paths.test.mjs", "04-bench/automatic/timer-renewal.test.mjs", "04-bench/automatic/reply-windows.test.mjs", "04-bench/automatic/reply-window-review.test.mjs", "04-bench/automatic/text-choice.test.mjs", "04-bench/automatic/scale-law.test.mjs", "04-bench/automatic/numeric-updates.test.mjs", "04-bench/automatic/choice-law.test.mjs", "04-bench/automatic/choice-review.test.mjs", "04-bench/automatic/empty-slots.test.mjs", "04-bench/automatic/timer-boundaries.test.mjs", "04-bench/automatic/request-dates.test.mjs", "04-bench/automatic/request-date-review.test.mjs", "04-bench/automatic/issue-cutoffs.test.mjs",
       "04-bench/automatic/view-safety.test.mjs", "04-bench/automatic/view-replay.test.mjs", "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-views.test.mjs", "04-bench/automatic/zero-values.test.mjs", "04-bench/automatic/after-handoff.test.mjs", "04-bench/automatic/source-claims.test.mjs", "04-bench/automatic/source-pair.test.mjs");
+  },
+
+  recovery() {
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/saved-slots.test.mjs", "04-bench/automatic/saved-counters.test.mjs", "04-bench/automatic/text-assemblies.test.mjs", "04-bench/automatic/ticket-answers.test.mjs", "04-bench/automatic/matching-examples.test.mjs", "04-bench/automatic/public-answers.test.mjs", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
       "04-bench/automatic/initial.test.mjs");
     gate("Lean repetition of the recorded service decisions", process.execPath, "--test",
@@ -578,14 +587,22 @@ try {
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",
       "04-bench/delivery-audit/disputes.test.mjs", "04-bench/delivery-audit/orders.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");
+  },
+};
+
+try {
+  if (gate("Compiler", "npm", "run", "build:compiler") &&
+      gate("Verification group coverage", process.execPath, "--test", "scripts/verify-groups.test.mjs")) {
+    await runGroups(checks, selected);
   }
 } catch (e) {
   results.push({ name: "Verification infrastructure", ok: false });
   console.error(e);
 } finally {
   const ok = results.every(r => r.ok);
-  writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ok, results }, null, 2) + "\n");
-  const summary = renderSummary(results);
+  const group = selected.length === 1 ? selected[0] : undefined;
+  writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ok, group, results }, null, 2) + "\n");
+  const summary = group ? partialSummary(group, results, renderSummary) : renderSummary(results);
   writeFileSync(path.join(out, "summary.md"), summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
   console.log("\n" + summary + "\nEvidence in " + out);
