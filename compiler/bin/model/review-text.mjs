@@ -52,6 +52,13 @@ function printOrders(orders) {
     console.log("  Proved the same pending requests in either order for",sameRequests.events.join(" and "));
     console.log("    Same fresh start and reply time, no intervening action. Covers the queue after both deliveries only.");
   }
+  const range = orders.orderCheck?.requests?.ranges?.rows.find(r=>r.status==="proved" && r.lower.value!==r.upper.value);
+  if (range) {
+    const name = range.operation+"."+range.field;
+    console.log("  For pending requests after",range.events.join(" and "),"in either order");
+    console.log("   ",name,"has minimum",range.lower.value,"and maximum",range.upper.value+".",
+      "Both reached in SQLite. No claim about values between them.");
+  }
   const label = step => step.event.kind + (step.event.attemptId ? " #" + step.event.attemptId : "");
   const rank = d => d.source==="replyOrder" && d.change.path.startsWith("requests[") ? -1
     : d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0

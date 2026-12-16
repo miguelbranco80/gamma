@@ -101,10 +101,10 @@ export function query(path, plan, bounds) {
   return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate), small: and(small) };
 }
 
-export function solve(script, bounds) {
+export function solve(script, bounds, timeout = 7000) {
   requireThat(script.length <= bounds.bytes, "Source path query too large");
   const r = spawnSync("z3", ["-in", "-smt2", "-T:5"], { input: script, encoding: "utf8",
-    timeout: 7000, maxBuffer: bounds.bytes });
+    timeout, maxBuffer: bounds.bytes });
   if (r.error) throw r.error;
   requireThat(r.status === 0 && !r.stderr.trim(), "Source path solver did not finish");
   return r.stdout.trim().replaceAll("\r","");

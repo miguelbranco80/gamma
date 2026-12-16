@@ -89,6 +89,14 @@ In `evidence.orders.orderCheck.requests` look for a pair with a concrete replay.
 
 On the same 22 original and 22 stripped programs, [Pi](../exp7-pi/driver/parallel.gamma) preserves the same next read across a stay. [Payout](../exp2-payout/payout.gamma) supplies three concrete differences. For instance, if both checks fail, reversing their order changes which cancellation is queued. The original runtime guards apply in the original program. This search has its own eight pairs, 256 route combinations per pair, 256 generated decisions and 24 SQLite executions.
 
+### How far can an outgoing value move?
+
+For a named pair of ordinary replies, the [range check](../../compiler/bin/model/order-ranges.mjs) asks which integer values can appear in the pending queue after either order. The [caption checks](order-requests.test.mjs) reach −120 and 120. Comparing truncated ten-unit bins admits −129 and 129. Another edit changes only the minimum to −80. None of those ranges says which policy is right. A [scale](scales.gamma) variation produces only even values between −14 and 10.
+
+Run `node --test 04-bench/automatic/order-requests.test.mjs`. In `evidence.orders.orderCheck.requests.ranges` each proved endpoint has a SQLite example. Rerun `z3 NEW_DIRECTORY/current/reply-request-bounds.smt2` after a review with `--out`. Each group of four results must be `sat unsat sat unsat`. These check the minimum, a smaller value, the maximum and a larger value. The script contains the final checks, independent of optimization. A proposed endpoint can be wrong. For a squared comparison the optimizer proposed ±111 locally. The search found values beyond both and bisected to ±120. An endpoint that cannot be replayed leaves the question open.
+
+This pass tries two fields per program with a three-second search deadline, up to 36 solver calls of at most 500 ms each and at most eight bisections per endpoint. It uses the same launch and queue restrictions as the preceding proof. A bound says nothing about a real recipient or the reachability of every value in between.
+
 ### What do the two answers compute?
 
 For the first proved pair of integer replies, [decision rules](reply-outcomes.test.mjs) show what the code actually chooses. The three comparisons on the reply values partition the same source scope. For each, a replay suggests a terminal tag. The solver checks for a different tag on either order. For a single integer result it also tries zero, either input, their sum and both differences. An exception can have a second pair of runs. A public view beside the rule is a concrete example only. This pass gets another 256 decisions and 24 store executions. Run `z3 NEW_DIRECTORY/current/reply-values.smt2` and compare its answers to `evidence.orders.orderCheck.outcomes.proof.expected`. The proof points to the original order checks by digest. [Results and scope](timing/README.md#what-does-the-comparison-choose).

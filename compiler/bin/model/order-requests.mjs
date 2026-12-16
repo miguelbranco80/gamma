@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { hash, requireThat, same } from "./load.mjs";
 import { requestFormula, requestSeeds } from "./order-request-formula.mjs";
 import { solve } from "./source-prefix.mjs";
+import { requestRanges } from "./order-ranges.mjs";
 
 const test = s=>"(push 1)\n(assert "+s+")\n(check-sat)\n(pop 1)\n";
 const observed = run=>({requests:run.outcome.requests,
@@ -10,7 +11,7 @@ const observed = run=>({requests:run.outcome.requests,
 
 // Keep this theorem separate from terminal equality. It permits a
 // cancelled sibling, an active timer and unfinished work.
-export async function requestOrders({plan,p,bounds,head,out,report,record,tryGoal}) {
+export async function requestOrders({plan,p,bounds,head,out,report,record,tryGoal,contradiction}) {
   const gaps = new Set(), checks = [], jobs = [];
   const seeds = requestSeeds(plan,p,bounds,gaps);
   if (!seeds.length) return;
@@ -68,5 +69,7 @@ export async function requestOrders({plan,p,bounds,head,out,report,record,tryGoa
     }
   }
   if (explored.executions>=bounds.executions || explored.decisions>=bounds.decisions) gaps.add("execution budget");
+  const ranges = await requestRanges({jobs,head,bounds,out,tryGoal,contradiction,parent:result.proof.digest});
+  if (ranges) result.ranges = ranges;
   return {...result,gaps:[...gaps]};
 }

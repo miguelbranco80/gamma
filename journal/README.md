@@ -391,3 +391,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 322. [One terminal answer, two receipt histories](2026-12-16-same-terminal-answer.md) run a caller in the middle of a write and compare outcomes with two SQLite recipients.
 323. [Which command is waiting?](2026-12-16-two-orders-one-queue.md) check the next queued request even when the instance has yet to finish.
 324. [What can an empty lookup rule out?](2026-12-16-already-on-the-way.md) supply a nonempty locker history and run the late write against the actual lease.
+325. [Can a shift of 129 get through?](2026-12-16-attainable-limits.md) find and replay both ends of the range on a queued command.

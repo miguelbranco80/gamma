@@ -44,14 +44,17 @@ function seeds(plan,p,scripts,gaps) {
   return [...trials.values()];
 }
 
-function assignment(head,q,goal) {
+function assignment(head,q,goal,run=script=>solve(script,bounds)) {
   const base = head+"(assert "+goal+")\n(assert "+q.clock+")\n";
   const tests = q.prefer ? [q.prefer,q.instant,"true"] : [q.instant,"true"];
-  const sat = solve(base+tests.map(test).join(""),bounds).split("\n");
+  const sat = run(base+tests.map(test).join("")).split("\n");
   const pref = tests.find((_,i)=>sat[i]==="sat");
   if (!pref) return;
-  const script = base+"(assert "+pref+")\n(check-sat)\n(get-value ("+q.variables.map(v=>v.id).join(" ")+"))\n";
-  const text = solve(script,bounds);
+  // Keep the incremental context used for the feasibility checks.
+  // In particular, retrieving a nonlinear endpoint can otherwise time out.
+  const script = base+"(push 1)\n(assert "+pref+")\n(check-sat)\n(get-value ("+
+    q.variables.map(v=>v.id).join(" ")+"))\n(pop 1)\n";
+  const text = run(script);
   requireThat(text.startsWith("sat\n"),"Missing order assignment");
   const values = model(q,text.slice(4));
   const fields = i=>Object.fromEntries(Object.entries(values).filter(([k])=>k.startsWith(i+":"))
@@ -154,7 +157,7 @@ async function attempt(p,seed,q,choice,replay,stats,gaps,proof,requests=false) {
       if (requests) {
         const change = delta(left.outcome.requests,right.outcome.requests,"requests");
         if (proof) check(!change && results.every(r=>!r.outcome.emits.length));
-        if (change || (proof && left.outcome.requests.length)) return {candidate,left,right,change};
+        if (change || (proof!==false && left.outcome.requests.length)) return {candidate,left,right,change};
         continue;
       }
       const change = delta(left.outcome,right.outcome);
@@ -177,9 +180,9 @@ export async function orderReplies(compiler,file,p,scripts,replay,report,record,
     const pairs = seeds(plan,p,scripts,gaps);
     requireThat(plan.smt.length*5<=bounds.bytes,"Reply order header too large");
     const head = [0,1,2,3,4].map(i=>rename(plan.smt,i)).join("");
-    const requests = await requestOrders({plan,p,bounds,head,out,report,record,
-      tryGoal:async(seed,q,proved,stats,extra)=>{
-        const values = assignment(head,q,proved?q.possible:q.different);
+    const requests = await requestOrders({plan,p,bounds,head,out,report,record,contradiction:e=>e instanceof Mismatch,
+      tryGoal:async(seed,q,proved,stats,extra,goal,run)=>{
+        const values = assignment(head,q,goal ?? (proved?q.possible:q.different),run);
         const hit = values && await attempt(p,seed,q,values,replay,stats,extra,proved,true);
         return hit && {...hit,digest:values.digest};
       }});
@@ -252,6 +255,7 @@ export async function orderReplies(compiler,file,p,scripts,replay,report,record,
   } catch (e) {
     result.error = e.message.slice(0,220);
     for (const row of [...checks,...result.requests?.checks ?? []]) if (row.status==="proved") row.status = "open";
+    delete result.requests?.ranges;
   }
   if (explored.executions>=bounds.executions || explored.decisions>=bounds.decisions) gaps.add("execution budget");
   return {...result,gaps:[...gaps]};
