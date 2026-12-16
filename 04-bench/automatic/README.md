@@ -109,6 +109,12 @@ Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-r
 
 Invert the flag during execution. The graph still offers both destinations and the same number of requests. Following the selected answer exposes the mismatch. Another control overwrites the saved flag in SQLite. The store control uses the actual answer as its independent expectation. A separate test gives two concurrent reads all four pairs of answers, in both orders. A policy observing a different field still has to preserve the ordinary model.
 
+### Can one answer disagree with itself?
+
+Run `node --test 04-bench/automatic/direct-replies.test.mjs 04-bench/policy-preservation.test.mjs`. [A second read](../policy-preservation.test.mjs) of the same availability bit once yielded the opposite value. The ordinary model now selects that field even when the answer is used immediately. The seats model kept its 19 states and went from 55 to 46 edges. Both fairness groups survived comparison with the owner's policy. With two direct fields the ordinary input can remain open. An observation that drops an available alternative still fails `E0826`.
+
+[The door example](direct-replies.test.mjs) includes a reachable stop and an impossible one. The executable replay has to match the actual bit, including its wire spelling.
+
 ## Do answers end the loop?
 
 Run `node --test 04-bench/automatic/service.test.mjs` and `cargo test --manifest-path compiler/Cargo.toml automatic::service`. The [conditional search](../../compiler/src/verify/coverage/automatic/service.rs) keeps ordinary fairness and asks two additional questions once callers stop. What if recurring losses on a route imply recurring service answers there? What if continuously enabled local replies arrive?

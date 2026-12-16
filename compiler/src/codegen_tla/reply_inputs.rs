@@ -1,12 +1,10 @@
-//! Infer a Boolean input only when the checked decision writes it to a
-//! saved slot that can influence a later guard. This pass does not read
-//! contract observations or view results.
+//! Infer a Boolean input for an immediate or later guard. This pass
+//! does not read contract observations or view results.
 use super::booleans::{self, Booleans, Slot, Term};
 use super::numbers::Fields;
 use super::values::Value;
 use super::{
-    paths, views, Diagnostic, EventPattern, ExternalOp, PathFacts, Program, StateBlock,
-    StateVersionDecl,
+    paths, views, Diagnostic, EventPattern, ExternalOp, Guard, PathFacts, Program, StateBlock,
 };
 use crate::decision::Machine;
 use std::collections::{BTreeMap, BTreeSet};
@@ -36,16 +34,10 @@ pub(crate) fn declared(p: &Program) -> BTreeMap<String, BTreeSet<String>> {
 pub(super) fn infer(
     p: &Program,
     m: &Machine<'_>,
-    schema: &StateVersionDecl,
     reaction: impl Fn(&StateBlock, &[EventPattern]) -> PathFacts,
 ) -> Result<BTreeMap<String, String>, Vec<Diagnostic>> {
     let declared = declared(p);
-    if declared.is_empty()
-        || !schema
-            .states
-            .iter()
-            .any(|v| !v.is_terminal && !booleans::schema(p, &v.payload).is_empty())
-    {
+    if declared.is_empty() {
         return Ok(BTreeMap::new());
     }
     // Mark reads in the lexical binding of this specific reply. Use
@@ -71,30 +63,35 @@ pub(super) fn infer(
     }
     let mut saved = Booleans::default();
     saved.collect(&groups);
-    let mut uses = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut uses = BTreeMap::<_, (BTreeSet<_>, BTreeSet<_>)>::new();
     for (_, handlers) in groups {
         for (patterns, leaves) in handlers {
             let event = &patterns[0].event_key;
             if !declared.contains_key(event) {
                 continue;
             }
+            let (stored, immediate) = uses.entry(event).or_default();
             for leaf in leaves {
+                for guard in &leaf.facts.guards {
+                    if let Guard::Boolean(term, _, _) = guard {
+                        term.inputs(immediate);
+                    }
+                }
                 for (slot, states) in &saved.active {
                     if states.contains(&leaf.next_state) {
-                        leaf.facts
-                            .fields
-                            .boolean(slot)
-                            .inputs(uses.entry(event).or_default());
+                        leaf.facts.fields.boolean(slot).inputs(stored);
                     }
                 }
             }
         }
     }
-    // The model supports one field per reply. If two different fields
-    // matter, both stay unknown in the ordinary graph.
+    // Preserve an existing saved field even if another value is read
+    // immediately. Otherwise split a unique direct guard input. Multiple
+    // candidates at the same priority leave both choices open.
     Ok(uses
         .into_iter()
-        .filter_map(|(event, mut fields)| {
+        .filter_map(|(event, (stored, immediate))| {
+            let mut fields = if stored.is_empty() { immediate } else { stored };
             (fields.len() == 1).then(|| (event.clone(), fields.pop_first().unwrap()))
         })
         .collect())

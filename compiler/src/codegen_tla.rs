@@ -209,7 +209,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         vars: Bindings::reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
-    memory.replies.inputs = reply_inputs::infer(prog, machine, cur_sv, reaction)?;
+    memory.replies.inputs = reply_inputs::infer(prog, machine, reaction)?;
     // Explicit observations take precedence. A different ordinary input
     // field is still caught when comparing an external policy graph.
     memory.replies.inputs.extend(memory.replies.fields.clone());

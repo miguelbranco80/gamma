@@ -283,3 +283,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 214. [Did that branch actually close the job?](2026-12-16-did-it-close.md) two database runs distinguish a possible mismatch from an executed release.
 215. [What happened at three seconds?](2026-12-16-what-happened-at-three-seconds.md) the short report keeps times, input values, recipient behavior and coverage gaps visible.
 216. [Two v2 builds, one unopened v1 ticket](2026-12-16-two-builds-new-one-old-ticket.md) the fresh proof missed a changed receipt and an older ticket that could no longer be read.
+217. [Reading one answer twice](2026-12-16-two-reads-one-response.md) an immediate guard now retains the same input without a policy or a saved field.

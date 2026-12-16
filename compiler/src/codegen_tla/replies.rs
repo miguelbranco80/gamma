@@ -1,4 +1,4 @@
-//! Split a handled reply on one saved or contract-selected public Bool.
+//! Split a handled reply on one decision or contract-selected Bool.
 //! Split before exploring the handler even when the handler ignores the
 //! field. The two possible inputs need not produce different outputs.
 use super::booleans::Term;
@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 pub(super) struct Flags {
     // Remember only the source contract's lifetime observations.
     pub(super) fields: BTreeMap<String, String>,
-    // Input alternatives can also be needed for a saved data decision.
+    // A decision may use an input immediately or after saving it.
     pub(super) inputs: BTreeMap<String, String>,
     errors: Vec<Diagnostic>,
 }
