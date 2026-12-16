@@ -293,6 +293,7 @@ linear type JobHandle { job_id: String }
   ```
 - A runner can report `TimedOut`, `Expired` or a write's `UncertainCrash` without receiving an answer. These replies cannot authorize `close` (`E0207`). Save the handle while asking the service for the outcome.
 - Each such reply authorizes **at most one** `close` on the executed path (`E0210`). Two alternatives may each use it once. Keep the second job in durable state until its own answer arrives. A matching type alone cannot identify the job.
+- For a particular job, name the fields that must match. `Done closes JobHandle(job_id: id)` means the job being closed must have the `id` sent in this call. If the argument is also called `job_id`, write `Done closes JobHandle(job_id)`. [Gamma checks each path](compiler/README.md#which-job-finished) before building (`E0211`) and compares the saved request again on delivery.
 - Inside **`if let`**, linear values are **borrowed read-only** from a variable or field (`E0209`) — you can read plain fields (`h.job_id`), but you cannot `close` or move them.
 
 ### Enforcing an exchange

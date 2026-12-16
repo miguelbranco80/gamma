@@ -58,6 +58,10 @@ Only three programs could hold on to the very same attempt forever. Both payment
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
 
+## Which job can an answer close?
+
+[Identity checks](keyed-close.test.mjs) use the scheduler and payout without contracts, two jobs with the same type, a repeated event and a worker that restarts. [One declaration](../../compiler/README.md#which-job-finished) relates the saved field to the request. A retry with another ID and an intervening swap fail during compilation. Editing the saved subject or the handle in SQLite rolls the reply back. From the root after building, run `node --test 04-bench/automatic/keyed-close.test.mjs`.
+
 ## What has to happen first?
 
 Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the intersection of events handled on every path into a snapshot. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.

@@ -1,5 +1,7 @@
 //! Every incoming path must preserve a fact about a fresh instance.
 //! The pass never assumes anything about an upgraded snapshot.
+mod identity;
+pub(crate) use identity::check_release_keys;
 mod lineage;
 mod origin;
 pub(super) use lineage::Lineage;

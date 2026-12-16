@@ -249,3 +249,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 180. [One job appeared twice](2026-12-16-a-job-and-its-parent.md) nested record moves exposed different tracking rules for the same value.
 181. [Which of the two calls answered?](2026-12-16-one-method-two-replies.md) tracks the role of a call from its send through recovery and model checking.
 182. [Release with zero calls to the service](2026-12-16-runner-is-no-witness.md) records a confirmed terminal transition after a skipped cancellation.
+183. [Which job finished?](2026-12-16-which-job-finished.md) checks a handle against the request that actually answered.

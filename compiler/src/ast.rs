@@ -203,6 +203,8 @@ pub struct ReplyVariant {
     pub payload: VariantPayload,
     /// Declared `linear` type this reply closes (`Done(String) closes ChildHandle`).
     pub closes_type: Option<String>,
+    /// (handle field, request argument) to compare with the settled command.
+    pub closes_key: Option<(String, String)>,
     pub line: usize,
 }
 

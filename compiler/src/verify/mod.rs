@@ -2,6 +2,7 @@
 //! infrastructure errors both block the build. Only a complete run passes.
 mod coverage;
 mod forward;
+pub(crate) use forward::check_release_keys;
 mod outcomes;
 mod policy;
 mod projection;

@@ -27,7 +27,7 @@ struct Channel {
     local: bool,
     readonly: bool,
     params: Vec<(String, String)>,
-    replies: BTreeMap<String, (String, Option<String>)>,
+    replies: BTreeMap<String, (String, Option<String>, Option<(String, String)>)>,
 }
 
 fn channels(p: &Program, m: &MachineDecl) -> BTreeMap<String, (usize, Channel)> {
@@ -58,7 +58,7 @@ fn channels(p: &Program, m: &MachineDecl) -> BTreeMap<String, (usize, Channel)> 
                             },
                         )
                     });
-                    (r.tag.clone(), (shape(p, &r.payload), closes))
+                    (r.tag.clone(), (shape(p, &r.payload), closes, r.closes_key.clone()))
                 })
                 .collect();
             result.insert(

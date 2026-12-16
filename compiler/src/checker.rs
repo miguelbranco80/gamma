@@ -708,6 +708,20 @@ impl<'a> Checker<'a> {
                     }
                     for r in replies {
                         if let Some(ty_name) = &r.closes_type {
+                            if let Some((field, param)) = &r.closes_key {
+                                let key = self.records.get(ty_name)
+                                    .filter(|(linear, ..)| *linear)
+                                    .and_then(|(_, _, _, fields)| fields.iter().find(|f| f.name == *field))
+                                    .map(|f| self.resolve_type_ref(&f.ty));
+                                let subject = params.iter().find(|p| p.name == *param
+                                    && !matches!(p.name.as_str(), "timeout" | "safe_until"))
+                                    .map(|p| self.resolve_type_ref(&p.ty));
+                                if !matches!(key, Some(Ty::Int | Ty::Bool | Ty::Str)) || key != subject {
+                                    self.err("E0211", r.line,
+                                        format!("`{ty_name}.{field}` and `{}.{name}` argument `{param}` must be matching scalar fields", ext.name),
+                                        Some("name one field of a linear record and a String, integer or Bool request argument".into()));
+                                }
+                            }
                             if !self.is_named_type_linear(ty_name) {
                                 self.err(
                                     "E0207",

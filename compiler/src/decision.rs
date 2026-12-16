@@ -164,6 +164,9 @@ impl<'a> Module<'a> {
             .as_ref()
             .map(|m| Lower::machine(program, m))
             .transpose()?;
+        if let Some(m) = &machine {
+            crate::verify::check_release_keys(program, m)?;
+        }
         let model_errors = machine
             .as_mut()
             .map(|m| crate::projection::annotate(program, m))

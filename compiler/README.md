@@ -136,7 +136,7 @@ Compare two complete source trees with each release's imports beside it. Using t
 |---|---|
 | `E0410` | Machine, task key, input shape or version step |
 | `E0411` | An actual saved frame differs from the declared prior schema or the destination changes terminal status |
-| `E0412` | An operation disappears or changes arguments, readonly or local status, reply variants or the resource each reply closes |
+| `E0412` | An operation disappears or changes arguments, readonly or local status, reply variants or the resource and key each reply closes |
 | `E0413` | A caller event disappears or changes shape, or a previously deferred caller or timer loses its deferral |
 | `E0414` | A saved timer name differs or the destination needs an active timer the old state can consume in place |
 | `E0415` | A previously handled input has no explicit destination handler or a local reply address moves |
@@ -362,6 +362,23 @@ The [public contract](../04-bench/exp5-publish/promises.json) is a reviewable ta
 The command walks the actual compiled task breadth first, comparing snapshots and the pending request to detect repeats. It checks every declared reply variant and supplied payload example for each reachable command, refusing incomplete event tables, ambiguous labels and examples exceeding 128 frames per caller. It exercises the generated type and exchange checks too. A disagreement reports a shortest public path for the affected client and a source location. `--json` prints the verdict. `--out NEW_DIR` keeps the report and successful transition tables.
 
 `sampled` applies only to the examples. The clock stays at zero, allocation returns one, and durations are outside the promise. There is one pending request at a time. Local answers are inputs here. The [controls](../04-bench/observations.test.mjs) include a fee error these examples miss. Review the independent contract and its examples separately from the program. Changing all three together can hide a regression.
+
+## Which job finished?
+
+```gamma
+linear type Job { job_id: String }
+
+external Jobs {
+  send readonly check(subject: String, timeout: Duration)
+    -> Drained closes Job(job_id: subject) | TimedOut
+}
+```
+
+Save the job and send `Jobs.check(job.job_id, timeout: 5s)`. In `on Jobs.check::Drained`, `close s.job` now requires the same ID. Use `closes Job(job_id)` if both names agree. One field of a linear record and one request argument must have the same underlying scalar type. Timeouts and dispatch cutoffs are metadata. A plain `closes Job` checks type and count alone.
+
+[The compiler](src/verify/forward/identity.rs) follows the ID back from each close through aliases, matched variants, every issuing path into the state and intervening `stay` decisions. `enter` cancels older requests. The analysis treats data branches as possible, even when guards would exclude one. It can refuse correct code (`E0211`) if proving equality requires arithmetic reasoning, tracking which other attempts were cancelled or more than 512 different saved expressions per close.
+
+The [runtime](../runtime/README.md#checking-a-request-and-its-answer) reads the matching outbox row again in the delivery transaction. A mismatch rolls back the entire reaction. The source check covers fresh decisions. The runtime comparison also applies after upgrade. It cannot authenticate two consistently altered records, establish global uniqueness of a key, prevent a corrupt stored command reaching the service or verify that service's answer. Use `gamma compat` before changing the mapping.
 
 ## Enforcing an exchange
 

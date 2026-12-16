@@ -37,10 +37,29 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let has_functions = !prog.functions.is_empty() || libraries.iter().any(|l| !l.program.functions.is_empty());
     let local = prog.externals.iter().find(|e| e.is_local() &&
         prog.machine.as_ref().is_some_and(|m| m.uses.contains(&e.name)));
+    // Index the exact reply, not the handle type. A grouped handler can receive
+    // replies from different operations with different request field names.
+    let mut keyed_replies = BTreeMap::new();
+    for ext in &prog.externals {
+        if !prog.machine.as_ref().is_some_and(|m| m.uses.contains(&ext.name)) { continue; }
+        for op in &ext.ops {
+            if let ExternalOp::Send { name, replies, .. } = op {
+                for reply in replies {
+                    if let Some((field, param)) = &reply.closes_key {
+                        keyed_replies.insert(format!("{}.{}::{}", ext.name, name, reply.tag),
+                            (to_camel(field), to_camel(param)));
+                    }
+                }
+            }
+        }
+    }
 
     if prog.machine.is_some() {
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  arithmetic as $arith, sameValue as $same,");
+        if !keyed_replies.is_empty() {
+            let _ = writeln!(out, "  assertClose as $assertClose,");
+        }
         let _ = writeln!(out, "  createManagedMachine,");
         let _ = writeln!(out, "  defineProtocol, defineValues,");
         if prog.machine.as_ref().is_some_and(|m| m.service_key.is_some()) {
@@ -381,6 +400,10 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let events: Vec<_> = prog.events.iter().map(|e| format!("\"{}\"", e.tag)).collect();
     let timers: Vec<_> = machine.handlers.iter().filter_map(|s| s.timer.as_ref())
         .map(|t| format!("\"{}\"", t.event_name)).collect();
+    if !keyed_replies.is_empty() {
+        let names: Vec<_> = keyed_replies.keys().map(|k| crate::json::string(k)).collect();
+        let _ = writeln!(out, "  keyedReplies: new Set<string>([{}]),", names.join(", "));
+    }
     let _ = writeln!(out, "  inputs: {{");
     for (group, names) in [("events", events), ("timers", timers), ("replies", replies)] {
         let _ = writeln!(out, "    {}: new Set<string>([{}]),", group, names.join(", "));
@@ -448,7 +471,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
-    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records, local.is_some());
+    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records, local.is_some(), &[]);
     let _ = writeln!(out, "  }},\n");
 
     // migrate()
@@ -460,7 +483,8 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     }
 
     // step()
-    let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx): StepResult<{}> {{", cur_state_ty);
+    let evidence = if keyed_replies.is_empty() { "" } else { ", $request" };
+    let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx{evidence}): StepResult<{}> {{", cur_state_ty);
     for p in &machine.params {
         let camel = to_camel(&p.name);
         let _ = writeln!(out, "    const {} = ctx.{};", local_ident(&p.name), camel);
@@ -503,7 +527,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     .unwrap_or("unknown");
                 let _ = writeln!(out, "            const {} = event.payload as {};", local_ident(b), payload_ty);
             }
-            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records, local.is_some());
+            let keys: Vec<_> = on.patterns.iter().filter_map(|p| {
+                let (field, param) = keyed_replies.get(&p.event_key)?;
+                Some((p.event_key.as_str(), field.as_str(), param.as_str()))
+            }).collect();
+            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records, local.is_some(), &keys);
             let _ = writeln!(out, "          }}");
         }
 
@@ -904,12 +932,15 @@ fn emit_argument(arg: &Argument, sealed_records: &BTreeSet<String>) -> String {
     }
 }
 
+type CloseKey<'a> = (&'a str, &'a str, &'a str);
+
 fn emit_stmts(
     out: &mut String,
     stmts: &[Step],
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
+    keys: &[CloseKey],
 ) {
     let pad = " ".repeat(indent);
     for (idx, stmt) in stmts.iter().enumerate() {
@@ -977,7 +1008,11 @@ fn emit_stmts(
                 let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt, sealed_records));
             }
             Step::Close { target, line } => {
-                let _ = writeln!(out, "{}// {}:{} closed linear obligation ({})", pad, src, line, emit_expr(target, sealed_records));
+                let handle = emit_expr(target, sealed_records);
+                let _ = writeln!(out, "{pad}// {src}:{line} closed linear obligation ({handle})");
+                for (kind, field, param) in keys {
+                    let _ = writeln!(out, "{pad}if (event.kind === {kind:?}) $assertClose(event, $request, {handle}, {field:?}, {param:?});");
+                }
             }
             Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, line } => {
                 let ivar = format!("_if{}_{}", line, idx);
@@ -986,10 +1021,10 @@ fn emit_stmts(
                 if let Some(b) = binding {
                     let _ = writeln!(out, "{}  const {} = {}.value;", pad, local_ident(b), ivar);
                 }
-                emit_stmts(out, then_stmts, indent + 2, src, sealed_records);
+                emit_stmts(out, then_stmts, indent + 2, src, sealed_records, keys);
                 if !else_stmts.is_empty() {
                     let _ = writeln!(out, "{}}} else {{", pad);
-                    emit_stmts(out, else_stmts, indent + 2, src, sealed_records);
+                    emit_stmts(out, else_stmts, indent + 2, src, sealed_records, keys);
                 }
                 let _ = writeln!(out, "{}}}", pad);
             }
@@ -1004,9 +1039,10 @@ fn emit_block(
     src: &str,
     sealed_records: &BTreeSet<String>,
     local: bool,
+    keys: &[CloseKey],
 ) {
-    emit_stmts(out, &block.steps, indent, src, sealed_records);
-    emit_transition(out, &block.exit, indent, src, sealed_records, local);
+    emit_stmts(out, &block.steps, indent, src, sealed_records, keys);
+    emit_transition(out, &block.exit, indent, src, sealed_records, local, keys);
 }
 
 fn emit_transition(
@@ -1016,6 +1052,7 @@ fn emit_transition(
     src: &str,
     sealed_records: &BTreeSet<String>,
     local: bool,
+    keys: &[CloseKey],
 ) {
     let pad = " ".repeat(indent);
     match tr {
@@ -1035,9 +1072,9 @@ fn emit_transition(
         }
         Exit::Branch { cond, yes: then_block, no: else_block } => {
             let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_block(out, then_block, indent + 2, src, sealed_records, local);
+            emit_block(out, then_block, indent + 2, src, sealed_records, local, keys);
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_block(out, else_block, indent + 2, src, sealed_records, local);
+            emit_block(out, else_block, indent + 2, src, sealed_records, local, keys);
             let _ = writeln!(out, "{}}}", pad);
         }
         Exit::Case { scrutinee, arms, line } => {
@@ -1049,7 +1086,7 @@ fn emit_transition(
                 if let Some(b) = &arm.binding {
                     let _ = writeln!(out, "{}    const {} = {}.value;", pad, local_ident(b), mvar);
                 }
-                emit_block(out, &arm.body, indent + 4, src, sealed_records, local);
+                emit_block(out, &arm.body, indent + 4, src, sealed_records, local, keys);
                 let _ = writeln!(out, "{}  }}", pad);
             }
             let _ = writeln!(out, "{}}}", pad);

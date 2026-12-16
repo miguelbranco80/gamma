@@ -121,6 +121,14 @@ impl Origin {
             Self::Cases(values) => values.get(tag).cloned().unwrap_or_default(),
             // The binding exists only when this case matched. A copied
             // variant stores its payload in the wire field named value.
+            // A release check substitutes a later saved projection back
+            // through constructors. Distinguish an absent case from an
+            // unknown value. No ordinary input or argument uses this root.
+            Self::Path(path) if path[0] == "saved" || path[0] == "arrival" => {
+                let mut path = path.clone();
+                path.push(format!("@{tag}"));
+                Self::Path(path)
+            }
             Self::Path(_) | Self::Choices(_) => self.clone().get("value"),
             _ => Self::Unknown,
         }
@@ -148,7 +156,7 @@ impl Origin {
     }
 
     // Bound duplication even when one helper repeatedly doubles its input.
-    fn size(&self) -> usize {
+    pub(super) fn size(&self) -> usize {
         1 + match self {
             Self::Cases(fields) | Self::Record { fields, .. } => {
                 fields.values().map(Self::size).sum()

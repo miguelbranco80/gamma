@@ -567,7 +567,19 @@ impl Parser {
                     } else {
                         None
                     };
-                    replies.push(ReplyVariant { tag: rtag, payload, closes_type, line: rline });
+                    let closes_key = if closes_type.is_some() && self.eat(TokKind::LParen) {
+                        let (field, _) = self.expect_ident()?;
+                        let param = if self.eat(TokKind::Colon) {
+                            self.expect_ident()?.0
+                        } else {
+                            field.clone()
+                        };
+                        self.expect(TokKind::RParen)?;
+                        Some((field, param))
+                    } else {
+                        None
+                    };
+                    replies.push(ReplyVariant { tag: rtag, payload, closes_type, closes_key, line: rline });
                     if !self.eat(TokKind::Pipe) {
                         break;
                     }
