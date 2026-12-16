@@ -144,6 +144,8 @@ function printSafety(e, log) {
     const lines = [...new Set(rows.map(s => "L" + s.line + " " + s.label))];
     log("    Failure at " + list(lines.slice(0, 3)) + " requires at least " +
       BigInt(atLeast).toLocaleString("en-US") + " earlier " + operation + " requests queued in this instance.");
+    if (rows.every(s => s.outsideStore === "attempt-id"))
+      log("    SQLite runs out of attempt IDs before that calculation can fail. Allocation itself can stop the instance.");
   }
 }
 

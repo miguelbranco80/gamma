@@ -19,6 +19,20 @@ import {
   type WakeStatus,
 } from "./types.ts";
 
+// Keep the next unused ID representable too. SQLite can store an
+// integer one past the JS limit that Node then refuses to read back.
+function attempts(first: number) {
+  let next = first;
+  return {
+    get unused() { return next; },
+    allocate() {
+      const id = next;
+      next = arithmetic("+", id, 1);
+      return id;
+    },
+  };
+}
+
 // The same predicates select work and guard the mutation that takes it.
 // The caller supplies a fresh observation time on each pass.
 const pendingRow = "status = 'Pending'";
@@ -456,7 +470,7 @@ export class SqliteGammaStore {
 
     // 4. Insert or update envelope row
     const stateJson = JSON.stringify(res.nextState);
-    const ignored = ignoredAt(instanceId, source, res.nextState.tag, schemaVer, (expectedVer ?? 0) + 1);
+    const ignored = ignoredAt(instanceId, source, res.nextState.tag, schemaVer, arithmetic("+", expectedVer ?? 0, 1));
     if (expectedVer === null) {
       this.db
         .prepare(
@@ -575,8 +589,8 @@ export class SqliteGammaStore {
       if (existing) {
         throw new InstanceAlreadyExistsError(instanceId);
       }
-      let nextAttemptId = 1;
-      const alloc = () => nextAttemptId++;
+      const ids = attempts(1);
+      const alloc = ids.allocate;
       if (machine.protocol) {
         args = structuredClone(args);
         machine.protocol.arguments(args);
@@ -587,7 +601,7 @@ export class SqliteGammaStore {
       const res = machine.init(args, alloc, now, ctx);
       machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
-      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx), machine.source);
+      this.persistTransitionInTx(instanceId, machine.version, null, ids.unused, res, isTerminal, now, JSON.stringify(ctx), machine.source);
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
       this.#transfer(machine, instanceId, res, isTerminal);
       this.emitTraceInTx("Init", instanceId, "Init", res.nextState, false, now);
@@ -747,7 +761,7 @@ export class SqliteGammaStore {
       const ctx = JSON.parse(row.context_json) as Ctx;
       let curState = JSON.parse(row.state_json) as S;
       let curVer = row.ver;
-      let nextAttemptId = row.next_attempt_id;
+      const ids = attempts(row.next_attempt_id);
       let isTerminal = row.is_terminal === 1;
 
       const ignores = ignoredAt(instanceId, machine.source, curState.tag, machine.version, curVer);
@@ -850,7 +864,7 @@ export class SqliteGammaStore {
         };
       }
 
-      const alloc = () => nextAttemptId++;
+      const alloc = ids.allocate;
       const prevTag = curState.tag;
       machine.protocol?.event(event);
       const keyed = machine.keyedReplies?.has(event.kind);
@@ -898,7 +912,7 @@ export class SqliteGammaStore {
 
       const emits: EmitCmd[] = [...res.emits];
       isTerminal = machine.terminalTags.has(res.nextState.tag);
-      this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now, undefined, machine.source);
+      this.persistTransitionInTx(instanceId, machine.version, curVer, ids.unused, res, isTerminal, now, undefined, machine.source);
       if (local && !res.entered) throw new Error("Local reply was ignored");
       this.#transfer(machine, instanceId, res, isTerminal);
       curState = res.nextState;
@@ -926,7 +940,7 @@ export class SqliteGammaStore {
             stillDeferred.push(dEv);
           } else {
             isTerminal = machine.terminalTags.has(dRes.nextState.tag);
-            this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, dRes, isTerminal, now, undefined, machine.source);
+            this.persistTransitionInTx(instanceId, machine.version, curVer, ids.unused, dRes, isTerminal, now, undefined, machine.source);
             this.#transfer(machine, instanceId, dRes, isTerminal);
             curState = dRes.nextState;
             curVer += 1;

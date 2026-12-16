@@ -125,7 +125,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A zero start masked a real overflow.** (`400cfe5`) The solver now varies the initial clock. The [scheduler test](04-bench/automatic/expression-replay.test.mjs) keeps both sides of the last possible cutoff and rejects creating work beyond it.
 
-- [x] **How long before overflow?** A [necessary queue count](04-bench/automatic/evaluation-queues.test.mjs) distinguishes the fourth request in one control from more than nine quadrillion in the scheduler. The count alone cannot show that an input will fail.
+- [x] **A committed revision can be unreadable.** [Tests at the exact limit](runtime/tests/transaction.test.ts) used SQLite's larger integer range to reproduce a successful commit followed by `ERR_OUT_OF_RANGE`. Both revision and next unused attempt ID now roll back on overflow. This protects readability, with no promise of further progress after exhaustion.
+
+- [x] **How long before overflow?** (`4420005`) A [necessary queue count](04-bench/automatic/evaluation-queues.test.mjs) distinguishes the fourth request in one control from more than nine quadrillion in the scheduler. The count alone cannot show that an input will fail.
 
 - [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A [bounded input search](04-bench/automatic/expression-replay.test.mjs) (`dcac20b`) found a coordinated division by zero and overflow in an existing control. A possible bad value in a state overapproximation may never be stored.
 

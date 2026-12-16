@@ -131,6 +131,12 @@ For verification, `onTrace` receives a detached `TraceStep` for each committed t
 
 From the root, run `npm --workspace @gamma/runtime run check:ts` and `npm --workspace @gamma/runtime test`.
 
+### What happens at the last request ID?
+
+On a fresh instance the first request gets ID 1. Every generated local call or external request allocates a new one. The next unused ID and the envelope revision both have to remain exact JavaScript integers. If either would exceed `Number.MAX_SAFE_INTEGER`, the [store](src/sqlite-store.ts) throws `ArithmeticError` and rolls back the entire transaction, including previously staged commands and event IDs. No counter wraps. Further decisions requiring that increment will fail too. This does not repair a database where an older build already committed an unreadable integer.
+
+The [transaction test](tests/transaction.test.ts) moves the counters directly to the boundary and exercises a two-request decision, the last valid allocation, the next invalid allocation and a decision needing no new ID.
+
 ## One local Writer
 
 `store.linkWriter(task, writer, verify)` binds compatible local endpoints on a single SQLite store. Call `flush()` on the returned handle to start the oldest one or two pending entries when no batch is active. The Writer initializer receives `{ batch, head, tail }`. The batch ID identifies a local envelope. Two databases generate the same first ID. A shared recipient must use a durable operation namespace, for example [the operation of each ledger entry](../04-bench/exp4-payments/delivery.test.ts). Each reply must supply the exact original head and evidence accepted by the trusted synchronous `verify(subject, evidence)` predicate. Obtain external evidence outside the transaction. The verifier must be able to check it locally and return a boolean.

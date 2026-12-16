@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createManagedMachine, createRunner, SqliteGammaStore, type MachineDefinition } from "../src/index.ts";
+import { ArithmeticError, createManagedMachine, createRunner, SqliteGammaStore, type MachineDefinition } from "../src/index.ts";
 
 const example: MachineDefinition<{ tag: string; value: { n: number } }, number> = {
   name: "Example",
@@ -168,4 +168,44 @@ test("a trace keeps the decision clock when its callback runs after the outer tr
     assert.deepEqual(readings, []);
   });
   assert.deepEqual(readings, [17, 27]);
+});
+
+test("request and revision counters stop before SQLite can commit an unreadable envelope", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot" });
+  t.after(() => store.close());
+  const max = Number.MAX_SAFE_INTEGER;
+  const m: typeof example = { ...example, step(state, e, next) {
+    const n = state.value.n + 1;
+    const commands = e.kind === "Finish" ? 0 : e.kind === "Pair" ? 2 : 1;
+    return {
+      entered: true, nextState: { tag: "Ready", value: { n } }, emits: [], timers: [], cancelledAttempts: [],
+      outboxCmds: Array.from({ length: commands }, () =>
+        ({ kind: "Work.run", payload: { n }, attemptId: next(), readonly: false, timeoutMs: 10 })),
+    };
+  }};
+  const state = (id: string) => store.db.prepare(
+    "SELECT ver,next_attempt_id,state_json FROM envelopes WHERE id=?").get(id);
+  const rows = (id: string) => store.db.prepare(
+    "SELECT attempt_id,status FROM outbox WHERE instance_id=? ORDER BY attempt_id").all(id);
+  for (const id of ["attempt","version"]) {
+    store.createInstance(m,id,0);
+    // Jump directly to the last representable pair of consecutive ids.
+    store.db.prepare("UPDATE envelopes SET next_attempt_id=?, ver=? WHERE id=?")
+      .run(id === "attempt" ? max - 1 : 2, id === "version" ? max - 1 : 1, id);
+    if (id === "attempt") {
+      const before = state(id), pending = rows(id);
+      assert.throws(() => store.dispatchEvent(m,id,{kind:"Pair"}), ArithmeticError);
+      assert.deepEqual(state(id),before);
+      assert.deepEqual(rows(id),pending);
+    }
+    store.dispatchEvent(m,id,{kind:"Next"});
+    const before = state(id), pending = rows(id);
+    assert.equal(id === "attempt" ? before?.next_attempt_id : before?.ver,max);
+    assert.equal(pending.at(-1)?.status,"Pending");
+    assert.throws(() => store.dispatchEvent(m,id,{kind:"Next",eventId:"last"}),ArithmeticError);
+    assert.deepEqual(state(id),before);
+    assert.deepEqual(rows(id),pending);
+    assert.equal(store.db.prepare("SELECT * FROM consumed_events WHERE instance_id=?").all(id).length,0);
+    if (id === "attempt") assert.ok(store.dispatchEvent(m,id,{kind:"Finish",eventId:"last"}).accepted);
+  }
 });

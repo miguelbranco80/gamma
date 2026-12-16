@@ -55,6 +55,7 @@ test("the scheduler has three open increments, none can overflow after any small
   const bound = String(BigInt(Number.MAX_SAFE_INTEGER) + 1n);
   for (const s of sites) {
     assert.equal(s.label,"Running.retries");
+    assert.equal(s.outsideStore,"attempt-id");
     assert.deepEqual(s.requiresQueued,{ operation:"ChildRuntime.run_child",atLeast:bound });
   }
   assert.equal(solve(cert),"unsat");
@@ -62,12 +63,14 @@ test("the scheduler has three open increments, none can overflow after any small
   const lines = [];
   printInduction(proof,x => lines.push(x));
   assert.match(lines.join("\n"),/3 unresolved/);
+  assert.match(lines.join("\n"),/SQLite runs out of attempt IDs/);
   assert.match(lines.join("\n"),/at least 9,007,199,254,740,992 earlier ChildRuntime.run_child requests queued/);
 });
 
 test("an earlier request still counts when retired, even if the adapter never ran", async t => {
   const {sites,cert,file,proof} = inspect(t,meter);
   const site = sites.find(s => s.event === "Finish");
+  assert.equal(site.outsideStore,undefined);
   assert.deepEqual(site.requiresQueued,{operation:"Scale.read",atLeast:"4"});
   assert.equal(solve(cert),"unsat");
   assert.equal(solve(cert.replace("(< n0 4)","(< n0 5)")),"sat");

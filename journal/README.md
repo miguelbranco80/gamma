@@ -340,3 +340,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 271. [Reaching the suspect record](2026-12-16-reaching-the-record.md) find an old launch and the next two events that expose a changed filing.
 272. [A second answer](2026-12-16-a-second-answer.md) why a budget failure cannot be followed by a new payment.
 273. [How many retries before it breaks?](2026-12-16-how-many-retries.md) put a proved minimum history next to an open calculation.
+274. [The last usable request ID](2026-12-16-last-usable-request.md) an open calculation pointed to a real storage limit.

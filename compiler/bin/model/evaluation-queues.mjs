@@ -43,6 +43,10 @@ export function queueRequirements(sites, model, pre, solve) {
       if (checked[i] !== "unsat") continue;
       if (BigInt(item.row.requiresQueued?.atLeast ?? 0) >= BigInt(atLeast)) continue;
       item.row.requiresQueued = { operation, atLeast };
+      // Each compiled local or remote send allocates at least one ID.
+      // IDs start at one. Even the next unused ID must remain safe.
+      if (BigInt(atLeast) >= BigInt(Number.MAX_SAFE_INTEGER)) item.row.outsideStore = "attempt-id";
+      else delete item.row.outsideStore;
       item.earlier = earlier; // include this condition in the replayable certificate
     }
   } catch { /* Optional probe. Keep the original open question. */ }
