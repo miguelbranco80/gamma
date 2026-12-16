@@ -8,6 +8,7 @@ mod normalize;
 mod positions;
 mod scalar;
 
+pub(crate) use normalize::projected::plan as projected_plan;
 pub(crate) use scalar::induction::{plan as induction_plan, witness_plan};
 pub(crate) use scalar::validators::query as validator_query;
 

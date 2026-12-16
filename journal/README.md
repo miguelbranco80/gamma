@@ -394,3 +394,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 325. [Can a shift of 129 get through?](2026-12-16-attainable-limits.md) find and replay both ends of the range on a queued command.
 326. [The same pending work can hide a different past](2026-12-16-cancelled-history.md) compare all 192 histories in a small independent experiment.
 327. [What did the whole record check?](2026-12-16-one-record-four-facts.md) follow a validated record comparison without making the author repeat every field.
+328. [Can one private state become two?](2026-12-16-two-ways-to-recover.md) compare customer observations and check the worker and saved database separately.

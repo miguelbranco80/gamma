@@ -92,6 +92,13 @@ fn main() {
         println!("Created {dir}. Open main.gamma and run npm start or npm test inside the project.");
         return;
     }
+    if cmd == "__projected-plan" && args.len() == 4 {
+        match refine::projected_plan(input_path, &args[3]) {
+            Ok(text) => println!("{text}"),
+            Err(reason) => { eprintln!("{reason}"); process::exit(2); }
+        }
+        return;
+    }
     if cmd == "__refine-plan" && args.len() == 4 {
         match refine::plan(input_path, &args[3]) {
             Ok(text) => println!("{text}"),

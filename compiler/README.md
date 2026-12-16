@@ -314,6 +314,8 @@ Each lane gives `sat` then `unsat`. The first answer checks that inputs exist. T
 
 `CHANGED` (exit 1) requires two different results reproduced by running the generated programs. A model for an internal helper alone is insufficient. Other code changes, unsupported operations, missing tools, timeouts and inconclusive queries yield `UNVERIFIED` (exit 2). Use `--json` or `--out NEW_DIR` to inspect counts, assumptions, hashes and any SMT queries. For broader changes look for a [sampled difference](#finding-a-behavior-change).
 
+A separate [state splitting experiment](../04-bench/automatic/view-split/README.md) can prove a narrower claim about fresh public views, terminal values and effects. The ordinary check still compares the internal tags visible through the worker API. The split example fails `compat` and cannot resume a saved row.
+
 ## Finding a behavior change
 
 ```sh

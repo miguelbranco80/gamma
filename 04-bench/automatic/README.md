@@ -15,6 +15,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [Which lane finished first?](timing/README.md) compares a first review of a sprint timing service with a review against its previous version. It also shows why [excluding every matching state](witness-source.test.mjs) is stronger than eliminating one bounded trace.
 
+[Can a state split preserve the public view?](view-split/README.md) tests a refactor where two different recovery states still show the same answer. See the failed upgrade of a saved row before drawing a release conclusion.
+
 ## Reading a review
 
 For two files, read the comparison first. A line marked `source` can signal a lost proof. A line marked `model` is about modeled paths. An example under “Within the candidate alone” varies inputs or timing in **one** version. It can appear when comparing a file to itself. Run `gamma review` on that file alone to see the example, or inspect `--json`. With `--recover` the short report prioritizes repeated writes where a missing reply can prompt a read.
