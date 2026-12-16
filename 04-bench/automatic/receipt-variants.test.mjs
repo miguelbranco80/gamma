@@ -5,6 +5,7 @@ import { mkdtempSync,readFileSync,rmSync,writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { enforcedProgram } from "../../compiler/bin/model/compare-rules.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
@@ -121,6 +122,22 @@ test("matching unit and record routes agree until a hidden tag or value changes"
   }
 });
 
+test("a changed constructor in SQLite invalidates the replay even behind a constant view",async t=>{
+  const store = SqliteGammaStore.prototype, dispatch = store.dispatchEvent;
+  t.mock.method(store,"dispatchEvent",function(machine,id,event) {
+    const result = dispatch.call(this,machine,id,event);
+    if (event.kind==="Index.lookup::Found") {
+      this.db.prepare("UPDATE envelopes SET state_json=json_set(state_json,'$.value.tag','Changed') WHERE id=?").run(id);
+    }
+    return result;
+  });
+  const r = await run(scratch(t),source.replaceAll("n == 0","n < 0"));
+  assert.equal(r.status,"unverified");
+  assert.match(r.error,/Different committed state/);
+  assert.deepEqual(r.samples,[]);
+  assert.equal(r.agreement,undefined);
+});
+
 test("an opaque payload, rejected reply or eager failure cannot supply evidence",async t=>{
   const dir = scratch(t);
   const unsupported = await run(dir,source.replaceAll(issued,issued.replace("key",'key + "!"')));
@@ -135,4 +152,21 @@ test("an opaque payload, rejected reply or eager failure cannot supply evidence"
     assert(r.gaps.includes(gap));
     assert.equal(r.agreement,undefined);
   }
+});
+
+test("an expression choosing a terminal constructor must preserve every guarded arm",async t=>{
+  const dir = scratch(t);
+  const before = found+"\n      if n == 0 { enter Done(Missing) }\n      else { enter Done("+issued+") }";
+  const variant = other=>source.replace(before,found+" enter Done(if n == 0 { Missing } else "+other+")");
+  const good = await run(dir,variant("{ "+issued+" }"));
+  assert.equal(good.agreement.rows[0].status,"proved");
+  const edit = body=>variant("if n == 409633 { "+body+" } else { "+issued+" }");
+  const changed = await run(dir,edit(issued.replace("Issued","Changed")));
+  assert.equal(changed.agreement.rows[0].status,"open");
+  assert.equal(changed.search.confirmed,1);
+  assert.equal(changed.samples[0].direct.history.inputs[0].event.payload,409633);
+  const absent = await run(dir,edit(issued.replace("key",'key + "!"')));
+  assert.equal(absent.agreement.rows[0].status,"unsupported");
+  const opaque = await run(dir,variant('if key + "x" == "x" { Missing } else { '+issued+" }"));
+  assert.equal(opaque.agreement.rows[0].status,"unsupported");
 });

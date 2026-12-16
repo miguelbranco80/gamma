@@ -410,33 +410,35 @@ impl Plan<'_> {
                 ..
             } => {
                 self.evaluate_target(&r, target, payload, *timer);
-                self.paths += 1;
+                let choices = self.receipt_variants(&r, target, payload)
+                    .unwrap_or_else(|| vec![(and(&r.tests), *payload, String::new())]);
+                self.paths += choices.len();
                 ensure(self.paths <= 1024, "Too many source paths")?;
-                let (payload, variant) = self.receipt_variant(target, payload)
-                    .unwrap_or_else(|| (*payload, String::new()));
-                let mut updates = match payload {
-                    TransitionPayload::Unit => Env::new(),
-                    TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
-                    TransitionPayload::Fields(fields) => {
-                        let mut result = Env::new();
-                        self.fields("saved", &mut result, &r.env, fields);
-                        result
+                for (when, payload, variant) in choices {
+                    let mut updates = match payload {
+                        TransitionPayload::Unit => Env::new(),
+                        TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
+                        TransitionPayload::Fields(fields) => {
+                            let mut result = Env::new();
+                            self.fields("saved", &mut result, &r.env, fields);
+                            result
+                        }
+                    };
+                    if let (Some(names), TransitionPayload::Expr(value)) =
+                        (self.results.get(&target.tag), payload)
+                    {
+                        updates.extend(self.returned_bits(names, &r.env, value, 0));
                     }
-                };
-                if let (Some(names), TransitionPayload::Expr(value)) =
-                    (self.results.get(&target.tag), payload)
-                {
-                    updates.extend(self.returned_bits(names, &r.env, value, 0));
+                    let observed = self.observation(&target.tag, &updates);
+                    routes.push(format!(
+                        r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
+                        string(&target.tag),
+                        string(&when),
+                        terms(&updates),
+                        r.sends.join(","),
+                        strings(&r.local_replies)
+                    ));
                 }
-                let observed = self.observation(&target.tag, &updates);
-                routes.push(format!(
-                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}{variant}}}"#,
-                    string(&target.tag),
-                    string(&and(&r.tests)),
-                    terms(&updates),
-                    r.sends.join(","),
-                    strings(&r.local_replies)
-                ));
             }
             Exit::Branch { cond, yes, no } => {
                 self.evaluate_condition(&r, cond);

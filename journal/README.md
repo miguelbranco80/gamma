@@ -456,3 +456,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 387. [Between claim and handoff](2026-12-16-between-claim-and-handoff.md) a one millisecond pause lets a booking through at pickup in one of 23 versions.
 388. [An absent result has no inner tag](2026-12-16-no-inner-tag.md) an independent oracle checks 64,152 decisions after a misplaced dummy value blocked a proof.
 389. [Which result did we return?](2026-12-16-receipt-constructor.md) the transfer task gets a proof for both timeout and worker loss, including fields hidden by a view.
+390. [One return, two constructors](2026-12-16-one-return-two-constructors.md) the same receipt comparison survives moving a branch into an expression.
