@@ -1,0 +1,37 @@
+module Checklist
+version 1
+
+external Catalog {
+  send readonly exists(ref: String, timeout: Duration) -> Listed | Absent | TimedOut
+}
+
+states v1 {
+  Checking(Bool)
+  terminal Cleared
+  terminal Blocked
+}
+
+machine Checklist(pass: String, permit: String) uses Catalog {
+  init() => {
+    send Catalog.exists(pass, timeout: 3s)
+    send Catalog.exists(permit, timeout: 3s)
+    enter Checking(false)
+  }
+
+  state Checking(one) {
+    on Catalog.exists::Listed => {
+      if one {
+        enter Cleared
+      } else {
+        stay Checking(true)
+      }
+    }
+    on Catalog.exists::{Absent | TimedOut} => { enter Blocked }
+  }
+}
+
+view v1 -> String {
+  Checking(one) => "Checking"
+  Cleared => "Ready"
+  Blocked => "Blocked"
+}

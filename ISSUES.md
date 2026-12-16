@@ -71,6 +71,14 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **An impossible deadlock.** [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. A counterexample needs a readable path and clear evidence for open data choices.
+
+- [ ] **Harmless edits stop ordinary review.** In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lack a proof for a small rewrite. The simple two-read checklist cannot even be compared with itself under the existing model. Reversing the queue is a real external difference.
+
+- [ ] **An anonymous pair of answers.** [Two catalog queries](04-bench/auto-holdout/checklist.gamma) can count either order of the same answer. The old graph merges attempts. It cannot distinguish retaining the second request from accidentally cancelling it.
+
+- [ ] **Unexplained loss of a handle match.** In [the two-loan example](04-bench/auto-holdout/returns.gamma) a release field and the submitted loan code can disagree. If the author omitted an explicit identity, a failed attempt to infer it needs an explanation and an example.
+
 - [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. [The five local entries](04-bench/automatic/recovery.test.mjs) exercise one caller per batch and one kind of evidence. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
 
 - [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. It can still miss the branch `cents * 2 == 24690` after visiting every named handler. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) now finds that input, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.

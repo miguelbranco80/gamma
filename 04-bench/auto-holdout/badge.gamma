@@ -1,0 +1,64 @@
+module Badge
+version 1
+
+external Press {
+  send readonly proof(person: String, timeout: Duration) -> Ready(String) | Missing | TimedOut
+  send print(order: String, text: String, timeout: Duration) -> Printed(String) | TimedOut | UncertainCrash
+  send readonly receipt(order: String, timeout: Duration) -> Found(String) | Missing | TimedOut
+}
+
+event { Refresh }
+
+states v1 {
+  Rendering
+  Cooling(String)
+  Printing(String)
+  Checking
+  terminal Collected(String)
+  terminal Desk
+}
+
+machine Badge(order: String, person: String) uses Press {
+  init() => {
+    send Press.proof(person, timeout: 4s)
+    enter Rendering
+  }
+
+  state Rendering {
+    ignore Refresh
+    on Press.proof::Ready(text) => { enter Cooling(text) }
+    on Press.proof::{Missing | TimedOut} => { enter Desk }
+  }
+
+  state Cooling(text) after 7s => Dry {
+    ignore Refresh
+    on Dry => {
+      send Press.print(order, text, timeout: 4s)
+      enter Printing(text)
+    }
+  }
+
+  state Printing(text) {
+    ignore Refresh
+    on Press.print::Printed(code) => { enter Collected(code) }
+    on Press.print::{TimedOut | UncertainCrash} => {
+      send Press.receipt(order, timeout: 4s)
+      enter Checking
+    }
+  }
+
+  state Checking {
+    ignore Refresh
+    on Press.receipt::Found(code) => { enter Collected(code) }
+    on Press.receipt::{Missing | TimedOut} => { enter Desk }
+  }
+}
+
+view v1 -> String {
+  Rendering => "Pending"
+  Cooling(text) => "Pending"
+  Printing(text) => "Pending"
+  Checking => "Pending"
+  Collected(code) => "Badge " + code
+  Desk => "See registration"
+}

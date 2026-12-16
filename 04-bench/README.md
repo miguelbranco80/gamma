@@ -2,6 +2,8 @@
 
 [What can Gamma check on its own?](automatic/README.md) removes all user assertions from 22 executable programs. It separates implementation facts, service promises and comparisons against a previous release. [Two reads](automatic/lanes/README.md) shows how a saved lane identifies a payload-free reply.
 
+[Forty unseen programs](auto-holdout/README.md) compares the compiler's first answers with 134 separately specified runs and three blinded readings.
+
 [Which mistakes does Gamma catch now?](verification-results.md) compares both compilers on the same inputs, separates the changes that need stronger policies, and reproduces a compliance check with the wrong amount.
 
 The original experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.

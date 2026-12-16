@@ -1,0 +1,49 @@
+module Returns
+version 1
+
+linear type Loan { code: String }
+
+external Desk {
+  send return_item(code: String, timeout: Duration) -> Filed closes Loan | TimedOut | UncertainCrash
+}
+
+states v1 {
+  First { a: Loan, b: Loan }
+  Second { current: Loan }
+  terminal Clear
+}
+
+machine Returns(first: String, second: String) uses Desk {
+  init() => {
+    let x = Loan { code: first }
+    let y = Loan { code: second }
+    send Desk.return_item(x.code, timeout: 3s)
+    enter First { a: x, b: y }
+  }
+
+  state First(s) {
+    on Desk.return_item::Filed => {
+      close s.a
+      send Desk.return_item(s.b.code, timeout: 3s)
+      enter Second { current: s.b }
+    }
+    on Desk.return_item::{TimedOut | UncertainCrash} => {
+      send Desk.return_item(s.a.code, timeout: 3s)
+      stay First(s)
+    }
+  }
+
+  state Second(s) {
+    on Desk.return_item::Filed => { close s.current enter Clear }
+    on Desk.return_item::{TimedOut | UncertainCrash} => {
+      send Desk.return_item(s.current.code, timeout: 3s)
+      stay Second(s)
+    }
+  }
+}
+
+view v1 -> String {
+  First => "Two loans"
+  Second => "One loan"
+  Clear => "All clear"
+}

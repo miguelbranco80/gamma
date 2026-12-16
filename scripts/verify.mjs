@@ -485,6 +485,7 @@ try {
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");
+    gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs");
     gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/review.test.mjs", "04-bench/automatic/permits.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");

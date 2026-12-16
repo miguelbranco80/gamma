@@ -1,0 +1,106 @@
+# What can Gamma find from source alone?
+
+If a program says “all clear” while the library still has a loan on file, can Gamma tell? Here the application, compiler and test each answer a different question. The compiler receives ordinary Gamma source. The test separately watches what the library actually filed and what the caller saw.
+
+The [frozen corpus](freeze.json) was built and run against `5a59ac6` before evaluating the new commands. There are 40 distinct source programs across six applications. Three applications are new and three come from [the first-use exercise](../exp6-first-use/README.md). This is a deliberately selected challenge set. It cannot estimate the rate of errors in typical applications.
+
+## Reproduce
+
+Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.
+
+```sh
+npm ci
+npm run build:compiler
+node --disable-warning=ExperimentalWarning 04-bench/auto-holdout/run.mjs baseline > /tmp/gamma-baseline.json
+node --disable-warning=ExperimentalWarning 04-bench/auto-holdout/run.mjs probe > /tmp/gamma-probe.json
+```
+
+Use `baseline` with the original compiler for the historical numbers. Set `GAMMA` to another built compiler path to change the executable. The runtime always comes from this checkout. The original compiler lacks the two commands used by `probe`. The probe deliberately captures errors verbatim, so inspect the resulting statuses and output even if the runner exits normally.
+
+```sh
+node -e 'const r = require("/tmp/gamma-baseline.json").results.find(x => x.id === "returns/parallel"); console.log(r.trials.find(t => t.issue))'
+node -e 'const r = require("/tmp/gamma-probe.json").results.find(x => x.id === "returns/parallel"); console.log(r.automatic, r.compare)'
+```
+
+Each CLI invocation has its own temporary directory. For `verify app.gamma --automatic --json` it contains only `app.gamma`. For `compare previous.gamma app.gamma --json` it also contains the original release. [Source assembly](subjects.mjs) strips existing contracts and checks edit anchors. No owner assertions, fixtures, policy, expected verdicts, adapter code or test traces are supplied. A change in source, labels, oracle or runner invalidates the pinned digests. To reproduce the original manifest from the baseline, run the following command without overwriting the pinned file.
+
+```sh
+node --disable-warning=ExperimentalWarning 04-bench/auto-holdout/run.mjs freeze | diff - 04-bench/auto-holdout/freeze.json
+```
+
+The corpus digest hashes the ordered JSON serialization of source, previous release, ID, group, application and expected issue. The trace digest hashes the ordered list of trial arrays. Both use SHA-256. The manifest also hashes the oracle and runner files directly. After inspecting a result, future tuning on this corpus is regression testing. It ceases to be a blind evaluation.
+
+## What the labels mean
+
+| Group | Sources | What the independent check demands |
+| --- | ---: | --- |
+| control | 15 | Six original programs and nine refactorings or harmless variants must meet the observed requirements. |
+| change | 2 | Intentional new behavior must still meet the stated requirements. |
+| static | 2 | One missing recovery branch and one dropped handle must fail ordinary checking. |
+| stuck | 4 | A reachable workflow in these closed scenarios has no pending work and no way to reach the expected answer. |
+| protocol | 8 | An actual trace violates a timing, request or resource relationship. The required relationship may depend on application intent. |
+| meaning | 8 | A deadline, identity, public answer or decision disagrees with the independent business rule. |
+| environment | 1 | The same source produces one or two physical results under different recipient behavior. |
+
+The labels describe the runtime evidence, with the exception of the two static cases. They do not prescribe which facts a sound verifier should infer. A declared model limit, a changed release and a demonstrated error are separate outcomes. A claim about a specific defect should correspond to a relevant program path and explain its assumptions.
+
+## Independent observations
+
+The [oracle](oracle.mjs) runs generated decisions through the real SQLite runner. It uses a separate in-memory recipient ledger where needed. It checks at least one witness of the named failure on each negative program. The 17 valid programs must satisfy every ordinary schedule. The tests check concrete finite runs. They provide no proof that all other schedules succeed.
+
+- [Badges](badge.gamma) must use the rendered caption, print once when the seven-second wait ends and return the press receipt. Refreshing the display must preserve the original wait. A delayed clock observation is allowed. The press either appends on every write or deduplicates by order. Both retain receipts across the simulated Gamma restart.
+- [Returns](returns.gamma) must file two distinct loans before showing “All clear”. The desk records each code at most once. The first call for A can time out without filing, after B already answered. In the parallel mutant the application then files B again, closes both handles and reports success with only B on file.
+- [Checklist](checklist.gamma) requires both catalog entries. Either reply may arrive first. Two concurrent calls to one operation are harmless when their order cannot change the answer. One missing entry must block clearance.
+- [Appointments](../exp6-first-use/appointments/main.gamma) must honor their published deadline. The duration may change. A check-in exactly at the deadline is late even when the host dispatches it before pumping the expiry.
+- [Lending](../exp6-first-use/library/main.gamma) only allows the patron holding the book to borrow it. Message wording can change. A quiescent machine waiting for the next patron is expected.
+- [Rooms](../exp6-first-use/rooms/main.gamma) must book the requested slot for the requested customer or report a conflict when it already belongs to someone else. After a lost acknowledgement, the recorded reservation remains visible. A separate adapter fault changes only the stored customer. The same source then returns success for a different recipient record.
+
+Each trial rolls back an initial transaction and reopens the database, then commits creation and reopens before dispatch. Selected trials lose a write reply after recipient commit and restart with another boot ID. Others redeliver stale and duplicate read replies and vary the clock around expiry. Reopens and thrown errors model failure boundaries in one process. They do not test operating-system crashes, independent database restores or multi-worker interleavings.
+
+## Baseline at `5a59ac6`
+
+Across 134 trials, five exercised the extra room adapter fault. These five are excluded from scoring source defects. The two intended static cases failed `check`. All 38 well-typed inputs returned `unverified` from `verify` for missing claims (`E0805`). Five also reported overlapping calls (`E0804`), including two valid programs. Of the 38 validly typed release pairs, `compat` marked one incompatible (`E0415`). Its scope was declaration and handler comparison.
+
+## First run at `852961c`
+
+We [froze the protocol](../automatic/README.md#first-assessment-protocol) before opening the examples. The [machine results](first.json) include every source. A pair such as `["changed",1]` records a status and process exit code. A null field means a step did not run. Five extra room adapter trials have identical source to their counterparts. Keep these separate.
+
+| Check | Observed failure | Valid control | Intentional change |
+| --- | --- | --- | --- |
+| `check` | Both static errors, none of 21 runnable cases | 15 accepted | 2 accepted |
+| `review` on one runnable file | 3 failed, 3 unverified, 15 analyzed | 1 failed, 2 unverified, 12 analyzed | 2 analyzed |
+| `compare` with prior version | All 21 differed | 1 differed, 14 sampled equal | Both differed |
+| `review` with prior version | 3 failed, 18 changed | 5 preserved, 8 unverified, 1 failed, 1 changed | Both changed |
+
+The two static failures are excluded from the last three rows. The three real deadlocks involved an ignored result, a spent timer and a missing retry. The false one requires `person == person` to be false. All five unsupported cases queue two calls to the same operation. All 38 runnable files got crash samples, 11 with coverage gaps. Neither a sample nor `analyzed` certifies the program.
+
+The equalities are just as interesting. Reversing the two reads changes the order of outgoing requests while preserving the answer the checklist requires. A proof covering the full outbox should decline to call those versions identical. Seven ordinary rewrites had no observed change and no proof. Even the unchanged checklist was blocked by the model.
+
+Three separate agents saw anonymized evidence without labels or answers. [Their classifications and proposed diagnoses](readers.json) came from the one-file text, the two-release text and the one-file JSON respectively. They volunteered 4, 14 and 20 diagnoses including the two static failures in each set. The second reader repeated the impossible deadlock. The other readers called no valid case a failure. These are individual judgments with unequal amounts of information. They neither measure human reading time nor turn a plausible guess into a verified result. The JSON reader still missed the early print, lost receipt in the public answer and the exact instant of expiry.
+
+### Reproduce the machine results
+
+Use Node 24, Z3, Java and [the verification tools](../../scripts/README.md#tools) on a system with `SIGKILL`. Run the following at the root after `npm ci`. To use the current compiler instead, build it and omit the archive, subshell and `GAMMA` export. Subsequent runs on these examples are regression tests.
+
+```sh
+(
+  set -e
+  work=$(mktemp -d)
+  mkdir "$work/old"
+  git archive 852961c | tar -x -C "$work/old"
+  (cd "$work/old" && npm ci && npm run build:compiler)
+  export GAMMA="$work/old/compiler/bin/gamma"
+  export TLC_JAR="${TLC_JAR:-$PWD/tools/tla2tools.jar}"
+  bench=04-bench/auto-holdout
+  for mode in baseline probe; do
+    node --disable-warning=ExperimentalWarning "$bench/run.mjs" "$mode" > "$work/$mode.json"
+  done
+  node "$bench/readout.mjs" single "$work/single"
+  node "$bench/readout.mjs" pair "$work/pair"
+  node "$bench/score.mjs" "$work/baseline.json" "$work/probe.json" "$work/single" "$work/pair" > "$work/result.json"
+  echo "$work"
+  diff "$bench/first.json" "$work/result.json"
+)
+```
+
+The machine summary omits timestamps, trace ordering, local paths and other incidental details. Inspect `read.txt` and the reports in each output directory to see specific paths. The [CI replay](replay.test.mjs) checks that the program and adapter edits still produce all frozen observations with the current implementation.
