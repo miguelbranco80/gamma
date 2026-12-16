@@ -8,6 +8,7 @@ import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
+import { requestRecords } from "./model/request-records.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
 import { emptySlots } from "./model/empty-slots.mjs";
 import { requestDates } from "./model/request-dates.mjs";
@@ -134,6 +135,8 @@ async function inspect(name, file, observeWrite) {
   }
   if (name === "current" && consistent) {
     if (report.files.length===1) {
+      const records = await requestRecords(compiler,file,facts);
+      if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
       if (choices) report.evidence.choices = choices;
       const empty = emptySlots(facts,report.evidence.replyWindows,choices);
@@ -270,6 +273,10 @@ async function review(files, recover) {
   }
   if ([e.currentCutoffs,e.previousCutoffs].some(x => x?.status === "disagreement")) {
     report.error = "A request in SQLite disagrees with the dispatch cutoff analysis.";
+    return "failed";
+  }
+  if (e.requestRecords?.status==="disagreement") {
+    report.error = e.requestRecords.disagreement.error;
     return "failed";
   }
   if (e.choices?.status==="disagreement" || e.emptySlots?.status==="disagreement") {

@@ -2,6 +2,7 @@
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
+import { recordShort } from "./request-record-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
@@ -241,6 +242,7 @@ function notable(e,r,add) {
   }
   for (const line of emptyShort(e.emptySlots)) add(line);
   for (const line of choiceShort(e.choices)) add(line);
+  for (const line of recordShort(e.requestRecords)) add(line);
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of shortRequestDates(e.requestDates)) add(line);

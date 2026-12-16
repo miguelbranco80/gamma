@@ -239,6 +239,20 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### Which parts of the saved order reach the booking?
+
+Run `node --test 04-bench/automatic/request-records.test.mjs`. Also try the command below. In `report.json`, `evidence.requestRecords.rows` links each record to fields and `traces`. In the same directory, run `z3 current/induction.smt2` and `z3 current/outgoing.smt2`. The first script checks the inductive facts (`sat` then `unsat`). The second asks for an exception to the reported equations (`unsat`).
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --brief --out "$out/run"
+(cd "$out/run" && z3 current/induction.smt2 && z3 current/outgoing.smt2)
+```
+
+[One named record](../../compiler/bin/model/request-records.mjs) can occur inside another. Look for a single occurrence on each side, reconstruct the ordinary fields from the generated schema and require a direct equality on every leaf. A missing projection or an offset equation cannot establish a copy. Separate comparisons consider a caller's new record, prior saved data and equally named scalar starting arguments. A comparison is a question. Sharing a type does not oblige a program to copy a record.
+
+[SQLite histories](../../compiler/bin/model/request-record-replay.mjs) can expose a difference. With the artwork test alone, the desk books two copies with one saved. Another edit sends the new run to one printer and the old run to the other in one transaction. A third populates `order` with the returned ticket. Source equations cover successful issues from a fresh start. The histories show individual requests actually queued, with the executable guards active. Neither establishes anything about the printer.
+
 ### Which offer gets chosen?
 
 ```sh

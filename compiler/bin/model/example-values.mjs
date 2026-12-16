@@ -5,7 +5,7 @@ import { comparePath } from "./bound-replay-store.mjs";
 import { decision } from "./guided-replay.mjs";
 import { valid } from "./source-inputs.mjs";
 
-function rename(inputs,visible,fields,keep) {
+function rename(inputs,visible,fields,keep,group) {
   const labels=new Map(), names=new Map();
   function visit(value,field) {
     if (typeof value==="string") {
@@ -15,7 +15,7 @@ function rename(inputs,visible,fields,keep) {
         fields.add(field);
         if (field===keep) return value;
       } else if (value && !/\s/.test(value) && !/^_*input--?\d+$/.test(value)) return value;
-      const key=JSON.stringify([fields || visible.has(field) ? field : "",value]);
+      const key=JSON.stringify([(group ? group.has(field) : fields || visible.has(field)) ? field : "",value]);
       if (!labels.has(key)) {
         const n=(names.get(field)??0)+1;
         names.set(field,n);
@@ -48,14 +48,27 @@ export async function namedExample(previous,current,change,x,bounds,plan) {
 // Two unrelated values often share a solver literal, for example an order
 // and a shop. Try separate names per field. One field may be a required
 // protocol label. Never print a substitution that failed to reproduce.
-export async function readableExample(previous,current,change,x,bounds) {
+export function* readableInputs(trace,separate) {
   const fields=new Set();
-  const first=rename(change.inputs,null,fields);
+  const first=rename(trace,null,fields);
   if (!first) return;
-  for (const keep of [undefined,...[...fields].slice(0,6)]) {
+  yield first;
+  if (separate) {
+    // Keep matching values together across differently named fields,
+    // e.g. an origin supplied as the recipient's depot. The field
+    // under comparison may need its own distinct label.
+    yield rename(trace,null,fields,undefined,new Set([separate]));
+    yield rename(trace,null,fields,undefined,new Set());
+  }
+  for (const keep of [...fields].slice(0,6)) {
+    const inputs = rename(trace,null,fields,keep);
+    if (inputs) yield inputs;
+  }
+}
+
+export async function readableExample(previous,current,change,x,bounds) {
+  for (const inputs of readableInputs(change.inputs)) {
     if (x.replays>=bounds.replays || x.decisions+change.inputs.length>bounds.decisions) return;
-    const inputs=keep ? rename(change.inputs,null,fields,keep) : first;
-    if (!inputs) continue;
     const other=await confirm(previous,current,change,x,inputs);
     if (other) return other;
   }
