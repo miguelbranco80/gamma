@@ -14,7 +14,7 @@ type Machine = MachineDefinition<State, object>;
 const move = (tag: string, value: string, entered = true, deferred = false) => ({
   nextState: { tag, value }, entered, deferred, timers: [], emits: [], outboxCmds: [], cancelledAttempts: [],
 });
-function queue(version: number): Machine {
+function queue(version: number, immediate = false): Machine {
   const wait = version === 1 ? "Waiting" : "Held";
   const end = version === 1 ? "Done" : "Closed";
   return {
@@ -26,7 +26,9 @@ function queue(version: number): Machine {
     }),
     inputs: { events: new Set(["Save", "Open", "Stop"]), timers: new Set(), replies: new Set() },
     source: { file: "queue.gamma", init: 1, states: {
-      [wait]: { line: 2, on: { Open: 3, Stop: 4 }, defer: ["Save"] },
+      [wait]: immediate
+        ? { line: 2, on: { Open: 3, Stop: 4, Save: 5 }, defer: [] }
+        : { line: 2, on: { Open: 3, Stop: 4 }, defer: ["Save"] },
       Open: { line: 5, on: { Save: 6, Stop: 7, Open: 8 }, defer: [] },
     } },
     init: () => move(wait, ""),
@@ -34,7 +36,7 @@ function queue(version: number): Machine {
       if (e.kind === "Stop") return move(end, value);
       if (e.kind === "Open") return move("Open", value);
       assert.equal(e.kind, "Save");
-      if (tag === wait) return move(tag, value, false, true);
+      if (tag === wait) return immediate ? move(end, String(e.payload)) : move(tag, value, false, true);
       assert.equal(tag, "Open");
       return e.payload === "finish" ? move(end, value) : move(tag, value + String(e.payload), false);
     },
@@ -114,6 +116,32 @@ test("a live queue must stay deliverable, and old terminal history must not come
   assert.deepEqual(saved(store), before);
   assert.deepEqual(store.dispatchEvent(two, "b", { kind: "Open" }).state, { tag: "Open", value: "firstsecond" });
   assert.equal(saved(store)[0]!.length, 1);
+});
+
+test("a new direct handler cannot overtake an earlier queued caller", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "a" });
+  t.after(() => store.close());
+  const direct = queue(2, true);
+  const later = { kind: "Save", payload: "late", eventId: "late" };
+
+  early(store, "queued", "first");
+  const before = saved(store);
+  assert.throws(() => store.upgrade(queue(1, true)), /strand Save/);
+  assert.throws(() => store.upgrade(direct), /strand Save/);
+  assert.throws(() => store.dispatchEvent(direct, "queued", later), /strand Save/);
+  assert.equal(store.getState("queued")?.schemaVer, 1);
+  assert.deepEqual(saved(store), before);
+
+  const retry = { kind: "Save", payload: "first", eventId: "first" };
+  assert.ok(store.dispatchEvent(two, "queued", retry).duplicate);
+  assert.ok(store.dispatchEvent(two, "queued", later).deferred);
+  assert.deepEqual(store.dispatchEvent(two, "queued", { kind: "Open" }).state, { tag: "Open", value: "firstlate" });
+  assert.equal(saved(store)[0]!.length, 0);
+
+  // A direct handler is fine on a store without queued work.
+  store.createInstance(one, "empty", {});
+  store.upgrade(direct);
+  assert.deepEqual(store.dispatchEvent(direct, "empty", later).state, { tag: "Closed", value: "late" });
 });
 
 test("terminal history cannot excuse an invalid saved flag, payload, timer or pending command", t => {

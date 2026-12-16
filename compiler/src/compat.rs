@@ -239,17 +239,13 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
                 .any(|p| p.event_key == key)
         };
         for (event, _) in &from.defers {
-            // Migration itself does not trigger replay. A direct timer
-            // handler cannot wake a previously fired, buffered event.
-            let firing = old.handlers.iter().any(|h| {
-                h.timer.as_ref().is_some_and(|t| &t.event_name == event)
-                    && h.defers.iter().any(|(e, _)| e == event)
-            });
-            if (firing || !handles(event)) && !to.defers.iter().any(|(e, _)| e == event) {
+            // Migration changes the saved state without entering it.
+            // A direct handler can overtake an event still in the queue.
+            if !to.defers.iter().any(|(e, _)| e == event) {
                 errors.push(issue(
                     "E0413",
                     line,
-                    format!("`{tag}` to `{dest}` drops deferred `{event}`"),
+                    format!("`{tag}` to `{dest}` must keep deferring `{event}` because migration does not trigger replay"),
                 ));
             }
         }
@@ -408,6 +404,7 @@ machine Work"#,
         for (from, to, code) in [
             ("Alarm", "AlarmRenamed", "E0414"),
             ("defer Approve", "ignore Approve", "E0413"),
+            ("defer Approve", "on Approve(who) => enter Done", "E0413"),
             ("Approve(String)", "Approve(Int)", "E0413"),
             ("OkCharge(String)", "OkCharge(Int)", "E0412"),
             ("send charge", "send readonly charge", "E0412"),

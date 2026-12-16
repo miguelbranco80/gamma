@@ -620,10 +620,12 @@ export class SqliteGammaStore {
       // Replay stops at terminal entry. Retain any remaining queued
       // records exactly as saved. Never turn a live queue into history
       // during migration, or allow historical inputs to run again.
-      // An upgrade does not enter the new state. A handler alone would
-      // never wake a queued firing whose timer was already retired.
+      // Migration does not run entry replay. A direct handler would
+      // let new callers overtake queued events. Legacy callers without
+      // source metadata retain name checks. Timers always need metadata.
+      const requireDeferral = machine.source !== undefined || event.timerId !== undefined;
       if (!this.#validDeferred(machine, id, event, checked) || wasTerminal !== terminal ||
-          (!terminal && !target?.defer.includes(kind) && (event.timerId !== undefined || !handles(kind)))) {
+          (!terminal && requireDeferral && !target?.defer.includes(kind))) {
         unavailable(kind);
       }
     }

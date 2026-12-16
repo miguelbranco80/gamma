@@ -132,7 +132,7 @@ migrate v1 -> v2 {
 ```
 When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` state. Missing the previous schema or a state (`E0401`) or silently forwarding a changed state shape (`E0402`) is a compile error. Each schema, state and migration must be unique. Migration arms can name only real previous states, once each (`E0403`).
 
-Use `gamma compat previous.gamma candidate.gamma` to check the declared history against a real prior release. This additionally compares public shapes, deferred events, timers, outstanding operations and explicit handlers at each destination (`E0410`–`E0416`). It accepts the same version or a single upgrade. Check the [limits](compiler/README.md#comparing-releases) before relying on it.
+Use `gamma compat previous.gamma candidate.gamma` to check the declared history against a real prior release. This additionally compares public shapes, deferred events, timers, outstanding operations and explicit handlers at each destination (`E0410`–`E0416`). It accepts the same version or a single upgrade. Migration does not trigger replay, so a state with `defer Approve` must map to a state that still defers `Approve`. Check the [limits](compiler/README.md#comparing-releases) before relying on it.
 
 Use [`gamma compare previous.gamma candidate.gamma`](compiler/README.md#finding-a-behavior-change) to look for changed commands or public results on fresh runs. `SAMPLED` covers only the generated inputs. Owner enforcement is omitted.
 
