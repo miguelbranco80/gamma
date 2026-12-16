@@ -152,3 +152,5 @@ Give the frozen compiler only the source in a fresh directory, then both release
 ## Pickup and podcast publishing
 
 [Two further applications](field/README.md) supply 32 sources and 2,106 independent executions. At `fd6595e` comparison exposed concrete changes in 16 of 18 faults and all four deliberate edits. None of the eight intended refactors received an equivalence proof.
+
+[Replaying the same inputs](field/README.md#second-reading) after extending the checks reproduced all 22 differences and proved the other eight edits preserved fresh decisions. All program changes were visible to the developers by then.

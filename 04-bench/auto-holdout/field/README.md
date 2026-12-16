@@ -14,10 +14,10 @@ node "$bench/run.mjs" prepare "$out"
 node "$bench/run.mjs" single "$out"
 node "$bench/run.mjs" pair "$out"
 node "$bench/run.mjs" score "$out" > "$out/scores.json"
-diff -u "$bench/first.json" "$out/scores.json"
+diff -u "$bench/second.json" "$out/scores.json"
 ```
 
-Differences are expected on newer compilers. For the original run, build a separate checkout of `fd6595e` in place and export `GAMMA` with the absolute path to that checkout's `compiler/bin/gamma` before running this driver. Keep the runtime and the tools available. The [driver](run.mjs) requires a new output directory. `prepare` checks 35 histories per locker program and 82 per subtitle program. Each deliberate change is also checked under its revised policy, giving 630 and 1,476 executions respectively. These driver checks run in CI. The longer reviews run on demand.
+Use `first.json` to compare with the original scores. For the original run, build a separate checkout of `fd6595e` in place and export `GAMMA` with the absolute path to that checkout's `compiler/bin/gamma` before running this driver. Keep the runtime and the tools available. The [driver](run.mjs) requires a new output directory. `prepare` checks 35 histories per locker program and 82 per subtitle program. Each deliberate change is also checked under its revised policy, giving 630 and 1,476 executions respectively. These driver checks run in CI. The longer reviews run on demand.
 
 The driver checks source hashes and gives the CLI only the source or the two sources, in a directory named for the digest. The text and JSON stay in that directory. The manifest and independent observations stay outside it. No extra contracts, restart search or owner examples are passed to review.
 
@@ -39,3 +39,11 @@ The comparison missed a concrete execution for two podcast changes. One shifted 
 Run `node "$bench/refine.mjs" "$out"` once after `prepare`. [The comparison](refine.mjs) checks both directions, requires a fresh decision proof with enforcement for every intended refactor, rejects any such proof on a known difference, and reruns every saved positive solver obligation. CI retains the queries. The 16 positive comparisons gave eight `sat` then `unsat` results from Z3. None of the other 44 comparisons got a proof. Failing to prove a faulty pair leaves its concrete difference to be established separately.
 
 An important example is [squaring the difference](../../../compiler/README.md#why-can-a-helper-overflow-while-a-refactor-still-passes) between two audio cues. The helper would overflow for some integer inputs. Both branches that actually call it give a small enough argument. A new use on unchecked inputs must reopen the question.
+
+## Second reading
+
+[The rerun](second.json) uses the changes through `523c74b`. In `review` all eight intended refactors now have proofs. All eighteen faulty edits and all four intentional edits have concrete differences. This is a regression result after using the answers. The original scores measure what the authors encountered.
+
+In `s10` the two answers arrived one millisecond apart and the feed deadline shifted by that millisecond. In `s12` the worker started the reads at 4,001 ms. An English cue at 12,000 ms was a legal answer. Only the newer release kept waiting.
+
+One-file review still says `ANALYZED` on all 32. The [new cutoff check](../../automatic/README.md#is-the-request-already-expired) does distinguish four specific changes inside that answer. Pickup and Captions both used to copy the saved date. `p03` and `s10` can extend it. `p12` and `s12` can queue at expiry. Giving the customer 90 seconds in `p11` preserves both relations. The desired duration remains an owner decision.
