@@ -7,11 +7,58 @@ use super::super::{
     Guard,
 };
 use crate::ast::{Expr, FnDecl, Program};
+use crate::decision::Step;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 #[derive(Clone, Default)]
 pub(super) struct Results(BTreeMap<String, FnDecl>);
+
+// A decision local can carry an enum helper's result. Freeze the actual
+// arguments in the caller before any shadowing, and share that frame
+// through subsequent copies. Inventory needs only the callee.
+#[derive(Clone)]
+struct Captured {
+    callee: String,
+    frame: Option<Rc<Bindings>>,
+}
+
+#[derive(Clone, Default)]
+pub(in crate::codegen_tla) struct Aliases(BTreeMap<String, Captured>);
+
+impl Aliases {
+    pub fn hide(&mut self, name: &str) {
+        self.0.remove(name);
+    }
+
+    pub fn step(&mut self, views: &super::Views, step: &Step, vars: Option<&Bindings>) {
+        match step {
+            Step::Let { name, value, .. } => {
+                let captured = match value {
+                    Expr::Ident { name, .. } => self.0.get(name).cloned(),
+                    Expr::Call {
+                        module: None,
+                        callee,
+                        args,
+                        ..
+                    } => views.results.find(callee, args.len()).map(|f| Captured {
+                        callee: callee.clone(),
+                        frame: vars.map(|v| Rc::new(v.parameters(f, args))),
+                    }),
+                    _ => None,
+                };
+                self.hide(name);
+                if let Some(call) = captured {
+                    self.0.insert((*name).into(), call);
+                }
+            }
+            Step::Send {
+                bind: Some(name), ..
+            } => self.hide(name),
+            _ => {}
+        }
+    }
+}
 
 pub(super) struct Alternative<'a> {
     pub tag: &'a str,
@@ -21,6 +68,10 @@ pub(super) struct Alternative<'a> {
 }
 
 impl Results {
+    fn find(&self, name: &str, arity: usize) -> Option<&FnDecl> {
+        self.0.get(name).filter(|f| f.params.len() == arity)
+    }
+
     pub fn new(p: &Program, enums: &BTreeMap<String, Vec<String>>) -> Self {
         Self(
             helpers::local(p)
@@ -36,6 +87,7 @@ impl Results {
         &'a self,
         expr: &'a Expr,
         vars: Option<&Bindings>,
+        aliases: &Aliases,
         automatic: bool,
     ) -> Result<Vec<Alternative<'a>>, usize> {
         let mut choices = vec![];
@@ -55,17 +107,19 @@ impl Results {
                     guards,
                     path,
                 }),
+                // A helper body cannot read any of its caller's locals.
+                Expr::Ident { name, .. } if depth == 0 => {
+                    let bound = aliases.0.get(name).ok_or(line)?;
+                    let f = self.0.get(&bound.callee).ok_or(line)?;
+                    remaining.push((&f.body, bound.frame.clone(), guards, path, 1));
+                }
                 Expr::Call {
                     module: None,
                     callee,
                     args,
                     ..
                 } if depth < 24 => {
-                    let f = self
-                        .0
-                        .get(callee)
-                        .filter(|f| f.params.len() == args.len())
-                        .ok_or(line)?;
+                    let f = self.find(callee, args.len()).ok_or(line)?;
                     let frame = scope.map(|vars| Rc::new(vars.parameters(f, args)));
                     remaining.push((&f.body, frame, guards, path, depth + 1));
                 }
@@ -149,7 +203,9 @@ mod tests {
         vars.bind("caller", Value::Flag(true));
         let results = Results::new(&p, &enums(&p));
         let body = &p.functions.last()?.body;
-        let rows = results.alternatives(body, Some(&vars), true).ok()?;
+        let rows = results
+            .alternatives(body, Some(&vars), &Default::default(), true)
+            .ok()?;
         Some(rows.into_iter().map(|r| (r.tag.into(), r.path)).collect())
     }
 

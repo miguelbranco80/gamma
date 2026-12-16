@@ -7,6 +7,7 @@ use crate::ast::{
     Expr, Program, TransitionPayload, TypeDecl, VariantPayload, ViewArm, ViewPath, ViewValue,
 };
 use crate::decision::{Decision, Exit, Machine};
+pub(super) use returns::Aliases;
 use returns::Results;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -89,33 +90,40 @@ fn project(
 // Automatic review may use part of a view. Declared properties still need
 // a total projection. In particular an opaque result on *one* path into a
 // terminal disables constructor-based observations for that whole terminal.
-fn opaque_targets(machine: &Machine, results: &Results) -> BTreeSet<String> {
-    fn visit(body: &Decision, targets: &mut BTreeSet<String>, results: &Results) {
+fn opaque_targets(machine: &Machine, views: &Views) -> BTreeSet<String> {
+    fn visit(body: &Decision, targets: &mut BTreeSet<String>, views: &Views, mut aliases: Aliases) {
+        for step in &body.steps {
+            aliases.step(views, step, None);
+        }
         match &body.exit {
             Exit::Commit {
                 target, payload, ..
             } => {
                 if target.is_terminal
-                    && !matches!(payload, TransitionPayload::Expr(e) if results.alternatives(e, None, true).is_ok())
+                    && !matches!(payload, TransitionPayload::Expr(e) if views.results.alternatives(e, None, &aliases, true).is_ok())
                 {
                     targets.insert(target.tag.clone());
                 }
             }
             Exit::Branch { yes, no, .. } => {
-                visit(yes, targets, results);
-                visit(no, targets, results);
+                visit(yes, targets, views, aliases.clone());
+                visit(no, targets, views, aliases);
             }
             Exit::Case { arms, .. } => {
                 for arm in arms {
-                    visit(&arm.body, targets, results);
+                    let mut branch = aliases.clone();
+                    if let Some(name) = arm.binding {
+                        branch.hide(name);
+                    }
+                    visit(&arm.body, targets, views, branch);
                 }
             }
         }
     }
     let mut targets = BTreeSet::new();
-    visit(&machine.initial, &mut targets, results);
+    visit(&machine.initial, &mut targets, views, Aliases::default());
     for reaction in machine.states.iter().flat_map(|s| &s.reactions) {
-        visit(&reaction.body, &mut targets, results);
+        visit(&reaction.body, &mut targets, views, Aliases::default());
     }
     targets
 }
@@ -189,7 +197,7 @@ pub(super) fn read(
     }
     table.results = Results::new(program, enums);
     let omitted = automatic
-        .map(|m| opaque_targets(m, &table.results))
+        .map(|m| opaque_targets(m, &table))
         .unwrap_or_default();
     let mut union = BTreeSet::new();
     for (path, line) in requested {
@@ -256,6 +264,7 @@ impl Views {
     pub(super) fn commit(
         &self,
         payload: &TransitionPayload,
+        aliases: &Aliases,
         leaf: LeafTransition,
         leaves: &mut Vec<LeafTransition>,
     ) -> Result<(), Vec<Diagnostic>> {
@@ -279,7 +288,7 @@ impl Views {
         };
         let choices = self
             .results
-            .alternatives(expr, Some(&leaf.facts.vars), self.automatic)
+            .alternatives(expr, Some(&leaf.facts.vars), aliases, self.automatic)
             .map_err(&unsupported)?;
         for choice in choices {
             if !domain.contains(choice.tag) {

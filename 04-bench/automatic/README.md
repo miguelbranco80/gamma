@@ -454,6 +454,8 @@ A [word guard](../../compiler/src/refine/scalar/induction/words.rs) can make one
 
 Try `enter Done(decide(x))` where `decide` returns the enum. The [exporter](../../compiler/src/codegen_tla/views/returns.rs) follows local helpers, including aliases inside their bodies. The [source check](witness-source.test.mjs) independently asks which constructors can be returned. For `x + x == "ab"` it refutes the requested result even when TLC chose it. For `"aa"` an execution confirms it. The [reply tests](public-answers.test.mjs) compare each immediate and saved decision against the generated code. If one branch merely passes through an arbitrary enum parameter, the terminal loses its automatic constructor projection. A policy requiring the missing projection fails with `E0823`.
 
+The same check works for `let answer = decide(x)` followed by `enter Done(answer)`. The model uses the original value of `x`. Try `node --test 04-bench/automatic/public-answers.test.mjs`. A [test](public-answers.test.mjs) keeps a copy of an earlier answer, flips a reply field, reuses both names and commits the copy. A binding inside a branch can hide a previous result only within that branch.
+
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
 ### Can the running program violate the invariant?

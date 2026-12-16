@@ -2,7 +2,10 @@
 //! then evaluate a path without parsing the generated TLA+ expression.
 use super::numbers::{Fields, Test, Update};
 use super::values::{Bindings, Transfers, Value};
-use super::{views::Views, Diagnostic, LeafTransition};
+use super::{
+    views::{Aliases, Views},
+    Diagnostic, LeafTransition,
+};
 use crate::ast::Expr;
 use crate::decision::{Decision, Exit, Step};
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,6 +103,7 @@ impl PathFacts {
 struct Path {
     facts: PathFacts,
     sends: Vec<String>,
+    aliases: Aliases,
 }
 
 impl Path {
@@ -112,7 +116,7 @@ impl Path {
         (pass, self)
     }
 
-    fn steps(self, steps: &[Step]) -> Vec<Self> {
+    fn steps(self, steps: &[Step], views: Option<&Views>) -> Vec<Self> {
         let mut paths = vec![self];
         for step in steps {
             if let Step::Borrow {
@@ -132,7 +136,13 @@ impl Path {
                     if let Some(name) = binding {
                         pass.facts.vars.bind(name, Value::Unknown);
                     }
-                    for mut result in pass.steps(yes).into_iter().chain(fail.steps(no)) {
+                    // Borrow scopes cannot commit a result and no local
+                    // binding escapes. Keep the outer aliases unchanged.
+                    for mut result in pass
+                        .steps(yes, None)
+                        .into_iter()
+                        .chain(fail.steps(no, None))
+                    {
                         // Keep effects, discard branch-local bindings.
                         result.facts.vars.clone_from(&outer);
                         next.push(result);
@@ -143,6 +153,9 @@ impl Path {
             }
             for path in &mut paths {
                 let flow = &mut path.facts;
+                if let Some(views) = views {
+                    path.aliases.step(views, step, Some(&flow.vars));
+                }
                 match step {
                     Step::Let { name, value, .. } => {
                         let resolved = match flow.vars.eval(value) {
@@ -195,7 +208,7 @@ impl Path {
         leaves: &mut Vec<LeafTransition>,
         views: &Views,
     ) -> Result<(), Vec<Diagnostic>> {
-        for mut path in self.steps(&block.steps) {
+        for mut path in self.steps(&block.steps, views.slot.is_some().then_some(views)) {
             match &block.exit {
                 Exit::Commit {
                     target,
@@ -210,6 +223,7 @@ impl Path {
                     path.facts.moved = path.facts.vars.transfers(payload);
                     views.commit(
                         payload,
+                        &path.aliases,
                         LeafTransition {
                             line: *line,
                             next_state: target.tag.clone(),
@@ -243,6 +257,7 @@ impl Path {
                         let vars = &mut chosen.facts.vars;
                         let guard = Guard::pattern(vars, scrutinee, arm.tag);
                         if let Some(name) = arm.binding {
+                            chosen.aliases.hide(name);
                             let value = match &guard {
                                 Guard::Handle(slot, true) => Value::Handle(slot.clone()),
                                 _ => Value::Unknown,
@@ -268,6 +283,7 @@ pub(super) fn collect(
     Path {
         facts,
         sends: vec![],
+        aliases: Aliases::default(),
     }
     .walk(block, &mut leaves, views)?;
     Ok(leaves)

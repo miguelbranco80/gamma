@@ -87,10 +87,10 @@ impl Plan<'_> {
                 self.join_fields(bit.as_ref(), &yes, &no)
             }
             _ => {
-                // A local helper's checked result carries one Boolean for
+                // A local helper's checked result or a copy carries one Boolean for
                 // each named arm. Require the complete set and use only
                 // those tags, never an opaque payload or a replay sample.
-                if matches!(expr, Expr::Call { module: None, .. }) {
+                if matches!(expr, Expr::Call { module: None, .. } | Expr::Ident { .. }) {
                     let bits = self.witness_value(env, |plan| {
                         let fields = plan.checked(env, expr)?.at("saved");
                         names.iter().map(|name| {

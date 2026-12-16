@@ -347,7 +347,20 @@ impl Plan<'_> {
             self.evaluate_step(route, step, guard);
             match step {
                 Step::Let { name, value, .. } => {
+                    let first = self.q.text_joins.len();
+                    let start = self.q.text_comparisons.len();
                     let mut new = self.value(name, &route.env, value);
+                    // The projected constructor flags travel with aliases.
+                    // Attach any word conditions to the original helper
+                    // evaluation while the caller's inputs are still in scope.
+                    if matches!(self.projection, Projection::Witnesses)
+                        && !self.results.is_empty()
+                        && matches!(value, Expr::Call { module: None, .. })
+                        && self.q.text_joins.len() > first
+                        && new.keys().any(|key| key.strip_prefix(*name).is_some_and(|s| s.starts_with(".#is_")))
+                    {
+                        self.record_words(&route.env, first, start);
+                    }
                     // A Boolean local may hold the guard. Use prior joins
                     // only as a hint to retry an opaque binding in its own
                     // scope. Never export a synthetic string identity.

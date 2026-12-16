@@ -397,13 +397,22 @@ type Reply`)
 
 test("local result helpers retain each immediate and saved reply's constructor", async t => {
   const event = "Desk.check::Found";
-  for (const saved of [false,true]) {
-    const source = saved ? selected
+  for (const saved of [false,true]) for (const copy of [false,true]) {
+    const direct = saved ? selected
       .replace("states v1", "event { Finish }\nstates v1")
       .replace("terminal End", "Saved(Data) terminal End")
       .replace("state Start(s) {", "state Start(s) { ignore Finish")
       .replace("on Desk.check::Found(b) =>", "on Desk.check::Found(b) => enter Saved(b)\n  }\n  state Saved(b) { on Finish =>")
       .replace("Start => Reply", "Start | Saved => Reply") : selected;
+    // Neither shadowing the argument nor rebinding the first result
+    // changes the copy, even when the replacement flips the decision.
+    const source = copy ? direct.replace("enter End(decide(b))", `{
+      let result = decide(b)
+      let first = result
+      let b = b with { ready: !b.ready }
+      let result = decide(b)
+      enter End(first)
+    }`) : direct;
     const { file, g, input, projection, probe } = setup(t,source);
     assert.deepEqual(input.report.inputCoverage.openGuards,[]);
     assert.deepEqual(projection.replyInputs,{[event]:["has_key","ready"]});
@@ -454,4 +463,58 @@ type Reply`).replace("if b { Kept } else { Returned }","decide(b,s.viewResult)")
   const failure = invoke(dir,gamma,["verify",file,"--json"]);
   assert.equal(failure.status,1);
   assert.equal(JSON.parse(failure.stdout).diagnostics[0].code,"E0823");
+});
+
+const scoped = (args,body) => `module Scope
+version 1
+type Verdict = Yes | No
+fn decide(b:Bool) -> Verdict { if b { Yes } else { No } }
+states v1 { terminal End(Verdict) }
+machine Scope(${args}) {
+  init() => {
+    let result = decide(true)
+    ${body}
+  }
+}
+view v1 -> String { End(d) => match d { Yes => "yes" No => "no" } }`;
+
+test("a nested binding cannot overwrite the surrounding result or its sibling branch", async t => {
+  const local = scoped("input:Option<Verdict>",`
+    if let Some(result) = input { let result = decide(false) }
+    enter End(result)`);
+  const { g:outer } = setup(t,local);
+  assert.deepEqual(outer.starts.map(s=>outer.vertices[s.at].visible.v1),["yes"]);
+  const source = scoped("input:Option<Verdict>, flip:Bool",`
+    if let Some(result) = input { let result = decide(false) }
+    if flip { let result = decide(false) enter End(result) }
+    else { enter End(result) }`);
+  const { file, g } = setup(t,source);
+  assert.deepEqual(g.starts.map(s=>g.vertices[s.at].visible.v1).sort(),["no","yes"]);
+  const { bindings:{scopeMachine:m} } = await compile(gamma,file);
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"scope",nowMs:()=>0});
+  t.after(()=>db.close());
+  for (const flip of [false,true]) for (const input of [{tag:"None"},{tag:"Some",value:{tag:"No"}}]) {
+    const id = input.tag + flip;
+    db.createInstance(m,id,{input,flip});
+    assert.equal(db.getState(id).state.value.tag,flip ? "No" : "Yes");
+  }
+});
+
+test("a replacement or match payload hides the old helper instead of publishing a stale result", t => {
+  for (const source of [
+    scoped("input:Verdict","let result = input enter End(result)"),
+    scoped("input:Option<Verdict>",`match input {
+      Some(result) => enter End(result)
+      None => enter End(result)
+    }`),
+    scoped("input:Verdict","let other = dynamic(input) enter End(other)")
+      .replace("states v1","fn dynamic(result:Verdict) -> Verdict { result }\nstates v1"),
+  ]) {
+    const { dir, file, projection } = setup(t,source);
+    assert.equal(projection.viewSlot,null);
+    writeFileSync(file,source+'\ncontract { witness yes: view(v1) == "yes" }');
+    const failure = invoke(dir,gamma,["verify",file,"--json"]);
+    assert.equal(failure.status,1);
+    assert.equal(JSON.parse(failure.stdout).diagnostics[0].code,"E0823");
+  }
 });

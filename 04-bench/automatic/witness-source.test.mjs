@@ -371,8 +371,16 @@ esac
   assert.equal(short.execution.status,"unreplayed");
 });
 
-test("a local enum helper keeps both model choices and the source proof for its guard", async t => {
+for (const copy of [false,true]) test("a local enum helper keeps its choices and guard proof " +
+  (copy ? "through a let alias" : "at the call site"), async t => {
   const { save, dir, json } = fixture(t);
+  const decision = copy ? `{
+    let answer = decide(x)
+    let original = answer
+    let x = "changed"
+    let answer = Accept
+    enter Done(original)
+  }` : "enter Done(decide(x))";
   const source = `module ResultDesk
 version 1
 type Decision = Accept | Reject
@@ -382,7 +390,7 @@ fn decide(x:String) -> Answer {
   if word == "ab" { Reject } else { Accept }
 }
 states v1 { terminal Done(Decision) }
-machine ResultDesk(x:String) { init() => enter Done(decide(x)) }
+machine ResultDesk(x:String) { init() => ${decision} }
 view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }`;
   save("word.policy",'contract { witness reject: view(v1) == "no" }');
   save("reject.gamma",source);

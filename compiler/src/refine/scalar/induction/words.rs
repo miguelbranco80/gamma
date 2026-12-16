@@ -104,10 +104,10 @@ impl Plan<'_> {
         let value = evaluate(self);
         self.text = None;
         let value = value?;
-        if self.q.text_joins.len() == first {
-            return Some(value);
-        }
+        (self.q.text_joins.len() == first || self.record_words(env, first, start)).then_some(value)
+    }
 
+    pub(super) fn record_words(&mut self, env: &Env, first: usize, start: usize) -> bool {
         // Refer only to joins freshly allocated in this test. If the test is
         // skipped, a symbolic join can take a nonliteral ID and a constant
         // join can take its actual value.
@@ -136,7 +136,7 @@ impl Plan<'_> {
             }
             self.word_tests.push(self.q.bind(Kind::Boolean, term));
         }
-        (self.word_tests.len() > before).then_some(value)
+        self.word_tests.len() > before
     }
 }
 
