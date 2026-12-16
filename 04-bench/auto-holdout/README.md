@@ -104,3 +104,16 @@ Use Node 24, Z3, Java and [the verification tools](../../scripts/README.md#tools
 ```
 
 The machine summary omits timestamps, trace ordering, local paths and other incidental details. Inspect `read.txt` and the reports in each output directory to see specific paths. The [CI replay](replay.test.mjs) checks that the program and adapter edits still produce all frozen observations with the current implementation.
+
+## Repairing the checklist
+
+From the root with a built compiler and the same tools, run the [regression checks](checklist.test.mjs).
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/checklist.gamma
+node --test 04-bench/auto-holdout/checklist.test.mjs 04-bench/automatic/booleans.test.mjs
+```
+
+Four snapshots and eight possible steps are sufficient for this checklist. The model keeps the number of pending reads and the saved flag. A yes followed by `stay` leaves one answer due. Replacing `stay` with `enter` cancels the second read. The resulting deadlock happens with the flag set. Entering `Cleared` immediately instead lowers the required number of `Listed` answers from two to one. Comparison shows the missing request as well. These are properties of the program that the owner can judge without writing any assertions.
+
+After repairing the projection and the comparison, we reran all 40 pairs. Fourteen controls passed, reversing the checklist queue changed the first request, both intentional changes differed and both malformed programs were rejected. Four runnable failures produced deadlocks. Seventeen more had different behavior. An observed difference can be useful even when the verifier has no basis for calling it wrong. This is a second pass over a known set.

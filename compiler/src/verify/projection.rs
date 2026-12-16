@@ -9,6 +9,7 @@ use crate::{
     },
     json::string,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub(super) struct Projection {
@@ -16,6 +17,7 @@ pub(super) struct Projection {
     views: Views,
     flags: Vec<String>,
     saved: Vec<Counter>,
+    bits: BTreeMap<String, BTreeSet<String>>,
     sent: Vec<Counter>,
     cutoff: Option<(String, std::collections::BTreeSet<String>)>,
     pub independent: Vec<String>,
@@ -119,6 +121,15 @@ impl Projection {
         let list = |ops: &std::collections::BTreeSet<String>| {
             ops.iter().map(|s| string(s)).collect::<Vec<_>>().join(",")
         };
+        let bits: BTreeMap<_, _> = m
+            .booleans
+            .active
+            .iter()
+            .map(|(slot, states)| (slot.key(), states.clone()))
+            .collect();
+        let saved_bits = map(bits
+            .iter()
+            .map(|(key, states)| format!("{}:[{}]", string(key), list(states))));
         let table = map(m.views.answers.iter().map(|(path, values)| {
             let entries = map(values.iter().map(|(tag, answer)| {
                 let value = match answer {
@@ -141,7 +152,7 @@ impl Projection {
             .flat_map(|(e, f)| [format!("{e}.{f}=false"), format!("{e}.{f}=true")])
             .collect();
         let data = format!(
-            r#"{{"views":{table},"replyFlags":{selections},"sent":{},"savedNumbers":{},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{"views":{table},"replyFlags":{selections},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),
@@ -158,6 +169,7 @@ impl Projection {
             data,
             views: m.views.clone(),
             flags,
+            bits,
             saved,
             sent,
             cutoff,
@@ -181,6 +193,13 @@ impl Projection {
             Answer::Literal(value) => Some(public(value)),
             Answer::Cases(cases) => Some(public(cases.get(self.variant(s)?)?)),
         }
+    }
+
+    fn active_bits<'a>(&'a self, s: &'a State) -> impl Iterator<Item = (&'a str, Option<bool>)> {
+        self.bits
+            .iter()
+            .filter(|(_, states)| states.contains(&s.tag))
+            .map(|(key, _)| (key.as_str(), s.bits.get(key).copied().flatten()))
     }
 
     pub fn readings(&self, step: &Trace) -> String {
@@ -224,6 +243,13 @@ impl Projection {
             }));
             fields.push_str(&format!(r#","views":{entries}"#));
         }
+        if !self.bits.is_empty() {
+            let bits = map(self.active_bits(s).map(|(key, value)| {
+                let bit = value.map_or_else(|| "null".to_owned(), |b| b.to_string());
+                format!("{}:{bit}", string(key))
+            }));
+            fields.push_str(&format!(r#","savedBooleans":{bits}"#));
+        }
         for (key, counters, values) in [
             ("savedNumbers", &self.saved, &s.numbers),
             ("sent", &self.sent, &s.sent),
@@ -247,6 +273,11 @@ impl Projection {
             .saved
             .iter()
             .filter_map(|c| c.display(c.name.clone(), s.numbers.get(&c.variable)));
+        let bits = self.active_bits(s).map(|(key, value)| {
+            let name = key.strip_prefix("field_").unwrap_or(key);
+            let value = value.map_or_else(|| "unknown".to_owned(), |b| b.to_string());
+            format!("{name}={value}")
+        });
         let sent = self
             .sent
             .iter()
@@ -283,6 +314,7 @@ impl Projection {
                 Some(format!("seen({event} where {field} == {b})"))
             });
         saved
+            .chain(bits)
             .chain(views)
             .chain(reply)
             .chain(flags)

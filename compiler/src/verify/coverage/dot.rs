@@ -19,6 +19,7 @@ pub(in crate::verify) struct State {
     pub timer: Option<u8>,
     pub sent: BTreeMap<String, u64>,
     pub numbers: BTreeMap<String, u64>,
+    pub bits: BTreeMap<String, Option<bool>>,
 }
 
 fn quoted(s: &str) -> Option<String> {
@@ -88,6 +89,7 @@ impl State {
         let mut slots = BTreeMap::new();
         let mut sent = BTreeMap::new();
         let mut numbers = BTreeMap::new();
+        let mut bits = BTreeMap::new();
         for (&key, &value) in &fields {
             if let Some(name) = key.strip_prefix("lin_") {
                 handles.insert(name.to_owned(), flag(key)?);
@@ -95,6 +97,16 @@ impl State {
                 slots.insert(name.to_owned(), quoted(value)?);
             } else if key.starts_with("sent_") {
                 sent.insert(key.into(), value.parse().ok()?);
+            } else if let Some(name) = key.strip_prefix("bit_") {
+                bits.insert(
+                    name.into(),
+                    match value {
+                        "0" => Some(false),
+                        "1" => Some(true),
+                        "2" => None,
+                        _ => return None,
+                    },
+                );
             } else if let Some(name) = key.strip_prefix("num_") {
                 numbers.insert(name.into(), value.parse().ok()?);
             } else if !matches!(
@@ -146,6 +158,7 @@ impl State {
             required,
             sent,
             numbers,
+            bits,
             tag: quoted(fields.get("state")?)?,
             pending,
             queue: items(fields.get("deferred")?, "<<", ">>")?,

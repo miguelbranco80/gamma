@@ -13,9 +13,29 @@ const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, o
 const defaults = { depth: 32, limit: 6000, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
 const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+// Compare only known Boolean facts against the actual generated state.
+// No projected branch or update supplies the executable values.
+function saved(value) {
+  if (typeof value === "boolean") return { value };
+  const bits = {};
+  if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) if (typeof v === "boolean") bits["field_" + k] = v;
+  }
+  return bits;
+}
+
+// The model preserves Gamma spelling. Executed state records use the
+// TypeScript field spelling. Only the latter elides underscores.
+function savedName(slot) {
+  if (!slot.startsWith("field_")) return slot;
+  return "field_" + slot.slice(6).replace(/_+([^_]?)/g, (_, c) => c.toUpperCase());
+}
+
 function follow(g, from, taken, edgeIds) {
+  const matches = vertex => vertex.tag === taken.state &&
+    Object.entries(vertex.bits).every(([name, b]) => taken.bits[savedName(name)] === b);
   if (taken.start) {
-    return taken.state === g.vertices[g.start].tag && eq(taken.sends, [...g.initial].sort()) ? [g.start] : [];
+    return matches(g.vertices[g.start]) && eq(taken.sends, [...g.initial].sort()) ? [g.start] : [];
   }
   const now = new Set(from);
   const after = new Set();
@@ -29,7 +49,7 @@ function follow(g, from, taken, edgeIds) {
       if (edge.label === "TerminalStutter") continue;
       if (edge.event !== taken.event || before.replay !== taken.replay) continue;
       if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
-      if (g.vertices[edge.dst].tag !== taken.state || !eq([...edge.sends].sort(), taken.sends)) continue;
+      if (!matches(g.vertices[edge.dst]) || !eq([...edge.sends].sort(), taken.sends)) continue;
       after.add(edge.dst);
       edgeIds.add(index);
     }
@@ -50,7 +70,7 @@ function detail(p, old, input) {
       commands.push({ kind: t.operation, payload: t.subject, local: true });
     }
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
-      replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
+      bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
   });
   // Count handled replies, excluding ignored inputs. A real attempt is
   // looked up before retirement, independently of the field-flow pass.
@@ -184,7 +204,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {

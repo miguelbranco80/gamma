@@ -1,5 +1,6 @@
 //! Compute effects from the pre-render branch table. This catches a
 //! wrong TLA+ update, but still trusts branch extraction from decisions.
+mod booleans;
 use super::{Input, Problem, State, TlaOutput};
 use crate::ast::Program;
 use crate::codegen_tla::numbers::{Test, Update};
@@ -134,6 +135,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || !same_requests(start.sends.clone(), s)
         || !counted(m, None, s, &start.sends)
         || !numbers(m, None, s, Some(start))
+        || !booleans::update(m, None, s, Some(start))
         || !resources(m, None, s, Some(start))
         || !tags(m, None, s, Some(start))
         || m.renewals.is_empty() != s.retry_turns.is_none()
@@ -260,6 +262,9 @@ pub(super) fn step<'m>(
     if !resources(m, Some(s), next, action) {
         return Err(error("resource presence"));
     }
+    if !booleans::update(m, Some(s), next, action) {
+        return Err(error("saved Boolean"));
+    }
     if !numbers(m, Some(s), next, action) {
         return Err(error("numeric update"));
     }
@@ -329,6 +334,7 @@ pub(super) fn alternatives(
             Guard::Handle(f, required) => s.handles.get(f) == Some(required),
             Guard::Tag(f, tag, yes) => s.slots.get(f).is_some_and(|v| (v == tag) == *yes),
             Guard::Number(t, _) => guard(m, s, t),
+            Guard::Boolean(t, want, _) => booleans::evaluate(Some(s), t).is_none_or(|b| b == *want),
             Guard::Open(_) => true,
         });
         if node.steps.contains_key(label.as_str()) != expected {
@@ -342,6 +348,9 @@ pub(super) fn alternatives(
             for g in &r.guards {
                 match g {
                     Guard::Open(line) => {
+                        open.insert(*line);
+                    }
+                    Guard::Boolean(t, _, line) if booleans::evaluate(Some(s), t).is_none() => {
                         open.insert(*line);
                     }
                     Guard::Number(t, line) if s.numbers[&t.field] > m.numbers.caps[&t.field] => {

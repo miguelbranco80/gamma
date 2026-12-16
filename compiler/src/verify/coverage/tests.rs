@@ -1,3 +1,4 @@
+mod boolean_mutants;
 mod policy_mutants;
 use super::*;
 use crate::{
@@ -58,6 +59,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         timer: Some(1),
         sent: Default::default(),
         numbers: Default::default(),
+        bits: Default::default(),
         past: None,
         cutoff_turn: None,
         replay: false,
@@ -121,6 +123,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 fn mutate_exported_relation() {
     policy_mutants::check_projection();
     counted_reads();
+    boolean_mutants::audit();
     deferred_timers();
     branch_loss();
     reply_bits();

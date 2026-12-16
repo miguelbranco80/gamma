@@ -1,4 +1,5 @@
 mod attempts;
+pub(crate) mod booleans;
 mod clock;
 mod counts;
 mod history;
@@ -56,6 +57,7 @@ pub struct TlaOutput {
     pub deferred_timers: bool,
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
+    pub booleans: booleans::Booleans,
     pub resources: resources::Resources,
     pub slots: Vec<String>,
     pub renewals: BTreeSet<String>,
@@ -202,7 +204,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
 
     let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots)?;
     let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
-        vars: Bindings::reaction(state, patterns, cur_sv, &user_enums, &linear_types),
+        vars: Bindings::reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
     let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
@@ -256,6 +258,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         return Err(errors);
     }
     let renewals = &attempts.turns;
+    memory.booleans.collect(&groups);
     let clock = clock::Clock::analyze(cur_sv, &init_leaves[0], &mut groups);
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::FairCall { operation, line } = item {
@@ -297,6 +300,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     if clock.turns { var_names.push("cutoffTurn".into()); }
     if memory.active() { var_names.push("recent".into()); }
     var_names.extend(memory.counts.counters().map(|(_,name,_)| name));
+    var_names.extend(memory.booleans.variables());
     var_names.extend(memory.numbers.caps.keys().map(|f| format!("num_{f}")));
     if !renewals.is_empty() { var_names.push("retryTurns".into()); }
     let slot_fields: Vec<String> = enum_slots.keys().cloned().collect();
@@ -311,6 +315,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let _ = writeln!(tla, "EXTENDS FiniteSets, Naturals, Sequences\n");
 
     memory.numbers.definitions(&mut tla);
+    memory.booleans.definitions(&mut tla);
     let _ = writeln!(tla, "VARIABLES");
     for (idx, v) in var_names.iter().enumerate() {
         let sep = if idx + 1 < var_names.len() { "," } else { "" };
@@ -419,6 +424,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn \\in BOOLEAN"); }
     memory.counts.types(&mut tla);
     memory.numbers.types(&mut tla);
+    memory.booleans.types(&mut tla);
     for sf in &slot_fields {
         let _ = writeln!(tla, "  /\\ slot_{} \\in Slot_{}_Values", sf, sf);
     }
@@ -444,6 +450,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     timers.init(&mut tla, &init_leaf.next_state);
     memory.counts.init(&mut tla, &init_leaf.sent_ops);
     memory.numbers.emit(&mut tla, &init_leaf.facts.fields, true);
+    memory.booleans.emit(&mut tla, init_leaf, true);
     let _ = writeln!(tla, "  /\\ seen = {{}}");
     if memory.active() {
         let _ = writeln!(tla, "  /\\ recent = {{}}");
@@ -734,7 +741,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let timer_turns = timers.tracked();
     Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns, deferred_timers,
-        views, flags: memory.replies.fields, counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
+        views, flags: memory.replies.fields, counts: memory.counts, numbers: memory.numbers,
+        booleans: memory.booleans, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
 // A still-deferred item keeps its position but does not block later eligible items.
@@ -842,11 +850,15 @@ fn emit_action(
     timers.step(out, from_state, ev_key, matches!(delivery, Delivery::Replay { .. }), leaf);
     memory.counts.step(out, &leaf.sent_ops);
     if matches!(delivery, Delivery::Ignored) {
+        for name in memory.booleans.variables() {
+            let _ = writeln!(out, "  /\\ UNCHANGED {name}");
+        }
         for field in memory.numbers.caps.keys() {
             let _ = writeln!(out, "  /\\ UNCHANGED num_{field}");
         }
     } else {
         memory.numbers.emit(out, &leaf.facts.fields, false);
+        memory.booleans.emit(out, leaf, false);
     }
     if matches!(delivery, Delivery::Ignored) {
         if memory.active() {

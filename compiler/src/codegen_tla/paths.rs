@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) enum Guard {
     Clock(String, bool, usize),
     Number(Test, usize),
+    Boolean(super::booleans::Term, bool, usize),
     Handle(String, bool),
     Tag(String, String, bool),
     // This test depends on data outside the model. Both paths are needed.
@@ -22,6 +23,7 @@ impl Guard {
         match value {
             Value::Expired(field, past) => Self::Clock(field, past, test.line()),
             Value::Test(n) => Self::Number(n, test.line()),
+            Value::Bit(b) => Self::Boolean(b, true, test.line()),
             _ => Self::Open(test.line()),
         }
     }
@@ -42,7 +44,10 @@ impl Guard {
 
     fn opposite(mut self) -> Self {
         match &mut self {
-            Self::Clock(_, b, _) | Self::Handle(_, b) | Self::Tag(_, _, b) => *b = !*b,
+            Self::Clock(_, b, _)
+            | Self::Boolean(_, b, _)
+            | Self::Handle(_, b)
+            | Self::Tag(_, _, b) => *b = !*b,
             Self::Number(t, _) => t.negated = !t.negated,
             Self::Open(_) => {}
         }
@@ -54,6 +59,7 @@ impl Guard {
         Some(match self {
             Self::Clock(_, past, _) => format!("{}past_safe_until", signed(*past)),
             Self::Number(t, _) => t.guard(),
+            Self::Boolean(t, yes, _) => format!("({} /= {})", t.render(), u8::from(!*yes)),
             Self::Handle(f, live) => format!("{}lin_{f}", signed(*live)),
             Self::Tag(f, tag, yes) => {
                 format!("slot_{f} {} \"{tag}\"", if *yes { "=" } else { "/=" })

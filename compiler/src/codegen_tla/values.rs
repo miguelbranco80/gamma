@@ -1,5 +1,6 @@
 //! Which values can be read back from the control projection? A field
 //! spelling alone is never enough. Follow the lexical binding of its base.
+use super::booleans::{self, Slot, Term};
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,7 @@ pub(super) enum Value {
     // through local aliases but is never inferred from a saved field.
     Reply(String, bool),
     Flag(bool),
+    Bit(Term),
     Field(String),
     Literal(u64),
     Increment(String, u64),
@@ -29,6 +31,7 @@ pub(super) enum Value {
 pub(super) struct Bindings {
     names: BTreeMap<String, Value>,
     enums: BTreeSet<String>,
+    booleans: BTreeSet<Slot>,
     handles: BTreeSet<String>,
     direct: BTreeSet<String>,
     carriers: BTreeMap<String, Transfers>,
@@ -51,6 +54,7 @@ impl Transfers {
 
 impl Bindings {
     pub fn reaction(
+        program: &Program,
         state: &StateBlock,
         patterns: &[EventPattern],
         schema: &StateVersionDecl,
@@ -73,6 +77,16 @@ impl Bindings {
             .iter()
             .find(|v| v.tag == state.state_tag)
             .map(|v| &v.payload);
+        if let Some(data) = payload {
+            vars.booleans = booleans::schema(program, data);
+            if let Some(name) = &state.binding {
+                if vars.booleans.contains(&Slot::Scalar)
+                    && vars.names.get(name) == Some(&Value::Saved)
+                {
+                    vars.bind(name, Value::Bit(Term::Read(Slot::Scalar)));
+                }
+            }
+        }
         if let Some(VariantPayload::Fields(fields)) = payload {
             for f in fields {
                 if enums.contains_key(&f.ty.name) {
@@ -194,12 +208,23 @@ impl Bindings {
             Expr::Ident { name, .. } if name == "now" => Now,
             Expr::Ident { name, .. } => self.names.get(name).cloned().unwrap_or(Unknown),
             Expr::Field { base, field, .. } => match self.eval(base) {
+                Saved if self.booleans.contains(&Slot::Field(field.clone())) => {
+                    Bit(Term::Read(Slot::Field(field.clone())))
+                }
                 Saved => Field(field.clone()),
+                Record(fields) => match fields.boolean(&Slot::Field(field.clone())) {
+                    Term::Constant(b) => Flag(b),
+                    Term::Unknown => Unknown,
+                    Term::Read(ref slot) if !self.booleans.contains(slot) => Unknown,
+                    term => Bit(term),
+                },
                 Reply(name, value) if &name == field => Flag(value),
                 _ => Unknown,
             },
             Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {
                 Flag(b) => Flag(!b),
+                Bit(Term::Not(t)) => Bit(*t),
+                Bit(t) => Bit(Term::Not(Box::new(t))),
                 Expired(field, polarity) => Expired(field, !polarity),
                 Test(mut t) => {
                     t.negated = !t.negated;
@@ -207,20 +232,24 @@ impl Bindings {
                 }
                 _ => Unknown,
             },
-            Expr::BinOp { op, lhs, rhs, .. } => match (self.eval(lhs), op.as_str(), self.eval(rhs))
-            {
-                (Flag(a), "==", Flag(b)) => Flag(a == b),
-                (Flag(a), "!=", Flag(b)) => Flag(a != b),
-                (Flag(a), "&&", Flag(b)) => Flag(a && b),
-                (Flag(a), "||", Flag(b)) => Flag(a || b),
-                (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
-                (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
-                (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),
-                (Now, "+", Literal(k)) | (Literal(k), "+", Now) => After(k),
-                (Now, ">=", Field(f)) | (Field(f), "<=", Now) => Expired(f, true),
-                (Now, "<", Field(f)) | (Field(f), ">", Now) => Expired(f, false),
-                _ => Unknown,
-            },
+            Expr::BinOp { op, lhs, rhs, .. } => {
+                if let Some(b) = booleans::reflexive(lhs, op, rhs) {
+                    return Flag(b);
+                }
+                match (self.eval(lhs), op.as_str(), self.eval(rhs)) {
+                    (Flag(a), "==", Flag(b)) => Flag(a == b),
+                    (Flag(a), "!=", Flag(b)) => Flag(a != b),
+                    (Flag(a), "&&", Flag(b)) => Flag(a && b),
+                    (Flag(a), "||", Flag(b)) => Flag(a || b),
+                    (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
+                    (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
+                    (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),
+                    (Now, "+", Literal(k)) | (Literal(k), "+", Now) => After(k),
+                    (Now, ">=", Field(f)) | (Field(f), "<=", Now) => Expired(f, true),
+                    (Now, "<", Field(f)) | (Field(f), ">", Now) => Expired(f, false),
+                    (a, op, b) => Term::combine(a, op, b),
+                }
+            }
             _ => Unknown,
         }
     }

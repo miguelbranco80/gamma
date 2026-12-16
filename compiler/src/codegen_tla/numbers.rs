@@ -1,6 +1,7 @@
 //! Preserve small comparisons on saved fields. For each selected field,
 //! use exact values through the greatest tested literal, a saturated value
 //! above it and a separate unknown. Unknown leaves both branches open.
+use super::booleans::{Slot, Term};
 use super::values::{Bindings, Value};
 use crate::ast::{Expr, TransitionPayload};
 use std::collections::BTreeMap;
@@ -52,6 +53,7 @@ impl Test {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Update {
     Constant(u64),
+    Boolean(Term),
     Increment(String, u64),
     After(u64),
     Bound(usize),
@@ -62,6 +64,8 @@ impl From<Value> for Update {
     fn from(value: Value) -> Self {
         match value {
             Value::Literal(n) => Self::Constant(n),
+            Value::Flag(b) => Self::Boolean(Term::Constant(b)),
+            Value::Bit(term) => Self::Boolean(term),
             Value::Field(f) => Self::Increment(f, 0),
             Value::Increment(f, n) => Self::Increment(f, n),
             Value::Now => Self::After(0),
@@ -75,6 +79,7 @@ impl From<Value> for Update {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Fields {
     inherit: bool,
+    scalar: Option<Term>,
     changes: BTreeMap<String, Update>,
 }
 
@@ -86,6 +91,14 @@ impl Fields {
                 ..Self::default()
             },
             Value::Record(fields) => fields,
+            Value::Bit(t) => Self {
+                scalar: Some(t),
+                ..Self::default()
+            },
+            Value::Flag(b) => Self {
+                scalar: Some(Term::Constant(b)),
+                ..Self::default()
+            },
             _ => Self::default(),
         }
     }
@@ -102,6 +115,19 @@ impl Fields {
             TransitionPayload::Unit => Self::default(),
             TransitionPayload::Expr(expr) => Self::from(env.eval(expr)),
             TransitionPayload::Fields(items) => Self::default().set(env, items),
+        }
+    }
+
+    // The old record is inherited only when explicitly copied.
+    // An opaque or missing write never means "retain the previous bit".
+    pub(crate) fn boolean(&self, slot: &Slot) -> Term {
+        let Slot::Field(key) = slot else {
+            return self.scalar.clone().unwrap_or(Term::Unknown);
+        };
+        match self.changes.get(key) {
+            Some(Update::Boolean(t)) => t.clone(),
+            None if self.inherit => Term::Read(slot.clone()),
+            _ => Term::Unknown,
         }
     }
 

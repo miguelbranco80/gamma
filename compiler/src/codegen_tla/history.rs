@@ -14,6 +14,7 @@ pub(super) struct History {
     pub(super) counts: super::counts::Counts,
     pub(super) copies: super::outbox::Copies,
     pub(super) numbers: super::numbers::Numbers,
+    pub(super) booleans: super::booleans::Booleans,
 }
 
 pub(super) fn label(event: &str, reset: &str) -> String {

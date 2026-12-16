@@ -237,7 +237,15 @@ export function graph(input, limits) {
     const queue = fields.get("deferred");
     assert.match(queue, /^<<(?:"[\w.]+"(?:,\s*"[\w.]+")*)?>>$/, "unknown deferred queue");
     const deferred = JSON.parse("[" + queue.slice(2, -2) + "]");
-    nodes.set(fp, { fp, tag, pending, replay: replay === "TRUE", deferred });
+    // Read the concrete bits from TLC. Unknown and inactive slots (2)
+    // cannot be used to rule out an execution.
+    const bits = {};
+    for (const [name, value] of fields) if (name.startsWith("bit_")) {
+      assert.match(name, /^bit_(?:value|field_\w+)$/);
+      assert.match(value, /^[012]$/);
+      if (value !== "2") bits[name.slice(4)] = value === "1";
+    }
+    nodes.set(fp, { fp, tag, pending, replay: replay === "TRUE", deferred, bits });
   }
   assert.equal(nodes.size, counts.states, "DOT state count");
   assert.equal(arcs.length, counts.edges, "DOT edge count");
