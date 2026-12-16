@@ -130,7 +130,7 @@ async function review(files, recover) {
   }
   if (model?.timers.length || model?.operations.some(o => o.maxPending > 1) ||
       model?.operations.filter(o => !o.local).length > 1 || e.current.diagnostics.some(d => ["E0807", "E0804"].includes(d.code))) {
-    e.orders = await orderSamples(compiler, candidate);
+    e.orders = await orderSamples(compiler, candidate, out && join(out,"current"));
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);

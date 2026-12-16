@@ -23,8 +23,11 @@ for (const name of names) {
     assert.ok(["changed","failed"].includes(pair.status), name+" "+pair.status);
   }
   const orders = single.evidence.orders?.explored;
+  const orderCheck = single.evidence.orders?.orderCheck?.checks?.[0]?.status ?? "-";
+  if (["rareorder","hiddenorder"].includes(name)) assert.equal(orderCheck,"different");
+  if (["safe","same"].includes(name)) assert.equal(orderCheck,"proved");
   results.push({ edit:name, single:single.status, pair:pair?.status ?? "-",
-    incorrect:played.bad, orderChanges:played.races, sampled:orders?.compared ?? "-", found:orders?.different ?? "-" });
+    incorrect:played.bad, orderChanges:played.races, sampled:orders?.compared ?? "-", sampleDiff:orders?.different ?? "-", orderCheck });
 }
 console.table(results);
 assert.equal(report("safe","policy").status,"bounded");

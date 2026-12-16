@@ -6,6 +6,7 @@ import { same, requireThat } from "./load.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { delta } from "./compare.mjs";
+import { orderReplies } from "./order-replies.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 
 const bounds = {
@@ -66,7 +67,7 @@ function plan(p, explored, gaps) {
     const state = frame.state.tag;
     for (const pair of proposals(frame, inputs)) {
       const key = JSON.stringify([state, ...pair.map(t => t.event.kind)]);
-      const proposal = { path, state, pair };
+      const proposal = { path, state, pair, frame };
       if (first.has(key)) more.push(proposal);
       else first.set(key, proposal);
       if (++explored.proposals === bounds.proposals) { gaps.add("proposals"); break outer; }
@@ -126,7 +127,7 @@ function* followups(p, a, b, gaps) {
   }
 }
 
-export function replay(p, { path, state, pair }, reverse, followup) {
+export function replay(p, { path, state, pair, inspect }, reverse, followup) {
   return scriptedRun(p, async run => {
     for (const input of path) {
       const { steps } = await run.step(input);
@@ -170,6 +171,7 @@ export function replay(p, { path, state, pair }, reverse, followup) {
       common, outcome, steps, calls: run.calls.slice(common.calls.length),
       frame: outcome.done ? undefined : storedFrame(run, pair[0].atMs, pending),
     };
+    inspect?.(run,original);
     if (!followup) return original;
 
     requireThat(same(original, followup.expected), "The pair changed during follow-up replay");
@@ -190,7 +192,7 @@ export function replay(p, { path, state, pair }, reverse, followup) {
   }, { startMs: path[0]?.atMs ?? 0 });
 }
 
-export async function orderSamples(compiler, file) {
+export async function orderSamples(compiler, file, out) {
   const explored = { prefixes: 0, tried: 0, proposals: 0, compared: 0, skipped: 0, different: 0,
     followups: 0, skippedFollowups: 0, differentFollowups: 0 };
   const result = {
@@ -204,18 +206,24 @@ export async function orderSamples(compiler, file) {
   try {
     const p = await enforcedProgram(compiler, file);
     requireThat(!p.machine.local, "A bound local peer is needed for order replay.");
-    const scripts = plan(p, explored, gaps);
-    if (!scripts.length) return { ...result, status: "unreached", gaps: [...gaps] };
+    let scripts, sampleError;
+    try { scripts = plan(p, explored, gaps); }
+    catch (e) {
+      if (!e.message.startsWith("No valid sample for ")) throw e;
+      gaps.add("missing typed samples");
+      sampleError = e;
+      scripts = [];
+    }
     const plain = await enforcedProgram(compiler, file, p);
     const reported = new Set(), later = [];
-    function record({ state, pair, path }, a, b, change, followup) {
+    function record({ state, pair, path, source }, a, b, change, followup) {
       const key = JSON.stringify([state, change.path, ...pair.map(t => t.event.kind).sort(), followup?.event.kind]);
       if (reported.has(key)) return;
       reported.add(key);
       if (result.differences.length === bounds.differences) { gaps.add("differences"); return; }
       result.differences.push({
         state, atMs: pair[0].atMs, kind: pair.map(t => eventType(t.event)).join("-"), path,
-        calls: a.common.calls, change, before: a.steps, after: b.steps, ...(followup && { followup }),
+        calls: a.common.calls, change, before: a.steps, after: b.steps, ...(followup && { followup }), ...(source && {source}),
         outcomes: [a.outcome, b.outcome], furtherCalls: [a.calls, b.calls], replayed: true,
       });
     }
@@ -263,7 +271,10 @@ export async function orderSamples(compiler, file) {
         });
       }
     }
-    result.status = explored.compared ? "sampled" : "unreached";
+    const check = await orderReplies(compiler,file,plain,scripts,replay,result,record,out);
+    if (check) result.orderCheck = check;
+    if (sampleError && !check?.explored.compared) throw sampleError;
+    result.status = explored.compared || check?.explored.compared ? "sampled" : "unreached";
   } catch (e) { result.error = e.message; }
   return { ...result, gaps: [...gaps] };
 }

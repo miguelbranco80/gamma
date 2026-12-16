@@ -369,3 +369,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 300. [What did CI require?](2026-12-16-require-an-example.md) let one existing question require a committed answer and keep failed searches visible.
 301. [Which timer fired?](2026-12-16-which-timer-fired.md) compare the example script to the actual input on every committed step.
 302. [A late alarm can strand the worker](2026-12-16-late-alarm.md) solve the conditions of a proposed stop and reproduce the actual empty queue.
+303. [What happens if the other reply arrives first?](2026-12-16-rare-reply-orders.md) solve for a pair of readings that expose a change of margin.

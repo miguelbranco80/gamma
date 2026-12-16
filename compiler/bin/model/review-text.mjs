@@ -33,6 +33,12 @@ function loop(ex) {
 function printOrders(orders) {
   if (!orders) return;
   if (orders.error) console.log("  Could not test simultaneous events.", orders.error);
+  if (orders.orderCheck?.error) console.log("  Reply order check unavailable.", orders.orderCheck.error);
+  const fixed = orders.orderCheck?.checks.find(c=>c.status==="proved");
+  if (fixed) {
+    console.log("  Proved the same terminal state and fields in either order for",fixed.events.join(" and "));
+    console.log("    Same start, both replies commit at one instant, no intervening inputs. Excludes timeouts and intermediate views.");
+  }
   const label = step => step.event.kind + (step.event.attemptId ? " #" + step.event.attemptId : "");
   const rank = d => d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0
     : d.change.path.startsWith("requests[") ? 2 : 1;
@@ -44,6 +50,7 @@ function printOrders(orders) {
   for (const d of orders.differences.toSorted((a, b) => rank(a) - rank(b)).slice(0, 1)) {
     const [a, b] = d.before.map(label);
     console.log("  Order matters at", duration(d.atMs), "in", d.state + " for", d.change.path);
+    if (d.source==="replyOrder") console.log("    Source-guided replies",d.before.map(s=>label(s)+" "+value(s.event.payload)).join(", "));
     if (d.followup) console.log("    Observations match after the pair. Both then receive", label(d.followup), "at", duration(d.followup.atMs));
     console.log("   ", a, "first gives", value(d.change.before), suffix(d.outcomes[0]));
     console.log("   ", b, "first gives", value(d.change.after), suffix(d.outcomes[1]));
