@@ -5,6 +5,7 @@
 mod ambient;
 mod evaluations;
 mod expressions;
+mod observations;
 mod returns;
 mod snapshots;
 mod text;
@@ -137,6 +138,7 @@ fn name(e: &Expr) -> Option<String> {
 struct Plan<'a> {
     p: &'a Program,
     results: &'a BTreeMap<String, Vec<String>>,
+    observe: bool,
     q: Query,
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
@@ -379,8 +381,9 @@ impl Plan<'_> {
                 {
                     updates.extend(self.returned_bits(names, &r.env, value, 0));
                 }
+                let observed = self.observation(&target.tag, &updates);
                 routes.push(format!(
-                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]}}"#,
+                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]{observed}}}"#,
                     string(&target.tag),
                     string(&and(&r.tests)),
                     terms(&updates),
@@ -485,6 +488,19 @@ pub(crate) fn witness_plan(
     label: &str,
     results: &BTreeMap<String, Vec<String>>,
 ) -> Check<String> {
+    build(module, label, results, false)
+}
+
+pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {
+    build(module, label, &BTreeMap::new(), true)
+}
+
+fn build(
+    module: &Module,
+    label: &str,
+    results: &BTreeMap<String, Vec<String>>,
+    observe: bool,
+) -> Check<String> {
     let p = module.program;
     let machine = module.machine.as_ref().ok_or("Expected a machine")?;
     let version = p
@@ -509,6 +525,7 @@ pub(crate) fn witness_plan(
     let fresh = || Plan {
         p,
         results,
+        observe,
         q: Query::default(),
         rows: vec![],
         gaps: Default::default(),

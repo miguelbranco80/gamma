@@ -229,9 +229,14 @@ fn main() {
                 }
             }
         }
-        "__induction-plan" | "__exchange-plan" => {
+        "__induction-plan" | "__exchange-plan" | "__observation-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
-            match refine::induction_plan(&module, label) {
+            let plan = if cmd == "__observation-plan" {
+                refine::observation_plan
+            } else {
+                refine::induction_plan
+            };
+            match plan(&module, label) {
                 Ok(text) if cmd == "__exchange-plan" => {
                     let machine = module.machine.as_ref().expect("plan needs a machine");
                     let terms = verify::exchange_terms(machine, module.program);

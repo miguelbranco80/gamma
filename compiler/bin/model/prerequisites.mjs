@@ -49,17 +49,20 @@ function compress(facts, known) {
 
 // A relation about a payload must establish that the payload exists.
 // An absent constructor has no number, string or inner tag to inspect.
-function requirement(vars,f) {
+export function activePayload(vars,keys,claim) {
   const selected = new Set();
-  for (const k of [f.a,f.b,f.plus]) if (typeof k === "string") {
+  for (const k of keys) if (typeof k === "string") {
     for (const part of k.matchAll(/\.#(Some|Ok|Err)(?=\.|$)/g)) {
       const test = vars[k.slice(0,part.index) + (part[1] === "Some" ? ".#isSome" : ".#isOk")];
       if (!test) return "false";
       selected.add(part[1] === "Err" ? "(not " + test + ")" : test);
     }
   }
-  const claim = holds(vars,f);
   return selected.size ? and([...selected,claim]) : claim;
+}
+
+function requirement(vars,f) {
+  return activePayload(vars,[f.a,f.b,f.plus],holds(vars,f));
 }
 
 function groups(model) {

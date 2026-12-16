@@ -4,6 +4,7 @@
 import { ContractError } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { comparePath } from "./bound-replay-store.mjs";
+import { namedExample } from "./example-values.mjs";
 import { decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat } from "./load.mjs";
@@ -94,15 +95,32 @@ export async function sourcePair(compiler,files,e) {
   if (e.compatibility?.status !== "compatible" || e.proof?.status !== "unverified" || e.search?.change ||
       e.boundReplay?.trials.some(t => t.change) || e.previousExpressions?.firstFailure || e.currentExpressions?.firstFailure ||
       e.currentInduction?.status !== "proved" || e.previousInduction?.status !== "proved") return;
-  const gaps = new Set(), tried = new Set();
+  const tried = new Set();
+  const base = await search(compiler,files,e,tried,false);
+  if (base.change) return base;
+  const visible = await search(compiler,files,e,tried,true);
+  if (!visible) return base;
+  const { change, programs, explored, gaps, status, error, firstRejection } = visible;
+  base.views = { explored, gaps, status, error, firstRejection };
+  if (change) {
+    base.change = { ...change, guidance:"public view" };
+    base.programs = programs;
+    base.status = "changed";
+  } else if (status==="sampled" && base.status==="no-replay") base.status = status;
+  return base;
+}
+
+async function search(compiler,files,e,tried,views) {
+  const gaps = new Set();
   const explored = { pairs:0, targets:0, paths:0, satisfiable:0, assignments:0, decisions:0,
     rejected:0, guarded:0, replays:0, completed:0 };
   const result = { status:"unverified", bounds, explored,
     scope:"Two fresh SQLite runs with guards, identical inputs and simulated replies. No live upgrades or actual recipients.",
-    limits:"Scalar fields, control changes and request arguments guide the search. Private states may differ. Misses give no proof of equivalence." };
+    limits:"Scalar fields, control changes and request arguments guide the search. Also try a separate search for public views under the same limits. Private states may differ. Misses give no proof of equivalence." };
   try {
-    const plans = files.map((file,i) => inductionPlan(compiler,file,(i ? e.currentInduction : e.previousInduction).digest));
-    const { plan,targets } = product(...plans,explored,gaps,bounds);
+    const plans = files.map((file,i) => inductionPlan(compiler,file,(i ? e.currentInduction : e.previousInduction).digest,{views}));
+    if (views && plans.some(p=>!p.handlers.some(h=>h.routes.some(r=>r.views)))) return;
+    const { plan,targets } = product(...plans,explored,gaps,bounds,{views});
     let versions;
     for (const choice of proposals(plan,targets,result,gaps)) {
       if (!versions) {
@@ -116,7 +134,11 @@ export async function sourcePair(compiler,files,e) {
         result.programs = versions.map(p => p.info);
       }
       const change = await replay(...versions,choice,result,gaps,tried);
-      if (change) { result.change = change; break; }
+      if (change) {
+        const named = views && await namedExample(...versions,change,explored,bounds,plans[1]);
+        result.change = named ? { ...named, target:change.target, queryDigest:change.queryDigest } : change;
+        break;
+      }
       if (explored.decisions >= bounds.decisions || explored.replays >= bounds.replays) { gaps.add("execution budget"); break; }
     }
     result.status = result.change ? "changed" : explored.completed ? "sampled" : "no-replay";

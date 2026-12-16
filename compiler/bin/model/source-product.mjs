@@ -3,6 +3,7 @@
 // Keep two separate stores of saved values, even after tag changes.
 // Omitted terms can make a prefix infeasible. Only replay is evidence.
 import { and, or } from "./induction-logic.mjs";
+import { activePayload } from "./prerequisites.mjs";
 import { requireThat } from "./load.mjs";
 
 const old = term => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + "0" + n);
@@ -46,7 +47,7 @@ function shared(a, b, translate, gaps) {
   return h;
 }
 
-function difference(a, b, x, y, translate, gaps) {
+function difference(a, b, x, y, translate, gaps, views) {
   function fields(prev, next, shape, other) {
     const diffs = [];
     for (const [k,v] of Object.entries(prev)) {
@@ -54,9 +55,23 @@ function difference(a, b, x, y, translate, gaps) {
         gaps.add("unmatched fields");
         continue;
       }
-      diffs.push(neq(translate(v,shape[k]), next[k]));
+      const differs = neq(translate(v,shape[k]), next[k]);
+      if (k.includes("#")) {
+        // Inactive payload variables are arbitrary on each side.
+        // Ask separately about the tag and only compare live values.
+        diffs.push(and([old(activePayload(prev,[k],"true")),activePayload(next,[k],differs)]));
+      } else diffs.push(differs);
     }
     return diffs;
+  }
+  // Run this as a separate search. A changed private score can be
+  // invisible to every caller. A partial view projection should never
+  // displace the original questions about state and issued work.
+  if (views) {
+    if (!a.views || !b.views) return;
+    const visible = fields(a.views.fields,b.views.fields,a.views.shape,b.views.shape);
+    if (visible.length) return { rank:0, test:or(visible) };
+    return;
   }
   const effects = [];
   if (a.entered && b.entered && x.alarms !== y.alarms) effects.push("true");
@@ -88,7 +103,7 @@ function difference(a, b, x, y, translate, gaps) {
   return { rank: effects.length ? 0 : terminal ? 1 : 2, test: or([...effects,...values]) };
 }
 
-export function product(a,b,explored,gaps,bounds) {
+export function product(a,b,explored,gaps,bounds,{views=false}={}) {
   const { strings, translate } = atoms(a.strings,b.strings,bounds.literals);
   const smt = b.smt + old(a.smt);
   const states = p => new Map(p.states.map(s => {
@@ -110,7 +125,7 @@ export function product(a,b,explored,gaps,bounds) {
         if (explored.pairs >= bounds.pairs) { gaps.add("pairs"); break outer; }
         explored.pairs++;
         const when = and([old(u.when),v.when]), to = pair(u.to,v.to);
-        const d = difference(u,v,prev.get(u.to),next.get(v.to),translate,gaps);
+        const d = difference(u,v,prev.get(u.to),next.get(v.to),translate,gaps,views);
         const updates = { ...v.updates,...side(u.updates) };
         size += when.length + h.domain.length + h.valid.length + (d?.test.length ?? 0) + JSON.stringify(updates).length;
         requireThat(size < bounds.bytes, "Source product too large");
