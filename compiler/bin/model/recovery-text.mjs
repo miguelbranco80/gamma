@@ -68,6 +68,20 @@ function printExtra(report) {
   const sent = added.filter(x=>x.cut.endsWith("-write") || x.cut==="read-in-flight");
   console.log("  Earlier replies reached",added.length,added.length===1 ? "extra crash point." : "extra crash points.",
     "Interrupted", [...new Set(sent.map(x=>x.operation))].join(", ") + ".");
+  const clip = s => s.length > 135 ? s.slice(0,134) + "…" : s;
+  for (const {operation,atMs,safeUntilMs,results} of report.discovery.replyPaths.timed ?? []) {
+    if (!results.length) continue;
+    const first = report.cases[results[0].caseIndex];
+    console.log(" ",first.kind,"handed off",operation,"at",atMs,"ms · cutoff",safeUntilMs,"ms.");
+    for (const {caseIndex,changed,caller} of results) {
+      const {saved,prefix} = report.cases[caseIndex];
+      const call = prefix.find(t=>t.send===operation);
+      const settled = saved.settled.some(s=>s.attemptId===call.attemptId && s.claimGen===call.claimGen);
+      const what = caller ? caller+" before reply ·" : changed ? "Changed "+changed+" only ·" : "Simulated";
+      console.log("   ",what,clip(withValue(call.reply.tag,call.reply.value)),"→",clip(showOutcome(saved)),
+        ...(settled ? [] : ["(reply ignored)"]));
+    }
+  }
 }
 
 // A comparison within one cold image. Group by the actual state and
@@ -132,7 +146,8 @@ export function describeRecovery(report) {
       before ? "· accepted once after rollback, ignored after commit" : "· ignored after commit");
   }
   const settled = cuts("pump-committed").flatMap(c => c.recovery.checks.map(v => v.event.kind));
-  if (settled.length) console.log("  Already committed, ignored on replay ·", [...new Set(settled)].join(", "));
+  if (settled.length) console.log(report.discovery?.replyPaths?.timed ? "  Ignored on replay ·" :
+    "  Already committed, ignored on replay ·", [...new Set(settled)].join(", "));
   for (const c of cuts("read-in-flight")) {
     const gen = c.recovery.checks[0]?.activeGeneration;
     console.log(" ", c.state, "·", c.kind, "·", gen

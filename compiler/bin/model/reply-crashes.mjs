@@ -4,6 +4,7 @@
 import { sameValue } from "../../../runtime/src/index.ts";
 import { answerFields } from "./answer-replay.mjs";
 import { hash, requireThat } from "./load.mjs";
+import { timedCrashes } from "./recovery-timers.mjs";
 import { session } from "./recovery.mjs";
 
 const key = c=>JSON.stringify([c.cut,c.state,c.kind.split("::")[0]]);
@@ -70,16 +71,12 @@ export async function extraCrashes(compiler,file,p,cases,bounds,gaps) {
   for (const c of cases) if (interrupt(c)) missing.delete(c.kind);
   if (!missing.size) return;
   const evidence = await answerFields(compiler,file,p.digest);
-  if (!evidence) return;
-  requireThat(evidence.status!=="disagreement","Reply example disagreed with execution during crash discovery");
-  if (evidence.status!=="analyzed") {
-    gaps.add("No additional confirmed reply paths for "+[...missing].join(", "));
-    return;
-  }
-  requireThat(evidence.digest===p.digest,"Source changed during additional crash discovery");
+  requireThat(evidence?.status!=="disagreement","Reply example disagreed with execution during crash discovery");
+  const replies = evidence?.status==="analyzed" && evidence.traces;
+  if (replies) requireThat(evidence.digest===p.digest,"Source changed during additional crash discovery");
   const seen = new Set(cases.map(key)), extra = [];
   const audit = {missing:[...missing],tried:0,matched:0,starts:[],added:[]};
-  for (const [id,sample] of evidence.traces.entries()) {
+  for (const [id,sample] of (replies || []).entries()) {
     if (!missing.has(sample.call.kind)) continue;
     audit.tried++;
     const script = actions(p,sample,bounds);
@@ -103,5 +100,7 @@ export async function extraCrashes(compiler,file,p,cases,bounds,gaps) {
     cases.push(t);
     audit.added.push({caseIndex:cases.length-1,operation:t.kind,cut:t.cut});
   }
-  return audit;
+  await timedCrashes(compiler,file,p,cases,bounds,gaps,missing,audit);
+  if (!replies && evidence && missing.size) gaps.add("No additional confirmed reply paths for "+[...missing].join(", "));
+  if (replies || audit.timed) return audit;
 }

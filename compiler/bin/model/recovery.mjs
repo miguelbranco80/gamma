@@ -1,5 +1,6 @@
 // The search chooses inputs. Only the real runner takes a transition,
 // allocates an attempt, chooses work or delivers UncertainCrash.
+import { setImmediate } from "node:timers/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ContractError, createRunner, sameValue, SqliteGammaStore } from "../../../runtime/src/index.ts";
@@ -189,6 +190,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     async execSend(claim) {
       metadata.check(db, claim);
       const { instanceId, kind, payload, attemptId, claimGen, readonly, timeoutMs, safeUntilMs } = claim;
+      if (round.hold && attemptId !== round.confirmed.attemptId) {
+        // A confirmed prefix only answered one read. Keep its companions
+        // reserved in the real pump, without inventing any answer.
+        requireThat(readonly && claimGen === 1, "Expected a fresh sibling read");
+        trace.push({ atMs: now, send: kind, payload, attemptId, claimGen, readonly, timeoutMs, safeUntilMs, repeat: false });
+        return (round.hold.pending ??= Promise.withResolvers()).promise;
+      }
       // Between reclaim and the new reply, an old read still has the
       // correct attempt ID. Only its generation is stale.
       if (stale && instanceId === restart.claim.instanceId && attemptId === stale.attemptId) {
@@ -238,6 +246,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       if (round.echo) sent.nestedEcho = true;
       trace.push(sent);
       if (!readonly) hit?.("after-write", at);
+      if (round.during) {
+        requireThat(!readonly && round.calls.length === 1 && p.layout.events[round.during.kind] === null,
+          "Expected one write and a caller without a payload");
+        trace.push({ atMs:now, input:round.during });
+        const result = runner.dispatch(id,round.during);
+        requireThat(result.accepted && !result.duplicate, "Intervening caller was rejected");
+      }
       sent.reply = reply;
       if (hit && queue) round.beforeReply = snapshot();
       return reply;
@@ -347,7 +362,38 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       "Expected exactly one Writer assignment for the queued call");
     return batch;
   }
-  async function apply(action) {
+  // The first pump can still be waiting for sibling reads when a
+  // second pump fires the timer and claims its write in that same round.
+  async function timed({ prefix, during, ...action }) {
+    const { confirmed, reply, timer } = prefix;
+    const { work, timers, buffered } = saved();
+    requireThat(!restart && !p.writer && now===0, "Expected a fresh start for timed handoff");
+    if (buffered || !work.length || timers.length!==1 || !same(timers[0],timer) ||
+        timer.dueAtMs!==action.atMs || action.atMs<=0 || !work.every(w=>
+          w.readonly && w.status==="Pending" && (w.safeUntilMs==null || w.safeUntilMs>0) &&
+          w.timeoutMs>(w.attemptId===confirmed.attemptId ? 0 : action.atMs)))
+      throw new Unsupported("Different reads or timer before the timed handoff");
+    const hold = {}, stop = new Error("End of timed prefix");
+    round = { hold, confirmed, script:[reply], calls:[], instanceId:id };
+    let failure;
+    const pending = runner.pump(id).catch(e=>{ if (e!==stop) failure = e; });
+    try {
+      await setImmediate();
+      const next = saved();
+      requireThat(round.calls.length===1 && round.calls[0].seen && next.settled.length===1,
+        "Expected one read settlement before the timed handoff");
+      if (next.buffered || !same(next.timers,timers) || next.work.length!==work.length-1 ||
+          !next.work.every(w=>w.readonly && w.status==="Dispatched" && w.claimGen===1))
+        throw new Unsupported("Other work intervened before the timed handoff");
+      return await apply(action,during);
+    } finally {
+      hold.pending?.reject(stop);
+      await pending;
+      if (failure) throw failure;
+    }
+  }
+  async function apply(action,during) {
+    if (action.prefix) return timed(action);
     now = action.atMs;
     const target = action.instanceId ?? id;
     const state = last.get(target);
@@ -379,7 +425,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
 
     const due = store.findDueTimers(target, now);
     round = { script: action.replies ?? [], calls: [], instanceId: target,
-      echo:action.echo, receipt:action.receipt, confirmed:action.confirmed };
+      echo:action.echo, receipt:action.receipt, confirmed:action.confirmed, during };
     const recovering = stale && target === restart.claim.instanceId;
     const start = trace.length;
     const stats = await driver(target).pump(target);
@@ -409,8 +455,18 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       if (db.prepare("SELECT 1 FROM timers WHERE instance_id=? AND timer_id=? AND status='Fired'").get(target, timerId))
         delivered.push({ kind: name, timerId, payload: { at: dueAtMs } });
     }
+    // A caller can cancel the dispatched write. In that case repeat
+    // the stale answer on reboot as well as the committed caller.
+    if (round.during) {
+      const [call] = round.calls;
+      requireThat(stats.intentsDispatched===1 && stats.timersFired===1 && !stats.abandonedRecovered &&
+        !stats.intentsExpired && (call.seen || db.prepare(
+          "SELECT 1 FROM outbox WHERE instance_id=? AND attempt_id=? AND status='Cancelled'").get(id,call.event.attemptId)),
+        "Intervening caller left a write unsettled");
+      delivered.push(round.during);
+    }
     for (const { event } of round.calls) {
-      if (db.prepare("SELECT 1 FROM outbox WHERE instance_id=? AND attempt_id=? AND status='Settled'").get(target, event.attemptId))
+      if (round.during || db.prepare("SELECT 1 FROM outbox WHERE instance_id=? AND attempt_id=? AND status='Settled'").get(target, event.attemptId))
         delivered.push(event);
     }
     if (delivered.length) hit?.(round.verified ? "local-committed" : "pump-committed",

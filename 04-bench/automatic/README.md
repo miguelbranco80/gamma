@@ -1194,6 +1194,15 @@ Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`
 
 The original sampler has first choice of all 20 cases. For any missing read or write the additional pass can try up to 24 histories of at most eight events. It needs a single machine, no buffered input or due timers, and one pending call per reply with its first claim at the time of delivery. An observed response helps find the crash. The simulated service can answer differently after restart.
 
+[One additional schedule](recovery-timers.test.mjs) can hold other reads before their timeouts. It answers one read at time zero and fires the only timer at its due time. That must leave one write and no other work at handoff. The worker repeats the exact checkpoints in a separate process. Spare positions can change one reply field or insert the first payload-free caller between a recipient commit and the reply. Failed or missing proposals cannot establish what a service would do.
+
+```sh
+compiler/bin/gamma recover 04-bench/auto-holdout/dispatch/dispatch.gamma
+node --test 04-bench/automatic/recovery-timers.test.mjs
+```
+
+The original print desk went from 11 to 16 actual process kills with 20 ignored redeliveries and 144 body comparisons. A changed order number in the booking receipt led to CheckWithPress. The [desk releases](../auto-holdout/dispatch/README.md) include a version that still reports Reserved and another that reports Withdrawn after the shop recorded the job.
+
 ### Can the worker accept a matching receipt after a crash?
 
 ```sh

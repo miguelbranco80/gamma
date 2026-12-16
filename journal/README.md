@@ -450,3 +450,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 381. [Which original ticket did the reply close?](2026-12-16-which-original-ticket.md) the same handoff and answer can close different original tickets, even when every field agrees.
 382. [From quote to booking](2026-12-16-from-quote-to-booking.md) a second search finds both missing answers in every print desk version.
 383. [The whole selected quote](2026-12-16-the-whole-selected-quote.md) three more equivalences from comparing the chosen arm and every field in it.
+384. [The other read is still out](2026-12-16-the-other-read-is-still-out.md) five more interruptions at a booking, including a late withdrawal and a changed order.
