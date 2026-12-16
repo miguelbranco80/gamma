@@ -27,7 +27,7 @@ export async function compareGuards(compiler,files,e,out) {
   e.guardAdmission = report;
   const issued = guardProvenance(compiler,files,report,out);
   if (issued) e.guardProvenance = issued;
-  const histories = await guardHistories(compiler,files,report);
+  const histories = await guardHistories(compiler,files,report,issued);
   checkIssued(issued,histories);
   if (histories) e.guardHistories = histories;
 }

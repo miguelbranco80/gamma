@@ -406,3 +406,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 337. [What did the recovered Writer accept?](2026-12-16-which-receipt-after-restart.md) compare conditional source results with the exact reply that reached each instance.
 338. [Which track would the producer see?](2026-12-16-two-tracks-in-one-break.md) use the displayed result to look for an input and run that input on both builds.
 339. [Did we ever send that request?](2026-12-16-the-requests-we-issued.md) distinguish a restriction on the wire from a rejection of work the previous code issued.
+340. [What if the first rejected request is impossible?](2026-12-16-the-other-rejected-request.md) try an input consistent with the previous code before abandoning a restart example.

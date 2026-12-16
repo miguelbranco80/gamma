@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
-import { admission } from "./guard-evidence.mjs";
+import { admission, checkLossProposal } from "./guard-evidence.mjs";
 import { requireThat, same } from "./load.mjs";
 import { examples } from "./sample-values.mjs";
 import { program, session } from "./upgrade-store.mjs";
@@ -50,7 +50,6 @@ async function prefixFor(p, target, gaps) {
       gaps.add("Old launch or input rejected");
     } finally { run.close(); }
   }
-  gaps.add("No exact old request in bounded search for " + target.operation);
 }
 
 function snapshot(store) {
@@ -143,7 +142,7 @@ async function trial(dir, pair, target, found, claimed, gaps) {
     before: before.outcome, after: after.outcome };
 }
 
-export async function guardHistories(compiler, files, evidence) {
+export async function guardHistories(compiler, files, evidence, provenance) {
   if (evidence?.status !== "loss") return;
   const gaps = new Set();
   const report = {
@@ -156,9 +155,11 @@ export async function guardHistories(compiler, files, evidence) {
     requireThat(same(pair.map(p => p.info.digest), evidence.digests), "Build changed before guard history");
     requireThat(pair.every(p => !p.machine.local), "A local port requires a paired workflow");
     const targets = evidence.checks.filter(c => c.status === "loss");
+    const hints = provenance?.status==="analyzed" && same(provenance.digests,evidence.digests) ? provenance.checks : [];
     if (targets.length > bounds.targets) gaps.add("Target limit");
     const deadline = performance.now() + 5000;
-    for (const target of targets.slice(0, bounds.targets)) {
+    for (const original of targets.slice(0, bounds.targets)) {
+      let target = original;
       if (performance.now() > deadline) { gaps.add("Time limit"); break; }
       requireThat((target.lost.result?.tag ?? null) === target.reply && target.lost.before.accepted &&
         !target.lost.after.accepted, "Mismatched guard loss");
@@ -166,14 +167,24 @@ export async function guardHistories(compiler, files, evidence) {
         gaps.add("Synthetic response " + target.reply);
         continue;
       }
-      const found = await prefixFor(pair[0], target, gaps);
-      if (!found) continue;
+      let found = await prefixFor(pair[0], target, gaps);
+      if (!found && performance.now()<deadline) {
+        const hint = hints.find(c=>c.operation===target.operation && c.reply===target.reply);
+        if (hint?.proposal) try {
+          const lost = checkLossProposal(pair,target,hint.proposal);
+          if (!same(lost,original.lost)) {
+            target = {...original,lost};
+            found = await prefixFor(pair[0],target,gaps);
+          }
+        } catch { gaps.add("The alternate request did not reproduce a rejection for "+target.operation); }
+      }
+      if (!found) { gaps.add("No exact old request in bounded search for " + target.operation); continue; }
       for (const claimed of [false, true]) {
         const attempt = () => trial(mkdtempSync(join(root, "trial-")), pair, target, found, claimed, gaps);
         try {
           const witness = await attempt();
           requireThat(same(witness, await attempt()), "Could not repeat exchange history");
-          report.witnesses.push({ ...witness, replayed: true });
+          report.witnesses.push({ ...witness, replayed: true, ...(target!==original && {fromOldEquations:true}) });
         } catch (error) { gaps.add(error.message); }
       }
     }

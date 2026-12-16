@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, same, wireKey } from "./load.mjs";
+import { model } from "./solver-values.mjs";
 
 const wire = name=>name.split(".").slice(1).map(wireKey).join(".");
 const primitive = t=>t==="String" ? "string" : t==="Bool" ? "boolean" :
@@ -76,6 +77,18 @@ function equations(plan,{operation,readonly,query}) {
   return { lines,fields,assertions,strings:env.strings };
 }
 
+// Free append results need not correspond to an executable string.
+// Try the old tree on these concrete arguments. This is a test input,
+// never part of the universal query or evidence of an actual call.
+function proposedText(term,values) {
+  const [op,a,b]=term;
+  if (op==="arg") return values["context."+term.slice(1).join(".")];
+  if (op==="lit") return a;
+  if (op!=="+") return;
+  const x=proposedText(a,values), y=proposedText(b,values);
+  if (typeof x==="string" && typeof y==="string" && x.length+y.length<=8192) return x+y;
+}
+
 function check(plan,target,dir,index,deadline) {
   const {operation,reply,query} = target;
   const row = {operation,reply,status:"open"};
@@ -99,7 +112,21 @@ function check(plan,target,dir,index,deadline) {
     requireThat(answers.length===2 && answers.every(x=>x==="sat"||x==="unsat"),"Incomplete solver result");
     row.answers={previous:answers[0],lost:answers[1]};
     if (answers[0]!=="sat") row.reason="Empty old domain under the equations";
-    else if (answers[1]==="sat") row.reason="The old equations still allow a rejected exchange";
+    else if (answers[1]==="sat") {
+      row.reason="The old equations still allow a rejected exchange";
+      // A search hint only. Even a tuple matching every known equation
+      // must pass both generated protocols and a real old history check.
+      if (performance.now()<deadline) try {
+        const ids=query.variables.map(v=>v.id).join(" ");
+        const r=invoke("z3",["-in","-smt2","-T:2"],script+"(get-value ("+ids+"))\n").replaceAll("\r","");
+        requireThat(r.startsWith("sat\nsat\n"),"Inconsistent proposal query");
+        row.proposal=model({...query,strings},r.slice(8));
+        for (const {field,term} of fields) if (term[0]==="+") {
+          const value=proposedText(term,row.proposal);
+          if (value!==undefined) row.proposal["request."+field]=value;
+        }
+      } catch (error) { row.proposalError=error.message; }
+    }
     else row.status="preserved";
   } catch(error) { row.status="unverified"; row.reason=error.message; }
   return row;

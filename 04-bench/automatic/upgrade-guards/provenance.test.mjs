@@ -29,7 +29,7 @@ async function compare(files,out) {
   const report = guardProvenance(gamma,files,raw,out);
   assert.deepEqual(raw,original);
   assert.equal(report.status,"analyzed",report.error);
-  return {raw,checks:report.checks};
+  return {raw,checks:report.checks,proof:report};
 }
 
 test("Reserve narrows the old protocol but must accept all three old requests, including retries",async t=>{
@@ -141,4 +141,71 @@ test("the release review distinguishes the old program from the old protocol",t=
   checkIssued(proof,{witnesses:[{operation,reply}]});
   assert.equal(proof.status,"disagreement");
   assert.match(proof.error,/contradicts/);
+});
+
+test("a different rejected tuple can reproduce on both copies of a real old request", async t=>{
+  for (const [type,value,predicate] of [
+    ["String","work_id",'sent == work_id && sent != "rare"'],
+    ["Int","work_id","sent == work_id && work_id + 1 != work_id"],
+    ["String",'"A" + work_id','sent == "B" + work_id'],
+  ]) {
+    const source = machine(type,value);
+    const files = [file(t,source),file(t,source+guard(predicate))];
+    const {raw,proof} = structuredClone(await compare(files));
+    assert.equal(proof.checks[0].status,"open");
+    // Force one real protocol difference that the old machine never
+    // generates, regardless of which satisfying tuple Z3 returned first.
+    const lost = raw.checks[0].lost;
+    lost.context.workId = type==="Int" ? 0 : "other";
+    lost.request.jobId = type==="Int" ? 1 : "different";
+    assert.equal((await guardHistories(gamma,files,raw)).status,"unverified");
+    const report = await guardHistories(gamma,files,raw,proof);
+    assert.equal(report.status,"changed",JSON.stringify(report));
+    assert.deepEqual(report.witnesses.map(w=>w.command.status),["Pending","Dispatched"]);
+    for (const w of report.witnesses) {
+      assert(w.fromOldEquations && w.replayed && w.before.accepted && !w.after.accepted);
+      const v = w.command.payload.jobId;
+      if (type==="Int") { assert.equal(v,Number.MAX_SAFE_INTEGER); assert.equal(w.after.error,"ArithmeticError"); }
+      else if (value==="work_id") assert.equal(v,"rare");
+      else assert.equal(v,"A"+w.context.workId);
+    }
+    proof.digests[1]="stale";
+    assert.equal((await guardHistories(gamma,files,raw,proof)).status,"unverified");
+  }
+});
+
+test("a proposal for a possible reply still needs direct admission and actual delivery", async t=>{
+  const source = machine("String","work_id");
+  const rule = 'contract { enforce keep on Desk.find::Found(sent, answer) => sent == work_id && answer != "rare" }';
+  const files = [file(t,source),file(t,source+rule)];
+  const {raw,proof} = structuredClone(await compare(files));
+  const target = raw.checks.find(c=>c.reply);
+  target.lost.context.workId="other";
+  target.lost.request.jobId="different";
+  const report = await guardHistories(gamma,files,raw,proof);
+  assert.equal(report.status,"changed",JSON.stringify(report));
+  for (const w of report.witnesses) {
+    assert(w.fromOldEquations && w.replayed);
+    assert.equal(w.event.payload,"rare");
+    assert.equal(w.event.attemptId,w.command.attemptId);
+  }
+  proof.checks[0].proposal["reply.value"]="accepted";
+  assert.deepEqual((await guardHistories(gamma,files,raw,proof)).witnesses,[]);
+});
+
+test("the public review actually opens the one excluded request",t=>{
+  const source=machine("String","work_id");
+  const previous=file(t,source),dir=resolve(previous,"..");
+  const next=file(t,source+guard('sent == work_id && sent != "rare"'));
+  const p=invoke(dir,gamma,["review",previous,next,"--out","proof"]);
+  const {status,evidence:e}=JSON.parse(readFileSync(join(dir,"proof/report.json")));
+  assert.equal(status,"changed",p.stdout);
+  assert.equal(e.guardProvenance.checks[0].status,"open");
+  assert.deepEqual(e.guardHistories.witnesses.map(w=>w.command.status),["Pending","Dispatched"]);
+  for (const w of e.guardHistories.witnesses) {
+    assert.equal(w.command.payload.jobId,"rare");
+    assert.equal(w.context.workId,"rare");
+    assert.equal(w.before.accepted,true);
+    assert.equal(w.after.accepted,false);
+  }
 });
