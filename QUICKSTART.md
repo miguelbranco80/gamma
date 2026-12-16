@@ -290,6 +290,8 @@ With [TLC installed](scripts/README.md#tools), run [`gamma review file.gamma`](c
 
 An event handler can update two balances and still [leave a customer stuck](04-bench/automatic/README.md#what-if-the-amounts-keep-moving). Review can find an idle order with `cash + credit < due` and prove that no sequence of calls can leave that state, queue work or set a timer.
 
+A view can promise [a condition on a whole record](04-bench/automatic/README.md#does-the-whole-record-meet-the-promise). For `type Ordered = Range where self.low <= self.high`, returning a pair of perfectly valid integers in reverse order can fail. Review checks the condition after any field updates.
+
 A view checks the type it promises, including [inherited limits](04-bench/automatic/README.md#what-did-the-store-check-before-commit). A saved `Option<Cents>` may be `None`. For `Some` the store already checked the amount. Review distinguishes a read after a fresh commit from a read of an arbitrary snapshot.
 
 When several outcomes end in one state, check [what the caller sees](04-bench/automatic/README.md#what-will-the-caller-actually-see). In the Git publisher both `Published` and `Conflict` finish in `Returned`. Review compares supported fields on one matching model path for each committed result. Fields missing from the projection remain open.

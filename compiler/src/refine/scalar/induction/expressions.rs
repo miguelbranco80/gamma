@@ -1,7 +1,7 @@
 //! Pure expressions inside a decision. Keep the cost of evaluating a
 //! value separate from its projections. Reading one field, ignoring an
 //! argument, or selecting a constant result cannot erase eager work.
-use super::{and, clear, copy, name, record, variants, Env, Kind, Plan, Value};
+use super::{aliases, and, clear, copy, name, variants, Env, Kind, Plan, Value};
 use crate::ast::{Expr, ExprMatchArm, Program, TransitionPayload, TypeRef, VariantPayload};
 use crate::codegen_ts::to_camel;
 mod equality;
@@ -126,11 +126,15 @@ impl Plan<'_> {
                 Some(ite(bit, &field("#Ok", ok)?, &field("#Err", err)?))
             }
             (name, []) => {
-                if let Some(schema) = record(p, name) {
-                    let checks = schema
+                if let Some(row) = aliases::record(p, name) {
+                    let mut checks = row
+                        .base
                         .iter()
                         .map(|f| field(&f.name, &f.ty))
                         .collect::<Option<Vec<_>>>()?;
+                    if row.refined() {
+                        checks.push(row.check(&mut self.q, fields, key)?);
+                    }
                     Some(and(&checks))
                 } else if let Some(arms) = variants::named(p, name) {
                     let mut checks = Vec::new();

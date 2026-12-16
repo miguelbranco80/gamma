@@ -1,10 +1,7 @@
 //! The destination determines which refinements the protocol checks.
 //! A let can hold a record until commit. An update can repair an invalid
 //! field before anything observes it.
-use super::{
-    aliases, evaluations::Target,
-    expressions, record, variants, Env, Plan,
-};
+use super::{aliases, evaluations::Target, expressions, variants, Env, Plan};
 use crate::ast::{Expr, ExternalOp, Program, ReplyVariant, TypeRef, VariantPayload};
 
 pub(super) fn local_types<'a>(p: &'a Program, key: &str) -> Option<(&'a TypeRef, &'a TypeRef)> {
@@ -41,6 +38,28 @@ pub(super) fn local_types<'a>(p: &'a Program, key: &str) -> Option<(&'a TypeRef,
     None
 }
 
+enum Rule<'a> {
+    Scalar(&'a str),
+    Record(aliases::Record<'a>),
+}
+
+fn members<'a>(
+    p: &'a Program,
+    row: aliases::Record<'a>,
+    path: &str,
+    work: &mut usize,
+    out: &mut Vec<(String, Rule<'a>)>,
+) -> Option<()> {
+    for field in row.base {
+        needed(p, &field.ty, &format!("{path}.{}", field.name), work, out)?;
+    }
+    // Updating a member replaces its check but never the record's rule.
+    if row.refined() {
+        out.push((path.to_string(), Rule::Record(row)));
+    }
+    Some(())
+}
+
 // Walk the actual schema, independently of the projection budget.
 // A missing coordinate in the symbolic environment means unsupported.
 // Even a completely missing subtree must be visible in the inventory.
@@ -49,7 +68,7 @@ fn needed<'a>(
     ty: &'a TypeRef,
     path: &str,
     work: &mut usize,
-    out: &mut Vec<(String, &'a str)>,
+    out: &mut Vec<(String, Rule<'a>)>,
 ) -> Option<()> {
     *work = work.checked_sub(1)?;
     match (ty.name.as_str(), ty.args.as_slice()) {
@@ -60,14 +79,12 @@ fn needed<'a>(
         }
         (name, []) if aliases::kind(p, name).is_ok() => {
             if aliases::narrow(p, name) {
-                out.push((path.to_string(), name));
+                out.push((path.to_string(), Rule::Scalar(name)));
             }
         }
         (name, []) => {
-            if let Some(fields) = record(p, name) {
-                for field in fields {
-                    needed(p, &field.ty, &format!("{path}.{}", field.name), work, out)?;
-                }
+            if let Some(row) = aliases::record(p, name) {
+                members(p, row, path, work, out)?;
             } else if let Some(choices) = variants::named(p, name) {
                 // Keep every obligation even if the projection budget
                 // could not represent the tag or its payload.
@@ -136,6 +153,8 @@ impl Plan<'_> {
         let complete = match target {
             Target::Checked(ty) if checked_result(p, e, ty) => return,
             Target::Checked(ty) => needed(p, ty, ROOT, &mut budget, &mut leaves),
+            Target::Refined(name) => aliases::record(p, name)
+                .and_then(|row| members(p, row, ROOT, &mut budget, &mut leaves)),
             Target::Fields(fs) => fs.iter().try_for_each(|f| {
                 needed(
                     p,
@@ -163,19 +182,17 @@ impl Plan<'_> {
             return;
         }
         let values = self.value(ROOT, env, e);
-        for (key, name) in leaves {
+        for (key, rule) in leaves {
             if expressions::absent(&values, &key) {
                 continue;
             }
-            let path = key[ROOT.len()..]
-                .replace(".#as_", ".")
-                .replace(".#", ".");
+            let path = key[ROOT.len()..].replace(".#as_", ".").replace(".#", ".");
             let label = format!("{label}{path}");
             let test = variants::active(&values, &key);
-            let safe = test
-                .as_ref()
-                .and_then(|_| values.get(&key))
-                .and_then(|v| self.q.admitted(p, name, v).ok());
+            let safe = test.as_ref().and_then(|_| match rule {
+                Rule::Scalar(name) => self.q.admitted(p, name, values.get(&key)?).ok(),
+                Rule::Record(row) => row.check(&mut self.q, &values, &key),
+            });
             let cond = test
                 .map(|t| format!("(and {when} {t})"))
                 .unwrap_or_else(|| when.into());

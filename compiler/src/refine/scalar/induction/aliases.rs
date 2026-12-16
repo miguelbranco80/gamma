@@ -1,26 +1,24 @@
 //! The storage protocol checks the primitive and *every* refinement
-//! along a chain of scalar aliases. Preserve that distinction between
+//! along a chain of aliases. Preserve that distinction between
 //! arbitrary primitive inputs and a value admitted by the protocol.
-//! Replacement and guard equivalence retain their own, narrower domains.
-use super::{and, Check, Kind, Query, Value};
-use crate::ast::{Expr, Program, TypeDecl};
+//! Replacement and guard equivalence retain their own input domains.
+use super::{and, copy, Check, Env, Kind, Query, Value};
+use crate::ast::{Expr, FieldDecl, Program, TypeDecl};
 
-struct Chain<'a> {
-    base: &'a str,
+pub(super) struct Chain<'a, T> {
+    pub(super) base: T,
     predicates: Vec<(&'a Program, &'a Expr)>,
 }
 
-fn chain<'a>(mut p: &'a Program, mut name: &'a str) -> Option<Chain<'a>> {
+fn follow<'a, T>(
+    mut p: &'a Program,
+    mut name: &'a str,
+    resolve: impl Fn(&'a Program, &'a str) -> Option<T>,
+) -> Option<Chain<'a, T>> {
     let mut predicates = vec![];
     for _ in 0..=12 {
-        if matches!(
-            name,
-            "String" | "Int" | "Nat" | "Bool" | "Instant" | "Duration" | "AttemptId"
-        ) {
-            return Some(Chain {
-                base: name,
-                predicates,
-            });
+        if let Some(base) = resolve(p, name) {
+            return Some(Chain { base, predicates });
         }
         let mut aliases = std::iter::once(p)
             .chain(&p.imported_modules)
@@ -44,6 +42,65 @@ fn chain<'a>(mut p: &'a Program, mut name: &'a str) -> Option<Chain<'a>> {
         p = owner;
     }
     None
+}
+
+fn chain<'a>(p: &'a Program, name: &'a str) -> Option<Chain<'a, &'a str>> {
+    follow(p, name, |_, n| {
+        matches!(
+            n,
+            "String" | "Int" | "Nat" | "Bool" | "Instant" | "Duration" | "AttemptId"
+        )
+        .then_some(n)
+    })
+}
+
+pub(super) type Record<'a> = Chain<'a, &'a [FieldDecl]>;
+
+pub(super) fn record<'a>(p: &'a Program, name: &'a str) -> Option<Record<'a>> {
+    follow(p, name, |owner, n| match super::declaration(owner, n)? {
+        TypeDecl::Record { name, fields, .. } if name == n => Some(fields.as_slice()),
+        _ => None,
+    })
+}
+
+// A predicate sees the final members under self, never caller bindings.
+// Keep the scalar predicate fragment, adding direct field projections.
+fn simple(e: &Expr) -> bool {
+    match e {
+        Expr::Field { base, .. } => matches!(&**base, Expr::Ident { name, .. } if name == "self"),
+        Expr::Ident { .. } => false,
+        Expr::UnaryOp { op, expr, .. } if op == "!" => simple(expr),
+        Expr::BinOp { op, lhs, rhs, .. } => {
+            matches!(
+                op.as_str(),
+                "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">="
+            ) && simple(lhs)
+                && simple(rhs)
+        }
+        _ => super::super::predicate(e),
+    }
+}
+
+impl Record<'_> {
+    pub(super) fn refined(&self) -> bool {
+        !self.predicates.is_empty()
+    }
+
+    pub(super) fn check(&self, q: &mut Query, fields: &Env, key: &str) -> Option<String> {
+        let local = copy(fields, key, "self");
+        let mut checks = vec![];
+        for (owner, pred) in self.predicates.iter().rev() {
+            if !simple(pred) {
+                return None;
+            }
+            let test = q.expr(owner, &local, pred, 0).ok()?;
+            if test.kind != Kind::Boolean {
+                return None;
+            }
+            checks.extend([test.ok, test.term]);
+        }
+        Some(and(&checks))
+    }
 }
 
 pub(super) fn base<'a>(p: &'a Program, name: &'a str) -> &'a str {

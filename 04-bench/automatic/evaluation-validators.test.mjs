@@ -172,3 +172,45 @@ test("review finds a failing prior launch even though Apply has nothing to vary"
     assert.ok(evidence.currentInduction.evaluation.sites.some(s=>s.kind==="expression" && s.status==="proved"));
   }
 });
+
+test("a resumed task checks the record before reading even one of its fields",async t=>{
+  for (const repair of [false,true]) {
+    const {file}=fixture(t,`module Roster
+version 1
+type Row { active: Bool }
+type Active = Row where self.active
+external Desk { send readonly lookup(id: String, timeout: Duration) -> Found(Row) | TimedOut }
+task Roster(ticket: String) -> Bool key ticket uses Desk {
+  let selected: Active = await Desk.lookup(ticket, timeout: 1s) as Checking {
+    Found(row) => resume ${repair?"row with { active: true }":"row"}
+    TimedOut => retry
+  }
+  return selected.active
+}
+view v1 -> Bool { Checking => false Returned(on_call) => on_call }`);
+    const {bindings:{rosterMachine:m}}=await compile(gamma,file);
+    const store=new SqliteGammaStore({dbPath:":memory:",bootId:"reader",nowMs:()=>0});
+    t.after(()=>store.close());
+    store.createInstance(m,"job",{ticket:"job"});
+    const [{attemptId,claimGen}]=store.claimPendingOutbox("job",0,m.protocol.command);
+    const reply=active=>store.dispatchEvent(m,"job",{
+      kind:"Desk.lookup::Found",attemptId,claimGen,payload:{active},
+    });
+    if (!repair) {
+      assert.throws(()=>reply(false),RefinementError);
+      assert.equal(store.getState("job").state.tag,"Checking");
+      assert.equal(store.db.prepare("SELECT status FROM outbox").get().status,"Dispatched");
+    }
+    assert.deepEqual(reply(!repair).state,{tag:"Returned",value:true});
+    const result=sourceFacts(gamma,file);
+    const check=result.evaluation.sites.find(s=>s.label==="let selected");
+    assert.equal(check?.status,repair?"proved":"open");
+    const failure=await expressionReplay(gamma,file,result);
+    if (repair) assert.equal(failure,undefined);
+    else {
+      assert.equal(failure.status,"failed");
+      assert.equal(failure.firstFailure.name,"RefinementError");
+      assert.deepEqual(failure.firstFailure.trace.at(-1).event.payload,{active:false});
+    }
+  }
+});

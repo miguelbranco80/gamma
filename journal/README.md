@@ -515,3 +515,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 446. [Would a restart turn a rejection into payment?](2026-12-16-stopped-or-paying.md) samples an upgrade after one of two checks settles and replays the changed decision.
 447. [The additional view check](2026-12-16-the-extra-view-obligation.md) fixes a regression in comparing two spellings of an integer range.
 448. [The last reply before upgrade](2026-12-16-the-last-reply-before-upgrade.md) checks one exact input without assuming the old program could ever store it.
+449. [Check the record after the edit](2026-12-16-after-updating-the-record.md) keeps the relationship between fields visible when a value changes type.

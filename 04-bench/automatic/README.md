@@ -1284,6 +1284,14 @@ A [repair job](../exp6-first-use/repairs/main.gamma) can have no estimate. If on
 
 The [type walk](../../compiler/src/refine/scalar/induction/aliases.rs) follows up to twelve scalar aliases, keeping each supported predicate in the module that defined it. An imported type can inherit one limit and add the other. Run `node --test 04-bench/automatic/alias-domains.test.mjs`. Across 25 combinations, the [test](alias-domains.test.mjs) tried 275 starts. Of 175 commits, 30 left a result that failed to display. Review replayed each of the 16 broken programs and proved the other nine safe. Each proof checks both that a write is possible and that a bad result is impossible under the stated assumptions.
 
+### Does the whole record meet the promise?
+
+`type Active = Row where self.active` requires more than a Boolean field. A row with `active: false` is valid as a `Row` and invalid as an `Active`. The [record check](../../compiler/src/refine/scalar/induction/validators.rs) tests predicates on the final value, after any field replacements. A second alias can add `self.low <= self.high`. Both rules still apply, along with each field's declared limits. A function call inside the predicate remains unsupported.
+
+The [view cases](evaluation-snapshots.test.mjs) keep arbitrary snapshots separate from states validated before commit. The [task case](evaluation-validators.test.mjs) reads the answer of a lookup into a stricter type. An inactive row fails while resuming, before the task reads its first field. SQLite retains the outstanding claim.
+
+Run `node --test 04-bench/automatic/evaluation-snapshots.test.mjs 04-bench/automatic/evaluation-validators.test.mjs`. In the repair controls changing a Boolean clears only that condition. An inverted range still fails, as does a negative count in a `Nat` field.
+
 ### Can an accepted reply leave an unreadable result?
 
 A store commits `Done(units - rate)`. Its public view divides 42 by the saved value. The [reply admission test](view-admission.test.mjs) shows two different outcomes. A quote that must differ from the actual order quantity excludes zero. Allowing only quotes of 411 still admits a matching order. The first example tried in the latter case was refused here. A second search using the reply rule led to a committed zero. SQLite kept the result after the read failed.

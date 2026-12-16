@@ -3,8 +3,8 @@
 //! Start with declared primitive inputs alone. No state invariants,
 //! previous successful decisions, queue counts or clocks are available.
 use super::{
-    and, clear, copy, evaluations::Target, shape, string, strings, variants, Check, Env, Plan,
-    Shape,
+    aliases, and, clear, components, copy, evaluations::Target, shape, string, strings, variants,
+    Check, Env, Plan, Shape,
 };
 use crate::ast::{Expr, ExprMatchArm, Program, VariantDecl, VariantPayload, ViewArm};
 
@@ -130,14 +130,32 @@ impl Plan<'_> {
     fn snapshot(&mut self, context: Option<&Shape>, arm: Arm<'_>) -> Check<()> {
         let p = self.p;
         let mut inputs = context.cloned().unwrap_or_default();
-        if arm.binding.is_some() {
+        // Unwrap a refined record for a view without importing its
+        // predicate into the arbitrary snapshot domain.
+        let saved = match (context, arm.binding, arm.input) {
+            (None, Some(_), VariantPayload::Single(ty)) if ty.args.is_empty() => {
+                aliases::record(p, &ty.name).filter(|r| r.refined())
+            }
+            _ => None,
+        };
+        if let Some(row) = &saved {
+            let fields = row
+                .base
+                .iter()
+                .map(|f| (format!("saved.{}", f.name), &f.ty));
+            inputs.extend(components(p, fields.collect(), 1));
+        } else if arm.binding.is_some() {
             inputs.extend(shape(p, "saved", arm.input));
         }
         let (source, domain) = self.vars(&inputs)?;
         // A successful fresh write checked the chosen state payload.
         // Keep these predicates separate from arbitrary snapshot reads.
         let committed = if context.is_none() {
-            self.validated(&inputs, &source)
+            let fields = self.validated(&inputs, &source);
+            match saved.and_then(|r| r.check(&mut self.q, &source, "saved")) {
+                Some(rule) => and(&[fields, rule]),
+                None => fields,
+            }
         } else {
             "true".into()
         };

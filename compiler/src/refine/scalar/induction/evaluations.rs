@@ -136,16 +136,21 @@ impl Plan<'_> {
             Expr::RecordLit {
                 type_name, fields, ..
             } => {
+                let row = name.and_then(|n| aliases::record(p, n));
                 let schema = match target {
                     Fields(fs) => Some(fs),
-                    _ => name.and_then(|_| record(p, type_name)),
+                    _ => row
+                        .as_ref()
+                        .map(|r| r.base)
+                        .or_else(|| name.and_then(|_| record(p, type_name))),
                 };
-                // A record literal can also flow to an alias with a
-                // whole-record predicate. The member checks alone cannot
-                // establish that predicate.
-                if matches!(target, Checked(_))
-                    && (schema.is_none() || name.and_then(|t| record(p, t)).is_none())
-                {
+                if let Some(row) = row {
+                    if row.refined() {
+                        let values = self.value("out", env, e);
+                        let safe = row.check(&mut self.q, &values, "out");
+                        self.emit_site("validator", label, e.line(), when, safe);
+                    }
+                } else if matches!(target, Checked(_) | Refined(_)) {
                     self.emit_site("validator", label, e.line(), when, None);
                 }
                 return self.fields_at(env, when, label, fields, schema, depth + 1);
@@ -155,7 +160,9 @@ impl Plan<'_> {
                 self.carried(env, when, label, e, target);
                 let schema = match target {
                     Fields(fs) => Some(fs),
-                    _ => name.and_then(|name| record(p, name)),
+                    _ => name
+                        .and_then(|name| aliases::record(p, name))
+                        .map(|r| r.base),
                 };
                 return self.fields_at(env, when, label, updates, schema, depth + 1);
             }
