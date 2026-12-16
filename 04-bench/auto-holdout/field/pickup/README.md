@@ -84,3 +84,35 @@ The lost-worker example throws from the adapter and advances the clock past the
 claim lease on the same store. It exercises recovery without killing a process.
 These are finite examples with synthetic providers. They cannot establish
 equivalence on all inputs or recovery across a physical database failure.
+
+## A missing lease while a release is still in transit
+
+Run [keyed.test.mjs](keyed.test.mjs) separately from the checkout root after the
+build above. Use Java 21 and [install TLC](../../../../scripts/README.md#tools)
+or set `TLC_JAR` to its absolute path.
+
+```sh
+node --test 04-bench/auto-holdout/field/pickup/keyed.test.mjs
+```
+
+The test runs `gamma review --recover` on `p15`. Gamma kills a local worker
+before the first write and finds a history reply followed by a second release
+for the same slot. In that simulation the entire locker log is empty at the read.
+
+Eleven runs then use the generated machines and a separate SQLite locker.
+Here the first call times out. The locker already has a row for a previous
+lease on the same bay. This adapter looks up the requested lease and uses
+the sampled reply only if that SQL query finds no row. The key choice and
+the meaning of that reply are assumptions of this experiment.
+
+| Scenario | Observed result |
+|---|---|
+| Original still in transit | The baseline shows **Ask staff** with zero matching rows, then one. `p15` shows **Opened** with one, then two. A unique lease index holds `p15` to one. |
+| First write committed before the read | `p15` returns the original slip without retrying. `p05` asks for the parcel as its lease and misses the row. |
+| Cancel during the read | `p15` still retries. `p10` shows **Cancelled** before the late opening. |
+| Scan at 100 ms | `p15` dispatches the retry at 8,099 ms. At 8,100 ms the worker expires it. |
+| Scan near the original cutoff | A scan at 59,999 ms lets `p15` send again at 63,999 ms. A scan at 60,000 ms never sends. |
+
+Each run checks attempt IDs, handoff times, cutoffs, stored slips and the kiosk
+display after a final sweep. As an adapter mutation, changing the SQL argument
+from `payload.slot.lease` to `payload.slot.parcel` fails the early-commit control.

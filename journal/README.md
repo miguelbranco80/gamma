@@ -390,3 +390,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 321. [Look past the first repeat](2026-12-16-after-the-retry.md) follow a repeat that timed out to find which job the next attempt actually sends.
 322. [One terminal answer, two receipt histories](2026-12-16-same-terminal-answer.md) run a caller in the middle of a write and compare outcomes with two SQLite recipients.
 323. [Which command is waiting?](2026-12-16-two-orders-one-queue.md) check the next queued request even when the instance has yet to finish.
+324. [What can an empty lookup rule out?](2026-12-16-already-on-the-way.md) supply a nonempty locker history and run the late write against the actual lease.

@@ -498,6 +498,7 @@ try {
       gate("Pickup and subtitle equivalence", process.execPath, "04-bench/auto-holdout/field/refine.mjs",
         path.join(out, "field"));
     }
+    gate("Locker lookup during a delayed opening", process.execPath, "--test", "04-bench/auto-holdout/field/pickup/keyed.test.mjs");
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
