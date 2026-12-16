@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { boundReplay } from "./model/bound-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
@@ -122,6 +123,8 @@ async function review(files, recover) {
     check("proof", "refine", files);
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
+    const replay = await boundReplay(compiler, files, e);
+    if (replay) e.boundReplay = replay;
     const [from, to] = e.compatibility.versions;
     if (e.compatibility.status === "compatible" && from !== to) {
       e.upgrade = await upgrade(compiler, files);
@@ -133,6 +136,11 @@ async function review(files, recover) {
     report.error = "A recovered request contradicts the source comparison.";
     return "failed";
   }
+  const changedCount = e.boundReplay?.trials.some(t => t.status === "changed");
+  if (e.boundReplay?.status === "disagreement" || (changedCount && e.proof?.status === "proved")) {
+    report.error = "The SQLite replay disagrees with a reported bound or equivalence proof.";
+    return "failed";
+  }
   const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
   const claimed = e.currentContract?.status === "counterexample" &&
@@ -141,7 +149,7 @@ async function review(files, recover) {
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
-  if (e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  if (changedCount || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled")) return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||

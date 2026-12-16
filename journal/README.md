@@ -309,3 +309,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 240. [The same code can fail a new requirement](2026-12-16-identical-code-false-requirement.md) check each candidate's embedded claims and compare declared assumptions.
 241. [What goes to the bank?](2026-12-16-what-goes-to-the-bank.md) prove field equalities across all sends and replay the changed amounts.
 242. [The two numbers that got through](2026-12-16-the-two-numbers.md) solve for a sequence of inputs and replay a failed decision through SQLite.
+243. [The sixth payment request](2026-12-16-sixth-payment.md) turn a weaker limit into an observable change across two SQLite runs.

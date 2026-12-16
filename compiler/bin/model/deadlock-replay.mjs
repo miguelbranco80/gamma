@@ -1,43 +1,13 @@
-// A TLC deadlock is a proposed path. Find typed inputs that follow it,
-// then check committed decisions from a fresh, uninstrumented SQLite run.
+// A TLC deadlock is a proposed path. Confirm the absence of work after
+// matching the generated decisions against a fresh, ordinary SQLite run.
 import { scriptedRun } from "./scripted-run.mjs";
-import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
-import { requireThat, same, wireKey } from "./load.mjs";
+import { requireThat } from "./load.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
-import { candidates } from "./compare-probe.mjs";
-import { actions, advance, starts } from "./decision-model.mjs";
-import { program } from "./upgrade-store.mjs";
+import { commitStep, guidedReplay } from "./guided-replay.mjs";
 
 const bounds = { steps: 32, limit: 4096, runs: 32, arguments: 12, payloads: 8, probes: 2, replay: 4, elapsedMs: 30 * 86400000 };
 const deadlock = report => Array.isArray(report?.diagnostics) &&
   report.diagnostics.some(d => d?.code === "E0807" && /^Deadlock reached\b/.test(d.message));
-const timeout = event => event?.kind.endsWith("::TimedOut");
-
-function decision(p, frame, input) {
-  const steps = [];
-  const result = advance(p, frame, input, (before, event, next) => {
-    const replay = event && event !== input.event;
-    // Still deferred items stay in the FIFO. Only newly queued items
-    // and actual replays generate a trace entry in the store.
-    if (replay && next.deferred) return;
-    const phase = !event ? "Init" : replay ? "Replay" : "Step";
-    const deferred = !!next.deferred;
-    const ignored = event && !deferred && !Object.hasOwn(p.machine.source.states[before].on, event.kind);
-    steps.push({ phase, event: event?.kind ?? "init", state: next.nextState.tag, atMs: input.atMs, deferred, ignored: !!ignored });
-  });
-  return { frame: result.frame, steps };
-}
-
-function matches(want, step, input) {
-  if (!want || want.state !== step.state || want.event !== step.event) return false;
-  const action = step.deferred ? "Defer" : !step.ignored ? step.phase :
-    step.phase === "Replay" ? "ReplayIgnore" : input.event.timerId ? "IgnoreTimer" : "IgnoreReply";
-  if (want.action.split("_")[0] !== action) return false;
-  const flag = want.replyFlag;
-  if (!flag) return true;
-  const answer = input.event?.payload;
-  return (flag.field === "<payload>" ? answer : answer?.[wireKey(flag.field)]) === flag.value;
-}
 
 function callers(machine, tag) {
   const source = machine.source.states[tag];
@@ -53,18 +23,7 @@ async function confirm(p, path) {
   const { machine } = p;
   return scriptedRun(p, async run => {
     const { store, trace, calls } = run;
-    for (const { input, steps } of path) {
-      const { event } = input;
-      const result = await run.step(input);
-      requireThat(same(steps, result.steps) && run.state().tag === steps.at(-1).state,
-        "SQLite committed a different sequence of decisions");
-      if (event?.attemptId) {
-        const row = store.db.prepare("SELECT status, claim_gen, kind FROM outbox WHERE attempt_id=?").get(event.attemptId);
-        requireThat(row?.status === "Settled" && row.claim_gen === event.claimGen && row.kind === event.kind.split("::")[0],
-          "SQLite did not settle the matching claim");
-      }
-      result.steps[0].input = result.delivered;
-    }
+    for (const step of path) await commitStep(run, step);
     const state = run.state().tag;
     const terminal = machine.terminalTags.has(state);
     const wake = run.wake().kind;
@@ -79,66 +38,6 @@ async function confirm(p, path) {
   });
 }
 
-async function search(compiler, file, model, result, gaps) {
-  const p = await enforcedProgram(compiler, file);
-  result.program = p.info;
-  requireThat(!p.machine.local, "A bound local peer is needed for SQLite replay.");
-  requireThat(!model.some(s => s.action === "ClockAdvancePastSafe"), "The model crosses an abstract clock cutoff.");
-  requireThat(!model.some(s => s.event?.endsWith("::UncertainCrash")), "This trace needs crash recovery.");
-  const { explored } = result;
-  const seen = new Set(), pair = [p];
-  let fresh;
-  async function visit(frame, index, path) {
-    const seeds = frame ? actions(pair, [frame], bounds, gaps) : starts(pair, bounds);
-    for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
-      if (explored.tried >= bounds.limit || explored.sqlite >= bounds.runs) {
-        gaps.add(explored.tried >= bounds.limit ? "limit" : "runs");
-        return;
-      }
-      explored.tried++;
-      if ((input.event?.kind ?? "init") !== model[index].event) continue;
-      if (timeout(input.event) && input.atMs === frame.now) continue;
-      let step;
-      try { step = execute(() => decision(p, frame, input)); }
-      catch (e) {
-        if (!(e instanceof ArithmeticError || e instanceof ContractError || e instanceof ProtocolError || e instanceof RefinementError)) throw e;
-        gaps.add(e.name);
-        continue;
-      }
-      if (!step.frame) continue;
-      const miss = step.steps.findIndex((s, i) => !matches(model[index + i], s, input));
-      if (miss >= 0) {
-        const actual = step.steps[miss], expected = model[index + miss];
-        if (expected && actual.state !== expected.state && index + miss > (result.sample?.index ?? -1)) {
-          result.sample = { index: index + miss, event: actual.event, atMs: actual.atMs, reached: actual.state, expected: expected.state };
-        }
-        continue;
-      }
-      const next = index + step.steps.length;
-      explored.matchedSteps = Math.max(explored.matchedSteps, next);
-      const prefix = [...path, { input, steps: step.steps }];
-      if (p.machine.terminalTags.has(step.frame.state.tag)) { gaps.add("terminal state"); continue; }
-      if (next < model.length) {
-        const key = JSON.stringify([next, step.frame]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const found = await visit(step.frame, next, prefix);
-        if (found) return found;
-        continue;
-      }
-      if (step.frame.pending.length || step.frame.timers.length || step.frame.waiting) {
-        gaps.add("remaining work");
-        continue;
-      }
-      fresh ??= await program(compiler, file, p);
-      explored.sqlite++;
-      try { return await confirm(fresh, prefix); }
-      catch (e) { result.reason ??= e.message; }
-    }
-  }
-  return visit(undefined, 0, []);
-}
-
 export async function deadlockReplay(compiler, file, report) {
   if (!deadlock(report)) return;
   const result = {
@@ -151,7 +50,11 @@ export async function deadlockReplay(compiler, file, report) {
     requireThat(Array.isArray(report.trace) && report.trace[0]?.action === "Init", "Missing initial model step.");
     requireThat(report.trace.length <= bounds.steps, "Model trace exceeds " + bounds.steps + " steps.");
     requireThat(!report.assumptions?.length, "Additional model assumptions need a separate check.");
-    const run = await search(compiler, file, report.trace, result, gaps);
+    const p = await enforcedProgram(compiler, file);
+    result.program = p.info;
+    const run = await guidedReplay(compiler, file, p, report.trace, result, gaps, {
+      bounds, confirm, unfinished: true,
+    });
     if (!run) {
       result.reason ??= "No sampled execution reproduced this stop.";
       if (result.sample?.index < result.explored.matchedSteps) delete result.sample;

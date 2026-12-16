@@ -291,6 +291,14 @@ The scalar analysis follows local helpers that return records. In the [weighing 
 
 The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 299,657 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
 
+### Can we reach the sixth payment?
+
+Run `node --test 04-bench/automatic/bound-replay.test.mjs`. The comparison needs just the two programs. The [tests](bound-replay.test.mjs) remove owner requirements, then either increase the retry threshold or reset the stored attempt count on every retry.
+
+After both edits the [search](../../compiler/bin/model/bound-replay.mjs) found the same concrete difference. In two fresh SQLite instances, the fifth negative lookup, 70 simulated seconds after startup, puts the previous program in `NeedsReconciliation` and the candidate in `RetryWait`. This is the first visible change after 18 common inputs. The new program queues a sixth payment at 75 seconds and a sixth lookup at 85 seconds. The latter row is still pending when the search stops.
+
+The solver supplies an upper bound. The control graph supplies a promising event sequence. If it has a repeatable segment that issues requests, the search can unroll it. The [independent count](../../compiler/bin/model/bound-replay-store.mjs) includes settled and cancelled attempts in SQLite. A sample that exceeds an old number in just the new build is weaker than an observed change under the same inputs. A count above a reported bound for the **same** build stops the review. A model loop can be impossible to replay. This search tries four methods, at most 48 steps, 2,048 input candidates and eight candidate database runs per method. It excludes crashes and local peers. It cannot count what a remote recipient applied.
+
 ### Can this expression fail?
 
 In the same directory, replay `z3 "$out/attempts/current/evaluations.smt2"`. Expect `unsat` and check the preceding `induction.smt2` as well. Run `node --test 04-bench/automatic/evaluations.test.mjs` to try reversing the order of checks, breaking a guard and corrupting a certificate.

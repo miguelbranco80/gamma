@@ -99,13 +99,13 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A different contract can accompany the same executable (`b229a5b`).** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.
 
-- [ ] **A lost bound needs a concrete example.** Resetting `attempts` to one loses the [five-request proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps). The [report](compiler/bin/model/induction-text.mjs) (`1c33de9`) highlights it, but the general comparison can run out of samples before the sixth request.
+- [x] **A lost bound needs a concrete example.** The [report](compiler/bin/model/induction-text.mjs) (`1c33de9`) highlights a lost proof. A [targeted SQLite replay](04-bench/automatic/bound-replay.test.mjs) reaches the sixth request after either a retry reset or a raised threshold. Some abstract paths have no corresponding execution.
 
 - [ ] **Branching initialization.** `E0803` excludes multiple start paths from ordinary TLC even when the source proof and a real execution can handle them. Projecting just one branch would omit initial states.
 
 - [ ] **Read copies after creation.** A handler issuing two concurrent reads, including from a deferred timer, can violate the generated `TypeOK` even though SQLite accepts both. Check that request slots and write restrictions include every issuing path.
 
-- [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A [bounded input search](04-bench/automatic/expression-replay.test.mjs) found a coordinated division by zero and overflow in an existing control. A possible bad value in a state overapproximation may never be stored.
+- [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A [bounded input search](04-bench/automatic/expression-replay.test.mjs) (`dcac20b`) found a coordinated division by zero and overflow in an existing control. A possible bad value in a state overapproximation may never be stored.
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. After equal unfinished views [one common input](04-bench/automatic/order-followup.test.mjs) (`895004a`) can distinguish two private choices. An unfinished difference can resolve itself later. Longer continuations, concurrent owners, local peers and crashes remain outside this search.
 

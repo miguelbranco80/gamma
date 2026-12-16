@@ -255,7 +255,13 @@ function printChanges(r) {
   const priority = x => x.basis === "declaration" ? 0 : x.kind === "request-bound" ? 1 :
     x.kind === "outgoing" && (x.fact.plus || x.fact.divisor || x.fact.factor) ? 1 :
     x.basis === "model" ? 3 : 2;
-  const rows = r.changes.toSorted((a,b) => priority(a) - priority(b));
+  const grouped = new Map(), rows = [];
+  for (const item of r.changes.toSorted((a,b) => priority(a) - priority(b))) {
+    if (item.kind !== "induction") { rows.push(item); continue; }
+    const first = grouped.get(item.text);
+    if (first) first.subject += ", " + item.subject;
+    else { const copy = { ...item }; rows.push(copy); grouped.set(item.text, copy); }
+  }
   console.log("  Changes in declarations, source or model facts");
   for (const item of rows.slice(0, 6)) {
     const at = item.lines?.length ? " L" + item.lines.join(",") : "";
@@ -263,14 +269,36 @@ function printChanges(r) {
     if (item.kind === "declaration-changed") console.log("      ", value(item.before.body), "→", value(item.after.body));
   }
   if (rows.length > 6) console.log("   ", rows.length - 6, "more in --json");
-  if (rows.some(x => x.kind === "request-bound")) {
+  if (rows.some(x => x.kind === "request-bound") && !r.evidence.boundReplay?.trials.some(t => t.requests)) {
     console.log("  A weaker bound alone does not show an extra request.");
   }
+}
+
+function printBoundReplay(sample) {
+  if (!sample) return;
+  if (sample.error) { console.log("  Request replay unavailable.", sample.error); return; }
+  const actual = sample.trials.filter(t => t.requests);
+  const seen = new Set();
+  for (const t of actual) {
+    const d = t.change;
+    console.log("  SQLite ·", t.operation, "queued", t.count, "by", duration(t.trace.at(-1).atMs) +
+      ", past the previous " + t.basis + " limit of " + t.previousLimit + ".");
+    if (d && !seen.has(JSON.stringify(d))) {
+      console.log("    After", d.sharedInputs, "shared inputs ·", d.event, "at", duration(d.atMs));
+      console.log("    Previous", d.previousState + ", candidate", d.currentState + " ·", d.path, value(d.before), "→", value(d.after));
+      seen.add(JSON.stringify(d));
+    }
+    if (!d) console.log("    Candidate count only. No shared difference confirmed.");
+    if (t.status === "disagreement") console.log("   ", t.reason);
+  }
+  if (actual.length) console.log("  Simulated time and replies. Queue counts do not measure recipient commits.");
+  if (sample.trials.length > actual.length) console.log("  Some changed limits have no replay. See --json.");
 }
 
 function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
   if (c) printChange(c, !!e.search?.change);
+  printBoundReplay(e.boundReplay);
   if (e.upgrade) {
     const { status, explored, change } = e.upgrade;
     console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
@@ -296,7 +324,7 @@ function compare(r, e) {
   if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
-  if (!c && e.search) {
+  if (!c && e.search && !e.boundReplay?.trials.some(t => t.change)) {
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
   }
