@@ -283,7 +283,7 @@ A desk receives `price + tax` and returns a permit. The subsequent purchase send
 Run from the root after building with Z3, TLC and Node 24 available.
 
 ```sh
-node --test 04-bench/automatic/exchanges.test.mjs
+node --test 04-bench/automatic/exchanges.test.mjs 04-bench/automatic/writer-exchanges.test.mjs
 node 04-bench/automatic/exchange-audit.mjs
 scratch=$(mktemp -d)
 node 04-bench/automatic/exchange-corpus.mjs "$scratch/comparisons"
@@ -296,7 +296,15 @@ The [source comparison](../../compiler/bin/model/exchange-proof.mjs) considers t
 
 The [independent audit](exchange-audit.mjs) made 2,528 starts, including 704 stale replies, in 11 variants. It observed 1,824 writes and checked 3,712 fields. All 21 reported equalities held on this domain and all nine variations recurred. The audit drives the store directly, separately from the replay search.
 
-In the [22 stripped programs](exchange-corpus.mjs), 12 programs supplied 34 potential input and write combinations. We saw 24 combinations in 11 programs. Of 73 exposed scalar comparisons, 41 were determined by the exchange alone. Two more required the same service key. Nine pairs varied 12 fields. Eighteen fields remained open. The other ten combinations had no confirmed write, including five needing a caller for a Writer. For the parallel payout, the same `Approve` can accompany different amounts, but the earlier budget and compliance requests see those amounts. For the payment task, `Approvals.check` and `Granted` determine all seven fields of `Bank.post`, even in a control that systematically pays the wrong ID.
+In the [22 stripped programs](exchange-corpus.mjs), 12 programs supplied 34 potential input and write combinations plus six questions restricted to one decision. SQLite confirmed a matching write in 34 of these 40 cases, covering all 12 programs. Of 114 scalar comparisons, 54 were determined by the exchange alone. Two more required the same service key or start. Sixteen pairs varied 24 fields. Another 34 fields remained open. One unobserved combination requires a local answer plus another queued item. The other five are in the parallel payout. There may be more possible combinations beyond the search budget. For the parallel payout, the same `Approve` can accompany different amounts, but the earlier budget and compliance requests see those amounts. For the payment task, `Approvals.check` and `Granted` determine all seven fields of `Bank.post`, even in a control that systematically pays the wrong ID.
+
+### What can a Writer do with one answer?
+
+Run `compiler/bin/gamma review 04-bench/exp5-publish/indexer.gamma`. For a [local Writer](../../compiler/bin/model/writer-exchanges.mjs), launch a real caller, flush the committed queue and drive the assigned batch. Stop when the adapter sees the next write. The caller is still waiting. The [tests](writer-exchanges.test.mjs) rebuild each history independently and check the dispatch record, the queue and the caller.
+
+In `Reading`, hold `Repository.current` and its `Head` answer fixed. Every field of `Repository.apply` queued in that decision is fixed as well. The four fields of the edit also agree with the earlier request in that run. The broader question includes retries and later items. After `Moved`, a later `Head` can change both `observed` and `accept`. Both findings apply. Earlier builds reported only the broader question.
+
+This replay tries up to four caller inputs, eight replies per operation and one assigned caller. It stops before returning an answer to that caller. In particular, reaching `Known` and moving to another item still needs more evidence.
 
 ### Did the write keep the same order?
 

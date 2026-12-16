@@ -6,6 +6,8 @@ import { bind, Unsupported } from "./recover-local.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const caller = "sample";
+const frontier = new Error("Stop before answering the new write");
+const claimFor = (cmd, id) => ({ ...cmd, instanceId: id, claimGen: 1, safeUntilMs: cmd.safeUntilMs ?? null });
 
 export async function ordinary(compiler, p) {
   const fresh = (source, digest) => program(compiler, source.file, { layout: source.layout, info: { digest } });
@@ -102,6 +104,8 @@ export async function replay(p, prefix, target) {
           row.timeout_ms === claim.timeoutMs && row.safe_until_ms === claim.safeUntilMs,
           "Dispatched row disagrees with the claim");
         round.seen = row;
+        round.claim = claim;
+        if (round.frontier) throw frontier;
         if (round.reply.tag === "TimedOut") now += claim.timeoutMs;
         return structuredClone(round.reply);
       },
@@ -130,7 +134,7 @@ export async function replay(p, prefix, target) {
           if (id === caller) requireThat(driver.create(id, step.input.init).accepted, "Start failed");
         } else {
           const [cmd] = path[i - 1].frame.pending;
-          const claim = { ...cmd, instanceId: id, claimGen: 1, safeUntilMs: cmd.safeUntilMs ?? null };
+          const claim = claimFor(cmd, id);
           round = { claim, reply: step.reply };
           const stats = await driver.pump(id);
           requireThat(round.seen && same(stats,
@@ -160,8 +164,25 @@ export async function replay(p, prefix, target) {
       if (!target) return { queue, input: { atMs: now, init } };
       requireThat(same(init, target.path[0].input.init), "Batch allocation changed on replay");
     }
-    const start = trace.length + target.start;
+    const start = trace.length + (target.start ?? 0);
     await run(id, target.path, target.start);
+    // An exchange witness ends at the handoff of the next write. Check
+    // the actual adapter claim without manufacturing a terminal response.
+    if (target.frontier) {
+      const { pending } = target.path.at(-1).frame;
+      const waiting = local?.waiting();
+      requireThat(prefix && pending.length === 1 && !pending[0].readonly && waiting?.batch === id,
+        "Expected one Writer claim and its waiting caller");
+      const claim = claimFor(pending[0], id);
+      round = { claim, frontier: true };
+      let stopped = false;
+      try { await writer.pump(id); }
+      catch (e) { if (e !== frontier) throw e; stopped = true; }
+      const row = db.prepare("SELECT * FROM outbox WHERE instance_id=? AND attempt_id=?").get(id, claim.attemptId);
+      requireThat(stopped && round.seen && !decisions.length && same(row, round.seen) && same(waiting, local.waiting()),
+        "The unanswered write did not remain at the adapter");
+      return { trace, waiting: { ...waiting }, write: round.claim };
+    }
     const n = target.period;
     requireThat(snapshots.length === 2 * n + 1, "Missing repeat steps");
     for (let i = 1; i < snapshots.length; i++) {

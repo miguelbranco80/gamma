@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
+import { withDecisionScopes } from "./exchange-scopes.mjs";
+import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
 import { suggestions } from "./exchange-search.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -15,7 +17,7 @@ import { prefixLimits } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 12, fields: 24, prefixes: 4, assignments: 32,
-  attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
+  writerInputs: 4, writerReplies: 8, attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
 const wire = k => k.split(".").slice(1).map(wireKey);
 const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
 const missing = (g,k) => g.targets.some(t => t.s.fields[k] === undefined);
@@ -58,15 +60,17 @@ async function observe(plan, p, g, stats, gaps, samples) {
   const compareRecord = recordObservations(g);
   const varied = new Map(), disagreement = new Set();
   let start = stats.assignments;
-  for (const q of proposals(plan,g,stats,gaps,samples)) {
-    const a = await replayExchange(p,g,q.sides[0],bounds,stats,gaps);
-    if (q.record) start++;
+  const replay = side => p.writerTrials ? side : replayExchange(p,g,side,bounds,stats,gaps);
+  const questions = p.writerTrials ? p.writerTrials.get(g) : proposals(plan,g,stats,gaps,samples);
+  for (const q of questions) {
+    const a = await replay(q.sides[0]);
+    if (q.record && !p.writerTrials) start++;
     if (a) {
       compareRecord?.(a);
       row.example ??= a;
       if (q.record) continue;
       if (q.sides.length === 1) break;
-      const b = await replayExchange(p,g,q.sides[1],bounds,stats,gaps);
+      const b = await replay(q.sides[1]);
       compareRecord?.(b);
       const match = b && compareExchange(a,b);
       if (match) {
@@ -88,7 +92,7 @@ async function observe(plan, p, g, stats, gaps, samples) {
           g.fields.every(k => ["exchange","sameKey"].includes(proved.get(k)) || varied.has(k))) break;
     }
     if (stats.assignments - start >= bounds.attempts) { gaps.add("attempts"); break; }
-    if (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays) break;
+    if (!p.writerTrials && (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays)) break;
   }
   if (!row.example) row.reason = "No matching write confirmed in SQLite";
   for (const k of g.fields) {
@@ -106,13 +110,13 @@ async function observe(plan, p, g, stats, gaps, samples) {
 export async function exchanges(compiler, file, digest, out, { peerFile, samples = [] } = {}) {
   const gaps = new Set(), stats = { paths:0, queries:0, assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
   const result = { status:"unverified", bounds, explored: stats,
-    scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare requests newly queued by that decision or later decisions, including retries. Earlier pending writes may reach the adapter afterward. sameKey and sameStart additionally hold the service key or the entire start fixed.",
+    scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare requests newly queued by that decision or later decisions, including retries. Earlier pending writes may reach the adapter afterward. A same-decision row restricts writes to that exact decision. sameKey and sameStart additionally hold the service key or the entire start fixed.",
     limits: "Only when both writes occur. Other inputs, context, schedules, and attempts may differ. Replies are hypothetical. No claim about permission, causality, delivery, other stores or upgrades." };
   try {
     const plan = inductionPlan(compiler,file,digest);
     const prior = await program(compiler,file);
     requireThat(prior.info.digest === plan.digest, "Build changed during exchange analysis");
-    const groups = exchangeGroups(plan,prior,bounds,gaps);
+    const groups = withDecisionScopes(exchangeGroups(plan,prior,bounds,gaps),bounds,gaps);
     if (!groups.length) return;
     const cert = proveExchanges(plan,groups,bounds);
     if (cert) {
@@ -120,12 +124,13 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       result.proof = cert.proof;
     }
     result.rows = groups.map(g => g.row);
-    const p = prior.machine.local?.role === "writer" ? undefined :
+    const p = prior.machine.local?.role === "writer" ?
+      await writerExchanges(compiler,file,prior,peerFile,groups,bounds,stats,gaps) :
       await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,prior),peerFile);
-    result.program = p?.info ?? prior.info;
+    result.program = p.info;
+    if (p.writerTrials) result.limits += " Writer samples use the first guarded single-caller queue, stopping before any local answer.";
     for (const g of groups) {
       g.row.omitted = omitted(prior.layout,g);
-      if (!p) g.row.reason ??= "A Writer needs a real caller queue";
       if (g.row.reason) {
         recordObservations(g);
         g.row.fields = g.fields.map(k => ({ name: k.slice(5), status:"open", reason:g.row.reason }));

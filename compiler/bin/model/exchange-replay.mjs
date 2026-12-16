@@ -74,7 +74,7 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
         if (result) return result;
         continue;
       }
-      if (!selected) continue;
+      if (!selected || (!g.row.later && selected.index !== index)) continue;
       const writes = next.pending.filter(c => c.attemptId >= previous.next && c.kind === g.row.operation &&
         (!fixed || c.attemptId === proposal.attempt));
       for (const target of writes) {

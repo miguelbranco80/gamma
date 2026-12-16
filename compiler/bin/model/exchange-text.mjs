@@ -10,13 +10,15 @@ export function exchangeMessages(report, limit = 3) {
   if (!report) return [];
   if (report.status === "unverified") return ["Exchange checks unavailable. " + report.error];
   if (report.status === "disagreement") return ["An exchange proof disagrees with SQLite. See --json."];
-  const rank = r => Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 + Number(r.direct)*2 + Number(r.source === "caller");
+  const rank = r => Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
+    Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
   for (const row of rows.slice(0,limit)) {
-    lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation);
+    const scope = !row.later ? "this decision only" : row.direct ? "this decision or later" : "later";
+    lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation + " · " + scope);
     const kept = [];
     for (const c of row.recordChecks ?? []) {
       if (c.status === "equal") kept.push(c.writePath);
@@ -40,7 +42,8 @@ export function exchangeMessages(report, limit = 3) {
     if (pair) {
       const name = pair.changed[0];
       lines.push("    SQLite replay · " + name + " " + show(pair.before,name) + " vs " + show(pair.after,name) +
-        (pair.alsoChanged.length ? " · changed " + pair.alsoChanged.join(", ") : ""));
+        (pair.from === "writerQueue" ? " · changed a later " + pair.before.inputs.at(-1).event.kind :
+          pair.alsoChanged.length ? " · changed " + pair.alsoChanged.join(", ") : ""));
     }
     const open = row.fields.filter(f => f.status === "open").map(f => f.name);
     if (open.length || row.omitted.length) lines.push("    Open · " + [...open,...row.omitted].join(", "));
