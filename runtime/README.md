@@ -80,6 +80,8 @@ The `wake` object can be `{ kind: "RunnableNow", reason }`, `{ kind: "DueAt", du
 
 ## Checking a request and its answer
 
+When a generated machine lists a reply in `keyedReplies`, the store obtains its original request inside the transaction that retires the matching attempt. A sixth `step` argument carries the route, attempt, generation and payload. The generated decision can use [`assertClose`](src/protocol.ts) to match a field of the saved job to the subject of that request. Failure rolls back the step, including retirement. A direct decision test must supply its own matching request. [Protocol tests](tests/protocol.test.ts) cover missing, mistyped and crossed fields. This assumes the stored values are authentic.
+
 Compiled protocols can attach named predicates to a command and to a particular answer. The [store](src/sqlite-store.ts) evaluates them against the instance context when saving work, opening saved work, claiming a command through the runner and settling the corresponding attempt. Local calls are checked when queued, assigned to a batch and answered. A `ContractError` rolls back that SQLite transaction. The [protocol tests](tests/protocol.test.ts) change a stored destination and return a different, well-typed destination.
 
 Remote requests checked by `defineProtocol` must carry an integer `safeUntilMs` exactly when their operation declares the runner reply `Expired`. This applies to fresh commands, upgrade checks and claims through the runner. A missing cutoff blocks the claim group with `ProtocolError` and leaves pending siblings untouched. Handwritten layouts also follow this rule. Checking presence and type cannot detect a different valid timestamp or a provider delivering late.

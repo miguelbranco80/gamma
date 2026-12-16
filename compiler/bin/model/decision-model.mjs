@@ -93,6 +93,11 @@ export function advance(program, previous, input, cover = () => {}) {
   let { state, next = 1, pending = [], timers = [], waiting = null, deferred = [] } = previous ?? {};
   const allocate = () => next++;
   const emits = [], transfers = [];
+  // Replies in this model always use generation 1. Supply the model's own
+  // pending request before removing it, never a field on the incoming event.
+  const command = event && machine.keyedReplies?.has(event.kind)
+    ? pending.find(cmd => cmd.attemptId === event.attemptId) : undefined;
+  const request = command && { ...command, claimGen: 1 };
   if (event?.attemptId) pending = pending.filter(cmd => cmd.attemptId !== event.attemptId);
   if (event?.timerId) timers = timers.filter((_, i) => i + 1 !== event.timerId);
   if (event?.kind === machine.local?.reply && event) waiting = null;
@@ -100,7 +105,8 @@ export function advance(program, previous, input, cover = () => {}) {
 
   function decide(incoming) {
     const tag = state?.tag;
-    const step = incoming ? machine.step(state, incoming, allocate, now, context) : machine.init(init, allocate, now, context);
+    const step = incoming ? machine.step(state, incoming, allocate, now, context, incoming === event ? request : undefined)
+      : machine.init(init, allocate, now, context);
     protocol.decision(version, step, context);
     cover(tag, incoming, step);
     if (step.deferred) return step;

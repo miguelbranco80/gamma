@@ -91,6 +91,10 @@ export interface InboundEvent {
   readonly timerId?: number;
 }
 
+/** Request that the store retired for this delivery. Kept off InboundEvent
+ * so a caller cannot supply evidence in a reply. */
+export type ReplyRequest = Pick<OutboxClaim, "kind" | "attemptId" | "claimGen" | "payload">;
+
 export interface MachineDefinition<
   S extends StateTag,
   InitArgs,
@@ -102,6 +106,8 @@ export interface MachineDefinition<
   readonly terminalTags: ReadonlySet<string>;
   readonly local?: import("./local.ts").LocalPort;
   readonly protocol?: import("./protocol.ts").Protocol;
+  /** Replies whose close sites need the original request. */
+  readonly keyedReplies?: ReadonlySet<string>;
   /** Compiled machines distinguish caller events from internal deliveries. */
   readonly inputs?: {
     readonly events: ReadonlySet<string>;
@@ -126,7 +132,7 @@ export interface MachineDefinition<
   /** Extract immutable instance context (from `machine Name(params...)`) persisted once on create(). */
   extractContext?(args: InitArgs): Ctx;
   init(args: InitArgs, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;
-  step(state: S, event: InboundEvent, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx): StepResult<S>;
+  step(state: S, event: InboundEvent, allocAttemptId: () => AttemptId, nowMs: number, ctx: Ctx, request?: ReplyRequest): StepResult<S>;
   migrate?(fromVersion: number, oldState: OldS, ctx: Ctx): S;
 }
 

@@ -22,8 +22,8 @@ export function capture(instance, source, effects, nowMs) {
     init(args, alloc, now, context) {
       return observe(null, now, source.init(args, alloc, now, context));
     },
-    step(state, event, alloc, now, context) {
-      return observe(structuredClone(event), now, source.step(state, event, alloc, now, context));
+    step(state, event, alloc, now, context, request) {
+      return observe(structuredClone(event), now, source.step(state, event, alloc, now, context, request));
     },
   };
   return {

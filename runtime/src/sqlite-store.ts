@@ -13,6 +13,7 @@ import {
   type InboundEvent,
   type MachineDefinition,
   type OutboxClaim,
+  type ReplyRequest,
   type StateTag,
   type StepResult,
   type WakeStatus,
@@ -796,13 +797,28 @@ export class SqliteGammaStore {
       const alloc = () => nextAttemptId++;
       const prevTag = curState.tag;
       machine.protocol?.event(event);
-      if (machine.protocol?.guarded && event.attemptId !== undefined) {
+      const keyed = machine.keyedReplies?.has(event.kind);
+      let request: ReplyRequest | undefined;
+      if (event.attemptId !== undefined && (machine.protocol?.guarded || keyed)) {
         const [kind, tag] = event.kind.split("::");
-        const request = this.db.prepare("SELECT payload_json FROM outbox WHERE instance_id = ? AND attempt_id = ?")
-          .get(instanceId, event.attemptId)!;
-        machine.protocol.exchange(kind!, JSON.parse(String(request.payload_json)), ctx, { tag: tag!, value: event.payload }, this.#prefix(machine, instanceId));
+        const row = this.db.prepare(
+          `SELECT kind, attempt_id, claim_gen, status, payload_json FROM outbox WHERE instance_id = ? AND attempt_id = ?`,
+        ).get(instanceId, event.attemptId);
+        if (!row) throw new Error("Missing outbox request for " + event.kind);
+        const payload = JSON.parse(String(row.payload_json));
+        machine.protocol?.exchange(kind!, payload, ctx, { tag: tag!, value: event.payload }, this.#prefix(machine, instanceId));
+        if (keyed) {
+          // Only the row retired above can authorize a close, never a request
+          // attached by the caller or cached by a previous worker.
+          if (row.status !== "Settled" || row.kind !== kind || row.attempt_id !== event.attemptId || row.claim_gen !== event.claimGen) {
+            throw new Error("Missing retired outbox request for " + event.kind);
+          }
+          request = { kind: kind!, attemptId: event.attemptId, claimGen: event.claimGen!, payload };
+        }
       }
-      const res = machine.step(curState, event, alloc, now, ctx);
+      const res = request
+        ? machine.step(curState, event, alloc, now, ctx, request)
+        : machine.step(curState, event, alloc, now, ctx);
       machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
 
       if (event.eventId !== undefined) {

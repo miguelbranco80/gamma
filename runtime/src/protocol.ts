@@ -1,4 +1,4 @@
-import type { InboundEvent, OutboxClaim, OutboxIntent, SendReply, StateTag, StepResult } from "./types.ts";
+import type { InboundEvent, OutboxClaim, OutboxIntent, ReplyRequest, SendReply, StateTag, StepResult } from "./types.ts";
 
 import type { QueuePrefix } from "./local.ts";
 
@@ -76,6 +76,25 @@ function object(value: unknown, path: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       ![Object.prototype, null].includes(Object.getPrototypeOf(value))) fail(path, "a plain record");
   return value as Record<string, unknown>;
+}
+
+/** Emitted at the actual close site, including aliases and nested branches.
+ * SQLite supplies the retired request. Pure decision models must supply the
+ * corresponding pending command themselves. Never compare two missing keys. */
+export function assertClose(event: InboundEvent, request: ReplyRequest | undefined, handle: unknown, field: string, param: string): void {
+  const path = event.kind + " close";
+  if (!request || request.kind !== event.kind.split("::")[0] || event.timerId !== undefined ||
+      !Number.isSafeInteger(request.attemptId) || request.attemptId < 1 || request.attemptId !== event.attemptId ||
+      !Number.isSafeInteger(request.claimGen) || request.claimGen < 1 || request.claimGen !== event.claimGen) {
+    fail(path, "the matching outbox request, attempt and claim generation");
+  }
+  const source = object(request.payload, path + " request");
+  const target = object(handle, path + " handle");
+  const key = source[param];
+  if (!Object.hasOwn(source, param) || !Object.hasOwn(target, field) || target[field] !== key ||
+      !(typeof key === "string" || typeof key === "boolean" || Number.isSafeInteger(key))) {
+    fail(path, "handle." + field + " to match request." + param);
+  }
 }
 
 /** Check the same declared shapes at admission, persistence and delivery.

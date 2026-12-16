@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  createRunner, defineProtocol, ProtocolError, SqliteGammaStore, type MachineDefinition,
+  assertClose, createRunner, defineProtocol, ProtocolError, SqliteGammaStore, type MachineDefinition,
 } from "../src/index.ts";
 
 const schema = defineProtocol({
@@ -171,4 +171,20 @@ test("a missing stored cutoff blocks a whole claim group, even after the origina
   const rows = store.db.prepare("SELECT claim_gen, status FROM outbox").all();
   assert.equal(rows.length, 2);
   assert.ok(rows.every(r => r.claim_gen === 0 && r.status === "Pending"));
+});
+
+test("a release needs the subject of this exact claim", () => {
+  const event = { kind: "Work.run.left::Finished", attemptId: 2, claimGen: 3 };
+  const claim = { kind: "Work.run.left", attemptId: 2, claimGen: 3, payload: { target: "a" } };
+  for (const id of ["a", 0, 2, false]) {
+    assertClose(event, { ...claim, payload: { target: id } }, { id }, "id", "target");
+  }
+  for (const request of [undefined, { ...claim, kind: "Work.run.right" }, { ...claim, attemptId: 1 },
+    { ...claim, claimGen: 1 }, { ...claim, payload: { target: "b" } }, { ...claim, payload: {} }]) {
+    assert.throws(() => assertClose(event, request, { id: "a" }, "id", "target"), ProtocolError);
+  }
+  for (const id of [undefined, null, 1.25, 2 ** 53, {}, ["a"]]) {
+    assert.throws(() => assertClose(event, { ...claim, payload: { target: id } }, { id }, "id", "target"), ProtocolError);
+  }
+  assert.throws(() => assertClose(event, { ...claim, payload: {} }, {}, "id", "target"), ProtocolError);
 });

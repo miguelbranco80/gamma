@@ -32,12 +32,15 @@ export function transition(machine, args, state, event, command, value, queue) {
     return machine.init(args, next, 0, ctx);
   }
   const input = { kind: tag(event), payload: value };
+  // This model has one pending command and no lease reclamation.
+  const request = command && machine.keyedReplies?.has(input.kind) ? { ...command, claimGen: 1 } : undefined;
+  if (request) Object.assign(input, { attemptId: request.attemptId, claimGen: request.claimGen });
   machine.protocol.event(input);
   if (command) {
     const [, reply] = input.kind.split("::");
     machine.protocol.exchange(command.kind, command.payload, ctx, { tag: reply, value }, queue);
   }
-  return machine.step(state, input, next, 0, ctx);
+  return machine.step(state, input, next, 0, ctx, request);
 }
 
 export function validate(machine, args, step, queue) {
