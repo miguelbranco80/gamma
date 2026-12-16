@@ -4,6 +4,8 @@
 
 [Forty programs](auto-holdout/README.md) compare the compiler's original answers with 134 separately specified runs and three blinded readings. [A second evaluation](auto-holdout/README.md#second-reading-at-c476f67) keeps the cases fixed after tuning. [A warehouse and a conference](auto-holdout/fresh/README.md) add 25 new programs and 1,518 independent runs.
 
+[Moving empty crates](auto-holdout/supply/README.md) tests whether the compiler can distinguish deliberate changes, mistakes and refactors across 28 programs and 1,064 independent schedules.
+
 [Which mistakes does Gamma catch now?](verification-results.md) compares both compilers on the same inputs, separates the changes that need stronger policies, and reproduces a compliance check with the wrong amount.
 
 The original experiments compare explicit Gamma and TypeScript state machines on the same SQLite runner. [Which changes would the checks actually stop?](safety-attribution.md) reports edits that were rejected, caught only in execution, or missed by every existing payout test.

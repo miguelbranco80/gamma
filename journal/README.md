@@ -424,3 +424,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 355. [Can a caller actually get that error?](2026-12-16-a-model-isnt-a-call.md) dispatch can reject an input before the two calculations ever run.
 356. [Nine more lines](2026-12-16-nine-more-lines.md) two readers looked at the same 49 programs after the short report started showing outcomes.
 357. [Which errors can run?](2026-12-16-which-errors-can-run.md) a branch, an unused argument and the order of parameter checks can each select the first failure.
+358. [Empty crates](2026-12-16-empty-crates.md) one check could reach an accepted scan while another missed the entire move.

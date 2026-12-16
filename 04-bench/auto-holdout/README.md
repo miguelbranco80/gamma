@@ -161,6 +161,10 @@ Give the frozen compiler only the source in a fresh directory, then both release
 
 [Seventeen programs](radio/README.md) supply eight errors, three deliberate changes, five refactors and the original. The first comparison left three equivalent edits and two policy changes open. A [second reading](radio/README.md#second-run-at-582cd63) proved the five refactors and showed changes to the desk's actual display. The one-file verdicts were unchanged.
 
+## Empty crates between depots
+
+[The depot trial](supply/README.md) added 28 programs with 38 independent schedules each. At `b955d14` every one-file verdict was `ANALYZED`, including the 18 mistakes. Two blinded readers marked four and seven respectively. Comparing versions showed all 22 intentional and unintended differences and proved three of the five refactors.
+
 ## What did the short report leave out?
 
 The first formatter is at `49f119f`. We took 49 one-file inspections from the [locker and podcast](field/README.md) and [radio](radio/README.md) experiments. These familiar programs include 26 faulty changes, three originals, thirteen refactors and seven policy changes. Each reader received the same neutral instructions, hashed IDs in the same order, no answer key, source or owner requirements. Each could compare their own reports. One agent saw only the first version of `--brief`. Another saw only the full text.

@@ -1,0 +1,361 @@
+{
+  "format": 1,
+  "files": {
+    "app.gamma": "e731cf9656a10f6a0ae2f6b324cf96309d3c78b7db960b60582a59b4b12098b8",
+    "edits.mjs": "8a879160de10bf428f466fb67bc61ec42982d03106c34f094e1943eebab74591",
+    "schedules.mjs": "6ee5516b0167e83cf26cc301bfa9292ac0c45e57fcda75116a81aac1ccb80fd2",
+    "sqlite.mjs": "b1c34917f27228405b5cb0fba7a4322a586de8c60e356e6ef3c4839775f844aa",
+    "produce.mjs": "bc2ae54a8b4a652159083e3070106c31f588f39a3527f41fc26aabc6df815aaf",
+    "score.mjs": "fd72f873d483ae8bdb4e9a96b465d9e4b6b4f53651aefb6541f5d45d1b8b24c5"
+  },
+  "schedules": [
+    {
+      "name": "ordinary",
+      "sha256": "2af842c73874a26050f621a30f97e29fb6f3cfbe4433da656dde30df8292e56d"
+    },
+    {
+      "name": "different order",
+      "sha256": "939432966f771f85e68eb64f87666e90b20a30b8ed538bf9555b5d65baa8decd"
+    },
+    {
+      "name": "partial handoff",
+      "sha256": "b47a3c1dc3f2e004f228ea4cf9fdacd1fdcd0c07993f933a9a022f6d911c39c4"
+    },
+    {
+      "name": "same depot",
+      "sha256": "90bee23d2ff1a0694646b72f78c40b4e5166a5bb8dc7cd040519fba974c645dc"
+    },
+    {
+      "name": "inverted bounds",
+      "sha256": "f4d6d9df678000c9262317572643738f0b183e0fe62534e25cfb3cb316977a6a"
+    },
+    {
+      "name": "stock offline",
+      "sha256": "e50c3dc15360c476b7987b91fdb0d55a06cf1f0581d4659145d6d2b4f0df99d4"
+    },
+    {
+      "name": "space timeout",
+      "sha256": "197d1d8a47f7fd0336bc0179dc9c6e757f557b34bdeb9dbdbbfc6feaa584e7d9"
+    },
+    {
+      "name": "crossed stock",
+      "sha256": "e07be2a60f48f5872df0e4411ead39ab2012f189929894cc4dd0e1cac5390acb"
+    },
+    {
+      "name": "crossed space",
+      "sha256": "15d5cd62add0f5baee29d7da2f791824fc4afa4399c13a02c566295124937c61"
+    },
+    {
+      "name": "below reserve",
+      "sha256": "c2f2bd7ccbed802f68ada068b28d8829991cd7fbc27b53f1d1d83259296dc48d"
+    },
+    {
+      "name": "reserve binds",
+      "sha256": "d7b0dde95c27995177b1210a31092f1f36b843faa3bd3ddaa890a8e2e6d3d628"
+    },
+    {
+      "name": "accept smaller offer",
+      "sha256": "4440b89ac64a2f91495b822b4cd752b4cac3e1bee250b60547c4128f4e779b4f"
+    },
+    {
+      "name": "odd capacity",
+      "sha256": "c9a752af887109e0adfccc30182920216dc49e2c7cdb012bf76d96ee4d1e3452"
+    },
+    {
+      "name": "exact minimum",
+      "sha256": "88075e0ebe0e299a27958431172e8b9dab63756df1d4a33a1c2397a1a4c97070"
+    },
+    {
+      "name": "minimum before rounding",
+      "sha256": "41d3def5873f87f8969e7d96a56134bf3d42d5361887bdf09d0856efbd9d84ef"
+    },
+    {
+      "name": "odd order cap",
+      "sha256": "1252dc44613d431be5d744a0c1e4cd3af9614dd97eefb6c60dacf1b6259e1eb2"
+    },
+    {
+      "name": "large inventories",
+      "sha256": "1597291490efb374c33ba31b37e16891ea8887ea7d7f036807903bc08748b64e"
+    },
+    {
+      "name": "early scan",
+      "sha256": "d46ee8fe2ae0d7bcdd39cec686cd7cec0cadd0bb07e42a48d8055155d8f8cb78"
+    },
+    {
+      "name": "cancel in transit",
+      "sha256": "079aba55f76938c6e091d7fd5259b1d245ee3a58413535ee5120b7ac829de689"
+    },
+    {
+      "name": "cancel offer",
+      "sha256": "2181ec4578a4d5932c2fab1973b005c249eabc1b3500944fdd4b13152a618f28"
+    },
+    {
+      "name": "wrong dock",
+      "sha256": "478f5eac2cb41e7bcd45d242408b38a803f8f448c913b85b84586e7196f4ed7c"
+    },
+    {
+      "name": "extra stack",
+      "sha256": "5bb81957ccc8748bd626c59dec6dc4ba21e8e0e3e40fc89ff30f1b9bff542312"
+    },
+    {
+      "name": "bad scan preserves deadline",
+      "sha256": "d31129bd4bbf1caa1e4caf7794e21d04aa0cc97c53995201c45f9b13f9b2c57e"
+    },
+    {
+      "name": "shorter window",
+      "sha256": "9d9f0c9592fb581a32409ab4d2978bb36e8e2e64f92eae06c4e7c04af7615051"
+    },
+    {
+      "name": "scan exactly at expiry",
+      "sha256": "77dda277c565e164125d97143f9fef3ce5ced3bc7772d2467a413eaa807d2e1c"
+    },
+    {
+      "name": "handoff at expiry",
+      "sha256": "33ea8c4cda0c499b34ee9ffc8a2f9812c67834567cf7ad49112cc6dda5b6355b"
+    },
+    {
+      "name": "handoff at 45 seconds",
+      "sha256": "f8d5c729c5508dbb834acf834ef15175bbb987f196750de1b7b5d63b74649973"
+    },
+    {
+      "name": "last millisecond",
+      "sha256": "932634dc64611f450c2133aa852214e63456c69829b512c0d88ebeb9083f8507"
+    },
+    {
+      "name": "late cancellation",
+      "sha256": "05064535d3da99320cd08aa5f7470ccbebfc805918bd35519a76778ebc3c5d17"
+    },
+    {
+      "name": "revision conflict",
+      "sha256": "4ef5139f01c86c29d21c155cafd8619847a17072da8202906072ca9639a22fc4"
+    },
+    {
+      "name": "lost acknowledgement",
+      "sha256": "9c6c58a5a12bc29c4167cecf4b9698636a9f613878e1e3efea4ba4858293ca55"
+    },
+    {
+      "name": "abandoned claim",
+      "sha256": "b703b10aabcb010e1857cde48c92d6e4d1f05fb3a92a8845fca70df8e548f736"
+    },
+    {
+      "name": "late commit",
+      "sha256": "ce1a67a81ccc9952e6710101ec60639dedf2e9be0066d174c7a264b71daa4c93"
+    },
+    {
+      "name": "lookup timeout",
+      "sha256": "720b160cb897dd514d5ec87c760522b49f6b5baa29e5c4853e02ed2002404bc0"
+    },
+    {
+      "name": "definitive refusal",
+      "sha256": "2ea79a97607f8860bc9633121dfedc31d0006978cce48e2b49cbee99aea52253"
+    },
+    {
+      "name": "missing reference",
+      "sha256": "d5f73615f22c690c37b60abcafcd8bcf3378672308a704589cf9962e7ac9a922"
+    },
+    {
+      "name": "misfiled receipt",
+      "sha256": "78e6c31f2a64e344b95d49f32f8225a07e4090a69de6b1168820b598b16ebf6f"
+    },
+    {
+      "name": "wrong revision on receipt",
+      "sha256": "d0f78a7ee440ab6cbe784e21bada4e04d017b7e85114f9ad22f4c2caab79e653"
+    }
+  ],
+  "cases": [
+    {
+      "id": "e731cf9656a1",
+      "sha256": "e731cf9656a10f6a0ae2f6b324cf96309d3c78b7db960b60582a59b4b12098b8",
+      "kind": "base",
+      "title": "Original"
+    },
+    {
+      "id": "865f5afe5d58",
+      "sha256": "865f5afe5d58dda8bedde70d733036b7956f017c165634646393ff3051ac8e62",
+      "kind": "refactor",
+      "title": "Name the order validity test"
+    },
+    {
+      "id": "b6e2eabf5c63",
+      "sha256": "b6e2eabf5c631888aaeae1af174097adee3f4477e71ca311b62914316ad3bfb3",
+      "kind": "refactor",
+      "title": "Limit the load by space and order size before checking stock"
+    },
+    {
+      "id": "2fb88b594aa4",
+      "sha256": "2fb88b594aa4193f45314d4d71787c46c8cf6bcc6fcf5ce244d55509daa068cf",
+      "kind": "refactor",
+      "title": "Separate counting stacks from counting crates"
+    },
+    {
+      "id": "b7d9d14e5f6d",
+      "sha256": "b7d9d14e5f6d8806eebde6d4284d07389a0c7fde5bd8ff1dec638b9943872db2",
+      "kind": "refactor",
+      "title": "Explain a dock match with a helper"
+    },
+    {
+      "id": "50a11d7d31f4",
+      "sha256": "50a11d7d31f4c387ee7598036ba7ff1119636ed5f7708dcbd6eac0de552b1c60",
+      "kind": "refactor",
+      "title": "Check each field of a receipt explicitly"
+    },
+    {
+      "id": "5cc2e8766ae7",
+      "sha256": "5cc2e8766ae7d84eccdb8a1b8f5e3f17214776b5faaec18a61f70f87af1c4abd",
+      "kind": "policy",
+      "policy": "reserve",
+      "title": "Leave twelve crates at the donor",
+      "witness": "reserve binds"
+    },
+    {
+      "id": "ae839e1f4c43",
+      "sha256": "ae839e1f4c43f419f46c587ec6043b9326f9b50467cfdf081013caa71914e817",
+      "kind": "policy",
+      "policy": "full",
+      "title": "Reject partial loads even when they meet the minimum",
+      "witness": "partial handoff"
+    },
+    {
+      "id": "8a753de81fc1",
+      "sha256": "8a753de81fc1927876a58b5c89f131bd616cb97ebf46a11fb4fdd7f82e1c4055",
+      "kind": "policy",
+      "policy": "shorter",
+      "title": "Give the dock 45 seconds to confirm and hand off",
+      "witness": "shorter window"
+    },
+    {
+      "id": "545c7a67db59",
+      "sha256": "545c7a67db59e9d4ab389d78f12669c2377e43e9065a94d3ed7e7de16ce09f2f",
+      "kind": "policy",
+      "policy": "slower",
+      "title": "Wait one minute between inconclusive lookups",
+      "witness": "late commit"
+    },
+    {
+      "id": "e274f0c5f543",
+      "sha256": "e274f0c5f543fa559951965a4285eb9b644d74927a8cafbd7d2a204b5f3c0194",
+      "kind": "fault",
+      "title": "Check for a same-depot move only if the bounds are also wrong",
+      "witness": "same depot"
+    },
+    {
+      "id": "7a103c2d4356",
+      "sha256": "7a103c2d4356e6e398634a5e3eb638968ce1081fbbadf4ef92b35724265c0166",
+      "kind": "fault",
+      "title": "Reject only reports from the opposite dock",
+      "witness": "crossed stock"
+    },
+    {
+      "id": "7fdc449bf300",
+      "sha256": "7fdc449bf300eb28f65cd7f73690eb0d9b21e9f143e3fbfc53f1f572aa246916",
+      "kind": "fault",
+      "title": "Check the reserve but forget to withhold it",
+      "witness": "reserve binds"
+    },
+    {
+      "id": "874d805d9fc7",
+      "sha256": "874d805d9fc79ec87c8e8ca174af733bb034e5f11a5854dd923f8b970ca872f7",
+      "kind": "fault",
+      "title": "Round to the nearest stack even if it cannot fit",
+      "witness": "odd capacity"
+    },
+    {
+      "id": "3ecd785a3da4",
+      "sha256": "3ecd785a3da4e76b5acede52ef96edf6e63db7da6a2f4dfce66185b5f079db21",
+      "kind": "fault",
+      "title": "Forget the requested maximum",
+      "witness": "odd order cap"
+    },
+    {
+      "id": "f5e95a35ddfe",
+      "sha256": "f5e95a35ddfe9cfeda57bc49e5d7224258c99234e8270cdf79ee60d7a701658f",
+      "kind": "fault",
+      "title": "Reject the exact minimum",
+      "witness": "exact minimum"
+    },
+    {
+      "id": "7390f2115af7",
+      "sha256": "7390f2115af7a59e28c2490ad784dea714730ae8cfb982f256db30d643f9e598",
+      "kind": "fault",
+      "title": "Let a matching count override the wrong dock",
+      "witness": "wrong dock"
+    },
+    {
+      "id": "c79f65ee96ca",
+      "sha256": "c79f65ee96caf011f948621a4b7f9c7b6476addee1dfc2b66ede5415df6553b0",
+      "kind": "fault",
+      "title": "Restart the countdown after a bad scan",
+      "witness": "bad scan preserves deadline"
+    },
+    {
+      "id": "f13a40fda742",
+      "sha256": "f13a40fda7422cb62a0d556f3c0e21295db8b71bcc90508f0fee4a34c557f5b6",
+      "kind": "fault",
+      "title": "Accept a scan at the excluded endpoint",
+      "witness": "scan exactly at expiry"
+    },
+    {
+      "id": "9c5adedd56fd",
+      "sha256": "9c5adedd56fd9a21226d999ce04331f15e4eef6fae8dd95f34559e96b9a65c52",
+      "kind": "fault",
+      "title": "Give queued work a fresh window from scan time",
+      "witness": "handoff at expiry"
+    },
+    {
+      "id": "9a0337a179f9",
+      "sha256": "9a0337a179f93d9a2aaffc04864eaace5c139fdf0f96fe8200e66a0f3aef238e",
+      "kind": "fault",
+      "title": "Copy the donor's revision into the receiver field",
+      "witness": "different order"
+    },
+    {
+      "id": "915b0f7c419d",
+      "sha256": "915b0f7c419dc013a87b917e6bcd8f01986b8ecabbcce56f9ddb58aa6d74afec",
+      "kind": "fault",
+      "title": "Honour cancellation after the dock has accepted",
+      "witness": "late cancellation"
+    },
+    {
+      "id": "c0bfcbc0410c",
+      "sha256": "c0bfcbc0410c7a8d468ae0b3e99b43255170604c53439240355d8270262bc38d",
+      "kind": "fault",
+      "title": "Treat an abandoned move as a refusal",
+      "witness": "abandoned claim"
+    },
+    {
+      "id": "8539fb6bf0eb",
+      "sha256": "8539fb6bf0ebcfc288a94b9bfd8398a4d374c230f7f09c3ec796a3eb20b51ec1",
+      "kind": "fault",
+      "title": "Treat pending as a final refusal",
+      "witness": "late commit"
+    },
+    {
+      "id": "7b6b27e0ed36",
+      "sha256": "7b6b27e0ed3684928e1a873968081fbfad29eea7a1f3e903596b72d4b40efa9e",
+      "kind": "fault",
+      "title": "Use the donor as the lookup key on retry",
+      "witness": "lookup timeout"
+    },
+    {
+      "id": "34a876557041",
+      "sha256": "34a876557041e1ddee4794d1921b8bc0757a29f733957b82d2313cfd22b475ac",
+      "kind": "fault",
+      "title": "Accept a missing movement reference",
+      "witness": "missing reference"
+    },
+    {
+      "id": "cccc02988aee",
+      "sha256": "cccc02988aee20db3e67ae7670818aef42d3fa22a394a7998f57cfc1a969aa7b",
+      "kind": "fault",
+      "title": "Check only the identifier on recovered receipts",
+      "witness": "misfiled receipt"
+    },
+    {
+      "id": "ec8c0b5e59a8",
+      "sha256": "ec8c0b5e59a869e0fb91635d549746a363fc695052a0ea825c5e89b564b09296",
+      "kind": "fault",
+      "title": "Show the request ID in the receipt field",
+      "witness": "ordinary"
+    }
+  ]
+}

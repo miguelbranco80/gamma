@@ -1,0 +1,165 @@
+module Crates
+version 1
+
+type Quantity = Nat where self > 0 && self <= 100000
+type Order { origin: String, destination: String, minimum: Quantity, maximum: Quantity }
+type Reading { depot: String, crates: Nat, revision: String }
+type Move {
+  transfer: String,
+  origin: String,
+  destination: String,
+  units: Nat,
+  stock_revision: String,
+  space_revision: String
+}
+type Offer { move: Move, deadline: Instant }
+type Receipt { move: Move, reference: String }
+type Status { phase: String, units: Nat, detail: String }
+
+fn smaller(a: Nat, b: Nat) -> Nat {
+  if a < b { a } else { b }
+}
+
+fn load_size(stock: Nat, space: Nat, limit: Nat) -> Nat {
+  let spare = if stock > 8 { stock - 8 } else { 0 }
+  let available = smaller(limit, smaller(spare, space))
+  (available / 6) * 6
+}
+
+fn valid_receipt(expected: Move, proof: Receipt) -> Bool {
+  proof.move == expected && proof.reference != ""
+}
+
+event {
+  Scan { destination: String, units: Nat }
+  Cancel
+}
+
+external Pool {
+  send readonly stock(depot: String, timeout: Duration) -> Counted(Reading) | Offline | TimedOut
+  send readonly space(depot: String, timeout: Duration) -> Measured(Reading) | Offline | TimedOut
+  send move(load: Move, timeout: Duration, safe_until: Instant) -> Moved(Receipt) | Stale | Expired | TimedOut | UncertainCrash
+  send readonly receipt(transfer: String, timeout: Duration) -> Found(Receipt) | Pending | Refused | TimedOut
+}
+
+states v1 {
+  Counting
+  Measuring(Reading)
+  Offered(Offer)
+  Booking(Move)
+  Checking(Move)
+  Delayed(Move)
+  terminal Stopped(String)
+  terminal Investigate(Move)
+  terminal Done(Receipt)
+}
+
+machine Relocate(transfer: String, order: Order) uses Pool {
+  init() => {
+    if order.origin == order.destination || order.minimum > order.maximum {
+      enter Stopped("invalid order")
+    } else {
+      send Pool.stock(order.origin, timeout: 5s)
+      enter Counting
+    }
+  }
+
+  state Counting {
+    ignore Scan
+    on Cancel => enter Stopped("cancelled")
+    on Pool.stock::{Offline | TimedOut} => enter Stopped("stock unavailable")
+    on Pool.stock::Counted(stock) => {
+      if stock.depot != order.origin {
+        enter Stopped("wrong stock report")
+      } else {
+        send Pool.space(order.destination, timeout: 5s)
+        enter Measuring(stock)
+      }
+    }
+  }
+
+  state Measuring(stock) {
+    ignore Scan
+    on Cancel => enter Stopped("cancelled")
+    on Pool.space::{Offline | TimedOut} => enter Stopped("space unavailable")
+    on Pool.space::Measured(space) => {
+      let units = load_size(stock.crates, space.crates, order.maximum)
+      if space.depot != order.destination {
+        enter Stopped("wrong space report")
+      } else {
+        if units < order.minimum {
+          enter Stopped("too few crates")
+        } else {
+          let move = Move {
+            transfer: transfer, origin: order.origin, destination: order.destination,
+            units: units, stock_revision: stock.revision, space_revision: space.revision
+          }
+          enter Offered(Offer { move: move, deadline: now + 90s })
+        }
+      }
+    }
+  }
+
+  state Offered(offer) after 90s => Lapsed {
+    on Lapsed => enter Stopped("expired")
+    on Cancel => enter Stopped("cancelled")
+    on Scan(scan) => {
+      if now >= offer.deadline {
+        enter Stopped("expired")
+      } else {
+        if scan.destination == offer.move.destination && scan.units == offer.move.units {
+          send Pool.move(offer.move, timeout: 10s, safe_until: offer.deadline)
+          enter Booking(offer.move)
+        } else {
+          stay Offered(offer)
+        }
+      }
+    }
+  }
+
+  state Booking(move) {
+    ignore Scan
+    ignore Cancel
+    on Pool.move::Moved(proof) => {
+      if valid_receipt(move, proof) { enter Done(proof) }
+      else { enter Investigate(move) }
+    }
+    on Pool.move::Stale => enter Stopped("stock changed")
+    on Pool.move::Expired => enter Stopped("expired")
+    on Pool.move::{TimedOut | UncertainCrash} => {
+      send Pool.receipt(transfer, timeout: 5s)
+      enter Checking(move)
+    }
+  }
+
+  state Checking(move) {
+    ignore Scan
+    ignore Cancel
+    on Pool.receipt::Found(proof) => {
+      if valid_receipt(move, proof) { enter Done(proof) }
+      else { enter Investigate(move) }
+    }
+    on Pool.receipt::Refused => enter Stopped("stock changed")
+    on Pool.receipt::{Pending | TimedOut} => enter Delayed(move)
+  }
+
+  state Delayed(move) after 30s => Recheck {
+    ignore Cancel
+    ignore Scan
+    on Recheck => {
+      send Pool.receipt(move.transfer, timeout: 5s)
+      enter Checking(move)
+    }
+  }
+}
+
+view v1 -> Status {
+  Counting | Measuring => Status { phase: "checking", units: 0, detail: "" }
+  Offered(o) => Status { phase: "scan", units: o.move.units, detail: o.move.destination }
+  Booking(m) => Status { phase: "booking", units: m.units, detail: m.destination }
+  Checking(m) => Status { phase: "locating", units: m.units, detail: m.transfer }
+  Delayed(m) => Status { phase: "waiting", units: m.units, detail: m.transfer }
+  Stopped(reason) => Status { phase: "stopped", units: 0, detail: reason }
+  Investigate(m) => Status { phase: "review", units: m.units, detail: m.transfer }
+  Done(proof) => Status { phase: "moved", units: proof.move.units, detail: proof.reference }
+}
