@@ -1,6 +1,7 @@
 // The model suggests the order. Generated decisions narrow down data.
 // A positive result always needs a new, uninstrumented build and SQLite.
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { limits as textLimits, textSplits } from "./text-splits.mjs";
 import { requireThat } from "./load.mjs";
 import { actions, starts } from "./decision-model.mjs";
 import { decision } from "./guided-replay.mjs";
@@ -31,12 +32,12 @@ export async function search(compiler, file, p, term, witness) {
   }
   const stats=row.explored={ guided:0, alternate:0, matched:0, sqlite:0 };
   const gaps=new Set(), root={ path:[], sent:[], trace:[] };
-  let plain;
+  let plain, words;
   function* choices(prior, guided) {
-    const mode=guided?"guided":"alternate";
+    const mode=words?"text":guided?"guided":"alternate";
     const seeds=prior.frame ? actions([p],[prior.frame],bounds,gaps) : starts([p],bounds);
-    for (const { input, execute } of candidates([p],seeds,bounds.probes)) {
-      if (stats[mode]>=bounds[mode] || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
+    for (const { input, execute } of candidates([p],words?words.enrich(seeds):seeds,bounds.probes)) {
+      if (stats[mode]>=(words?textLimits.attempts:bounds[mode]) || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
       stats[mode]++;
       const {event}=input;
       if (guided && (event?.kind ?? "init")!==model[prior.trace.length]?.event) continue;
@@ -106,8 +107,24 @@ export async function search(compiler, file, p, term, witness) {
       if (stats.alternate>=bounds.alternate || stats.sqlite>=bounds.sqlite) break;
     }
   }
+  // Keep the ordinary path and alternative search budgets. A split
+  // only changes input data. The same formula, attempts, guards and
+  // independent storage replay still have to match.
+  async function byText() {
+    if (stats.sqlite>=bounds.sqlite) return;
+    try { words=textSplits(compiler,file,p); }
+    catch { gaps.add("text plan unavailable"); return; }
+    if (!words) return;
+    row.text={...words.stats,limits:textLimits};
+    if (words.stats.limited) gaps.add("text split limit");
+    if (!words.enrich) { words=undefined; return; }
+    stats.text=0;
+    visited.clear();
+    try { return await guided(root); }
+    finally { words=undefined; }
+  }
   try {
-    const result=await guided(root) ?? await alternate();
+    const result=await guided(root) ?? await byText() ?? await alternate();
     if (result) return { ...row, ...result, gaps:[...gaps] };
     return { ...row,status:"unreplayed",gaps:[...gaps],reason:"No committed witness in the bounded search" };
   } catch (e) { return { ...row,reason:e.message,gaps:[...gaps] }; }

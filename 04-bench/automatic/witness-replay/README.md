@@ -45,6 +45,12 @@ For `x + "/" + x == "red/red"`, changing the left copy alone leaves the old righ
 
 Run `node --test 04-bench/automatic/witness-replay/repeated.test.mjs`. The [controls](repeated.test.mjs) include empty words, combining characters, a three-part Unicode service reply and a test where two fields must change together. The single-substitution pass considers up to 32 pieces and 4,096 UTF-16 code units.
 
+## Two fields in one label
+
+If the ordinary model path has no replay, Gamma can [split a literal](../../../compiler/bin/model/text-splits.mjs) against the compiler's actual appends. For `x + "/" + y + "/" + x` the first and last slices must agree. A split may suggest multiple input fields, including copies saved earlier. Only caller data or reply payloads can change. The runner still supplies the attempt, timeouts and claims. A keyed task keeps its generated ticket ID.
+
+The [test](repeated.test.mjs) compares nine patterns with every binary target of length zero through four. A guarded service reply can still reject the only proposed split. See `execution.text` for limits on a search that ran. It can miss a real violation when a previous handler transformed a field before saving it. A split alone says nothing about reachability or uniqueness.
+
 ## What the run establishes
 
 The [compiler](../../../compiler/src/verify/witness_replay.rs) passes the formula from the checked AST and the generated client to the [worker](../../../compiler/bin/model/witness-replay.mjs). A different generated program cannot supply evidence. The [search](../../../compiler/bin/model/witness-search.mjs) uses at most 4,096 guided candidates, 1,024 alternatives, 32 model steps and 16 SQLite runs per witness. It samples the first 64 positive witnesses. By default, an absent example leaves the verifier verdict unchanged.
