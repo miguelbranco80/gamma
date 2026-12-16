@@ -78,7 +78,7 @@ function detail(p, old, input) {
       commands.push({ kind: t.operation, payload: t.subject, local: true });
     }
     const handled = !!event && Object.hasOwn(p.machine.source.states[state].on, event.kind);
-    snapshots.push({ event, handled, next: decision.nextState, sends });
+    snapshots.push({ from: state ?? null, event, handled, entered: decision.entered, next: decision.nextState, sends });
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
@@ -94,7 +94,7 @@ function detail(p, old, input) {
     received = { reply: e.kind, receivedIn: old.state.tag, payload: e.payload, local,
       issued: local ? cmd.subject : cmd.payload };
   }
-  return { ...result, path, snapshots, commands, received };
+  return { ...result, init: input.init, previous: old?.state, path, snapshots, commands, received };
 }
 
 function match(g, prior, result, edgeIds, audit, requests, trace, stats) {

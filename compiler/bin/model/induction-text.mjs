@@ -9,6 +9,66 @@ function describe(f) {
   return label(f.a) + " " + op + " " + label(f.b);
 }
 
+const symbol = { "==": "=", "!=": "≠", "<=": "≤", ">=": "≥", "<": "<", ">": ">" };
+const input = (x, event) => typeof x === "string" ? x.replace(/^input(?=\.|$)/, () => event) : x;
+
+function predicate(f, event) {
+  let a = input(f.a, event);
+  const b = input(f.b, event);
+  if (f.op === "or") return "(" + a + " or " + b + ")";
+  if (f.op === "orNot") return "(" + a + " = false or " + b + " = false)";
+  if (f.plus) a += " + " + input(f.plus, event);
+  return a + " " + symbol[f.op] + " " + b;
+}
+
+function describeRule(row) {
+  const parts = [], seen = new Set();
+  for (const f of row.facts) {
+    if (seen.has(f)) continue;
+    if (f.op === ">=" && typeof f.b === "number") {
+      const upper = row.facts.find(g => g.a === f.a && g.plus === f.plus && g.op === "<=" && typeof g.b === "number");
+      if (upper) {
+        parts.push(f.b + " ≤ " + predicate(upper, row.event));
+        seen.add(upper);
+        continue;
+      }
+    }
+    parts.push(predicate(f, row.event));
+  }
+  return parts;
+}
+
+// Keep the handler explicit. The same target reached through a different
+// event can have entirely different conditions.
+function subject(row) {
+  const at = row.from ? row.from + " on " + row.event : "init";
+  return at + " → " + row.target;
+}
+
+function selected(r) {
+  const rows = r.prerequisites ?? [];
+  const weight = row => (row.kind === "request" ? 100 : row.terminal ? 50 : 0) + row.facts.length;
+  const chosen = [], seen = new Set();
+  for (const row of rows.toSorted((a,b) => weight(b) - weight(a))) {
+    const key = JSON.stringify([row.from, row.event, row.facts]);
+    if (seen.has(key) || (row.excluded && r.states.some(s => s.tag === row.target && s.excluded))) continue;
+    if (row.excluded) chosen.push(subject(row) + " cannot occur.");
+    else {
+      const parts = describeRule(row);
+      const intro = subject(row) + " requires";
+      let line = intro;
+      const lines = [];
+      for (const [i, part] of parts.entries()) {
+        if (part.length + line.length > 95) { lines.push(line); line = " "; }
+        line += " " + part + (i + 1 === parts.length ? "." : ",");
+      }
+      chosen.push([...lines, line].join("\n    "));
+    }
+    if (!row.excluded) seen.add(key);
+  }
+  return chosen;
+}
+
 function messages(r) {
   const lines = [];
   const missing = r.states.filter(s => s.excluded).map(s => s.tag);
@@ -34,18 +94,51 @@ function messages(r) {
     groups.get(text).push(s.tag);
   }
   for (const [text, tags] of groups) lines.push("In " + list(tags) + ", " + text + ".");
-  if (single.length) lines.push("At most one request each to " + list(single) + " per instance.");
+  if (single.length) lines.push("At most one request " + (single.length > 1 ? "each " : "") + "to " + list(single) + " per instance.");
   return lines;
 }
 
 export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
-  const lines = messages(r);
-  if (!lines.length) return;
+  const lines = messages(r), rules = selected(r);
+  if (!lines.length && !rules.length) return;
   log("  Proved on successful steps from a fresh start, using Z3");
   for (const l of lines.slice(0, 5)) log("    " + l);
-  if (lines.length > 5) log("    More proved facts in --json.");
+  for (const l of rules.slice(0, 3)) log("    " + l);
+  if (lines.length > 5 || rules.length > 3) log("    More proved facts in --json.");
+}
+
+function implies(g, f) {
+  if (g.a !== f.a || g.plus !== f.plus || g.shift !== f.shift) return false;
+  if (g.b === f.b) {
+    if (g.op === f.op) return true;
+    if (g.op === "==" && ["<=",">="].includes(f.op)) return true;
+    if (g.op === "<" && ["<=","!="].includes(f.op) || g.op === ">" && [">=","!="].includes(f.op)) return true;
+  }
+  return Number.isSafeInteger(f.b) && Number.isSafeInteger(g.b) && g.op === f.op &&
+    (f.op === "<=" && g.b < f.b || f.op === ">=" && g.b > f.b);
+}
+
+function compareRules(old, next, added) {
+  const changes = [];
+  for (const before of (old.prerequisites ?? []).toSorted((a,b) => Number(b.kind === "request") - Number(a.kind === "request"))) {
+    const state = next.states.find(s => s.tag === before.from);
+    if (before.excluded || state?.excluded || before.from && !state) continue;
+    const after = (next.prerequisites ?? []).find(r => r.from === before.from && r.event === before.event &&
+      r.kind === before.kind && r.target === before.target);
+    if (after?.excluded) continue;
+    const now = [...(after?.facts ?? []), ...(state?.facts ?? [])];
+    for (const f of before.facts) {
+      if (now.some(g => implies(g, f))) continue;
+      if ((f.op === "or" || f.op === "orNot") && now.some(g => [f.a, f.b].includes(g.a) &&
+        g.op === "==" && g.b === (f.op === "or"))) continue;
+      changes.push({ kind: added ? "additional-prerequisite" : "prerequisite", basis: "source",
+        subject: subject(before), fact: f, lines: added ? before.lines : after?.lines,
+        text: (added ? "New proof of " : "Lost proof of ") + predicate(f, before.event) });
+    }
+  }
+  return changes;
 }
 
 export function inductionChanges(old, next) {
@@ -56,12 +149,17 @@ export function inductionChanges(old, next) {
     if (!current || current.excluded || previous.excluded) continue;
     for (const f of previous.facts) {
       if (!stateField(f.a) && !(f.op === "==" && f.shift === 0)) continue;
-      const kept = current.facts.some(g => g.a === f.a && g.op === f.op &&
-        (g.b === f.b && g.shift === f.shift ||
-        Number.isSafeInteger(f.b) && Number.isSafeInteger(g.b) && (f.op === "<=" && g.b < f.b || f.op === ">=" && g.b > f.b)));
+      const kept = current.facts.some(g => implies(g, f));
       if (!kept) changes.push({ kind: "induction", basis: "source", subject: current.tag, fact: f,
         text: "No longer proved that " + describe(f) });
     }
   }
-  return changes;
+  return [...changes, ...compareRules(old, next, false)];
+}
+
+// A stricter threshold can also be a regression. Keep new proofs separate
+// from the earlier guarantees which could no longer be established.
+export function newPrerequisites(old, next) {
+  if (old?.status !== "proved" || next?.status !== "proved") return [];
+  return compareRules(next, old, true);
 }

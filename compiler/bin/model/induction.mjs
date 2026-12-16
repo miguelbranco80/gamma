@@ -6,27 +6,14 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash, requireThat } from "./load.mjs";
+import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
+import { prerequisites, obligations } from "./prerequisites.mjs";
 
 const caps = { paths: 1024, states: 96, methods: 12, facts: 8000, rounds: 128, checks: 40000, bytes: 16 << 20 };
-const and = xs => xs.length ? "(and " + xs.join(" ") + ")" : "true";
-const or = xs => xs.length ? "(or " + xs.join(" ") + ")" : "false";
-const number = x => x < 0 ? "(- " + -x + ")" : String(x);
 const count = name => "queued(" + name + ")";
 const handled = name => "handled(" + name + ")";
 const answer = event => event?.includes("::") ? event.split("::")[0] : null;
 const saved = name => name === "saved" || name.startsWith("saved.");
-const numeric = type => ["Nat", "Int"].includes(type);
-const value = (vars, key) => typeof key !== "string" ? String(key) : vars[key];
-
-// All SMT names and terms come from the compiler or a sequence number.
-// Field and operation names are labels only. Omission of a field on a
-// post-state means we cannot prove any relation using that field.
-function holds(vars, { a, op, b, shift = 0 }) {
-  const x = value(vars, a), y = value(vars, b);
-  if (x === undefined || y === undefined) return "false";
-  const rhs = shift ? "(+ " + y + " " + number(shift) + ")" : y;
-  return "(" + (op === "==" ? "=" : op === "!=" ? "distinct" : op) + " " + x + " " + rhs + ")";
-}
 
 function invoke(command, args, input) {
   const r = spawnSync(command, args, { encoding: "utf8", timeout: 12000, maxBuffer: caps.bytes, input });
@@ -102,12 +89,6 @@ function candidates(context, shape, operations, numbers) {
   return out;
 }
 
-function compact(facts) {
-  return facts.filter(f => !facts.some(g => f !== g && Number.isSafeInteger(f.b) &&
-    Number.isSafeInteger(g.b) && g.a === f.a && f.op === g.op &&
-    (f.op === "<=" && f.b > g.b || f.op === ">=" && f.b < g.b)));
-}
-
 function prepare(plan) {
   let header = plan.smt;
   const steps = plan.handlers.flatMap(h => h.routes.map(r => ({ h, r })));
@@ -160,13 +141,7 @@ function prepare(plan) {
     }
     Object.assign(step, { pre, post, guard: and(assumptions), id: "s" + j });
   }
-  return { header, states, steps, operations, numbers, guesses };
-}
-
-function invariant(state, vars) {
-  if (!state) return "true"; // before initialization
-  if (state.excluded) return "false";
-  return and(state.facts.map(f => holds(vars, f)));
+  return { header, states, steps, operations, numbers, guesses, terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
 }
 
 // Initially even "this state cannot occur" is a conjecture. Seed the
@@ -208,11 +183,12 @@ function certificate(model) {
   const { header, states, steps, operations } = model;
   const starts = steps.filter(s => s.h.from === null).map(s => s.guard);
   const refutations = steps.map(({ h, r, pre, post, guard }) => {
+    const facts = [invariant(states.get(r.to), post), ...obligations(model.rules, h, r, pre)];
     const name = h.from === null ? "init" : h.from + " on " + h.event;
     const fields = Object.entries(h.vars).map(([k, v]) => v + "=" + k).join(" ");
     return "; " + name + " -> " + r.to + " at L" + r.line + "\n; " + fields +
       "\n(and " + guard + "\n     " + invariant(states.get(h.from), pre) +
-      "\n     (not " + invariant(states.get(r.to), post) + "))";
+      "\n     (not " + and(facts) + "))";
   });
   const counters = operations.map(({ operation, used }, i) => "; n" + i + " = " + count(operation) +
     (used ? ", h" + i + " = " + handled(operation) : "")).join("\n");
@@ -229,6 +205,7 @@ export function induct(plan, out) {
   const check = solver(stats);
   const version = invoke("z3", ["--version"]);
   infer(model, check, stats);
+  model.rules = prerequisites(model, check, stats);
   const script = certificate(model);
   requireThat(script.length < caps.bytes, "Inductive certificate too large");
   const reply = invoke("z3", ["-in", "-smt2", "-T:8"], script);
@@ -254,11 +231,12 @@ export function induct(plan, out) {
     const item = requests.find(r => r.operation === operation);
     if (n !== null && (item.upperBound === null || n < item.upperBound)) item.withSingleReply = { trigger, upperBound: n };
   }
-  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, gaps: plan.gaps,
+  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, gaps: plan.gaps,
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",
       "The initial domain can include invalid values and failed decisions. Existence of an actual start or path is not proved.",
+      "Prerequisites are necessary only in the indicated handler. They can be incomplete and never establish sufficiency.",
       "A missing bound is inconclusive. A finite upper bound need not be tight. Only withSingleReply assumes at most one handled reply per queued request on its trigger.",
     ] };
 }

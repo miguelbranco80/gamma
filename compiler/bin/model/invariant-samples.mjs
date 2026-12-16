@@ -13,6 +13,14 @@ export function inspectFact(vars, fact) {
   const { a, op, b, shift = 0 } = fact;
   const left = observed(vars, a), right = observed(vars, b);
   if (left === undefined || right === undefined || typeof left !== typeof right) return { fact, left, right };
+  if (fact.plus) {
+    const other = observed(vars, fact.plus);
+    if ([left, other, right].every(Number.isSafeInteger)) {
+      const total = BigInt(left) + BigInt(other);
+      if (op === ">=" && total >= BigInt(right) || op === "<=" && total <= BigInt(right)) return;
+    }
+    return { fact, left, other, right };
+  }
   const y = shift ? right + shift : right;
   const holds = { "==": left === y, "!=": left !== y, "<=": left <= y, ">=": left >= y,
     "<": left < y, ">": left > y, "or": left || y, "orNot": !left || !y };
@@ -28,11 +36,26 @@ export function invariantAudit(proof, stats) {
     const n = r.upperBound ?? r.withSingleReply?.upperBound;
     return n === undefined ? [] : [{ a: "queued(" + r.operation + ")", op: "<=", b: n }];
   });
-  const sampled = stats.induction = { decisions: 0, comparisons: 0 };
+  const rules = Map.groupBy(proof.prerequisites ?? [], r => r.from);
+  const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0 };
   return (step, previous) => {
     const counts = new Map(previous?.counts);
     const increment = k => counts.set(k, (counts.get(k) ?? 0) + 1);
-    for (const { event, handled, next, sends } of step.snapshots) {
+    let before = step.previous;
+    for (const { from, event, handled, entered, next, sends } of step.snapshots) {
+      const prior = { start: step.frame.context, saved: before?.value, input: event?.payload, init: step.init, now: step.frame.now };
+      for (const rule of rules.get(from) ?? []) {
+        if (rule.event !== (event?.kind ?? null)) continue;
+        if (rule.kind === "entry" ? !(entered && next.tag === rule.target) : !sends.includes(rule.target)) continue;
+        const problem = { check: "induction", from, event: rule.event, target: rule.target, reason: "Execution refutes a prerequisite" };
+        if (rule.excluded) return { miss: { ...problem, excluded: true } };
+        for (const fact of rule.facts) {
+          const miss = inspectFact(prior, fact);
+          if (miss) return { miss: { ...problem, ...miss } };
+          sampled.prerequisites++;
+        }
+      }
+      before = next;
       if (handled && event.kind.includes("::")) increment("handled(" + event.kind.split("::")[0] + ")");
       for (const kind of sends) increment("queued(" + kind + ")");
       const row = states.get(next.tag);

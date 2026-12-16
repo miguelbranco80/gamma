@@ -269,6 +269,22 @@ This argument allows more inputs than the real program can accept. It neither gu
 
 The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 299,657 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
 
+### Which conditions must hold at this point?
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/fresh/warehouse/app.gamma
+compiler/bin/gamma review 04-bench/auto-holdout/fresh/conference/app.gamma
+node --test 04-bench/automatic/prerequisites.test.mjs
+```
+
+In [Stocktake](../auto-holdout/fresh/warehouse/app.gamma), `Matching on Count → Inventory.post` has four necessary conditions. The bin matches the starting bin. The badge differs from the saved one. The quantities agree. The clock is strictly before the saved deadline. [Four one-line changes](prerequisites.test.mjs) each lose one proof. For each change SQLite actually queues a post in the new circumstance. Two different badge strings need not identify two people.
+
+In [Submission](../auto-holdout/fresh/conference/app.gamma), the explicit minimum score for acceptance is three. For `Oral` the proof gets **four on each report**. It combines the established upper bound of five on the saved report, the constraints on the new one and the required sum of nine. Both scores need only be three or more for `Poster`, with a sum between seven and eight. Both decisions also need an expert and two distinct reviewer values, each different from the author.
+
+[The solver](../../compiler/bin/model/prerequisites.mjs) groups every route to each entry or operation within the named handler. It tries bounds, comparisons, two-field sums and Boolean alternatives. It drops guesses refuted by even one route. Every retained condition has to hold in a fresh check of the whole induction. The execution audit reads the event, clock and saved data from **before** each decision, including deferred replay. Up to 12 relevant input names per group and 6,000 guesses are allowed. See `stats.prerequisites.skipped`. The assumptions for `init` differ from those on a migrated instance.
+
+`New proof` and `Lost proof` describe what the comparison can establish. No rule is a sufficient condition. Another event can reach the same state differently. For example, an [appointment](../exp6-first-use/appointments/main.gamma) needs an expired deadline to reach `NoShow` on `CheckIn`. Its alarm handler has no such comparison. If an alternative is unknown the verifier can lose a useful fact even for an equivalent program.
+
 ## How many different requests can reach one recipient?
 
 Run `node --test 04-bench/automatic/recipient.test.mjs`. On the stripped corpus, [the analysis](../../compiler/src/verify/coverage/automatic/recipient.rs) found an upper bound of one distinct payload for 21 of 22 remote write methods across the programs. Seven bounds improved on the queue count alone. The Indexer's `Repository.apply` still had no finite limit. This observation concerns each fresh instance separately, within the existing bounded model. It allows a wrong constant to be repeated forever.

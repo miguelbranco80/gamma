@@ -52,12 +52,14 @@ for (const [i, { file }] of samples.entries()) {
   assert.equal(theorems, 2 * finite + unbounded);
   rows.push({ file, status, states, edges, finite, unbounded, theorems, archive, proof,
     direct, singleReply, comparisons: checks.explored.induction.comparisons,
+    prerequisites: checks.explored.induction.prerequisites, proved: induction.stats.prerequisites.proved,
     decisions: checks.explored.decisions, values: checks.explored.values, copies: checks.explored.copies, answers: checks.explored.answers });
   console.log(file, "·", finite, "finite,", unbounded, "unbounded,", theorems, "theorems");
 }
 const total = key => rows.reduce((n, row) => n + row[key], 0);
 const totals = { programs: rows.length, empty: rows.filter(r => !r.theorems).length,
   direct: total("direct"), singleReply: total("singleReply"), comparisons: total("comparisons"),
+  prerequisites: total("prerequisites"), proved: total("proved"),
   states: total("states"), edges: total("edges"), finite: total("finite"), unbounded: total("unbounded"),
   decisions: total("decisions"), values: total("values"), copies: total("copies"), answers: total("answers"), theorems: total("theorems") };
 writeFileSync(join(out, "report.json"), JSON.stringify({ schema: 1, totals, rows, files }, null, 2) + "\n");
