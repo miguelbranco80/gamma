@@ -62,6 +62,8 @@ The [controls](requests.test.mjs) make the fifth permitted payment into six by c
 
 On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 reads and 3 local transfers. Twenty-six pairs have no finite bound in the graph. Eight write pairs in five files can issue the operation again after an uncertain answer. The question worth asking then is whether these are the same job and what the recipient does with a repeated request. The control graph cannot answer that.
 
+The [independent reader and Lean proofs](bounds/README.md) recompute which actions add work from the raw graph and generated model. Lean checks a path attaining each finite maximum and proves that every path respects it. For an unbounded operation, Lean proves there is a path exceeding any given count. The model can admit impossible input values, so a repeatable loop here still needs a concrete explanation.
+
 ## Restarting the program
 
 From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.

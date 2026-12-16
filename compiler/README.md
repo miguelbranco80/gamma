@@ -352,6 +352,8 @@ The [analysis](src/verify/coverage/automatic.rs) runs on the validated, labelled
 
 `automatic.requests` gives a maximum for each operation in the model, including initialization. If `maxSends` is a number, `witness` reaches it and `remaining` bounds the suffix from each snapshot, ordered by signed TLC fingerprint. A null maximum means a reachable repeatable loop issues another request. `issueActions` lists the reached actions that issue one. For writes, `reissueAfterLoss` shows a path with another request for that operation after a timeout or `UncertainCrash`. Requests can be for different jobs. A single send can still lead to multiple physical deliveries.
 
+To check the reported maxima independently, pass the archive to the [Lean proof generator](../04-bench/automatic/bounds/README.md). It takes the model and graph as input. No per-application theorem or expected number is required.
+
 The [assumptions and bounds](#assumptions-and-bounds) apply throughout. A local writer is allowed to stop answering. A remote timeout is an answer. A caller who repeatedly resets a timer can prevent it firing. Any open guard can admit an abstract path that a real input would never take. See the [22-program experiment](../04-bench/automatic/README.md) for examples.
 
 ## Checking a contract

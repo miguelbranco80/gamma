@@ -142,8 +142,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
   2. Implement **Pi `Writer`** (dynamic homogeneous obligations, partial receipts, overlapping batches) before revisiting Bet 2 (`SyncFlow`), Rust backend, or distributed leases.
 - [x] **Single-source TLA+ export (`contract` + `gamma tla` + TLC + SQLite trace validation `B_impl ⊆ B_spec`):** Initial prototype completed for `exp1-scheduler` (7/7 tests) and `exp2-payout` (`39ec1f3`, 6/6 tests); see open soundness items above before treating TLC output as authoritative across refactors.
 - [ ] **Second backend (`--target rust`):** Deferred while TypeScript + TLA+ vertical slice and `parallel` / `List<linear>` design settle.
-- [ ] **Generated deterministic fault simulator:** Currently hand-authored in `tests/`; planned to derive automatically from typed `external` boundaries alongside an independent oracle.
-- [ ] **Lean 4 operational semantics & soundness proof:** Future foundations/verification milestone (`01-foundations/`).
+- [x] **Generate fault schedules from a program** (`d26acb2`). [Process kills and a separate recipient](04-bench/automatic/recovery.test.mjs) cover typed single-machine examples. The coverage limits above still matter. Keep the independent hand-written schedules for effects outside that model.
+- [ ] **Lean 4 operational semantics & soundness proof.** [Automatic request bounds](04-bench/automatic/bounds/README.md) hold on exported graphs. Proving that the graphs cover all compiled executions remains open.
 
 ## Host Integration & Runtime (`runtime/`)
 

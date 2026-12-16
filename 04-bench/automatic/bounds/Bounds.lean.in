@@ -1,0 +1,81 @@
+-- Each edge retains its action ID, even when another action has the same
+-- endpoints. "issued" is the outbox addition in that action, not occupancy.
+set_option maxRecDepth 8192
+set_option maxHeartbeats 3000000
+
+structure Arc where
+  src : Nat
+  dst : Nat
+  action : Nat
+  issued : List Nat
+
+/- GRAPH -/
+
+def issue (op : Nat) (names : List Nat) : Nat := if names.contains op then 1 else 0
+
+inductive Walk (op : Nat) : Nat → Nat → Prop where
+  | start : Walk op initial (issue op initialIssues)
+  | step {e : Arc} {n : Nat} (prev : Walk op e.src n) (edge : e ∈ edges) :
+      Walk op e.dst (n + issue op e.issued)
+
+private def pick : List Arc → Nat → Option Arc
+  | [], _ => none
+  | e :: _, 0 => some e
+  | _ :: es, i + 1 => pick es i
+
+private theorem selected {e : Arc} {es : List Arc} (i : Nat)
+    (h : pick es i = some e) : e ∈ es := by
+  induction es generalizing i with
+  | nil => contradiction
+  | cons a rest ih =>
+    cases i with
+    | zero =>
+      have eq : a = e := Option.some.inj h
+      rw [eq]
+      exact .head _
+    | succ i => exact .tail _ (ih i h)
+
+def covers (op : Nat) (rank : Nat → Nat) (e : Arc) : Bool :=
+  decide (issue op e.issued + rank e.dst ≤ rank e.src)
+
+private theorem each {e : Arc} {es : List Arc} {test : Arc → Bool}
+    (h : es.all test = true) (mem : e ∈ es) : test e = true := by
+  induction mem with
+  | head tail =>
+    change (test e && tail.all test) = true at h
+    cases p : test e with
+    | false => rw [p] at h; contradiction
+    | true => rfl
+  | tail a _ ih =>
+    apply ih
+    unfold List.all at h
+    cases p : test a <;> rw [p] at h
+    · contradiction
+    · exact h
+
+-- Remaining work pays for every issue, even on paths of arbitrary length.
+private theorem budget {op s n : Nat} (rank : Nat → Nat)
+    (ok : edges.all (covers op rank) = true) (path : Walk op s n) :
+    n + rank s ≤ issue op initialIssues + rank initial := by
+  induction path with
+  | start => exact Nat.le_refl _
+  | @step e n _ mem ih =>
+    have h : issue op e.issued + rank e.dst ≤ rank e.src := of_decide_eq_true (each ok mem)
+    rw [Nat.add_assoc]
+    exact Nat.le_trans (Nat.add_le_add_left h n) ih
+
+-- A prefix reaches this particular vertex and each traversal of the loop
+-- returns to that same vertex while increasing the number of issues.
+private theorem arbitrarilyMany {op s k gain : Nat} (entry : Walk op s k)
+    (cycle : ∀ n, Walk op s n → Walk op s (n + gain)) (positive : 0 < gain)
+    (cap : Nat) : ∃ last issued, Walk op last issued ∧ cap < issued := by
+  have many (limit : Nat) : ∃ n, Walk op s n ∧ limit ≤ n := by
+    induction limit with
+    | zero => exact ⟨k, entry, Nat.zero_le _⟩
+    | succ m ih =>
+      obtain ⟨n, path, le⟩ := ih
+      exact ⟨n + gain, cycle n path, Nat.add_le_add le positive⟩
+  obtain ⟨n, path, gt⟩ := many (cap + 1)
+  exact ⟨s, n, path, gt⟩
+
+/- THEOREMS -/

@@ -235,3 +235,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 166. [Five is an output](2026-12-16-five-is-an-output.md) derives the send limit, changes it to six and removes it entirely.
 167. [A previous release supplies evidence](2026-12-16-previous-release-as-evidence.md) uses identical inputs to expose a fee change and a wrong recovery ID, then misses an arithmetic guard.
 168. [The same Gamma rows, two different recipients](2026-12-16-recovery-from-the-implementation.md) uses real process failures and generated examples to separate two sources of repeated writes.
+169. [Checking a maximum without guessing the number](2026-12-16-how-many-times.md) Lean checked 76 statements about queued requests.
