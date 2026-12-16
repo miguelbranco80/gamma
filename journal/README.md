@@ -324,3 +324,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 255. [The program stopped before we sent the write](2026-12-16-before-the-adapter.md) a cancelled sibling remained on the runner’s list of calls to start.
 256. [Before the store gets a chance to copy it](2026-12-16-before-the-store.md) a changed cutoff can survive restart exactly as written.
 257. [What happens on the sixth attempt?](2026-12-16-the-sixth-attempt.md) the six service loops repeat with real saved values, but the next ID can still change a decision.
+258. [Who changed the letter?](2026-12-16-who-changed-the-letter.md) a complete request can be compared through recovery even when a field has no solver encoding.

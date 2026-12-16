@@ -89,9 +89,14 @@ function recipient(path) {
     return repeat;
   }
   function records() {
-    return db.prepare(`SELECT request, COUNT(*) AS ordinary,
-      (SELECT COUNT(*) FROM once_only o WHERE o.request = l.request) AS idempotent
-      FROM log l GROUP BY request ORDER BY MIN(rowid)`).all().map(row => {
+    // Inspect both recipient tables. An extra entry in once_only with no
+    // corresponding ordinary write would disappear in a left join.
+    return db.prepare(`WITH writes AS (
+        SELECT request, rowid AS seq, 1 AS ordinary, 0 AS idempotent FROM log
+        UNION ALL SELECT request, NULL, 0, 1 FROM once_only
+      )
+      SELECT request, SUM(ordinary) AS ordinary, SUM(idempotent) AS idempotent
+      FROM writes GROUP BY request ORDER BY MIN(seq), request`).all().map(row => {
       const [kind, payload] = JSON.parse(row.request);
       return { kind, payload, ordinary: row.ordinary, idempotent: row.idempotent };
     });
@@ -206,6 +211,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     const timers = [...last.keys()].flatMap(key =>
       store.findDueTimers(key, Number.MAX_SAFE_INTEGER).map(t => ({ ...scope(key), ...t })));
     return { state, version, views, local: local?.snapshot(state), work, nowMs: now, timers,
+      ...(metadata.changedBody() && { changedBody:metadata.changedBody() }),
       buffered: db.prepare("SELECT COUNT(*) AS n FROM deferred_inbox").get().n, writes: peer.records() };
   }
   function duplicate(event, activeGeneration) {

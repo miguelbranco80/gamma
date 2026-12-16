@@ -1,14 +1,12 @@
 // The independent expectations come from the fixture text. Recovery gets
 // only the .gamma files. Mutations run on private copies of the real host.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { invoke, stripped } from "./bare.mjs";
+import { gamma, fixture } from "./recovery-fixture.mjs";
 
-const root = resolve(import.meta.dirname, "../..");
-const gamma = join(root, "compiler/bin/gamma");
 const request = `module Request
 version 1
 external Api {
@@ -34,42 +32,17 @@ machine Request(key: String) uses Api {
 const persist = "runtime/src/sqlite-store.ts", runner = "runtime/src/runner.ts";
 const send = "effects.execSend(structuredClone(claim))";
 
-function fixture(t, text = request) {
-  const dir = mkdtempSync(join(tmpdir(), "gamma-metadata-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  writeFileSync(join(dir, "app.gamma"), text);
-  const original = new Map();
-  for (const name of ["compiler/bin", "runtime/src"]) cpSync(join(root, name), join(dir, name), { recursive: true });
-  function mutate(path, from, to) {
-    const file = join(dir, path);
-    if (!original.has(file)) original.set(file, readFileSync(file, "utf8"));
-    const code = original.get(file);
-    assert.equal(code.split(from).length, 2, from);
-    writeFileSync(file, code.replace(from, to));
-  }
-  function run(error) {
-    const result = invoke(dir, process.execPath, ["compiler/bin/recover.mjs", gamma, "app.gamma", "--json"]);
-    assert.equal(result.status, error ? 1 : 0, result.stderr + result.stdout.slice(-420));
-    const r = JSON.parse(result.stdout);
-    if (error) {
-      assert.equal(r.status, "failed");
-      assert.match(r.message, error);
-    } else assert.equal(r.status, "sampled", r.message);
-    return r;
-  }
-  return { dir, mutate, run };
-}
-
 test("reclaim keeps the original budget, a timed retry has a new clock and new settings", t => {
-  const { run, dir } = fixture(t);
+  const { run, dir } = fixture(t, request);
   const r = run();
   assert.equal(r.dispatchMetadata.status, "sampled");
   assert.deepEqual(r.dispatchMetadata.withCutoff, ["Api.fetch"]);
   const read = r.cases.find(c => c.cut === "read-in-flight");
-  const first = { kind: "Api.fetch", attemptId: 1, readonly: true, timeoutMs: 1000, safeUntilMs: 5000 };
+  const first = { kind: "Api.fetch", attemptId: 1, readonly: true, timeoutMs: 1000, safeUntilMs: 5000,
+    payload: { key: read.args.key } };
   assert.deepEqual(read.prefix[0].issued, [first]);
   for (const row of [read.saved.work[0], read.interrupted]) {
-    for (const [k, v] of Object.entries(first)) assert.equal(row[k], v);
+    for (const [k, v] of Object.entries(first)) assert.deepEqual(row[k], v);
     assert.equal(row.claimGen, 1);
   }
   const retry = read.recovery.outcomes.find(o => o.trace.some(t => t.event === "Wake"));
@@ -84,7 +57,7 @@ test("reclaim keeps the original budget, a timed retry has a new clock and new s
 });
 
 test("the store can preserve a wrong yet well-typed duration or deadline through a restart", t => {
-  const { mutate, run } = fixture(t);
+  const { mutate, run } = fixture(t, request);
   const field = "cmd.safeUntilMs ?? null,";
   for (const [from, to, error] of [
     [field, "cmd.safeUntilMs + 172800000,", /Outbox Api.fetch sample #1 changed safeUntilMs from 5000 to 172805000/],
@@ -106,7 +79,7 @@ test("the store can preserve a wrong yet well-typed duration or deadline through
 });
 
 test("the restart check uses the issuing decision retained outside the database", t => {
-  const { mutate, run } = fixture(t);
+  const { mutate, run } = fixture(t, request);
   // Neither the row nor the cold-image fingerprint has changed. A verifier
   // reconstructing its expectation from the saved row would miss the edit.
   mutate("compiler/bin/model/recover-worker.mjs", "function kill() {",
@@ -115,7 +88,7 @@ test("the restart check uses the issuing decision retained outside the database"
 });
 
 test("only a reclaimed read receives an altered timeout. Review must fail", t => {
-  const { mutate, run, dir } = fixture(t);
+  const { mutate, run, dir } = fixture(t, request);
   mutate(runner, send, "effects.execSend(structuredClone(claim.claimGen > 1 ? { ...claim, timeoutMs: 6000 } : claim))");
   const failed = run(/Adapter Api.fetch sample #1 changed timeoutMs from 1000 to 6000/);
   assert.equal(failed.cases.at(-1).cut, "read-in-flight");
@@ -134,7 +107,7 @@ test("only a reclaimed read receives an altered timeout. Review must fail", t =>
 });
 
 test("reject deleted adapter fields, premature expiry and a call at the exact cutoff", t => {
-  const { mutate, run, dir } = fixture(t);
+  const { mutate, run, dir } = fixture(t, request);
   mutate(runner, send, "effects.execSend(structuredClone({ ...claim, safeUntilMs: undefined }))");
   run(/Adapter .* changed safeUntilMs from 5000 to undefined/);
   mutate(runner, send, "effects.execSend(structuredClone({ ...claim, timeoutMs: undefined }))");

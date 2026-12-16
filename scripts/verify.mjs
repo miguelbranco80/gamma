@@ -514,7 +514,7 @@ try {
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs",
       "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
-      "04-bench/automatic/recovery-dispatch.test.mjs");
+      "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
     gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",

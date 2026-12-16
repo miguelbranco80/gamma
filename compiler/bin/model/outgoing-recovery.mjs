@@ -115,7 +115,11 @@ function audit(proof, recovery, rows) {
 }
 
 export function recoveryEquations(proof, recovery) {
-  if (recovery?.status !== "sampled" || proof?.status !== "proved" || proof.outgoing?.status !== "analyzed") return;
+  // A completed sample can refute both the decision-to-store comparison
+  // and an independently inferred source equation. Keep both findings.
+  const complete = recovery?.status === "sampled" ||
+    (recovery?.status === "failed" && recovery.bodies?.status === "disagreement");
+  if (!complete || proof?.status !== "proved" || proof.outgoing?.status !== "analyzed") return;
   const rows = proof.outgoing.rows.filter(r => r.scope === "operation");
   if (!rows.length) return;
   try { return audit(proof, recovery, rows); }

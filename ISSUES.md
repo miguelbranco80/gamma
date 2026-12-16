@@ -83,7 +83,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Confirming a reported deadlock** (`6f0bcd6`). [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails.
 
 - [x] **A retry bound alone leaves other loops unchecked (`1e52e50`).** [Source repetition](04-bench/automatic/ranking.test.mjs) can now exclude recurring paths using saved integers and the consumption of requests or timers. The separate proof reports the additional assumptions each result uses.
-- [x] **Can an open loop actually recur?** The [six candidates](04-bench/automatic/README.md#which-loops-actually-repeated) repeated twice in the real runner with both stripped and original programs.
+- [x] **Can an open loop actually recur?** (`758b4e3`) The [six candidates](04-bench/automatic/README.md#which-loops-actually-repeated) repeated twice in the real runner with both stripped and original programs.
 - [ ] **Can the loop continue indefinitely?** Even three equal live images can precede a stop on the next attempt ID. Advancing time, provider behavior and caller races matter. A finite sequence of successful handlers can still end in a permanent wait.
 
 - [ ] **Feasible paths.** The [source proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) (`9cf00b2`) can exclude some abstract states. [Necessary conditions](04-bench/automatic/README.md#which-conditions-must-hold-at-this-point) (`49ae117`) apply within a named handler. It overapproximates match arms and inputs. A missing bound remains open. Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
@@ -105,6 +105,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
+- [x] **Recovery beyond the solver's fields.** [Whole-body checks](04-bench/automatic/recovery-bodies.test.mjs) now compare complete issued JSON values to observed deliveries, local subjects, outbox rows and mock records, even if the source proof omits an optional field.
 - [x] **From queue to dispatch (`8644be6`).** [Recovery samples](04-bench/automatic/outgoing-recovery.test.mjs) check inferred request equations against recorded work, adapter arguments and attributable simulated recipient rows. A changed payment ID on restart now stops review. This only checks sampled data. A program that consistently computes another fee can still conserve the total.
 
 - [x] **A different contract can accompany the same executable (`b229a5b`).** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.

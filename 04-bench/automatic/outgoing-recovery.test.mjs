@@ -37,12 +37,14 @@ function changedHost(t, path, original, changed) {
   assert.equal(text.split(original).length, 2);
   writeFileSync(target, text.replace(original,changed));
   const result = invoke(dir,process.execPath,["compiler/bin/recover.mjs",gamma,file,"--json"]);
-  assert.equal(result.status, 0, result.stdout.slice(-500) + result.stderr);
+  assert.equal(result.status, 1, result.stdout.slice(-500) + result.stderr);
   const report = JSON.parse(result.stdout);
-  assert.equal(report.status, "sampled", report.message);
+  assert.equal(report.status, "failed", report.message);
+  assert.equal(report.bodies.status, "disagreement");
   const proof = sourceFacts(gamma,file);
   const audit = recoveryEquations(proof,report);
   assert.equal(audit.status, "disagreement", audit.error);
+  assert.equal(report.bodies.firstMismatch.boundary,audit.firstMismatch.boundary);
   return { dir, file, report, audit, first: audit.firstMismatch, where: report.cases[audit.firstMismatch.caseIndex] };
 }
 
@@ -92,7 +94,7 @@ test("an adapter receiving the wrong ID only on reboot disagrees with the unchan
   symlinkSync(gamma,join(dir,"real"));
   const proxy = join(dir,"proxy");
   writeFileSync(join(dir,"recovery.json"),JSON.stringify(report));
-  writeFileSync(proxy, '#!/bin/sh\nif [ "$1" = recover ]; then exec cat recovery.json; fi\nexec ./real "$@"\n', { mode: 0o755 });
+  writeFileSync(proxy, '#!/bin/sh\nif [ "$1" = recover ]; then cat recovery.json; exit 1; fi\nexec ./real "$@"\n', { mode: 0o755 });
   const check = invoke(dir,process.execPath,[join(root,"compiler/bin/review.mjs"),proxy,file,"--recover","--json"]);
   const r = JSON.parse(check.stdout);
   assert.equal(check.status, 1);

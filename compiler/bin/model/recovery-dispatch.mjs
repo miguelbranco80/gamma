@@ -1,13 +1,15 @@
 // A decision can compute different deadlines on every retry. Capture the
 // primitive values *before* persistence. After a kill, the independent
 // checkpoint trace still contains the original decision for each claim.
-import { requireThat } from "./load.mjs";
+import { requireThat, same } from "./load.mjs";
 
 const key = (id, attempt) => JSON.stringify([id, attempt]);
 
 export function dispatchAudit(restart, caller, clock) {
   const issued = new Map(), pending = new Map();
-  let failure;
+  let failure, altered;
+
+  const copy = value => JSON.parse(JSON.stringify(value ?? null));
 
   function remember(id, commands) {
     for (const cmd of commands) {
@@ -28,8 +30,13 @@ export function dispatchAudit(restart, caller, clock) {
       if (!result.deferred) decisions.push({
         at, event: event?.kind ?? "Init", state: result.nextState.tag,
         expiry: event?.attemptId && event.kind.endsWith("::Expired") ? event : undefined,
-        commands: result.outboxCmds.map(({ kind, attemptId, readonly, timeoutMs, safeUntilMs }) =>
-          ({ kind, attemptId, readonly, timeoutMs, safeUntilMs: safeUntilMs ?? null })),
+        // Keep the data as it crosses the decision boundary. The store can
+        // subsequently mutate its input. JSON is the durable value domain.
+        calls: (result.transfers ?? []).filter(t => t.kind === "call").map(t => ({
+          operation:t.operation, attemptId:t.attemptId, subject:copy(t.subject),
+        })),
+        commands: result.outboxCmds.map(({ kind, attemptId, readonly, timeoutMs, safeUntilMs, payload }) =>
+          ({ kind, attemptId, readonly, timeoutMs, safeUntilMs: safeUntilMs ?? null, payload:copy(payload) })),
       });
       return result;
     }
@@ -49,6 +56,7 @@ export function dispatchAudit(restart, caller, clock) {
       requireThat(cmd && step.event === cmd.kind + "::Expired" && cmd.safeUntilMs !== null &&
         at >= cmd.safeUntilMs && d.expiry.payload?.at === at, "Early or invalid expiry for " + step.event);
     }
+    if (d.calls.length) step.calls = d.calls;
     if (d.commands.length) {
       remember(id, d.commands);
       step.issued = d.commands;
@@ -72,12 +80,16 @@ export function dispatchAudit(restart, caller, clock) {
     if (failure) throw failure;
     requireThat([...pending.values()].every(q => !q.length), "Missing committed decision trace");
     const rows = db.prepare(`SELECT instance_id AS instanceId, attempt_id AS attemptId,
-      kind, readonly, timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs, claim_gen AS claimGen, status
+      kind, readonly, payload_json AS body, timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs, claim_gen AS claimGen, status
       FROM outbox`).all();
     requireThat(rows.length === issued.size, "Saved outbox and generated attempt counts differ");
     for (const row of rows) {
       requireThat(row.readonly === 0 || row.readonly === 1, "Invalid stored dispatch mode");
-      compare("Outbox", { ...row, readonly: row.readonly === 1 }, issued.get(key(row.instanceId, row.attemptId)));
+      const cmd = issued.get(key(row.instanceId, row.attemptId));
+      compare("Outbox", { ...row, readonly: row.readonly === 1 }, cmd);
+      const payload = JSON.parse(row.body);
+      if (!same(payload,cmd.payload)) altered ??= { instanceId:row.instanceId, attemptId:row.attemptId,
+        kind:row.kind, status:row.status, expected:cmd.payload, actual:payload };
     }
     if (!claim) return;
     const cmd = issued.get(key(claim.instanceId, claim.attemptId));
@@ -88,7 +100,7 @@ export function dispatchAudit(restart, caller, clock) {
     requireThat(cmd.safeUntilMs === null || clock() < cmd.safeUntilMs,
       "Adapter received " + cmd.kind + " at or after its dispatch cutoff");
   }
-  return { observe, committed, check, failed(error) { failure ??= error; } };
+  return { observe, committed, check, changedBody:() => altered, failed(error) { failure ??= error; } };
 }
 
 // Count distinct participant routes in recorded paths. The worker can

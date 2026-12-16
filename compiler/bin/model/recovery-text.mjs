@@ -48,6 +48,12 @@ function printRepeated(report, limit = Infinity) {
   if (more > 0) console.log("   ", more, more === 1 ? "more method in --json" : "more methods in --json");
 }
 
+function printBodies(r) {
+  if (r?.status !== "sampled") return;
+  const seen = Object.entries(r.observations).filter(([,v]) => v.before + v.after > 0).map(([k]) => k);
+  console.log("  Whole request bodies matched in", r.comparisons, "sample comparisons at", seen.join(", ") + ".");
+}
+
 function printDispatch(r) {
   if (r?.status !== "sampled") return;
   const routes = n => n + (n === 1 ? " route" : " routes");
@@ -60,6 +66,7 @@ export function describeRecovery(report) {
   console.log(" ", crashes, "process kills. Durable rows matched after every restart.",
     redeliveries, "duplicate or stale deliveries ignored.");
   printDispatch(report.dispatchMetadata);
+  printBodies(report.bodies);
   const cuts = name => cases.filter(c => c.cut === name);
   if (report.local) {
     const { task, writer, operation, selection } = report.local;
@@ -124,6 +131,7 @@ export function recoverySummary(p, followedByRead = []) {
   const clip = s => s.length > 135 ? s.slice(0, 134) + "…" : s;
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
   printDispatch(p.dispatchMetadata);
+  printBodies(p.bodies);
   if (p.programRepeats.length) {
     const where = p.programRepeats.length > 2 ? " in --json" : "";
     console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") +

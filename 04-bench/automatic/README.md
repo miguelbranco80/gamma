@@ -564,7 +564,22 @@ Fifteen of 22 entry points had applicable rules. All 23,636 comparisons agreed. 
 | Adapter arguments | 249 | 4,505 |
 | Simulated recipient rows | 90 | 1,304 |
 
-The [controls](outgoing-recovery.test.mjs) change cents during persistence, the ID delivered after reboot and cents at a simulated recipient. Each contradicts an inferred equation while the ordinary recovery run succeeds. Editing the source to add a cent changes the equation itself. All observations then agree. Compare to the previous release or check a requirement to judge the extra cent.
+The [controls](outgoing-recovery.test.mjs) change cents during persistence, the ID delivered after reboot and cents at a simulated recipient. Each contradicts an inferred equation. The earlier restart check succeeded on all three. The full request check below now fails on them too. Editing the source to add a cent changes the equation itself. All observations then agree. Compare to the previous release or check a requirement to judge the extra cent.
+
+### Did the whole request survive?
+
+Run `node --test 04-bench/automatic/recovery-bodies.test.mjs`. [The check](../../compiler/bin/model/recovery-bodies.mjs) takes a JSON copy of each generated request and local transfer before the store sees it. It compares the observed bodies using instance and attempt IDs. After a kill, the expected body comes from the worker's earlier decision. Both mock recipients are also compared against the observed deliveries, grouping lanes under their common method. Ordinary records count each delivery. The second table counts each distinct method and body once.
+
+Across 22 stripped entries, 18 issued work. All 20,083 full comparisons agreed. The figures count repeated observations, including shared callers and workers. The outbox count below includes active snapshots. A separate check also inspects settled and cancelled rows.
+
+| Observation | Before restart | After restart |
+| --- | ---: | ---: |
+| Active SQLite requests | 173 | 1,452 |
+| Local subjects | 57 | 2,053 |
+| Adapter arguments | 370 | 11,287 |
+| Simulated recipient groups | 159 | 4,532 |
+
+The [controls](recovery-bodies.test.mjs) change an optional note in SQLite, on retirement and during handoff. They also change an assigned posting and insert an extra record only in the deduplicated table. Each change is detected. Rewriting the program itself to omit the note passes. A wrong request copied faithfully remains a wrong request. The comparison excludes the separately forced copies and delayed arrivals.
 
 ### Which deadline survived the crash?
 
