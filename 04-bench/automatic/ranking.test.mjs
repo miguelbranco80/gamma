@@ -126,9 +126,10 @@ test("payout retry stops even under arbitrary inputs, cancellation needs stronge
   assert.deepEqual(needs(r, "caller"), ["Approve"]);
   assert.equal(r.measures[0].field, "saved.attempts");
   assert.equal(r.measures[0].strict[0].bound, 4);
-  assert.deepEqual(new Set(steps(r, "rank").map(s => s.from)), new Set(["Paying", "Reconciling", "RetryWait"]));
+  const draining = ["Checking", "Draining"];
+  assert.deepEqual(new Set(steps(r, "rank").map(s => s.from)), new Set([...draining, "Paying", "Reconciling", "RetryWait"]));
   const reset = review(payout.replace("p.attempts + 1", "1"));
-  assert.deepEqual(steps(reset, "rank"), []);
+  assert.deepEqual(steps(reset, "rank"), steps(r, "rank").filter(e => draining.includes(e.from)));
   assert.ok(steps(reset, "service").some(s => s.from === "RetryWait"));
   assert.ok(needs(reset, "service").includes("Bank.bank_payout"));
   const changed = rankingChanges(r, reset);

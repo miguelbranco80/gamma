@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { and, or, invariant, numeric } from "./induction-logic.mjs";
 import { flag, any, recurrence, conditions } from "./ranking-graph.mjs";
 import { adjacency, split } from "./ranking-links.mjs";
+import { absence } from "./ranking-absence.mjs";
 import { hash, requireThat } from "./load.mjs";
 
 const levels = ["control", "rank", "sequence", "protocol", "callers", "service"];
@@ -18,32 +19,45 @@ const refute = (e, test) => and([e.before, test]);
 // opposite direction works too. A different earlier bound is fine on
 // each strict edge as long as it is fixed within the instance.
 function ranks(plan, model, edges, check, obligations, refined = false) {
-  const shapes = new Map(plan.states.map(s => [s.tag, s.shape]));
+  // A Boolean is bounded by construction. A top-level Option or Result
+  // also has a bit in every concrete saved value. A nested tag below an
+  // absent constructor has no such value. Never rank that projection.
+  const shapes = new Map(plan.states.map(s => [s.tag, {
+    ...s.shape, ...Object.fromEntries(Object.entries(s.slots ?? {})
+      .filter(([k]) => /^[^#]+\.#is(Some|Ok)$/.test(k))),
+  }]));
   const bounds = [...new Set([...model.numbers, ...plan.constants])]
     .filter(b => Number.isSafeInteger(b) && b >= 0 && b < Number.MAX_SAFE_INTEGER).sort((a,b) => a - b).slice(0, 32);
   const context = Object.keys(plan.context).filter(k => numeric(plan.context[k]));
   const probes = [], rows = [];
+  // Reserve space for the integer checks on large records.
+  let bitsLeft = 4000 - edges.reduce((n,e) =>
+    n + Object.values(shapes.get(e.from)).filter(numeric).length, 0);
   for (const e of edges) {
     if (e.excluded) continue;
     for (const [field, type] of Object.entries(shapes.get(e.from))) {
-      if (!numeric(type) || !numeric(shapes.get(e.to)[field])) continue;
-      const a = e.pre[field], b = e.post[field];
-      if (!a || !b) continue; // no equality inferred for a missing update
+      const type2 = shapes.get(e.to)[field], bit = type === "Bool" && type2 === "Bool";
+      if (!bit && (!numeric(type) || !numeric(type2))) continue;
+      if (!e.pre[field] || !e.post[field]) continue;
+      if (bit && bitsLeft-- <= 0) continue; // no equality inferred for a missing update
       requireThat(probes.length < 12000, "Too many scalar recurrence checks");
-      rows.push({ e, field, a, b, offset: probes.length });
+      const amount = x => bit ? "(ite " + x + " 1 0)" : x;
+      const a = amount(e.pre[field]), b = amount(e.post[field]);
+      rows.push({ e, field, bit, a, b, offset: probes.length });
       probes.push(...[lt(a,b), lt(b,a), "(= " + a + " " + b + ")"].map(t => refute(e, t)));
     }
   }
   if (!rows.length) return [];
   const results = check(model.header, probes), tests = [];
-  if (!refined && split(plan, model, edges, rows, results, check, obligations)) {
+  if (!refined && split(plan, model, edges, rows.filter(r => !r.bit), results, check, obligations)) {
     return ranks(plan, model, edges, check, obligations, true);
   }
   for (const r of rows) {
     const i = r.offset;
     if (results[i + 2] || results[i] === results[i + 1]) continue;
     const up = results[i];
-    r.options = [...(up ? bounds : [0]), ...context].map(bound => {
+    const limits = r.bit ? [up ? 0 : 1] : [...(up ? bounds : [0]), ...context];
+    r.options = limits.map(bound => {
       requireThat(tests.length < 16000, "Too many scalar recurrence bounds");
       const value = typeof bound === "number" ? String(bound) : r.e.pre[bound];
       const bad = refute(r.e, up ? lt(value,r.a) : lt(r.a,value));
@@ -52,7 +66,8 @@ function ranks(plan, model, edges, check, obligations, refined = false) {
   }
   if (!tests.length) return [];
   const answers = check(model.header, tests), rules = [];
-  for (const [field, group] of Map.groupBy(rows, r => r.field)) {
+  for (const group of Map.groupBy(rows, r => r.bit + ":" + r.field).values()) {
+    const { field, bit } = group[0];
     for (const up of [true,false]) {
       const follows = new Set(), strict = [], certify = [];
       for (const { e, a, b, offset, options } of group) {
@@ -68,11 +83,11 @@ function ranks(plan, model, edges, check, obligations, refined = false) {
       const direction = up ? "increasing" : "decreasing";
       obligations.push("; " + direction + " " + field + "\n" + or(certify));
       const escape = edges.filter(e => !follows.has(e));
-      rules.push({ field, direction, strict, covered: [...follows].map(e => e.id),
+      rules.push({ field, ...(bit && { bit }), direction, strict, covered: [...follows].map(e => e.id),
         expr: "(=> " + any(strict) + " " + any(escape) + ")" });
     }
   }
-  return rules;
+  return rules.sort((a,b) => Number(!!a.bit) - Number(!!b.bit));
 }
 
 function graphFor(edges, measures, sequence, conditions, redundant = []) {
@@ -132,10 +147,24 @@ function analyze(plan, model, check, solve, out, induction) {
   }
   // Recheck the whole graph as well as each claimed individual result.
   if (sufficient) obligations.push("; all successful handlers finite\n" + sufficient);
+  const evidence = graphFor(edges, measures, sequence, conditionsUsed);
+  let missing, absenceGap;
+  if (!sufficient || sufficient === "service") {
+    // A resource limit on the extra search must not discard earlier
+    // proofs. Only import a complete set of the new obligations.
+    const extra = [];
+    try {
+      const candidate = absence(model, edges, steps, measures, conditionsUsed, evidence, check, extra);
+      if (candidate && extra.join("\n").length < (4 << 20)) {
+        obligations.push(...extra);
+        missing = candidate;
+      } else if (candidate) absenceGap = "Answer count evidence too large";
+    } catch (e) { absenceGap = e.message.slice(0,280); }
+  }
   let proof;
   if (obligations.length) {
     const script = "; Uses induction.smt2 SHA256 " + induction + "\n" + model.header + sequence.header +
-      graphFor(edges, measures, sequence, conditionsUsed) +
+      evidence +
       "; Can any scalar obligation fail or prohibited route recur? Expect unsat.\n(assert (or\n" +
       obligations.join("\n") + "\n))\n(check-sat)\n";
     requireThat(script.length < (16 << 20), "Recurrence certificate too large");
@@ -150,11 +179,12 @@ function analyze(plan, model, check, solve, out, induction) {
   const { links, checked, incompatible, skipped } = sequence;
   return { status: !sufficient ? "open" : ["control","rank","sequence"].includes(sufficient) ? "proved" : "conditional",
     sequence: { links, checked, incompatible, skipped },
+    ...(missing && { absence: missing }), ...(absenceGap && { absenceGap }),
     sufficient, terminals: [...model.terminals], steps, measures: measures.map(strip), assumptions: conditionsUsed.map(strip), proof,
     scope: "One instance from a fresh start. Count each committed handler, including stay and replay. Each nonterminal route with a finite level can occur only finitely often under that level and earlier ones.",
     levels: {
       control: "Control flow and previously proved facts. No delivery assumptions.",
-      rank: "Also use bounded changes of saved integers. No delivery assumptions.",
+      rank: "Also use bounded changes of saved integers, flags and constructor tags. No delivery assumptions.",
       sequence: "Also exclude impossible adjacent routes using saved integers. No delivery assumptions.",
       protocol: "On every prefix, handled replies must not exceed queued requests per listed route. Handled alarms must not exceed armings per listed alarm name.",
       callers: "Additionally require finitely many handled caller inputs of the listed kinds.",

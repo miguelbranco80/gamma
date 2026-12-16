@@ -278,16 +278,38 @@ Across the 22 stripped programs, the earliest sufficient conditions were as foll
 | Additional condition | Programs first resolved | Nonterminal paths first resolved |
 | --- | ---: | ---: |
 | Control flow and induction alone | 6 | 61 |
-| Changes in saved integers | 0 | 5 |
+| Changes in saved integers, flags and Option or Result tags | 0 | 15 |
 | Compatible consecutive paths | 0 | 0 |
-| Each reply or alarm consumes a separate request or arming | 1 | 13 |
+| Each reply or alarm consumes a separate request or arming | 1 | 9 |
 | Only finitely many handled inputs of the listed caller kinds | 2 | 16 |
 | Recurring losses on listed routes imply recurring handled answers | 7 | 22 |
-| Still open | 6 | 26 |
+| Still open | 6 | 24 |
 
-The [execution audit](../../compiler/bin/model/ranking-audit.mjs) matched 49,503 nonterminal observations, 3,419 with more than one possible source path. It checked 166 changes in saved numbers and 6,481 consumptions of requests or alarms. All 108 tested consecutive path pairs in these programs remained possible. In the [small timer exercise](ranking-matrix.mjs), each of three values can move to any of the three or finish. Two encodings of all 64 tables gave the same results. Each had 16 finite by control, seven more by counting and three more by excluding impossible sequences. SQLite repeated a value in the other 38. None of those 38 received a finiteness proof.
+The [execution audit](../../compiler/bin/model/ranking-audit.mjs) matched 49,503 nonterminal observations, 551 with more than one possible source path. It checked 20,316 comparisons of saved values, including 1,904 required strict changes, and 6,481 consumptions of requests or alarms. All 181 tested consecutive path pairs remained possible. In the [small timer exercise](ranking-matrix.mjs), each of three values can move to any of the three or finish. Two encodings of all 64 tables gave the same results. Each had 16 finite by control, seven more by counting and three more by excluding impossible sequences. SQLite repeated a value in the other 38. None of those 38 received a finiteness proof.
 
 `proved` or `conditional` means only finitely many successful handlers can commit, under the listed assumptions. A job can stop processing because it needs a caller, rejects a reply, or waits forever. `open` leaves an infinite sequence possible in the abstraction. No claim here bounds elapsed time or guarantees a successful result.
+
+### What must go missing for handlers to run forever?
+
+[Writer](../exp4-payments/writer.gamma) can keep handling `Confirmed` replies forever in the source model. **At most two can match both the operation and posting of the current item.** With a second item the first match spends the saved `Some`. No branch replenishes it. With `None` a match finishes the batch. This bound holds on finite runs too.
+
+In a [two-caller SQLite test](absence.test.mjs) both matching confirmations counted. Add one extra condition on `receipt.entry` and six confirmations match the original two fields before the same callers finish. The proof disappears. The executable audit also catches dropping either field from the proof.
+
+The [analysis](../../compiler/bin/model/ranking-absence.mjs) asks what happens if every recurring operation in a particular state also keeps handling certain answers there. If the conjunction contradicts the source graph, at least one such group of answers must eventually disappear while the operation keeps recurring. The search tries ordinary tags and small equalities suggested by other decisions. It checks each proposed equality against all branches for that reply. No provider promise is assumed.
+
+For [Files](../exp6-first-use/files/main.gamma), an endless sequence needs at least one of two patterns. Either `Checking` keeps handling inspections and eventually sees neither `Vacant` nor `Occupied`, or `Reconciling` keeps handling lookups and eventually sees neither `Found` nor `Different`. The state matters. In [Print](../exp6-first-use/print/main.gamma), `Empty` leaves `Checking` and repeats `Reconciling`.
+
+Across 22 stripped programs the search produced such a conclusion for all seven needing the service assumption and all six still open. For 22 of the 24 alternatives it also bounded the number of matching answers on **every successful prefix**. Eighteen bounds are one. Writer and Indexer each get two. The two remaining bounds of one in parallel payout require a separate queued request per handled reply. The proof checks the remaining count at initialization and on every transition, including terminal entries. The executable audit checked 139,930 of these inequalities.
+
+```sh
+node --test 04-bench/automatic/absence.test.mjs
+node 04-bench/automatic/absence-matrix.mjs
+out=$(mktemp -d)
+node 04-bench/automatic/bounds/corpus.mjs "$out/programs"
+node 04-bench/automatic/absence-corpus.mjs "$out/programs"
+```
+
+The [independent walk test](absence-matrix.mjs) covered all 81 two-state, two-answer tables with timeout retries. It found 646 recurring sets of responses. All 58 tables requiring a missing answer got a proof. The other 23 each have a loop handling every ordinary answer in every recurring state. The [corpus check](absence-corpus.mjs) rebuilds the conclusions from reported routes. Removing any one of the 24 alternatives lets a counterexample through in the abstraction. These checks say nothing about whether a provider sends a response, an instance keeps committing, or a waiting job eventually finishes.
 
 ### Which loops actually repeated?
 

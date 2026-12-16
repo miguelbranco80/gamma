@@ -1,5 +1,34 @@
 // Keep inactivity distinct from success. A transaction can process
 // multiple handlers, and a live instance can stop committing forever.
+function printAbsence(r, log) {
+  const { level, cases } = r.absence;
+  const need = k => r.assumptions.some(c => c.kind === k);
+  const premises = [];
+  if (["protocol","callers"].includes(level)) {
+    if (need("reply")) premises.push("Each handled reply consumes a separate request.");
+    if (need("timer")) premises.push("Each handled alarm consumes a separate arming.");
+  }
+  if (level === "callers" && need("caller")) {
+    premises.push("Only finitely many caller inputs are handled.");
+  }
+  if (premises.length) log("  For this conclusion assume the following. " + premises.join(" "));
+  log("  From a fresh start, infinitely many committed handlers require " +
+    (cases.length === 1 ? "this pattern." : "at least one of these patterns."));
+  for (const { from, operation, answers, budget } of cases) {
+    const labels = answers.map(({ event, when }) => {
+      const tag = event.split("::")[1];
+      return !when.length ? tag : tag + " with " + when.map(f => f.a + " == " + f.b).join(" and ");
+    });
+    const count = !budget || budget.replyCredit ? "Only finitely many are " :
+      budget.upper === 1 ? "At most one is " : "At most two are ";
+    log("    " + from + " handles infinitely many " + operation + " replies. " + count + labels.join(" or ") + ".");
+  }
+  if (cases.some(c => c.budget && !c.budget.replyCredit)) {
+    log("  The numeric limits also apply to finite runs.");
+  }
+  log("  The program can still wait forever. This check makes no promise about provider behavior.");
+}
+
 export function printRanking(r, log = console.log) {
   if (!r) return;
   if (r.status === "unverified") { log("  Source repetition check unavailable.", r.error); return; }
@@ -7,13 +36,20 @@ export function printRanking(r, log = console.log) {
     const hit = m.strict.find(x => r.steps.some(e => e.id === x.id && e.finite === "rank"));
     if (!hit) continue;
     const e = r.steps.find(s => s.id === hit.id);
-    const verb = m.direction === "increasing" ? "rises from at most" : "falls from at least";
-    log("  On a path from " + e.from + " to " + e.to + " at L" + e.line +
-      ", " + m.field + " " + verb + " " + hit.bound + ".");
+    const up = m.direction === "increasing";
+    let change = m.field + (up ? " rises from at most " : " falls from at least ") + hit.bound;
+    if (m.bit) {
+      const [low, high] = m.field.endsWith(".#isSome") ? ["None", "Some"] :
+        m.field.endsWith(".#isOk") ? ["Err", "Ok"] : ["false", "true"];
+      change = m.field.split(".#")[0] + " changes from " + (up ? low + " to " + high : high + " to " + low);
+    }
+    log("  On a path from " + e.from + " to " + e.to + " at L" + e.line + ", " + change + ".");
     log("    That path can run only finitely often, even with arbitrary replies.");
     break;
   }
   if (!r.sufficient) {
+    if (r.absence) return printAbsence(r, log);
+    if (r.absenceGap) log("  Missing-answer search unavailable.", r.absenceGap);
     const left = r.steps.filter(e => !e.finite);
     const e = left.find(s => !/::(TimedOut|UncertainCrash)$/.test(s.event)) ?? left[0];
     log("  The source proof leaves endless repetition open in " + e.from + " on " + e.event + ".");
