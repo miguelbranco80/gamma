@@ -6,6 +6,7 @@ const list = names => names.join(", ");
 const value = x => JSON.stringify(x)?.slice(0, 120) ?? "absent";
 const bound = n => n === null ? "no finite limit established" : "≤" + n;
 function duration(ms) {
+  if (!ms) return "0ms";
   const [unit, name] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]].find(([size]) => ms % size === 0);
   return ms / unit + name;
 }
@@ -13,6 +14,31 @@ function loop(ex) {
   const path = ex.trace.slice(ex.cycleStart + 1);
   const steps = path.map(p => p.event + (p.line ? " L" + p.line : ""));
   return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
+}
+
+function printOrders(orders) {
+  if (!orders) return;
+  if (orders.error) console.log("  Could not test simultaneous events.", orders.error);
+  const label = step => step.event.kind + (step.event.attemptId ? " #" + step.event.attemptId : "");
+  const rank = d => d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0
+    : d.change.path.startsWith("requests[") ? 2 : 1;
+  const suffix = o => {
+    if (o.done) return "(finished)";
+    if (!o.requests.length) return "(unfinished)";
+    return "(unfinished, " + list(o.requests.slice(0, 3).map(r => r.kind)) + " outstanding)";
+  };
+  for (const d of orders.differences.toSorted((a, b) => rank(a) - rank(b)).slice(0, 3)) {
+    const [a, b] = d.before.map(label);
+    console.log("  Order matters at", duration(d.atMs), "in", d.state + " for", d.change.path);
+    console.log("   ", a, "first gives", value(d.change.before), suffix(d.outcomes[0]));
+    console.log("   ", b, "first gives", value(d.change.after), suffix(d.outcomes[1]));
+  }
+  if (orders.differences.length) {
+    if (orders.differences.length > 3) console.log("   ", orders.differences.length - 3, "more order differences in --json");
+    console.log("  Same inputs, two SQLite runs with a simulated clock and hypothetical replies.");
+  } else if (orders.explored.skipped && !orders.explored.compared) {
+    console.log("  No complete event pair replayed.", orders.gaps.slice(0, 3).join(", "));
+  }
 }
 
 function printPairs(sample) {
@@ -143,6 +169,7 @@ export function printReview(r, out) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
   }
+  printOrders(e.orders);
   printPairs(e.currentExecutions?.authorityPairs);
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);

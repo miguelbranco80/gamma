@@ -85,6 +85,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Unknown Boolean from a reply.** When a machine saves a Boolean reply field and tests it later, a policy selecting that field can split the ordinary graph's unknown value. `E0826` can reject a policy that works when embedded. Keep the graph preservation check.
 
+- [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.
+
 - [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. [The five local entries](04-bench/automatic/recovery.test.mjs) exercise one caller per batch and one kind of evidence. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
 
 - [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. It can still miss the branch `cents * 2 == 24690` after visiting every named handler. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) now finds that input, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.

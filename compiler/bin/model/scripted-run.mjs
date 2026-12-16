@@ -1,0 +1,100 @@
+// A fresh runner for one script. Hold concurrent requests in the adapter
+// until the script supplies an answer. Only the pump may fire timers, claim
+// requests or deliver replies. No synthetic event bypasses store retirement.
+import { setImmediate } from "node:timers/promises";
+import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
+import { requireThat } from "./load.mjs";
+
+export async function scriptedRun({ machine }, script) {
+  const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
+  const stop = new Error("End of script");
+  let now = 0, error, before;
+  const store = new SqliteGammaStore({
+    dbPath: ":memory:", bootId: "replay", nowMs: () => now,
+    onTrace({ phase, eventKind, stateTag, deferred, nowMs }) {
+      const event = phase === "Init" ? "init" : eventKind;
+      const ignored = phase !== "Init" && !deferred && !Object.hasOwn(machine.source.states[before].on, event);
+      trace.push({ phase, event, state: stateTag, atMs: nowMs, deferred, ignored });
+      before = stateTag;
+    },
+    onTraceError(e) { error ??= e; },
+  });
+  const runner = createRunner(machine, store, {
+    execEmit(command) { emits.push(command); },
+    execSend(claim) {
+      requireThat(!outstanding.has(claim.attemptId), "SQLite repeated an active attempt");
+      const { promise, resolve, reject } = Promise.withResolvers();
+      outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
+      calls.push({ ...claim, atMs: now });
+      return promise;
+    },
+  });
+  const state = () => runner.getState(id).state;
+  const check = () => { if (error) throw error; };
+  function pump() {
+    rounds.push(runner.pump(id).catch(e => { if (e !== stop) error ??= e; }));
+  }
+  async function claim(events) {
+    const requests = events.filter(e => e.attemptId && !e.kind.endsWith("::Expired"));
+    if (requests.some(e => !outstanding.has(e.attemptId))) {
+      const count = trace.length;
+      pump();
+      await setImmediate();
+      check();
+      requireThat(trace.length === count, "A due timer or expiry intervened before the claim");
+    }
+    for (const event of requests) {
+      const row = outstanding.get(event.attemptId)?.claim;
+      requireThat(row?.kind === event.kind.split("::")[0] && row.claimGen === event.claimGen, "Different SQLite request");
+    }
+  }
+  function due({ event, atMs }) {
+    const timer = store.findDueTimers(id, atMs)[0];
+    requireThat(timer?.name === event.kind && timer.dueAtMs === event.payload.at, "Different timer due in SQLite");
+    return timer.timerId;
+  }
+  async function step(input) {
+    const { atMs, event, init } = input;
+    requireThat(atMs >= now && (!init || atMs === 0), "Unexpected simulated clock");
+    const start = trace.length;
+    let delivered = event;
+    if (init) runner.create(id, init);
+    else if (event.timerId || event.kind.endsWith("::Expired")) {
+      now = atMs;
+      if (event.timerId) delivered = { ...event, timerId: due(input) };
+      pump();
+      await setImmediate();
+    } else if (event.attemptId) {
+      await claim([event]);
+      const request = outstanding.get(event.attemptId);
+      const tag = event.kind.split("::")[1];
+      const elapsed = atMs - request.sent;
+      requireThat(tag !== "UncertainCrash", "A crash is outside this runner script");
+      requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,
+        "Reply time did not match the simulated timeout");
+      now = atMs;
+      outstanding.delete(event.attemptId);
+      request.resolve(event.payload === undefined ? { tag } : { tag, value: event.payload });
+      await setImmediate();
+    } else {
+      now = atMs;
+      runner.dispatch(id, event);
+    }
+    check();
+    return { steps: trace.slice(start), delivered: init ? { init } : { event: delivered } };
+  }
+  async function finish(lateAnswers = false) {
+    for (const request of outstanding.values()) {
+      if (lateAnswers) request.resolve({ tag: "TimedOut" });
+      else request.reject(stop);
+    }
+    outstanding.clear();
+    await Promise.all(rounds);
+    check();
+  }
+  try {
+    return await script({ trace, calls, emits, claim, due, state, store, step, finish, wake: () => runner.wake(id) });
+  } finally {
+    try { await finish(); } finally { store.close(); }
+  }
+}

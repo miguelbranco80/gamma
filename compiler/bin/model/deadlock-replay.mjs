@@ -1,7 +1,7 @@
 // A TLC deadlock is a proposed path. Find typed inputs that follow it,
 // then check committed decisions from a fresh, uninstrumented SQLite run.
-import { setImmediate } from "node:timers/promises";
-import { ArithmeticError, ContractError, ProtocolError, RefinementError, SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
+import { scriptedRun } from "./scripted-run.mjs";
+import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { candidates } from "./compare-probe.mjs";
@@ -47,96 +47,34 @@ function callers(machine, tag) {
   return available;
 }
 
-// Never dispatch a timer or reply directly. A pump takes the
-// actual work in runtime order. Keep simultaneous requests in flight until
-// the chosen answer arrives, or the instance has cancelled them.
-async function confirm({ machine }, path) {
-  const id = "sample", trace = [], calls = [], rounds = [], outstanding = new Map();
-  let now = 0, error, before;
-  const store = new SqliteGammaStore({
-    dbPath: ":memory:", bootId: "replay", nowMs: () => now,
-    onTrace({ phase, eventKind, stateTag, deferred, nowMs }) {
-      const event = phase === "Init" ? "init" : eventKind;
-      const ignored = phase !== "Init" && !deferred && !Object.hasOwn(machine.source.states[before].on, event);
-      trace.push({ phase, event, state: stateTag, atMs: nowMs, deferred, ignored });
-      before = stateTag;
-    },
-    onTraceError(e) { error ??= e; },
-  });
-  const runner = createRunner(machine, store, {
-    execEmit() {},
-    execSend(claim) {
-      requireThat(!outstanding.has(claim.attemptId), "SQLite repeated an active attempt");
-      const { promise, resolve } = Promise.withResolvers();
-      outstanding.set(claim.attemptId, { claim, resolve, sent: now });
-      calls.push({ ...claim, atMs: now });
-      return promise;
-    },
-  });
-  function pump() { rounds.push(runner.pump(id).catch(e => { error ??= e; })); }
-  async function finish() {
-    // The store must reject these late answers without another transition.
-    for (const request of outstanding.values()) request.resolve({ tag: "TimedOut" });
-    outstanding.clear();
-    await Promise.all(rounds);
-  }
-  try {
+async function confirm(p, path) {
+  const { machine } = p;
+  return scriptedRun(p, async run => {
+    const { store, trace, calls } = run;
     for (const { input, steps } of path) {
-      const { atMs, event, init } = input;
-      requireThat(atMs >= now, "Clock went backwards");
-      const start = trace.length;
-      let delivered = event;
-      if (init) runner.create(id, init);
-      else if (event.timerId || event.kind.endsWith("::Expired")) {
-        now = atMs;
-        if (event.timerId) {
-          const timer = store.findDueTimers(id, now)[0];
-          requireThat(timer?.name === event.kind && timer.dueAtMs === event.payload.at, "Different timer due in SQLite");
-          delivered = { ...event, timerId: timer.timerId };
-        }
-        pump();
-      } else if (event.attemptId) {
-        if (!outstanding.has(event.attemptId)) pump();
-        const request = outstanding.get(event.attemptId);
-        const [kind, tag] = event.kind.split("::");
-        requireThat(request?.claim.kind === kind && request.claim.claimGen === event.claimGen, "Different SQLite request");
-        const elapsed = atMs - request.sent;
-        requireThat(timeout(event) ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,
-          "Reply time did not match the simulated timeout");
-        now = atMs;
-        outstanding.delete(event.attemptId);
-        request.resolve(event.payload === undefined ? { tag } : { tag, value: event.payload });
-        await setImmediate();
-      } else {
-        now = atMs;
-        runner.dispatch(id, event);
-      }
-      if (error) throw error;
-      requireThat(same(steps, trace.slice(start)) && runner.getState(id).state.tag === steps.at(-1).state,
+      const { event } = input;
+      const result = await run.step(input);
+      requireThat(same(steps, result.steps) && run.state().tag === steps.at(-1).state,
         "SQLite committed a different sequence of decisions");
       if (event?.attemptId) {
         const row = store.db.prepare("SELECT status, claim_gen, kind FROM outbox WHERE attempt_id=?").get(event.attemptId);
         requireThat(row?.status === "Settled" && row.claim_gen === event.claimGen && row.kind === event.kind.split("::")[0],
           "SQLite did not settle the matching claim");
       }
-      trace[start].input = init ? { init } : { event: delivered };
+      result.steps[0].input = result.delivered;
     }
-    const state = runner.getState(id).state.tag;
+    const state = run.state().tag;
     const terminal = machine.terminalTags.has(state);
-    const wake = runner.wake(id).kind;
+    const wake = run.wake().kind;
     const pending = store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('Pending','Dispatched')").get().n;
     const timers = store.db.prepare("SELECT COUNT(*) AS n FROM timers WHERE status='Active'").get().n;
     const deferred = store.db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all().map(row => JSON.parse(row.event_json).kind);
     requireThat(!terminal && wake === "Blocked" && !pending && !timers, "SQLite can still run or has finished");
     const count = trace.length;
-    await finish();
-    if (error) throw error;
+    await run.finish(true);
     requireThat(count === trace.length, "A late answer was accepted");
     return { trace, calls, final: { state, terminal, wake, pending, timers, deferred, callers: callers(machine, state) } };
-  } finally {
-    await finish();
-    store.close();
-  }
+  });
 }
 
 async function search(compiler, file, model, result, gaps) {

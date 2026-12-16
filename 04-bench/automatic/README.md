@@ -33,6 +33,14 @@ Run `node --test 04-bench/automatic/deadlock-replay.test.mjs`. The [tests](deadl
 
 An impossible arithmetic comparison can still take both arms in the model. A genuine stop after 31 days also goes unconfirmed. The [search](../../compiler/bin/model/deadlock-replay.mjs) stops at 32 model steps, 4,096 candidates, 32 database runs or 30 simulated days. It skips crashes, abstract clock advances, local peers and additional model assumptions. The report keeps both the model trace and the replay status. A bounded FIFO filled by callers can appear stuck while the real store still accepts more calls.
 
+### Do simultaneous events give different answers?
+
+Run `node --test 04-bench/automatic/orders.test.mjs` and `compiler/bin/gamma review 04-bench/exp7-pi/driver/deadline.gamma`. The 30 ms alarm competes with an in-flight reply. One order gives `Received`, the other `Expired`. In [the checklist](../auto-holdout/checklist.gamma), one positive and one negative answer give `Blocked` in either order. Accepting the first positive answer changes that.
+
+The [sampler](../../compiler/bin/model/order-samples.mjs) proposes a prefix and a pair of replies, or a timer and a caller or reply. A [real runner](../../compiler/bin/model/scripted-run.mjs) holds simultaneous claims until the chosen answers arrive. Two fresh runs use identical inputs and simulated clocks. A cancelled timer cannot stand in for its replacement. A late answer to a retired claim cannot finish the new attempt. The comparison covers the immediate public views, results, outstanding requests and emissions. It may expose a temporary difference, such as a cancellation still pending in payout.
+
+On 22 original and 22 stripped programs, each run compared 68 pairs across five programs. Order affected the scheduler, payout and Pi deadline. Five programs need a bound peer. The rest produced no eligible pair in the sample. The search tries up to 1,500 inputs, twelve preceding deliveries and 32 pairs per program. It excludes crash histories and simultaneous timeouts. [Controls](orders.test.mjs) cover a guard that rejects one path, private differences with an identical view, and an intentional race.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.
