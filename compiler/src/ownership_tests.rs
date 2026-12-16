@@ -375,3 +375,88 @@ fn a_best_effort_notification_or_cancellable_send_cannot_discharge_a_handle() {
         }";
     check(send, Some("E0204"));
 }
+
+#[test]
+fn moving_a_group_and_one_of_its_members_is_not_two_independent_moves() {
+    let decl = "type Box { pair: Pair, label: String }\ntype Saved = Box\ntype Double { whole: Box, copy: Handle }";
+    for body in [
+        "let copy = old.pair.a Double { whole: old, copy: copy }",
+        "let alias = old let copy = alias.pair.b Double { whole: alias, copy: copy }",
+        "Double { whole: old, copy: old.pair.a }",
+    ] {
+        check(&format!("{decl} fn dup(old: Saved) -> Double {{ {body} }}"), Some("E0205"));
+    }
+    check(&format!("{decl} fn bad(old: Saved) -> Pair {{ let moved = old.pair.a
+        let label = old.pair.a.id Pair {{ a: moved, b: old.pair.b }} }}"), Some("E0205"));
+    check(&format!("{decl} fn split(old: Saved, flag: Bool) -> Pair {{
+       let id = old.pair.a.id
+       let first = if flag {{ old.pair.a }} else {{ old.pair.a }}
+       Pair {{ a: old.pair.b, b: first }} }}"), None);
+    check("fn move(p: Pair) -> Pair { let a = p.a Pair { a: a, b: p.b } }", None);
+    check("fn dup(p: Pair) -> Pair { Pair { a: p.a, b: p.a } }", Some("E0205"));
+    check("fn keep(p: Option<Pair>) -> Option<Pair> {
+        match p { None => None Some(x) => Some(Pair { a: x.b, b: x.a }) }
+    }", None);
+}
+
+#[test]
+fn carrying_a_nested_state_cannot_restore_a_moved_or_overwritten_member() {
+    let machine = "
+        type Box { pair: Pair }
+        type Saved = Box
+        event { Go }
+        states v1 { Start(Saved) End { old: Box, copy: Handle } }
+        machine Example {
+          init(b: Saved) => enter Start(b)
+          state Start(s) { on Go => { let copy = s.pair.a enter End { old: s, copy: copy } } }
+          state End(e) { ignore Go }
+        }";
+    check(machine, Some("E0205"));
+    let public = machine.replace("let copy = s.pair.a", "let read = s.pair.a.id let copy = Handle { id: \"fresh\" }");
+    check(&public, None);
+    let fresh = "Pair { a: Handle { id: \"1\" }, b: Handle { id: \"2\" } }";
+    let dropped = machine.replace("let copy = s.pair.a enter End { old: s, copy: copy }",
+        &format!("stay Start(s with {{ pair: {fresh} }})"));
+    check(&dropped, Some("E0204"));
+    let moved = dropped.replace(fresh, "Pair { a: s.pair.b, b: s.pair.a }");
+    check(&moved, None);
+    let init = machine.replace("enter Start(b)", "{ let h = b.pair.a enter End { old: b, copy: h } }")
+        .replace("let copy = s.pair.a enter End { old: s, copy: copy }", "stay Start(s)");
+    check(&init, Some("E0205"));
+}
+
+#[test]
+fn explicitly_linear_enums_cannot_be_consumed_by_reading_their_tag() {
+    let tag = "linear type Ticket = Active(String) | Inactive";
+    check(&format!("{tag} fn discard(t: Ticket) -> Bool {{
+        match t {{ Active(id) => id == \"x\" Inactive => true }}
+    }}"), Some("E0204"));
+    let machine = format!("{tag}
+        event {{ Skip }}
+        states v1 {{ HeldTicket(Ticket) terminal Done }}
+        machine Example {{
+          init(h: Ticket) => enter HeldTicket(h)
+          state HeldTicket(t) {{
+            on Skip => match t {{ Active => enter Done Inactive => enter Done }}
+          }}
+        }}");
+    check(&machine, Some("E0204"));
+    check(&machine.replace("match t { Active => enter Done Inactive => enter Done }",
+        "{ if let Active(id) = t { let observed = id } stay HeldTicket(t) }"), None);
+    check("fn carry(w: Work) -> Work {
+        match w { Held(h) => Held(h) Empty => Empty }
+    }", None);
+}
+
+#[test]
+fn aliases_inherit_qualifiers_instead_of_silently_losing_them() {
+    for decl in ["linear type H = String", "sealed type T = Int where self > 0",
+                 "linear sealed type U = Option<String>"] {
+        let source = format!("module Probe\nversion 1\n{decl}");
+        let error = Parser::parse_source(&source).unwrap_err();
+        assert!(error.contains("inherits its base type"), "{error}");
+    }
+    check("type Alias = Handle fn drop(h: Alias) -> Bool { true }", Some("E0204"));
+    check("type Alias = Handle fn carry(h: Alias) -> Handle { h }", None);
+    check("sealed type T = Good(String) | Bad", None);
+}

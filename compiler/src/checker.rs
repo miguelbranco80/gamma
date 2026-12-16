@@ -530,9 +530,7 @@ impl<'a> Checker<'a> {
             for p in &f.params {
                 self.check_binding(&p.name, p.line);
                 env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
-                if self.is_type_ref_linear(&p.ty) {
-                    live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
-                }
+                self.track_binding(&p.name, &self.resolve_type_ref(&p.ty), p.line, &mut live);
             }
             let body_ty = self.check_expr(&f.body, &env, &mut live, &mut consumed, None, None, f.line);
             let expected_ret = self.resolve_type_ref(&f.ret_ty);
@@ -611,15 +609,34 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn populate_live_from_payload(&self, bind: &str, vp: &VariantPayload, out: &mut Obligations) {
-        let lfs = self.linear_fields_of_payload(vp);
-        if !lfs.is_empty() {
-            for (lf, lty) in lfs {
-                out.insert(format!("{}.{}", bind, lf), self.resolve_type_ref(&lty));
-            }
-        } else if let VariantPayload::Single(ty) = vp {
-            if self.is_type_ref_linear(ty) {
-                out.insert(bind.to_string(), self.resolve_type_ref(ty));
+    // Use the same leaf paths for states, parameters, helpers and aliases.
+    // Moving a record moves all its fields. Moving a field must also prevent
+    // reuse of the enclosing record, while preserving unrelated siblings.
+    fn track_binding(&mut self, name: &str, ty: &Ty, line: usize, live: &mut Obligations) {
+        if !self.track_fields(name, ty, live, 0, &mut 2048) {
+            self.err("E0204", line, format!("ownership layout for `{name}` exceeds 32 levels or 2048 components"),
+                Some("use a smaller non-recursive group of handles".into()));
+        }
+    }
+
+    fn track_fields(&self, name: &str, ty: &Ty, live: &mut Obligations, depth: usize, budget: &mut usize) -> bool {
+        if !self.is_ty_linear(ty) {
+            return true;
+        }
+        if depth > 32 || *budget == 0 {
+            return false;
+        }
+        *budget -= 1;
+        match ty {
+            Ty::Named(n) if matches!(self.records.get(n), Some((false, ..))) =>
+                self.linear_fields_of_record(n).into_iter().all(|(key, field)|
+                    self.track_fields(&format!("{name}.{key}"), &self.resolve_type_ref(&field), live, depth + 1, budget)),
+            Ty::InlineStruct(fields) => fields.iter().all(|(key, field)|
+                self.track_fields(&format!("{name}.{key}"), field, live, depth + 1, budget)),
+            // Explicit handles and unmatched variants are indivisible.
+            _ => {
+                live.insert(name.into(), ty.clone());
+                true
             }
         }
     }
@@ -1016,7 +1033,7 @@ impl<'a> Checker<'a> {
             if let (Some(fst), Some(bind)) = (from_st, &arm.binding) {
                 self.check_binding(bind, arm.line);
                 env.insert(bind.clone(), self.resolve_variant_payload_ty(&fst.payload));
-                self.populate_live_from_payload(bind, &fst.payload, &mut live);
+                self.track_binding(bind, &self.resolve_variant_payload_ty(&fst.payload), arm.line, &mut live);
             } else if let Some(fst) = from_st {
                 self.require_payload_binding(&arm.from_tag, &fst.payload, arm.line);
             }
@@ -1158,9 +1175,7 @@ impl<'a> Checker<'a> {
         for p in &machine.init.params {
             self.check_binding(&p.name, p.line);
             init_env.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
-            if self.is_type_ref_linear(&p.ty) {
-                init_live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
-            }
+            self.track_binding(&p.name, &self.resolve_type_ref(&p.ty), p.line, &mut init_live);
         }
         self.check_block(&machine.init.body, None, None, None, Release::default(), init_env, init_live, Obligations::new());
 
@@ -1276,7 +1291,7 @@ impl<'a> Checker<'a> {
             if let Some(bind) = &sb.binding {
                 self.check_binding(bind, sb.line);
                 state_env.insert(bind.clone(), self.resolve_variant_payload_ty(&st_decl.payload));
-                self.populate_live_from_payload(bind, &st_decl.payload, &mut base_live);
+                self.track_binding(bind, &self.resolve_variant_payload_ty(&st_decl.payload), sb.line, &mut base_live);
             } else {
                 self.require_payload_binding(&sb.state_tag, &st_decl.payload, sb.line);
             }
@@ -1322,7 +1337,7 @@ impl<'a> Checker<'a> {
                         }
                         if let Some(vp) = &vp {
                             env.insert(b.clone(), self.resolve_variant_payload_ty(vp));
-                            self.populate_live_from_payload(b, vp, &mut live);
+                                self.track_binding(b, &self.resolve_variant_payload_ty(vp), pat.line, &mut live);
                         }
                         break; // all alternatives share this binding
                     } else if let Some(vp) = &vp {
@@ -1659,9 +1674,7 @@ impl<'a> Checker<'a> {
                 if let Some(b) = binding {
                     let ty = self.match_payload_type(&scrut_ty, tag);
                     self.bind_local(b, ty, *line, &mut then_env, &mut then_live);
-                    if let Some(ty) = then_live.get(b) {
-                        then_protected.insert(b.clone(), ty.clone());
-                    }
+                    then_protected.extend(then_live.clone());
                 }
                 for s in then_stmts {
                     self.check_stmt(
@@ -1738,9 +1751,7 @@ impl<'a> Checker<'a> {
         if env.get(name).is_some_and(|old| self.is_ty_linear(old) || self.is_ty_linear(&ty)) {
             self.err("E0204", line, format!("cannot shadow linear binding `{}`", name), None);
         }
-        if self.is_ty_linear(&ty) {
-            live.insert(name.to_string(), ty.clone());
-        }
+        self.track_binding(name, &ty, line, live);
         env.insert(name.to_string(), ty);
     }
 
@@ -1904,6 +1915,15 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn consume_tree(&mut self, path: &str, line: usize, live: &mut Obligations, consumed: &mut Obligations) {
+        let prefix = format!("{path}.");
+        let members: Vec<_> = live.keys().chain(consumed.keys())
+            .filter(|p| *p == path || p.starts_with(&prefix)).cloned().collect();
+        for member in members {
+            self.consume_linear(&member, line, live, consumed);
+        }
+    }
+
     fn consume_linear(
         &mut self,
         path: &str,
@@ -1942,15 +1962,7 @@ impl<'a> Checker<'a> {
                     );
                     return Ty::Any;
                 }
-                if state_binding == Some(name.as_str()) {
-                    let prefix = format!("{}.", name);
-                    let matching: Vec<String> = live.keys().chain(consumed.keys()).filter(|k| k.starts_with(&prefix) || *k == name).cloned().collect();
-                    for m in matching {
-                        self.consume_linear(&m, *line, live, consumed);
-                    }
-                } else if live.contains_key(name) || consumed.contains_key(name) {
-                    self.consume_linear(name, *line, live, consumed);
-                }
+                self.consume_tree(name, *line, live, consumed);
                 match env.get(name) {
                     Some(ty) => ty.clone(),
                     None => {
@@ -1960,28 +1972,10 @@ impl<'a> Checker<'a> {
                 }
             }
             Expr::Field { base, field, line } => {
-                // Linear handling for field paths
-                let mut skip_base_linear = false;
-                if let Some(full) = expr_path(expr) {
-                    if live.contains_key(&full) || consumed.contains_key(&full) {
-                        self.consume_linear(&full, *line, live, consumed);
-                        skip_base_linear = true;
-                    } else if let Some(base_path) = expr_path(base) {
-                        if live.contains_key(&base_path) {
-                            skip_base_linear = true;
-                        } else if consumed.contains_key(&base_path) {
-                            self.err("E0205", *line, format!("cannot read `{}` after linear `{}` was already consumed", full, base_path), None);
-                            skip_base_linear = true;
-                        }
-                    }
-                }
-                if let Expr::Ident { name, .. } = base.as_ref() {
-                    if state_binding == Some(name.as_str()) {
-                        skip_base_linear = true;
-                    }
-                }
-
-                let base_ty = if skip_base_linear {
+                // Read the base without moving it. Only the final projection
+                // decides whether this is a plain read or an ownership move.
+                let path = expr_path(expr);
+                let base_ty = if path.is_some() {
                     // Infer type without consuming base's other linear fields
                     let mut dummy_live = BTreeMap::new();
                     let mut dummy_consumed = BTreeMap::new();
@@ -1994,29 +1988,42 @@ impl<'a> Checker<'a> {
                     self.err("E0204", *line, "field access would discard a temporary linear value",
                         Some("bind the result first, then read its plain fields and move or close it".into()));
                 }
-                match &base_ty {
+                let field_ty = match &base_ty {
                     Ty::Named(rname) => {
-                        if let Some((_, _, _, fs)) = self.records.get(rname) {
-                            if let Some(f) = fs.iter().find(|f| f.name == *field) {
-                                return self.resolve_type_ref(&f.ty);
-                            }
+                        if let Some(f) = self.records.get(rname).and_then(|(_, _, _, fs)| fs.iter().find(|f| f.name == *field)) {
+                            self.resolve_type_ref(&f.ty)
+                        } else {
                             self.err("E0106", *line, format!("unknown field `{}` on record `{}`", field, rname), None);
+                            Ty::Any
                         }
-                        Ty::Any
                     }
                     Ty::InlineStruct(fs) => {
                         if let Some((_, fty)) = fs.iter().find(|(k, _)| k == field) {
-                            return fty.clone();
+                            fty.clone()
+                        } else {
+                            self.err("E0106", *line, format!("unknown field `{}` on state binding", field), None);
+                            Ty::Any
                         }
-                        self.err("E0106", *line, format!("unknown field `{}` on state binding", field), None);
-                        Ty::Any
                     }
                     Ty::Any => Ty::Any,
                     other => {
                         self.err("E0106", *line, format!("cannot access field `{}` on type `{}`", field, other.display()), None);
                         Ty::Any
                     }
+                };
+                if let Some(full) = path {
+                    for (i, _) in full.match_indices('.') {
+                        let parent = &full[..i];
+                        if consumed.contains_key(parent) {
+                            self.err("E0205", *line, format!("cannot read `{full}` after linear `{parent}` was already consumed"), None);
+                        } else if live.contains_key(parent) && self.is_ty_linear(&field_ty) {
+                            self.err("E0204", *line, format!("cannot move `{full}` out of linear handle `{parent}`"),
+                                Some("move the entire handle or group separate handles in an ordinary record".into()));
+                        }
+                    }
+                    self.consume_tree(&full, *line, live, consumed);
                 }
+                field_ty
             }
             Expr::RecordLit { type_name, fields, line } => {
                 if let Some((_, is_sealed, owner, expected_fs)) = self.records.get(type_name).cloned() {
@@ -2043,7 +2050,8 @@ impl<'a> Checker<'a> {
                 if updated_names.len() != updates.len() {
                     self.err("E0106", *line, "duplicate field in record update", None);
                 }
-                let updating_state = matches!(base.as_ref(), Expr::Ident { name, .. } if state_binding == Some(name.as_str()));
+                let updating_state = matches!(base.as_ref(), Expr::Ident { name, .. }
+                    if state_binding == Some(name.as_str()) && !live.contains_key(name));
                 let base_ty = if let Expr::Ident { name, .. } = base.as_ref() {
                     if state_binding == Some(name.as_str()) {
                         // Consume only non-overridden linear fields of the state binding
@@ -2052,7 +2060,7 @@ impl<'a> Checker<'a> {
                             .keys().chain(consumed.keys())
                             .filter(|k| {
                                 k.strip_prefix(&prefix)
-                                    .map(|f| !updated_names.contains(f))
+                                    .map(|f| !updated_names.contains(f.split('.').next().unwrap()))
                                     .unwrap_or(k.as_str() == name)
                             })
                             .cloned()
@@ -2411,6 +2419,13 @@ impl<'a> Checker<'a> {
         let expected: Vec<String> = match scrut_ty {
             Ty::Option(_) => vec!["Some".into(), "None".into()],
             Ty::Result(_, _) => vec!["Ok".into(), "Err".into()],
+            Ty::Named(name) if self.enums.get(name).is_some_and(|e| e.0) => {
+                // The enum itself is the handle. Destructuring it would
+                // lose the obligation even in a case with no payload.
+                self.err("E0204", line, format!("consuming `match` would discard the linear handle `{name}`"),
+                    Some("inspect it with `if let`, or use an ordinary enum containing linear handles".into()));
+                return;
+            }
             Ty::Named(name) if self.enums.contains_key(name) =>
                 self.enums[name].3.iter().map(|v| v.tag.clone()).collect(),
             Ty::Any => return, // avoid cascading diagnostics after an earlier error

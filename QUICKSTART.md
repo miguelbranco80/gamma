@@ -268,6 +268,7 @@ The key must be a `String` parameter. Other parameters can be `String`, `Bool`, 
 linear type JobHandle { job_id: String }
 ```
 - Bind linear payloads in every consuming `match` arm. For example, `Some(h)` must move or close `h`. Omitting the binding or leaving it unused is an error (`E0204`). Use fresh names for linear bindings.
+- A plain record can group several handles. Moving one consumes just that part. You can still move a sibling, but reusing the whole group would duplicate the first handle (`E0205`). A record or enum declared `linear` is itself the handle. Move it whole. For inspection use plain fields or read-only `if let`. Aliases inherit ownership from the base type. Put `linear` and `sealed` on the underlying declaration.
 - Bind linear state, event and migration payloads too. Compare plain fields such as `a.job_id == b.job_id`. Bind a temporary handle before reading its fields. A record update cannot silently overwrite a linear field.
 - Keep the handle in a live state until a reply authorizes closing it. Pass a plain field such as `h.job_id` to `send` or `emit`. Those commands can be cancelled or lost and cannot take the handle itself. A deferred caller event must also carry only plain data. Replay can stop at a terminal.
 - A new reply, event or attempt name cannot replace an existing linear binding. Grouped handler alternatives that bind data need the same binding name and payload type (`E0606`).

@@ -498,16 +498,19 @@ impl Parser {
             if !self.eat(TokKind::Pipe) {
                 let saved = self.pos;
                 if let Ok(base) = self.parse_type_ref() {
-                    if self.is_kw("where") {
-                        self.bump();
-                        let pred = self.parse_expr()?;
-                        return Ok(TypeDecl::Alias { name, base, refinement: Some(pred), line });
-                    }
-                    if self.peek().kind != TokKind::Pipe
-                        && self.peek().kind != TokKind::LParen
-                        && self.peek().kind != TokKind::LBrace
-                    {
-                        return Ok(TypeDecl::Alias { name, base, refinement: None, line });
+                    if !matches!(self.peek().kind, TokKind::Pipe | TokKind::LParen | TokKind::LBrace) {
+                        if is_linear || is_sealed {
+                            return Err(format!(
+                                "line {line}: alias `{name}` inherits its base type. Put `linear` or `sealed` on a record or enum declaration"
+                            ));
+                        }
+                        let refinement = if self.is_kw("where") {
+                            self.bump();
+                            Some(self.parse_expr()?)
+                        } else {
+                            None
+                        };
+                        return Ok(TypeDecl::Alias { name, base, refinement, line });
                     }
                 }
                 self.pos = saved;
