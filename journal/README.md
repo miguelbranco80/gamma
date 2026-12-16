@@ -238,3 +238,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 169. [Checking a maximum without guessing the number](2026-12-16-how-many-times.md) Lean checked 76 statements about queued requests.
 170. [An old alarm and a new alarm](2026-12-16-same-name-different-firing.md) an earlier firing must never discharge a newer clock.
 171. [The earlier approval lost the race](2026-12-16-two-approvals-after-upgrade.md) a direct handler can leave the old queue asleep.
+172. [Two cents instead of 12,345](2026-12-16-two-cents.md) an equivalence claim exposed a compiler bug.

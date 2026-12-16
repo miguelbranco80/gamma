@@ -9,6 +9,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **An undeclared runner reply leaves a request outstanding (`ee3e55f`).** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. [Interface checks](04-bench/deadlines.test.mjs) now cover the automatic reply shapes and constant transport timeout range.
 
 - [x] **A state binding resolves to a different input (`c45934f`).** `Ready(saved_id)` saves one value and `send Log.save(saved_id)` can use an unrelated argument named `savedId`. The [regression](journal/2026-12-15-two-identifiers.md) keeps local names separate from public field names.
+- [x] **A helper call could allocate an attempt.** [A generated decision](04-bench/modules.test.mjs) called the runtime allocator instead of a pure helper of the same public name. Keep public exports separate from private call targets and reject overlapping exports.
 - [x] **A helper calls the importing file's function (`25882cd`).** In a [shipping example](04-bench/modules.test.mjs) the selected request went to the wrong person even though both names resolved correctly in Gamma. The TypeScript exporter qualifies calls by the declaring module, including transitive imports.
 - [x] **Distinct wire fields can collapse (`3868197`).** A compiled record with `saved_id` and `savedId` returned only the second field. The [checker](compiler/src/ambiguity/names.rs) rejects this and the corresponding method collisions (`E0111`).
 - [x] **A local named `now` reads a clock (`3868197`).** The generator resolves references to the decision clock even in a pure helper where it is absent. Reject such bindings (`E0112`).
@@ -26,7 +27,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Missing linear payloads in `match` (`8b54207`):** Both transition and expression arms require a binding for linear payloads, including computed scrutinees.
 - [x] **TLA+ optional handle tracking (`6e3bf08`):** Only an explicit close clears a tracked optional slot. See the independent model regression in [branch ownership](journal/2026-12-12-branch-ownership.md).
 - [x] **Missing prior schema (`7e6787b`).** A machine or task above version one must include the previous schema and its migration. [Compiler regression](04-bench/exp2-payout/tests/task.test.ts) covers the missing declaration.
-- [x] **A later caller could overtake an approved request.** [The migration regression](runtime/tests/terminal-deferred.test.ts) checks that the destination still defers each live queued event. The store also checks the actual queue when the generated definition supplies source metadata.
+- [x] **A later caller could overtake an approved request** (`d6d3c7b`). [The migration regression](runtime/tests/terminal-deferred.test.ts) checks that the destination still defers each live queued event. The store also checks the actual queue when the generated definition supplies source metadata.
 
 - [ ] **Upgrading a timer that already fired.** Moving from `ignore Alarm` or `stay` on a firing to a handler that always exits can leave a new snapshot with no clock. A liveness check starting at the new `init` misses this path.
 

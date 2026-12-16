@@ -57,7 +57,7 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
                 .map(|lib| lib.program),
         )
         .flat_map(|m| &m.types);
-    let exports: Vec<_> = p
+    let mut exports: Vec<_> = p
         .imported_modules
         .iter()
         .zip(&p.imports)
@@ -69,6 +69,54 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
                 .map(|f| (to_lower_camel(&f.name), f.line)),
         )
         .collect();
+    // Dynamic import resolves the module namespace as a promise. A
+    // callable top-level "then" would be invoked during import.
+    for f in &p.functions {
+        if to_lower_camel(&f.name) == "then" {
+            errors.push(Diagnostic {
+                code: "E0111",
+                line: f.line,
+                message: format!(
+                    "helper `{}` exports a callable `then` during module loading",
+                    f.name
+                ),
+                help: Some("Rename the helper so its public name is not `then`.".into()),
+            });
+        }
+    }
+    // Aliasing a private helper is safe only if its public name is free.
+    for ty in types.clone() {
+        if let TypeDecl::Alias {
+            name,
+            refinement: Some(_),
+            line,
+            ..
+        } = ty
+        {
+            exports.push((format!("assert{name}"), *line));
+        }
+    }
+    if let Some(m) = &p.machine {
+        let base = to_lower_camel(&m.name);
+        exports.push((format!("{base}Machine"), m.line));
+        exports.push((format!("create{}", m.name), m.line));
+        exports.push(("default".into(), m.line));
+        if m.service_key.is_some() {
+            exports.push((format!("open{}", m.name), m.line));
+            exports.push(("gammaEntry".into(), m.line));
+        } else {
+            exports.push((format!("{base}Program"), m.line));
+        }
+        if !p.views.is_empty() {
+            exports.push((format!("{base}Views"), m.line));
+        }
+        for mig in &p.migrations {
+            exports.push((
+                format!("migrateV{}ToV{}", mig.from_ver, mig.to_ver),
+                mig.line,
+            ));
+        }
+    }
     distinct(
         &mut errors,
         "helper exports",
@@ -155,6 +203,27 @@ mod tests {
     fn rejects(source: &str) -> bool {
         let p = Parser::parse_source(&format!("module Names\nversion 1\n{source}")).unwrap();
         Checker::check(&p).iter().any(|d| d.code == "E0111")
+    }
+
+    #[test]
+    fn public_helpers_cannot_replace_runtime_exports() {
+        for name in [
+            "then",
+            "Then",
+            "default",
+            "create_trial",
+            "trial_machine",
+            "trial_program",
+            "assert_limit",
+        ] {
+            let source = format!(
+                "type Limit = Int where self > 0
+                fn {name}(n: Int) -> Int {{ n }}
+                states v1 {{ terminal Done }} machine Trial() {{ init() => enter Done }}"
+            );
+            assert!(rejects(&source), "{name}");
+        }
+        assert!(!rejects("fn then_next(x: Int) -> Int { x }"));
     }
 
     #[test]

@@ -31,6 +31,8 @@ The [decision tree](src/decision.rs) resolves each command argument to a declare
 
 [Keyed tasks](../QUICKSTART.md#keyed-tickets) also generate `open<Task>`. This is the application binding. Give it an authenticated scope, declared adapters, and for local calls a Writer and a synchronous evidence verifier. Use the lower-level `create<Task>` only for trusted runtime integration.
 
+Generated helper calls use private identifiers beginning with `$fn$` and imported libraries with `$lib$`. A helper named `alloc_attempt_id` cannot accidentally invoke the runtime's attempt allocator. Consumers can still import `allocAttemptId`. JavaScript reflection sees the private function name. Overlapping public exports and a callable `then` (invoked during dynamic import) are rejected with `E0111`. See the [module controls](../04-bench/modules.test.mjs).
+
 Generated arithmetic calls the [runtime integer operations](../runtime/src/arithmetic.ts), including inside pure functions. The parser rejects integer literals and durations outside the safe integer range. Generated pure functions also check a detached copy of each object argument and validate each result. [The library test](../04-bench/verify-cli.test.mjs) exercises this without opening a store. Compiled libraries with functions need `@gamma/runtime` or an explicit `--runtime-import`.
 
 The [TypeScript generator](src/codegen_ts/protocol.rs) emits `machine.protocol` from the same declarations. The [runtime](../runtime/src/protocol.ts) uses it to validate values at SQLite and adapter boundaries. The [boundary tests](../04-bench/exp4-payments/boundary.test.ts) cover malformed replies, invalid nested field values and recovery across a release.

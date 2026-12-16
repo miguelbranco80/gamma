@@ -91,7 +91,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         protocol::emit_types(&mut out, libraries.iter().filter(|l| l.declare_types).map(|l| l.program).chain(std::iter::once(prog)));
     }
 
-    // 1. Emit imported modules (types + namespaced `export const ModuleName = { ... }`)
+    // Call targets live in their own private namespace. A helper named
+    // alloc_attempt_id must never resolve to an init parameter. A module
+    // named Set must not replace the built-in Set. Gamma source names
+    // cannot contain '$'. Preserve the public TypeScript names at export.
+    // 1. Imported library modules
     for lib in &libraries {
         let imp = lib.program;
         let _ = writeln!(out, "// --- imported module {} (v{}) ---", imp.module_name, imp.version);
@@ -99,8 +103,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             emit_type_decls(&mut out, &imp.types, &lib.name, &sealed_records, Some(&lib.name));
         }
         if !imp.functions.is_empty() {
-            let visibility = if lib.public { "export " } else { "" };
-            let _ = writeln!(out, "{visibility}const {} = {{", lib.name);
+            let _ = writeln!(out, "const $lib${} = {{", lib.name);
             for f in &imp.functions {
                 let params_s: Vec<String> = f
                     .params
@@ -111,7 +114,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                 emit_checked_fn(&mut out, f, 4, &sealed_records, Some(&lib.name));
                 let _ = writeln!(out, "  }},");
             }
-            let _ = writeln!(out, "}};\n");
+            let _ = writeln!(out, "}};");
+            if lib.public {
+                let _ = writeln!(out, "export {{ $lib${0} as {0} }};", lib.name);
+            }
+            let _ = writeln!(out);
         }
     }
 
@@ -128,13 +135,14 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         let _ = writeln!(out, "// {}:{}", source_filename, f.line);
         let _ = writeln!(
             out,
-            "export function {}({}): {} {{",
+            "function $fn${}({}): {} {{",
             to_lower_camel(&f.name),
             params_s.join(", "),
             ts_type(&f.ret_ty)
         );
         emit_checked_fn(&mut out, f, 2, &sealed_records, None);
-        let _ = writeln!(out, "}}\n");
+        let _ = writeln!(out, "}}");
+        let _ = writeln!(out, "export {{ $fn${0} as {0} }};\n", to_lower_camel(&f.name));
     }
 
     let Some(plan) = &module.machine else {
@@ -1138,8 +1146,8 @@ fn scoped_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&st
             let as_s: Vec<String> = args.iter().map(|a| emit(a)).collect();
             let receiver = module.as_deref().map(|m| modules::qualify(scope, m));
             match receiver.as_deref().or(scope) {
-                Some(m) => format!("{}.{}({})", m, to_lower_camel(callee), as_s.join(", ")),
-                None => format!("{}({})", to_lower_camel(callee), as_s.join(", ")),
+                Some(m) => format!("$lib${}.{}({})", m, to_lower_camel(callee), as_s.join(", ")),
+                None => format!("$fn${}({})", to_lower_camel(callee), as_s.join(", ")),
             }
         }
         Expr::SendExpr { .. } => "allocAttemptId()".to_string(),

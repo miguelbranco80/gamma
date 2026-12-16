@@ -45,7 +45,7 @@ export interface ApprovalToken {
   readonly epoch: number;
 }
 
-export const Approval = {
+const $lib$Approval = {
   verify(g$req: string, g$who: string, g$sig: string, g$epoch: number): Result<ApprovalToken, string> {
     g$req = $values.value("String", g$req, "verify.req");
     g$who = $values.value("String", g$who, "verify.who");
@@ -59,6 +59,7 @@ export const Approval = {
     }
   },
 };
+export { $lib$Approval as Approval };
 
 // payout.gamma:18
 export type RequestId = string;
@@ -105,11 +106,12 @@ export interface PaymentV2 {
 }
 
 // payout.gamma:40
-export function upgradePayment(g$req: RequestId, g$p: PaymentV1): PaymentV2 {
+function $fn$upgradePayment(g$req: RequestId, g$p: PaymentV1): PaymentV2 {
   g$req = $values.value("RequestId", g$req, "upgrade_payment.req");
   g$p = $values.value("PaymentV1", g$p, "upgrade_payment.p");
   return $values.value<PaymentV2>("PaymentV2", { token: g$p.token, key: $arith("+", "payout:", g$req), attempts: g$p.attempts, safeUntil: g$p.safeUntil }, "upgrade_payment.result");
 }
+export { $fn$upgradePayment as upgradePayment };
 
 export type PayoutFlowStateV1 =
   | { readonly tag: "Checking"; readonly value: { readonly budget: Option<BudgetCheckHandle>; readonly compliance: Option<ComplianceCheckHandle> } }
@@ -263,15 +265,15 @@ export function migrateV1ToV2(old: PayoutFlowStateV1, ctx: PayoutFlowContext): P
     }
     case "Paying": {
       const g$p = old.value;
-      return ({ tag: "Paying", value: upgradePayment(g$req, g$p) } as const);
+      return ({ tag: "Paying", value: $fn$upgradePayment(g$req, g$p) } as const);
     }
     case "Reconciling": {
       const g$p = old.value;
-      return ({ tag: "Reconciling", value: upgradePayment(g$req, g$p) } as const);
+      return ({ tag: "Reconciling", value: $fn$upgradePayment(g$req, g$p) } as const);
     }
     case "RetryWait": {
       const g$p = old.value;
-      return ({ tag: "RetryWait", value: upgradePayment(g$req, g$p) } as const);
+      return ({ tag: "RetryWait", value: $fn$upgradePayment(g$req, g$p) } as const);
     }
     case "Paid": {
       const g$receipt = old.value;
@@ -806,7 +808,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           case "Approve":
           {
             const g$a = event.payload as { readonly who: string; readonly sig: string; readonly epoch: number };
-            const _m288 = Approval.verify(g$req, g$a.who, g$a.sig, g$a.epoch);
+            const _m288 = $lib$Approval.verify(g$req, g$a.who, g$a.sig, g$a.epoch);
             switch (_m288.tag) {
               case "Ok": {
                 const g$token = _m288.value;

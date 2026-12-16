@@ -97,3 +97,44 @@ fn resolve(id: String) -> String { "wrong" }`);
   assert.equal(repeated.report.diagnostics[0].code, "E0111");
   assert.match(repeated.report.diagnostics[0].message, /Shipping/);
 });
+
+test("helper calls cannot capture the attempt allocator or generated locals", async t => {
+  const { dir, verify, build } = project(t);
+  writeFileSync(join(dir, "module.gamma"), `module Set
+version 1
+fn unchanged(value: Int) -> Int { value }
+`);
+  verify(`module Trial
+version 1
+use "./module.gamma"
+fn alloc_attempt_id(x: Int) -> Int { x }
+fn ctx(x: Int) -> Int { x }
+fn event(x: Int) -> Int { x }
+fn self(x: Int) -> Int { x }
+fn pick(self: Int) -> Int { self(self) }
+external API { send readonly inspect(cents: Int, timeout: Duration) -> Yes | TimedOut }
+states v1 { Waiting terminal Done(Int) }
+machine Trial(cents: Int) uses API {
+  init() => { send API.inspect(alloc_attempt_id(cents), timeout: 1s) enter Waiting }
+  state Waiting {
+    on API.inspect::{Yes | TimedOut} => enter Done(Set.unchanged(pick(event(ctx(cents)))))
+  }
+}
+contract { invariant sent: always (in Waiting ==> pending(API.inspect)) }`, null, "bounded");
+  const api = await build();
+  assert.equal(api.allocAttemptId(12345), 12345);
+  assert.equal(api.Set.unchanged(12345), 12345);
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => 2 });
+  try {
+    const inputs = [];
+    const runner = createRunner(api.trialMachine, store, {
+      execEmit: assert.fail,
+      async execSend({payload}) { inputs.push(payload); return { tag: "Yes" }; },
+    });
+    runner.create("id", { cents: 12345 });
+    assert.equal(store.db.prepare("SELECT next_attempt_id FROM envelopes").get().next_attempt_id, 2);
+    await runner.pump("id");
+    assert.deepEqual(inputs, [{cents: 12345}]);
+    assert.deepEqual(runner.getState("id").state, {tag: "Done", value: 12345});
+  } finally { store.close(); }
+});
