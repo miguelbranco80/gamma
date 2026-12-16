@@ -1,5 +1,6 @@
 // A TLC deadlock is a proposed path. Confirm the absence of work after
 // matching the generated decisions against a fresh, ordinary SQLite run.
+import { deadlockPath } from "./deadlock-path.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { requireThat } from "./load.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -35,15 +36,15 @@ async function confirm(p, path) {
     await run.finish(true);
     requireThat(count === trace.length, "A late answer was accepted");
     return { trace, calls, final: { state, terminal, wake, pending, timers, deferred, callers: callers(machine, state) } };
-  });
+  },{ startMs:path[0].input.atMs });
 }
 
-export async function deadlockReplay(compiler, file, report) {
+export async function deadlockReplay(compiler, file, report, options) {
   if (!deadlock(report)) return;
   const result = {
     status: "unreplayed", bounds, explored: { tried: 0, matchedSteps: 0, sqlite: 0 },
     scope: "One fresh SQLite instance with executable checks, typed hypothetical replies and a simulated clock. Compare event order, state tags, ignored inputs, deferral and replay.",
-    limits: "Open data choices may be infeasible. Samples can miss inputs and schedules. Different branches can share an event and state. Simulated timeouts use the declared delay. No real recipient, crash or local peer is tested.",
+    limits: "Open data choices may be infeasible. The sample clock covers 30 days. A source-guided replay may use later safe instants within the same attempt limits. Samples can miss inputs and schedules. Different branches can share an event and state. Simulated timeouts use the declared delay. No real recipient, crash or local peer is tested.",
   };
   const gaps = new Set();
   try {
@@ -52,9 +53,22 @@ export async function deadlockReplay(compiler, file, report) {
     requireThat(!report.assumptions?.length, "Additional model assumptions need a separate check.");
     const p = await enforcedProgram(compiler, file);
     result.program = p.info;
-    const run = await guidedReplay(compiler, file, p, report.trace, result, gaps, {
-      bounds, confirm, unfinished: true,
+    const attempted = [];
+    let run = await guidedReplay(compiler, file, p, report.trace, result, gaps, {
+      bounds, confirm, unfinished: true, attempted,
     });
+    if (!run) {
+      const {result:check,inputs} = deadlockPath(compiler,file,p,report.trace,gaps,options);
+      result.pathCheck = check;
+      if (check.status === "excluded") result.reason = check.reason;
+      if (check.status === "unverified") result.reason ??= "Source check unavailable. " + check.reason;
+      if (inputs) {
+        run = await guidedReplay(compiler,file,p,report.trace,result,gaps,{
+          bounds, confirm, unfinished:true, inputs, attempted,
+        });
+        if (run) check.status = "matched";
+      }
+    }
     if (!run) {
       result.reason ??= "No sampled execution reproduced this stop.";
       if (result.sample?.index < result.explored.matchedSteps) delete result.sample;
@@ -96,6 +110,7 @@ export function printDeadlock(report, result) {
       return v === undefined || s.input?.event?.timerId || JSON.stringify(v) === "{}" ? [] : [s.event + " " + JSON.stringify(v)];
     });
     if (values.length) console.log("  Sample inputs", values.join(" · ").slice(0, 180));
+    if (result.pathCheck?.status === "matched") console.log("  Source conditions suggested the replay inputs and clock.");
     if (deferred.length) console.log("  Still queued", deferred.join(", "));
     if (result.callerQueueLimit) console.log("  The model reached its limit of", result.callerQueueLimit, "queued caller inputs.");
     if (callers.handled.length) console.log("  Waiting for caller input", callers.handled.join(", "));
@@ -110,13 +125,15 @@ export function printDeadlock(report, result) {
     if (sample) console.log("  A sample of", sample.event, "at", sample.atMs, "ms reached", sample.reached + ". The model chose", sample.expected + ".");
     if (result?.gaps?.length) {
       const notes = {
-        elapsedMs: "simulated clock beyond " + bounds.elapsedMs + " ms",
+        elapsedMs: "sample clock exceeded " + bounds.elapsedMs + " ms",
         replay: "more than " + bounds.replay + " queued inputs",
         runs: bounds.runs + " SQLite runs reached", limit: bounds.limit + " candidate inputs reached",
         ContractError: "an executable guard rejected a sample",
       };
       console.log("  Search limits or skipped cases", result.gaps.map(g => notes[g] ?? g).join(", "));
     }
-    console.log("  Data choices may be infeasible. A bounded search can also miss a real stop.");
+    if (result?.pathCheck?.status === "excluded")
+      console.log("  This does not establish that other paths can make progress.");
+    else console.log("  Data choices may be infeasible. A bounded search can also miss a real stop.");
   }
 }

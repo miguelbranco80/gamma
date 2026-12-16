@@ -116,7 +116,8 @@ async function review(files, recover) {
   await inspect("current", candidate);
   if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
   if (e.current.status === "counterexample") {
-    e.deadlock = await deadlockReplay(compiler, candidate, e.current);
+    e.deadlock = await deadlockReplay(compiler, candidate, e.current,
+      { facts:e.currentInduction, out:out && join(out,"current") });
     if (e.deadlock && e.deadlock.status !== "replayed") {
       report.blocked = e.deadlock.status === "caller-wait"
         ? "SQLite still accepts caller inputs at the end of the model path."

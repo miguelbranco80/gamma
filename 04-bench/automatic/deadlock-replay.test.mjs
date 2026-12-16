@@ -114,6 +114,9 @@ test("a doubled integer cannot equal one, though the abstract guard may allow it
   assert.equal(run.explored.sqlite, 0);
   assert.equal(run.sample.reached, "Done");
   assert.equal(run.sample.expected, "Stalled");
+  assert.equal(run.pathCheck.status,"excluded");
+  assert.equal(run.pathCheck.basis,"state");
+  assert.match(run.reason,/Source induction excludes Stalled/);
   const text = display(t, report, run);
   assert.match(text, /Enter → Stalled/);
   assert.match(text, /unconfirmed in SQLite/);
@@ -133,7 +136,7 @@ test("a computed rare amount reaches the actual stall through a caller event", a
   assert.equal(real.trace[1].input.event.payload.amount, 12345);
 });
 
-test("a real stop beyond the simulated time bound also stays unconfirmed", async t => {
+test("a real stop after 31 days replays beyond the ordinary sample horizon", async t => {
   const { file, report, replay } = setup(t, `module Wait
 version 1
 states v1 { Waiting }
@@ -142,11 +145,11 @@ machine Wait() {
   state Waiting after 31d => End { on End => stay Waiting }
 }`);
   const run = await replay();
-  assert.equal(run.status, "unreplayed");
+  stopped(run,[["init","Waiting",0],["End","Waiting",31 * 86400000]]);
+  assert.equal(run.pathCheck.status,"matched");
   assert.ok(run.gaps.includes("elapsedMs"));
-  assert.match(display(t, report, run), /simulated clock beyond/);
-  // Drive a real runner beyond the search horizon to distinguish a missed
-  // execution from an impossible data choice.
+  assert.match(display(t, report, run), /Source conditions suggested/);
+  // Independently drive a real runner beyond the sampling horizon.
   const { bindings: { waitMachine } } = await compile(gamma, file);
   let now = 0;
   const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => now });
@@ -238,6 +241,8 @@ machine Tick() {
   writeFileSync(file, early.replace("after 2ms", "after 3ms"));
   const late = await replay();
   assert.equal(late.status, "unreplayed");
+  assert.equal(late.pathCheck.status,"excluded");
+  assert.equal(late.pathCheck.basis,"path");
   assert.equal(late.sample.atMs, 3);
   assert.equal(late.sample.reached, "Done");
 });
@@ -345,4 +350,6 @@ machine Wait(run: Bool) uses Service {
   const changed = await replay();
   assert.equal(changed.status, "unreplayed");
   assert.ok(changed.gaps.includes("remaining work"));
+  assert.equal(changed.pathCheck.status,"excluded");
+  assert.equal(changed.pathCheck.basis,"work");
 });

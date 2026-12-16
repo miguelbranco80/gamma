@@ -64,7 +64,8 @@ export async function guidedReplay(compiler, file, p, model, result, gaps, optio
   const seen = new Set(), pair = [p];
   let fresh;
   async function visit(frame, index, path) {
-    const seeds = frame ? actions(pair, [frame], bounds, gaps) : starts(pair, bounds);
+    const seeds = options.inputs ? options.inputs(frame,index) :
+      frame ? actions(pair, [frame], bounds, gaps) : starts(pair, bounds);
     for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
       if (explored.tried >= bounds.limit || explored.sqlite >= bounds.runs) {
         gaps.add(explored.tried >= bounds.limit ? "limit" : "runs");
@@ -112,6 +113,11 @@ export async function guidedReplay(compiler, file, p, model, result, gaps, optio
       if (options.unfinished && (step.frame.pending.length || step.frame.timers.length || step.frame.waiting)) {
         gaps.add("remaining work");
         continue;
+      }
+      if (options.attempted) {
+        const script = prefix.map(s=>s.input);
+        if (options.attempted.some(inputs=>same(inputs,script))) continue;
+        options.attempted.push(script);
       }
       fresh ??= await program(compiler, file, p);
       explored.sqlite++;
