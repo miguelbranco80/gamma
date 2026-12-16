@@ -85,3 +85,44 @@ test("a resource can stay live although there is a path to close it", t => {
   assert.deepEqual(b.obligations.noRouteToEmpty.tags, ["Checking", "Draining"]);
   assert.equal(b.before("Rejected"), undefined);
 });
+
+test("a second acknowledgement can disappear even when the handler name survives", t => {
+  const two = `module Dispatch
+version 1
+event { Confirm Reset }
+external Queue { send push(timeout: Duration) -> Saved | TimedOut | UncertainCrash }
+states v1 { Zero One Pushing terminal Done }
+machine Dispatch uses Queue {
+  init() => enter Zero
+  state Zero {
+    ignore Reset
+    on Confirm => enter One
+  }
+  state One {
+    on Reset => enter Zero
+    on Confirm => { send Queue.push(timeout: 1s) enter Pushing }
+  }
+  state Pushing {
+    ignore Confirm, Reset
+    on Queue.push::{Saved | TimedOut | UncertainCrash} => enter Done
+  }
+}`;
+  const one = two.replace("enter One", "{ send Queue.push(timeout: 1s) enter Pushing }");
+  const a = inspect(t, two), b = inspect(t, one);
+  const dir = mkdtempSync(join(tmpdir(), "gamma-earlier-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, "two.gamma"), two);
+  writeFileSync(join(dir, "one.gamma"), one);
+  const diff = invoke(dir, bin, ["review", "two.gamma", "one.gamma", "--json"]);
+  assert.equal(diff.status, 1);
+  const result = JSON.parse(diff.stdout);
+  assert.equal(result.status, "changed");
+  const changes = result.changes.filter(x => x.kind === "fewer-handled");
+  assert.deepEqual(changes.map(x => x.subject).sort(), ["request Queue.push", "terminal Done"]);
+  assert.ok(changes.every(c => c.from === 2 && c.to === 1 && c.event === "Confirm"));
+  for (const name of ["Queue.push", "Done"]) {
+    assert.deepEqual(a.before(name).alwaysHandled, b.before(name).alwaysHandled);
+    assert.deepEqual(a.before(name).minimumHandled, { Confirm: 2 });
+    assert.deepEqual(b.before(name).minimumHandled, { Confirm: 1 });
+  }
+});

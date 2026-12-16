@@ -5,6 +5,11 @@ fn names(names: &Tags) -> String {
     format!("[{}]", strings(&names.iter().cloned().collect::<Vec<_>>()))
 }
 
+fn counts(map: &BTreeMap<String, usize>) -> String {
+    let parts = map.iter().map(|(k, n)| format!("{}:{n}", string(k))).collect::<Vec<_>>();
+    format!("{{{}}}", parts.join(","))
+}
+
 fn example(f: &Evidence) -> String {
     let Some(f) = f else { return "null".into() };
     path_json(&f.example, &f.tags)
@@ -45,14 +50,14 @@ fn rows<T>(map: &BTreeMap<String, T>, row: impl Fn(String, &T) -> String) -> Str
 impl Automatic {
     pub(in crate::verify) fn json(&self) -> String {
         let histories = self.history.iter().map(|h| format!(
-            r#"{{"kind":{},"name":{},"triggeredBy":{},"alwaysHandled":{},"alwaysQueuedEarlier":{}}}"#,
-            string(h.kind), string(&h.name), names(&h.triggers), names(&h.handled), names(&h.issued)
+            r#"{{"kind":{},"name":{},"triggeredBy":{},"alwaysHandled":{},"minimumHandled":{},"alwaysQueuedEarlier":{}}}"#,
+            string(h.kind), string(&h.name), names(&h.triggers), names(&h.handled.keys().cloned().collect()), counts(&h.handled), names(&h.issued)
         )).collect::<Vec<_>>().join(",");
         let requests = self.requests.iter().map(|b| {
             let example = |e: &graph::Example| path_json(e, &e.trace.iter().map(|p| p.tag.clone()).collect());
             let maximum = b.maximum.map_or_else(|| "null".into(), |v| v.to_string());
             let labels = b.issues.keys().cloned().collect();
-            let weights = b.issues.iter().map(|(k, n)| format!("{}:{n}", string(k))).collect::<Vec<_>>().join(",");
+            let weights = counts(&b.issues);
             let rank = b.remaining.as_ref().map_or_else(|| "null".into(), |v| format!("{v:?}"));
             let lost = b.after_loss.as_ref().map_or_else(|| "null".into(), example);
             let route = match b.operation.rsplit_once('.') {
@@ -61,7 +66,7 @@ impl Automatic {
                 _ => String::new(),
             };
             format!(
-                r#"{{"operation":{}{route},"kind":{},"issueActions":{},"issueCounts":{{{weights}}},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
+                r#"{{"operation":{}{route},"kind":{},"issueActions":{},"issueCounts":{weights},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
                 string(&b.operation), string(b.kind), names(&labels), example(&b.witness)
             )
         }).collect::<Vec<_>>().join(",");
@@ -191,7 +196,11 @@ impl Automatic {
                 println!(
                     "  {verb} {} only after handling  {}",
                     h.name,
-                    tags(&h.handled)
+                    h.handled.iter().map(|(k, n)| if *n == 1 {
+                        k.clone()
+                    } else {
+                        format!("{k} at least {n} times")
+                    }).collect::<Vec<_>>().join(", ")
                 );
             } else {
                 println!("  {verb} {} from one of  {}", h.name, tags(&h.triggers));

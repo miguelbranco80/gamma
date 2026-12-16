@@ -6,25 +6,34 @@ use std::collections::{BTreeMap, VecDeque};
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
 struct Seen {
-    events: Tags,
+    events: BTreeMap<String, usize>,
     operations: Tags,
 }
 
 impl Seen {
     fn take(&mut self, step: &Edge) {
         if let Some(event) = step.handled {
-            self.events.insert(event.to_owned());
+            *self.events.entry(event.to_owned()).or_default() += 1;
         }
         self.operations.extend(step.issues.iter().cloned());
     }
 
-    // Meet over all prefixes seen so far. Each strict update removes
-    // at least one fact. A loop can never create an earlier prerequisite.
+    // Componentwise minima across prefixes. Missing means zero. Each
+    // strict update removes a prerequisite or reduces an integer, so
+    // discovering another trip round a cycle cannot keep this running.
     fn merge(&mut self, next: &Self) -> bool {
-        let n = self.events.len() + self.operations.len();
-        self.events.retain(|x| next.events.contains(x));
+        let mut changed = false;
+        self.events.retain(|event, count| {
+            let lower = next.events.get(event).copied().unwrap_or(0);
+            if lower < *count {
+                changed = true;
+                *count = lower;
+            }
+            *count != 0
+        });
+        let n = self.operations.len();
         self.operations.retain(|x| next.operations.contains(x));
-        self.events.len() + self.operations.len() < n
+        changed || self.operations.len() < n
     }
 }
 
@@ -37,7 +46,7 @@ struct Edge<'a> {
 fn entering(rows: &[Vec<Edge>], start: usize, init: &[String]) -> Vec<Option<Seen>> {
     let mut before = vec![None; rows.len()];
     before[start] = Some(Seen {
-        events: Tags::new(),
+        events: BTreeMap::new(),
         operations: init.iter().cloned().collect(),
     });
     let mut todo = VecDeque::from([start]);
@@ -66,7 +75,7 @@ pub(super) struct History {
     pub kind: &'static str,
     pub name: String,
     pub triggers: Tags,
-    pub handled: Tags,
+    pub handled: BTreeMap<String, usize>,
     pub issued: Tags,
 }
 
@@ -111,7 +120,7 @@ pub(super) fn analyze(g: &Graph, c: &Checked, m: &TlaOutput, terminals: &Tags) -
         for edge in row {
             let Some(input) = edge.handled else { continue };
             let mut past = before[i].as_ref().expect("only reached snapshots").clone();
-            past.events.insert(input.to_owned());
+            *past.events.entry(input.to_owned()).or_default() += 1;
             // Commands in one decision are committed together. No one
             // of them establishes prior delivery or precedes the others.
             visit(edge.to, input, edge.issues, past);
@@ -133,6 +142,47 @@ pub(super) fn analyze(g: &Graph, c: &Checked, m: &TlaOutput, terminals: &Tags) -
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    // The minimum along all walks is attained on a simple path. Visit
+    // 0, 1 and 2 edges directly in all 3^9 no-edge / free / costly graphs.
+    #[test]
+    fn minimum_event_count_agrees_with_all_short_paths() {
+        for mut code in 0..3usize.pow(9) {
+            let mut rows: Vec<Vec<Edge>> = (0..3).map(|_| vec![]).collect();
+            for row in &mut rows {
+                for to in 0..3 {
+                    let kind = code % 3;
+                    code /= 3;
+                    if kind > 0 {
+                        row.push(Edge {
+                            to,
+                            handled: (kind == 2).then_some("Ready"),
+                            issues: &[],
+                        });
+                    }
+                }
+            }
+            let actual = entering(&rows, 0, &[]);
+            let mut want = [Some(0usize), None, None];
+            let mut todo = vec![(0usize, 0usize, 0usize)];
+            while let Some((s, spent, distance)) = todo.pop() {
+                if distance == 2 {
+                    continue;
+                }
+                for e in &rows[s] {
+                    let n = spent + usize::from(e.handled.is_some());
+                    want[e.to] = Some(want[e.to].map_or(n, |old| old.min(n)));
+                    todo.push((e.to, n, distance + 1));
+                }
+            }
+            for (i, seen) in actual.iter().enumerate() {
+                assert_eq!(
+                    seen.as_ref().map(|v| *v.events.get("Ready").unwrap_or(&0)),
+                    want[i]
+                );
+            }
+        }
+    }
 
     #[test]
     fn history_agrees_with_all_paths_in_the_product_graph() {
@@ -175,7 +225,7 @@ mod tests {
                     if let Some(f) = actual {
                         assert_eq!(
                             paths.clone().all(|(_, hit, _)| *hit),
-                            f.events.contains("ok")
+                            f.events.contains_key("ok")
                         );
                         assert_eq!(
                             paths.all(|(_, _, sent)| *sent),

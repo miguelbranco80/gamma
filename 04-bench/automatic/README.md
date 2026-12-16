@@ -108,7 +108,7 @@ An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/s
 
 ## Which call answered?
 
-[Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
+[Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. Interchangeable [reads in batches](bounds/bounds.test.mjs) can share the same handler when issued on entry. A new handler that clears a checklist after only one answer can still have exactly the same names as the old one. The [count of prerequisites](#what-has-to-happen-first) distinguishes them. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
 
 ## Which approval was used?
 
@@ -145,7 +145,7 @@ node --test 04-bench/automatic/keyed-matrix.test.mjs 04-bench/automatic/keyed-im
 
 ## What has to happen first?
 
-Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the intersection of events handled on every path into a snapshot. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.
+Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the minimum count of each event handled on every path into a snapshot. A required event has a positive minimum. In a dispatch example, one edit drops the second confirmation. Both releases require `Confirm`, but the minimum falls from two to one for both the request and terminal. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.
 
 Of 51 reached operations, 25 have at least one required handler. Every modeled request to pay in [full payout](../exp2-payout/payout.gamma) requires approval and passes from both checks, including retries. Every path into `Paid` comes from a bank answer or a positive lookup. A positive answer for an earlier round would satisfy an unqualified “seen before” test. The result does not establish freshness or validate an external answer.
 

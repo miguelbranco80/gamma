@@ -53,6 +53,7 @@ function describe(current, connections, replies) {
     }
   }
   for (const op of a.operations) {
+    if (op.maxPending > 1) console.log("  Up to", op.maxPending, op.operation, "requests share one reply handler.");
     if (op.ignore) console.log("  Can ignore replies on", op.operation, "in", list(op.ignore.tags));
     if (op.sameAttemptForever) console.log("  Can wait forever for the same", op.operation, "reply.");
   }
@@ -92,7 +93,10 @@ function describe(current, connections, replies) {
   const groups = new Map();
   for (const h of a.history) {
     if (h.kind !== "terminal" || !h.alwaysHandled.length) continue;
-    const key = list(h.alwaysHandled);
+    const key = list(h.alwaysHandled.map(event => {
+      const n = h.minimumHandled[event];
+      return n > 1 ? event + " at least " + n + " times" : event;
+    }));
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(h.name);
   }
@@ -140,6 +144,9 @@ export function printReview(r, out) {
   if (e.proof) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
+  if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
+    console.log("  Matched using", list(e.proof.normalizations));
+  }
   const c = e.proof?.change ?? e.search?.change;
   if (c) {
     if (e.search?.change) console.log("  Search includes executable guards.");

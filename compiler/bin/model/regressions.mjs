@@ -48,6 +48,11 @@ export function regressions(previous, current) {
         mark("lost-route", id(a), "Previously reachable in the model", { basis: "model" });
         continue;
       }
+      for (const [event, from] of Object.entries(a.minimumHandled ?? {})) {
+        const to = b.minimumHandled?.[event];
+        if (to > 0 && to < from) mark("fewer-handled", id(a),
+          "Minimum " + event + " events fell from " + from + " to " + to, { event, from, to, basis: "model" });
+      }
       for (const [field, kind, label] of [
         ["alwaysHandled", "missing-handler", "May occur without handling "],
         ["alwaysQueuedEarlier", "missing-request", "May occur without first queuing "],
