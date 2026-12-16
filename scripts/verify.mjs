@@ -565,7 +565,7 @@ const checks = {
     // load. A standalone recovery job has never run the programs group.
     gate("Payment and publisher bindings for recovery", "npm", "run", "build:gamma",
       "--workspace=gamma-exp4-payments", "--workspace=gamma-exp5-publish");
-    gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/saved-slots.test.mjs", "04-bench/automatic/saved-counters.test.mjs", "04-bench/automatic/text-assemblies.test.mjs", "04-bench/automatic/ticket-answers.test.mjs", "04-bench/automatic/matching-examples.test.mjs", "04-bench/automatic/public-answers.test.mjs", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
+    gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/saved-slots.test.mjs", "04-bench/automatic/saved-counters.test.mjs", "04-bench/automatic/text-assemblies.test.mjs", "04-bench/automatic/view-completion.test.mjs", "04-bench/automatic/ticket-answers.test.mjs", "04-bench/automatic/matching-examples.test.mjs", "04-bench/automatic/public-answers.test.mjs", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
       "04-bench/automatic/initial.test.mjs");
     gate("Lean repetition of the recorded service decisions", process.execPath, "--test",
       "04-bench/automatic/iteration-lean.test.mjs");

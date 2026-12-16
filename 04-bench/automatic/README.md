@@ -1166,6 +1166,16 @@ Across 22 programs, the [independent inventory](evaluation-audit.mjs) found two 
 
 In the [negative control](evaluation-snapshots.test.mjs), startup always returns four. Both versions accept a stored zero. Two divisions and a positive return type can still fail on that input. A guard on each division and a positive fallback close all three checks. This establishes neither that zero occurs on a given installation nor that the fallback is the public answer the owner wants.
 
+### Can the reader tell when it is finished?
+
+`gamma review 04-bench/exp4-payments/payout.gamma` can tell a client to use `v2.status`. Both `"Pending"` and `"Posted"` mean the job is unfinished. The ledger still has work to do in the second case. The same client reading `v1.status` sees only `"Pending"` until completion.
+
+The [check](../../compiler/bin/model/view-completion.mjs) compares every unfinished state to every terminal result of **one version at a time**. Each pair needs a difference the checked view must return. A literal text, Boolean or constructor tag can settle the question. Different pairs can require different fields. The complete patterns live under `currentExecutions.viewCompletion.versions`. A missing value matches anything. For a terminal match, all constructors must agree with the executable type. Each sampled read is compared with its pattern.
+
+With and without owner contracts, eleven of the 22 programs had views and both kinds of state. Ten of 13 versions separated all pairs (97 comparisons in total). Three have an unresolved pair. The check covers successful reads of typed states, including unreachable states. It says nothing about how soon a ticket finishes or whether the answer is the right one.
+
+Run `node --test 04-bench/automatic/view-completion.test.mjs`. The [independent comparison](view-completion.test.mjs) enumerates the concrete Boolean answers for 6,561 tables with missing fields. In one executable program two fields together distinguish completion even though each field alone looks the same on both sides.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

@@ -9,6 +9,7 @@ import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
+import { viewCompletion, checkCompletion } from "./view-completion.mjs";
 import { ticketAnswers } from "./ticket-answers.mjs";
 import { matchingExamples } from "./matching-examples.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
@@ -171,7 +172,7 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out, answers) {
+async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out, answers, source) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
@@ -187,6 +188,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
   const reached = new Set();
   const tickets = ticketAnswers(g.answers.names);
+  report.viewCompletion = viewCompletion(p,source);
   function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
     const [frame] = frames;
     e.tried++;
@@ -342,7 +344,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
     const audit = (step, previous, trace, stats) => {
       const result = requests(step, previous, trace, stats);
       if (result.miss) return result;
-      const miss = copies(step, stats);
+      const miss = copies(step, stats) ?? checkCompletion(report.viewCompletion,step);
       if (miss) return { miss };
       if (!invariants) return result;
       const absent = missingWork(report.liveWork,step,stats);
@@ -362,7 +364,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       }
       matches?.observe(step, prefix);
     } };
-    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers);
+    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers, input.report);
     if (report.disagreement?.check === "live work" && report.liveWork) report.liveWork.status = "contradicted";
     if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
     if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);

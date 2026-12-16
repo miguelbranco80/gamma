@@ -1,5 +1,6 @@
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
+import { printCompletion } from "./view-completion.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
@@ -578,6 +579,7 @@ function printSamples(r, e, failures) {
 }
 
 function candidateExamples(e, both) {
+  printCompletion(e.currentExecutions,value);
   printTicketQuestions(e.currentExecutions, e.ticketRecovery);
   printMatchingExamples(e.currentExecutions,value);
   const pairs = e.currentExecutions?.authorityPairs;

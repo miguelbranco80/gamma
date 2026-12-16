@@ -257,6 +257,8 @@ A `view` reads the current state and returns a value. Give it a unique version n
 
 In a contract or a separate policy, `view(v1) == "Ready"` compares the published result. For a record use `view(v1.status) != "Pending"` or `view(v1.finished) == true`. Choose a String or Bool and a literal of its type (`E0710`). Each arm must give that field directly as a literal or match a terminal enum and give one literal per case for verification (`E0823`). Each terminal result must have an explicit constructor on every return path. Other fields can vary. Pair a rule with a `witness` to check that the model can reach the intended label. See [checking public results](compiler/README.md#checking-public-results).
 
+[`gamma review`](compiler/README.md#recognizing-a-finished-ticket) can tell you which fields distinguish an unfinished task from every completed result. It checks each view version separately.
+
 Use [`gamma observe`](compiler/README.md#checking-the-public-promise) on a keyed task to compare all its published views, next operations and cancellation windows with an independent table of examples. The table needs no private checkpoint names.
 
 ### Keyed tickets

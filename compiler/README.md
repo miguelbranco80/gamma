@@ -811,6 +811,10 @@ The [model](src/codegen_tla/replies.rs) considers both values of the selected hi
 
 The [tests](../04-bench/reply-flags.test.mjs) compare the public answer with a running SQLite application. In `report.json`, `projection.replyFlags` names the history selections, `replyFlag` or `replyInputs` identifies this step's input and `seenFlags` gives accumulated history.
 
+### Recognizing a finished ticket
+
+[Automatic review](../04-bench/automatic/README.md#can-the-reader-tell-when-it-is-finished) compares the answers each view version gives while a task is unfinished with its terminal answers. The report can identify a single field or a combination. The check covers successful reads and includes every declared state. For payment `v2.status`, `"Posted"` still means unfinished.
+
 ### Checking public results
 
 An [appointment](../04-bench/exp6-first-use/appointments/main.gamma) can finish when a visitor checks in or when a timer expires. A policy can ask what a client sees without knowing either internal state name.
