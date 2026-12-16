@@ -6,6 +6,7 @@ import { ContractError, createRunner, sameValue, SqliteGammaStore } from "../../
 import { interruptedRow } from "./retired-writes.mjs";
 import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
 import { holdOriginal } from "./delayed-write.mjs";
+import { coldReceipts } from "./recovery-receipts.mjs";
 import { dispatchAudit } from "./recovery-dispatch.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { alternatives, inspect } from "./value-probe.mjs";
@@ -198,7 +199,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       const queue = instanceId === id ? undefined : local.request(instanceId);
       const extra = readonly && restart?.cut === "after-write" && instanceId === restart.claim.instanceId ? [] : undefined;
       let choices;
-      if (round.confirmed) {
+      if (round.receipt) {
+        const proposed = coldReceipts(p,restart,trace,claim,store.getContext(instanceId));
+        const selected = proposed.find(s=>same(s.receipt,round.receipt) && same(s.replies,round.script));
+        requireThat(selected && now===restart.now && !round.calls.length && !round.confirmed && !round.echo,
+          "Lookup receipt or live handoff changed on replay");
+        choices = selected.replies;
+      } else if (round.confirmed) {
         // This extra script came from a separate guarded execution. Do
         // not trust its values here. The live handoff owns the reply.
         const [answer] = round.script;
@@ -211,7 +218,8 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         choices = [answer];
       } else choices = answers(program(instanceId), claim, store.getContext(instanceId), gaps, queue,
         queue && { machine, context: store.getContext(id) }, extra);
-      const reply = round.script[round.calls.length] ?? choices[0];
+      // Keep the scripted receipt intact across the adapter boundary.
+      const reply = round.receipt ? structuredClone(choices[0]) : round.script[round.calls.length] ?? choices[0];
       requireThat((round.echo ? extra : choices)?.some(r => same(r, reply)), "A sampled reply changed on replay");
       const event = { kind: kind + "::" + reply.tag, attemptId, claimGen,
         ...(reply.value === undefined ? {} : { payload: reply.value }) };
@@ -370,10 +378,15 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     }
 
     const due = store.findDueTimers(target, now);
-    round = { script: action.replies ?? [], calls: [], instanceId: target, echo:action.echo, confirmed:action.confirmed };
+    round = { script: action.replies ?? [], calls: [], instanceId: target,
+      echo:action.echo, receipt:action.receipt, confirmed:action.confirmed };
     const recovering = stale && target === restart.claim.instanceId;
     const start = trace.length;
     const stats = await driver(target).pump(target);
+    if (round.receipt) requireThat(!start && round.calls.length===1 && round.calls[0].seen &&
+      same([round.calls[0].reply],round.script) &&
+      stats.intentsDispatched===1 && stats.abandonedRecovered===1 && !stats.timersFired && !stats.intentsExpired,
+      "Receipt probe did not settle exactly one recovered lookup");
     if (round.confirmed) requireThat(round.calls.length===1 && round.calls[0].seen &&
       stats.intentsDispatched===1 && !stats.timersFired && !stats.abandonedRecovered && !stats.intentsExpired,
       "Reply example did not commit one ordinary handoff");
@@ -424,6 +437,10 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     start(args) { const digest = start(args); metadata.check(db); return digest; },
     async apply(action) { const variants = await apply(action); metadata.check(db); return variants; },
     actions, snapshot, saved, checks, trace, held,
+    receipts() {
+      if (round?.calls.length !== 1 || !round.calls[0].seen || p.writer) return [];
+      return coldReceipts(p,restart,trace,round.calls[0].claim,store.getContext(id));
+    },
     interruptedRow: () => interruptedRow(db,restart),
     // Independent control on a disposable branch. Never give the program
     // credit or blame for a copy made by the transport.

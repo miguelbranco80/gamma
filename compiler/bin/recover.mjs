@@ -50,6 +50,10 @@ if (report.cases?.some(c => c.interrupted)) {
     "The original arrives after completion or after a second write leaves the caller waiting. The recipient applies no deadline.",
   );
 }
+if (report.cases?.some(c=>c.recovery?.receiptPrefixes)) report.limits.push(
+  "Spare nested echo slots try one immediate lookup after a lost write answer on the same service. No local peers.",
+  "A receipt can embed one uniquely typed record argument and one free string. The samples do not establish lookup identity or provider behavior.",
+);
 const data = JSON.stringify(report, null, 2);
 if (out) writeFileSync(join(out, "report.json"), data + "\n", { flag: "wx" });
 if (args.includes("--json")) console.log(data);

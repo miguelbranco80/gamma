@@ -1158,6 +1158,17 @@ Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`
 
 The original sampler has first choice of all 20 cases. For any missing read or write the additional pass can try up to 24 histories of at most eight events. It needs a single machine, no buffered input or due timers, and one pending call per reply with its first claim at the time of delivery. An observed response helps find the crash. The simulated service can answer differently after restart.
 
+### Can the worker accept a matching receipt after a crash?
+
+```sh
+compiler/bin/gamma recover 04-bench/auto-holdout/supply/app.gamma
+node --test 04-bench/automatic/recovery-receipts.test.mjs
+```
+
+The first cold runs missed a route to Done. Now [try a receipt](../../compiler/bin/model/recovery-receipts.mjs) containing one whole record argument of the interrupted write and a string. Two separate restarts reach the lookup. One loses the recorded write answer. The other loses the read after a timeout and claims it again under generation two. A probe requires a single recorded write to that method, agreement on issued and claimed commands, a single lookup on the same service, and no timers or buffered callers. There can be no intervening decision. If the simulated reply doesn't pass the generated checks, it supplies no evidence.
+
+In Crates the two sites each added nine outcomes to the original set. Two nonempty references gave Done. An empty reference or changing any one of six move fields gave Investigate. The original answers keep priority. Each restart can spend only the remaining part of its 16 nested answer trials. See `recovery.outcomes[].receipt` on the crash case for the write and lookup attempts, generation and edited field. These replies are hypothetical. The experiment cannot establish how the service identifies receipts.
+
 ### Does the request survive restart?
 
 Use Z3 on PATH for the corpus driver above. Run `node --test 04-bench/automatic/outgoing-recovery.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [audit](../../compiler/bin/model/outgoing-recovery.mjs) checks operation-wide equations against the original crash input. For a Writer, the independent starting point is the recorded single-subject assignment. A method name alone cannot attribute a simulated receipt to a lane or a member of a local pair. The audit skips those receipts.

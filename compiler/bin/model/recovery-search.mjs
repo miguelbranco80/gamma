@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { json, methodOf, requireThat } from "./load.mjs";
+import { json, methodOf, requireThat, same } from "./load.mjs";
 import { inputs, load, session } from "./recovery.mjs";
 import { validateSettlements } from "./recovery-settlements.mjs";
 import { checkBodies } from "./recovery-bodies.mjs";
@@ -103,7 +103,7 @@ function copyImage(from, to) {
 }
 
 async function recover(p, root, restart, gaps, observe) {
-  const queue = [[]], resumes = [], echoes = [], follows = [], outcomes = [], tried = new Set();
+  const queue = [[]], resumes = [], echoes = [], follows = [], receipts = [], outcomes = [], tried = new Set();
   let checks = [], transportCopy, redelivered;
   async function trial(path, paths, seen, index) {
     const dir = join(root, "trial-" + index);
@@ -116,13 +116,18 @@ async function recover(p, root, restart, gaps, observe) {
     try {
       redelivered = run.start();
       await replay(run, path, alt => {
-        if (paths === echoes || paths === follows) return; // keep ordinary first answers for these probes
+        if (paths === echoes || paths === follows || paths === receipts) return; // keep ordinary first answers for these probes
         const last = alt.at(-1);
         if (!last.echo) return paths.push(alt);
         const key = JSON.stringify([last.echo,last.replies]);
         if (paths === queue && !tried.has(key)) { tried.add(key); echoes.push(alt); }
       });
-      if (run.checks.length) checks = run.checks;
+      // Only a single immediate recovery pump. Save these alternatives
+      // until all ordinary, nested scalar and repeat probes have run.
+      if (!observe && paths === queue && path.length === 1 && !path[0].replies)
+        for (const probe of run.receipts()) receipts.push([{ ...path[0], ...probe }]);
+      if (paths === receipts) requireThat(same(checks,run.checks), "Different duplicate checks on receipt replay");
+      else if (run.checks.length) checks = run.checks;
       // Identical saved states reached after a timeout and an ordinary
       // answer can imply different assumptions about the recipient.
       const uncertain = [...new Set(run.trace.map(s => s.event)
@@ -134,6 +139,7 @@ async function recover(p, root, restart, gaps, observe) {
         : echoed >= 0 && run.trace.slice(echoed+1).some(t => t.send === restart.claim.kind)
           ? "write observed"
         : !actions.length ? "waiting"
+        : paths === receipts ? "after lookup"
         : run.trace.some(s => s.repeat) ? "repeat"
         : seen.has(key) ? "similar frame"
         : path.length === bounds.recoveryDepth ? "depth limit" : undefined;
@@ -146,7 +152,8 @@ async function recover(p, root, restart, gaps, observe) {
         // Retain the waiting outcome. On separate cold copies, try one
         // fresh caller after a lost write reply. Use a new ID outside the
         // discovery sequence and never displace the ordinary recovery queue.
-        if (paths === echoes) outcome.echo = path.find(a => a.echo).echo;
+        if (paths === receipts) outcome.receipt = path[0].receipt;
+        else if (paths === echoes) outcome.echo = path.find(a => a.echo).echo;
         else if (paths === resumes) outcome.resumed = true;
         else if (paths === follows) outcome.followedRepeat = true;
         // A repeated write may itself time out. Keep the first stop as
@@ -171,7 +178,8 @@ async function recover(p, root, restart, gaps, observe) {
     let cursor = 0;
     for (; cursor < paths.length && cursor < limit; cursor++)
       await trial(paths[cursor], paths, seen, label + cursor);
-    if (cursor < paths.length) gaps.add((paths === queue ? "Recovery" : paths === echoes ? "Nested echo" : paths === follows ? "Repeat follow-up" : "Fresh caller")
+    if (cursor < paths.length) gaps.add((paths === queue ? "Recovery" : paths === echoes ? "Nested echo"
+      : paths === receipts ? "Receipt echo" : paths === follows ? "Repeat follow-up" : "Fresh caller")
       + " reached its prefix limit");
     return cursor;
   }
@@ -179,9 +187,11 @@ async function recover(p, root, restart, gaps, observe) {
   const resumedPrefixes = await explore(resumes, bounds.resumePrefixes, "resume-");
   const echoPrefixes = await explore(echoes, bounds.echoPrefixes, "echo-");
   const followPrefixes = await explore(follows, bounds.followPrefixes, "follow-");
+  const receiptPrefixes = await explore(receipts, bounds.echoPrefixes-echoPrefixes, "receipt-");
   if (outcomes.some(o => o.reason === "depth limit")) gaps.add("Recovery reached its step limit");
   requireThat(!restart.redeliver.length || checks.length, "No redelivery was checked");
-  return { prefixes, resumedPrefixes, echoPrefixes, followPrefixes, checks, outcomes, transportCopy, redelivered };
+  return { prefixes, resumedPrefixes, echoPrefixes, followPrefixes, ...(receiptPrefixes && {receiptPrefixes}),
+    checks, outcomes, transportCopy, redelivered };
 }
 
 // Also used by the repeated failure experiment.
@@ -226,6 +236,7 @@ export async function experiment(compiler, file, report, peerFile) {
       if (!report.cases.some(c => c.cut === cut)) gaps.add("No " + cut + " test for " + p.local.operation);
     }
   }
+  const receiptGaps = new Map();
   for (const { machine, layout } of p.writer ? [p, p.writer] : [p]) {
     const own = row => !p.writer || row.machine === machine.name;
     const cases = report.cases.filter(own);
@@ -241,13 +252,20 @@ export async function experiment(compiler, file, report, peerFile) {
     const observed = new Set();
     for (const row of report.cases) {
       for (const step of row.prefix) if (own(step)) observed.add(step.event);
-      for (const end of row.recovery.outcomes) for (const step of end.trace) if (own(step)) observed.add(step.event);
+      for (const end of row.recovery.outcomes) for (const step of end.trace) if (own(step)) {
+        observed.add(step.event);
+        if (end.receipt && step.send) {
+          const event = step.send + "::" + step.reply.tag;
+          receiptGaps.set("No accepted sample for " + event,
+            "An ordinary trial found no accepted sample for " + event + ". A receipt probe succeeded.");
+        }
+      }
     }
     for (const event of [...machine.inputs.timers, ...machine.inputs.replies]) {
       if (!observed.has(event)) gaps.add(label + "No recorded transition for " + event);
     }
   }
-  report.gaps = [...gaps];
+  report.gaps = [...gaps].map(g=>receiptGaps.get(g) ?? g);
   report.crashes = report.cases.length;
   report.redeliveries = report.cases.reduce((n, c) => n + c.recovery.checks.length, 0);
   // The forced transport copy is outside every program execution.

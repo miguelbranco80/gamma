@@ -70,6 +70,33 @@ function printExtra(report) {
     "Interrupted", [...new Set(sent.map(x=>x.operation))].join(", ") + ".");
 }
 
+// A comparison within one cold image. Group by the actual state and
+// view, keeping an empty string distinct from a second nonempty example.
+function printReceipts(report) {
+  const view = o => {
+    if (Object.keys(o.views).length) return o.state.tag + " " + showOutcome(o);
+    return o.reason === "terminal" ? showOutcome(o) : o.state.tag;
+  };
+  const clip = s => s.length > 135 ? s.slice(0,134) + "…" : s;
+  let shown = 0;
+  for (const c of report.cases) {
+    const [first,...edits] = c.recovery.outcomes.filter(o=>o.receipt);
+    if (!first) continue;
+    if (shown++ >= 2) break;
+    const r = first.receipt;
+    const reply = o => o.trace.find(t=>t.send===r.read && t.attemptId===r.lookupAttempt).reply;
+    const free = o => r.free + "=" + JSON.stringify(reply(o).value[r.free]);
+    console.log("  After", r.loss, "we simulated", r.read + "::" + reply(first).tag,
+      "on attempt", r.lookupAttempt, "generation", r.claimGen + ".");
+    console.log("    Copied", r.argument, "into", r.slot, "with", free(first), "→", clip(view(first)));
+    for (const [result,group] of [...Map.groupBy(edits,view)].slice(0,3)) {
+      const labels = group.map(o=>o.receipt.changed[0]===r.free ? free(o) : o.receipt.changed.join("."));
+      console.log("    Changed one field at a time ·", clip(labels.join(", ")), "→", clip(result));
+    }
+  }
+  if (shown) console.log("  These hypothetical answers are independent of the simulated recipient log.");
+}
+
 export function describeRecovery(report) {
   const { cases, crashes, redeliveries, programRepeats } = report;
   console.log(" ", crashes, "process kills. Durable rows matched after every restart.",
@@ -118,7 +145,7 @@ export function describeRecovery(report) {
     console.log(" ", c.state, "·", c.kind, JSON.stringify(c.interrupted.payload));
     if (before?.machineDigest === c.machineDigest)
       console.log("    Same Gamma rows before and after the recipient recorded the write.");
-    const shown = new Set(), ends = c.recovery.outcomes.filter(o => ["terminal", "waiting"].includes(o.reason));
+    const shown = new Set(), ends = c.recovery.outcomes.filter(o => !o.receipt && ["terminal", "waiting"].includes(o.reason));
     for (const outcome of ends.length ? ends : c.recovery.outcomes.slice(0, 1)) {
       const answer = showOutcome(outcome);
       if (shown.has(answer) || shown.size >= 3) continue;
@@ -131,6 +158,7 @@ export function describeRecovery(report) {
   if (!programRepeats.length && cuts("after-write").length) console.log("  No repeated write by the program after restart in these samples.");
   printRepeated(report);
   printDelayed(report, 3);
+  printReceipts(report);
 }
 
 // Keep one short execution at the point of uncertainty. Repeating a
@@ -156,6 +184,7 @@ export function recoverySummary(p, followedByRead = []) {
   const programRepeats = p.programRepeats.toSorted((a,b) => priority(a) - priority(b));
   printRepeated({ ...p, programRepeats }, 2);
   printDelayed(p, 1);
+  printReceipts(p);
   console.log("  One recovery owner. Replies and recipients are simulated.");
   const row = p.cases.find(c => c.cut === "after-write");
   if (row && !p.programRepeats.length) {
