@@ -1,7 +1,7 @@
 //! A key can agree after replacing the entire handle. Ask a separate
 //! question about the whole value. If this close commits, did the job
 //! travel from the snapshot that queued this particular attempt?
-use super::{substitute, Flow, Machine, Origin, Release};
+use super::{substitute, Flow, Issued, Machine, Origin, Release};
 use crate::json::string;
 use std::collections::BTreeSet;
 
@@ -9,6 +9,26 @@ use std::collections::BTreeSet;
 pub(super) struct Proof {
     sends: BTreeSet<(usize, String)>,
     stays: BTreeSet<(usize, String, String)>,
+    pub(super) from_handle: BTreeSet<(String, String)>,
+}
+
+impl Proof {
+    fn issue(&mut self, send: &Issued, slot: &str, holder: &Origin) {
+        // Intersect before deduplicating. Two sends on one line can
+        // read different handles and save them in the same positions.
+        let reads = send
+            .reads
+            .iter()
+            .filter(|(_, _, source)| source == holder)
+            .map(|(argument, field, _)| (argument.clone(), field.clone()))
+            .collect::<BTreeSet<_>>();
+        if self.sends.is_empty() {
+            self.from_handle = reads;
+        } else {
+            self.from_handle.retain(|r| reads.contains(r));
+        }
+        self.sends.insert((send.line, slot.to_owned()));
+    }
 }
 
 pub(super) struct Site {
@@ -53,7 +73,21 @@ impl Site {
                     })
                     .collect::<Vec<_>>()
                     .join(",");
-                format!(r#"{{"status":"carried","sends":[{sends}],"stays":[{stays}]}}"#)
+                let fields = proof
+                    .from_handle
+                    .iter()
+                    .map(|(argument, field)| {
+                        format!(
+                            r#"{{"argument":{},"field":{}}}"#,
+                            string(argument),
+                            string(field)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                format!(
+                    r#"{{"status":"carried","sends":[{sends}],"stays":[{stays}],"fromHandle":[{fields}]}}"#
+                )
             }
         };
         format!(
@@ -124,7 +158,7 @@ fn check(
             // A new attempt and this state were committed together.
             // On entry all older attempts have been cancelled.
             for send in edge.sent.iter().filter(|s| s.op == op) {
-                proof.sends.insert((send.line, current.clone()));
+                proof.issue(send, &current, &prior);
             }
             if edge.stay && !(single && answered(&edge.trigger)) {
                 // Any older attempt might still answer. Require a move of

@@ -239,10 +239,15 @@ impl Subject {
         }
         for site in self.sites.iter().take(4) {
             match &site.proof {
-                Ok(_) => println!(
-                    "    If {head} at L{}, the handle was saved when the request was queued.",
-                    site.line
-                ),
+                Ok(proof) => {
+                    println!(
+                        "    If {head} at L{}, the handle was saved when the request was queued.",
+                        site.line
+                    );
+                    for (arg, field) in proof.from_handle.iter().take(4) {
+                        println!("      The request took {arg} from this handle's {field} field.");
+                    }
+                }
                 Err((line, why)) => println!(
                     "    {head} at L{} · cannot trace the whole handle through L{line}. {why}",
                     site.line

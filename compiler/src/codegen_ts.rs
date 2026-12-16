@@ -1,3 +1,4 @@
+mod field_reads;
 mod protocol;
 pub(crate) mod modules;
 use std::collections::{BTreeMap, BTreeSet};
@@ -123,6 +124,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     }
     if observe_releases {
         let _ = writeln!(out, "export const $releases: {{ state: string, event: unknown, line: number, ordinal: number, handle: unknown }}[] = [];");
+        out.push_str(field_reads::PRELUDE);
     }
 
     // Call targets live in their own private namespace. A helper named
@@ -499,7 +501,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     let mut names = context.clone();
     names.extend(machine.init.params.iter().map(|p| p.name.clone()));
     emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records,
-        Scope { names, local: local.is_some(), keys: &[], observe_releases: false });
+        Scope { names, local: local.is_some(), keys: &[], reads: observe_releases.then(Default::default) });
     let _ = writeln!(out, "  }},\n");
 
     // migrate()
@@ -567,7 +569,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
             names.extend(sb.binding.iter().cloned());
             names.extend(on.patterns.first().and_then(|p| p.binding.clone()));
             emit_block(&mut out, &on.body, 12, source_filename, &sealed_records,
-                Scope { names, local: local.is_some(), keys: &keys, observe_releases });
+                Scope { names, local: local.is_some(), keys: &keys, reads: observe_releases.then(Default::default) });
             let _ = writeln!(out, "          }}");
         }
 
@@ -964,7 +966,10 @@ fn emit_variant_value(tag: &str, payload: &TransitionPayload, sealed_records: &B
 }
 
 fn emit_argument(arg: &Argument, sealed_records: &BTreeSet<String>) -> String {
-    let value = emit_expr(arg.value, sealed_records);
+    check_argument(arg, emit_expr(arg.value, sealed_records))
+}
+
+fn check_argument(arg: &Argument, value: String) -> String {
     if arg.refined {
         format!("assert{}({})", arg.param.ty.name, value)
     } else {
@@ -979,13 +984,16 @@ struct Scope<'a> {
     names: BTreeSet<String>,
     local: bool,
     keys: &'a [CloseKey<'a>],
-    observe_releases: bool,
+    reads: Option<field_reads::Reads>,
 }
 
 impl Scope<'_> {
     fn nested(&self, binding: Option<&str>) -> Self {
         let mut inner = self.clone();
         inner.names.extend(binding.map(str::to_string));
+        if let (Some(reads), Some(name)) = (&mut inner.reads, binding) {
+            reads.aliases.remove(name);
+        }
         inner
     }
 
@@ -1032,7 +1040,16 @@ fn emit_stmts(
         let pad = " ".repeat(indent);
         match stmt {
             Step::Let { name, value, refinement } => {
-                let expr = emit_expr(value, sealed_records);
+                let projected = scope.reads.as_mut().and_then(|reads| {
+                    let source = reads.project(value, sealed_records);
+                    reads.aliases.remove(*name);
+                    let source = source?;
+                    let capture = format!("$read{indent}_{idx}");
+                    let _ = writeln!(out, "{pad}const {capture} = {source};");
+                    reads.aliases.insert(name.to_string(), capture.clone());
+                    Some(format!("{capture}.value"))
+                });
+                let expr = projected.unwrap_or_else(|| emit_expr(value, sealed_records));
                 let checked = match refinement {
                     Some(ty) => format!("assert{ty}({expr})"),
                     None => expr,
@@ -1053,18 +1070,29 @@ fn emit_stmts(
                 let _ = writeln!(out, "{}transfers.push({{ kind: \"call\", operation: \"{}\", attemptId: allocAttemptId(), subject: {} }});",
                     pad, key, emit_argument(&args[0], sealed_records));
             }
-            Step::Send { bind, key, readonly, args, .. } => {
+            Step::Send { bind, key, readonly, args, line, .. } => {
                 let mut timeout_expr = None;
                 let mut safe_until_expr = None;
                 let mut payload_fields = Vec::new();
+                let fields = format!("$fields{indent}_{idx}");
+                let mut observed = false;
                 for arg in args {
-                    let value = emit_argument(arg, sealed_records);
                     match arg.param.name.as_str() {
-                        "timeout" => timeout_expr = Some(value),
-                        "safe_until" => safe_until_expr = Some(value),
-                        name => payload_fields.push(format!("{}: {}", to_camel(name), value)),
+                        "timeout" => timeout_expr = Some(emit_argument(arg, sealed_records)),
+                        "safe_until" => safe_until_expr = Some(emit_argument(arg, sealed_records)),
+                        name => {
+                            let k = to_camel(name);
+                            let source = scope.reads.as_ref().and_then(|r| r.project(arg.value, sealed_records));
+                            let value = if let Some(read) = source {
+                                observed = true;
+                                check_argument(arg, format!("$argument({fields}, {k:?}, {read})"))
+                            } else { emit_argument(arg, sealed_records) };
+                            payload_fields.push(format!("{k}: {value}"));
+                        }
                     }
                 }
+                if observed { let _ = writeln!(out, "{pad}const {fields}: $Source[] = [];"); }
+                if let (Some(reads), Some(b)) = (&mut scope.reads, bind) { reads.aliases.remove(*b); }
                 let timeout_expr = timeout_expr.expect("checked send requires timeout");
                 // All request arguments, including timeout and cutoff, still
                 // name the old binding when the attempt shadows it.
@@ -1097,6 +1125,9 @@ fn emit_stmts(
                     timeout_expr,
                     safe_part
                 );
+                if observed {
+                    let _ = writeln!(out, "{pad}$fieldSources.set(outboxCmds[outboxCmds.length - 1]!, {{ line: {line}, fields: {fields} }});");
+                }
                 if let Some(b) = shadow { open_scope(out, &mut indent, b, &id_expr); }
             }
             Step::Cancel { attempt, .. } => {
@@ -1108,7 +1139,7 @@ fn emit_stmts(
                 for (kind, field, param) in scope.keys {
                     let _ = writeln!(out, "{pad}if (event.kind === {kind:?}) $assertClose(event, $request, {handle}, {field:?}, {param:?});");
                 }
-                if scope.observe_releases {
+                if scope.reads.is_some() {
                     let _ = writeln!(out, "{pad}$releases.push({{ state: state.tag, event, line: {line}, ordinal: {ordinal}, handle: {handle} }});");
                 }
             }

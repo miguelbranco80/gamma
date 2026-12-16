@@ -38,20 +38,17 @@ export function defineValues(types) {
 }
 
 export function observe({ observed, closes }, records) {
-  return { ...observed,
-    init(...args) {
-      const step = observed.init(...args);
-      records.push({ step, closes: closes.splice(0) });
+  // An initial command and the first saved handle can pass through a
+  // helper just as they can on retry. Keep copies local to each decision.
+  function capture(which, args) {
+    const outer = copies;
+    copies = new WeakMap();
+    try {
+      const step = observed[which](...args);
+      const input = which === "step" ? { before: args[0], event: args[1] } : {};
+      records.push({ ...input, copies, step, closes: closes.splice(0) });
       return step;
-    },
-    step(before, event, ...args) {
-      const outer = copies;
-      copies = new WeakMap();
-      try {
-        const step = observed.step(before, event, ...args);
-        records.push({ before, event, copies, step, closes: closes.splice(0) });
-        return step;
-      } finally { copies = outer; }
-    },
-  };
+    } finally { copies = outer; }
+  }
+  return { ...observed, init: (...args) => capture("init", args), step: (...args) => capture("step", args) };
 }

@@ -10,10 +10,10 @@ mod risk;
 use super::{
     arguments, Decision, Env, Evaluate, Exit, Machine, Origin, Program, Step, TransitionPayload,
 };
-use crate::ast::{ExternalOp, FieldDecl, TypeDecl, VariantPayload};
+use crate::ast::{Expr, ExternalOp, FieldDecl, TypeDecl, VariantPayload};
 use crate::checker::Diagnostic;
 use crate::codegen_ts::to_camel;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 struct Rule {
     reply: String,
@@ -28,6 +28,8 @@ struct Issued {
     op: String,
     event: String,
     params: Env,
+    // (argument, direct field, object read before issuing this attempt)
+    reads: Vec<(String, String, Origin)>,
     line: usize,
 }
 
@@ -52,6 +54,8 @@ struct Release {
 #[derive(Default)]
 struct Flow {
     infer_guards: bool,
+    handles: BTreeSet<String>,
+    next_handle: usize,
     incoming: BTreeMap<String, Vec<Commit>>,
     releases: Vec<Release>,
 }
@@ -62,6 +66,48 @@ enum Tracking {
     WholeHandle,
 }
 
+// Keep the location read separate from the field's value origin. A helper
+// can create a different handle using the first one's ID. An alias of the
+// ID still denotes its original read until another binding hides the name.
+#[derive(Clone, Default)]
+struct Scope {
+    values: Env,
+    reads: BTreeMap<String, (String, Origin)>,
+}
+
+impl Scope {
+    fn new(values: Env) -> Self {
+        Self {
+            values,
+            ..Self::default()
+        }
+    }
+
+    fn read(&self, p: &Program, value: &Expr) -> Option<(String, Origin)> {
+        match value {
+            Expr::Field { base, field, .. } => {
+                let holder = Evaluate::new(p).origin(base, &self.values);
+                matches!(holder, Origin::Path(_)).then(|| (field.clone(), holder))
+            }
+            Expr::Ident { name, .. } if name != "now" => self.reads.get(name).cloned(),
+            Expr::If {
+                then_expr,
+                else_expr,
+                ..
+            } => {
+                let yes = self.read(p, then_expr)?;
+                (yes == self.read(p, else_expr)?).then_some(yes)
+            }
+            _ => None,
+        }
+    }
+
+    fn bind(&mut self, name: &str, value: Origin) {
+        self.reads.remove(name);
+        self.values.insert(name.into(), value);
+    }
+}
+
 impl Flow {
     fn steps(
         &mut self,
@@ -69,13 +115,32 @@ impl Flow {
         state: &str,
         reply: &str,
         steps: &[Step],
-        env: &mut Env,
+        scope: &mut Scope,
         sent: &mut Vec<Issued>,
     ) {
         for step in steps {
+            let env = &scope.values;
             match step {
                 Step::Let { name, value, .. } => {
-                    env.insert(name.to_string(), Evaluate::new(p).origin(value, env));
+                    // A whole handle constructed here has a distinct origin
+                    // even when every field agrees. These names are local to
+                    // a decision and cannot justify a move across a stay.
+                    let origin = match value {
+                        Expr::RecordLit { type_name, .. } if self.handles.contains(type_name) => {
+                            self.next_handle += 1;
+                            Origin::Path(vec!["new".into(), self.next_handle.to_string()])
+                        }
+                        _ => Evaluate::new(p).origin(value, env),
+                    };
+                    let read = if self.handles.is_empty() {
+                        None
+                    } else {
+                        scope.read(p, value)
+                    };
+                    scope.bind(name, origin);
+                    if let Some(read) = read {
+                        scope.reads.insert(name.to_string(), read);
+                    }
                 }
                 Step::Send {
                     key,
@@ -88,6 +153,17 @@ impl Flow {
                         .iter()
                         .map(|a| (a.param.name.clone(), Evaluate::new(p).origin(a.value, env)))
                         .collect();
+                    let mut reads = Vec::new();
+                    if !self.handles.is_empty() {
+                        for a in args {
+                            if matches!(a.param.name.as_str(), "timeout" | "safe_until") {
+                                continue;
+                            }
+                            if let Some((field, holder)) = scope.read(p, a.value) {
+                                reads.push((a.param.name.clone(), field, holder));
+                            }
+                        }
+                    }
                     sent.push(Issued {
                         op: key.clone(),
                         event: if reply.is_empty() {
@@ -96,10 +172,12 @@ impl Flow {
                             reply.into()
                         },
                         params,
+                        reads,
                         line: *line,
                     });
                     if let Some(name) = bind {
-                        env.remove(*name);
+                        scope.values.remove(*name);
+                        scope.reads.remove(*name);
                     }
                 }
                 Step::Close {
@@ -122,17 +200,14 @@ impl Flow {
                     no,
                     ..
                 } => {
-                    let mut branch = env.clone();
+                    let mut branch = scope.clone();
                     if let Some(b) = binding {
-                        branch.insert(
-                            b.to_string(),
-                            Evaluate::new(p).origin(scrutinee, env).payload(tag),
-                        );
+                        branch.bind(b, Evaluate::new(p).origin(scrutinee, env).payload(tag));
                     }
                     // A borrow cannot transfer ownership. Include both
                     // possible sets of commands in the enclosing decision.
                     self.steps(p, state, reply, yes, &mut branch, sent);
-                    self.steps(p, state, reply, no, &mut env.clone(), sent);
+                    self.steps(p, state, reply, no, &mut scope.clone(), sent);
                 }
                 Step::Emit { .. } | Step::Cancel { .. } | Step::Reply { .. } => {}
             }
@@ -145,10 +220,10 @@ impl Flow {
         state: &str,
         reply: &str,
         d: &Decision,
-        mut env: Env,
+        mut scope: Scope,
         mut sent: Vec<Issued>,
     ) {
-        self.steps(p, state, reply, &d.steps, &mut env, &mut sent);
+        self.steps(p, state, reply, &d.steps, &mut scope, &mut sent);
         match &d.exit {
             Exit::Commit {
                 target,
@@ -158,8 +233,8 @@ impl Flow {
                 ..
             } => {
                 let saved = match payload {
-                    TransitionPayload::Expr(e) => Evaluate::new(p).origin(e, &env),
-                    TransitionPayload::Fields(fs) => Evaluate::new(p).fields(fs, &env),
+                    TransitionPayload::Expr(e) => Evaluate::new(p).origin(e, &scope.values),
+                    TransitionPayload::Fields(fs) => Evaluate::new(p).fields(fs, &scope.values),
                     TransitionPayload::Unit => Origin::Unknown,
                 };
                 self.incoming
@@ -175,21 +250,21 @@ impl Flow {
                     });
             }
             Exit::Branch { cond, yes, no } => {
-                let mut when_true = env.clone();
+                let mut when_true = scope.clone();
                 if self.infer_guards {
-                    earlier::refine(p, cond, &mut when_true, &mut env);
+                    earlier::refine(p, cond, &mut when_true.values, &mut scope.values);
                 }
                 self.visit(p, state, reply, yes, when_true, sent.clone());
-                self.visit(p, state, reply, no, env, sent);
+                self.visit(p, state, reply, no, scope, sent);
             }
             Exit::Case {
                 scrutinee, arms, ..
             } => {
-                let value = Evaluate::new(p).origin(scrutinee, &env);
+                let value = Evaluate::new(p).origin(scrutinee, &scope.values);
                 for arm in arms {
-                    let mut branch = env.clone();
+                    let mut branch = scope.clone();
                     if let Some(name) = arm.binding {
-                        branch.insert(name.into(), value.payload(arm.tag));
+                        branch.bind(name, value.payload(arm.tag));
                     }
                     self.visit(p, state, reply, &arm.body, branch, sent.clone());
                 }
@@ -203,12 +278,25 @@ impl Flow {
             ..Self::default()
         };
         let args = arguments(m);
+        let types = super::lineage::types(p);
+        if matches!(tracking, Tracking::WholeHandle) {
+            for (name, ty) in &types {
+                if matches!(
+                    ty,
+                    TypeDecl::Record {
+                        is_linear: true,
+                        ..
+                    }
+                ) {
+                    flow.handles.insert(name.to_string());
+                }
+            }
+        }
         let mut init = args.clone();
         for f in &m.decl.init.params {
             init.insert(f.name.clone(), Origin::arg(to_camel(&f.name)));
         }
-        flow.visit(p, "", "", &m.initial, init, vec![]);
-        let types = super::lineage::types(p);
+        flow.visit(p, "", "", &m.initial, Scope::new(init), vec![]);
         for state in &m.states {
             let tag = &state.source.state_tag;
             let mut env = args.clone();
@@ -224,7 +312,7 @@ impl Flow {
                         branch.insert(name.clone(), Origin::Path(vec!["arrival".into()]));
                     }
                     let first = flow.releases.len();
-                    flow.visit(p, tag, &pat.event_key, &on.body, branch, vec![]);
+                    flow.visit(p, tag, &pat.event_key, &on.body, Scope::new(branch), vec![]);
                     // Unkeyed closes disappear during code generation. Only
                     // a top-level close is certain given an accepted answer.
                     for close in &mut flow.releases[first..] {

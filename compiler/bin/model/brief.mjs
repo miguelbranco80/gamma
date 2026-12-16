@@ -248,11 +248,20 @@ function notable(e,r,add) {
   const choice = e.ownership?.choice;
   const paired = choice?.status === "replayed" && choice.witness;
   if (paired) add(choice.message);
+  const source = e.ownership?.fieldSource;
+  const different = source?.status === "replayed" && source.witness;
+  if (different) {
+    const w = source.witness, read = w.reads.find(r=>r.different);
+    const slot = path => [w.state,...path.slice(1)].join(".");
+    add(w.command.kind+" #"+w.command.attemptId+" used "+slot(read.slot)+"."+read.field+
+      ". Its reply closed the handle from "+slot(w.slots[0])+"."+
+      (same(read.handle,w.handle) ? " All fields matched." : ""));
+  }
   if (late) {
     const verb = late.sample.introduced.received ? "received" : "built";
     add(late.reply+" #"+late.sample.command.attemptId+" closed a "+late.resource+" "+verb+" after the request was queued."+
       (late.guarded ? " The declared key matched." : ""));
-  } else if (!paired && e.ownership?.status==="sampled" &&
+  } else if (!paired && !different && e.ownership?.status==="sampled" &&
       e.ownership.sites.every(s=>s.continuity.status==="carried" && s.sample)) {
     add("On fresh starts, each closed handle was already held when its request was queued. SQLite exercised every close site.");
   }

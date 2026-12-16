@@ -2,8 +2,8 @@
 // A field match and custody of the whole handle are separate questions.
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { actions, advance, starts } from "./decision-model.mjs";
-import { compile, requireThat, same } from "./load.mjs";
-import { compareOrigins } from "./ownership-choice.mjs";
+import { compile, requireThat, same, wireKey } from "./load.mjs";
+import { compareFields, compareOrigins } from "./ownership-choice.mjs";
 import { confirm, follow } from "./ownership-store.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -13,8 +13,11 @@ const key = (reply, s) => JSON.stringify([reply, s.state, s.line, s.ordinal]);
 const wire = slot => slot.split(".").map((k, i) => i && !k.startsWith("@") ? k : "value");
 const origin = p => [p.state, ...p.slots[0].slice(1)].join(".");
 
-function consistent({ sends, stays }, { slots, introduced }) {
-  if (introduced || !sends.some(s => same(slots[0], wire(s.slot)))) return false;
+function consistent({ sends, stays, fromHandle = [] }, { slots, sendLine, introduced, reads = [] }) {
+  if (introduced || !sends.some(s => same(slots[0], wire(s.slot)) &&
+    (sendLine === undefined || s.line === sendLine))) return false;
+  if (!fromHandle.every(({ argument, field }) => reads.some(r =>
+    r.argument === wireKey(argument) && r.field === wireKey(field) && !r.different))) return false;
   return slots.slice(1).every((to, i) => stays.some(s => same(slots[i], wire(s.from)) && same(to, wire(s.to))));
 }
 
@@ -38,8 +41,10 @@ async function search(compiler, file, digest, targets, report, gaps) {
   requireThat(p.info.digest === build.digest && (!digest || digest === build.digest), "Build changed during ownership review");
   const name = Object.keys(build.bindings).find(k => k.endsWith("Machine") && build.bindings[k]?.name === p.machine.name);
   const plain = await program(compiler, file, p);
-  const pair = { plain: plain.machine, observed: build.observed[name], closes: build.observed.$releases };
-  requireThat(pair.plain && pair.observed && Array.isArray(pair.closes), "Missing handle observer");
+  const pair = { plain: plain.machine, observed: build.observed[name], closes: build.observed.$releases,
+    fieldSources: build.observed.$fieldSources, layout: p.layout };
+  requireThat(pair.plain && pair.observed && Array.isArray(pair.closes) && pair.fieldSources instanceof WeakMap,
+    "Missing handle observer");
   report.digest = build.digest;
   const bySite = new Map(targets);
   const run = (stats, gaps, visit) => walk(p, pair, stats, gaps, (reply, close, history) => {
@@ -49,12 +54,12 @@ async function search(compiler, file, digest, targets, report, gaps) {
   });
   run(report, gaps, (row, history, id) => {
     if (!targets.has(id)) return;
-    const proposal = follow(history);
+    const proposal = follow(pair, row, history);
     // An equal-looking history can differ only in its ownership
     // path. Keep looking after the first successful direct move.
     if (!row.sample || proposal.introduced) {
       report.replays++;
-      const sample = confirm(pair, history, proposal);
+      const sample = confirm(pair, row, history, proposal);
       // Two nominal types can have the same representation.
       const earlier = sample.introduced?.alsoClosed;
       if (earlier) {
@@ -85,10 +90,17 @@ async function search(compiler, file, digest, targets, report, gaps) {
   if (choice?.status === "disagreement") {
     report.status = "disagreement";
     report.error = choice.error;
+    return;
+  }
+  const field = compareFields(report.sites, pair, run, consistent);
+  if (field) report.fieldSource = field;
+  if (field?.status === "disagreement") {
+    report.status = "disagreement";
+    report.error = field.error;
   }
 }
 
-// The second search gets its own queue and budget. Finding a pair
+// Each search gets its own queue and budget. A pair or field mismatch
 // cannot crowd out the confirmation of a different close site.
 function walk(p, pair, report, gaps, visit) {
   const steps = [];
@@ -156,6 +168,10 @@ export function printOwnership(report, log = console.log) {
   const changes = report.sites.filter(s => s.message);
   if (carried.length) log("  At " + carried.length + " sampled close " + (carried.length === 1 ? "site" : "sites") +
     ", the code always carries the whole handle from the issuing decision on fresh starts.");
+  const direct = carried.flatMap(s => (s.continuity.fromHandle ?? []).map(({ argument, field }) =>
+    "    If " + s.reply + " closes a " + s.resource + " at L" + s.line + "#" + s.ordinal +
+    ", request." + argument + " came from that same handle's " + field + " field."));
+  for (const line of direct.slice(0, 3)) log(line);
   for (const s of changes.slice(0, 3)) log("  SQLite · " + s.message);
   if (changes.length) log("    Replies were simulated. Rebuilding a handle can be intentional.");
   const c = report.choice;
@@ -164,6 +180,9 @@ export function printOwnership(report, log = console.log) {
     const route = p => (p.inputs.map(i => i.event.kind).join(" → ") || "no intervening input") + " → " + origin(p);
     log("    Same claim and simulated reply · " + c.witness.paths.map(route).join(" · "));
   } else if (c?.error) log("  Could not compare close paths. " + c.error);
+  const f = report.fieldSource;
+  if (f?.status === "replayed" && f.witness) log("  SQLite · " + f.message);
+  else if (f?.error) log("  Could not trace the request field. " + f.error);
   const open = report.sites.length - carried.length - changes.length;
   if (open) log("  No confirmed ownership result at " + open + " other close " + (open === 1 ? "site." : "sites."));
 }

@@ -980,6 +980,23 @@ Review records the two paths at `evidence.ownership.choice.witness`. The compari
 
 The separate search has the same limits as the first. It skips cases with only one possible original location per reply and state. Failure to find a pair leaves uniqueness open.
 
+### Which handle supplied this field?
+
+A request can read one ticket, and the only reply can close another. This can happen when both were held at issue, every field agrees and the declared key matches. There need never be a second possible ending.
+
+```gamma
+let left = Ticket { label: order }
+let right = Ticket { label: order }
+send Rack.clear(right.label, timeout: 1s)
+enter Busy { left: left, right: right }
+```
+
+If `Cleared` closes `s.left`, the [short report](../../compiler/bin/model/brief.mjs) names the two slots. The [probe](../../compiler/src/codegen_ts/field_reads.rs) records the object supplying the selected field, even through a local alias, before it can be confused with another identical object. The [check](../../compiler/bin/model/ownership-field.mjs) compares those reads with the handle traced back from the actual close. It checks commands and state against an ordinary build and reopens the SQLite store before delivery. See `evidence.ownership.fieldSource.witness`. This is a question about which object was used. Two tickets may legitimately cover the same order.
+
+The reverse result needs a separate argument. [Follow every route](../../compiler/src/verify/forward/identity/continuity.rs) to the issuing decision, including stays that moved a handle and retries that could have taken its place. Report only fields that come from the same handle on every possible issue for that close. See `sites[].continuity.fromHandle`. The result is conditional on a close from a fresh start. Unsupported expressions can lose the proof. No example found by the bounded search establishes uniqueness.
+
+Run `GAMMA_OWNER_FULL=1 node --test 04-bench/automatic/ownership-field.test.mjs`. In [96 variants](ownership-field.test.mjs), the test removes distinguishable labels and asks which ticket supplied the argument. It compares the resulting evidence to an independent build with numbered jobs and a notification carrying the closed number. No branch reads the label. Across 752 releases there were 72 programs with at least one mismatch. The check reproduced all 72, including 48 where comparing two histories found nothing. The other 24 had a same-handle proof. Of 11 close sites on the stripped applications, seven gained a same-handle field proof.
+
 ### Which request fields match?
 
 A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
+import { fieldReads } from "./ownership-field.mjs";
 import { observe } from "./ownership-probe.mjs";
 
 function locate(root, object) {
@@ -23,7 +24,7 @@ function locate(root, object) {
   return seen;
 }
 
-export function follow(records) {
+export function follow(pair, site, records) {
   const last = records.at(-1);
   const { event, closes: [close] } = last;
   requireThat(last.closes.length === 1 && close.state === last.before.tag && same(close.event, event) &&
@@ -57,12 +58,12 @@ export function follow(records) {
     item = path.reduce((node, key) => node[key], previous);
     requireThat(same(item, close.handle), "The carried handle changed value");
   }
-  return result;
+  return { ...result, ...fieldReads(pair, site, records, result) };
 }
 
 const id = "held";
 const tables = ["envelopes", "outbox", "timers", "deferred_inbox", "consumed_events"];
-export function confirm(pair, path, proposal, captureIssue = false) {
+export function confirm(pair, site, path, proposal, captureIssue = false) {
   const root = mkdtempSync(join(tmpdir(), "gamma-handle-"));
   const records = [], trace = [], claims = new Map();
   const { plain, closes } = pair;
@@ -148,7 +149,7 @@ export function confirm(pair, path, proposal, captureIssue = false) {
     requireThat(row.status === "Settled" && row.claim_gen === final.claimGen &&
       row.kind === proposal.command.kind && same(JSON.parse(row.payload_json), proposal.command.payload),
       "The original attempt did not settle");
-    const actual = follow(records);
+    const actual = follow(pair, site, records);
     requireThat(same(actual, proposal), "Different handle provenance on replay");
     return { ...actual, trace, restarted: true, claimGen: final.claimGen, nextState: records.at(-1).step.nextState.tag,
       ...(issue && { issue }) };
