@@ -53,14 +53,20 @@ export function expand(template, bindings) {
   return value;
 }
 
-export async function compile(compiler, entry, runtime = new URL("../../../runtime/src/index.ts", import.meta.url).href) {
+export async function compile(compiler, entry, runtime = new URL("../../../runtime/src/index.ts", import.meta.url).href,
+    { observeReleases = false } = {}) {
   const scratch = mkdtempSync(join(tmpdir(), "gamma-model-"));
   try {
     const output = join(scratch, "entry.ts");
-    const result = spawnSync(compiler, ["build", entry, output, "--runtime-import", runtime], { encoding: "utf8", timeout: 20000 });
+    const observed = join(scratch, "observed.ts");
+    const args = observeReleases ? ["__release-probe", entry, output, observed, runtime]
+      : ["build", entry, output, "--runtime-import", runtime];
+    const result = spawnSync(compiler, args, { encoding: "utf8", timeout: 20000 });
     if (result.error) throw result.error;
     requireThat(result.status === 0, result.stderr.trim() || "Build failed");
-    return { bindings: await import(pathToFileURL(output).href), digest: hash(read(output).replace(JSON.stringify(runtime), '"@gamma/runtime"')) };
+    const bindings = await import(pathToFileURL(output).href);
+    const digest = hash(read(output).replace(JSON.stringify(runtime), '"@gamma/runtime"'));
+    return { bindings, digest, ...(observeReleases && { observed: await import(pathToFileURL(observed).href) }) };
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compile } from "../../compiler/bin/model/load.mjs";
@@ -65,7 +65,7 @@ const inspect = (t, source, status = "analyzed") => {
 
 // Only after obtaining the report and concrete sample, independently
 // observe the exact job being closed by adding an ordinary emit to a copy.
-async function observe(file, source, witness) {
+async function observe(file, source, witness, expectedClose = true) {
   const [field] = source.match(/bin_id: (String|Int|Bool)/);
   const instrumented = source.replace("external Depot {", "external Depot { emit record(" + field + ")")
     .replace(/close (\w+)/g, "emit Depot.record($1.bin_id) close $1");
@@ -81,6 +81,11 @@ async function observe(file, source, witness) {
       const step = store.dispatchEvent(machine, "i", event);
       assert.ok(step.accepted && !step.duplicate);
       last = step;
+    }
+    if (!expectedClose) {
+      assert.equal(last.state.tag, "Last");
+      assert.deepEqual(last.emits, []);
+      return;
     }
     assert.equal(last.state.tag, witness.nextState);
     assert.equal(last.emits[0].payload.binId, witness.closed);
@@ -214,28 +219,135 @@ test("one field shared by both jobs cannot hide another lost match", async t => 
   assert.match(lines.join("\n"), /No identity key.*\n.*saved.right.binId.*saved.left.binId.*\n.*SQLite sample.*TimedOut.*Attempt 2/s);
 });
 
-test("different sources need not yield different values, and a conditional close is not observed", async t => {
+test("different sources need not yield different values", async t => {
   const equivalent = text.replace("clear(x.bin_id", 'clear(x.bin_id + ""');
-  const conditional = text.replace("close b enter Done", "if first == first { close b enter Done } else { send Depot.clear(b.bin_id, timeout: 1s) stay Last(b) }")
-    .replace("clear(s.right.bin_id", "clear(first");
-  for (const source of [equivalent, conditional]) {
+  const { file, report, release } = inspect(t, equivalent);
+  assert.equal(release.risks.length, 1);
+  const result = await releaseWitnesses(gamma, file, report);
+  assert.equal(result.status, "uncovered");
+  assert.deepEqual(result.witnesses, []);
+  assert.equal(result.uncovered.length, 1);
+  assert.match(result.uncovered[0].reason, /equal values/);
+  assert.ok(result.tried > 0 && result.tried <= result.bounds.limit);
+  const unavailable = await releaseWitnesses(gamma, file + ".missing", report);
+  assert.equal(unavailable.status, "uncovered");
+  assert.match(unavailable.uncovered[0].reason, /unavailable/);
+});
+
+const keep = "send Depot.clear(b.bin_id, timeout: 1s) stay Last(b)";
+const conditional = body => text.replace("close b enter Done", body).replace("clear(s.right.bin_id", "clear(first");
+const taken = conditional(`if first != second { close b enter Done } else { ${keep} }`);
+
+test("branch order, local shadowing and computed handles use the actual closed value", async t => {
+  for (const [source, suffix] of [
+    [taken, ""],
+    [conditional(`if first == second { ${keep} } else { close b enter Done }`), ""],
+    [conditional(`let first = second if first == second { close b enter Done } else { ${keep} }`), ""],
+    [conditional(`let first = second if first == second {
+      let releases = Bin { bin_id: first + "-new" } close releases ${keep}
+    } else { ${keep} }`), "-new"],
+  ]) {
     const { file, report, release } = inspect(t, source);
     assert.equal(release.risks.length, 1);
+    assert.equal(release.risks[0].savedPath, null);
+    const result = await releaseWitnesses(gamma, file, report);
+    assert.equal(readFileSync(file, "utf8"), source);
+    assert.equal(result.status, "sampled", JSON.stringify(result));
+    assert.equal(result.witnesses.length, 1);
+    const [w] = result.witnesses;
+    assert.equal(w.attemptId, 2);
+    assert.equal(w.issued, w.trace[0].init.first);
+    assert.equal(w.closed, w.trace[0].init.second + suffix);
+    assert.match(source.split("\n")[w.closeLine - 1], /close /);
+    await observe(file, source, w);
+  }
+});
+
+test("a matched state and a mismatching saved ID do not prove a conditional close ran", async t => {
+  const control = inspect(t, taken);
+  const [w] = (await releaseWitnesses(gamma, control.file, control.report)).witnesses;
+  for (const source of [
+    conditional(`if first != first { close b enter Done } else { ${keep} }`),
+    conditional(`if first == second { close b enter Done } else { ${keep} }`),
+    conditional(`let first = second if first != second { close b enter Done } else { ${keep} }`),
+  ]) {
+    const { file, report, release } = inspect(t, source);
+    // Even a plausible but stale projection must never supply a witness.
+    release.risks[0].savedPath = ["binId"];
     const result = await releaseWitnesses(gamma, file, report);
     assert.equal(result.status, "uncovered");
     assert.deepEqual(result.witnesses, []);
-    assert.equal(result.uncovered.length, 1);
-    assert.ok(result.tried <= result.bounds.limit);
-    if (source === conditional) {
-      assert.equal(release.risks[0].savedPath, null);
-      assert.equal(result.tried, 0);
-    } else {
-      assert.ok(result.tried > 0);
-      const unavailable = await releaseWitnesses(gamma, file + ".missing", report);
-      assert.equal(unavailable.status, "uncovered");
-      assert.match(unavailable.uncovered[0].reason, /unavailable/);
-    }
+    assert.equal(result.replays, 0);
+    assert.match(result.uncovered[0].reason, /No sampled decision|equal values/);
+    assert.ok(result.tried > 0 && result.tried <= result.bounds.limit);
+    await observe(file, source, w, false);
   }
+});
+
+test("another close on the same or a different line cannot stand in for the proposed one", async t => {
+  for (const source of [
+    conditional("if first == second { close b enter Done } else { close b enter Done }"),
+    conditional(`if first == second { close b enter Done } else {
+      let fresh = Bin { bin_id: second + "-other" } close fresh ${keep}
+    }`),
+  ]) {
+    const { file, report } = inspect(t, source);
+    const result = await releaseWitnesses(gamma, file, report);
+    assert.equal(result.status, "uncovered");
+    assert.deepEqual(result.witnesses, []);
+  }
+});
+
+test("a rejected SQLite exchange or a changed commit invalidates the observation", async t => {
+  const rejected = inspect(t, taken + "\ncontract { enforce allowed on Depot.clear::Taken(n) => n == second }");
+  const guarded = await releaseWitnesses(gamma, rejected.file, rejected.report);
+  assert.ok(guarded.replays > 0);
+  assert.equal(guarded.status, "uncovered");
+  assert.deepEqual(guarded.witnesses, []);
+  assert.match(guarded.uncovered[0].reason, /guard rejected/);
+  const { file, report } = inspect(t, taken);
+  const dispatch = SqliteGammaStore.prototype.dispatchEvent;
+  t.mock.method(SqliteGammaStore.prototype, "dispatchEvent", function(machine, ...args) {
+    const accepted = dispatch.call(this, machine, ...args);
+    if (machine.step.toString().includes("$releases.push")) {
+      this.db.exec("UPDATE envelopes SET next_attempt_id = next_attempt_id + 1");
+    }
+    return accepted;
+  });
+  const changed = await releaseWitnesses(gamma, file, report);
+  assert.equal(changed.status, "uncovered");
+  assert.deepEqual(changed.witnesses, []);
+  assert.match(changed.uncovered[0].reason, /observer changed/);
+});
+
+test("the private observer never enters ordinary builds or the public interface", async t => {
+  const { file } = inspect(t, taken);
+  const ordinary = await compile(gamma, file);
+  const pair = await compile(gamma, file, undefined, { observeReleases: true });
+  assert.equal(pair.digest, ordinary.digest);
+  assert.equal(ordinary.bindings.$releases, undefined);
+  assert.doesNotMatch(ordinary.bindings.binsMachine.step.toString(), /\$releases/);
+  assert.match(pair.observed.binsMachine.step.toString(), /\$releases\.push/);
+  for (const args of [[], ["build"], ["review"]]) {
+    const p = spawnSync(gamma, [...args, "--help"], { encoding: "utf8" });
+    assert.equal(p.status, 0);
+    assert.doesNotMatch(p.stdout + p.stderr, /__release-probe/);
+  }
+});
+
+test("review distinguishes an executed close from an unreachable branch", t => {
+  const check = source => {
+    const { file } = inspect(t, source);
+    const p = spawnSync(gamma, ["review", file], { encoding: "utf8", timeout: 90000 });
+    assert.ifError(p.error);
+    assert.equal(p.status, 0, p.stdout + p.stderr);
+    assert.equal(readFileSync(file, "utf8"), source);
+    return p.stdout;
+  };
+  assert.match(check(taken), /SQLite sample.*Attempt 2 sent "first-1".*Closed Bin.bin_id was "second-1"/);
+  const missed = check(conditional(`if first != first { close b enter Done } else { ${keep} }`));
+  assert.match(missed, /No sampled decision reached a comparable close/);
+  assert.doesNotMatch(missed, /SQLite sample/);
 });
 
 test("the ordinary review shows the actual values even if the graph refuses concurrent calls", t => {

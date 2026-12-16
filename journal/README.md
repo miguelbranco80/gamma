@@ -280,3 +280,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 211. [A tie at the deadline](2026-12-16-same-clock-different-answer.md) the two delivery orders change a public result in the checklist and at the clinic.
 212. [One answer can change a later decision](2026-12-16-one-bit-not-a-history.md) both the graph and the executed decisions retain the selected Boolean from each reply.
 213. [One payment is enough to see a swap](2026-12-16-two-fields-in-the-wrong-places.md) a deterministic substitution survived two-run comparison but disagreed within a single run.
+214. [Did that branch actually close the job?](2026-12-16-did-it-close.md) two database runs distinguish a possible mismatch from an executed release.

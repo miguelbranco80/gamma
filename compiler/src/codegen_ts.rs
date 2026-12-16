@@ -12,6 +12,16 @@ use crate::decision::{Module, Decision, Step, Exit, Argument};
 /// - pure `fn` helpers
 /// - `MachineDefinition` + `sqlc`-style typed `create<Machine>(opts)` client (when `machine` is present)
 pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &str) -> String {
+    emit(module, source_filename, runtime_import, false)
+}
+
+/// Only review's disposable copy records the evaluated handle. Ordinary
+/// builds still erase an unkeyed close and never read its target at runtime.
+pub fn emit_release_probe(module: &Module, source_filename: &str, runtime_import: &str) -> String {
+    emit(module, source_filename, runtime_import, true)
+}
+
+fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_releases: bool) -> String {
     let source_label = source_filename.replace(['\r', '\n', '\u{2028}', '\u{2029}'], " ");
     let source_filename = source_label.as_str();
     let prog = module.program;
@@ -108,6 +118,9 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
 
     if has_functions || prog.machine.is_some() {
         protocol::emit_types(&mut out, libraries.iter().filter(|l| l.declare_types).map(|l| l.program).chain(std::iter::once(prog)));
+    }
+    if observe_releases {
+        let _ = writeln!(out, "export const $releases: {{ state: string, event: unknown, line: number, handle: unknown }}[] = [];");
     }
 
     // Call targets live in their own private namespace. A helper named
@@ -475,7 +488,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let mut names = context.clone();
     names.extend(machine.init.params.iter().map(|p| p.name.clone()));
     emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records,
-        Scope { names, local: local.is_some(), keys: &[] });
+        Scope { names, local: local.is_some(), keys: &[], observe_releases: false });
     let _ = writeln!(out, "  }},\n");
 
     // migrate()
@@ -539,7 +552,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
             names.extend(sb.binding.iter().cloned());
             names.extend(on.patterns.first().and_then(|p| p.binding.clone()));
             emit_block(&mut out, &on.body, 12, source_filename, &sealed_records,
-                Scope { names, local: local.is_some(), keys: &keys });
+                Scope { names, local: local.is_some(), keys: &keys, observe_releases });
             let _ = writeln!(out, "          }}");
         }
 
@@ -950,6 +963,7 @@ struct Scope<'a> {
     names: BTreeSet<String>,
     local: bool,
     keys: &'a [CloseKey<'a>],
+    observe_releases: bool,
 }
 
 impl Scope<'_> {
@@ -1077,6 +1091,9 @@ fn emit_stmts(
                 let _ = writeln!(out, "{pad}// {src}:{line} closed linear obligation ({handle})");
                 for (kind, field, param) in scope.keys {
                     let _ = writeln!(out, "{pad}if (event.kind === {kind:?}) $assertClose(event, $request, {handle}, {field:?}, {param:?});");
+                }
+                if scope.observe_releases {
+                    let _ = writeln!(out, "{pad}$releases.push({{ state: state.tag, event, line: {line}, handle: {handle} }});");
                 }
             }
             Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, line } => {

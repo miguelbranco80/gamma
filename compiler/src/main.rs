@@ -205,6 +205,17 @@ fn main() {
                 }
             }
         }
+        // Private review helper. Generate both variants from one checked
+        // module, even if an imported file changes on disk during a search.
+        "__release-probe" => {
+            let [plain, observed, runtime] = &args[3..] else { process::exit(2); };
+            let filename = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
+            if let Err(e) = fs::write(plain, codegen_ts::emit_typescript(&module, filename, runtime))
+                .and_then(|_| fs::write(observed, codegen_ts::emit_release_probe(&module, filename, runtime))) {
+                eprintln!("could not prepare release observation: {e}");
+                process::exit(1);
+            }
+        }
         "build" => {
             let [out_path, flags @ ..] = &args[3..] else {
                 eprintln!("usage: gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]");
