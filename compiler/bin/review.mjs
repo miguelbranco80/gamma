@@ -8,6 +8,7 @@ import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { cutoffChanges } from "./model/issue-text.mjs";
 import { timerAlignment } from "./model/timer-alignment.mjs";
+import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
@@ -101,6 +102,8 @@ async function inspect(name, file, observeWrite) {
       report.evidence[name + "Timers"] = timers;
       const boundaries = await timerBoundaries(compiler,file,timers,out && dir);
       if (boundaries) report.evidence[name + "Boundaries"] = boundaries;
+      if (name==="current" && timers.timers?.length)
+        report.evidence.currentRenewals = await timerRenewal(compiler,file,facts.digest,out && dir);
     }
   }
   if (name === "current" && consistent) {
@@ -212,6 +215,10 @@ async function review(files, recover) {
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {
     report.error = "The active timer or its saved instant disagrees with the decision analysis.";
+    return "failed";
+  }
+  if (e.currentRenewals?.status === "disagreement") {
+    report.error = "SQLite and the timer renewal analysis disagree.";
     return "failed";
   }
   if (e.currentAnswers?.status === "disagreement") {

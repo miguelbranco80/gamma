@@ -157,6 +157,14 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### Can a caller keep resetting a timer?
+
+When a handler returns to the same state with `enter` it starts a new timer. A `stay` preserves the old one. For the [pickup service](../auto-holdout/field/pickup/app.gamma), edit `p08` rearms `Elapsed` on a wrong scan. Two identical scans at 30,000 and 59,999 ms move the original 60,000 ms date to 90,000 and then 119,999. Pumping the worker at the original date leaves the service in `Offered`. Without those scans it reaches `Lapsed`. Every further reentry still has to beat the original saved deadline. The last attainable due date is 119,999 for this start.
+
+Run `node --test 04-bench/automatic/timer-renewal.test.mjs`. Review `04-bench/exp1-scheduler/scheduler.gamma` with `--out NEW_DIRECTORY` and compare `z3 NEW_DIRECTORY/current/timer-renewal.smt2` with `evidence.currentRenewals.proof.expected`. The [analysis](../../compiler/bin/model/timer-renewal.mjs) covers contiguous ordinary caller steps in one state, without intervening replies, deferred replay, firings or upgrades. It checks **every** route back to that state for increases in the cutoff or remaining count. Across 22 stripped programs, seven timers cannot be reset this way and one has a date bound. The 32 field programs have 31 fixed and one bounded.
+
+A [separate control](timer-renewal.test.mjs) resets every 15 ms. The caller returns the same state, context and single relative alarm with no work. The checked handler cannot read the clock or allocate an attempt. Thus the same input can keep rearming the timer while dates, IDs and storage permit. Forty SQLite restarts confirm the schedule. The proof and the examples make no promise about when callers arrive or a worker runs. A changing saved cutoff can leave this open even with two observed resets.
+
 ### Who wins after the deadline?
 
 Run `node --test 04-bench/automatic/timer-boundaries.test.mjs`. In the appointment review above, also run `z3 "$out/visit/current/timer-boundaries.smt2"`. Each answer tests whether one handler target is possible in one time interval. Only `unsat` excludes a target. If all but one are excluded, the remaining tag is conditional on the handler committing. A matching caller step in SQLite changes the label from `conditional` to `forced`. This refers to the decision before immediate deferred replay. It says nothing about whether every input is accepted, or even whether a later public view distinguishes the outcomes.

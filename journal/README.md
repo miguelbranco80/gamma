@@ -397,3 +397,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 328. [Can one private state become two?](2026-12-16-two-ways-to-recover.md) compare customer observations and check the worker and saved database separately.
 329. [Did the adapter even see that request?](2026-12-16-which-claim.md) check a whole prefix of claims, including work that never reaches the adapter.
 330. [Which request did this answer?](2026-12-16-the-request-that-was-answered.md) mark a live attempt and follow its values through intervening inputs.
+331. [How late can the next alarm be?](2026-12-16-latest-alarm.md) separate repeated resets with a fixed cutoff from a caller that can keep renewing an alarm.

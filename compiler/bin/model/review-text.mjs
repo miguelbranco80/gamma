@@ -10,6 +10,7 @@ import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
 import { printIssueCutoffs } from "./issue-text.mjs";
+import { printRenewals } from "./timer-renewal.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
@@ -183,7 +184,7 @@ function describe(current, connections, replies, replyRules) {
     if (d.queuedForeverBeforeTerminal) console.log("  Queued", d.event, "can wait forever before completion.");
   }
   for (const t of a.timers) {
-    if (t.postponedForever) console.log(" ", t.event, "can be postponed forever.");
+    if (t.postponedForever) console.log("  The abstract model can postpone",t.event,"forever.");
     if (t.consumedInPlace) console.log(" ", t.event, "can fire without rearming in", t.state);
   }
   const alarms = current.projection?.timerDeclarations ?? [];
@@ -579,6 +580,7 @@ export function printReview(r, out) {
     printExchanges(e.currentExchanges);
     printIssueCutoffs(e.currentCutoffs);
     printTimers(e.currentTimers);
+    printRenewals(e.currentRenewals);
     printBoundaries(e.currentBoundaries,value);
     printInduction(e.currentInduction);
     for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);

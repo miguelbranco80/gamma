@@ -198,6 +198,8 @@ When [a service loop](../04-bench/automatic/README.md#which-loops-actually-repea
 
 If a request or ending needs multiple handled submissions of one kind, [a SQLite sample](bin/model/repeated-caller.mjs) tries the same caller data with fresh event IDs. It repeats the original ID too. See `evidence.repeatedCallers` for the distinction between a second submission and a redelivery. A repeated submission can be intentional.
 
+[Timer renewal](../04-bench/automatic/README.md#can-a-caller-keep-resetting-a-timer) checks whether callers can keep moving a timer while the state name stays the same. Look in `evidence.currentRenewals` for a latest date, a bound on resets or a repeatable caller schedule. A scheduled timer still needs a worker.
+
 With a timer or potentially simultaneous requests, [order samples](bin/model/order-samples.mjs) can show two different outcomes from the same starting history. The same answers go to the same attempts at the same simulated time. Two fresh SQLite instances swap delivery order. The report compares public results, outstanding commands and emissions just after both events. If those agree while stored data differs, it tries [one more shared input](../04-bench/automatic/order-followup.test.mjs). An unfinished view can still change. `evidence.orders` includes skipped cases and limits. An intended race also appears here.
 
 [Matching examples](../04-bench/automatic/timing/README.md#two-questions-now-visible-in-ordinary-review) in `currentExecutions.matchingExamples` compare the complete payloads on two concurrently active lanes, or the complete public views from separate outcomes. A deliberate race or a grouped view can legitimately give the same answer. Each question includes replay evidence and has no effect on the exit code.
