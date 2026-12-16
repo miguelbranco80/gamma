@@ -241,3 +241,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 172. [Two cents instead of 12,345](2026-12-16-two-cents.md) an equivalence claim exposed a compiler bug.
 173. [The clock that fresh starts always had](2026-12-16-missing-alarm-on-upgrade.md) an invariant inferred from ordinary control flow caught a live upgrade error.
 174. [Following the order through a payment](2026-12-16-where-the-order-came-from.md) Gamma can establish equalities without an owner naming the fields.
+175. [Kill the Writer as well](2026-12-16-restart-a-local-handoff.md) the remaining five programs now participate in recovery tests.

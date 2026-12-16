@@ -16,7 +16,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **[`gamma lean <task.gamma> --argument External.method.parameter[.field]`](#checking-an-outgoing-argument)** — Exports the selected argument at its actual task call sites.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
-- **[`gamma recover <file.gamma>`](#testing-process-failure)** generates local crash tests for a single machine using SQLite and synthetic recipients.
+- **[`gamma recover <file.gamma>`](#testing-process-failure)** generates crash tests for one machine or one local task and Writer using SQLite and synthetic recipients.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
 - **[`gamma audit <outcomes.json> <history.json>`](#checking-an-archived-history)** compares observed commits and results with independently recorded authorizations.
 - **[`gamma verify <file.gamma> --automatic`](#inspecting-an-implementation)** looks for stalled work, retired requests, unused answers and timer changes with no assertions.
@@ -182,6 +182,7 @@ Use Node 24 with SQLite and a system supporting `SIGKILL`. Build the compiler fi
 ```sh
 compiler/bin/gamma recover 04-bench/exp2-payout/intro/payout.gamma
 compiler/bin/gamma recover 04-bench/exp6-first-use/files/main.gamma --out restart-samples
+compiler/bin/gamma recover 04-bench/exp4-payments/writer.gamma --peer 04-bench/exp4-payments/payout.gamma
 node --test 04-bench/automatic/recovery.test.mjs
 ```
 
@@ -189,7 +190,11 @@ node --test 04-bench/automatic/recovery.test.mjs
 
 `SAMPLED` means those restarts completed. `programRepeats` points to repeated **operation and payload** pairs on one instance. The [recipient experiment](bin/model/recovery.mjs) keeps two counts in a separate SQLite file. One table accepts each write and the other remembers exact requests. A forced extra transport delivery is separate from a repeat requested by the program. The generated reply is independent of those records. Neither count establishes what a real bank or object store would do.
 
-Use `--json` for individual histories, bounds and `gaps`. The limits are three starts, 96 discovery prefixes of at most eight steps, 20 crash points, and 96 recovery prefixes of at most eight steps per point. Exploration merges similar frames, varies one sibling at a time and admits no new callers after restart. A failed check, invalid program or unsupported local transfer exits nonzero. The [study](../04-bench/automatic/README.md#restarting-the-program) reports both observations and gaps. Use `compose` for a task and a local peer.
+For a local port the [peer selector](bin/model/recover-local.mjs) looks at up to 16 adjacent regular `.gamma` files, matching both the operation and the full interface. Use `--peer` to select a particular counterpart. For several releases of the same peer the latest version is selected and the others appear in `gaps`. Ambiguous programs or tied versions need an explicit choice. Use trusted source directories. A machine with no local port needs no sibling scan.
+
+The local test checks queue assignment, Writer interruption and caller resumption with **one caller per batch**. The synthetic verifier only accepts an unmodified generated answer to a single request containing the queued subject. A different receipt protocol can be unsupported. This checks the handoff. A real recipient can have different rules about what its answer means. Use `compose` to check two callers, a shared worker and declared external assumptions.
+
+Use `--json` for individual histories, bounds and `gaps`. The limits are three starts, 96 discovery prefixes of at most eight steps, 20 crash points, and 96 recovery prefixes of at most eight steps per point. Exploration merges similar frames, varies one sibling at a time and admits no new callers after restart. A failed check, invalid program or unsupported local transfer exits nonzero. The [study](../04-bench/automatic/README.md#restarting-the-program) reports both observations and gaps.
 
 ## Checking a task and a worker together
 

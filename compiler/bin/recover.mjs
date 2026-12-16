@@ -10,7 +10,7 @@ const report = {
   schema: 1, file, status: "invalid",
   limits: [
     "Generated arguments, caller events and replies. No live service. Existing protocol checks stay on.",
-    "One instance and recovery owner. SIGKILL tests process failure. Power loss is outside this test.",
+    "One caller and recovery owner. SIGKILL tests process failure. Power loss is outside this test.",
     "Bounded samples merge similar frames. At most two values per reply tag, one sibling varied at a time.",
     "No new caller input after reboot. Caller redelivery uses the original event ID.",
     "The clock starts at zero and can jump to a timer. No network timing, concurrent owners or proof of progress.",
@@ -18,9 +18,9 @@ const report = {
 };
 let out;
 try {
-  const { values } = parseArgs({ args, options: { json: { type: "boolean" }, out: { type: "string" } } });
+  const { values } = parseArgs({ args, options: { json: { type: "boolean" }, out: { type: "string" }, peer: { type: "string" } } });
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
-  await experiment(compiler, file, report);
+  await experiment(compiler, file, report, values.peer);
   report.status = "sampled";
 } catch (error) {
   report.message = error.message;
@@ -36,10 +36,27 @@ function showOutcome(outcome) {
 }
 const withValue = (name, value) => value === undefined ? name : name + "(" + JSON.stringify(value) + ")";
 
+// Nested dispatch records the caller before its enclosing Writer step.
+// Show that one commit in cause-first order without printing the same
+// receipt twice. Raw committed trace order remains in report.json.
+function events(trace) {
+  const result = [];
+  for (const step of trace) {
+    if (!step.event) continue;
+    if (step.event === report.local?.reply) continue;
+    const label = step.phase === "Init" && step.machine ? step.machine + " started" : withValue(step.event, step.answer);
+    result.push({ label, line: step.line, machine: step.machine });
+    if (step.localReply) result.push({ label: step.localReply });
+  }
+  return result;
+}
+
 const moments = {
   created: "after creation", "before-input-commit": "during input commit", "input-committed": "after input commit",
   "read-in-flight": "during a read", "before-write": "before a recipient commit",
   "after-write": "after a recipient commit", "pump-committed": "after delivery",
+  "before-assignment": "during Writer assignment", assigned: "after Writer assignment",
+  "before-local-commit": "during the local reply", "local-committed": "after the local reply",
 };
 
 function describe() {
@@ -47,6 +64,21 @@ function describe() {
   console.log(" ", crashes, "process kills. Durable rows matched after every restart.",
     redeliveries, "duplicate or stale deliveries ignored.");
   const cuts = name => cases.filter(c => c.cut === name);
+  if (report.local) {
+    const { task, writer, operation, selection } = report.local;
+    console.log("  Local call", operation, "·", task.program, "v" + task.version, "→", writer.program, "v" + writer.version);
+    console.log("   ", task.file, "+", writer.file, "·", selection);
+    for (const row of cuts("assigned")) {
+      console.log("   ", row.state, "→", row.saved.local.at(-1).writer.state.tag,
+        "· rollback and retry reproduced the same assignment");
+    }
+    for (const row of cuts("before-local-commit")) {
+      console.log("   ", row.kind, "· lost the Writer change before commit, caller remained in", row.saved.state.tag);
+    }
+    for (const row of cuts("local-committed")) {
+      console.log("   ", row.kind, "· Writer and caller committed together →", showOutcome(row.saved), "· duplicate ignored");
+    }
+  }
   for (const c of cuts("created")) {
     console.log("  After creation", JSON.stringify(c.args), "→", c.saved.state.tag,
       "· pending", c.saved.work.map(w => w.kind).join(", ") || "none",
@@ -75,7 +107,7 @@ function describe() {
       const answer = showOutcome(outcome);
       if (shown.has(answer) || shown.size >= 3) continue;
       shown.add(answer);
-      console.log("   ", ...outcome.trace.filter(s => s.event).map(s => withValue(s.event, s.answer) + " →"), answer,
+      console.log("   ", ...events(outcome.trace).map(s => s.label + " →"), answer,
         ...(ends.length ? [] : ["(sample stopped here)"]));
     }
     console.log("    One extra transport copy →", ordinary, "ordinary records,", idempotent, "with exact deduplication.");
@@ -85,12 +117,20 @@ function describe() {
     const row = cases[caseIndex], outcome = row.recovery.outcomes[outcomeIndex];
     const step = outcome.trace[stepIndex];
     const counts = outcome.writes.find(w => w.kind === operation && same(w.payload, step.payload));
-    const events = outcome.trace.slice(0, stepIndex).filter(s => s.event);
+    const path = events(outcome.trace.slice(0, stepIndex));
     console.log("  Program repeated", operation, JSON.stringify(step.payload));
     console.log("    Crash", moments[row.cut], "at", row.kind, "→",
-      ...events.map(s => withValue(s.event, s.answer) + (s.line ? " (line " + s.line + ")" : "") + " →"), "send", operation, "again");
+      ...path.map(s => s.label + (s.line ? " (" + (s.machine ? s.machine + " " : "") + "line " + s.line + ")" : "") + " →"),
+      "send", operation, "again");
     console.log("   ", counts.ordinary, "ordinary records,", counts.idempotent, "with exact deduplication.");
   }
+}
+if (report.local) {
+  report.limits.push(
+    "One caller per Writer batch. No concurrent caller, second batch member or independent Writer inputs.",
+    "Sample verifier accepts the unmodified response to a single Writer request containing the queued subject.",
+    "This checks the local handoff only. It cannot establish that a service has authority or recorded the claimed outcome.",
+  );
 }
 if (report.cases?.some(c => c.interrupted)) {
   report.limits.push(

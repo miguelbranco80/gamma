@@ -7,17 +7,22 @@ import { compile, hash, requireThat, same } from "./load.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { alternatives, inspect } from "./value-probe.mjs";
 import { accepts, distinct, examples, hints } from "./sample-values.mjs";
+import { bind, echoes, pair, Unsupported } from "./recover-local.mjs";
 
-export class Unsupported extends Error {}
+export { Unsupported };
 
-export async function load(compiler, file, discover = false) {
+export async function load(compiler, file, discover = false, peerFile) {
   const runtime = new URL(discover ? "./recover-probe.mjs" : "./recover-runtime.mjs", import.meta.url).href;
-  const { bindings, digest } = await compile(compiler, file, runtime);
-  const machine = Object.values(bindings).find(v => v?.source && v?.protocol && typeof v.step === "function");
-  if (!machine) throw new Unsupported("Need a compiled machine or task");
-  if (machine.local) throw new Unsupported("Local calls need a second machine and an evidence checker");
-  const views = bindings.gammaEntry?.model.views ?? Object.entries(bindings).find(([k]) => k.endsWith("Views"))?.[1] ?? {};
-  return { machine, views, digest, discover, layout: layoutOf(machine.protocol), hints: hints(bindings, machine) };
+  async function program(file) {
+    const { bindings, digest } = await compile(compiler, file, runtime);
+    const machine = Object.values(bindings).find(v => v?.source && v?.protocol && typeof v.step === "function");
+    if (!machine) return;
+    const views = bindings.gammaEntry?.model.views ?? Object.entries(bindings).find(([k]) => k.endsWith("Views"))?.[1] ?? {};
+    return { machine, views, digest, discover, file, layout: layoutOf(machine.protocol), hints: hints(bindings, machine) };
+  }
+  const entry = await program(file);
+  if (!entry) throw new Unsupported("Need a compiled machine or task");
+  return pair(entry, peerFile, program);
 }
 
 export function inputs(p, limit) {
@@ -26,20 +31,34 @@ export function inputs(p, limit) {
   return values;
 }
 
-function answers(p, claim, context, gaps) {
+function answers(p, claim, context, gaps, queue, caller) {
   const { kind, payload } = claim;
   const replies = [], alternatives = [];
   for (const [tag, shape] of Object.entries(p.layout.operations[kind].replies)) {
     if (tag === "Expired" || tag === "UncertainCrash") continue; // runner only
-    const [first, ...rest] = examples(p, shape, 8, [payload, context]);
+    const generated = examples(p, shape, 8, [payload, context]);
+    const [first, ...rest] = generated;
     // Try both a generated value and a possible echo, even when wire names
     // differ. Try the first value per tag before any second values.
     const values = shape === null ? [undefined] : distinct([first, ...Object.values(context), ...Object.values(payload), ...rest]);
-    const matches = values.map(value => shape === null ? { tag } : { tag, value }).filter(result => {
-      if (!accepts(() => p.machine.protocol.reply(kind, result))) return false;
-      try { p.machine.protocol.exchange(kind, payload, context, result); return true; }
-      catch (error) { if (error instanceof ContractError) return false; throw error; }
-    });
+    const localTag = queue && p.machine.local.reply.split("::")[1];
+    const evidence = queue && same(shape, p.layout.operations[queue.operation].replies[localTag]);
+    const matches = [];
+    for (const value of evidence ? echoes(values, generated, queue.head) : values) {
+      if (matches.some(other => same(value, other.value))) continue;
+      const result = shape === null ? { tag } : { tag, value };
+      if (!accepts(() => p.machine.protocol.reply(kind, result))) continue;
+      try {
+        p.machine.protocol.exchange(kind, payload, context, result, queue);
+        if (evidence) {
+          const echoed = { tag: localTag, value };
+          p.machine.protocol.exchange(queue.operation, queue.head, context, echoed);
+          caller.machine.protocol.exchange(queue.operation, queue.head, caller.context, echoed);
+        }
+      } catch (error) { if (error instanceof ContractError) continue; throw error; }
+      matches.push(result);
+      if (matches.length === 2) break;
+    }
     if (matches.length) replies.push(matches[0]);
     else gaps.add("No accepted sample for " + kind + "::" + tag);
     if (matches.length > 1) alternatives.push(matches[1]);
@@ -78,61 +97,90 @@ function recipient(path) {
   return { accept, records, close: () => db.close() };
 }
 
-const tables = ["envelopes", "machine_owners", "consumed_events", "outbox", "timers", "deferred_inbox"];
+const tables = ["envelopes", "machine_owners", "consumed_events", "outbox", "timers", "deferred_inbox",
+  "runtime_requirements", "sqlite_sequence"];
 const id = "sample";
 
 export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   const { machine } = p;
+  const program = instanceId => instanceId === id ? p : p.writer;
+  const scope = instanceId => p.writer ? { instanceId, machine: program(instanceId).machine.name } : {};
+  const rows = p.writer ? [...tables, "local_binding", "local_calls"] : tables;
   const dbPath = name => dir ? join(dir, name + ".sqlite") : ":memory:";
   const peer = recipient(dbPath("peer"));
   const trace = [], checks = [];
-  let now = restart?.now ?? 0, last = restart?.saved.state.tag;
+  const last = new Map([[id, restart?.saved.state.tag]]);
+  for (const row of restart?.saved.local ?? []) if (row.batch) last.set(row.batch, row.writer.state.tag);
+  let now = restart?.now ?? 0;
   let stale = restart?.claim && restart.redeliver[0];
   let round;
   const store = new SqliteGammaStore({
     dbPath: dbPath("gamma"), bootId: restart ? "second" : "first", nowMs: () => now,
-    onTrace({ eventKind, phase, stateTag, deferred }) {
-      const source = machine.source.states[last];
+    onTrace({ eventKind, phase, stateTag, deferred, instanceId }) {
+      const { machine } = program(instanceId);
+      const source = machine.source.states[last.get(instanceId)];
       const line = phase === "Init" ? machine.source.init : source?.on[eventKind] ?? source?.line;
-      const step = { atMs: now, event: eventKind, line, state: stateTag, deferred, phase };
+      const step = { ...scope(instanceId), atMs: now, event: eventKind, line, state: stateTag, deferred, phase };
       const call = round?.calls.find(c => !c.seen && c.event.kind === eventKind);
       if (call) {
         call.seen = true;
         if (call.reply.value !== undefined) step.answer = call.reply.value;
+        if (round.verified && instanceId === round.instanceId) step.localReply = p.local.reply;
       }
+      if (instanceId === id && eventKind === p.local?.reply) step.answer = round?.verified?.evidence;
       trace.push(step);
-      last = stateTag;
+      last.set(instanceId, stateTag);
     },
   });
   const { db } = store;
-  const runner = createRunner(machine, store, {
+  // Observe the cold image before binding can touch any rows.
+  if (restart) requireThat(restart.fingerprint === fingerprint(), "Durable rows changed across process death");
+  const local = p.writer && bind(p, store, id, (subject, evidence) => {
+    // The store has staged the Writer change but has not resumed the
+    // caller. Keep the checkpoint from before this dispatch began.
+    const verified = local.validate(round, subject, evidence);
+    round.verified = verified;
+    hit?.("before-local-commit", round.calls[0].at, round.beforeReply);
+    return true;
+  });
+  const effects = {
     execEmit(cmd) { trace.push({ emit: cmd.kind, payload: cmd.payload }); },
     async execSend(claim) {
+      const { instanceId, kind, payload, attemptId, claimGen, readonly } = claim;
       // Between reclaim and the new reply, an old read still has the
       // correct attempt ID. Only its generation is stale.
-      if (stale && claim.attemptId === stale.attemptId) rejectStale(claim.claimGen);
-      const choices = answers(p, claim, store.getContext(id), gaps);
+      if (stale && instanceId === restart.claim.instanceId && attemptId === stale.attemptId) {
+        requireThat(readonly && restart.claim.readonly && claimGen === stale.claimGen + 1 &&
+          kind === restart.claim.kind && same(payload, restart.claim.payload), "Reclaimed read changed " + kind);
+        rejectStale(claimGen);
+      }
+      const queue = instanceId === id ? undefined : local.request(instanceId);
+      const choices = answers(program(instanceId), claim, store.getContext(instanceId), gaps, queue,
+        queue && { machine, context: store.getContext(id) });
       const reply = round.script[round.calls.length] ?? choices[0];
       requireThat(choices.some(r => same(r, reply)), "A sampled reply changed on replay");
-      const { kind, payload, attemptId, claimGen, readonly } = claim;
       const event = { kind: kind + "::" + reply.tag, attemptId, claimGen,
         ...(reply.value === undefined ? {} : { payload: reply.value }) };
-      round.calls.push({ choices, reply, event });
-      const at = { state: last, kind, claim, redeliver: [event] };
+      const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event] };
+      round.calls.push({ choices, reply, event, claim, at });
       hit?.(readonly ? "read-in-flight" : "before-write", at);
       const repeat = !readonly && peer.accept(claim);
-      const sent = { atMs: now, send: kind, payload, attemptId, claimGen, readonly, repeat };
+      const sent = { ...scope(instanceId), atMs: now, send: kind, payload, attemptId, claimGen, readonly, repeat };
       trace.push(sent);
       if (!readonly) hit?.("after-write", at);
       sent.reply = reply;
+      if (hit && queue) round.beforeReply = snapshot();
       return reply;
     },
-  });
+  };
+  const runner = createRunner(machine, store, effects);
+  const writer = p.writer && createRunner(p.writer.machine, store, effects);
+  const driver = instanceId => instanceId === id ? runner : writer;
 
   // Compare *all* rows, including inactive generations, context, timers
   // and buffered input. Do not use the program's own view as an oracle.
   function machineDigest() {
-    return hash(JSON.stringify(tables.map(t => db.prepare("SELECT * FROM " + t + " ORDER BY rowid").all())));
+    return hash(JSON.stringify(rows.map(t => db.prepare("SELECT * FROM " + t + " ORDER BY rowid").all())));
   }
   function fingerprint() {
     return hash(JSON.stringify([machineDigest(), peer.records()]));
@@ -140,18 +188,24 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   function saved() {
     const { state, version } = runner.getState(id);
     const views = Object.fromEntries(Object.entries(p.views).map(([k, fn]) => [k, fn(state)]));
-    const work = db.prepare(`SELECT kind, attempt_id AS attemptId, claim_gen AS claimGen, status, safe_until_ms AS safeUntilMs,
-      payload_json AS payload FROM outbox WHERE status IN ('Pending','Dispatched') ORDER BY attempt_id`)
-      .all().map(r => ({ ...r, payload: JSON.parse(r.payload) }));
-    return { state, version, views, work, nowMs: now, timers: store.findDueTimers(id, Number.MAX_SAFE_INTEGER),
+    const work = db.prepare(`SELECT instance_id, kind, attempt_id AS attemptId, claim_gen AS claimGen, status,
+      safe_until_ms AS safeUntilMs, payload_json AS payload FROM outbox
+      WHERE status IN ('Pending','Dispatched') ORDER BY instance_id, attempt_id`)
+      .all().map(({ instance_id, ...r }) => ({ ...scope(instance_id), ...r, payload: JSON.parse(r.payload) }));
+    const timers = [...last.keys()].flatMap(key =>
+      store.findDueTimers(key, Number.MAX_SAFE_INTEGER).map(t => ({ ...scope(key), ...t })));
+    return { state, version, views, local: local?.snapshot(state), work, nowMs: now, timers,
       buffered: db.prepare("SELECT COUNT(*) AS n FROM deferred_inbox").get().n, writes: peer.records() };
   }
   function duplicate(event, activeGeneration) {
     const before = fingerprint();
-    const result = runner.dispatch(id, event);
+    const target = restart.instanceId ?? id;
+    let result;
+    try { result = driver(target).dispatch(target, event); }
+    catch (error) { throw Error("Replayed " + event.kind + " was not ignored. " + error.message); }
     requireThat(!result.accepted && result.duplicate && before === fingerprint(),
       "Replayed " + event.kind + " was accepted or changed durable data");
-    checks.push({ event, activeGeneration });
+    checks.push({ ...scope(target), event, activeGeneration });
   }
   function rejectStale(activeGeneration) {
     duplicate(stale, activeGeneration);
@@ -160,12 +214,18 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   function start(args) {
     if (!restart) {
       runner.create(id, args);
-      hit?.("created", { state: last, kind: "Init", redeliver: [] });
+      hit?.("created", { ...scope(id), state: last.get(id), kind: "Init", redeliver: [] });
       return;
     }
-    requireThat(restart.fingerprint === fingerprint(), "Durable rows changed across process death");
+    requireThat(restart.fingerprint === fingerprint(), "Binding changed the saved local calls");
+    if (restart.cut === "before-assignment") {
+      assign();
+      return machineDigest();
+    }
+    if (restart.cut === "assigned")
+      requireThat(local.flush() === null && restart.fingerprint === fingerprint(), "Batch was assigned twice on reboot");
     if (restart.claim) {
-      requireThat(store.findAbandonedDispatched(id, now).some(r =>
+      requireThat(store.findAbandonedDispatched(restart.claim.instanceId, now).some(r =>
         r.attemptId === restart.claim.attemptId && r.claimGen === restart.claim.claimGen),
         "The interrupted claim was not recoverable on reboot");
       return;
@@ -184,12 +244,20 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   function actions(index) {
     const wake = runner.wake(id);
     const choices = [];
+    const pending = local?.waiting();
+    if (pending) {
+      if (!pending.batch) choices.push({ atMs: now, flush: true });
+      else {
+        const next = writer.wake(pending.batch);
+        if (next.kind !== "Blocked") choices.push({ atMs: next.dueAtMs ?? now, instanceId: pending.batch });
+      }
+    }
     if (wake.kind !== "Blocked") choices.push({ atMs: wake.dueAtMs ?? now });
     if (restart) return choices; // no new callers during recovery
     const due = store.findDueTimers(id, Number.MAX_SAFE_INTEGER)[0]?.dueAtMs;
     if (due > now && wake.kind === "RunnableNow") choices.push({ atMs: due });
-    const source = machine.source.states[last];
-    if (!source || machine.terminalTags.has(last)) return choices;
+    const source = machine.source.states[last.get(id)];
+    if (!source || machine.terminalTags.has(last.get(id))) return choices;
     for (const kind of machine.inputs.events) {
       if (!Object.hasOwn(source.on, kind) && !source.defer.includes(kind)) continue;
       const samples = examples(p, p.layout.events[kind], 2, [store.getContext(id)]);
@@ -199,11 +267,25 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     }
     return choices;
   }
+  function assign() {
+    const batch = local.flush();
+    requireThat(batch && local.waiting()?.batch === batch && local.flush() === null,
+      "Expected exactly one Writer assignment for the queued call");
+    return batch;
+  }
   async function apply(action) {
     now = action.atMs;
-    const state = last;
+    const target = action.instanceId ?? id;
+    const state = last.get(target);
+    if (action.flush) {
+      const info = { ...scope(id), state, kind: p.local.operation, redeliver: [] };
+      hit?.("before-assignment", info);
+      assign();
+      hit?.("assigned", info);
+      return [];
+    }
     if (action.event) {
-      const info = { state, kind: action.event.kind, redeliver: [action.event] };
+      const info = { ...scope(id), state, kind: action.event.kind, redeliver: [action.event] };
       hit?.("before-input-commit", info);
       trace.push({ atMs: now, input: action.event });
       const decide = () => runner.dispatch(id, action.event);
@@ -221,40 +303,42 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       return suggestions;
     }
 
-    const due = store.findDueTimers(id, now);
-    round = { script: action.replies ?? [], calls: [] };
-    const recovering = !!stale;
-    const stats = await runner.pump(id);
+    const due = store.findDueTimers(target, now);
+    round = { script: action.replies ?? [], calls: [], instanceId: target };
+    const recovering = stale && target === restart.claim.instanceId;
+    const start = trace.length;
+    const stats = await driver(target).pump(target);
+    if (target !== id) local.committed(target, round.verified, trace.slice(start));
     if (recovering) {
       requireThat(stats.abandonedRecovered > 0, "The interrupted claim did not recover");
-      if (restart.saved.work.length === 1 && !due.length && !machine.terminalTags.has(state)) {
+      if (restart.saved.work.length === 1 && !due.length && !program(target).machine.terminalTags.has(state)) {
         const { readonly, kind, attemptId, claimGen, payload } = restart.claim;
+        const steps = trace.slice(start).filter(s => (s.instanceId ?? id) === target);
         requireThat(readonly
-          ? trace.some(t => t.send === kind && t.attemptId === attemptId &&
+          ? steps.some(t => t.send === kind && t.attemptId === attemptId &&
               t.claimGen === claimGen + 1 && same(t.payload, payload))
-          : trace.some(t => t.event === kind + "::UncertainCrash"),
+          : steps.some(t => t.event === kind + "::UncertainCrash"),
           "Missing recovery transition for " + kind);
       }
     }
-    if (stale) {
-      rejectStale();
-    }
+    if (recovering && stale) rejectStale();
     const delivered = [];
     for (const { name, timerId, dueAtMs } of due) {
-      if (db.prepare("SELECT 1 FROM timers WHERE timer_id=? AND status='Fired'").get(timerId))
+      if (db.prepare("SELECT 1 FROM timers WHERE instance_id=? AND timer_id=? AND status='Fired'").get(target, timerId))
         delivered.push({ kind: name, timerId, payload: { at: dueAtMs } });
     }
     for (const { event } of round.calls) {
-      if (db.prepare("SELECT 1 FROM outbox WHERE attempt_id=? AND status='Settled'").get(event.attemptId))
+      if (db.prepare("SELECT 1 FROM outbox WHERE instance_id=? AND attempt_id=? AND status='Settled'").get(target, event.attemptId))
         delivered.push(event);
     }
-    if (delivered.length) hit?.("pump-committed", { state, kind: delivered[0].kind, redeliver: delivered });
+    if (delivered.length) hit?.(round.verified ? "local-committed" : "pump-committed",
+      { ...scope(target), state, kind: delivered[0].kind, redeliver: delivered });
 
     // Vary one answer in a simultaneous group at a time.
     if (action.replies) return [];
     const replies = round.calls.map(c => c.reply);
     return round.calls.flatMap(({ choices }, i) => choices.slice(1).map(reply =>
-      ({ atMs: now, replies: replies.with(i, reply) })));
+      ({ ...action, replies: replies.with(i, reply) })));
   }
 
   function snapshot() { return { saved: saved(), machineDigest: machineDigest(), fingerprint: fingerprint(), now, trace }; }
@@ -273,6 +357,9 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         requireThat(result.accepted && !result.duplicate, "Expected a fresh input before rollback");
         kill();
       });
+    },
+    killDuringAssignment(kill) {
+      store.withTransaction(() => { assign(); kill(); });
     },
     close() { store.close(); peer.close(); },
   };

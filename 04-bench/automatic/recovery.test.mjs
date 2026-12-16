@@ -6,6 +6,8 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { stripped } from "./bare.mjs";
+import { load } from "../../compiler/bin/model/recovery.mjs";
 
 const repo = resolve(import.meta.dirname, "../..");
 const gamma = join(repo, "compiler/bin/gamma");
@@ -129,23 +131,195 @@ test("the same read in two Print waits gets separate interruptions and a later w
   assert.deepEqual(r.programRepeats, []);
 });
 
-test("a one-line database mutation admits a stale answer during live read recovery", t => {
+function mutateHost(t, path, from, to) {
   const root = scratch(t);
-  for (const path of ["compiler/bin", "runtime/src"]) cpSync(join(repo, path), join(root, path), { recursive: true });
-  const file = join(root, "runtime/src/sqlite-store.ts"), source = readFileSync(file, "utf8");
-  const mutated = source.replace("AND claim_gen = ? AND status = 'Dispatched' AND kind = ?",
-    "AND claim_gen >= ? AND status = 'Dispatched' AND kind = ?");
+  for (const dir of ["compiler/bin", "runtime/src"]) cpSync(join(repo, dir), join(root, dir), { recursive: true });
+  const file = join(root, "runtime/src", path), source = readFileSync(file, "utf8");
+  const mutated = source.replace(from, to);
   assert.notEqual(mutated, source);
   writeFileSync(file, mutated);
+  return root;
+}
+
+const currentClaim = "AND claim_gen = ? AND status = 'Dispatched' AND kind = ?";
+test("a one-line database mutation admits a stale answer during live read recovery", t => {
+  const root = mutateHost(t, "sqlite-store.ts", currentClaim, "AND claim_gen >= ? AND status = 'Dispatched' AND kind = ?");
   const r = run(payout, ["--json"], 1, root);
   assert.equal(r.status, "failed");
   assert.match(r.message, /Replayed Bank\.lookup::Found was accepted or changed durable data/);
 });
 
-test("an existing local Writer is explicitly outside the one-machine test", () => {
-  const r = run("04-bench/exp5-publish/publish.gamma", ["--json"], 1);
+const payments = "04-bench/exp4-payments";
+const publishing = "04-bench/exp5-publish";
+
+test("a local call needs a real compatible peer. Libraries and ambiguous siblings cannot supply one", async t => {
+  const folder = scratch(t), file = join(folder, "a.gamma");
+  writeFileSync(file, stripped(publishing + "/publish.gamma"));
+  writeFileSync(join(folder, "protocol.gamma"), stripped(publishing + "/protocol.gamma"));
+  const missing = run(file, ["--json"], 1);
+  assert.equal(missing.status, "unsupported");
+  assert.match(missing.message, /No matching local peer/);
+  assert.equal(run(join(folder, "protocol.gamma"), ["--json"], 1).status, "unsupported");
+  const mismatch = run(file, ["--json", "--peer", payments + "/writer.gamma"], 1);
+  assert.equal(mismatch.status, "unsupported");
+  assert.match(mismatch.message, /same local interface/);
+  for (const name of ["b", "c"]) writeFileSync(join(folder, name + ".gamma"), stripped(publishing + "/indexer.gamma"));
+  const ambiguous = run(file, ["--json"], 1);
+  assert.equal(ambiguous.status, "unsupported");
+  assert.match(ambiguous.message, /Multiple matching peers/);
+  const chosen = await load(gamma, file, false, join(folder, "b.gamma"));
+  assert.equal(chosen.local.selection, "explicit");
+  assert.equal(chosen.local.writer.file, join(folder, "b.gamma"));
+  for (let i = 0; i < 17; i++) writeFileSync(join(folder, i + ".gamma"), "");
+  assert.match(run(file, ["--json"], 1).message, /Over 16 adjacent/);
+  const remote = join(folder, "remote.gamma");
+  writeFileSync(remote, stripped(payout));
+  assert.equal((await load(gamma, remote)).local, undefined);
+  assert.equal(run(remote, ["--json", "--peer", file], 1).status, "unsupported");
+});
+
+test("the real Indexer loses a write reply, reclaims a read and resumes exactly one waiting publisher", t => {
+  const dir = join(scratch(t), "trial");
+  const text = run(publishing + "/indexer.gamma", ["--out", dir]);
+  assert.match(text, /Local call Catalog\.publish · Publish v1 → Indexer v1/);
+  assert.match(text, /caller remained in Committing/);
+  assert.match(text, /Repository\.find::Known · Writer and caller committed together/);
+  assert.match(text, /Program repeated Repository\.apply/);
+  assert.match(text, /Repository\.find::Absent .*send Repository\.apply again/);
+  assert.match(text, /Sample verifier/);
+  const r = JSON.parse(readFileSync(join(dir, "report.json")));
+  assert.equal(r.program, "Indexer");
+  const assigning = find(r, "before-assignment", "Catalog.publish");
+  const assigned = find(r, "assigned", "Catalog.publish");
+  assert.equal(assigning.saved.local[0].batch, null);
+  assert.equal(assigning.recovery.redelivered, assigned.machineDigest);
+  const { batch, subject } = assigned.saved.local[0];
+  assert.deepEqual(subject, assigned.args);
+  assert.equal(assigned.saved.local[0].writer.state.tag, "Reading");
+  assert.equal(assigned.saved.work[0].instanceId, batch);
+  const before = find(r, "before-write", "Repository.apply"), after = find(r, "after-write", "Repository.apply");
+  assert.equal(before.machineDigest, after.machineDigest);
+  assert.deepEqual(before.saved.writes, []);
+  assert.deepEqual(after.interrupted.payload.edit, subject);
+  assert.equal(after.interrupted.instanceId, batch);
+  assert.equal(after.saved.writes[0].ordinary, 1);
+  const ends = after.recovery.outcomes.filter(o => o.reason === "terminal");
+  assert.deepEqual(new Set(ends.map(o => o.views.v1.status)), new Set(["Conflict", "Published"]));
+  for (const end of ends) {
+    const [call] = end.local;
+    assert.equal(call.writer.state.tag, "Complete");
+    assert.deepEqual(call.answer.change, subject);
+    assert.equal(call.answer.accepted, subject.base === call.answer.previous);
+    assert.equal(call.answer.accepted, call.answer.previous !== call.answer.revision);
+    assert.equal(call.answer.revision, end.views.v1.revision.value);
+    assert.deepEqual(call.answer, end.trace.find(s => s.send === "Repository.find" && s.reply.tag === "Known").reply.value);
+    assert.equal(end.trace.filter(s => s.event === "Catalog.publish::Decided").length, 1);
+  }
+  const [repeat] = r.programRepeats;
+  assert.equal(r.cases[repeat.caseIndex].cut, "after-write");
+  const end = after.recovery.outcomes[repeat.outcomeIndex];
+  assert.deepEqual(events(end).slice(0, 3), ["Repository.apply::UncertainCrash", "Repository.find::Absent", "Repository.current::Head"]);
+  assert.deepEqual(end.trace[repeat.stepIndex].payload, after.interrupted.payload);
+  const pending = find(r, "before-local-commit", "Repository.find");
+  const finished = find(r, "local-committed", "Repository.find::Known");
+  assert.equal(pending.saved.state.tag, "Committing");
+  assert.equal(pending.saved.local[0].answer, null);
+  assert.equal(pending.saved.local[0].writer.state.tag, "Looking");
+  const [check] = pending.recovery.checks;
+  assert.equal(check.instanceId, batch);
+  assert.equal(check.event.claimGen, 1);
+  assert.equal(check.activeGeneration, 2);
+  assert.equal(finished.saved.state.tag, "Returned");
+  assert.equal(finished.saved.local[0].writer.state.tag, "Complete");
+  assert.deepEqual(finished.saved.local[0].answer, check.event.payload);
+  assert.deepEqual(finished.recovery.checks[0].event, check.event);
+  assert.deepEqual(finished.recovery.outcomes[0].trace, []);
+});
+
+function barePayments(t) {
+  const folder = scratch(t);
+  const source = name => stripped(payments + "/" + name + ".gamma");
+  writeFileSync(join(folder, "protocol.gamma"), source("protocol"));
+  writeFileSync(join(folder, "older.gamma"), source("payout"));
+  writeFileSync(join(folder, "later.gamma"), source("payout-v2"));
+  const file = join(folder, "worker.gamma");
+  writeFileSync(file, source("writer"));
+  return file;
+}
+
+test("a renamed Writer and both caller versions need no contracts or examples. One changed decision repeats the write", t => {
+  const file = barePayments(t);
+  const positive = run(file);
+  assert.equal(positive.local.selection, "latest version");
+  assert.equal(positive.local.task.version, 2);
+  assert.ok(positive.gaps.some(g => g.includes("--peer") && g.endsWith("older.gamma")));
+  assert.deepEqual(positive.programRepeats, []);
+  const lost = find(positive, "after-write", "Storage.write");
+  assert.deepEqual(lost.prefix.filter(s => s.send).map(s => s.send), ["Approvals.check", "Bank.post", "Storage.write"]);
+  assert.deepEqual(lost.interrupted.payload.head, lost.saved.local[0].subject);
+  assert.ok(lost.recovery.outcomes.some(o => o.views.v1.status === "Paid"));
+  for (const end of lost.recovery.outcomes) {
+    assert.deepEqual(end.writes, lost.saved.writes);
+    assert.equal(events(end)[0], "Storage.write::UncertainCrash");
+  }
+  const old = readFileSync(file, "utf8");
+  const mutant = old.replace("on Storage.write::{Submitted | TimedOut | UncertainCrash}", `on Storage.write::UncertainCrash => {
+      send Storage.write(batch, s.head, s.tail, timeout: 5s)
+      stay Writing(s)
+    }
+    on Storage.write::{Submitted | TimedOut}`);
+  assert.notEqual(mutant, old);
+  writeFileSync(file, mutant);
+  const stale = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", join(repo, "compiler/bin/model/recover-worker.mjs")], {
+    input: JSON.stringify({ compiler: gamma, file: positive.local.task.file, peerFile: file,
+      digest: positive.compiled, dir: scratch(t), target: { args: positive.arguments[0] } }),
+    encoding: "utf8", timeout: 30000,
+  });
+  assert.ifError(stale.error);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Program changed during replay/);
+  const negative = run(file, ["--json", "--peer", positive.local.task.file]);
+  assert.equal(negative.local.selection, "explicit");
+  assert.equal(negative.local.task.compiled, positive.local.task.compiled);
+  assert.notEqual(negative.local.writer.compiled, positive.local.writer.compiled);
+  assert.notEqual(negative.compiled, positive.compiled);
+  assert.deepEqual(negative.programRepeats.map(r => r.operation), ["Storage.write"]);
+  const [w] = negative.programRepeats;
+  const row = negative.cases[w.caseIndex], outcome = row.recovery.outcomes[w.outcomeIndex];
+  assert.equal(row.cut, "after-write");
+  assert.deepEqual(outcome.trace.slice(0, w.stepIndex).map(s => s.event), ["Storage.write::UncertainCrash"]);
+  assert.deepEqual(outcome.trace[w.stepIndex].payload, row.interrupted.payload);
+  assert.deepEqual(outcome.writes.find(s => s.kind === "Storage.write"),
+    { kind: "Storage.write", payload: row.interrupted.payload, ordinary: 2, idempotent: 1 });
+});
+
+test("an invented local receipt cannot stand in for a verifier", t => {
+  const file = barePayments(t);
+  writeFileSync(file, readFileSync(file, "utf8").replace("reply Ledger.record(s.head, receipt)",
+    'reply Ledger.record(s.head, Evidence { operation: receipt.operation, posting: receipt.posting, entry: "invented" })'));
+  const r = run(file, ["--json"], 1);
   assert.equal(r.status, "unsupported");
-  assert.match(r.message, /second machine/);
+  assert.match(r.message, /direct echo/);
+});
+
+test("a host mutation saves the request in place of the answer", t => {
+  const root = mutateHost(t, "local.ts", "JSON.stringify(item.value), first.seq, id", "JSON.stringify(original), first.seq, id");
+  const r = run(publishing + "/publish.gamma", ["--json"], 1, root);
+  assert.equal(r.status, "failed");
+  assert.match(r.message, /Local answer was not recorded and delivered once/);
+});
+
+test("stale reads are checked on Writer instances even when the caller uses the same attempt ID", t => {
+  const root = mutateHost(t, "sqlite-store.ts", currentClaim,
+    "AND (claim_gen = ? OR EXISTS (SELECT 1 FROM local_calls WHERE batch = outbox.instance_id)) AND status = 'Dispatched' AND kind = ?");
+  const r = run(publishing + "/publish.gamma", ["--json"], 1, root);
+  assert.equal(r.status, "failed");
+  assert.match(r.message, /Replayed Repository\.current::Head was accepted or changed durable data/);
+  const caller = find(r, "read-in-flight", "Objects.inspect");
+  const writer = find(r, "read-in-flight", "Repository.current");
+  assert.equal(caller.interrupted.attemptId, writer.interrupted.attemptId);
+  assert.notEqual(caller.interrupted.instanceId, writer.interrupted.instanceId);
+  assert.equal(caller.recovery.checks[0].activeGeneration, 2);
 });
 
 test("typed caller probes reach a guarded payment without an example approval", () => {

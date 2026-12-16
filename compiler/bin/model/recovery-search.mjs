@@ -10,9 +10,10 @@ export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recov
 
 // This is a search heuristic, never a proof of equivalent futures. In
 // particular we merge paths differing in attempt IDs or repeat counts.
-function frame({ state, work, timers, buffered, writes, nowMs }) {
-  return JSON.stringify([state, work.map(w => [w.status, w.kind, w.payload, w.safeUntilMs]),
-    timers.map(t => [t.name, t.dueAtMs]), buffered, writes.map(w => [w.kind, w.payload]), nowMs]);
+function frame({ state, local, work, timers, buffered, writes, nowMs }) {
+  return JSON.stringify([state, local?.map(c => [c.subject, c.writer?.state, c.answer]),
+    work.map(w => [w.instanceId, w.status, w.kind, w.payload, w.safeUntilMs]),
+    timers.map(t => [t.instanceId, t.name, t.dueAtMs]), buffered, writes.map(w => [w.kind, w.payload]), nowMs]);
 }
 
 async function replay(run, path, enqueue) {
@@ -32,7 +33,9 @@ async function discover(p, samples, gaps) {
     const enqueue = path => {
       // Try equality substitutions before the discovery queue fills with
       // equivalent retries. Give the resulting work a chance to run too.
-      const rare = path.at(-1).probe || (!path.at(-1).event && path.slice(-4).some(a => a.probe));
+      const next = path.at(-1);
+      const rare = next.probe || (!next.event && path.slice(-4).some(a => a.probe)) ||
+        next.flush || (next.instanceId && !next.replies);
       if (rare && probeBudget > 0) {
         probeBudget--;
         queue.splice(cursor + 1, 0, { args, path });
@@ -41,11 +44,11 @@ async function discover(p, samples, gaps) {
     let index = 0;
     const run = session(p, {
       gaps,
-      hit(cut, { state, kind }) {
+      hit(cut, { state, kind, machine, instanceId }) {
         index++;
         // Take the first prefix per state, operation and moment of loss.
-        const key = JSON.stringify([cut, state, kind.split("::")[0]]);
-        if (!targets.has(key)) targets.set(key, { args, path, index, cut, kind, state });
+        const key = JSON.stringify([cut, machine, state, kind.split("::")[0]]);
+        if (!targets.has(key)) targets.set(key, { args, path, index, cut, kind, state, machine, instanceId });
       },
     });
     try {
@@ -64,17 +67,18 @@ async function discover(p, samples, gaps) {
   const cases = [...targets.values()];
   // Keep the actual send interruptions ahead of repeated caller checks
   // on larger machines that exhaust the process budget.
-  const priority = c => c.cut === "created" ? 0 : c.cut === "read-in-flight" || c.cut.endsWith("-write") ? 1 : 2;
+  const priority = c => c.cut === "created" ? 0 : c.cut === "read-in-flight" || c.cut.endsWith("-write") ||
+    c.cut.includes("local-commit") || c.cut.includes("assign") ? 1 : 2;
   if (cases.length > bounds.crashes) cases.sort((a, b) => priority(a) - priority(b));
   if (cases.length > bounds.crashes) gaps.add((cases.length - bounds.crashes) + " crash points beyond the limit");
   return { prefixes: cursor, sites: cases.length, cases: cases.slice(0, bounds.crashes),
     equalityProbes: queue.slice(0, cursor).filter(({ path }) => path.at(-1)?.probe).length };
 }
 
-function crash(compiler, file, digest, dir, target) {
+function crash(compiler, file, { peerFile, digest }, dir, target) {
   const child = fileURLToPath(new URL("./recover-worker.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", child], {
-    timeout: 30000, encoding: "utf8", input: JSON.stringify({ compiler, file, digest, dir, target }),
+    timeout: 30000, encoding: "utf8", input: JSON.stringify({ compiler, file, peerFile, digest, dir, target }),
   });
   if (result.error) throw result.error;
   requireThat(result.signal === "SIGKILL", result.stderr.trim() || "Worker did not die at the chosen crash point");
@@ -126,48 +130,62 @@ async function recover(p, root, restart, gaps) {
   return { prefixes: cursor, checks, outcomes, transportCopy, redelivered };
 }
 
-export async function experiment(compiler, file, report) {
-  const p = await load(compiler, file);
-  const gaps = new Set();
-  report.program = p.machine.name;
+export async function experiment(compiler, file, report, peerFile) {
+  const p = await load(compiler, file, false, peerFile);
+  const gaps = new Set(p.gaps);
+  report.program = p.writer?.file === file ? p.writer.machine.name : p.machine.name;
+  if (p.local) report.local = p.local;
   report.compiled = p.digest;
   report.arguments = inputs(p, bounds.arguments);
   report.bounds = bounds;
-  const discovery = await load(compiler, file, true);
+  const discovery = await load(compiler, file, true, p.peerFile);
   requireThat(discovery.digest === p.digest, "Program changed during discovery");
   const { prefixes, sites, cases, equalityProbes } = await discover(discovery, report.arguments, gaps);
   report.discovery = { prefixes, sites, equalityProbes };
   report.cases = [];
   for (const target of cases) {
     const dir = mkdtempSync(join(tmpdir(), "gamma-recover-"));
-    const row = { args: target.args, cut: target.cut, kind: target.kind, state: target.state };
+    const row = { args: target.args, cut: target.cut, kind: target.kind, state: target.state,
+      machine: target.machine, instanceId: target.instanceId };
     report.cases.push(row);
     try {
-      const restart = crash(compiler, file, p.digest, dir, target);
+      const restart = crash(compiler, file, p, dir, target);
       Object.assign(row, { prefix: restart.trace, saved: restart.saved, machineDigest: restart.machineDigest,
         interrupted: restart.claim });
       row.recovery = await recover(p, dir, restart, gaps);
-      if (row.cut === "input-committed") {
-        const rollback = report.cases.find(c => c.state === row.state && c.kind === row.kind && c.cut === "before-input-commit");
+      if (row.cut === "input-committed" || row.cut === "assigned") {
+        const before = row.cut === "assigned" ? "before-assignment" : "before-input-commit";
+        const rollback = report.cases.find(c => c.state === row.state && c.kind === row.kind && c.cut === before);
         requireThat(rollback?.recovery.redelivered === row.machineDigest,
           "Retry after rollback did not reproduce the committed rows for " + row.kind);
       }
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
-  const sent = new Set(report.cases.map(c => c.interrupted?.kind));
-  const inputsTested = new Set(report.cases.filter(c => c.cut === "input-committed").map(c => c.kind));
-  for (const [kind, op] of Object.entries(p.layout.operations)) {
-    if (op.mode === "emit") gaps.add(kind + " is an emit, outside durable delivery");
-    else if (!sent.has(kind)) gaps.add("No interrupted send for " + kind);
+  if (p.local) {
+    for (const cut of ["before-assignment", "assigned", "before-local-commit", "local-committed"]) {
+      if (!report.cases.some(c => c.cut === cut)) gaps.add("No " + cut + " test for " + p.local.operation);
+    }
   }
-  for (const event of p.machine.inputs.events) if (!inputsTested.has(event)) gaps.add("No committed input replay for " + event);
-  const observed = new Set();
-  for (const row of report.cases) {
-    for (const step of row.prefix) if (step.event) observed.add(step.event);
-    for (const end of row.recovery.outcomes) for (const step of end.trace) if (step.event) observed.add(step.event);
-  }
-  for (const event of [...p.machine.inputs.timers, ...p.machine.inputs.replies]) {
-    if (!observed.has(event)) gaps.add("No recorded transition for " + event);
+  for (const { machine, layout } of p.writer ? [p, p.writer] : [p]) {
+    const own = row => !p.writer || row.machine === machine.name;
+    const cases = report.cases.filter(own);
+    const sent = new Set(cases.map(c => c.interrupted?.kind));
+    const inputsTested = new Set(cases.filter(c => c.cut === "input-committed").map(c => c.kind));
+    const label = p.writer ? machine.name + " · " : "";
+    for (const [kind, op] of Object.entries(layout.operations)) {
+      if (op.mode === "local") continue;
+      if (op.mode === "emit") gaps.add(label + kind + " is an emit, outside durable delivery");
+      else if (!sent.has(kind)) gaps.add(label + "No interrupted send for " + kind);
+    }
+    for (const event of machine.inputs.events) if (!inputsTested.has(event)) gaps.add(label + "No committed input replay for " + event);
+    const observed = new Set();
+    for (const row of report.cases) {
+      for (const step of row.prefix) if (own(step)) observed.add(step.event);
+      for (const end of row.recovery.outcomes) for (const step of end.trace) if (own(step)) observed.add(step.event);
+    }
+    for (const event of [...machine.inputs.timers, ...machine.inputs.replies]) {
+      if (!observed.has(event)) gaps.add(label + "No recorded transition for " + event);
+    }
   }
   report.gaps = [...gaps];
   report.crashes = report.cases.length;

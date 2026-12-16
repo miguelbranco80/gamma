@@ -5,22 +5,24 @@ import { join } from "node:path";
 import { requireThat } from "./load.mjs";
 import { load, session } from "./recovery.mjs";
 
-const { compiler, file, digest, dir, target } = JSON.parse(readFileSync(0, "utf8"));
-const p = await load(compiler, file);
+const { compiler, file, peerFile, digest, dir, target } = JSON.parse(readFileSync(0, "utf8"));
+const p = await load(compiler, file, false, peerFile);
 requireThat(p.digest === digest, "Program changed during replay");
 let index = 0;
 const run = session(p, {
   dir,
-  hit(cut, info) {
+  hit(cut, info, before) {
     if (++index !== target.index) return;
-    requireThat(cut === target.cut && info.kind === target.kind && info.state === target.state,
+    requireThat(cut === target.cut && info.kind === target.kind && info.state === target.state &&
+        info.instanceId === target.instanceId,
       "Different crash point on replay");
-    const data = { cut, ...info, ...run.snapshot() };
+    const data = { cut, ...info, ...(before ?? run.snapshot()) };
     function kill() {
       writeFileSync(join(dir, "checkpoint.json"), JSON.stringify(data));
       process.kill(process.pid, "SIGKILL");
     }
     if (cut === "before-input-commit") run.killInTransaction(info.redeliver[0], kill);
+    else if (cut === "before-assignment") run.killDuringAssignment(kill);
     else kill();
   },
 });
