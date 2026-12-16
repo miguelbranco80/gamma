@@ -73,7 +73,12 @@ function checkBounds(aliases, info, index) {
       "Incomplete evaluation for changed integer bounds");
     const domains = [], failures = [];
     for (const h of plan.handlers) {
-      const domain = and([h.domain, h.valid ?? "true"]);
+      // Public results of a fresh instance are read only after the
+      // state has passed its own protocol. Never assume that an earlier
+      // decision succeeded to prove its own safety, or that an arbitrary
+      // old state has already passed the candidate validator.
+      const saved = plan === p.snapshots && /^view v\d+$/.test(h.event);
+      const domain = and([h.domain, h.valid ?? "true", saved ? h.committed ?? "true" : "true"]);
       domains.push(domain);
       for (const site of h.sites) {
         requireThat(site.safe && !site.text, "Unsupported evaluation at " + site.label);
@@ -89,7 +94,7 @@ function checkBounds(aliases, info, index) {
   if (p.snapshots) check(p.snapshots, "candidate view");
   report.equalBounds = aliases;
   report.normalizations.push("equal integer bounds on " + aliases.join(", "));
-  report.limits.push("Rejected inputs and direct validator calls may display different refinement predicates.");
+  report.limits.push("Rejected inputs, direct validator calls and reads of unvalidated states may display different refinement predicates.");
 }
 
 function solve(query, index) {

@@ -54,7 +54,7 @@ test("same interval, independent helper obligation, original validators and reop
     run("compat", order, "compatible");
     const r = run("refine", order, "proved", "--out", out);
     assert.deepEqual(r.normalizations, ["equal integer bounds on Level"]);
-    assert.deepEqual(r.obligations.map(x => x.label), ["note", "candidate decision checks for Level"]);
+    assert.deepEqual(r.obligations.map(x => x.label), ["note", "candidate decision checks for Level", "candidate view checks for Level"]);
     for (const item of r.obligations) {
       const path = join(out, item.file);
       assert.equal(hash(readFileSync(path)), item.digest);
@@ -75,6 +75,33 @@ test("same interval, independent helper obligation, original validators and reop
       assert.deepEqual(app.get("sample").state, { tag: "Waiting", value: { level: 1 } });
       if (i) assert.deepEqual(app.record("sample", { level: 8 }).state, { tag: "Saved", value: { level: 8 } });
     } finally { await app.close(); }
+  }
+});
+
+test("identical integer intervals do not excuse a different error on a reachable result field", async t => {
+  for (const stored of ["Level", "Nat"]) {
+    const s=gauge.replace("type Reading { level: Level }","type Reading { level: "+stored+" }\ntype Status { level: Level }")
+      .replace("level: note(current.level)", "level: current.level")
+      .replace(/view v1.*/, "view v1 -> Status { Waiting(x) => Status { level:x.level } Saved(x) => Status { level:x.level } }");
+    const files=pair(t,s,s.replace(closed,open));
+    const r=run("refine",files,stored==="Level"?"proved":"unverified");
+    assert.equal(r.obligations.at(-1).label,"candidate view checks for Level");
+    assert.equal(r.obligations.at(-1).status,stored==="Level"?"proved":"model");
+    const errors=[];
+    for (const f of files) {
+      const {bindings:b}=await compile(gamma,f);
+      const app=b.createGauge({db:":memory:",externals:{}});
+      try {
+        const create=()=>app.create("sample",{seed:{level:0}});
+        const state=stored==="Nat"?create().state:{tag:"Waiting",value:{level:0}};
+        if (stored==="Level") assert.throws(create,RefinementError);
+        assert.throws(()=>b.gaugeViews.v1(state),e=>{
+          errors.push(e.predicate);
+          return e instanceof RefinementError;
+        });
+      } finally {await app.close();}
+    }
+    assert.notEqual(...errors);
   }
 });
 
