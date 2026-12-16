@@ -36,10 +36,10 @@ function repeated(before,after) {
 // No repeated labels or solver values determine the period. Follow
 // actual timeouts until the starting live image returns, then require
 // every intermediate phase to agree on the next lap as well.
-function repeat(start,first,take) {
+function repeat(start,first,take,laps) {
   const turns = [];
   let frame = start, period;
-  for (let i=0; i < (period ? 2*period : bounds.period); i++) {
+  for (let i=0; i < (period ? laps*period : bounds.period); i++) {
     const [{ kind,attemptId,timeoutMs }] = frame.pending;
     const atMs = frame.now+timeoutMs;
     const next = i===0 ? first : take(frame,{ atMs,event:{ kind:kind+"::TimedOut",attemptId,claimGen:1 } });
@@ -185,9 +185,22 @@ export async function timeoutLoops(compiler,file,digest) {
           if (next.frame.state.tag === step.to) await visit(row,steps,next.frame,[...path,next],limit);
           continue;
         }
-        const cycle = repeat(frame,next,(f,input) => x.decisions < limit && take(f,input));
+        // Firing a timer (or expiring a command) can hand a new send to
+        // the adapter in the very same pump. An older sibling may also
+        // have been claimed. The first such command is part of the
+        // launch, not necessarily a Pending row like a fresh retry.
+        const prior = path.at(-1);
+        const event = prior.input.event;
+        const settleFirst = !writer && (event?.timerId || event?.kind.endsWith("::Expired") ||
+          !prior.queued.flat().some(c=>c.attemptId===frame.pending[0].attemptId));
+        // When the launch may already have dispatched this request,
+        // consume a complete lap. Compare two further laps at the same
+        // phase and check *every* transition in all three on SQLite.
+        const cycle = repeat(frame,next,(f,input) => x.decisions < limit && take(f,input),settleFirst ? 3 : 2);
         if (!cycle) continue;
         const { period,turns } = cycle;
+        const prefix = settleFirst ? [...path,...turns.splice(0,period)] : path;
+        const start = prefix.at(-1).frame;
         const token = JSON.stringify([row.operation,path.map(s => s.input)]);
         if (tried.has(token)) continue;
         tried.add(token);
@@ -195,11 +208,12 @@ export async function timeoutLoops(compiler,file,digest) {
         if (fresh.info.local) result.local = fresh.info.local;
         x.stores++;
         try {
-          const route = [...path,...turns];
+          const route = [...prefix,...turns];
           row.sample = writer ? await replayAssigned(writer.actual,writer.prefix,{
             path:route,start:path.length-1,period,timeout:true,queue:writer.src.queue,
           }) : await replay(fresh,route,period);
-          const frames = [frame,...turns.slice(0,period-1).map(t=>t.frame)];
+          if (settleFirst) row.sample.initialTimeoutSteps = period;
+          const frames = [start,...turns.slice(0,period-1).map(t=>t.frame)];
           const emits = row.sample.emits;
           const checked = timeoutIteration(compiler,fresh,frames,emits.slice(0,period),writer?.src?.queue);
           requireThat(same(emits.slice(0,period),emits.slice(period)),"Timeout cycles emitted different actions");

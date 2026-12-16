@@ -368,3 +368,47 @@ test("without a peer there is no Writer proof and changed waiting data fails rep
   assert.match(drift.disagreement.error,/Local subject|Assigned work/);
   assert.equal(drift.rows[0].proof,undefined);
 });
+
+test("the timer pump dispatched the first badge before a pending retry boundary existed", async t=>{
+  const {subjects} = await import("../auto-holdout/subjects.mjs");
+  const source = subjects.find(s=>s.id==="badge/retry-after-loss").source;
+  const {run,machine} = fixture(t);
+  const [{sample}] = proved(await run(source));
+  assert.equal(sample.initialTimeoutSteps,1);
+  assert.deepEqual(sample.trace.map(t=>t.atMs),[0,0,7000,11000,15000,19000]);
+  assert.deepEqual(sample.boundaries.map(b=>b.attemptId),[3,4,5]);
+  assert.deepEqual(sample.boundaries.map(b=>b.atMs),[11000,15000,19000]);
+
+  // Independent execution. The timer's pump claims and sends, while
+  // its replacement remains Pending until another pump takes it.
+  const p = await machine();
+  let now = 0;
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"timer",nowMs:()=>now});
+  try {
+    const calls = [];
+    const runner = createRunner(p.machine,db,{execSend(c) {
+      calls.push([c.kind,c.attemptId,now]);
+      if (c.kind==="Press.proof") return {tag:"Ready",value:"speaker"};
+      now += c.timeoutMs;
+      return {tag:"TimedOut"};
+    }});
+    runner.create("job",{order:"301",person:"speaker"});
+    await runner.pump("job");
+    now = 7000;
+    await runner.pump("job");
+    assert.deepEqual(calls,[["Press.proof",1,0],["Press.print",2,7000]]);
+    const active = ()=>db.db.prepare("SELECT attempt_id,status FROM outbox WHERE status!='Settled'")
+      .all().map(r=>[r.attempt_id,r.status]);
+    assert.deepEqual(active(),[[3,"Pending"]]);
+    await runner.pump("job");
+    assert.deepEqual(active(),[[4,"Pending"]]);
+  } finally { db.close(); }
+
+  const changed = source.replace(/send Press\.print\(order, text, timeout: 4s\)\s+stay Printing\(text\)/,
+    "if now >= 19000 { enter Desk } else { $& }");
+  assert.notEqual(changed,source);
+  const report = await run(changed);
+  assert.equal(report.status,"analyzed",report.error);
+  assert.equal(report.rows[0].sample,undefined);
+  assert.equal(report.rows[0].proof,undefined);
+});

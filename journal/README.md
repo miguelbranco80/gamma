@@ -431,3 +431,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 362. [A named test should not need a second specification](2026-12-16-readable-comparisons.md) retaining validated numeric types and the equality boundary closed the last two depot refactors.
 363. [Holding the publishing partner fixed](2026-12-16-old-publishing-task.md) reopening the same remote reply with the previous Writer shows which release still hands off work.
 364. [Check the whole payment when a rule changes](2026-12-16-payment-record-guards.md) three stricter rules compare all six fields, even across a helper.
+365. [The first job was already printing](2026-12-16-timer-pump-first-claim.md) a timer can claim a job before its first retry. The full suite caught a false alarm.
