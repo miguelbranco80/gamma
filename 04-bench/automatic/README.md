@@ -1276,6 +1276,8 @@ A view can construct a fresh record after the state is safely stored. An `Int` f
 
 Run `node --test 04-bench/automatic/integer-admission.test.mjs 04-bench/automatic/evaluation-snapshots.test.mjs`. The [boundary cases](integer-admission.test.mjs) exercise exported assertions, a result read after reopen and the actual generated payout with simulated adapters. An invalid amount left no instance. The smallest and largest positive safe integers arrived unchanged. A fractional value and the wrong positive amount substituted into saved commands prevented the two groups of claims from committing.
 
+The same [payout test](integer-admission.test.mjs) edits a saved delivery number and reopens the store. Of nine malformed or conflicting edits, eight previously reached an adapter. All nine now stop before handoff. An ordinary run used attempts 1, 2 and 3. An unused gap gave 1, 2 and 7. Both paid. See [claim recovery](../../runtime/README.md#when-is-a-claim-recoverable) for the separate generation check. A valid number on the wrong command still needs independent evidence.
+
 ### What did the store check before commit?
 
 A [repair job](../exp6-first-use/repairs/main.gamma) can have no estimate. If one exists it must be positive. The generated reader checks it again. The verifier can use the same validation on a successful **fresh write**, including only the fields of the chosen alternative. This closes all 25 field checks across the five states. Removing the commit check leaves ten open. All 25 stay open on arbitrary snapshots.

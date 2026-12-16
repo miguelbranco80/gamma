@@ -73,6 +73,54 @@ test("an invalid persisted sibling cannot move either claim out of Pending", asy
   assert.ok(rows.every(r => r.claim_gen === 0 && r.status === "Pending"));
 });
 
+test("invalid saved outbox counters block the whole group before delivery", async t => {
+  for (const [field, value] of [
+    ["attempt_id", -1], ["attempt_id", 0], ["attempt_id", 2.5], ["claim_gen", -1], ["claim_gen", 1.5],
+  ] as const) {
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => 0 });
+    t.after(() => store.close());
+    const client = createRunner(machine, store, {
+      execEmit() { assert.fail(); },
+      async execSend() { return assert.fail("sent a claim despite an invalid counter"); },
+    });
+    client.create("a", { orders: [order, order] });
+    store.db.prepare("UPDATE outbox SET " + field + "=? WHERE attempt_id=2").run(value);
+    const rows = () => store.db.prepare("SELECT * FROM outbox ORDER BY attempt_id").all();
+    const pending = rows();
+    assert.throws(() => store.upgrade(machine), ProtocolError);
+    await assert.rejects(client.pump("a"), ProtocolError);
+    assert.deepEqual(rows(), pending);
+  }
+});
+
+test("recovery requires a positive generation and a valid next attempt", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => 0 });
+  t.after(() => store.close());
+  store.createInstance(machine, "a", { orders: [order] });
+  const change = store.db.prepare("UPDATE envelopes SET next_attempt_id=?");
+  for (const bad of [-1, 0, 1.5, 1]) {
+    change.run(bad);
+    assert.throws(() => store.upgrade(machine), /envelopes.next_attempt_id/);
+    assert.throws(() => store.claimPendingOutbox("a", 0), /envelopes.next_attempt_id/);
+    assert.throws(() => store.dispatchEvent(machine, "a", { kind: "Change", payload: { tag: "Keep" } }),
+      /envelopes.next_attempt_id/);
+  }
+  change.run(2);
+  store.upgrade(machine);
+  assert.deepEqual(store.claimPendingOutbox("a", 0).map(c => [c.attemptId, c.claimGen]), [[1, 1]]);
+  store.db.exec("UPDATE outbox SET claim_gen=0, boot_id='old'");
+  assert.throws(() => store.upgrade(machine), /outbox.claim_gen/);
+  assert.throws(() => store.findAbandonedDispatched("a", 0), /outbox.claim_gen/);
+  const reply = { kind: "Bank.post::Posted", payload: "ok", attemptId: 1, claimGen: 0 };
+  assert.throws(() => store.dispatchEvent(machine, "a", reply), /outbox.claim_gen/);
+  assert.ok(store.dispatchEvent(machine, "a", { ...reply, claimGen: 1 }).duplicate);
+  change.run(1);
+  assert.throws(() => store.findAbandonedDispatched("a", 0), /envelopes.next_attempt_id/);
+  change.run(2);
+  store.db.exec("UPDATE outbox SET claim_gen=1");
+  assert.equal(store.findAbandonedDispatched("a", 0).length, 1);
+});
+
 test("a bad reply preserves the dispatched claim and a corrupt frame fails a read", async t => {
   const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test" });
   t.after(() => store.close());

@@ -510,3 +510,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 441. [What made the read safe?](2026-12-16-what-made-the-read-safe.md) separates a validated commit from an arbitrary snapshot and tests inherited limits.
 442. [Which answer did we keep?](2026-12-16-keeping-the-first-answer.md) checks the model and source proof through local copies of a helper result.
 443. [What if the balances keep moving?](2026-12-16-changing-the-split.md) proves a payment shortfall survives every call and tests six ways out.
+444. [Does the next attempt ID make sense?](2026-12-16-reopening-a-delivery.md) tests nine changes to saved payout counters before handing off any commands.

@@ -167,3 +167,48 @@ test("reopened payout checks and the bank receive exactly the admitted amount", 
     assert.equal(bank.safeUntilMs, 1 + 6 * 86_400_000);
   }
 });
+
+test("a reopened payout refuses malformed or already allocated counters before the first call", async t => {
+  const file = resolve(import.meta.dirname, "../exp2-payout/payout.gamma");
+  const { bindings: { payoutFlowMachine: m, payoutFlowViews: views } } = await compile(gamma, file);
+  for (const [field, value, allowed] of [
+    ["attempt_id", 1, true], ["next_attempt_id", 7, true],
+    ["attempt_id", -1], ["attempt_id", 0], ["attempt_id", 1.5], ["attempt_id", 4],
+    ["claim_gen", -2], ["claim_gen", 1.5], ["next_attempt_id", -2],
+    ["next_attempt_id", 1.5], ["next_attempt_id", 1],
+  ]) {
+    const dbPath = join(temporary(t), "payout.sqlite");
+    const writer = new SqliteGammaStore({ dbPath, bootId: "writer", nowMs: () => 0 });
+    try {
+      writer.createInstance(m, "a", { req: "a", amount: 7 });
+      writer.dispatchEvent(m, "a", { kind: "Approve", payload: { who: "A", sig: "sig:a:A", epoch: 3 } });
+      const edit = field === "next_attempt_id" ? "UPDATE envelopes SET next_attempt_id=?" :
+        "UPDATE outbox SET " + field + "=? WHERE attempt_id=1";
+      assert.equal(writer.db.prepare(edit).run(value).changes, 1);
+    } finally { writer.close(); }
+
+    const reader = new SqliteGammaStore({ dbPath, bootId: "reader", nowMs: () => 1 });
+    try {
+      const sent = [], runner = createRunner(m, reader, {
+        execEmit() {},
+        async execSend(c) {
+          sent.push(c.attemptId);
+          return c.kind === "Bank.bank_payout" ? { tag: "Paid", value: "receipt" } : { tag: "Pass" };
+        },
+      });
+      if (allowed) {
+        reader.upgrade(m);
+        await runner.pumpUntilQuiescent("a");
+        assert.equal(views.v1(reader.getState("a").state), "Paid");
+        assert.deepEqual(sent, [1, 2, value === 7 ? 7 : 3]);
+      } else {
+        const rows = () => reader.db.prepare("SELECT * FROM outbox ORDER BY attempt_id").all();
+        const pending = rows();
+        assert.throws(() => reader.upgrade(m), ProtocolError);
+        await assert.rejects(runner.pump("a"), ProtocolError);
+        assert.deepEqual(sent, []);
+        assert.deepEqual(rows(), pending);
+      }
+    } finally { reader.close(); }
+  }
+});

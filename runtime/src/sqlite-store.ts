@@ -19,9 +19,23 @@ import {
   type WakeStatus,
 } from "./types.ts";
 
+// SQLite's INTEGER affinity can still return fractional values. A pending
+// request can be unclaimed (generation zero) or waiting to be reclaimed.
+function counter(path: string, value: unknown, min: 0 | 1 = 1) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min) {
+    throw new ProtocolError(path, min ? "a positive safe integer" : "a nonnegative safe integer");
+  }
+}
+
+function deliveryCounters(attempt: unknown, generation: unknown, dispatched: boolean) {
+  counter("outbox.attempt_id", attempt);
+  counter("outbox.claim_gen", generation, dispatched ? 1 : 0);
+}
+
 // Keep the next unused ID representable too. SQLite can store an
 // integer one past the JS limit that Node then refuses to read back.
 function attempts(first: number) {
+  counter("envelopes.next_attempt_id", first);
   let next = first;
   return {
     get unused() { return next; },
@@ -119,6 +133,7 @@ export class SqliteGammaStore {
   readonly #needsVerifier: StatementSync;
   readonly #requireVerifier: StatementSync;
   readonly #currentClaim: StatementSync;
+  readonly #nextAttempt: StatementSync;
   #queue?: LocalQueue;
   private transactionDepth = 0;
   private workChanged = false;
@@ -143,6 +158,9 @@ export class SqliteGammaStore {
     this.initPragmasAndSchema();
     this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
     this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
+    this.#nextAttempt = this.db.prepare(`SELECT next_attempt_id, EXISTS (
+        SELECT 1 FROM outbox WHERE instance_id = envelopes.id AND attempt_id >= next_attempt_id
+      ) AS reused FROM envelopes WHERE id = ?`);
     this.#currentClaim = this.db.prepare(`SELECT 1 FROM outbox
       WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'
         AND claim_gen = ? AND boot_id = ? AND kind = ?`);
@@ -439,6 +457,9 @@ export class SqliteGammaStore {
          VALUES (?, ?, 0, 'Pending', ?, ?, ?, ?, ?)`,
       );
       for (const cmd of res.outboxCmds) {
+        counter("outbox.attempt_id", cmd.attemptId);
+        if (cmd.attemptId >= nextAttemptId)
+          throw new ProtocolError("outbox.attempt_id", "an allocated id below the next attempt");
         insertOutbox.run(
           instanceId,
           cmd.attemptId,
@@ -635,6 +656,16 @@ export class SqliteGammaStore {
     });
   }
 
+  // A valid-looking id can already have been spent. Check against
+  // the indexed outbox, including cancelled and settled attempts,
+  // before handing work to the adapter. Gaps in the sequence are OK.
+  #checkNextAttempt(id: string): void {
+    const row = this.#nextAttempt.get(id);
+    if (!row) throw new InstanceNotFoundError(id);
+    counter("envelopes.next_attempt_id", row.next_attempt_id);
+    if (row.reused) throw new ProtocolError("envelopes.next_attempt_id", "greater than every saved attempt");
+  }
+
   #upgradeRow<S extends StateTag, A, O extends StateTag, C>(
     machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C, wasTerminal: boolean,
     revision: number, ignored: string | null,
@@ -658,8 +689,9 @@ export class SqliteGammaStore {
     const unavailable = (kind: string) => {
       throw new Error("Migration would strand " + kind + " in " + machine.name + "." + state.tag);
     };
-    for (const row of this.db.prepare(`SELECT kind, payload_json, readonly, timeout_ms, attempt_id, safe_until_ms FROM outbox
+    for (const row of this.db.prepare(`SELECT kind, payload_json, readonly, timeout_ms, attempt_id, safe_until_ms, claim_gen, status FROM outbox
         WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`).all(id)) {
+      deliveryCounters(row.attempt_id, row.claim_gen, row.status === "Dispatched");
       const op = String(row.kind);
       const replies = inputs && [...inputs.replies].filter(reply => reply.startsWith(op + "::"));
       if (terminal || (replies && (!replies.length || !replies.every(reply =>
@@ -713,6 +745,7 @@ export class SqliteGammaStore {
         unavailable("active batch");
       }
     }
+    this.#checkNextAttempt(id);
     const next = ignoredAt(id, machine.source, state.tag, machine.version, revision);
     if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ?, ignored_json = ? WHERE id = ?")
       .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, next, id);
@@ -766,6 +799,7 @@ export class SqliteGammaStore {
 
       const ignores = ignoredAt(instanceId, machine.source, curState.tag, machine.version, curVer);
       if (row.schema_ver === machine.version && (row.ignored_json ?? "[]") === ignores) {
+        this.#checkNextAttempt(instanceId);
         machine.protocol?.context(ctx);
         this.#checkContext(instanceId, ctx);
         machine.protocol?.state(machine.version, curState);
@@ -830,6 +864,9 @@ export class SqliteGammaStore {
             emits: [],
           };
         }
+        // Check the matched row even for a direct reply to a reopened
+        // store. A stale, unmatched delivery remains an ordinary duplicate.
+        deliveryCounters(event.attemptId, event.claimGen, true);
       }
 
       // 3. Retire persisted timer atomically — guarantees exact-once firing
@@ -1007,9 +1044,11 @@ export class SqliteGammaStore {
       attempt_id: number; claim_gen: number; kind: string; readonly: number;
       boot_id: string; lease_until_ms: number; lost: number;
     }>;
+    if (rows.length) this.#checkNextAttempt(instanceId);
     const abandoned: AbandonedClaim[] = [];
     let due: number | undefined;
     for (const row of rows) {
+      deliveryCounters(row.attempt_id, row.claim_gen, true);
       if (row.boot_id === this.bootId && executing(this, instanceId, row.attempt_id, row.claim_gen)) continue;
       if (row.lost) {
         abandoned.push({ instanceId, attemptId: row.attempt_id, claimGen: row.claim_gen,
@@ -1079,6 +1118,7 @@ export class SqliteGammaStore {
 
       const claims: OutboxClaim[] = [];
       if (!pending.length) return claims;
+      this.#checkNextAttempt(instanceId);
       const leaseUntil = arithmetic("+", now, this.leaseDurationMs);
       const updateStmt = this.db.prepare(
         `UPDATE outbox
@@ -1087,6 +1127,7 @@ export class SqliteGammaStore {
       );
 
       for (const row of pending) {
+        deliveryCounters(row.attempt_id, row.claim_gen, false);
         const nextGen = arithmetic("+", row.claim_gen, 1);
         const info = updateStmt.run(nextGen, this.bootId, leaseUntil, instanceId, row.attempt_id);
         if (Number(info.changes) === 1) {
