@@ -11,7 +11,7 @@ How much can a maintainer learn about an unfamiliar program with just the execut
 
 Track restart and redelivery separately. Test the host and recipient as well as the decision code. An independent example that observes two durable writes is stronger evidence than two outgoing calls. Report observed changes separately from violations. An inconclusive check and an unsupported program both need visible results. A successful run over a finite model only covers that model.
 
-For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. User-supplied requirements still belong in the ordinary verification job.
+For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. Check independent owner files in the ordinary verification job.
 
 ## Reading a review
 
@@ -28,6 +28,14 @@ node --test 04-bench/automatic/review.test.mjs
 In the first report, the approval and the bank receive the same order, the permit comes from `Granted` and `Bank.lookup::NotFound` can repeat forever. In the second, a bank call requires approval and both checks. The retry limit and the distinct body limit answer different questions. Neither report judges the business policy.
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
+
+### What if the code stays the same and the contract changes?
+
+Run `node --test 04-bench/automatic/declared.test.mjs`. One control adds the false claim `always (in Paid ==> in Paying)` to [intro payout](../exp2-payout/intro/payout.gamma). The executable proof still passes. TLC reports a counterexample after `Bank.pay::Posted`. The overall review fails.
+
+The [comparison](../../compiler/bin/model/declared.mjs) keeps the automatic graph unchanged and checks the last file's claims separately. `--out` saves `currentContract/report.json` when present. The first file provides a [structural inventory](../../compiler/src/verify/declared.rs) only. Changing a formula under its existing name, dropping a witness or editing an assumption can require review even when every remaining claim passes. Whitespace between tokens, clause order and locations can change freely. Whitespace inside a quoted assumption matters. Enforceable predicates still participate in the executable comparison. A prose assumption remains an assumption.
+
+On the 22 original programs, 15 had bounded checks covering 30 properties and five witnesses. Seven had no such claims. Across the programs we counted 21 assumptions or fairness declarations and 35 runtime rules. Four sibling outcome files stayed outside this check. `gamma verify` still reads those files.
 
 ### Can the instance actually get stuck?
 

@@ -306,3 +306,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 237. [The divisor has to be safe before choosing a branch](2026-12-16-before-a-calculation.md) check calculations before assuming that their decisions succeed.
 238. [Follow a record into the decision](2026-12-16-follow-a-record.md) retain the fields of a local helper through calls, updates and choices.
 239. [Where is the change?](2026-12-16-where-is-the-change.md) put lost guarantees ahead of examples from just one version.
+240. [The same code can fail a new requirement](2026-12-16-identical-code-false-requirement.md) check each candidate's embedded claims and compare declared assumptions.

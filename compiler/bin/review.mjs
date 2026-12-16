@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
+import { declared, declarationChanges } from "./model/declared.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { sourceFacts } from "./model/induction.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
@@ -25,7 +26,8 @@ const report = {
   limits: [
     "Run on two fixed source trees. The first file is the baseline. One file alone is an inspection.",
     "Automatic graph facts concern one fresh instance under the printed model limits and default fairness. Data choices may be open.",
-    "Owner policies, static claims and companion files require their own checks. The fresh proof, comparison, recovery and upgrade samples retain executable rules.",
+    "Candidate embedded claims have a separate bounded model when present. The baseline supplies declarations only. External policies and companion files need separate checks.",
+    "A structural edit to a requirement or assumption can preserve its meaning. The fresh proof, comparison, recovery and upgrade samples retain executable rules.",
     "Connections show input origins and equal arguments within one fresh instance, assuming successful evaluation. They say nothing about who issued a value or what it authorizes.",
     "Loss lookups link reads directly triggered by missing write replies in the model. Same fields need not name the same resource. A crash example uses the sampled recipient.",
     "A pair holds one answer and any corresponding request constant, with executable guards. Other requests, recipient state or caller knowledge can differ.",
@@ -46,7 +48,9 @@ function check(name, command, params) {
   try { result = JSON.parse(r.stdout); }
   catch { throw Error(command + " returned no readable report. " + r.stderr.slice(0, 300)); }
   const pass = { compat: "compatible", refine: "proved", compare: "sampled", verify: "analyzed", recover: "sampled" };
-  requireThat(typeof result.status === "string" && (r.status === 0) === (result.status === pass[command]),
+  const passed = command === "__review-declared" ? ["bounded", "no-claims", "inventory"].includes(result.status)
+    : result.status === pass[command];
+  requireThat(typeof result.status === "string" && (r.status === 0) === passed,
     command + " returned an inconsistent status");
   report.evidence[name] = result;
   return result;
@@ -55,6 +59,7 @@ function check(name, command, params) {
 async function inspect(name, file) {
   const result = check(name, "verify", [file, "--automatic"]);
   if (result.status === "invalid") return;
+  if (declared(check, name, file, result.automatic)?.status === "invalid") return;
   const dir = join(out ?? temporary, name);
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
@@ -77,7 +82,7 @@ async function review(files, recover) {
     if (e.compatibility.status === "invalid") return "invalid";
   }
   await inspect("current", candidate);
-  if (e.current.status === "invalid") return "invalid";
+  if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
   if (e.current.status === "counterexample") {
     e.deadlock = await deadlockReplay(compiler, candidate, e.current);
     if (e.deadlock && e.deadlock.status !== "replayed") {
@@ -103,7 +108,9 @@ async function review(files, recover) {
   }
   if (both) {
     await inspect("previous", files[0]);
+    if (e.previous.status === "invalid" || e.previousContract?.status === "invalid") return "invalid";
     report.changes = [
+      ...declarationChanges(e.previousContract, e.currentContract),
       ...regressions(e.previous, e.current),
       ...inductionChanges(e.previousInduction, e.currentInduction),
       ...newPrerequisites(e.previousInduction, e.currentInduction),
@@ -124,12 +131,16 @@ async function review(files, recover) {
   }
   const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
-  if (e.recovery?.status === "failed" || failure ||
+  const claimed = e.currentContract?.status === "counterexample" &&
+    e.currentContract.claims.some(c => c.status === "violated");
+  if (e.recovery?.status === "failed" || failure || claimed ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled")) return "unverified";
+  if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
+      (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
   const [from, to] = e.compatibility.versions;

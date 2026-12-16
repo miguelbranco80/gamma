@@ -120,6 +120,9 @@ fn main() {
     if cmd == "verify" {
         process::exit(verify::run(input_path, &args[3..]));
     }
+    if cmd == "__review-declared" {
+        process::exit(verify::review_declared(input_path, &args[3..]));
+    }
     let started = Instant::now();
 
     let mut visiting = BTreeSet::new();

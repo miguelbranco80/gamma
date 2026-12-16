@@ -112,7 +112,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"policyPreservation":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"policyPreservation":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -142,6 +142,7 @@ impl Report<'_> {
             string(&self.replay),
             optional(self.control_status),
             self.outcome_json.as_deref().unwrap_or("null"),
+            self.items.as_ref().map_or_else(String::new, |i| format!(r#","items":{i}"#)),
             self.lineage.as_ref().map_or_else(String::new, |a| format!(r#","requestSources":{}"#, a.json())),
             self.automatic.as_ref().map_or_else(String::new, |a| format!(r#","automatic":{}"#, a.json()))
         )

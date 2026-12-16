@@ -259,6 +259,7 @@ function printChanges(r) {
   for (const item of rows.slice(0, 6)) {
     const at = item.lines?.length ? " L" + item.lines.join(",") : "";
     console.log("   ", item.subject + at, "·", item.text, "(" + (item.basis ?? "source") + ")");
+    if (item.kind === "declaration-changed") console.log("      ", value(item.before.body), "→", value(item.after.body));
   }
   if (rows.length > 6) console.log("   ", rows.length - 6, "more in --json");
   if (rows.some(x => x.kind === "request-bound")) {
@@ -309,6 +310,27 @@ function compare(r, e) {
     : "  No live upgrade was exercised in this comparison.");
 }
 
+function printDeclared(c) {
+  if (!c || c.status === "invalid") return;
+  if (c.status === "bounded") {
+    const n = c.claims.length, w = c.witnesses.length;
+    const ok = [
+      n && (n + (n === 1 ? " property" : " properties") + " checked"),
+      w && (w + (w === 1 ? " witness" : " witnesses") + " reached"),
+    ].filter(Boolean).join(", ");
+    console.log("  Declared requirements ·", ok, "in the bounded model.");
+  } else if (c.status === "counterexample") {
+    const violated = c.claims?.filter(x => x.status === "violated") ?? [];
+    for (const v of violated) console.log("  Declared requirement failed in the model ·", v.name, "at L" + v.line);
+    const steps = c.trace?.map(s => s.event + " → " + s.state) ?? [];
+    if (steps.length > 6) steps.splice(2, steps.length - 5, "…");
+    if (steps.length) console.log("  Contract trace", steps.join(" · "));
+  } else if (c.status !== "no-claims") {
+    console.log("  Declared requirements", c.status + ".");
+  }
+  if (c.assumptions?.length) console.log("    Assumptions and fairness declarations ·", c.assumptions.length + ". See --json.");
+}
+
 function printScope(e, both) {
   const a = e.current?.automatic;
   if (!a?.omittedContractItems) return;
@@ -316,7 +338,8 @@ function printScope(e, both) {
   const what = n ? " including " + n + " executable " + (n === 1 ? "rule" : "rules") : "";
   console.log("  Automatic model sets aside", count, "contract " + (count === 1 ? "item" : "items") + what + ".");
   if (both) console.log("  The equivalence check includes executable guards.");
-  console.log("  Run gamma verify separately for declared properties.");
+  if (!e.currentContract) console.log("  Run gamma verify separately for declared properties.");
+  else console.log("  External policies and companion files need a separate check.");
 }
 
 function printSamples(r, e, failures) {
@@ -368,7 +391,8 @@ export function printReview(r, out) {
   const e = r.evidence, both = r.files.length === 2;
   console.log(r.status.toUpperCase(), r.files.join(" → "));
   if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
-  for (const part of [e.compatibility, e.previous, e.current]) {
+  printDeclared(e.currentContract);
+  for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
     for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }

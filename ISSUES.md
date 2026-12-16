@@ -95,9 +95,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [ ] **A different contract can accompany the same executable.** Adding a false invariant to [intro payout](04-bench/exp2-payout/intro/payout.gamma) can leave the fresh decisions equal. The review now counts omitted items. A green refactor should also tell a reader about deleted, changed or failing declarations.
+- [x] **A different contract can accompany the same executable.** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.
 
-- [ ] **A lost bound needs a concrete example.** Resetting `attempts` to one loses the [five-request proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps). The general comparison can run out of samples before the sixth request.
+- [ ] **A lost bound needs a concrete example.** Resetting `attempts` to one loses the [five-request proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps). The [report](compiler/bin/model/induction-text.mjs) (`1c33de9`) highlights it, but the general comparison can run out of samples before the sixth request.
 
 - [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A possible bad value in a state overapproximation may never be stored.
 
