@@ -8,6 +8,7 @@ pub(crate) mod induction;
 pub(crate) mod validators;
 pub(crate) mod guards;
 mod records;
+pub(super) use records::one_total;
 
 use super::{ensure, Check};
 use crate::{

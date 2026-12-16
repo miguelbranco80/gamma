@@ -131,7 +131,8 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
         None
     } else {
         normalize::common(a, b).or_else(|| {
-            let (pair, obligations) = scalar::reactions::common(a, b)?;
+            let (pair, obligations) = scalar::reactions::common(a, b)
+                .or_else(|| normalize::order::common(a, b))?;
             queries = obligations;
             Some(pair)
         })

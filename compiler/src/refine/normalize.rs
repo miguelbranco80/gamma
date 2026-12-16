@@ -6,6 +6,7 @@ use super::emitted;
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
 mod predicates;
+pub(super) mod order;
 pub(super) mod projected;
 pub(super) use predicates::record_test;
 

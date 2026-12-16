@@ -408,3 +408,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 339. [Did we ever send that request?](2026-12-16-the-requests-we-issued.md) distinguish a restriction on the wire from a rejection of work the previous code issued.
 340. [What if the first rejected request is impossible?](2026-12-16-the-other-rejected-request.md) try an input consistent with the previous code before abandoning a restart example.
 341. [Which cuts count as valid inputs?](2026-12-16-every-valid-cut.md) retain every field validator when comparing two versions of a helper.
+342. [Can we score the other track first?](2026-12-16-score-the-other-track-first.md) prove when extracting a helper into a local variable preserves the order of possible failures.

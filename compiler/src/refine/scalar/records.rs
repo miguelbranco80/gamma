@@ -46,6 +46,35 @@ fn body(q: &mut Query, p: &Program, f: &FnDecl, env: &Env) -> Check<Value> {
     Ok(q.value(value.kind, value.term, and(&[value.ok, valid])))
 }
 
+// Both calls receive independently quantified arguments, even if their
+// parameter names or types coincide. If each could fail, the product
+// contains a pair on which both fail. The domain itself must be nonempty.
+pub(in crate::refine) fn one_total(p: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
+    let mut q = Query::default();
+    let mut args = vec![];
+    for (prefix, f) in [("first.", x), ("second.", y)] {
+        for mut field in fields(p, f)? {
+            field.name.insert_str(0, prefix);
+            args.push(field);
+        }
+    }
+    let env = q.parameters(p, p, &args, &args, false)?;
+    let side = |prefix: &str| {
+        env.iter()
+            .filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value.clone())))
+            .collect::<Env>()
+    };
+    let a = body(&mut q, p, x, &side("first."))?;
+    let b = body(&mut q, p, y, &side("second."))?;
+    let label = format!("{} or {}", x.name, y.name);
+    q.finish(
+        Subject::Helper(&label),
+        vec![format!("(or {} {})", a.ok, b.ok)],
+        &[],
+        &[],
+    )
+}
+
 pub(super) fn function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
     ensure(
         x.params.len() == y.params.len()

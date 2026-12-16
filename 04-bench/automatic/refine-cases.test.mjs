@@ -377,3 +377,114 @@ test("record helper proofs cannot skip overflow, result validation or an empty f
     compare("unverified", b, a);
   }
 });
+
+const checkout = invoice.slice(0, invoice.indexOf("event {")) + `
+fn allowance(cap: Cents) -> Nat { cap + 1 }
+event { Scan { row: Row } }
+states v1 { Open terminal Accepted(Nat) terminal Denied }
+machine Invoice(cap: Cents) {
+  init() => enter Open
+  state Open {
+    on Scan(scan) => {
+      let item = scan.row
+      if subtotal(item) < allowance(cap) { enter Accepted(cap) }
+      else { enter Denied }
+    }
+  }
+}`;
+const extract = s => s.replace("if subtotal(item) < allowance(cap)", "let quote = allowance(cap) if subtotal(item) < quote");
+
+async function bill(file, extra = {}) {
+  const { bindings: { invoiceMachine } } = await compile(gamma, file);
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "billing", nowMs: () => 0 });
+  const runner = createRunner(invoiceMachine, store, { execEmit() {}, execSend: assert.fail });
+  try {
+    runner.create("bill", { cap: 10000 });
+    const row = { numberOfUnits: 0, unitPrice: 100, taxFree: false };
+    return runner.dispatch("bill", { kind: "Scan", payload: { row, ...extra } }).state;
+  } finally { store.close(); }
+}
+
+test("a total helper may cross a second call even if that call can still reject", solver, async t => {
+  for (const [source, error] of [
+    [checkout, null],
+    [checkout.replace("cap: Cents) -> Nat", "cap: Cents) -> Cents"), "RefinementError"],
+    [checkout.replace("row.number_of_units * row.unit_price", "row.unit_price / row.number_of_units"), "ArithmeticError"],
+  ]) {
+    const a = program(t, source), b = program(t, extract(source));
+    for (const [s, d] of [[a, b], [b, a]]) {
+      const result = compare("proved", s, d);
+      assert.deepEqual(result.obligations.map(x => [x.label, x.status]), [["subtotal or allowance", "proved"]]);
+      assert.ok(result.normalizations.includes("a strict comparison across a total helper call"));
+    }
+    if (!error) assert.deepEqual(await bill(a), await bill(b));
+    else for (const file of [a, b]) await assert.rejects(bill(file), { name: error });
+  }
+});
+
+test("two partial calls can swap the first observed error", solver, async t => {
+  const left = checkout.replace("cap: Cents) -> Nat", "cap: Cents) -> Cents")
+    .replace("row.number_of_units * row.unit_price", "row.unit_price / row.number_of_units");
+  const a = program(t, left), b = program(t, extract(left));
+  compare("unverified", a, b);
+  compare("unverified", b, a);
+  await assert.rejects(bill(a), { name: "ArithmeticError" });
+  await assert.rejects(bill(b), { name: "RefinementError" });
+});
+
+test("a validator on the first argument and an escaping name constrain extraction", solver, async t => {
+  const narrow = checkout.replace("fn allowance", "type Positive = Nat where self > 0\nfn positive(n: Positive) -> Nat { n }\nfn allowance")
+    .replace("{ cap + 1 }", "{ 1 / (cap - cap) }");
+  const use = source => source.replace("subtotal(item)", "positive(item.number_of_units)");
+  const c = program(t, use(narrow)), d = program(t, use(extract(narrow)));
+  compare("unverified", c, d);
+  await assert.rejects(bill(c), { name: "RefinementError" });
+  await assert.rejects(bill(d), { name: "ArithmeticError" });
+  const a = program(t, checkout);
+  const escaped = program(t, extract(checkout).replace("enter Accepted(cap)", "enter Accepted(quote)"));
+  compare("unverified", a, escaped);
+  assert.notDeepEqual(await bill(a), await bill(escaped));
+  const earlier = checkout.replace("let item =", "let quote = cap let item =")
+    .replace("enter Accepted(cap)", "enter Accepted(quote)");
+  const e = program(t, earlier), f = program(t, extract(earlier));
+  compare("unverified", e, f);
+  assert.notDeepEqual(await bill(e), await bill(f));
+});
+
+test("a strict order argument must never justify eager evaluation on a short circuit", solver, async t => {
+  const source = checkout.replace("fn allowance", "fn exempt(row: Row) -> Bool { row.tax_free }\nfn allowance")
+    .replace("-> Nat { cap + 1 }", "-> Bool { 1 / (cap - cap) == 0 }")
+    .replace("if subtotal(item) <", "if exempt(item) &&");
+  const moved = source.replace("if exempt(item) && allowance(cap)", "let decision = allowance(cap) if exempt(item) && decision");
+  const a = program(t, source), b = program(t, moved);
+  compare("unverified", a, b);
+  assert.equal((await bill(a)).tag, "Denied");
+  await assert.rejects(bill(b), { name: "ArithmeticError" });
+});
+
+test("reconstructing a record after a validated read loses its field guarantees", solver, async t => {
+  const rebuilt = checkout.replace("{ cap + 1 }", "{ 1 / (cap - cap) }")
+    .replace("let item = scan.row", `let item = scan.row
+      let item = Row { number_of_units: item.number_of_units + 101, unit_price: item.unit_price, tax_free: item.tax_free }`);
+  const a = program(t, rebuilt), b = program(t, extract(rebuilt));
+  compare("unverified", a, b);
+  compare("unverified", b, a);
+  await assert.rejects(bill(a), { name: "RefinementError" });
+  await assert.rejects(bill(b), { name: "ArithmeticError" });
+});
+
+test("independent helper parameters may share names and fail on disjoint values", solver, async t => {
+  const left = checkout.replace("row.number_of_units * row.unit_price", "row.unit_price / row.number_of_units")
+    .replace("fn allowance(cap: Cents) -> Nat { cap + 1 }",
+      "type Positive = Nat where self > 0\nfn allowance(row: Row) -> Positive { 100 - row.number_of_units }")
+    .replace("Scan { row: Row }", "Scan { row: Row, policy: Row }");
+  const call = s => s.replace("allowance(cap)", "allowance(scan.policy)");
+  const a = program(t, call(left)), b = program(t, call(extract(left)));
+  const report = compare("unverified", a, b);
+  assert.equal(report.obligations[0].status, "model");
+  assert.equal(report.obligations[0].assignment["first.row.numberOfUnits"], 0);
+  assert.equal(report.obligations[0].assignment["second.row.numberOfUnits"], 100);
+  const extra = { policy: { numberOfUnits: 100, unitPrice: 100, taxFree: true } };
+  await assert.rejects(bill(a, extra), { name: "ArithmeticError" });
+  await assert.rejects(bill(b, extra), { name: "RefinementError" });
+});

@@ -302,6 +302,12 @@ For one caller event, earlier tests can justify a changed argument, payload or l
 
 This [handler check](../scripts/refine-reactions.test.mjs) accepts scalars, flat records and scalar payloads selected by matching a validated `Option` or `Result`. It can check a changed eager `let`. Where an unchanged guard falls outside the solver, both arms must pass on the full incoming domain. This solver pass excludes tasks, imports, local ports and grouped cases. A branch reversal proved by this solver needs two direct payload-free destinations. The solver can consider saved values unreachable from a fresh start. For a model, `reference` identifies which version supplied the path. `bothDefined` covers the replaced expressions on that path. If the other program branches differently it may still fail before committing.
 
+### Can naming a calculation change the result?
+
+A comparison such as `cost(next, window) < cost(old, window)` evaluates the left call first. Writing `let incumbent = cost(old, window)` above it makes the right call run first. Two errors could now appear in the opposite order.
+
+For [adjacent calls](src/refine/normalize/order.rs) in a caller handler, the comparison can cross a pure helper known to succeed on every admitted input. One such helper is enough. The checker needs exact validated argument types on the call it relies on. If both calls are eligible, Z3 tries to make both fail on independently chosen arguments. Ruling that out on a nonempty domain means at least one always succeeds. Both rewritten programs must still check and emit the same code. [The tests](../04-bench/automatic/refine-cases.test.mjs) also exercise rebinding, eager failure and short-circuit evaluation. No rewrite runs in the application.
+
 ### Why can a helper overflow while a refactor still passes?
 
 The [subtitle service](../04-bench/auto-holdout/field/subtitle/app.gamma) accepts two cues when `shift >= -120 && shift <= 120`. Someone rewrites this as `shift * shift <= 14400`. Directly calling that helper with 100,000,000 fails because its square exceeds Gamma's safe integer range. Can this program ever do that?
