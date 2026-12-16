@@ -530,6 +530,10 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         })
         .collect::<Vec<_>>();
     let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+    let comparisons = plan.q.text_comparisons.iter()
+        .map(|row| format!("[{}]", strings(row)))
+        .collect::<Vec<_>>()
+        .join(",");
     let joins = plan.q.text_joins.iter()
         .map(|row| format!("[{}]", strings(row)))
         .collect::<Vec<_>>()
@@ -543,9 +547,10 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         .join(",");
     Ok(format!(
         concat!(
-            r#"{{"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
+            r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
             r#""callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}]}}"#
         ),
+        comparisons,
         string(&source),
         string(&plan.q.lines),
         primitives(p, &context),

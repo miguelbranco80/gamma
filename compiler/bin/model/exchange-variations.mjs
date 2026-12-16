@@ -35,7 +35,7 @@ function change(input,{path,v},next = typeof v === "string" ? v+"x" :
 
 // Try changing a repeated string also where it is embedded in assembled
 // text. No assumption about what any field encodes enters the checker.
-function substitute(inputs,allowed,selected) {
+function substitute(inputs,allowed,selected,lastOnly=false) {
   const copy = structuredClone(inputs);
   const texts = [...new Set(selected.map(s=>s.v).filter(v=>typeof v==="string" && v))];
   const atoms = texts.filter(s=>!texts.some(t=>s!==t && s.includes(t)));
@@ -45,7 +45,10 @@ function substitute(inputs,allowed,selected) {
     } else {
       let next = s.v;
       for (const atom of atoms) {
-        next = next.split(atom).join(atom+"x");
+        if (lastOnly) {
+          const at = next.lastIndexOf(atom);
+          if (at>=0) next = next.slice(0,at+atom.length)+"x"+next.slice(at+atom.length);
+        } else next = next.split(atom).join(atom+"x");
         if (next.length > limits.text) return;
       }
       change(copy[s.i],s,next);
@@ -62,25 +65,38 @@ function* candidates(p,row,{inputs,anchor},bounds) {
   // The first must keep the state tag and queue no new request. It may
   // have other effects, e.g. emitting a reason for refusing an input.
   if (row.source==="caller" && row.later && inputs.length < bounds.steps) {
-    const later = substitute(inputs,all,[...events,...start.filter(s=>typeof s.v==="string")]);
-    if (later && !same(later[anchor],inputs[anchor])) for (const s of events.filter(s=>s.i===anchor).slice(0,4)) {
-      const first = structuredClone(inputs[anchor]);
-      change(first,s);
-      const insert = xs => xs.toSpliced(anchor,0,first);
-      yield { left:insert(inputs), right:insert(later), repeat:true };
+    // One numeric input can be constrained to equal a start field.
+    // Change both only in the second successful input. Keep the first
+    // occurrence identical on both sides, even if it is refused.
+    for (const selected of [[...events,...start.filter(s=>typeof s.v==="string")],all]) {
+      const later = substitute(inputs,all,selected);
+      if (!later || same(later[anchor],inputs[anchor])) continue;
+      for (const s of events.filter(s=>s.i===anchor).slice(0,4)) {
+        const first = structuredClone(inputs[anchor]);
+        change(first,s);
+        const insert = xs => xs.toSpliced(anchor,0,first);
+        yield { left:insert(inputs), right:insert(later), repeat:true };
+      }
     }
   }
   // First hold the whole start fixed. Then permit other start values,
   // leaving a service key and all timer/attempt metadata untouched.
   const allowed = [...others,...start];
   const groups = [...new Set(others.map(s=>s.i))].map(i=>others.filter(s=>s.i===i));
+  const equalNumbers = start.filter(s=>typeof s.v==="number").flatMap(s=>
+    others.filter(t=>t.v===s.v).map(t=>[s,t]));
   const seen = new Set();
-  for (const selected of [...groups,others,allowed,...allowed.map(s=>[s])]) {
+  for (const selected of [...groups,others,allowed,...equalNumbers,...allowed.map(s=>[s])]) {
     if (!selected.length) continue;
-    const right = substitute(inputs,selected.some(s=>!s.i) ? allowed : others,selected);
-    if (!right) continue;
-    const key = JSON.stringify(right);
-    if (!seen.has(key)) { seen.add(key); yield {left:inputs,right}; }
+    // The same text can appear twice in a single label. The start
+    // field may own only one occurrence. Try changing just the last.
+    const shared = selected.some(s=>s.i && typeof s.v==="string" && start.some(x=>x.v===s.v));
+    for (const last of shared ? [false,true] : [false]) {
+      const right = substitute(inputs,selected.some(s=>!s.i) ? allowed : others,selected,last);
+      if (!right) continue;
+      const key = JSON.stringify(right);
+      if (!seen.has(key)) { seen.add(key); yield {left:inputs,right}; }
+    }
   }
 }
 

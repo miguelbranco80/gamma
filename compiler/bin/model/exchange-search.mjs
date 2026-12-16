@@ -66,19 +66,68 @@ function conditions(a, b, open, fixed, all = false) {
   return and(terms);
 }
 
-function steps(p, values) {
+// A solver colour stands for an entire string. Try the actual spelling
+// of an assembled label when this handler compares it with caller input.
+// This can suggest a different model. Only guarded execution can accept it.
+function textCandidates(plan,h,fields,start) {
+  if (!plan.textComparisons?.length || !plan.joins?.length) return [];
+  const values = new Map(plan.strings.map((s,i) => [String(i),s])), targets = new Map();
+  for (const [k,id] of Object.entries(h.vars)) {
+    const value = k.startsWith("start.") ? start[k] : fields[k];
+    if (typeof value !== "string") continue;
+    values.set(id,value);
+    if (input(k)) targets.set(id,k);
+  }
+  if (!targets.size) return [];
+  const joined = new Map();
+  for (const [out,x,y] of plan.joins) {
+    if (!values.has(x) || !values.has(y)) continue;
+    const value = values.get(x) + values.get(y);
+    if (value.length > 4096) continue;
+    values.set(out,value);
+    joined.set(out,value);
+  }
+  const candidates = [];
+  for (const [x,y] of plan.textComparisons) for (const [a,b] of [[x,y],[y,x]]) {
+    const k = targets.get(a), v = joined.get(b);
+    if (k && v !== undefined && v !== fields[k] && !candidates.some(c => c[k] === v)) {
+      candidates.push({ ...fields, [k]:v });
+      if (candidates.length === 4) return candidates;
+    }
+  }
+  return candidates;
+}
+
+function steps(p, values, plan) {
   const fields = p.path.map(() => ({}));
   for (const v of p.values) {
     const [,i,key] = v.field.split(":");
     fields[i][key] = values[v.field];
   }
   return { anchor: p.anchor, issue: p.issue, steps: p.path.map(({ h, r },i) =>
-    ({ from: h.from, event: h.event, to: r.to, fields: fields[i] })) };
+    ({ from: h.from, event: h.event, to: r.to, fields: fields[i], text: textCandidates(plan,h,fields[i],fields[0]) })) };
+}
+
+// Give priority to paths which could answer distinct issued calls.
+// The scalar projection may omit sends. Never discard a path or prove
+// anything from this ranking.
+function lacksIssue(path) {
+  const counts = new Map();
+  for (const {h,r} of path) {
+    if (h.event?.includes("::")) {
+      const op = h.event.split("::")[0];
+      if (!counts.get(op)) return true;
+      counts.set(op,counts.get(op)-1);
+    }
+    for (const s of r.sends ?? []) counts.set(s.operation,(counts.get(s.operation) ?? 0)+1);
+  }
+  return false;
 }
 
 export function* suggestions(plan, g, bounds, stats, gaps) {
   const paths = [];
-  for (const path of prefixes(plan, g.targets, bounds, gaps)) {
+  const candidates = prefixes(plan, g.targets, bounds, gaps);
+  for (const path of candidates.sort((a,b) => Number(lacksIssue(a))-Number(lacksIssue(b)))) {
     for (const option of options(g, path)) {
       paths.push({ ...option, q: query(path, plan, bounds) });
       if (paths.length >= bounds.prefixes) break;
@@ -136,6 +185,6 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
     requireThat(answer.startsWith("sat\n"), "Could not reproduce selected exchange prefix");
     const assignment = model({ variables: values, strings: plan.strings }, answer.slice(4));
     stats.assignments++;
-    yield { record: job.record, sides: job.sides.map(s => ({ ...steps(s,assignment), alternatives: job.sides.length === 1 })), digest: hash(script) };
+    yield { record: job.record, sides: job.sides.map(s => ({ ...steps(s,assignment,plan), alternatives: job.sides.length === 1 })), digest: hash(script) };
   }
 }

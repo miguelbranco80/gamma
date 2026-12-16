@@ -56,7 +56,8 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
     const step = steps?.[index];
     if (step && (previous?.state.tag ?? null) !== step.from) return;
     const inputs = fixed ? [fixed[index]] : step.seed ? [{atMs:previous?.now ?? 0,...step.seed}] :
-      inputsFor(p, step, previous, gaps);
+      [...(step.text ?? []).flatMap(fields => inputsFor(p,{...step,fields},previous,gaps)),
+        ...inputsFor(p, step, previous, gaps)];
     if (!fixed && !index && proposal.alternatives)
       inputs.push(...inputsFor(p,{ ...step, fields: { now:0 } },previous,gaps));
     if (!inputs.length) gaps.add("no matching input");

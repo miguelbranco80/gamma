@@ -9,7 +9,7 @@ import { earlierWrites } from "./earlier-writes.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
-import { routeSearch } from "./exchange-routes.mjs";
+import { routeSamples, routeSearch } from "./exchange-routes.mjs";
 import { proveTerms } from "./exchange-terms.mjs";
 import { variationSearch } from "./exchange-variations.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
@@ -103,7 +103,7 @@ async function observe(p,g,stats,gaps,questions,variations) {
     if (stats.assignments - start >= bounds.attempts) { gaps.add("attempts"); break; }
     if (!p.writerTrials && (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays)) break;
   }
-  const open = k => !varied.has(k) && !proved.has(k);
+  const open = k => !varied.has(k) && (!proved.has(k) || proved.get(k)==="sameStart");
   const stop = () => disagreement.size || row.pairs?.length >= bounds.pairs;
   if (variations && row.example && !stop() && g.fields.some(k => open(k) || proved.has(k))) {
     // A proof cannot suppress a replay that would contradict it.
@@ -172,7 +172,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
     const reach = afterInput(plan,prior.machine,groups,bounds);
     if (reach) {
       if (reach.graph) {
-        const trials = routeSearch(plan,reach.graph,unresolved,bounds,gaps,stats,samples);
+        const trials = routeSearch(plan,reach.graph,unresolved,bounds,gaps,stats,[...samples,...routeSamples(groups)]);
         for (const {g,questions} of trials) await observe(p,g,stats,gaps,questions,variations);
       }
       result.afterInput = reach.summary;

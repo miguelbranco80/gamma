@@ -44,6 +44,19 @@ function seed(path,callers,events,init) {
   return {...path,steps};
 }
 
+// A source-guided same-decision hit can also unlock a longer route.
+// Copy only its fresh start and caller data, never the response sequence,
+// outstanding work, conclusion or state of the earlier execution.
+export function* routeSamples(groups) {
+  for (const {row} of groups) {
+    if (row.scope !== "same-decision" || row.source !== "caller") continue;
+    const pair = row.pairs?.[0];
+    const a = row.example ?? pair?.before, b = pair?.after ?? a;
+    if (a) yield { operation:row.operation, events:a.inputs.slice(1),
+      before:{init:a.inputs[0].init}, after:{init:b.inputs[0].init} };
+  }
+}
+
 function* questions(plan,routes,g,bounds,gaps,samples) {
   for (const path of routes) {
     let paired = 0;

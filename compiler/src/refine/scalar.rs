@@ -98,6 +98,8 @@ struct Query {
     // (result, left, right) of each typed string concatenation. The
     // exchange proof can add cancellation without changing scalar proofs.
     text_joins: Vec<[String; 3]>,
+    // Only hints for proposing inputs. A comparison can run on either arm.
+    text_comparisons: Vec<[String; 2]>,
     inputs: Vec<String>,
     domains: Vec<String>,
     next: usize,
@@ -327,6 +329,9 @@ impl Query {
     fn binary(&mut self, op: &str, a: Value, b: Value) -> Check<Value> {
         ensure(a.kind == b.kind, "Scalar operand mismatch")?;
         let (x, y) = (a.term, b.term);
+        if a.kind == Kind::Text && matches!(op, "==" | "!=") {
+            self.text_comparisons.push([x.clone(), y.clone()]);
+        }
         let ok = format!("(and {} {})", a.ok, b.ok);
         let test = Kind::Boolean;
         let num = Kind::Number;

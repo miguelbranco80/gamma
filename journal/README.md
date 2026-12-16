@@ -362,3 +362,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 293. [Where the number lands](2026-12-16-where-the-number-lands.md) ask whether a computed value is legal in the field that receives it.
 294. [What an approval keeps](2026-12-16-what-an-approval-keeps.md) check the saved epoch without committing to the result of a string test.
 295. [What follows from accepting the input?](2026-12-16-accepted-input.md) remove equal pieces of text in two histories with the same caller.
+296. [One accepted amount](2026-12-16-approved-amount.md) ask how far a change to the handler alone takes us.

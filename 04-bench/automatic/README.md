@@ -377,13 +377,27 @@ Run `node --test 04-bench/automatic/exchange-terms.test.mjs`. In 1,024 SQLite st
 
 [Two guarded runs](exchange-variations.test.mjs) can handle the very same refused `Approve` and then accept different approvals. A question about the first input includes the second one. A question about the [decision that sent the payment](../../compiler/bin/model/exchange-scopes.mjs) cannot use it. For each variation the [search](../../compiler/bin/model/exchange-variations.mjs) fixes an occurrence in the history and replays two fresh instances. It checks the selected request and reply and validates each intervening adapter call. A later `Tools.review::Checked` can change the Pi text while the preceding `Tools.begin::Saved` stays identical.
 
-This added five pairs across ten SQLite runs, resolving eleven previously open fields. Run `node --test 04-bench/automatic/exchange-variations.test.mjs` and `node 04-bench/automatic/exchange-audit.mjs`. A deliberately false implication must disagree with the actual pair. Failure to find a variation proves nothing.
+This initially added five pairs across ten SQLite runs, resolving eleven open fields. Source-guided search now finds two of those pairs first. The test checks both searches. Run `node --test 04-bench/automatic/exchange-variations.test.mjs` and `node 04-bench/automatic/exchange-audit.mjs`. A deliberately false implication must disagree with the actual pair. Failure to find a variation proves nothing.
 
 ### What follows from accepting the input?
 
 The [approval helper](../exp2-payout/approval.gamma) checks a string made from a constant prefix, the request, a separator and the caller. Hold the entire accepted input fixed. The caller is known. Removing the same suffix and prefix from equal strings recovers the request. When the handler immediately queues a payment, the bank key, request, epoch and approver are fixed. The amount can still differ. The earlier budget and compliance requests see the amount. This is an example predicate over text and confers no evidence of authenticity.
 
 Run `node --test 04-bench/automatic/accepted-input.test.mjs 04-bench/automatic/exchange-terms.test.mjs 04-bench/automatic/text-assemblies.test.mjs`. Each join gets a name in the scalar search. In the [exchange comparison](../../compiler/bin/model/exchange-proof.mjs) equal parts give equal results and either known part can be removed from the result. [Lean](TextAssembly.lean) checks both removals with no reported axioms. Dropping either equation lets the solver give two routes to a single accepted card. If both parts are free the same text can already come from two different routes. The separate service-key controls use the same preliminary room or parcel query for two different orders. SQLite queues the correct distinct keys. Both remaining qualifications therefore matter.
+
+### Would checking the amount suffice?
+
+For the immediate write, yes. Run `node --test 04-bench/automatic/approval-amount.test.mjs`. The [test](approval-amount.test.mjs) removes the contract and adds a positive `approved` amount to `Approve`. The handler then starts with this check.
+
+```gamma
+if a.approved != amount { stay WaitingApproval(w) } else {
+  // The existing approval and send run here.
+}
+```
+
+The same accepted input now determines every field of the immediate payment. Change `!=` to `>` and two different amounts pass again. A refused input can still precede a different successful approval. And a caller who supplies a different amount has supplied a different input. The sample helper does not bind that field to a trusted order. The [original API](../exp2-payout/payout.gamma) remains unchanged.
+
+For this experiment even the *inputs* to the proof confirmation came from the program. The [prefix search](../../compiler/bin/model/exchange-search.mjs) prefers histories that have issued enough calls to match the replies. It tries up to four spellings assembled from the actual comparisons and joins, each at most 4,096 UTF-16 code units. The search can miss examples. Only the independent proof and a write reproduced through the store earn `determined`. No supplied example or policy is needed.
 
 ### Can two inputs give the same text?
 

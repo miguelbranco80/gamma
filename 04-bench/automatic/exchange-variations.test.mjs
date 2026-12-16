@@ -5,6 +5,7 @@ import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
+import { variationSearch } from "../../compiler/bin/model/exchange-variations.mjs";
 import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
 import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { invoke, stripped } from "./bare.mjs";
@@ -101,7 +102,8 @@ test("two valid later approvals can differ after the same handled refusal, check
   assert.equal(result.status,0,result.stderr);
   const {currentExchanges:r,currentExecutions} = JSON.parse(result.stdout).evidence;
   assert.equal(r.status,"analyzed",r.error);
-  const {machine} = await program(gamma,file);
+  const p = await program(gamma,file), {machine} = p;
+  const independent = variationSearch(p,r.bounds);
   const find = (event,later=true) => r.rows.find(row=>row.event===event && row.operation===payment && row.later===later);
   const changed = ["token.approver","token.epoch"];
   const broad = check(machine,find("Approve"),"repeatedCaller",["key",...changed,"token.req"]);
@@ -119,7 +121,23 @@ test("two valid later approvals can differ after the same handled refusal, check
   for (const pair of direct.pairs) for (const side of [pair.before,pair.after])
     assert.equal(side.anchor,side.inputs.length-1);
   for (const event of ["Checks.run_budget::Pass","Checks.run_compliance::Pass","Bank.bank_lookup::NotFound"]) {
-    const {before:a,after:b} = check(machine,find(event),"inputVariation",changed);
+    const row = find(event);
+    const from = event.endsWith("::NotFound") ? "inputVariation" : undefined;
+    const {before:a,after:b,queryDigest} = check(machine,row,from,changed);
+    // Both check replies now get a solved pair before variation runs.
+    // Require the original independent search too, from just one side.
+    if (!from) {
+      assert.ok(queryDigest);
+      let extra;
+      await independent.run({row},a,(x,y)=>{
+        const first = x.write.payload.token, second = y.write.payload.token;
+        return first.approver!==second.approver && first.epoch!==second.epoch;
+      },(before,after,q)=>{extra={before,after,...q};return true;});
+      assert.equal(extra.from,"inputVariation");
+      assert.deepEqual(extra.before.inputs[0],extra.after.inputs[0]);
+      assert.deepEqual(extra.before.answer,extra.after.answer);
+      for (const side of [extra.before,extra.after]) confirm(machine,row,side);
+    }
     assert.deepEqual(a.inputs[0],b.inputs[0]);
     assert.notEqual(a.write.payload.token.approver,b.write.payload.token.approver);
     assert.notEqual(a.write.payload.token.epoch,b.write.payload.token.epoch);
@@ -128,8 +146,9 @@ test("two valid later approvals can differ after the same handled refusal, check
       assert.deepEqual(s.others.find(c=>c.kind===payment).payload,s.write.payload);
   }
   const {explored,bounds} = r.variations;
-  assert.equal(explored.pairs,4);
-  assert.equal(explored.replays,8);
+  assert.equal(independent.summary().explored.pairs,2);
+  assert.equal(explored.pairs+independent.summary().explored.pairs,4);
+  assert.equal(explored.replays+independent.summary().explored.replays,8);
   for (const k of ["probes","decisions","replays"]) assert.ok(explored[k]<=bounds[k]);
 
   // If refusal closes the workflow, the suffix witness disappears.
