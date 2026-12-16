@@ -1122,6 +1122,16 @@ Across 22 programs, the [independent inventory](evaluation-audit.mjs) found two 
 
 In the [negative control](evaluation-snapshots.test.mjs), startup always returns four. Both versions accept a stored zero. Two divisions and a positive return type can still fail on that input. A guard on each division and a positive fallback close all three checks. This establishes neither that zero occurs on a given installation nor that the fallback is the public answer the owner wants.
 
+### Can a customer read a completed ticket?
+
+A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.
+
+[Try a read after commit](../../compiler/bin/model/view-replay.mjs). Starting from an unresolved view calculation, Gamma connects the saved inputs to incoming decisions and asks for a candidate path from startup. A read can fail the review only after a guarded path commits with the expected states, requests and settled claims, a second build raises the same error outside the transaction, and the state still exists. This distinguishes a read failure from an exception that rolled back the decision. The view may contain several calculations.
+
+Run `node --test 04-bench/automatic/view-replay.test.mjs`. The [tests](view-replay.test.mjs) submit and read all 1,001 quantities in two versions through the generated service. Only 411 failed. Changing 1,233 to 1,234 avoided the exception in all those runs. Other controls prevent that value from reaching storage, block creation with an executable rule, fail before commit or fail only on a second public view of a live instance.
+
+A failure blocks one-file inspection and release comparison. The search tries up to 48 paths of at most nine decisions each, with at most 256 actual decisions and eight SQLite replays. Simulated clocks and replies, direct decisions without deferred replay and one instance without local peers. A missed example leaves the question open. Old snapshots and migrations are separate.
+
 ### Can the solver find a failing input?
 
 Run `node --test 04-bench/automatic/expression-replay.test.mjs`. In [the weighing example](expression-replay.test.mjs), an ordinary sample of 40 decisions found no error. The [search](../../compiler/bin/model/source-prefix.mjs) chose an initial weight strictly between 12,000 and 12,346, a second value of 35,434 and a final submission of 34,567. The two submissions sum to 70,001. That opens the guard, then the divisor is zero. An independent run reproduced the failure, checked that the failed step rolled back and supplied another value that succeeded.

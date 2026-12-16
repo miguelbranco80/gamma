@@ -636,7 +636,7 @@ fn build(
         })
         .collect::<Vec<_>>();
     let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
-    let snapshots = fresh().snapshots(&context)
+    let snapshots = fresh().snapshots(&context, &plan.q)
         .unwrap_or_else(|e| format!(r#"{{"error":{}}}"#, string(&e)));
     let comparisons = plan.q.text_comparisons.iter()
         .map(|row| format!("[{}]", strings(row)))

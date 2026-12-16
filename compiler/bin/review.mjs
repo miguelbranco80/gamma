@@ -25,6 +25,7 @@ import { replyWindows } from "./model/reply-windows.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
+import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
@@ -167,6 +168,8 @@ async function inspect(name, file, observeWrite) {
   }
   const expressions = await expressionReplay(compiler, file, facts);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
+  const views = await viewReplay(compiler, file, facts);
+  if (views) report.evidence[name + "Views"] = views;
 }
 
 async function review(files, recover) {
@@ -393,6 +396,7 @@ async function review(files, recover) {
       e.recoveryEquations?.status === "disagreement" || e.recoveryRequestLimits?.status === "disagreement" ||
       failure || claimed ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
+      e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";

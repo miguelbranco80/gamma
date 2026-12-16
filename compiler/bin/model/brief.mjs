@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
@@ -357,6 +358,7 @@ function issues(r,e,add) {
   }
   for (const [name,label] of [["current","Candidate"],["previous","Previous"]]) {
     const prefix = r.files.length===2 ? label+" · " : "";
+    for (const line of viewFailureLines(e[name+"Views"]).slice(0,-1)) add(prefix+line);
     const checked = e[name+"Expressions"]?.firstFailure;
     if (checked) {
       const at = checked.from ? checked.from+" on "+checked.event : "init";

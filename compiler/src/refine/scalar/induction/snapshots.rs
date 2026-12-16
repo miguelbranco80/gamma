@@ -43,8 +43,16 @@ fn cases<'a>(
 }
 
 impl Plan<'_> {
-    pub(super) fn snapshots(mut self, context: &Shape) -> Check<String> {
+    pub(super) fn snapshots(mut self, context: &Shape, decisions: &super::Query) -> Check<String> {
         let p = self.p;
+        // Keep the proof independent. For bounded input generation only,
+        // allow this header to follow the decision header without reusing
+        // identifiers or assigning a different atom to the same literal.
+        if !p.views.is_empty() {
+            self.q.next = decisions.next;
+            self.q.variables.clone_from(&decisions.variables);
+            self.q.strings.clone_from(&decisions.strings);
+        }
         let payload = |n, tag: &str| {
             p.state_versions
                 .iter()
@@ -122,8 +130,9 @@ impl Plan<'_> {
             return Ok("null".into());
         }
         Ok(format!(
-            r#"{{"smt":{},"handlers":[{}],"gaps":[{}]}}"#,
+            r#"{{"smt":{},"strings":[{}],"handlers":[{}],"gaps":[{}]}}"#,
             string(&self.q.lines),
+            strings(&self.q.strings),
             self.rows.join(","),
             strings(&self.gaps.into_iter().collect::<Vec<_>>())
         ))
@@ -156,10 +165,13 @@ impl Plan<'_> {
         self.at(&env, "true", &label, arm.body, arm.target, 0);
         if !self.sites.is_empty() {
             self.rows.push(format!(
-                r#"{{"from":{},"event":{},"domain":{},"sites":[{}]}}"#,
+                r#"{{"from":{},"event":{},"domain":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"sites":[{}]}}"#,
                 string(arm.state),
                 string(arm.label),
                 string(&and(&domain)),
+                super::primitives(p, &inputs),
+                super::types(p, &inputs, true),
+                super::terms(&source),
                 self.sites.join(",")
             ));
         }

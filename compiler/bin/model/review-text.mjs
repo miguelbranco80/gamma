@@ -1,3 +1,4 @@
+import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
@@ -616,6 +617,14 @@ export function printReview(r, out) {
   for (const line of guardLines(e.guardDomain)) console.log(" ",line);
   printSourceReplay(e.sourceReplay?.change);
   printExpressions(e, both);
+  for (const name of ["current","previous"]) {
+    const views=e[name+"Views"];
+    if (!views) continue;
+    const label = both ? (name==="current" ? "Candidate · " : "Previous · ") : "";
+    for (const line of viewFailureLines(views)) console.log("  "+label+line);
+    if (views.status!=="failed") console.log("  "+label+"No confirmed view failure in "+
+      views.explored.reads+" reads. Safety remains open.",views.error??"");
+  }
   printDeclared(e.currentContract);
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
     for (const d of part?.diagnostics?.slice(0, 4) ?? []) {

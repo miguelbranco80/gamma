@@ -483,3 +483,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 414. [Changing the same input twice](2026-12-16-changing-the-same-input-twice.md) one substitution can change several pieces of an answer.
 415. [Two inputs in one label](2026-12-16-two-inputs-one-label.md) literal splits guide a search across an earlier direct copy.
 416. [Who owns the room?](2026-12-16-who-owns-the-room.md) two submissions make the same lookup and receive the same answer.
+417. [The order finished but the read failed](2026-12-16-the-order-finished-but-the-read-failed.md) a public calculation can fail after a successful commit.
