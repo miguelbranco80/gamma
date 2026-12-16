@@ -151,7 +151,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   let stale = restart?.claim && restart.redeliver[0];
   let round;
   const store = new SqliteGammaStore({
-    dbPath: dbPath("gamma"), bootId: restart ? "second" : "first", nowMs: () => now,
+    dbPath: dbPath("gamma"), bootId: restart?.repeated ? "third" : restart ? "second" : "first", nowMs: () => now,
     onTraceError: metadata.failed,
     onTrace({ eventKind, phase, stateTag, deferred, instanceId, nowMs }) {
       const { machine } = program(instanceId);

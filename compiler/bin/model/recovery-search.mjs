@@ -77,10 +77,10 @@ async function discover(p, samples, gaps) {
     equalityProbes: queue.slice(0, cursor).filter(({ path }) => path.at(-1)?.probe).length };
 }
 
-function crash(compiler, file, { peerFile, digest }, dir, target) {
+function crash(compiler, file, { peerFile, digest }, dir, target, restart) {
   const child = fileURLToPath(new URL("./recover-worker.mjs", import.meta.url));
   const result = spawnSync(process.execPath, ["--disable-warning=ExperimentalWarning", child], {
-    timeout: 30000, encoding: "utf8", input: JSON.stringify({ compiler, file, peerFile, digest, dir, target }),
+    timeout: 30000, encoding: "utf8", input: JSON.stringify({ compiler, file, peerFile, digest, dir, target, restart }),
   });
   if (result.error) throw result.error;
   requireThat(result.signal === "SIGKILL", result.stderr.trim() || "Worker did not die at the chosen crash point");
@@ -97,13 +97,17 @@ function copyImage(from, to) {
   }
 }
 
-async function recover(p, root, restart, gaps) {
+async function recover(p, root, restart, gaps, observe) {
   const queue = [[]], resumes = [], echoes = [], outcomes = [], tried = new Set();
   let checks = [], transportCopy, redelivered;
   async function trial(path, paths, seen, index) {
     const dir = join(root, "trial-" + index);
     copyImage(root, dir);
-    const run = session(p, { dir, restart, gaps });
+    // Optional bench observer. Keep the exact replay path and the
+    // worker's interruption index, including all earlier pump boundaries.
+    let boundary = 0;
+    const hit = observe && ((cut, info) => observe(cut, info, path, ++boundary, run));
+    const run = session(p, { dir, restart, gaps, hit });
     try {
       redelivered = run.start();
       await replay(run, path, alt => {
@@ -141,7 +145,7 @@ async function recover(p, root, restart, gaps) {
         else if (paths === resumes) outcome.resumed = true;
         else if (reason === "waiting" && !p.local && restart.cut === "after-write" &&
             path.length < bounds.recoveryDepth && uncertain.includes(restart.claim.kind + "::UncertainCrash")) {
-          for (const a of run.actions("resume", true)) if (a.event) resumes.push([...path, a]);
+          for (const a of run.actions(restart.repeated ? "resume-2" : "resume", true)) if (a.event) resumes.push([...path, a]);
         }
       } else for (const a of actions) paths.push([...path, a]);
       if (!path.length && restart.cut === "after-write") transportCopy = run.transportCopy();
@@ -163,6 +167,9 @@ async function recover(p, root, restart, gaps) {
   requireThat(!restart.redeliver.length || checks.length, "No redelivery was checked");
   return { prefixes, resumedPrefixes, echoPrefixes, checks, outcomes, transportCopy, redelivered };
 }
+
+// Also used by the repeated failure experiment.
+export { discover, crash, copyImage, recover };
 
 export async function experiment(compiler, file, report, peerFile) {
   const p = await load(compiler, file, false, peerFile);

@@ -10,6 +10,7 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { proveLoss } from "../../compiler/bin/model/loss-proof.mjs";
 import { gamma } from "./recovery-fixture.mjs";
+import { repeated, compare } from "./lost-twice.mjs";
 import { invoke, stripped } from "./bare.mjs";
 
 const app = stripped("04-bench/automatic/observatory.gamma");
@@ -241,10 +242,14 @@ test("two lost write replies and an intervening read reclaim preserve both compa
   assert.deepEqual([comparisons,checks],[91,218]);
 });
 
-test("one crash cannot exercise an overwrite that needs two crash handlers",async t=>{
-  const source = nested({read:late})
+function onlyCrashes(edits) {
+  return nested(edits)
     .replace("on Camera.expose::{TimedOut | UncertainCrash} => {",`on Camera.expose::TimedOut => enter NeedsReview
     on Camera.expose::UncertainCrash => {`);
+}
+
+test("one crash cannot exercise an overwrite that needs two crash handlers",async t=>{
+  const source = onlyCrashes({read:late});
   const dir = scratch(t), file = join(dir,"night.gamma");
   writeFileSync(file,source);
   const cli = invoke(dir,gamma,["review",file,"--recover","--json"]);
@@ -267,4 +272,112 @@ test("one crash cannot exercise an overwrite that needs two crash handlers",asyn
   const claims = await interrupted(t,machine);
   assert.equal(claims[0].payload.job.plate.serialNumber,"A");
   assert.equal(claims.find(c=>c.attemptId===6).payload.ticket.plate.serialNumber,"F");
+});
+
+async function experiment(t,source) {
+  const file = join(scratch(t),"night.gamma");
+  writeFileSync(file,source);
+  return repeated(file);
+}
+
+test("replay a second recipient commit and catch a query that changes only on the second restart",async t=>{
+  const r = await experiment(t,onlyCrashes({read:late}));
+  assert.equal(r.kills,2);
+  const [trial] = r.trials;
+  const {first,second,baseline,continuation,original,latest} = trial;
+  assert.deepEqual([first,second].map(c=>[c.claim.attemptId,c.now]),[[1,0],[4,3000]]);
+  assert.deepEqual(second.saved.writes.map(w=>[w.ordinary,w.idempotent]),[[2,1]]);
+  assert.deepEqual(second.trace.map(s=>s.event??s.send).filter(Boolean),[
+    "Camera.expose::UncertainCrash","Mount.align","Mount.align::Ready","Wake",
+    "Camera.inspect","Camera.inspect::Empty","Camera.expose",
+  ]);
+  assert.ok(trial.matched > 0);
+  assert.equal(trial.matched,continuation.outcomes.length);
+  const inspect = c=>c.rows.find(r=>r.operation==="Camera.inspect").sample;
+  assert.deepEqual(inspect(baseline).unmatched,[]);
+  for (const s of [original,latest]) {
+    const {unmatched} = inspect(s);
+    assert.equal(unmatched.length,1);
+    assert.equal(unmatched[0].field,"ticket.plate.serialNumber");
+    assert.equal(unmatched[0].value,trial.args.fallback);
+  }
+  const {stepIndex,outcomeIndex} = inspect(latest);
+  const trace = continuation.outcomes[outcomeIndex].trace;
+  assert.equal(trace[stepIndex].attemptId,6);
+  assert.equal(trace[stepIndex].atMs,6000);
+  assert.equal(trace[0].replyTo.attemptId,4);
+
+  const suspect = structuredClone(second);
+  suspect.trace[0].replyTo.claimGen++;
+  assert.throws(()=>compare(r,first,suspect,continuation),/Different or ambiguous/);
+  const stale = structuredClone(continuation);
+  for (const o of stale.outcomes) o.trace[0].replyTo.claimGen++;
+  const missing = compare(r,first,second,stale);
+  assert.equal(missing.matched,0);
+  assert.equal(missing.latest.observations,0);
+  assert.ok(missing.latest.unmatchedLoss);
+  const changed = structuredClone(continuation);
+  changed.outcomes[outcomeIndex].writes[0].ordinary++;
+  assert.throws(()=>compare(r,first,second,changed),/service record changed/);
+  const swapped = structuredClone(continuation);
+  const branch = swapped.outcomes[outcomeIndex].trace;
+  // Adapter and issuance agree, yet one proved projection changed.
+  const replacement = "violet";
+  branch[stepIndex].payload.ticket.band = replacement;
+  branch.find(t=>t.issued?.some(cmd=>cmd.attemptId===6)).issued[0].payload.ticket.band = replacement;
+  assert.throws(()=>compare(r,first,second,swapped),/equality disagrees/);
+});
+
+test("the nearest write can agree while the first original no longer does",async t=>{
+  const r = await experiment(t,onlyCrashes({retry:update}));
+  const [{original,latest,first,second}] = r.trials;
+  assert.notDeepEqual(first.claim.payload,second.claim.payload);
+  const inspect = c=>c.rows.find(r=>r.operation==="Camera.inspect").sample.unmatched;
+  assert.equal(inspect(original)[0].field,"ticket.plate.serialNumber");
+  assert.deepEqual(inspect(latest),[]);
+  const starting = "send Camera.expose(b.serial, hue, timeout: 2s)";
+  const double = app.replace(starting,starting+"\n      send Camera.expose(fallback, hue, timeout: 2s)");
+  const skipped = await experiment(t,double);
+  assert.ok(skipped.skipped.includes("Camera.expose concurrent"));
+  assert.deepEqual(skipped.trials,[]);
+});
+
+test("two real Payout worker deaths through the lookup and retry timer",async t=>{
+  const dir = scratch(t), file = join(dir,"payout.gamma");
+  for (const f of ["payout.gamma","approval.gamma"])
+    writeFileSync(join(dir,f),stripped("04-bench/exp2-payout/"+f));
+  const r = await repeated(file);
+  const trial = r.trials.find(t=>t.first.kind==="Bank.bank_payout");
+  const {first,second,continuation,original,latest} = trial;
+  assert.deepEqual([first.claim.attemptId,second.claim.attemptId],[3,5]);
+  assert.deepEqual(first.claim.payload,second.claim.payload);
+  assert.deepEqual(second.trace.map(s=>s.event??s.send).filter(Boolean),[
+    "Bank.bank_payout::UncertainCrash","Bank.bank_lookup","Bank.bank_lookup::NotFound","RetryNow","Bank.bank_payout",
+  ]);
+  assert.ok(trial.matched > 0);
+  assert.equal(trial.matched,continuation.outcomes.length);
+  assert.ok(continuation.outcomes.some(o=>o.trace.some(s=>s.send==="Bank.bank_payout" && s.attemptId===7)));
+  for (const side of [original,latest]) {
+    const row = side.rows.find(r=>r.operation==="Bank.bank_payout");
+    assert.equal(row.sample.bodyChanged,false);
+    assert.ok(row.fields.every(f=>f.equal.length > 0));
+  }
+});
+
+test("two interrupted writes in one local Writer batch retain the edit",async t=>{
+  const dir = scratch(t);
+  for (const f of ["indexer.gamma","publish.gamma","protocol.gamma"])
+    writeFileSync(join(dir,f),stripped("04-bench/exp5-publish/"+f));
+  const r = await repeated(join(dir,"indexer.gamma"));
+  const [{first,second,matched,original,latest}] = r.trials;
+  assert.equal(r.program,r.local.writer.program);
+  assert.equal(first.claim.instanceId,second.claim.instanceId);
+  assert.deepEqual([first.claim.attemptId,second.claim.attemptId],[2,5]);
+  assert.deepEqual(first.claim.payload.edit,second.claim.payload.edit);
+  assert.ok(matched > 0);
+  for (const s of [original,latest]) {
+    const row = s.rows.find(r=>r.operation==="Repository.apply");
+    assert.equal(row.sample.beforeReply,true);
+    assert.deepEqual(row.sample.unmatched.map(u=>u.field),["accept","observed"]);
+  }
 });

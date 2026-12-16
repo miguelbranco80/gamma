@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { requireThat } from "./load.mjs";
 import { load, session } from "./recovery.mjs";
 
-const { compiler, file, peerFile, digest, dir, target } = JSON.parse(readFileSync(0, "utf8"));
+const { compiler, file, peerFile, digest, dir, target, restart } = JSON.parse(readFileSync(0, "utf8"));
 const p = await load(compiler, file, false, peerFile);
 requireThat(p.digest === digest, "Program changed during replay");
 let index = 0;
 const run = session(p, {
-  dir,
+  dir, restart,
   hit(cut, info, before) {
     if (++index !== target.index) return;
     requireThat(cut === target.cut && info.kind === target.kind && info.state === target.state &&

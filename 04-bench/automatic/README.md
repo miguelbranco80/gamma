@@ -549,6 +549,7 @@ From the repository root, after the compiler build and with Z3, TLC and process 
 ```sh
 compiler/bin/gamma review 04-bench/automatic/observatory.gamma --recover
 node --test 04-bench/automatic/after-loss.test.mjs 04-bench/automatic/after-loss-audit.test.mjs
+mkdir -p gamma-reports
 node 04-bench/automatic/after-loss-corpus.mjs gamma-reports/after-loss
 ```
 
@@ -563,6 +564,25 @@ The checker remembers one arbitrary issued write. A stay can retain that attempt
 The [22 stripped entries](after-loss-corpus.mjs) gave 39 groups across 15 programs, 21 in later decisions. Grouping uses the original write route, the new route and whether the loss handler itself queued the request. Of 107 scalar destination fields, 70 have inductive equalities and 16 more have stable expressions. Another 19 hold before the next local reply. The two remaining fields varied in an actual restart. In Indexer, a different repository head changed both the observed revision and the decision to accept. The four edit fields stayed equal until the local answer. A separate two-caller execution advances to a different edit in the decision that issues that answer.
 
 Restart samples reached 31 groups. Two crash cases with overlapping work were left unattributed. The 577 observations count shared prefixes once per outcome. These counts cover only scalar projections, successful decisions, the same write route and reads of the same declared service. They establish no liveness, recipient semantics or general protection against duplicate effects.
+
+### What if the next write also loses its reply?
+
+The [two-interruption benchmark](lost-twice.mjs) runs separately from ordinary review. From the repository root with the release compiler, Node 24 and Z3, use a new directory for the corpus.
+
+```sh
+node 04-bench/automatic/lost-twice.mjs 04-bench/exp2-payout/payout.gamma
+node --test 04-bench/automatic/after-loss-audit.test.mjs
+mkdir -p gamma-reports
+node 04-bench/automatic/lost-twice.mjs --corpus gamma-reports/lost-twice
+```
+
+The bank records attempt 3. The worker dies. On a copy of those SQLite files the next owner handles the crash, asks the bank, gets a hypothetical negative answer, waits and sends attempt 5. That worker dies after the second commit. Another cold start can send attempt 7. Comparing 7 to both 3 and 5 matters. If the first retry changed the key, the nearest two requests can agree on the wrong value.
+
+Each interruption uses SIGKILL. The second process has to reproduce the exact selected checkpoint, including the trace and durable fingerprint. The first new write on the same route is eligible only after the corresponding crash handler and with one outstanding dispatch at both interruptions. This still says nothing about why the program wrote again. The clock is virtual and the recipient is simulated.
+
+The 22 stripped programs gave 28 kills in total. Six pairs in five programs reached 109 sampled continuations through both handlers. Checks covered 1,580 comparisons of bodies across boundaries and 957 request pairs. Counts include repeated prefixes and both choices of earlier write. No exercised equality failed. Indexer could change the observed revision and acceptance decision, as in the single-loss run.
+
+With `--json` on one program, `baseline` uses the one-kill `ordinary` outcomes. `latest` uses `continuation` after the second kill. `original` uses `second.trace` followed by that same continuation. The controls reproduce a changed nested lookup only on the second restart and reject mismatched service counts and changed fields.
 
 ### Does the reply data reach any decision or output?
 

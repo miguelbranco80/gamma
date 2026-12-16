@@ -10,4 +10,6 @@ The publisher forced a qualification. A Writer can start on the next edit in the
 
 The [observatory](../04-bench/automatic/observatory.gamma) waits for another service and a timer before reading. Changing the read sent it looking for F after exposing X. In a small independent camera database that exposed X twice. Changing the camera's own SQL lookup had the same effect with untouched, verified Gamma. Reading the band instead of the plate even gave a provable equality with the wrong field.
 
+A [second worker death](../04-bench/automatic/lost-twice.mjs) changed the interpretation of a clean sample. One deliberate edit switched a nested identifier only after two crash handlers. The first restart always looked correct. The source check had already left the field open. Killing the next worker after its write showed the change. Another edit changed the first retry itself. Every later query matched the nearest write and disagreed with the original.
+
 We can show the exact mapping and a changed value. The camera still owns the meaning of a ticket. [Measurements and controls](../04-bench/automatic/README.md#what-survives-an-intervening-decision) keep those questions separate.
