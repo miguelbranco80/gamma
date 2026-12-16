@@ -173,6 +173,12 @@ node 04-bench/automatic/public-audit.mjs "$out/programs"
 
 Across 12 programs with public answers the check compared 57,648 values on 40,940 snapshots. Of 29 public paths there were 73 mapped state and path combinations and 56 left open. [Changing each reachable answer](public-audit.mjs), including individual cases of one returned result, produced 84 disagreements in 84 attempts. Four publisher edits also failed against the unchanged model, including swapping a conflict for a success. Regenerating both sides from the same wrong rule can still make them agree.
 
+### Do the counters actually match?
+
+In the payout example, replacing `attempts + 1` with `attempts + 2` can leave the same state, request and public result on the first retry. The [counter comparison](../../compiler/bin/model/saved-counters.mjs) checks the saved value on each decision, including replay within one transaction. On the first `RetryNow` it now sees three attempts where the graph expects two.
+
+The [tests](saved-counters.test.mjs) exercise exact counts, upper buckets and unknown values. A top bucket of five admits all counts from five upwards. An unknown count cannot rule out a path, and the review counts such samples separately. All fields must agree on a common possible vertex. In the 22-program run only the parallel payout used this projection, with 220 exact comparisons among 8,544 decisions. Run `node --test 04-bench/automatic/saved-counters.test.mjs`.
+
 ### Does the saved answer still control a later decision?
 
 Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-replies.test.mjs`. In [the archive](saved-replies.test.mjs) a service returns two flags. The code saves one, then a caller asks to finish. The ordinary graph has the same six states, eight steps and one fairness group as the model with a policy observing this flag. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) follows a field through the saved value and later decision. It needs no contract to distinguish the two answers.

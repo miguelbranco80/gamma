@@ -2,6 +2,7 @@
 // analysis is not imported and its list of sends is never used as an oracle.
 import assert from "node:assert/strict";
 import { answers } from "./public-answers.mjs";
+import { counters } from "./saved-counters.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -292,6 +293,7 @@ function snapshot(vars, fields, sends) {
 export function graph(input, limits) {
   const counts = summary(input, limits);
   const { vars, tags, terminal, steps, multi, domain, published, checkQueue, roots, paths } = model(input);
+  const numbers = counters(input, vars);
   assert.equal(paths, counts.initialPaths, "TLA+ initial paths");
   assert.equal(roots.size, counts.initialStates, "TLA+ initial states");
   const nodes = new Map(), arcs = [], initial = [], stutters = [];
@@ -340,7 +342,8 @@ export function graph(input, limits) {
       initial.push({ fp, label: roots.get(key) });
       assert.ok(roots.delete(key), "unexpected initial state or initial outbox");
     }
-    nodes.set(fp, { fp, tag, pending, replay: replay === "TRUE", deferred, bits, ...published.project(tag, fields) });
+    nodes.set(fp, { fp, tag, pending, replay: replay === "TRUE", deferred, bits,
+      numbers: numbers.project(fields), ...published.project(tag, fields) });
   }
   assert.equal(nodes.size, counts.states, "DOT state count");
   assert.equal(arcs.length, counts.edges, "DOT edge count");
@@ -388,5 +391,5 @@ export function graph(input, limits) {
   const replies = sorted(new Set([...steps.values()].filter(s => s.reply).map(s => s.event)));
   assert.ok(operations.length <= limits.operations && edges.length * operations.length <= limits.edgeChecks,
     "request certificates outside checker limits");
-  return { starts, operations, replies, vertices, outgoing, edges, answers: published };
+  return { starts, operations, replies, vertices, outgoing, edges, answers: published, counters: numbers.cells };
 }
