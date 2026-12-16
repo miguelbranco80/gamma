@@ -51,6 +51,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Learn from code without a handwritten claim.** [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. Keep missing claims fatal for normal verification. Add a distinct way to ask for derived information with explicit coverage and evidence.
+
 - [ ] **Does adding an owner policy preserve behavior on a new program?** The [five shipped policies](scripts/policy-graphs.mjs) have explicit maps back to the ordinary graphs. CI checks every history and outgoing choice in those models. The general CLI needs a mapping when an observation splits one action, changes which data is kept, or intentionally makes an open decision precise. A mistake shared by both translations can still pass.
 
 - [x] **An unused clock doubles the reachable graph (`aa58829`).** [Compare the archives](04-bench/compare-clocks.mjs) before and after dropping the unused variable, action and fairness assumption.

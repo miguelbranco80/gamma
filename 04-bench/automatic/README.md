@@ -1,0 +1,31 @@
+# What can Gamma check on its own?
+
+How much can a maintainer learn about an unfamiliar program with just the executable source? The reference point is `5a59ac6`. Four kinds of information have different costs.
+
+| Input | Question | Example of a limit |
+| --- | --- | --- |
+| Implementation alone | Can a reply be ignored, a timer disappear, a resource leak or work stall? How many sends can one run request? | Counting requests tells us nothing about what the recipient applied. |
+| Language semantics | Which request owns this reply? Which value did we authorize? | Equal strings can stand for unrelated resources. |
+| A service's reusable promises | What follows if that recipient remembers an operation key? | A declaration cannot make a remote write atomic. |
+| Previous implementation | Can a client tell the two versions apart? | An intentional change is also a difference. |
+
+Track restart and redelivery separately. Test the host and recipient as well as the decision code. An independent example that observes two durable writes is stronger evidence than two outgoing calls. Report observed changes separately from violations. An inconclusive check and an unsupported program both need visible results. A successful run over a finite model only covers that model.
+
+For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. User-supplied requirements still belong in the ordinary verification job.
+
+## Starting line
+
+[bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.
+
+From the repository root with Git, tar, Node 24 and Rust as in the [compiler instructions](../../compiler/README.md), reproduce against a clean historical tree. The compiler has no external Rust dependencies. No TLC install is needed for this baseline.
+
+```sh
+scratch=$(mktemp -d)
+mkdir "$scratch/base"
+git archive 5a59ac6 | tar -x -C "$scratch/base"
+cargo build --locked --release --manifest-path "$scratch/base/compiler/Cargo.toml"
+GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/bare.mjs \
+  "$scratch/bare" "$scratch/base/compiler/target/release/gamma"
+```
+
+`$scratch/bare/baseline.json` contains the stripped source hashes and individual diagnostics. The list is fixed for this experiment. The text transformation is specific to these examples and checks for unremoved contract blocks and lost public views.
