@@ -5,6 +5,37 @@
 use super::{and, ensure, json, kind, to_camel, Check, Env, Kind, Query, Value};
 use crate::ast::*;
 use std::collections::BTreeSet;
+use std::fmt::Write;
+
+impl Query {
+    // Text atoms are integers. The partial function below contains genuine
+    // concatenation as one interpretation, including JS length failure.
+    // Never assume success, regroup joins, or equate different boundaries.
+    pub(super) fn guard_append(&mut self, x: String, y: String, ok: String) -> Check<Value> {
+        ensure(self.text_joins.len() < 32, "Guard text budget exhausted")?;
+        if self.text_joins.is_empty() {
+            self.lines
+                .push_str("(declare-fun appendText (Int Int) Int)\n(declare-fun fitsText (Int Int) Bool)\n");
+        }
+        let result = self.value(
+            Kind::Text,
+            format!("(appendText {x} {y})"),
+            format!("(and {ok} (fitsText {x} {y}))"),
+        );
+        // For two successful joins with the same prefix (or suffix),
+        // equality of outputs implies equality of the other two operands.
+        for [term, a, b] in &self.text_joins {
+            writeln!(
+                self.lines,
+                "(assert (=> (and (fitsText {x} {y}) (fitsText {a} {b}) (= {term} {})) (= (= {x} {a}) (= {y} {b}))))",
+                result.term
+            )
+            .unwrap();
+        }
+        self.text_joins.push([result.term.clone(), x, y]);
+        Ok(result)
+    }
+}
 
 struct Inputs<'a> {
     p: &'a Program,
@@ -142,6 +173,7 @@ fn bind(env: &mut Env, name: &str, parts: &Env) -> Check<()> {
 pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option<&str>) -> Check<String> {
     let mut q = Query {
         validators: true,
+        guard_joins: true,
         ..Query::default()
     };
     let mut shared = Env::new();
@@ -167,10 +199,16 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
         "(set-option :produce-models true)\n{}(assert {base})\n(define-fun oldAccepts () Bool {before})\n(define-fun newAccepts () Bool {after})\n",
         q.lines
     );
+    let joins = q
+        .text_joins
+        .iter()
+        .map(|parts| format!("[{}]", json::strings(parts)))
+        .collect::<Vec<_>>();
     Ok(format!(
-        r#"{{"variables":[{}],"strings":[{}],"smt":{}}}"#,
+        r#"{{"variables":[{}],"strings":[{}],"joins":[{}],"smt":{}}}"#,
         q.variables.join(","),
         json::strings(&q.strings),
+        joins.join(","),
         json::string(&text)
     ))
 }

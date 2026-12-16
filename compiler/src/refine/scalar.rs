@@ -93,6 +93,8 @@ struct Query {
     // Only the dedicated acceptance check follows helper calls inside
     // refinement predicates, including their own boundary checks.
     validators: bool,
+    // The release guard proof alone models partial text operations.
+    guard_joins: bool,
     lines: String,
     variables: Vec<String>,
     strings: Vec<String>,
@@ -349,6 +351,7 @@ impl Query {
                 format!("(or {x} {y})"),
                 format!("(and {} (=> (not {x}) {}))", a.ok, b.ok),
             ),
+            "+" if self.guard_joins && a.kind == Kind::Text => self.guard_append(x, y, ok)?,
             "+" | "-" | "*" if a.kind == num => self.value(num, format!("({op} {x} {y})"), ok),
             "<" | "<=" | ">" | ">=" if a.kind == num => self.value(test, format!("({op} {x} {y})"), ok),
             "/" if a.kind == num => {
