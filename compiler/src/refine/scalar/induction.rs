@@ -11,6 +11,7 @@ mod snapshots;
 mod text;
 mod variants;
 mod validators;
+mod words;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
     ast::*,
@@ -153,6 +154,7 @@ fn name(e: &Expr) -> Option<String> {
 #[derive(Clone, Copy)]
 enum Projection {
     Standard,
+    Witnesses,
     Views,
     Receipts,
 }
@@ -171,6 +173,7 @@ struct Plan<'a> {
     projections: usize,
     nesting: usize,
     text: Option<text::Text>,
+    word_tests: Vec<String>,
 }
 
 impl<'a> Plan<'a> {
@@ -195,6 +198,7 @@ impl<'a> Plan<'a> {
             projections: 0,
             nesting: 0,
             text: None,
+            word_tests: vec![],
         }
     }
 }
@@ -338,10 +342,22 @@ impl Plan<'_> {
     // bindings after the scope. An unconstrained bit admits either arm.
     fn steps(&mut self, route: &mut Route, steps: &[Step], guard: &str) -> Check<()> {
         for step in steps {
+            let joins = self.q.text_joins.len();
             self.evaluate_step(route, step, guard);
             match step {
                 Step::Let { name, value, .. } => {
-                    let new = self.value(name, &route.env, value);
+                    let mut new = self.value(name, &route.env, value);
+                    // A Boolean local may hold the guard. Use prior joins
+                    // only as a hint to retry an opaque binding in its own
+                    // scope. Never export a synthetic string identity.
+                    if matches!(self.projection, Projection::Witnesses)
+                        && new.is_empty()
+                        && self.q.text_joins.len() > joins
+                    {
+                        if let Some(bit) = self.decision_test(&route.env, value) {
+                            new.insert((*name).into(), bit);
+                        }
+                    }
                     clear(&mut route.env, name);
                     route.env.extend(new);
                 }
@@ -470,7 +486,7 @@ impl Plan<'_> {
             Exit::Branch { cond, yes, no } => {
                 self.evaluate_condition(&r, cond);
                 let mut a = r.clone();
-                if let Some(v) = self.scalar(&r.env, cond).filter(|v| v.kind == Kind::Boolean) {
+                if let Some(v) = self.decision_test(&r.env, cond) {
                     // A successful decision used this Boolean. Do not
                     // assume any additional validator ruled out a path.
                     a.tests.push(v.term.clone());
@@ -535,7 +551,7 @@ impl Plan<'_> {
         }
         inputs.insert("now".to_string(), "Instant".to_string());
         bindings.push(("now".into(), "now"));
-        let (env, domain) = self.vars(&inputs)?;
+        let (env, mut domain) = self.vars(&inputs)?;
         for (source, binding) in &bindings {
             clear(&mut route.env, binding);
             route.env.extend(copy(&env, source, binding));
@@ -543,7 +559,9 @@ impl Plan<'_> {
         let mut routes = vec![];
         self.sites.clear();
         let valid = self.validated(&inputs, &env);
+        let start = self.word_tests.len();
         self.walk(&mut routes, route, d)?;
+        domain.extend_from_slice(&self.word_tests[start..]);
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
             r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"ambient":{}}}"#,
@@ -554,7 +572,7 @@ impl Plan<'_> {
 }
 
 pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
-    witness_plan(module, label, &BTreeMap::new())
+    build(module, label, &BTreeMap::new(), Projection::Standard)
 }
 
 pub(crate) fn witness_plan(
@@ -562,7 +580,7 @@ pub(crate) fn witness_plan(
     label: &str,
     results: &BTreeMap<String, Vec<String>>,
 ) -> Check<String> {
-    build(module, label, results, Projection::Standard)
+    build(module, label, results, Projection::Witnesses)
 }
 
 pub(crate) fn observation_plan(module: &Module, label: &str) -> Check<String> {

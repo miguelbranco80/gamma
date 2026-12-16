@@ -107,7 +107,8 @@ struct Query {
     // (result, left, right) of each typed string concatenation. The
     // exchange proof can add cancellation without changing scalar proofs.
     text_joins: Vec<[String; 3]>,
-    // Only hints for proposing inputs. A comparison can run on either arm.
+    // Typed operands, never an assertion that a comparison ran or held.
+    // Witness proofs can restrict fresh joins. Replay uses these as hints.
     text_comparisons: Vec<[String; 2]>,
     inputs: Vec<String>,
     domains: Vec<String>,

@@ -450,6 +450,8 @@ Each bound in the [Lean checks](bounds/README.md) must cover every possible star
 
 Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/witness-results.test.mjs` with the release compiler, Node 24, TLC and Z3. The [desk](witness-source.test.mjs) always reaches `Done`. It rejects a request only when `x < 5 && x > 7`. The model can choose that result. The source rules it out. Replace `&&` with `||` and SQLite demonstrates both outcomes. A different result that prints the same public answer can also keep the witness open.
 
+A [word guard](../../compiler/src/refine/scalar/induction/words.rs) can make one result impossible. No `x` spells `"ab"` when repeated twice. Two independent fields can. The same check applies if a helper takes the two arguments or a Boolean local names the decision. The [tests](witness-results.test.mjs) split literals at every UTF-16 boundary including the middle of an emoji, add a value outside the literal, and check the resulting set of committed answers. The [controls](witness-source.test.mjs) also exercise the same event twice with different inputs and a solver interrupted during the final proof. No exclusion follows from a failed search for example inputs.
+
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
 ### Can the running program violate the invariant?

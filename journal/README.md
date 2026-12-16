@@ -500,3 +500,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 431. [Guards have an order](2026-12-16-guards-have-an-order.md) a rejected order stopped a search before it could discover an accepted division by zero.
 432. [Which other payments are stuck?](2026-12-16-which-other-payments-are-stuck.md) infer odd amounts and other conditions that keep a caller from restarting the work.
 433. [Which execution actually failed?](2026-12-16-which-execution-actually-failed.md) distinguish a confirmed guard refusal from a calculation that fails on admitted data.
+434. [Can one word supply both halves?](2026-12-16-can-one-word-supply-both-halves.md) a committed answer needs one value per input within the decision.

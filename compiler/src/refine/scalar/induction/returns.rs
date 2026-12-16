@@ -76,7 +76,7 @@ impl Plan<'_> {
                 else_expr,
                 ..
             } => {
-                let bit = self.scalar(env, cond).filter(|v| v.kind == Kind::Boolean);
+                let bit = self.decision_test(env, cond);
                 if bit.is_none() {
                     self.gaps
                         .insert(format!("Either result branch at L{}", cond.line()));

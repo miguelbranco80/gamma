@@ -234,13 +234,19 @@ test("a second incoming route or an opaque helper keeps a constructor open", asy
   const [active] = json(["verify","active.gamma"],0).witnesses;
   assert.equal(active.sourceCheck.status,"not-excluded");
   await decisions(join(dir,"active.gamma"),[[4,"Accept","yes","Check"],[4,"Reject","no","Stop"]]);
-  save("opaque.gamma",desk.replaceAll("x: Int","x: String").replace("x < 5 && x > 7",'"p:" + x == "p:odd"'));
+  const words = desk.replaceAll("x: Int","x: String");
+  save("prefix.gamma",words.replace("x < 5 && x > 7",'"p:" + x == "p:odd"'));
+  const [prefix] = json(["verify","prefix.gamma"],0).witnesses;
+  assert.equal(prefix.sourceCheck.status,"not-excluded");
+  assert.deepEqual(prefix.sourceCheck.excludedResults,[]);
+  await decisions(join(dir,"prefix.gamma"),[["odd","Reject","no"],["other","Accept","yes"]]);
+  save("opaque.gamma",words.replace("x < 5 && x > 7",'"p:" + x == x + "p:"'));
   const [open] = json(["verify","opaque.gamma","--out","opaque"],0).witnesses;
   const evidence = JSON.parse(read(join(dir,"opaque","witness-states.json")));
   assert.ok(evidence.gaps.some(g=>g.includes("Either result branch")));
   assert.equal(open.sourceCheck.status,"not-excluded");
   assert.deepEqual(open.sourceCheck.excludedResults,[]);
-  await decisions(join(dir,"opaque.gamma"),[["odd","Reject","no"],["other","Accept","yes"]]);
+  await decisions(join(dir,"opaque.gamma"),[["p:","Reject","no"],["other","Accept","yes"]]);
 });
 
 test("missing solver stays optional, ordinary TLC and --automatic do not start the helper", t => {
@@ -256,4 +262,111 @@ test("missing solver stays optional, ordinary TLC and --automatic do not start t
   assert.equal(json(["verify","b.gamma"],0,env).status,"bounded");
   assert.equal(json(["verify","a.gamma","--automatic"],0,env).status,"analyzed");
   assert.equal(existsSync(join(dir,"entered")),false);
+});
+
+const label = guard => desk.replaceAll("x: Int","x: String").replace("x < 5 && x > 7",guard);
+
+test("a word equation can exclude a model violation without changing the TLC verdict", async t => {
+  const { save, dir, json } = fixture(t);
+  const source = label('x + "@" + x == "x@y"').replace('witness negative: view(v1) == "no"',
+    'invariant accepted: always (view(v1) == "yes")');
+  save("label.gamma",source);
+  const report = json(["verify","label.gamma","--out","label"],1);
+  assert.equal(report.status,"counterexample");
+  const [{sourceCheck,execution}] = report.claims;
+  assert.equal(sourceCheck.status,"all-excluded");
+  assert.deepEqual(sourceCheck.excludedResults,["Done.Reject"]);
+  assert.equal(execution.status,"unreplayed");
+  const proof = read(join(dir,"label","witness-states.smt2"));
+  assert.equal(createHash("sha256").update(proof).digest("hex"),sourceCheck.certificate);
+  const solve = input => {
+    const r = spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"});
+    assert.equal(r.status,0,r.stderr);
+    return r.stdout.trim().split(/\r?\n/);
+  };
+  assert.deepEqual(solve(proof),["sat","unsat"]);
+  // Change only the final UTF-16 unit of the literal from y to x.
+  assert.deepEqual(solve(proof.replace("(seq.unit 121)","(seq.unit 120)")),["sat","sat"]);
+  save("match.gamma",source.replace("x@y","x@x"));
+  const [match] = json(["verify","match.gamma"],1).claims;
+  assert.equal(match.sourceCheck.status,"not-excluded");
+  assert.equal(match.execution.status,"replayed");
+  await decisions(join(dir,"match.gamma"),[["x","Reject","no"],["y","Accept","yes"]]);
+});
+
+test("consecutive uses of one handler can supply different words", async t => {
+  const { save, dir, json } = fixture(t);
+  save("reuse.gamma",`module Reuse
+version 1
+event { Add(String) }
+states v1 { Collect(String) terminal Hit terminal Impossible }
+machine Reuse() {
+  init() => enter Collect("")
+  state Collect(last) {
+    on Add(next) => {
+      let odd = next + next == "abc"
+      if last == "a" && last + next == "ab" { enter Hit }
+      else { if odd || last + last == "ab" { enter Impossible } else { enter Collect(next) } }
+    }
+  }
+}
+contract { witness pair: in Hit witness odd: in Impossible }`);
+  const [hit,odd] = json(["verify","reuse.gamma"],1).witnesses;
+  assert.equal(hit.sourceCheck.status,"not-excluded");
+  assert.equal(odd.status,"refuted");
+  assert.deepEqual(odd.sourceCheck.excludedStates,["Impossible"]);
+  const { bindings:{reuseMachine:m} } = await compile(gamma,join(dir,"reuse.gamma"));
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"next",nowMs:()=>0});
+  t.after(()=>db.close());
+  db.createInstance(m,"key",{});
+  for (const [payload,tag] of [["a","Collect"],["b","Hit"]]) {
+    assert.ok(db.dispatchEvent(m,"key",{kind:"Add",payload}).accepted);
+    assert.equal(db.getState("key").state.tag,tag);
+  }
+});
+
+test("two equations share a helper argument only if the caller passed the same input", async t => {
+  const { save, dir, json } = fixture(t);
+  const source = label('x + x == "aa" && y + y == "bb"')
+    .replaceAll("x: String","x: String, y: String").replace("never(x)","never(x,x)");
+  save("same.gamma",source);
+  const [same] = json(["verify","same.gamma"],1).witnesses;
+  assert.equal(same.sourceCheck.status,"refuted");
+  save("different.gamma",source.replace("never(x,x)","never(x,y)"));
+  const [different] = json(["verify","different.gamma"],0).witnesses;
+  assert.equal(different.sourceCheck.status,"not-excluded");
+  const { bindings:{resultDeskMachine:m} } = await compile(gamma,join(dir,"different.gamma"));
+  const db = new SqliteGammaStore({dbPath:":memory:",bootId:"separate",nowMs:()=>0});
+  t.after(()=>db.close());
+  db.createInstance(m,"key",{x:"a",y:"b"});
+  assert.equal(db.getState("key").state.value.tag,"Reject");
+});
+
+test("unknown pieces, oversized targets and incomplete certificates leave the word witness open", t => {
+  const { save, dir, json } = fixture(t);
+  save("unknown.gamma",label('choose(x) + choose(x) == "ab"').replace("fn never",
+    'fn choose(x:String) -> String { if x == "b" { "b" } else { "a" } }\nfn never'));
+  const [unknown] = json(["verify","unknown.gamma"],0).witnesses;
+  assert.equal(unknown.sourceCheck.status,"not-excluded");
+  save("long.gamma",label('x + x == "'+"a".repeat(129)+'"'));
+  const [long] = json(["verify","long.gamma"],0).witnesses;
+  assert.equal(long.sourceCheck.status,"not-excluded");
+  assert.equal(long.execution.status,"unreplayed");
+  // Even if candidate checks succeeded, the complete all-step recheck
+  // must finish before an impossible word can exclude a result.
+  save("z3",`#!/bin/sh
+PATH="\${PATH#*:}"
+if [ "$1" = "--version" ]; then exec z3 "$@"; fi
+input=$(cat)
+case "$input" in
+  *"Can init or any step break"*) echo > interrupted; echo sat; echo timeout ;;
+  *) printf '%s\\n' "$input" | z3 "$@" ;;
+esac
+`,0o755);
+  save("short.gamma",label('x + x == "abc"'));
+  const env = {...process.env,PATH:dir+":"+process.env.PATH};
+  const [short] = json(["verify","short.gamma"],0,env).witnesses;
+  assert.ok(existsSync(join(dir,"interrupted")));
+  assert.equal(short.sourceCheck.status,"unavailable");
+  assert.equal(short.execution.status,"unreplayed");
 });
