@@ -19,6 +19,7 @@ import { printTimeoutLoops } from "./timeout-loops.mjs";
 import { printRecurrence } from "./recurrence.mjs";
 import { printGuards } from "./guard-review.mjs";
 import { printAnswers } from "./answer-text.mjs";
+import { printReceiptPaths } from "./receipt-paths.mjs";
 import { printWriteOutcomes } from "./write-outcomes.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
@@ -537,12 +538,15 @@ function candidateExamples(e, both) {
   printTicketQuestions(e.currentExecutions, e.ticketRecovery);
   printMatchingExamples(e.currentExecutions,value);
   const pairs = e.currentExecutions?.authorityPairs;
+  if (e.receiptPaths?.status === "unverified")
+    console.log("  Could not replay the receipt comparison.", e.receiptPaths.error);
   if (both) {
     const counts = [
       [e.orders?.differences.length, "order differences"],
       [e.repeatedCallers?.witnesses.length, "repeated submissions"],
       [e.writeOutcomes?.callers.length, "examples of callers retiring requests"],
       [e.writeOutcomes?.answers.length, "matching terminal answers"],
+      [e.receiptPaths?.samples.filter(s => s.difference).length, "receipt differences"],
       [pairs?.pairs.length, "same-answer comparisons"],
       [pairs?.crossedFields?.length, "crossed fields"],
     ].filter(([n]) => n);
@@ -557,6 +561,7 @@ function candidateExamples(e, both) {
   printAnswers(e.currentAnswers,value);
   printRepeatedCallers(e.repeatedCallers);
   printWriteOutcomes(e.writeOutcomes,value);
+  printReceiptPaths(e.receiptPaths,value);
   printPairs(pairs);
 }
 

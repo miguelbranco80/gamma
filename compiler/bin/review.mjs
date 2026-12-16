@@ -33,6 +33,7 @@ import { lossLookups } from "./model/lost-replies.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
+import { receiptPaths } from "./model/receipt-paths.mjs";
 import { writeSeeds, writeOutcomes } from "./model/write-outcomes.mjs";
 import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
@@ -156,6 +157,7 @@ async function review(files, recover) {
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);
+    e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes);
     e.writeOutcomes = await writeOutcomes(compiler,candidate,e.currentExecutions.program.digest,writes);
   }
   report.connections = connections(e.current);
@@ -275,7 +277,7 @@ async function review(files, recover) {
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
-      || e.afterLoss?.samples?.status === "unverified") return "unverified";
+      || e.receiptPaths?.status === "unverified" || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   if (!both) return "analyzed";

@@ -85,6 +85,16 @@ The short message favors a field that must differ, or a changing field alongside
 
 [Independent trials](answer-oracle.test.mjs) reverse simultaneous deliveries of the same method, change state through stay and re-entry and alter an earlier request in a script. Each actual handoff has to match its own attempt. These runs use one fresh worker with bounded steps and no migration or deferred remote replies.
 
+### Can a recovered receipt change the answer?
+
+Run `node --test 04-bench/automatic/receipt-paths.test.mjs` after building the compiler, with Node 24, Z3 and TLC. For a complete example, [prepare the locker programs](../auto-holdout/field/README.md#reproduce) and run `compiler/bin/gamma review "$out/pickup/p14.gamma"` from the root.
+
+Two [independent SQLite runs](../../compiler/bin/model/receipt-run.mjs) must agree on the prefix, recorded request and typed reply payload. Deliver it immediately. Then try a timeout at the adapter deadline followed by a single read on the same service. Every lookup argument must match exactly one distinct whole write argument by type and value. One reply tag on each route must carry the shared type. Observe the inputs that reached generated code. Compare published views or the terminal result exposed in their absence. Returned task results are included as well.
+
+The [locker](../auto-holdout/field/README.md#two-routes-for-a-single-receipt) says Opened on both paths. One version shows the slip number on a direct reply and the lease number after recovery. Changing only the slip changes only the first answer. Both routes use a simulated reply. A separate [recipient](receipt-paths.test.mjs) stores and retrieves a real receipt in a small desk application.
+
+See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths.mjs) considers up to 18 prefixes of 12 inputs, 32 candidate reply tags per operation, eight payloads per type, 128 proposals and 12 replays. It varies a field independently when the same type could fill several slots. Clocks differ between paths. No claim that the recipient owes that answer, that the lookup uses the right business key, or that matching samples establish general equivalence.
+
 ### Which fields still agree on a cold restart?
 
 Run `node --test 04-bench/automatic/answer-recovery.test.mjs` and `compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover`. The [Writer](../exp4-payments/writer.gamma) finishes only when the operation and posting agree with the entry sent to storage. The caller and Writer both use attempt one. A claim needs the right participant, instance, attempt and generation. The [replay](../../compiler/bin/model/answer-recovery.mjs) checks the build, the request bodies and [which answer SQLite committed](#which-reply-did-sqlite-commit) before adding examples. Separate branches after the kill never share claims or states.

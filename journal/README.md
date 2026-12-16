@@ -417,3 +417,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 348. [A different song, the same state](2026-12-16-a-different-song.md) a second reading settled five open comparisons at the radio desk.
 349. [Would both orders fail the same way?](2026-12-16-same-first-error.md) two calculations can each fail and still be safely reordered.
 350. [The timeout keeps working](2026-12-16-the-timeout-keeps-working.md) even a worker that always wakes up on time can keep doing the same job.
+351. [One receipt, two answers](2026-12-16-one-receipt-two-answers.md) a direct reply and a matching lookup both opened the locker but printed different information.
