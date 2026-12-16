@@ -78,11 +78,15 @@ function query(path, plan, bounds) {
         const written = path[i - 1].r.updates[k];
         if (written !== undefined) clauses.push(equal(local(x), rename(written, i - 1)));
       } else {
-        variables.push({ id: local(x), field: i + ":" + k, type: scalar(h.shape[k]) });
+        variables.push({ id: local(x), field: i + ":" + k, type: scalar(h.shape[k] ?? h.slots?.[k]) });
       }
     }
   }
-  return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate) };
+  // Prefer a small witness when a routine error and a safe-integer
+  // overflow both satisfy the target. Full-domain checks remain first.
+  const small = variables.filter(v => v.type === "number" && !v.field.endsWith(":now"))
+    .map(({ id }) => "(<= (- 1000000) " + id + " 1000000)");
+  return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate), small: and(small) };
 }
 
 function solve(script, bounds) {
@@ -105,16 +109,20 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits) {
   const queries = paths.map(p => query(p, plan, bounds));
   // Prefer the same clock on adjacent non-timer steps when possible.
   const body = queries.map(q => "(push 1)\n(assert " + q.test + ")\n(check-sat)\n" +
-    "(assert " + q.immediate + ")\n(check-sat)\n(pop 1)\n").join("");
+    "(push 1)\n(assert " + q.immediate + ")\n(check-sat)\n" +
+    "(assert " + q.small + ")\n(check-sat)\n(pop 1)\n" +
+    "(assert " + q.small + ")\n(check-sat)\n(pop 1)\n").join("");
   const checks = solve(head.join("") + body, bounds).split("\n");
-  requireThat(checks.length === paths.length * 2 && checks.every(x => ["sat","unsat","unknown"].includes(x)),
+  requireThat(checks.length === paths.length * 4 && checks.every(x => ["sat","unsat","unknown"].includes(x)),
     "Incomplete prefix search");
   if (checks.includes("unknown")) gaps.add("unknown");
-  explored.satisfiable = paths.filter((_,i) => checks[2*i] === "sat").length;
+  explored.satisfiable = paths.filter((_,i) => checks[4*i] === "sat").length;
   for (const [i,q] of queries.entries()) {
-    if (checks[2*i] !== "sat") continue;
+    if (checks[4*i] !== "sat") continue;
     if (explored.assignments >= bounds.assignments) { gaps.add("assignments"); return; }
-    const test = checks[2*i + 1] === "sat" ? and([q.test, q.immediate]) : q.test;
+    const immediate = checks[4*i + 1] === "sat";
+    const small = checks[4*i + (immediate ? 2 : 3)] === "sat";
+    const test = and([q.test, immediate ? q.immediate : "true", small ? q.small : "true"]);
     const script = head.slice(0, q.path.length).join("") + "(assert " + test + ")\n(check-sat)\n" +
       "(get-value (" + q.variables.map(v => v.id).join(" ") + "))\n";
     const answer = solve(script, bounds);

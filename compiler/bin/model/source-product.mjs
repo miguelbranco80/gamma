@@ -33,13 +33,14 @@ function shared(a, b, translate, gaps) {
   const constraints = [old(a.domain), b.domain];
   for (const [key,x] of Object.entries(a.vars)) {
     if (saved(key)) continue;
-    if (b.vars[key] && b.shape[key] === a.shape[key]) constraints.push(eq(translate(x,a.shape[key]), b.vars[key]));
+    const type = a.shape[key] ?? a.slots?.[key];
+    if (b.vars[key] && type && type === (b.shape[key] ?? b.slots?.[key])) constraints.push(eq(translate(x,type), b.vars[key]));
     else gaps.add("input shapes");
   }
   const h = {
     from: pair(a.from,b.from), event: b.event,
     domain: and(constraints), valid: and([old(a.valid), b.valid]),
-    vars: { ...b.vars, ...side(a.vars) }, shape: b.shape, routes: [],
+    vars: { ...b.vars, ...side(a.vars) }, shape: b.shape, slots: b.slots, routes: [],
   };
   return h;
 }

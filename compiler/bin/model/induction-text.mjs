@@ -7,18 +7,24 @@ const stateField = k => k === "saved" || k.startsWith("saved.");
 const label = k => typeof k === "string" ? k.replace(/^saved\./, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
 const list = tags => tags.length < 2 ? tags.join("") : tags.slice(0, -1).join(", ") + " and " + tags.at(-1);
 
+const tagName = (s,b) => s.endsWith(".#isSome") ? b ? "Some" : "None" : b ? "Ok" : "Err";
+const tagTest = (a,b) => a.replace(/\.#is(Some|Ok)$/, "") + " is " + tagName(a,b);
+
 function describe(f) {
+  if (/\.#is(Some|Ok)$/.test(f.a)) return tagTest(label(f.a),f.b);
   const op = { "==": "equals", "!=": "differs from", "<=": "is at most", ">=": "is at least" }[f.op];
   if (f.op === "==" && String(f.a).startsWith("queued(")) return label(f.b) + " equals " + label(f.a);
   return label(f.a) + " " + op + " " + label(f.b);
 }
 
 const symbol = { "==": "=", "!=": "≠", "<=": "≤", ">=": "≥", "<": "<", ">": ">" };
-const input = (x, event) => typeof x === "string" ? x.replace(/^input(?=\.|$)/, () => event) : x;
+const input = (x, event) => typeof x === "string" ? x.replace(/^input(?=\.|$)/, () => event)
+  .replace(/\.#(Some|Ok|Err)(?=\.|$)/g, ".$1") : x;
 
 function predicate(f, event) {
   let a = input(f.a, event);
   const b = input(f.b, event);
+  if (/\.#is(Some|Ok)$/.test(a)) return tagTest(a,b);
   if (f.op === "or") return "(" + a + " or " + b + ")";
   if (f.op === "orNot") return "(" + a + " = false or " + b + " = false)";
   if (f.plus) a += " + " + input(f.plus, event);

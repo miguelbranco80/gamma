@@ -9,7 +9,12 @@ export function observed(vars, field) {
   const [role, ...path] = field.split(".");
   // A local request passes its sole argument as the subject.
   if (role === "sent" && vars.local) path.shift();
-  return path.reduce((x, k) => Object.hasOwn(x ?? {}, wireKey(k)) ? x[wireKey(k)] : undefined, vars[role]);
+  return path.reduce((x, k) => {
+    if (k === "#isSome") return x?.tag === "Some" ? true : x?.tag === "None" ? false : undefined;
+    if (k === "#isOk") return x?.tag === "Ok" ? true : x?.tag === "Err" ? false : undefined;
+    if (k.startsWith("#")) return x?.tag === k.slice(1) ? x.value : undefined;
+    return Object.hasOwn(x ?? {}, wireKey(k)) ? x[wireKey(k)] : undefined;
+  }, vars[role]);
 }
 
 export function inspectFact(vars, fact) {

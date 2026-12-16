@@ -115,8 +115,13 @@ function prepare(plan) {
   const numbers = thresholds(plan);
   const states = new Map();
   let guesses = 0;
-  for (const { tag, shape } of plan.states) {
+  for (const { tag, shape, slots } of plan.states) {
     const facts = candidates(plan.context, shape, operations, numbers);
+    // Only an outer tag can be read unconditionally. A nested tag or
+    // payload is meaningful only on paths selecting its constructor.
+    for (const a of Object.keys(slots ?? {})) {
+      if (/^[^#]+\.#is(Some|Ok)$/.test(a)) for (const b of [true,false]) facts.push({ a, op:"==", b });
+    }
     guesses += facts.length;
     requireThat(guesses <= caps.facts, "Too many candidate facts");
     states.set(tag, { tag, excluded: true, facts });

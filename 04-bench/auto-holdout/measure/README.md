@@ -51,3 +51,9 @@ node 04-bench/auto-holdout/measure/run.mjs score "$out"
 ```
 
 [The scorer](run.mjs) verifies the program digests and the two file sets, then reads the recorded verdicts. The field and replay can depend on search order. A different example is valid when it really reproduces a changed observation.
+
+## Follow-up after seeing the miss
+
+The [next run](after.json) reproduced differences for all seven faults and the restocking change. Both controls still have equivalence proofs. This is a regression result on known examples. The original two runs remain the blind results.
+
+Gamma now keeps the count inside `Some` while checking both releases. The [independent test](../../automatic/variants.test.mjs) computes the required number of reams for the verifier's chosen arguments and runs both clients at exactly that stock and with one to spare. The versions disagree only at exact stock in those two runs. The print program itself did not acquire a theorem or a contract.

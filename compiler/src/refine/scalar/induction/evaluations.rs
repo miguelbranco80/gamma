@@ -58,7 +58,11 @@ impl Plan<'_> {
         for (name, ty) in types {
             if ty != base(self.p, ty) {
                 if let Ok(condition) = self.q.domain(self.p, ty, &vars[name]) {
-                    extra.push(condition);
+                    if !name.contains('#') {
+                        extra.push(condition);
+                    } else if let Some(active) = super::variants::active(vars, name) {
+                        extra.push(format!("(=> {active} {condition})"));
+                    }
                 }
             }
         }

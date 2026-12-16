@@ -3,6 +3,7 @@
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
 mod evaluations;
+mod variants;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
     ast::*,
@@ -35,10 +36,12 @@ fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a F
 // refinement increases the set of values to check. Keep source spellings
 // until the independent replay reads a generated TypeScript field.
 fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
-    if !ty.args.is_empty() || depth > 2 || out.len() > 64 {
+    if depth > 4 || (depth > 2 && !key.contains('#')) || out.len() >= 64 {
         return;
     }
-    if super::kind(p, &ty.name).is_ok() {
+    if !ty.args.is_empty() {
+        variants::slots(p, out, key, ty, depth);
+    } else if super::kind(p, &ty.name).is_ok() {
         out.insert(key.into(), ty.name.clone());
     } else if let Some(fields) = record(p, &ty.name) {
         for f in fields {
@@ -69,8 +72,13 @@ fn object<'a>(entries: impl Iterator<Item = (&'a String, &'a String)>) -> String
 }
 
 fn primitives(p: &Program, shape: &Shape) -> String {
+    types(p, shape, false)
+}
+
+fn types(p: &Program, shape: &Shape, internal: bool) -> String {
     shape
         .iter()
+        .filter(|(name, _)| name.contains('#') == internal)
         .map(|(name, ty)| format!("{}:{}", string(name), string(evaluations::base(p, ty))))
         .collect::<Vec<_>>()
         .join(",")
@@ -232,6 +240,7 @@ impl Plan<'_> {
                     }
                 }
             }
+            Expr::Variant { tag, payload, .. } => return self.constructor(dest, env, tag, payload),
             Expr::RecordLit { fields, .. } => self.fields(dest, &mut result, env, fields),
             Expr::RecordWith { base, updates, .. } => {
                 result = self.value(dest, env, base);
@@ -296,14 +305,13 @@ impl Plan<'_> {
                     }
                 }
                 Step::Borrow {
-                    binding, yes, no, line, ..
+                    tag, binding, scrutinee, yes, no, line,
                 } => {
-                    self.gaps.insert(format!("Either borrow arm at L{line}"));
-                    let bit = self.q.variable(Kind::Boolean, "borrow").term;
                     let original = route.env.clone();
-                    if let Some(b) = binding {
-                        clear(&mut route.env, b);
-                    }
+                    let bit = self.choose(&mut route.env, scrutinee, tag, *binding).unwrap_or_else(|| {
+                        self.gaps.insert(format!("Either borrow arm at L{line}"));
+                        self.q.variable(Kind::Boolean, "borrow").term
+                    });
                     self.steps(route, yes, &format!("(and {guard} {bit})"))?;
                     route.env = original.clone();
                     self.steps(route, no, &format!("(and {guard} (not {bit}))"))?;
@@ -362,11 +370,12 @@ impl Plan<'_> {
             }
             Exit::Case { arms, scrutinee, .. } => {
                 self.evaluate_condition(&r, scrutinee);
-                self.gaps.insert(format!("Any match arm at L{}", scrutinee.line()));
                 for arm in arms {
                     let mut branch = r.clone();
-                    if let Some(b) = arm.binding {
-                        clear(&mut branch.env, b);
+                    if let Some(test) = self.choose(&mut branch.env, scrutinee, arm.tag, arm.binding) {
+                        branch.tests.push(test);
+                    } else {
+                        self.gaps.insert(format!("Unknown match arm at L{}", scrutinee.line()));
                     }
                     self.walk(routes, branch, &arm.body)?;
                 }
@@ -426,8 +435,8 @@ impl Plan<'_> {
         self.walk(&mut routes, route, d)?;
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}]}}"#,
-            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), terms(&env), routes.join(","), self.sites.join(",")
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}]}}"#,
+            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(",")
         ));
         Ok(())
     }
@@ -471,10 +480,11 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
     for s in &version.states {
         let fields = shape(p, "saved", &s.payload);
         states.push(format!(
-            r#"{{"tag":{},"terminal":{},"shape":{{{}}}}}"#,
+            r#"{{"tag":{},"terminal":{},"shape":{{{}}},"slots":{{{}}}}}"#,
             string(&s.tag),
             s.is_terminal,
-            primitives(p, &fields)
+            primitives(p, &fields),
+            types(p, &fields, true)
         ));
         saved.insert(&s.tag, fields);
     }

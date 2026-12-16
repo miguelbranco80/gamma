@@ -324,7 +324,7 @@ This argument allows more inputs than the real program can accept. It neither gu
 
 The scalar analysis follows local helpers that return records. In the [weighing test](induction.test.mjs), both alternatives copy the same incoming weight. Updating just one of them changes the saved weight on one input and invalidates its equality. Each call evaluates the arguments in the caller's scope. It then starts a fresh scope for the helper, including any local bindings. The compiler keeps scalar types alongside request fields because it encodes strings as equality classes and numbers as integers. Identical encodings do not imply an equality across these types. Opaque fields and large expansions can lose information.
 
-The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 299,657 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
+The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 303,780 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
 
 ### Can we reach the sixth payment?
 
@@ -375,6 +375,16 @@ In [Submission](../auto-holdout/fresh/conference/app.gamma), the explicit minimu
 [The solver](../../compiler/bin/model/prerequisites.mjs) groups every route to each entry or operation within the named handler. It tries bounds, comparisons, two-field sums and Boolean alternatives. It drops guesses refuted by even one route. Every retained condition has to hold in a fresh check of the whole induction. The execution audit reads the event, clock and saved data from **before** each decision, including deferred replay. Up to 12 relevant input names per group and 6,000 guesses are allowed. See `stats.prerequisites.skipped`. The assumptions for `init` differ from those on a migrated instance.
 
 `New proof` and `Lost proof` describe what the comparison can establish. No rule is a sufficient condition. Another event can reach the same state differently. For example, an [appointment](../exp6-first-use/appointments/main.gamma) needs an expired deadline to reach `NoShow` on `CheckIn`. Its alarm handler has no such comparison. If an alternative is unknown the verifier can lose a useful fact even for an equivalent program.
+
+### Which arm supplied the value?
+
+Run `node --test 04-bench/automatic/variants.test.mjs`. The [print desk](../auto-holdout/measure/README.md) needs a present count even to report a shortage. `None` means no measurement. `Some(0)` reports an empty shelf. To reach approval on the budget reply in [payout](../exp2-payout/payout.gamma), the budget handle must still be present and the compliance handle must be absent. These are conditions on this particular transition.
+
+The [compiler](../../compiler/src/refine/scalar/induction/variants.rs) represents an optional value by a tag and a payload. A result has a tag and two possible payloads. Only the active payload can supply a binding. For `Ok(Some(record))` even the inner tag requires the outer success. Refinements on a missing payload must never rule out the absent case. The [prerequisite check](../../compiler/bin/model/prerequisites.mjs) requires all the enclosing tags for any reported payload fact. The execution check reads actual tags. Changing an inferred tag in the report must fail.
+
+The [controls](variants.test.mjs) cover a shadowed binding, an impossible payload type, nested data, one tag on every entry and a changed branch. The paired search and arithmetic tests reconstruct the selected constructors on the wire. They prefer numbers within a million of zero when possible and retain the full safe-integer range. A fault whose only input is the maximum safe integer still has to reproduce in SQLite.
+
+On 22 stripped programs these changes took the number of proved handler conditions from 22 to 66. The independent execution audit checked 11,905 individual conditions, up from 1,938 on the same sample. Some computed matches and deep or large records still lose information. Unknown match arms must remain possible.
 
 ### What did we actually send?
 

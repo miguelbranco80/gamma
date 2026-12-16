@@ -12,12 +12,26 @@ const noKey = (p, k) => !Object.hasOwn(p ?? {}, k);
 // execution. Fill only unmodeled fields (e.g. optional data) from examples.
 function substitute(seed, fields, roles) {
   let value = seed;
-  for (const [name, v] of Object.entries(fields)) {
+  // Choose outer constructors before filling their payloads. Inactive
+  // slots are arbitrary model values and must not leak into the event.
+  const order = key => key.split(".").length * 2 - Number(/\.#is(Some|Ok)$/.test(key));
+  const entries = Object.entries(fields);
+  if (entries.some(([k]) => k.includes("#"))) entries.sort(([a],[b]) => order(a)-order(b));
+  for (const [name, v] of entries) {
     const [role, ...path] = name.split(".");
     if (!roles.includes(role)) continue;
     function replace(obj, at) {
       if (at === path.length) return v;
-      const key = wireKey(path[at]);
+      const part = path[at];
+      if (part === "#isSome" || part === "#isOk") {
+        const tag = part === "#isSome" ? (v ? "Some" : "None") : (v ? "Ok" : "Err");
+        return obj?.tag === tag ? obj : { tag };
+      }
+      if (part.startsWith("#")) {
+        if (obj?.tag !== part.slice(1)) return obj;
+        return { tag: obj.tag, value: replace(obj.value,at+1) };
+      }
+      const key = wireKey(part);
       return { ...obj, [key]: replace(noKey(obj,key) ? undefined : obj[key], at + 1) };
     }
     value = replace(value, 0);
