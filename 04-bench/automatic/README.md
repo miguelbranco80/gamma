@@ -696,6 +696,14 @@ The search proposes comparisons of two scalar fields and sums of two numbers aga
 
 Run `node --test 04-bench/automatic/caller-relations.test.mjs` and `node 04-bench/automatic/caller-relations-matrix.mjs`. The [independent graph](caller-relations-matrix.mjs) used 16,464 SQLite transitions from 4,116 typed states. Six proofs covered 336 stuck starts. All six one-line edits defeated the proof, with escapes from the chosen starts taking seven to nine calls. The edited programs still had 100 other stuck starts. The search saw one move in each program. Silence gives no guarantee of progress.
 
+### Can several waits form a trap?
+
+A customer brings a bike in for repair. Anyone can get another estimate. Approval and refusal both check `by == customer && by == opened_by`. When a different person logged the repair, **nobody can decide**. Both terminal states are reachable for other customers. Each state has a working exit. The problem only shows up when we ask how the same job can finish.
+
+`gamma review` can show `Open → AwaitingApproval → Open` with `start.customer ≠ start.opened_by`. A [second SQLite trace](caller-cycles.test.mjs) shows a decision that works when the two people coincide. For the first group, [Z3 checks](../../compiler/bin/model/caller-cycles.mjs) every caller handler over arbitrary saved values. Once idle inside the group, no series of calls can leave it, queue a request or set a timer. Fields and notifications can still change.
+
+The search needs a real round trip through two to four idle states, a declared terminal, an actual exit under different starting data and one distinguishing flag or comparison of start fields. It skips timed groups. It cannot tell you who should be allowed to approve. Run `node --test 04-bench/automatic/caller-cycles.test.mjs` to replay the proof and the controls.
+
 ### Which loops actually repeated?
 
 Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.

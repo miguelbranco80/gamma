@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { classIncludes, classText, widenWait } from "./caller-classes.mjs";
+import { callerCycle,cycleLines,cycleMatches } from "./caller-cycles.mjs";
 import { fields,movingWait,relates,relationLines,relations,relationTerm } from "./caller-relations.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
@@ -16,7 +17,7 @@ import { checkCommands } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { solve } from "./source-prefix.mjs";
 
-const limits = { tags:8, samples:12, histories:2, flags:8, steps:16, runs:24, bytes:4<<20, fields:24, rounds:5, ms:5000 };
+const limits = { tags:8, edges:64, samples:12, histories:2, flags:8, steps:16, runs:24, bytes:4<<20, fields:24, rounds:5, ms:5000 };
 const idle = frame => frame && !frame.pending.length && !frame.timers.length && !frame.waiting && !frame.deferred.length;
 const test = term => "(push 1)\n(assert "+term+")\n(check-sat)\n(pop 1)\n";
 const holds = (term,f) => term ? "("+(f.equal ? "=" : "distinct")+" "+term+" "+f.term+")" : "false";
@@ -63,7 +64,7 @@ function checked(plan,p,tag) {
 // Ignored calls preserve the idle checkpoint. Failed steps roll back.
 // All other caller routes must preserve the proposed region, including
 // those which the sample search never took.
-function questions({handlers,timer,snapshot},facts,check=holds) {
+function questions({handlers,timer,snapshot},facts,check=holds,group) {
   const changes = facts.map(()=>[]), active = [], exits = [];
   let size = 0;
   for (const h of handlers) {
@@ -77,7 +78,7 @@ function questions({handlers,timer,snapshot},facts,check=holds) {
       const step = and([pre,r.when]);
       size += step.length*(1+r.sends.length+facts.length);
       requireThat(size<=limits.bytes,"Caller wait query too large");
-      if (r.to!==snapshot.tag || (timer && r.entered)) {
+      if ((group ? !group.has(r.to) : r.to!==snapshot.tag) || (timer && r.entered)) {
         exits.push(step);
         continue;
       }
@@ -103,7 +104,7 @@ function checks(plan,p,state,until) {
       "Incomplete caller wait check");
     return {script,answers};
   }
-  return {...model,ask,until,bytes:limits.bytes-plan.smt.length,questions:(facts,check)=>questions(model,facts,check)};
+  return {...model,ask,until,bytes:limits.bytes-plan.smt.length,questions:(facts,check,group)=>questions(model,facts,check,group)};
 }
 
 // Drop guesses a caller can change, then try again with fewer facts.
@@ -153,10 +154,10 @@ function stopped(run,frame,rows) {
 // Replay the caller as well as the prefix. A proof is about the idle
 // snapshot *before* that input. A successful call supplies a real witness
 // that the state and at least one of its handlers can be reached.
-async function replay(p,fresh,path,tag,closed) {
+async function replay(p,fresh,path,tag,closed,cycle) {
   return scriptedRun(fresh,async run=>{
     let frame, rows, before;
-    const issued = [];
+    const issued = [], chain = [];
     for (const [i,raw] of path.entries()) {
       // The sampler can propose an immediate timeout. Use the real
       // claim and deadline, then recheck the resulting stored values.
@@ -170,6 +171,16 @@ async function replay(p,fresh,path,tag,closed) {
         requireThat(Number.isSafeInteger(atMs),"Unsafe timeout date");
       }
       const input = {...raw,atMs};
+      // Only the uninterrupted suffix of handled calls at real idle
+      // checkpoints can witness a round trip between waiting states.
+      if (cycle) {
+        const event = input.event?.kind;
+        if (idle(frame) && p.machine.inputs.events.has(event) &&
+            Object.hasOwn(p.machine.source.states[frame.state.tag].on,event)) {
+          stopped(run,frame,rows);
+          chain.push(frame.state.tag);
+        } else chain.length=0;
+      }
       if (i===path.length-1) {
         stopped(run,frame,rows);
         const event = input.event.kind;
@@ -194,8 +205,9 @@ async function replay(p,fresh,path,tag,closed) {
       "SQLite work differs from proposed result");
     const waiting = frame.state.tag===tag && !pending.length && !timers.length;
     requireThat(waiting===closed,"Caller changed the proposed result");
-    if (waiting) stopped(run,frame,rows);
-    return {before,trace:run.trace,calls:run.calls,after:{state:run.state(),pending,timers}};
+    if (waiting || cycle) stopped(run,frame,rows);
+    const start = chain.lastIndexOf(frame.state.tag);
+    return {before,...(start>=0 && {cycle:chain.slice(start)}),trace:run.trace,calls:run.calls,after:{state:run.state(),pending,timers}};
   },{startMs:path[0].atMs});
 }
 
@@ -205,13 +217,22 @@ export function callerExits(p,work) {
   if (!eligible.length) return;
   const tags = new Map(eligible.slice(0,limits.tags).map(g=>
     [g.tag,{...g,still:new Map(),leaves:[]}]));
-  const skips = new Set();
+  const skips = new Set(), edges = new Map();
   if (tags.size<eligible.length) skips.add("tags");
   function observe(before,after,path) {
     const row = tags.get(before?.state.tag);
     if (!row || !idle(before) || !row.callers.includes(path.at(-1).event?.kind)) return;
     if (path.length>limits.steps) { skips.add("steps"); return; }
     if (path.some(i=>i.event?.kind.endsWith("::UncertainCrash"))) { skips.add("crash"); return; }
+    // Preserve distinct tag changes separately. The first two exits
+    // from a state can both be revisions of the very same request.
+    if (tags.size>1 && p.machine.terminalTags.size && after.state.tag!==row.tag) {
+      const to=after.state.tag, key=JSON.stringify([row.tag,to,before.context]);
+      if (!edges.has(key)) {
+        if (edges.size<limits.edges) edges.set(key,{tag:row.tag,to,path,before,idle:idle(after) && tags.has(to)});
+        else skips.add("edges");
+      }
+    }
     let paths = row.leaves;
     if (after.state.tag===row.tag && idle(after)) {
       const key = JSON.stringify([before.state,before.context]);
@@ -243,6 +264,9 @@ export function callerExits(p,work) {
           let before,frame;
           try {
             for (const input of next) {
+              // Flipping a decision can finish the instance before the
+              // proposed caller. There is no remaining handler to test.
+              if (frame && probe.machine.terminalTags.has(frame.state.tag)) { frame=undefined; break; }
               before = frame;
               frame = decision(probe,before,input).frame;
               if (!frame) break;
@@ -263,11 +287,11 @@ export function callerExits(p,work) {
       const probe = await enforcedProgram(compiler,file);
       const fresh = await enforcedProgram(compiler,file,probe);
       requireThat(probe.info.digest===p.info.digest,"Source changed before caller replay");
-      async function witness(row,paths,closed) {
+      async function witness(row,paths,closed,cycle) {
         for (const path of paths) {
           if (result.runs>=limits.runs || performance.now()>=until) { skips.add("budget"); break; }
           result.runs++;
-          try { return await replay(probe,fresh,path,row.tag,closed); }
+          try { return await replay(probe,fresh,path,row.tag,closed,cycle); }
           catch (e) { skips.add(e.message.slice(0,100)); }
         }
       }
@@ -363,6 +387,28 @@ export function callerExits(p,work) {
           } catch (e) { skips.add(e.message.slice(0,120)); }
         }
       }
+      // Use only the budget left over from the one-state checks.
+      if (result.status==="sampled" && edges.size>=3) try {
+        const found=await callerCycle(plan,[...edges.values()],witness,tag=>checks(plan,fresh,{tag},until));
+        if (found) {
+          const {script,...claim}=found;
+          const conflict=result.rows.find(r=>r.exit && cycleMatches(claim,r.exit.before) &&
+            (!claim.tags.includes(r.exit.after.state.tag) || r.exit.after.pending.length || r.exit.after.timers.length));
+          if (!cycleMatches(claim,claim.sample.before) || cycleMatches(claim,claim.exit.before) || conflict) {
+            result.status="disagreement";
+            result.disagreement={check:"caller cycle",tags:claim.tags,condition:claim.condition,
+              sample:claim.sample,exit:conflict?.exit ?? claim.exit,
+              reason:"A guarded SQLite run contradicted the group of idle states"};
+            result.skipped=[...skips];
+            return result;
+          }
+          if (out) {
+            claim.proof.file="caller-cycle.smt2";
+            writeFileSync(join(out,claim.proof.file),script,{flag:"wx"});
+          }
+          result.cycle=claim;
+        }
+      } catch (e) { skips.add(e.message.slice(0,120)); }
     } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
     result.skipped = [...skips];
     return result;
@@ -397,7 +443,7 @@ export function callerWaitText(row,example=false) {
 export function callerWaitLines(work) {
   const exits = work?.callerExits;
   const row = exits?.status==="sampled" && exits.rows.find(r=>r.closed);
-  if (!row) return [];
+  if (!row) return exits?.status==="sampled" && exits.cycle ? cycleLines(exits.cycle) : [];
   if (row.closed.relation) return [...relationLines(row),...(row.exit?[another(row)]:[])];
   const fixed = conditions(row);
   const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";

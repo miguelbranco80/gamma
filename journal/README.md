@@ -516,3 +516,7 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 447. [The additional view check](2026-12-16-the-extra-view-obligation.md) fixes a regression in comparing two spellings of an integer range.
 448. [The last reply before upgrade](2026-12-16-the-last-reply-before-upgrade.md) checks one exact input without assuming the old program could ever store it.
 449. [Check the record after the edit](2026-12-16-after-updating-the-record.md) keeps the relationship between fields visible when a value changes type.
+
+## 17 December — Checking the examples that got away
+
+450. [You can always revise this estimate. Can anyone approve it?](2026-12-17-different-people-same-repair.md) prove a repair can move between states without ever escaping.

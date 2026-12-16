@@ -5,6 +5,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cycleLines } from "./caller-cycles.mjs";
 import { callerWaitText } from "./caller-exits.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -255,5 +256,7 @@ export function printLiveWork(work,ranking,log = console.log) {
     for (const g of work.gaps) log("    " + g.tag +
       (g.callers.length ? " handles " + g.callers.join(", ") + "." : " has no proved next step."));
     for (const row of work.callerExits?.rows ?? []) if (row.closed) log("    "+callerWaitText(row,true));
+    if (work.callerExits?.status==="sampled" && work.callerExits.cycle)
+      for (const line of cycleLines(work.callerExits.cycle)) log("    "+line);
   }
 }
