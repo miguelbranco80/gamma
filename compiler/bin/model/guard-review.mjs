@@ -46,6 +46,9 @@ export function printGuards(e,value,log=console.log) {
       "the candidate rejects "+w.event.kind+" and leaves the request "+w.after.status;
     log("  SQLite · "+at+" worked before. Now "+why+".");
     log("    Request "+value(w.command.payload)+(w.event ? " · simulated reply "+value(w.event.payload ?? w.reply) : ""));
+    if (w.before.queued?.length && !w.after.queued.length) {
+      log("    Only the previous build queued "+w.before.queued[0].operation+". The Writer never ran.");
+    }
   }
   const lost = report.checks.filter(c=>c.status==="loss");
   const proof = e.guardProvenance;

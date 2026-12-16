@@ -429,3 +429,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 360. [One accepted scan](2026-12-16-one-accepted-scan.md) using the same inputs in a second check reached all three endings and exposed a missing model step.
 361. [Can we kill the worker at the transfer?](2026-12-16-reach-the-transfer.md) replaying guarded inputs reached seven more crash points, still within the same budget.
 362. [A named test should not need a second specification](2026-12-16-readable-comparisons.md) retaining validated numeric types and the equality boundary closed the last two depot refactors.
+363. [Holding the publishing partner fixed](2026-12-16-old-publishing-task.md) reopening the same remote reply with the previous Writer shows which release still hands off work.

@@ -7,7 +7,8 @@ import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { admission, checkLossProposal } from "./guard-evidence.mjs";
 import { requireThat, same } from "./load.mjs";
 import { examples } from "./sample-values.mjs";
-import { program, session } from "./upgrade-store.mjs";
+import { beforeHandoff } from "./scripted-peer.mjs";
+import { linkCaller, program, session } from "./upgrade-store.mjs";
 import { defaults, writeCheckpoint } from "./upgrade.mjs";
 import { rejects } from "./validator-inputs.mjs";
 
@@ -56,7 +57,9 @@ function snapshot(store) {
   const [frame, other] = store.db.prepare("SELECT * FROM envelopes").all();
   requireThat(frame && !other, "Expected one saved instance");
   const calls = store.db.prepare("SELECT * FROM outbox ORDER BY attempt_id").all();
-  return { frame, calls };
+  const local = store.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='local_calls'").get()
+    ? store.db.prepare("SELECT * FROM local_calls ORDER BY seq").all() : [];
+  return { frame, calls, local };
 }
 
 function command(row) {
@@ -77,6 +80,8 @@ function replay(p, path, target, cmd, at, baseline) {
   const { machine } = p;
   const store = new SqliteGammaStore({ dbPath: path, bootId: "reopened", nowMs: () => at });
   try {
+    linkCaller(p, store);
+    requireThat(!snapshot(store).local.length, "Expected a checkpoint before local handoff");
     const { id } = observed(store, target, cmd);
     const { protocol } = machine;
     const { context, result } = target.lost;
@@ -117,7 +122,15 @@ function replay(p, path, target, cmd, at, baseline) {
     requireThat(same(response, desired), "Observed release outcome differs from direct admission");
     if (!baseline) requireThat(same(prior, snapshot(store)), "Envelope or outbox changed on rejection");
     const { state, version } = observed(store, target, cmd);
-    return { event, outcome: { ...response, state, version, status: cmd.status } };
+    const outcome = { ...response, state, version, status: cmd.status };
+    if (p.replayWriter) {
+      const rows = snapshot(store).local;
+      requireThat(rows.length <= 1 && rows.every(r => r.caller === id && r.wait_tag === state &&
+        r.operation === machine.local.operation && r.batch === null && r.answer_json === null),
+        "Unexpected local handoff");
+      outcome.queued = rows.map(r => ({ operation: r.operation, subject: JSON.parse(r.subject_json) }));
+    }
+    return { event, outcome };
   } finally { store.close(); }
 }
 
@@ -153,7 +166,15 @@ export async function guardHistories(compiler, files, evidence, provenance) {
   try {
     const pair = await Promise.all(files.map(async file => program(compiler, file, await program(compiler, file))));
     requireThat(same(pair.map(p => p.info.digest), evidence.digests), "Build changed before guard history");
-    requireThat(pair.every(p => !p.machine.local), "A local port requires a paired workflow");
+    if (pair.some(p => p.machine.local)) {
+      requireThat(pair.every(p => p.machine.local?.role === "task") && same(pair[0].machine.local, pair[1].machine.local),
+        "A Writer requires an assigned caller queue");
+      // Hold the actual previous peer fixed while changing only the task.
+      pair[0] = await beforeHandoff(compiler, files[0], pair[0]);
+      pair[1].replayWriter = pair[0].replayWriter;
+      report.local = pair[0].info.local;
+      report.scope += " The original Writer is bound on both copies. Stops before it processes a local call.";
+    }
     const targets = evidence.checks.filter(c => c.status === "loss");
     const hints = provenance?.status==="analyzed" && same(provenance.digests,evidence.digests) ? provenance.checks : [];
     if (targets.length > bounds.targets) gaps.add("Target limit");

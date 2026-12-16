@@ -26,12 +26,22 @@ export async function program(compiler, file, prior) {
 }
 
 const id = "sample";
+// A scripted caller may enqueue its first local request. Never start a
+// Writer or vouch for an answer while comparing remote admissions.
+export function linkCaller(p, store) {
+  if (p.replayWriter) store.linkWriter(p.machine, p.replayWriter, () => {
+    throw new Error("Local evidence is outside this history");
+  });
+}
+
 export function session(p, dbPath, start, gaps) {
   let now = start ?? 0;
   const { machine } = p;
   const store = new SqliteGammaStore({
     dbPath, bootId: start === undefined ? "original" : "reopened", nowMs: () => now,
   });
+  try { linkCaller(p, store); }
+  catch (e) { store.close(); throw e; }
   let effects, choices, replies;
   const runner = createRunner(machine, store, {
     execEmit(cmd) { effects.emits.push(cmd); },
