@@ -31,7 +31,7 @@ export function inputs(p, limit) {
   return values;
 }
 
-function answers(p, claim, context, gaps, queue, caller) {
+export function answers(p, claim, context, gaps, queue, caller) {
   const { kind, payload } = claim;
   const replies = [], alternatives = [];
   for (const [tag, shape] of Object.entries(p.layout.operations[kind].replies)) {

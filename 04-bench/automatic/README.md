@@ -139,6 +139,14 @@ The [comparison](../../scripts/compare.test.mjs) can visit every named handler a
 
 The opposite control replaces division by 100 in the fee function with division by 10 twice. The checker proved equality over the admitted domain. Removing guards or switching an executable predicate to its opposite blocked equivalence. A private task result rename was checked with no solver. These comparisons trust compilation. A [name capture bug](../../journal/2026-12-16-two-cents.md) made that dependency concrete.
 
+## Upgrading a saved instance
+
+Run `node --test 04-bench/automatic/upgrade.test.mjs` with the compiler built and Node 24. [The sampler](../../compiler/bin/model/upgrade.mjs) constructs a prefix with the old program, closes SQLite and reopens two copies. One keeps the previous release and the other upgrades. Both read the old public view versions and receive the same continuation. A candidate can add views or change its private data. [The comparison](../../compiler/bin/model/upgrade-store.mjs) observes unfinished requests, deferred messages, timers, emitted calls, replies to callers and terminal results. It keeps runtime rules enabled. An observed change has to recur after rebuilding both versions with the ordinary runtime and creating another database.
+
+The [controls](upgrade.test.mjs) change a stored payment key without changing fresh decisions, swap two fields, lose a claimed write's recovery value, alter a completed ticket and change a deadline by a millisecond. A delayed caller can beat a due timer. A separate mutation of a disposable SQLite implementation loses pending requests on migration. The tests label differences. Whether a change is desirable belongs to the release owner.
+
+On the 22 public programs from the corpus, comparing each with itself exercised 178 distinct checkpoints and 739 continuation paths across 17 programs. Thirty checkpoints had a claimed batch and 49 had already completed. The remaining five programs require a local peer and returned `unverified`. The default study uses two starting values, at most twelve checkpoints of up to four steps after creation, and six paths of at most two steps per checkpoint. Abandoned claims are whole batches interrupted before transport. The runner gets synthetic replies. Concurrent workers, partial reply orders and arbitrary persisted data remain outside this sample. A clean run establishes no general upgrade guarantee.
+
 ## Restarting the program
 
 From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.

@@ -33,7 +33,7 @@ function surface({ machine, key, views }) {
   };
 }
 
-function delta(a, b, path = "") {
+export function delta(a, b, path = "") {
   if (sameValue(a, b)) return;
   if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {

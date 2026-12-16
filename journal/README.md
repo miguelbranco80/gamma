@@ -256,3 +256,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 187. [Three strings broke a two-value bound](2026-12-16-three-strings.md) closes a disagreement between the checker and the counter for request bodies.
 188. [Which clock is running?](2026-12-16-which-clock.md) separates reusing a cutoff, choosing its duration and actually firing a timer.
 189. [What if the service answers?](2026-12-16-what-if-it-answers.md) tests progress with recurring replies and finds six loops needing stronger evidence.
+190. [An unchanged payment can recover differently](2026-12-16-fresh-and-stored-payments.md) records a key change visible only after an upgrade and a timeout.
