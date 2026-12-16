@@ -4,6 +4,7 @@
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
+import { authorityPairs } from "./authority-pairs.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
 import { candidates } from "./compare-probe.mjs";
@@ -141,7 +142,7 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit) {
+async function search(compiler, file, g, report, bounds, audit, exchanges) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
@@ -168,11 +169,13 @@ async function search(compiler, file, g, report, bounds, audit) {
         continue;
       }
       if (!step.frame) { e.invalid++; continue; }
-      const result = match(g, vertices, step, matched, audit, requests, [...trace, input], e);
+      const prefix = [...trace, input];
+      const result = match(g, vertices, step, matched, audit, requests, prefix, e);
       if (result.miss) {
-        report.disagreement = await reproduce(compiler, file, p.info.digest, g, [...trace, input], result.miss, audit);
+        report.disagreement = await reproduce(compiler, file, p.info.digest, g, prefix, result.miss, audit);
         break outer;
       }
+      if (step.commands.length) exchanges?.observe(step, prefix);
       e.starts += Number(!frame);
       e.decisions += step.path.length;
       e.depth = Math.max(e.depth, trace.length);
@@ -185,7 +188,7 @@ async function search(compiler, file, g, report, bounds, audit) {
       const group = result.vertices.join(",");
       const queue = groups.has(group) ? more : preferred;
       groups.add(group);
-      queue.push({ frame: step.frame, vertices: result.vertices, requests: result.requests, trace: [...trace, input] });
+      queue.push({ frame: step.frame, vertices: result.vertices, requests: result.requests, trace: prefix });
     }
   }
   e.possibleVertices = visited.size;
@@ -211,7 +214,11 @@ export async function crosscheck(compiler, file, dir, bounds = defaults) {
     const input = readArchive(dir, limits);
     const g = graph(input, limits);
     report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
-    report.status = await search(compiler, file, g, report, bounds, auditFacts(input.report));
+    const exchanges = authorityPairs(input.report);
+    report.status = await search(compiler, file, g, report, bounds, auditFacts(input.report), exchanges);
+    if (report.status === "sampled" && exchanges) {
+      report.authorityPairs = await exchanges.replay(compiler, file, report.program.digest, bounds);
+    }
   } catch (error) { report.error = error.message; }
   return report;
 }

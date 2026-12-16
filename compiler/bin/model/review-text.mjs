@@ -15,6 +15,23 @@ function loop(ex) {
   return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
 }
 
+function printPairs(sample) {
+  if (!sample) return;
+  if (sample.error) console.log("  Could not compare uses of the same answer.", sample.error);
+  for (const p of sample.pairs.slice(0, 3)) {
+    const first = p.request
+      ? "same " + p.request.kind + " request and " + p.event.split("::")[1] + " reply"
+      : "same " + p.event + " caller input";
+    console.log("  Two runs with the", first + ", changing only the starting", list(p.varied));
+    for (const c of p.changed.slice(0, 3)) {
+      console.log("   ", c.field, value(c.before), "→", value(c.after));
+    }
+    if (p.alsoChanged.length) console.log("    Other earlier requests differed on", list(p.alsoChanged));
+  }
+  if (sample.pairs.length) console.log("  These runs use hypothetical answers. Check what each answer is meant to cover.");
+  if (sample.pairs.length > 3) console.log(" ", sample.pairs.length - 3, "more pairs in --json");
+}
+
 function describe(current, connections, replies) {
   const a = current.automatic;
   if (!a) return;
@@ -126,6 +143,7 @@ export function printReview(r, out) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
   }
+  printPairs(e.currentExecutions?.authorityPairs);
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? []);

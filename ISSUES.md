@@ -71,7 +71,11 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **An impossible deadlock.** [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails. Arithmetic paths can still be infeasible.
+- [x] **Confirming a reported deadlock** (`6f0bcd6`). [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails.
+
+- [ ] **Feasible paths.** Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
+
+- [ ] **Answers and external context.** The [paired search](04-bench/automatic/authority-pairs.test.mjs) holds a request and its answer constant across two runs. It cannot say what a real issuer knows from earlier calls. A missed search or a deterministic substitution can also leave it with no example.
 
 - [x] **Harmless edits stop ordinary review** (`132f221`, `319a267`). In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lacked a proof for a small rewrite. [The structural rules](scripts/refine-normalization.test.mjs) now recognize those pairs (`132f221`). The gate passes fourteen controls after modeling the checklist flag. Reversing the queue is a real external difference.
 

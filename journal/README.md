@@ -276,3 +276,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 207. [The flag that ruled out a deadlock](2026-12-16-two-confirmations.md) checks the original batch, early success and lost pending work.
 208. [The desk returned the wrong loan](2026-12-16-two-loans.md) replays mismatched closes with no identity declaration.
 209. [What can the instance do next?](2026-12-16-the-last-useful-input.md) a blocked runner, an exhausted model queue and an impossible input need different reports.
+210. [What exactly stayed the same?](2026-12-16-approve-the-same-thing.md) two payment runs reveal a difference even when a request and its reply agree.

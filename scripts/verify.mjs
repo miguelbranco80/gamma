@@ -487,6 +487,7 @@ try {
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
       "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs");
+    gate("Two uses of one answer", process.execPath, "--test", "04-bench/automatic/authority-pairs.test.mjs");
     gate("Deadlocks on SQLite", process.execPath, "--test", "04-bench/automatic/deadlock-replay.test.mjs");
     gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/review.test.mjs", "04-bench/automatic/permits.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;

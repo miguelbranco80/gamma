@@ -22,6 +22,7 @@ const report = {
     "Automatic graph facts concern one fresh instance under the printed model limits and default fairness. Data choices may be open.",
     "Owner policies, static claims and companion files require their own checks. The fresh proof, comparison, recovery and upgrade samples retain executable rules.",
     "Connections show input origins and equal arguments within one fresh instance, assuming successful evaluation. They say nothing about who issued a value or what it authorizes.",
+    "A pair holds one answer and any corresponding request constant, with executable guards. Other requests, recipient state or caller knowledge can differ.",
     "Differences can be intended. Losing a field match or a path restriction is evidence for review, not a business error.",
     "A compatible declaration and equal fresh decisions do not prove that old checkpoints upgrade correctly or that a recipient is honest.",
   ],

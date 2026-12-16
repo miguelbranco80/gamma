@@ -133,6 +133,14 @@ The two-file command exits 1. It shows the two approvals, the changed payload, a
 
 [The analysis](../../compiler/src/verify/forward/answers.rs) tracks the handling state and how many later replies of that kind have been handled. A loop can make several distances possible. It groups eight or more together. A shared subject requires agreement across all sites that can supply the selected answer. With two different requests into the same state the [controls](permits.test.mjs) report the occurrence and leave the subject open. Independently, the execution samples compare actual replies and their issuing data with those facts. They made 7,381 such comparisons on the original 22 examples.
 
+### What can change with the same answer?
+
+Run `compiler/bin/gamma review 04-bench/exp2-payout/tests/fixtures/transfer.gamma`. The bank receives the same ID for approval. The reply supplies the same proof. Yet a payment for 99 cents and a payment for 1 cent both reach the outbox in the [test](authority-pairs.test.mjs). An ID might already identify an authorized amount at a real bank. The example establishes what the implementation sends.
+
+Run `node --test 04-bench/automatic/authority-pairs.test.mjs`. The [search](../../compiler/bin/model/authority-pairs.mjs) selects a path that copies part of an answer into a write. It keeps the synthetic events, clock, selected request and corresponding answer fixed. For caller input, there may be no request. The full payout accepts the same `Approve` input for different amounts, but the earlier budget and compliance requests differ too. Both details matter. The tests replay the inputs in independent SQLite stores, mutate a stored field and try a rejecting guard.
+
+Only one start argument changes per pair. The search retains a first path per source, skips ambiguous reply origins and local transfers, tries up to 64 traces and returns up to eight pairs. On both original and stripped sets of 22 programs, two produced examples. A consistent swap of fields can produce zero pairs even if the wrong subject reaches a recipient.
+
 ## Which value reached the command?
 
 [Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.
