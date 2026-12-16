@@ -1,0 +1,131 @@
+// Use source conditions to propose concrete input sequences. These
+// formulas deliberately omit the queue, guards and local worker state.
+// A model is only a test input. An unsatisfiable query proves nothing
+// about paths beyond this search or the reachability of the goal.
+import { spawnSync } from "node:child_process";
+import { and } from "./induction-logic.mjs";
+import { model } from "./solver-values.mjs";
+import { hash, requireThat } from "./load.mjs";
+
+export const prefixLimits = {
+  steps: 9, frontier: 768, perGoal: 10, goals: 24, paths: 48, assignments: 16,
+  elapsedMs: 30 * 86400000, bytes: 8 << 20,
+};
+
+function* pathsTo(goal, incoming, bounds, gaps) {
+  // Work backwards. Each path ends at the question, so the final
+  // decision need not have returned successfully or chosen an exit.
+  const pending = [[goal]];
+  let found = 0;
+  for (const path of pending) {
+    const needed = path[0].h.from;
+    if (needed === null) {
+      if (found++ >= bounds.perGoal) { gaps.add("perGoal"); return; }
+      yield path;
+      continue;
+    }
+    if (path.length >= bounds.steps) { gaps.add("steps"); continue; }
+    for (const prior of incoming.get(needed) ?? []) {
+      if (pending.length >= bounds.frontier) { gaps.add("frontier"); break; }
+      pending.push([prior, ...path]);
+    }
+  }
+}
+
+function prefixes(plan, targets, bounds, gaps) {
+  const incoming = Map.groupBy(plan.handlers.flatMap(h => h.routes.map(r => ({ h, r }))), s => s.r.to);
+  const results = [];
+  if (targets.length > bounds.goals) gaps.add("goals");
+  const searches = targets.slice(0, bounds.goals).map(t => pathsTo(t, incoming, bounds, gaps));
+  // Give each question one short attempt before unrolling more loops.
+  while (searches.length) {
+    const search = searches.shift(), next = search.next();
+    if (next.done) continue;
+    if (results.length >= bounds.paths) { gaps.add("paths"); break; }
+    results.push(next.value);
+    searches.push(search);
+  }
+  return results;
+}
+
+const rename = (term, i) => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + i + "_" + n);
+const equal = (x,y) => "(= " + x + " " + y + ")";
+const scalar = type => type === "Bool" ? "boolean" : type === "String" ? "string" : "number";
+
+function query(path, plan, bounds) {
+  const clauses = [], variables = [], immediate = [];
+  let entered = 0;
+  for (const [i, { h, r, goal }] of path.entries()) {
+    const local = s => rename(s, i);
+    clauses.push(local(h.domain), local(h.valid), local(r ? r.when : goal));
+    const now = local(h.vars.now);
+    if (i === 0) clauses.push(equal(now, "0"));
+    else {
+      const prior = path[i - 1];
+      const previous = rename(prior.h.vars.now, i - 1);
+      clauses.push("(<= " + previous + " " + now + " " + bounds.elapsedMs + ")");
+      if (prior.r.entered) entered = i - 1;
+      const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
+      if (timer) {
+        const at = rename(path[entered].h.vars.now, entered);
+        clauses.push(equal(now, "(+ " + at + " " + timer.delayMs + ")"));
+      } else immediate.push(equal(now,previous));
+    }
+    for (const [k, x] of Object.entries(h.vars)) {
+      if (i && k.startsWith("start.")) {
+        clauses.push(equal(local(x), rename(path[0].h.vars[k], 0)));
+      } else if (k === "saved" || k.startsWith("saved.")) {
+        const written = path[i - 1].r.updates[k];
+        if (written !== undefined) clauses.push(equal(local(x), rename(written, i - 1)));
+      } else {
+        variables.push({ id: local(x), field: i + ":" + k, type: scalar(h.shape[k]) });
+      }
+    }
+  }
+  return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate) };
+}
+
+function solve(script, bounds) {
+  requireThat(script.length <= bounds.bytes, "Source path query too large");
+  const r = spawnSync("z3", ["-in", "-smt2", "-T:5"], { input: script, encoding: "utf8",
+    timeout: 7000, maxBuffer: bounds.bytes });
+  if (r.error) throw r.error;
+  requireThat(r.status === 0 && !r.stderr.trim(), "Source path solver did not finish");
+  return r.stdout.trim().replaceAll("\r","");
+}
+
+export function* proposals(plan, targets, report, gaps, bounds = prefixLimits) {
+  const paths = prefixes(plan, targets, bounds, gaps);
+  const { explored } = report;
+  explored.paths = paths.length;
+  if (!paths.length) { gaps.add("no prefix"); return; }
+  const max = Math.max(...paths.map(p => p.length));
+  requireThat(max * plan.smt.length <= bounds.bytes, "Source path header too large");
+  const head = Array.from({ length: max }, (_,i) => rename(plan.smt, i));
+  const queries = paths.map(p => query(p, plan, bounds));
+  // Prefer the same clock on adjacent non-timer steps when possible.
+  const body = queries.map(q => "(push 1)\n(assert " + q.test + ")\n(check-sat)\n" +
+    "(assert " + q.immediate + ")\n(check-sat)\n(pop 1)\n").join("");
+  const checks = solve(head.join("") + body, bounds).split("\n");
+  requireThat(checks.length === paths.length * 2 && checks.every(x => ["sat","unsat","unknown"].includes(x)),
+    "Incomplete prefix search");
+  if (checks.includes("unknown")) gaps.add("unknown");
+  explored.satisfiable = paths.filter((_,i) => checks[2*i] === "sat").length;
+  for (const [i,q] of queries.entries()) {
+    if (checks[2*i] !== "sat") continue;
+    if (explored.assignments >= bounds.assignments) { gaps.add("assignments"); return; }
+    const test = checks[2*i + 1] === "sat" ? and([q.test, q.immediate]) : q.test;
+    const script = head.slice(0, q.path.length).join("") + "(assert " + test + ")\n(check-sat)\n" +
+      "(get-value (" + q.variables.map(v => v.id).join(" ") + "))\n";
+    const answer = solve(script, bounds);
+    requireThat(answer.startsWith("sat\n"), "Could not reproduce selected prefix");
+    const values = model(q, answer.slice(4));
+    const steps = q.path.map(({ h, r }, j) => {
+      const fields = Object.fromEntries(Object.entries(values).filter(([k]) => k.startsWith(j + ":"))
+        .map(([k,v]) => [k.slice(k.indexOf(":") + 1),v]));
+      return { from: h.from, event: h.event, to: r?.to, fields };
+    });
+    explored.assignments++;
+    yield { steps, target: q.path.at(-1).target, digest: hash(script) };
+  }
+}

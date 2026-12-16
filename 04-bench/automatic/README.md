@@ -299,6 +299,14 @@ In the same directory, replay `z3 "$out/attempts/current/evaluations.smt2"`. Exp
 
 The 22 stripped programs gave 244 selected checks. The same line can occur under different events or branches. Z3 proved 212 safe, with another 14 conditional on clock headroom. For example, a 3-second timer can overflow at an otherwise valid timestamp. Three scheduler checks about adding one to a retry count stayed open. Fifteen were unsupported. No check was excluded as unreachable. These are counts of reported questions. They cannot measure all the places where a program might fail. In particular, individual record checks, string operations, imported helpers, views, upgrades and owner rules can lie outside the translation. An unresolved query alone shows no failing execution.
 
+### Can the solver find a failing input?
+
+Run `node --test 04-bench/automatic/expression-replay.test.mjs`. In [the weighing example](expression-replay.test.mjs), an ordinary sample of 40 decisions found no error. The [search](../../compiler/bin/model/source-prefix.mjs) chose an initial weight strictly between 12,000 and 12,346, a second value of 35,434 and a final submission of 34,567. The two submissions sum to 70,001. That opens the guard, then the divisor is zero. An independent run reproduced the failure, checked that the failed step rolled back and supplied another value that succeeded.
+
+The compiler supplies the question. For each unresolved expression, work backwards to initialization, joining saved fields to the earlier updates that produced them. Ask Z3 for initial arguments, later inputs and times. The solver can ignore a missing expression or a rule that the runner enforces. A solver answer alone has no effect on the verdict. [Actual execution](../../compiler/bin/model/expression-replay.mjs) must reproduce the error on the same step in the generated program and in a fresh SQLite runner with executable guards. The runner must obtain replies through actual claims and timers through its pump. A caller or reply rejected by the input type or a guard supplies no failure here.
+
+The search tries up to 24 sites, 48 paths of at most nine decisions, 16 assignments and eight replays over 30 simulated days. The initial clock is zero. It skips local peers, crash responses and deferred prefixes. It supplies typed hypothetical replies that a real service might never produce. Unknown, infeasible, unsupported or untried paths can remain. For example, none of 30 attempted scheduler paths could explain the three possible overflows. An unbounded number of retries is a different question.
+
 ### Which conditions must hold at this point?
 
 ```sh

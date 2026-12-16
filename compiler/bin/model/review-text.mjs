@@ -311,6 +311,27 @@ function compare(r, e) {
     : "  No live upgrade was exercised in this comparison.");
 }
 
+function printExpressions(e, both) {
+  for (const [which, report] of [["Candidate",e.currentExpressions],["Previous",e.previousExpressions]]) {
+    if (!report) continue;
+    const label = both ? which + " · " : "";
+    const f = report.firstFailure;
+    if (!f) {
+      if (report.error) console.log("  " + label + "Expression replay unavailable.", report.error);
+      else console.log("  " + label + "No confirmed failure in", report.explored.paths, "candidate paths. Safety remains open.");
+      continue;
+    }
+    const at = f.from ? f.from + " on " + f.event : "init";
+    console.log("  " + label + "SQLite reproduced", f.message, "during " + at + ".");
+    const path = f.trace.map(({ init,event,atMs }) => {
+      const input = init ?? event.payload;
+      return duration(atMs) + " " + (event?.kind ?? "start") + (input === undefined ? "" : " " + value(input));
+    });
+    for (const step of path) console.log("    " + step);
+    console.log("    Search started at L" + f.target.line, f.target.label + ". Guards enabled, simulated clock and replies.");
+  }
+}
+
 function printDeclared(c) {
   if (!c || c.status === "invalid") return;
   if (c.status === "bounded") {
@@ -392,6 +413,7 @@ export function printReview(r, out) {
   const e = r.evidence, both = r.files.length === 2;
   console.log(r.status.toUpperCase(), r.files.join(" → "));
   if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
+  printExpressions(e, both);
   printDeclared(e.currentContract);
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
     for (const d of part?.diagnostics?.slice(0, 4) ?? []) {

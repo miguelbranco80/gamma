@@ -116,7 +116,7 @@ function printSafety(e, log) {
   if (unsupported) details.push(unsupported + " unsupported");
   log("  Selected calculations and value checks · " + details.join(", ") + ".");
   const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
-  if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ". The proof alone shows no failing input.");
+  if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ".");
 }
 
 export function printInduction(r, log = console.log) {

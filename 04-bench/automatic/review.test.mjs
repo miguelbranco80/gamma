@@ -134,12 +134,25 @@ test("show a changed payment field, dropped permit source, and lost agreement", 
   assert.ok(facts("agreement").some(f => f.fields.includes("Bank.post.order")));
 });
 
-test("rare changed amounts require a concrete replay", t => {
-  const { r, e } = trial(t, intro, intro.replace("send Bank.pay(id, cents, timeout: 5s)",
-    'let account = if cents * 2 == 24690 { "another" } else { id }\n    send Bank.pay(account, cents, timeout: 5s)'));
-  assert.equal(r.status, "changed", e.proof.error ?? r.error);
+test("a rare change of destination and an overflow in the same edit both need an execution", t => {
+  const edit = original => original.replace("send Bank.pay(id, cents, timeout: 5s)",
+    'let account = if cents * 2 == 24690 { "another" } else { id }\n    send Bank.pay(account, cents, timeout: 5s)');
+  const { r, e } = trial(t, intro, edit(intro));
+  assert.equal(r.status, "failed", e.proof.error ?? r.error);
+  assert.equal(e.proof.status, "changed");
   assert.equal(e.proof.change.input.init.cents, 12345);
   assert.equal(e.proof.change.replayed, true);
+  const f = e.currentExpressions.firstFailure;
+  assert.equal(f.name, "ArithmeticError");
+  assert.equal(f.replayed, true);
+  assert.ok(f.trace[0].init.cents > Number.MAX_SAFE_INTEGER / 2);
+
+  const bounded = intro.replace("where self > 0", "where self > 0 && self <= 1000000");
+  const safe = trial(t, bounded, edit(bounded));
+  assert.equal(safe.r.status, "changed", safe.e.proof.error ?? safe.r.error);
+  assert.equal(safe.e.proof.change.input.init.cents, 12345);
+  assert.equal(safe.e.proof.change.replayed, true);
+  assert.equal(safe.e.currentExpressions, undefined);
 });
 
 test("a lost cancellation subject is reported without a key declaration", t => {

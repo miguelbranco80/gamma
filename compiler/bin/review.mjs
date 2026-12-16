@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
@@ -63,14 +64,17 @@ async function inspect(name, file) {
   const dir = join(out ?? temporary, name);
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
-  if (result.status !== "analyzed") return;
-  const runs = await crosscheck(compiler, file, dir, undefined, facts);
-  if (runs.disagreement?.check === "induction") facts.status = "contradicted";
-  if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
-    facts.status = "unverified";
-    facts.error = "Program changed since source induction";
+  if (result.status === "analyzed") {
+    const runs = await crosscheck(compiler, file, dir, undefined, facts);
+    if (runs.disagreement?.check === "induction") facts.status = "contradicted";
+    if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
+      facts.status = "unverified";
+      facts.error = "Program changed since source induction";
+    }
+    report.evidence[name + "Executions"] = runs;
   }
-  report.evidence[name + "Executions"] = runs;
+  const expressions = await expressionReplay(compiler, file, facts);
+  if (expressions) report.evidence[name + "Expressions"] = expressions;
 }
 
 async function review(files, recover) {
@@ -134,6 +138,7 @@ async function review(files, recover) {
   const claimed = e.currentContract?.status === "counterexample" &&
     e.currentContract.claims.some(c => c.status === "violated");
   if (e.recovery?.status === "failed" || failure || claimed ||
+      e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
