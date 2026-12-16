@@ -105,7 +105,7 @@ impl Automatic {
             concat!(
                 r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
-                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
+                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"recipientWrites":{},"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
             ),
             self.omitted.0,
             self.omitted.1,
@@ -123,6 +123,7 @@ impl Automatic {
             timers,
             deferred,
             requests,
+            self.recipients.json(),
             histories,
             names(&self.live),
             example(&self.occupied),
@@ -209,7 +210,11 @@ impl Automatic {
                 .maximum
                 .map_or_else(|| "no finite limit".into(), |n| format!("at most {n}"));
             if let Some((method, _)) = b.operation.rsplit_once('.').filter(|(m, _)| m.contains('.')) {
-                println!("    {} ({})  {max} on this lane. The total for {method} is not checked.", b.operation, b.kind);
+                if b.kind == "write" {
+                    println!("    {} (write)  {max} on this lane. See {method} below for all lanes.", b.operation);
+                } else {
+                    println!("    {} ({})  {max} on this lane. The total for {method} is not checked.", b.operation, b.kind);
+                }
             } else {
                 println!("    {} ({})  {max}", b.operation, b.kind);
             }
@@ -221,6 +226,7 @@ impl Automatic {
                 explain(e);
             }
         }
+        self.recipients.print();
         show("Cannot leave this state tag", &self.closed);
         if self.terminals.is_empty() {
             println!("  No terminal declared.");

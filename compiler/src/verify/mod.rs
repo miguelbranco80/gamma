@@ -338,7 +338,7 @@ impl Report<'_> {
                 }
             }
             if opts.automatic {
-                self.automatic = Some(checked.automatic(&program, &model, omitted));
+                self.automatic = Some(checked.automatic(&program, &model, omitted, self.lineage.as_ref().unwrap()));
             }
             if let Some(source) = original.as_ref().filter(|_| self.diagnostics.is_empty()) {
                 match policy::preserve(source, file_name, &model, &checked, &jar, opts.out.as_deref()) {

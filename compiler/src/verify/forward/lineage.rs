@@ -16,6 +16,8 @@ struct Field {
 }
 
 pub(in crate::verify) struct Lineage {
+    // Keep the complete per-site values before projecting public fields.
+    pub(super) sites: Vec<super::Site>,
     fields: Vec<Field>,
     shared: Vec<Vec<String>>,
     releases: Vec<Subject>,
@@ -44,6 +46,7 @@ impl Lineage {
     pub(in crate::verify) fn read(machine: &Machine, p: &Program) -> Self {
         let types = types(p);
         let mut result = Self {
+            sites: Vec::new(),
             releases: Subject::read(p, machine, &types),
             fields: Vec::new(),
             shared: Vec::new(),
@@ -90,6 +93,7 @@ impl Lineage {
                 }
             }
         }
+        result.sites = sites;
         result.fields.sort_by(|a, b| a.name.cmp(&b.name));
         let mut groups = BTreeMap::<&str, Vec<String>>::new();
         for f in &result.fields {

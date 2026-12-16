@@ -18,13 +18,13 @@ pub(super) struct Bound {
     pub after_loss: Option<Example>,
 }
 
-struct Components {
+pub(super) struct Components {
     parts: Vec<Vec<usize>>,
     owner: Vec<usize>,
 }
 
 impl Components {
-    fn new(g: &Graph) -> Self {
+    pub(super) fn new(g: &Graph) -> Self {
         let mut net = progress::cycles::Graph::new(g.steps.len());
         for (s, steps) in g.steps.iter().enumerate() {
             for e in steps {
@@ -42,7 +42,7 @@ impl Components {
         Self { parts, owner }
     }
 
-    fn bound(&self, g: &Graph, sends: &BTreeSet<String>) -> (Option<Vec<usize>>, Example) {
+    pub(super) fn bound(&self, g: &Graph, sends: &BTreeSet<String>) -> (Option<Vec<usize>>, Example) {
         let mut remaining = vec![0; g.steps.len()];
         for (i, part) in self.parts.iter().enumerate().rev() {
             let mut best = 0;

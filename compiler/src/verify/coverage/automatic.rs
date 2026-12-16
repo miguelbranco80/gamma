@@ -3,6 +3,7 @@
 //! A server may be intended to wait forever or never enter a terminal.
 mod graph;
 mod history;
+mod recipient;
 mod report;
 mod requests;
 use super::{progress, Checked, Program, State, TlaOutput};
@@ -45,6 +46,7 @@ pub(in crate::verify) struct Automatic {
     unreached: Tags,
     active: usize,
     requests: Vec<requests::Bound>,
+    recipients: recipient::Writes,
     history: Vec<history::History>,
     live: Tags,
     occupied: Evidence,
@@ -66,6 +68,7 @@ impl Checked<'_> {
         p: &Program,
         m: &TlaOutput,
         omitted: (usize, usize),
+        lineage: &crate::verify::forward::Lineage,
     ) -> Automatic {
         let g = Graph::read(self, p, m);
         let states = &g.states;
@@ -227,6 +230,7 @@ impl Checked<'_> {
         let holds = |i: usize| states[i].required == Some(true)
             || states[i].handles.values().any(|present| *present);
         let can_empty = g.backward(|i| !holds(i));
+        let requests = requests::analyze(&g, self, p, m);
         Automatic {
             omitted,
             history: history::analyze(&g, self, m, &terminals),
@@ -235,7 +239,8 @@ impl Checked<'_> {
             no_empty: g.nodes(|i| holds(i) && !can_empty[i]),
             open: !self.summary.open_guards.is_empty(),
             unreached,
-            requests: requests::analyze(&g, self, p, m),
+            recipients: recipient::analyze(&g, self, p, m, lineage, &requests),
+            requests,
             active: (0..states.len()).filter(|&i| active(i)).count(),
             waits: tags(&|i| !terminal(i) && !active(i)),
             ignored,

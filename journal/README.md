@@ -252,3 +252,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 183. [Which job finished?](2026-12-16-which-job-finished.md) checks a handle against the request that actually answered.
 184. [What can we learn without writing the key?](2026-12-16-reading-old-releases.md) checks every candidate field against the original program and counts observed mismatches in 96 variants.
 185. [Job 37 became job 1](2026-12-16-job-thirty-seven.md) follows a correctly checked field all the way to the wrong queued command.
+186. [Five bank requests, one payload](2026-12-16-five-writes-one-payload.md) shows which automatic bounds depend on the recipient remembering a write.
