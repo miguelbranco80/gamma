@@ -18,9 +18,8 @@ export function cells(role, shape, terms) {
   return result;
 }
 
-export function guardTerms(query,fields,strings,limit,local) {
-  const {translate}=atoms(query.strings,strings,limit,local);
-  const tests=[local("oldAccepts")],linked=[];
+function connect(query,fields,translate) {
+  const tests=[],linked=[];
   for (const v of query.variables) {
     const value=fields.get(v.field);
     if (value && primitive(value.type)===v.type) {
@@ -28,6 +27,14 @@ export function guardTerms(query,fields,strings,limit,local) {
       linked.push(v.field);
     }
   }
+  return {tests,linked};
+}
+
+export function guardTerms(query,fields,strings,limit,local) {
+  const {translate}=atoms(query.strings,strings,limit,local);
+  const bind=extra=>connect(query,extra,translate);
+  const {tests,linked}=bind(fields);
+  tests.push(local("oldAccepts"));
   // An assertion in a reply query includes admission of its request.
   // Keep it inside this occurrence. A blocked exchange cannot turn an
   // unrelated handler or alternative launch into an impossible case.
@@ -47,5 +54,5 @@ export function guardTerms(query,fields,strings,limit,local) {
   }
   requireThat(base,"Missing exchange domain");
   if (base!=="true") tests.push(local(base));
-  return {header:local(definitions.join("\n")+"\n"),condition:and(tests),linked};
+  return {header:local(definitions.join("\n")+"\n"),condition:and(tests),linked,bind};
 }

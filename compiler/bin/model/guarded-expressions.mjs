@@ -64,6 +64,9 @@ export function guardedLines(report) {
   const rows=report?.afterAdmission?.checks?.filter(r=>r.status==="proved")??[];
   return rows.slice(0,4).map(({target,afterStart,afterReply})=>{
     const premise=[afterStart?"successful startup":"",afterReply?"accepting the reply":""].filter(Boolean).join(" and ");
-    return "On "+target.event+", the calculation for "+target.label+" at line "+target.line+" is safe after "+premise+".";
+    const sites=report.afterAdmission.replies?.sites.find(s=>s.handler===target.handler)?.requests;
+    const lines=[...new Set(sites?.map(s=>s.line))].sort((x,y)=>x-y);
+    const detail=lines.length && lines.length<=5 ? " Checked request"+(lines.length===1?" at line ":"s at lines ")+lines.join(", ")+"." : "";
+    return "On "+target.event+", the calculation for "+target.label+" at line "+target.line+" is safe after "+premise+"."+detail;
   });
 }

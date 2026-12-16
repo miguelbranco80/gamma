@@ -3,17 +3,18 @@
 // those checks. Never import them into the ordinary rule-free graph.
 import { guardCoverage } from "./guard-evidence.mjs";
 import { guardPlan } from "./guard-provenance.mjs";
+import { requestAlternatives } from "./request-alternatives.mjs";
 import { cells,guardTerms } from "./guard-terms.mjs";
 import { and } from "./induction-logic.mjs";
 import { hash,requireThat } from "./load.mjs";
 
-const limits={instances:64,literals:128,bytes:1<<20};
+const limits={instances:64,literals:128,sends:128,bytes:1<<20};
 
 // Keep the same SMT naming convention as the source plan. Prefix search
 // must get independent copies even for two calls to this same handler.
 function names(plan) {
   let next=0;
-  for (const m of plan.smt.matchAll(/\b[xt](\d+)\b/g)) next=Math.max(next,Number(m[1])+1);
+  for (const m of (plan.smt+(plan.snapshots?.smt??"")).matchAll(/\b[xt](\d+)\b/g)) next=Math.max(next,Number(m[1])+1);
   return ()=>{
     const table=new Map();
     return term=>term.replace(/\b(?:[xt]\d+|oldTyped|oldAccepts|newAccepts)\b/g,k=>{
@@ -39,14 +40,14 @@ export function admittedReplies(compiler,file,plan,p) {
     if (!q || q.queue || q.joins?.length) return h;
     requireThat(sites.length<limits.instances,"Too many reply guards");
     const shape=Object.fromEntries(Object.entries(h.shape).filter(([k])=>k==="input"||k.startsWith("input.")));
-    // Leave the actual issuing request arbitrary. In particular do not
-    // equate it to a similarly named field in the current saved state.
     const values=new Map([...cells("reply.value",shape,h.vars),...cells("context",plan.context,h.vars)]);
     const part=guardTerms(q,values,strings,limits.literals,allocate());
     header+=part.header;
     requireThat(header.length<=limits.bytes,"Reply guard budget exhausted");
-    sites.push({handler:i,from:h.from,event:h.event,linked:part.linked});
-    return {...h,valid:and([h.valid,part.condition])};
+    const request=requestAlternatives(plan,target,part.bind,allocate(),limits,limits.bytes-header.length);
+    header+=request?.header??"";
+    sites.push({handler:i,from:h.from,event:h.event,linked:part.linked,requests:request?.sites});
+    return {...h,valid:and([h.valid,part.condition,request?.condition??"true"])};
   });
   if (!sites.length) return;
   return {plan:{...plan,handlers,strings,smt:plan.smt+header},evidence:{sites,limits}};

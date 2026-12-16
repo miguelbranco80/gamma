@@ -502,3 +502,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 433. [Which execution actually failed?](2026-12-16-which-execution-actually-failed.md) distinguish a confirmed guard refusal from a calculation that fails on admitted data.
 434. [Can one word supply both halves?](2026-12-16-can-one-word-supply-both-halves.md) a committed answer needs one value per input within the decision.
 435. [Give the decision a name](2026-12-16-give-the-decision-a-name.md) extracting a Boolean helper used to invent an extra outcome for every input.
+436. [Which quantity did we send?](2026-12-16-which-quantity-did-we-send.md) all issuing decisions can narrow the accepted answers without another user rule.

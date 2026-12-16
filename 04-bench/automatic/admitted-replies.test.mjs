@@ -134,3 +134,35 @@ test("two independent predicates, four answers each and a text never mentioned b
   }
   assert.deepEqual({accepted,refused,separated},{accepted:104,refused:24,separated:1});
 });
+
+test("a rule comparing against the request can rule out a pending label only for that issued value",async t=>{
+  const {file}=setup(t);
+  const {projection}=review(t,proper);
+  const labels=["Pending","Leave","untouched🚲"];
+  for (const sent of ["Pending","Leave"]) {
+    const text=rules('req != "private" && card.label_text != req','code != req && req != "ignored"')
+      .replace("await Desk.find(ticket,","await Desk.find("+JSON.stringify(sent)+",");
+    writeFileSync(file,text);
+    const p=await enforcedProgram(bin,file);
+    const g=guardedCompletion(bin,file,p,projection,["v1"]);
+    assert.deepEqual(g.replyRules.sites.map(s=>s.requests.every(r=>r.linked.includes("request.ticket"))),[true,true]);
+    const [v]=g.versions;
+    assert.equal(v.writes[0].status,sent==="Pending"?"separated":"open");
+    const {bindings:{openFind}}=await compile(bin,file);
+    for (const label of labels) for (const tag of ["Found","Located"]) {
+      const service=openFind({db:":memory:",externals:{Desk:{find:()=>({
+        tag,value:tag==="Found"?{labelText:label,ownerId:"visitor"}:label
+      })}}});
+      try {
+        const ticket=service.for("r").submit("t",{});
+        assert.equal(ticket.status("v1"),"Pending");
+        if (label===sent) await assert.rejects(service.step(),e=>e.name==="ContractError");
+        else {
+          assert.equal(await service.step(),1);
+          assert.equal(ticket.status("v1"),label);
+          assert.equal(checkFresh(v,{v1:label},true),undefined);
+        }
+      } finally {await service.close();}
+    }
+  }
+});

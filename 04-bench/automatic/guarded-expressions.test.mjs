@@ -129,10 +129,22 @@ test("a blocked first assignment can conceal an admitted failing one",async t=>{
   const fixed=await analyze(t,invoice.replace("offered > 410","offered > 410 && offered != units"));
   assert.equal(fixed.r.firstFailure,undefined);
   assert.equal(fixed.checks[0].status,"proved");
-  const weaker=await analyze(t,invoice.replace("offered > 410","offered > 410 && offered != q"));
-  // No equality between the issuing request and context is assumed.
-  assert.equal(weaker.r.firstFailure,undefined);
-  assert.equal(weaker.checks[0].status,"open");
+  const byRequest=invoice.replace("offered > 410","offered > 410 && offered != q");
+  const related=await analyze(t,byRequest);
+  assert.equal(related.r.firstFailure,undefined);
+  assert.equal(related.checks[0].status,"proved");
+  assert.deepEqual(related.r.afterAdmission.replies.sites[0].requests,
+    [{from:null,event:null,line:9,linked:["request.quantity"]}]);
+  const sent=invoke(related.dir,bin,["review","main.gamma"]);
+  assert.match(sent.stdout,/accepting the reply\. Checked request at line 9\./);
+  // The guard compares against the actual request. A single send of
+  // another value admits the original crashing pair again.
+  const changed=await analyze(t,byRequest.replace("send Desk.check(units","send Desk.check(412"));
+  assert.equal(changed.r.status,"failed");
+  assert.equal(changed.checks[0].status,"open");
+  const [order,quote]=changed.r.firstFailure.trace;
+  assert.equal(order.init.units,quote.event.payload);
+  assert.notEqual(quote.event.payload,412);
 });
 
 test("the rules and calculations predict each result of 1,323 independent SQLite histories",async t=>{
