@@ -496,3 +496,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 427. [Which labels can a print job return?](2026-12-16-reading-a-computed-label.md) all 14 ways to store a fresh answer distinguish completion, including the outcomes of a helper.
 428. [A shelf called Collected](2026-12-16-a-shelf-called-collected.md) replay the same public value before and after a real completion in SQLite.
 429. [A label called Cancelled](2026-12-16-a-label-called-cancelled.md) two completed histories give the same public answer after different work.
+430. [When both reply rules matter](2026-12-16-a-reply-can-exclude-a-label.md) use the checks already run before a remote handler to decide which labels a fresh ticket can return.

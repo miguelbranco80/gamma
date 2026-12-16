@@ -39,7 +39,7 @@ test("three computed labels never appear while printing. A one-line edit loses t
   const print=stripped("04-bench/exp6-first-use/print/main.gamma");
   const {row,v,text}=review(t,print);
   assert.equal(row.status,"separated");
-  assert.match(text,/a fresh job, v1 distinguishes completion/);
+  assert.match(text,/a fresh job, v1 means unfinished when it reads/);
   assert.deepEqual(row.writes,[8,6]);
   assert.deepEqual(row.unfinished,{values:["Checking spool","Writing job","Checking receipt"],other:false});
   assert.deepEqual(row.terminal,{values:["Queued","Conflict","Cancelled"],other:false});

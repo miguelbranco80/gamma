@@ -1,0 +1,51 @@
+// One occurrence of an executable request or reply check. The caller
+// supplies a private namespace and the shared literal numbering.
+import { and } from "./induction-logic.mjs";
+import { requireThat,wireKey } from "./load.mjs";
+import { atoms } from "./source-product.mjs";
+
+const primitive = t => t==="String" ? "string" : t==="Bool" ? "boolean" :
+  ["Int","Nat","Instant","Duration","AttemptId"].includes(t) ? "number" : undefined;
+
+export function cells(role, shape, terms) {
+  const result = new Map();
+  for (const [field,type] of Object.entries(shape)) {
+    if (!terms[field] || field.includes("#")) continue;
+    const path = [role,...field.split(".").slice(1).map(wireKey)].join(".");
+    requireThat(!result.has(path),"Ambiguous guard field");
+    result.set(path,{type,term:terms[field]});
+  }
+  return result;
+}
+
+export function guardTerms(query,fields,strings,limit,local) {
+  const {translate}=atoms(query.strings,strings,limit,local);
+  const tests=[local("oldAccepts")],linked=[];
+  for (const v of query.variables) {
+    const value=fields.get(v.field);
+    if (value && primitive(value.type)===v.type) {
+      tests.push("(= "+value.term+" "+translate(v.id,value.type)+")");
+      linked.push(v.field);
+    }
+  }
+  // An assertion in a reply query includes admission of its request.
+  // Keep it inside this occurrence. A blocked exchange cannot turn an
+  // unrelated handler or alternative launch into an impossible case.
+  const definitions=[];
+  let base;
+  for (const line of query.smt.split("\n")) {
+    if (!line || line==="(set-option :produce-models true)") continue;
+    const assertion=/^\(assert (.+)\)$/.exec(line);
+    if (assertion) {
+      requireThat(!base,"Multiple exchange domains");
+      base=assertion[1];
+    } else {
+      requireThat(/^\((declare-const x\d+|define-fun (?:t\d+|oldTyped|oldAccepts|newAccepts)) /.test(line),
+        "Unsupported exchange declarations");
+      definitions.push(line);
+    }
+  }
+  requireThat(base,"Missing exchange domain");
+  if (base!=="true") tests.push(local(base));
+  return {header:local(definitions.join("\n")+"\n"),condition:and(tests),linked};
+}

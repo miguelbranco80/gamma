@@ -6,49 +6,22 @@ import { launch } from "./guard-at-source.mjs";
 import { guardCoverage } from "./guard-evidence.mjs";
 import { guardPlan } from "./guard-provenance.mjs";
 import { and, or } from "./induction-logic.mjs";
-import { hash, requireThat, wireKey } from "./load.mjs";
+import { hash, requireThat } from "./load.mjs";
 import { rename } from "./source-prefix.mjs";
-import { atoms } from "./source-product.mjs";
+import { cells,guardTerms } from "./guard-terms.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const equal = (x,y) => "(= "+x+" "+y+")";
-const primitive = t => t==="String" ? "string" : t==="Bool" ? "boolean" :
-  ["Int","Nat","Instant","Duration","AttemptId"].includes(t) ? "number" : undefined;
 const limits = { arguments:24, instances:32, literals:128, bytes:1<<20 };
-
-function cells(role, shape, terms) {
-  const result = new Map();
-  for (const [field,type] of Object.entries(shape)) {
-    if (!terms[field] || field.includes("#")) continue;
-    const path = [role,...field.split(".").slice(1).map(wireKey)].join(".");
-    requireThat(!result.has(path),"Ambiguous guard field");
-    result.set(path,{type,term:terms[field]});
-  }
-  return result;
-}
 
 function instance(query, send, context, strings, index) {
   // The compiler uses a separate numbering of both terms and text
   // literals for each guard. No names are shared with snapshot queries.
   const local = term => rename(term,"g"+index)
     .replace(/\b(oldTyped|oldAccepts|newAccepts)\b/g, name=>name+"_"+index);
-  const { translate } = atoms(query.strings,strings,limits.literals,local);
-  const sent = cells("request",send.shape,send.fields);
-  const tests = [local("oldAccepts")], linked = [];
-  for (const v of query.variables) {
-    const value = sent.get(v.field) ?? context.get(v.field);
-    if (value && primitive(value.type)===v.type) {
-      tests.push(equal(value.term,translate(v.id,value.type)));
-      linked.push(v.field);
-    }
-  }
-  // Even the same operation twice on the same line may have two
-  // different requests. Inactive sends must impose no restriction.
-  const definitions = query.smt.replace(/^\(set-option :produce-models true\)\n/,"");
-  requireThat(definitions.split("\n").every(l=>!l || l==="(assert true)" ||
-    /^\((declare-const x\d+|define-fun (?:t\d+|oldTyped|oldAccepts|newAccepts)) /.test(l)),
-    "Unsupported launch guard declarations");
-  return { header:local(definitions), condition:"(=> "+send.when+" "+and(tests)+")", linked };
+  const fields=new Map([...cells("request",send.shape,send.fields),...context]);
+  const part=guardTerms(query,fields,strings,limits.literals,local);
+  return {...part,condition:"(=> "+send.when+" "+part.condition+")"};
 }
 
 export async function initialGuards(compiler,file,plan,p) {
@@ -64,7 +37,7 @@ export async function initialGuards(compiler,file,plan,p) {
   guardCoverage([p,p],raw.checks);
   // Extend the decision numbering once, across *all* rules. Otherwise
   // two unrelated guard-only literals could receive the same number.
-  const strings = [...new Set([...plan.snapshots.strings,...raw.checks.flatMap(c=>c.query?.strings??[])])];
+  const strings = [...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...raw.checks.flatMap(c=>c.query?.strings??[])])];
   const context = cells("context",plan.context,start.vars);
   const sites = [], alternatives = [];
   let header = "";

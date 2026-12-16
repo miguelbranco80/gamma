@@ -1200,6 +1200,16 @@ The [comparison](../../compiler/bin/model/view-terminal.mjs) asks whether **ever
 
 Run `node --test 04-bench/automatic/view-ambiguity.test.mjs`. A completion flag leaves this example intact. A result type with separate cases for `Stopped` and `Label(String)` lets the view distinguish those cases, even if the printed text is `"Cancelled"`. The controls also exercise a reply guard and the generated public API.
 
+### Can a reply rule exclude the overlap?
+
+A ticket says `"Pending"` while the desk looks up a card. Two different replies can supply a final string. If the program already rejects `"Pending"` on **both** routes, [an additional check](../../compiler/bin/model/admitted-replies.mjs) can prove the remaining answers distinguish completion. A guard on the card's owner instead of its label leaves the collision possible.
+
+The rule-free model and its view results stay separate. For each handled remote reply, the second check uses the actual admission test for that operation, the request it must have accepted and the fields of the incoming answer and immutable context. The issuing request is otherwise arbitrary. A failed rule applies only to its own occurrence. Every check has its own solver variables. Text literals are renumbered consistently across the whole program. Joins in rules and local peers are outside this pass.
+
+In `currentExecutions.viewAmbiguity.guarded` look for the linked fields, `versions` and a fresh SQLite `sample`. A readable conclusion in the text also requires a successful example through a guarded reply. Accepted results say nothing about the service's ability to supply one. Banning all replies can strand the caller.
+
+Run `node --test 04-bench/automatic/admitted-replies.test.mjs`. The [controls](admitted-replies.test.mjs) try two independent predicates across 16 programs. Of 128 calls through the public API, 104 completed and 24 were refused. The proof separated exactly the one program that excluded the overlap on both alternatives.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.

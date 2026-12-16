@@ -3,6 +3,7 @@
 // In particular __observation-plan carries hints, never evidence here.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { admittedReplies } from "./admitted-replies.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { and,or } from "./induction-logic.mjs";
 import { hash,requireThat,same,wireKey } from "./load.mjs";
@@ -83,12 +84,31 @@ function classify({path,steps,type},plan,out,index) {
 }
 
 export function freshCompletion(compiler,file,p,projection,completion,out) {
+  return separate(compiler,file,p,projection,completion,out,false);
+}
+
+export function guardedCompletion(compiler,file,p,projection,versions,out) {
+  if (!versions.length || !p.layout.rules?.some(r=>r.reply)) return;
+  const extra={versions:versions.map(version=>({version,status:"open"}))};
+  const evidence=separate(compiler,file,p,projection,extra,out,true);
+  if (!evidence) return;
+  return {...evidence,versions:extra.versions};
+}
+
+function separate(compiler,file,p,projection,completion,out,guarded) {
   const open = completion?.versions.filter(v=>v.status==="open");
   if (!open?.length || !projection.viewCopies.length) return;
   const result = {limits,attempts:0,scope:"Successful reads after fresh writes. Both possible answer sets overapproximate "+
     "the checked assignments. No migration, imported state, assumption of reachability or external effect."};
   try {
-    const plan = inductionPlan(compiler,file,p.info.digest);
+    let plan = inductionPlan(compiler,file,p.info.digest);
+    if (guarded) {
+      const accepted=admittedReplies(compiler,file,plan,p);
+      if (!accepted) return;
+      plan=accepted.plan;
+      result.replyRules=accepted.evidence;
+      result.scope+=" Only after executable admission of each guarded reply.";
+    }
     result.digest=plan.digest;
     requireThat(!plan.gaps.length,"Incomplete source projection");
     const states=p.layout.states[p.machine.version];
@@ -101,7 +121,7 @@ export function freshCompletion(compiler,file,p,projection,completion,out) {
       if (!field) continue;
       requireThat(result.attempts<limits.fields && performance.now()<until,"Answer comparison budget exhausted");
       try {
-        const row=classify(field,plan,out,result.attempts++);
+        const row=classify(field,plan,out,(guarded?"guarded-":"")+result.attempts++);
         (v.writes??=[]).push(row);
         if (row.status==="separated") break;
       } catch (error) { (v.writes??=[]).push({path,status:"open",reason:error.message.slice(0,160)}); }
@@ -120,13 +140,14 @@ export function checkFresh(v,views,done) {
     return {check:"fresh view completion",path:row.path,done,actual};
 }
 
-export function describeFresh(v,value) {
+export function describeFresh(v,value,guarded=false) {
   const r = v.writes?.find(r=>r.status==="separated");
   if (!r) return;
   const showDone=r.unfinished.other || (!r.terminal.other && r.terminal.values.length<r.unfinished.values.length);
   const set=showDone?r.terminal:r.unfinished;
   const labels = set.values.map(value).join(" or ");
   const short = set.values.length<=4 && set.values.every(v=>JSON.stringify(v).length<=60);
-  return "  For a fresh job, "+r.path+" distinguishes completion on a successful read."+
-    (short?" "+(showDone?"Finished":"Unfinished")+" when the answer is "+labels+".":"");
+  const scope=guarded?"With reply rules enabled on a fresh job, ":"  For a fresh job, ";
+  if (short) return scope+r.path+(showDone?" means finished when it reads ":" means unfinished when it reads ")+labels+".";
+  return scope+r.path+" distinguishes completion on a successful read.";
 }

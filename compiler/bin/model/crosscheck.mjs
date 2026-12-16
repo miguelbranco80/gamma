@@ -327,7 +327,13 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
       return "disagreement";
     }
   }
-  if (ambiguity) report.viewAmbiguity = await ambiguity.replay(compiler,file);
+  if (ambiguity) {
+    report.viewAmbiguity = await ambiguity.replay(compiler,file,source.projection,out);
+    if (report.viewAmbiguity?.disagreement) {
+      report.disagreement=report.viewAmbiguity.disagreement;
+      return "disagreement";
+    }
+  }
   if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
   return "sampled";
 }

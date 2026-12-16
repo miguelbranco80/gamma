@@ -2,6 +2,7 @@
 // Only show equal answers that survive execution with guards in SQLite.
 import { ArithmeticError,ContractError,ProtocolError,RefinementError,sameValue } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
+import { checkFresh,describeFresh,guardedCompletion } from "./view-completion-fresh.mjs";
 import { compareTerminals,terminalLine,terminalPairs } from "./view-terminal.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram,supported } from "./compare-rules.mjs";
@@ -120,7 +121,7 @@ export function ambiguitySearch(p,completion) {
         yield* edits(p,trace,r.views[v],end(readings).views[v]);
     }
   }
-  async function replay(compiler,file) {
+  async function replay(compiler,file,projection,out) {
     const seeds=[...groups.values()].flat().sort((a,b)=>a.length-b.length);
     const report={status:"sampled",versions,limits,seeds:seeds.length,proposals:0,runs:0,questions:[],
       scope:"Same successful read in one version on a single execution, before and after completion. "+
@@ -134,6 +135,8 @@ export function ambiguitySearch(p,completion) {
       supported([probe]);
       let ordinary;
       const plain=async()=>ordinary??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,probe));
+      report.guarded=guardedCompletion(compiler,file,probe,projection,versions,out);
+      if (report.guarded?.replyRules) await controls(report,probe,plain,seeds);
       if (pairs) report.terminals=await compareTerminals(p,probe,plain,pairs,{sample,edits,commit});
       outer: for (const v of versions) {
         const seen=new Set();
@@ -154,6 +157,7 @@ export function ambiguitySearch(p,completion) {
             const answer=overlap(history.readings,v);
             requireThat(answer,"No repeated answer after replay");
             report.questions.push({...answer,history});
+            auditGuarded(report,history);
             break;
           } catch (e) { gaps.add(e.message.slice(0,140)); }
         }
@@ -170,7 +174,41 @@ export function ambiguityLines(runs,value) {
     const live=history.readings[at].tag, event=end(history.inputs).event.kind;
     return version+" returned "+value(answer)+" both while in "+live+" and after "+event+" finished the job.";
   });
+  const guarded=runs.viewAmbiguity?.guarded;
+  if (guarded?.sample) for (const v of guarded.versions) {
+    const message=describeFresh(v,value,true);
+    if (message) lines.push(message);
+  }
   const line=terminalLine(runs,value);
   if (line) lines.push(line);
   return lines;
+}
+
+// The graph comparison intentionally ignores owner guards. A conditional
+// result needs a separate run through the executable checks in SQLite.
+function auditGuarded(report,history) {
+  for (const v of report.guarded?.versions??[]) for (const {views,done} of history.readings) {
+    const miss=checkFresh(v,views,done);
+    if (miss) report.disagreement??={...miss,history};
+  }
+}
+
+async function controls(report,probe,plain,seeds) {
+  const extra=report.guarded;
+  if (!extra.versions.some(v=>v.writes?.some(w=>w.status==="separated"))) return;
+  const sites=extra.replyRules.sites;
+  extra.runs=0;
+  for (const trace of seeds) {
+    const readings=sample(probe,trace);
+    if (!readings || !trace.some((input,i)=>sites.some(s=>s.event===input.event?.kind && s.from===readings[i-1]?.tag))) continue;
+    if (extra.runs>=limits.runs) break;
+    extra.runs++;
+    try {
+      const history=await commit(await plain(),structuredClone(trace),readings);
+      auditGuarded(report,history);
+      extra.sample=history;
+      return;
+    } catch (e) {extra.reason=e.message.slice(0,140);}
+  }
+  extra.reason??="No fresh completion after an admitted guarded answer";
 }
