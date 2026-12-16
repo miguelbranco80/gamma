@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { RefinementError,SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile,hash } from "../../compiler/bin/model/load.mjs";
 import { sourceFacts,inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { viewProofLines } from "../../compiler/bin/model/view-proof-text.mjs";
 import { viewReplay } from "../../compiler/bin/model/view-replay.mjs";
 import { viewSites,viewSafety } from "../../compiler/bin/model/view-safety.mjs";
 
@@ -111,6 +112,22 @@ test("a repair job was validated before it reached the customer",async t=>{
   assert.equal(open.length,25);
   const {checks}=viewSafety(plan,viewSites(plan,open),dir);
   assert.equal(checks.length,25);
+  const view={open:25,status:"no-replay",safety:{checks},explored:{reads:0}};
+  assert.deepEqual(viewProofLines(view),[
+    "view v1 · proved 25 result checks across 5 states after fresh writes. Older snapshots need a separate check.",
+  ]);
+  const altered=structuredClone(view),edited=altered.safety.checks;
+  edited[0].status="open";
+  edited[1].proof.replyEvents=["Desk.post::Accepted"];
+  edited[2].target.event="view v2";
+  edited[2].target.label="view v2.Open.job.problem";
+  edited[3].status="disagreement";
+  const text=viewProofLines(altered,"Previous · ").join("\n");
+  assert.match(text,/Previous · view v1 · proved 21 result checks/);
+  assert.match(text,/reply checks for Desk.post::Accepted/);
+  assert.match(text,/Previous · view v2.Open.job.problem/);
+  assert.match(text,/remain open/);
+  assert.match(text,/proof as invalid/);
   for (const row of checks) {
     assert.equal(row.status,"proved",JSON.stringify(row));
     replay(dir,row.proof);

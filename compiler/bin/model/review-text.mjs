@@ -1,4 +1,5 @@
 import { viewFailureLines } from "./view-replay.mjs";
+import { viewProofLines } from "./view-proof-text.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
@@ -638,22 +639,7 @@ export function printReview(r, out) {
     if (!views) continue;
     const label = both ? (name==="current" ? "Candidate · " : "Previous · ") : "";
     for (const line of viewFailureLines(views)) console.log("  "+label+line);
-    const proved=views.safety?.checks.filter(x=>x.status==="proved") ?? [];
-    for (const {target,proof} of proved) {
-      const uses=[proof.requiresStartGuards?"startup":"",proof.replyEvents?.length?"reply":""].filter(Boolean);
-      const guards=uses.length?" with "+uses.join(" and ")+" guards enabled":"";
-      console.log("  "+label+target.label+" (line "+target.line+
-        ") · the calculation is safe on states saved by this build from a fresh start"+guards+".");
-      if (proof.requiresStartGuards) {
-        const sends=[...new Set(views.safety.startGuards.sites.map(s=>s.operation))];
-        console.log("    The proof uses launch rules for "+sends.join(", ")+".");
-      }
-      if (proof.replyEvents) console.log("    The proof uses the request and reply checks for "+proof.replyEvents.join(", ")+".");
-    }
-    if (views.status!=="failed" && proved.length<views.open) console.log("  "+label+"No confirmed view failure in "+
-      (views.explored.reads+(views.withStartGuards?.reads??0)+(views.withReplyGuards?.reads??0))+" reads. Other calculations remain open.",views.error??"");
-    if (views.safety?.checks.some(x=>x.status==="disagreement"))
-      console.log("  Replay contradicted a view proof. Treat the proof as invalid.");
+    for (const line of viewProofLines(views,label)) console.log("  "+line);
   }
   printDeclared(e.currentContract);
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
