@@ -250,7 +250,7 @@ impl Tags<'_> {
                             _ => self.missing.push(Diagnostic {
                                 code: "E0812", line: at,
                                 message: format!("unverified optional obligation `{}.{}` in the TLA+ model", target.tag, f.name),
-                                help: Some("Use Some, None or carry the same named field. The model cannot follow a move between slots.".into()),
+                                help: Some("Use Some, None or carry the same named field. To change slots, match the saved item and rewrap it with Some.".into()),
                             }),
                         }
                         continue;

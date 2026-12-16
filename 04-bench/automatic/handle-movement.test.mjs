@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { runTlc } from "../../compiler/tlc.mjs";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { invoke } from "./bare.mjs";
+
+const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
+const jar = resolve(process.env.TLC_JAR ?? join(import.meta.dirname, "../../tools/tla2tools.jar"));
+
+function fixture(t, source) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-move-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "main.gamma");
+  writeFileSync(file, source);
+  const out = join(dir, "model");
+  const tla = () => invoke(dir, gamma, ["tla", file, out]);
+  const verify = (...flags) => {
+    const p = invoke(dir, gamma, ["verify", file, "--json", ...flags]);
+    assert.match(p.stdout, /^\{/, p.stderr);
+    return JSON.parse(p.stdout);
+  };
+  const start = async name => {
+    const machine = (await compile(gamma, file)).bindings[name];
+    const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => 0 });
+    t.after(() => store.close());
+    store.createInstance(machine, "id", {});
+    return {
+      step: (kind, extra) => store.dispatchEvent(machine, "id", { kind, ...extra }).state,
+      claim: () => store.claimPendingOutbox("id", 0, machine.protocol.command),
+    };
+  };
+  return { tla, verify, start, out };
+}
+
+const move = `module Move
+version 1
+linear type Job { id: String }
+external Log { send add(item: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash }
+event { Shift, Submit }
+states v1 {
+  Fresh { left: Option<Job>, right: Option<Job> }
+  Moved { left: Option<Job>, right: Option<Job> }
+  Waiting { left: Option<Job>, right: Option<Job> }
+}
+machine Move() uses Log {
+  init() => enter Fresh { left: Some(Job { id: "job" }), right: None }
+  state Fresh(s) {
+    ignore Submit
+    on Shift => match s.left {
+      None => stay Fresh(s)
+      Some(job) => match s.right {
+        None => enter Moved { left: None, right: Some(job) }
+        Some(other) => stay Fresh { left: Some(job), right: Some(other) }
+      }
+    }
+  }
+  state Moved(s) {
+    ignore Shift
+    on Submit => {
+      if let None = s.left { send Log.add("actual", timeout: 1s) }
+      enter Waiting(s)
+    }
+  }
+  state Waiting(s) {
+    ignore Shift
+    on Submit => stay Waiting(s)
+    on Log.add::{Saved | TimedOut | UncertainCrash} => stay Waiting(s)
+  }
+}
+contract { invariant unsent: always !pending(Log.add) }`;
+
+test("a moved item vacates its old slot, enabling the same send in SQLite, raw TLC and the graph", async t => {
+  const { start, tla, out, verify } = fixture(t, move);
+  const { step, claim } = await start("moveMachine");
+  assert.deepEqual(step("Shift").value, { left: { tag: "None" }, right: { tag: "Some", value: { id: "job" } } });
+  step("Submit");
+  const requests = claim();
+  assert.deepEqual(requests.map(r => [r.kind, r.payload.item]), [["Log.add", "actual"]]);
+
+  // Direct exports must stand alone, without relying on the graph auditor
+  // rejecting a stale presence flag after TLC has passed a false invariant.
+  const built = tla();
+  assert.equal(built.status, 0, built.stderr);
+  const p = runTlc(["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
+    "-workers", "1", "-cleanup", "Move"], { cwd: out, encoding: "utf8", timeout: 30000 });
+  assert.ifError(p.error);
+  assert.match(p.stdout + p.stderr, /Invariant Inv_unsent is violated/);
+  const report = verify();
+  assert.equal(report.status, "counterexample");
+  assert.deepEqual(report.trace.map(a => a.event), ["init", "Shift", "Submit"]);
+  const automatic = verify("--automatic");
+  assert.equal(automatic.status, "analyzed");
+  assert.equal(automatic.automatic.requests.find(r => r.operation === "Log.add").maxSends, requests.length);
+});
+
+const relay = `module Relay
+version 1
+linear type Job { id: String }
+external Log { send add(item: String, timeout: Duration) -> Saved closes Job(id: item) | TimedOut | UncertainCrash }
+event { Shift, Submit }
+states v1 {
+  Fresh { left: Option<Job> }
+  Direct(Job)
+  Moved { right: Option<Job> }
+  Waiting { right: Option<Job> }
+  terminal Done
+}
+machine Relay() uses Log {
+  init() => enter Fresh { left: Some(Job { id: "job" }) }
+  state Fresh(s) {
+    ignore Submit
+    on Shift => match s.left {
+      None => stay Fresh(s)
+      Some(h) => { let alias = h enter Direct(alias) }
+    }
+  }
+  state Direct(h) {
+    ignore Submit
+    on Shift => { let packed = Some(h) enter Moved { right: packed } }
+  }
+  state Moved(s) {
+    ignore Shift
+    on Submit => {
+      if let Some(j) = s.right { send Log.add(j.id, timeout: 1s) }
+      enter Waiting(s)
+    }
+  }
+  state Waiting(s) {
+    ignore Shift
+    on Submit => stay Waiting(s)
+    on Log.add::{TimedOut | UncertainCrash} => stay Waiting(s)
+    on Log.add::Saved => match s.right {
+      Some(h) => { close h enter Done }
+      None => enter Done
+    }
+  }
+}
+contract {
+  invariant held: always (!is_terminal ==> linear_live)
+  invariant cleared: always (is_terminal ==> !linear_live)
+  witness done: is_terminal
+}`;
+
+test("move to required storage, repack under a new name and close just the new owner", async t => {
+  const { start, verify } = fixture(t, relay);
+  const { step, claim } = await start("relayMachine");
+  assert.equal(step("Shift").tag, "Direct");
+  assert.equal(step("Shift").value.right.value.id, "job");
+  step("Submit");
+  const [{ payload, attemptId, claimGen }] = claim();
+  assert.equal(payload.item, "job");
+  assert.equal(step("Log.add::Saved", { attemptId, claimGen }).tag, "Done");
+  const report = verify();
+  assert.equal(report.status, "bounded", JSON.stringify(report.diagnostics));
+  assert.equal(report.witnesses[0].status, "reached");
+  assert.deepEqual(report.witnesses[0].trace.map(s => s.state), ["Fresh", "Direct", "Moved", "Waiting", "Done"]);
+});
+
+test("an opaque transfer refuses the model before emitting a stale flag", async t => {
+  const opaque = move.replace("external Log", "fn hold(h: Job) -> Job { h }\nexternal Log")
+    .replace("right: Some(job)", "right: Some(hold(job))");
+  const { start, tla } = fixture(t, opaque);
+  const { step } = await start("moveMachine");
+  assert.equal(step("Shift").value.right.value.id, "job");
+  const p = tla();
+  assert.equal(p.status, 1);
+  assert.match(p.stderr, /E0820.*handle movement/);
+});

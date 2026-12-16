@@ -30,6 +30,23 @@ pub(super) struct Bindings {
     names: BTreeMap<String, Value>,
     enums: BTreeSet<String>,
     handles: BTreeSet<String>,
+    direct: BTreeSet<String>,
+    carriers: BTreeMap<String, Transfers>,
+}
+
+// Follow the old owner through a match binding, local aliases and repacking.
+// Reading a handle's id does not transfer the handle itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct Transfers {
+    pub slots: BTreeSet<String>,
+    pub direct: bool,
+}
+
+impl Transfers {
+    fn include(&mut self, other: &Self) {
+        self.slots.extend(other.slots.iter().cloned());
+        self.direct |= other.direct;
+    }
 }
 
 impl Bindings {
@@ -64,13 +81,80 @@ impl Bindings {
                 if crate::projection::optional_linear(&f.ty, linear) {
                     vars.handles.insert(f.name.clone());
                 }
+                if linear.contains(&f.ty.name) {
+                    vars.direct.insert(f.name.clone());
+                }
+            }
+        }
+        if let (Some(VariantPayload::Single(t)), Some(b)) = (payload, &state.binding) {
+            if linear.contains(&t.name) && vars.names.get(b) == Some(&Value::Saved) {
+                vars.carriers.entry(b.clone()).or_default().direct = true;
             }
         }
         vars
     }
 
     pub fn bind(&mut self, name: &str, value: Value) {
+        self.carriers.remove(name);
+        if let Value::Handle(slot) = &value {
+            self.carriers
+                .entry(name.into())
+                .or_default()
+                .slots
+                .insert(slot.clone());
+        }
         self.names.insert(name.into(), value);
+    }
+
+    pub fn assign(&mut self, name: &str, expr: &Expr, value: Value) {
+        let mut moved = Transfers::default();
+        self.transfer(expr, &mut moved);
+        self.bind(name, value);
+        if moved.direct || !moved.slots.is_empty() {
+            self.carriers.insert(name.into(), moved);
+        }
+    }
+
+    fn transfer(&self, expr: &Expr, moved: &mut Transfers) {
+        match expr {
+            Expr::Ident { name, .. } => {
+                if let Some(owner) = self.carriers.get(name) {
+                    moved.include(owner);
+                }
+            }
+            Expr::Field { base, field, .. }
+                if self.direct.contains(field) && self.eval(base) == Value::Saved =>
+            {
+                moved.direct = true;
+            }
+            Expr::Variant { payload, .. } => moved.include(&self.transfers(payload)),
+            Expr::RecordLit { fields, .. }
+            | Expr::RecordWith {
+                updates: fields, ..
+            } => {
+                if let Expr::RecordWith { base, .. } = expr {
+                    self.transfer(base, moved);
+                }
+                for (_, e) in fields {
+                    self.transfer(e, moved);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn transfers(&self, data: &TransitionPayload) -> Transfers {
+        let mut moved = Transfers::default();
+        match data {
+            TransitionPayload::Expr(e) => self.transfer(e, &mut moved),
+            TransitionPayload::Fields(fields) => {
+                for (_, e) in fields {
+                    self.transfer(e, &mut moved);
+                }
+            }
+            TransitionPayload::Unit => {}
+        }
+        moved
     }
 
     pub fn handle(&self, expr: &Expr) -> Option<String> {

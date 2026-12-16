@@ -1,7 +1,7 @@
 //! Keep path conditions as data until rendering. The graph auditor can
 //! then evaluate a path without parsing the generated TLA+ expression.
 use super::numbers::{Fields, Test, Update};
-use super::values::{Bindings, Value};
+use super::values::{Bindings, Transfers, Value};
 use super::{views::Views, Diagnostic, LeafTransition};
 use crate::ast::Expr;
 use crate::decision::{Decision, Exit, Step};
@@ -76,6 +76,7 @@ pub(super) struct PathFacts {
     pub bindings: usize,
     pub flag: Option<bool>,
     pub closed: BTreeSet<String>,
+    pub moved: Transfers,
     pub any_close: bool,
     pub cancelled_at: Option<usize>,
 }
@@ -138,14 +139,14 @@ impl Path {
                 let flow = &mut path.facts;
                 match step {
                     Step::Let { name, value, .. } => {
-                        let value = match flow.vars.eval(value) {
+                        let resolved = match flow.vars.eval(value) {
                             Value::Unknown => {
                                 flow.bindings += 1;
                                 Value::Bound(flow.bindings)
                             }
                             other => other,
                         };
-                        flow.vars.bind(name, value);
+                        flow.vars.assign(name, value, resolved);
                     }
                     Step::Cancel { line, .. } => flow.cancelled_at = Some(*line),
                     Step::Close { target, .. } => {
@@ -200,6 +201,7 @@ impl Path {
                     ..
                 } => {
                     path.facts.fields = Fields::payload(&path.facts.vars, payload);
+                    path.facts.moved = path.facts.vars.transfers(payload);
                     views.commit(
                         payload,
                         LeafTransition {

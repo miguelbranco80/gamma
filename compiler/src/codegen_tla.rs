@@ -239,6 +239,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                     if let Guard::Number(test, _) = guard { memory.numbers.collect(test); }
                 }
                 outbox.record(l, patterns, &mut errors);
+                resources.check_moves(&sb.state_tag, l, &mut errors);
                 timers.record(&sb.state_tag, patterns, l);
                 attempts.record(sb, patterns, l, &remote_ops);
                 if l.sent_ops.len() > max_sends_per_leaf {

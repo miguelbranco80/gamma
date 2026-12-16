@@ -93,8 +93,13 @@ fn resources(m: &TlaOutput, before: Option<&State>, next: &State, branch: Option
     }
     let declared = domain.optional.get(&next.tag);
     for (key, live) in &next.handles {
-        if *live && !declared.is_some_and(|fields| fields.contains(key)) {
-            return false;
+        // The destination schema establishes absence even if the old slot
+        // transferred its handle into a differently named field.
+        if !declared.is_some_and(|fields| fields.contains(key)) {
+            if *live {
+                return false;
+            }
+            continue;
         }
         let previous = before
             .and_then(|s| s.handles.get(key))

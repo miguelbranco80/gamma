@@ -1,7 +1,7 @@
 //! Model the presence of a durable obligation after each decision.
 //! Construction can happen inside any expression, including a helper.
 //! The checked destination schema establishes which states require one.
-use super::{Diagnostic, LeafTransition};
+use super::{Diagnostic, Guard, LeafTransition};
 use crate::ast::{Program, StateVersionDecl, TypeDecl, TypeRef, VariantPayload};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -186,12 +186,65 @@ impl Resources {
             );
         }
     }
+
+    fn receives(&self, leaf: &LeafTransition) -> bool {
+        self.required.contains(&leaf.next_state) || leaf.opt_lin_updates.values().any(|&v| v)
+    }
+
+    // Refuse an opaque move or close before exporting a model. In particular
+    // a helper could obscure the slot that provided an otherwise live handle.
+    pub(super) fn check_moves(
+        &self,
+        from: &str,
+        leaf: &LeafTransition,
+        errors: &mut Vec<Diagnostic>,
+    ) {
+        let facts = &leaf.facts;
+        // With no receiving location and no unidentified close, dropping a
+        // slot must leave its obligation visible, even if the checker erred.
+        let unknown_close = facts.any_close && facts.closed.is_empty();
+        if !self.receives(leaf) && !unknown_close {
+            return;
+        }
+        let destination = self.optional.get(&leaf.next_state);
+        let missing = self.optional.get(from).into_iter().flatten().any(|f| {
+            let retained = destination.is_some_and(|slots| slots.contains(f))
+                && leaf.opt_lin_updates.get(f) != Some(&false);
+            let empty = facts
+                .guards
+                .iter()
+                .any(|g| matches!(g, Guard::Handle(slot, false) if slot == f));
+            !retained && !empty && !facts.closed.contains(f) && !facts.moved.slots.contains(f)
+        });
+        let direct = self.required.contains(from)
+            && !self.required.contains(&leaf.next_state)
+            && !facts.any_close
+            && !facts.moved.direct;
+        if missing || direct {
+            errors.push(Diagnostic {
+                code: "E0820",
+                line: leaf.line,
+                message: format!(
+                    "unverified handle movement from {from} into {}",
+                    leaf.next_state
+                ),
+                help: Some(
+                    "Match the saved item and move it into the next state or close it directly."
+                        .into(),
+                ),
+            });
+        }
+    }
+
     pub(super) fn step(&self, out: &mut String, from: &str, leaf: &LeafTransition) {
+        let receives = self.receives(leaf);
         for f in &self.slots {
             // Do not clear a slot merely because the destination omits it.
             if leaf.opt_lin_updates.get(f) == Some(&true) {
                 let _ = writeln!(out, "  /\\ lin_{f}' = TRUE");
-            } else if leaf.facts.closed.contains(f) {
+            } else if leaf.facts.closed.contains(f)
+                || receives && leaf.facts.moved.slots.contains(f)
+            {
                 let _ = writeln!(out, "  /\\ lin_{f}' = FALSE");
             } else {
                 let _ = writeln!(out, "  /\\ UNCHANGED lin_{f}");
@@ -205,7 +258,7 @@ impl Resources {
                 } else {
                     let _ = writeln!(out, "  /\\ {name}' = TRUE");
                 }
-            } else if leaf.facts.any_close {
+            } else if leaf.facts.any_close || receives && leaf.facts.moved.direct {
                 let _ = writeln!(out, "  /\\ {name}' = FALSE");
             } else {
                 let _ = writeln!(out, "  /\\ UNCHANGED {name}");

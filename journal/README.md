@@ -258,3 +258,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 189. [What if the service answers?](2026-12-16-what-if-it-answers.md) tests progress with recurring replies and finds six loops needing stronger evidence.
 190. [An unchanged payment can recover differently](2026-12-16-fresh-and-stored-payments.md) records a key change visible only after an upgrade and a timeout.
 191. [Two blank lines blocked a proof](2026-12-16-two-blank-lines.md) removes a spurious source-location dependency from the comparison.
+192. [A write hidden by a move](2026-12-16-job-in-another-slot.md) a raw TLC result disagreed with the SQLite command and the independent graph check.

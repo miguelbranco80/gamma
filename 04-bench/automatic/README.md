@@ -81,6 +81,8 @@ An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/s
 
 ## Which job can an answer close?
 
+A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export.
+
 [Identity checks](keyed-close.test.mjs) use the scheduler and payout without contracts, two jobs with the same type, a repeated event and a worker that restarts. [One declaration](../../compiler/README.md#which-job-finished) relates the saved field to the request. A retry with another ID and an intervening swap fail during compilation. Editing the saved subject or the handle in SQLite rolls the reply back. From the root after building, run `node --test 04-bench/automatic/keyed-close.test.mjs`.
 
 With the original declarations, `--automatic` tries every matching pair of direct scalar fields up to a limit of 256 per reply. Seven of eleven reply kinds that can release a job in the baseline have a direct match. The other four send a payment ID and store derived check IDs. No direct match is expected. The [96-program experiment](keyed-matrix.test.mjs) varies the request, job, later swap, retry, entry and close. Across 752 SQLite releases, 72 programs closed the wrong job at least once. Adding the key rejected all 72 and accepted the other 24. [Imported types](keyed-import.test.mjs) and aliases keep the same check.
