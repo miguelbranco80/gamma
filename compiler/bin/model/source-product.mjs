@@ -1,0 +1,115 @@
+// Symbolic product for finding two different outcomes. Every step
+// supplies the same caller data, clock and answer to both programs.
+// Keep two separate stores of saved values, even after tag changes.
+// Omitted terms can make a prefix infeasible. Only replay is evidence.
+import { and, or } from "./induction-logic.mjs";
+import { requireThat } from "./load.mjs";
+
+const old = term => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + "0" + n);
+const pair = (a,b) => a === null && b === null ? null : JSON.stringify([a,b]);
+const eq = (a,b) => "(= " + a + " " + b + ")";
+const neq = (a,b) => "(distinct " + a + " " + b + ")";
+const saved = k => k === "saved" || k.startsWith("saved.");
+const side = obj => Object.fromEntries(Object.entries(obj).filter(([k]) => saved(k))
+  .map(([k,v]) => ["saved.#prior." + k, old(v)]));
+
+// Integers representing strings have meaning only in their source file.
+// Extend each list by all missing literals from the other, then translate
+// the old numbers into the new ones. All remaining atoms map to themselves.
+function atoms(a,b,limit) {
+  const strings = [...new Set([...b,...a])];
+  requireThat(strings.length <= limit, "Too many distinct string literals for paired search");
+  const ordinals = [...new Set([...a,...b])].map(s => strings.indexOf(s));
+  function translate(term, type) {
+    const x = old(term);
+    if (type !== "String") return x;
+    return ordinals.reduceRight((rest,j,i) =>
+      i === j ? rest : "(ite " + eq(x,i) + " " + j + " " + rest + ")", x);
+  }
+  return { strings, translate };
+}
+
+function shared(a, b, translate, gaps) {
+  const constraints = [old(a.domain), b.domain];
+  for (const [key,x] of Object.entries(a.vars)) {
+    if (saved(key)) continue;
+    if (b.vars[key] && b.shape[key] === a.shape[key]) constraints.push(eq(translate(x,a.shape[key]), b.vars[key]));
+    else gaps.add("input shapes");
+  }
+  const h = {
+    from: pair(a.from,b.from), event: b.event,
+    domain: and(constraints), valid: and([old(a.valid), b.valid]),
+    vars: { ...b.vars, ...side(a.vars) }, shape: b.shape, routes: [],
+  };
+  return h;
+}
+
+function difference(a, b, x, y, translate, gaps) {
+  function fields(prev, next, shape, other) {
+    const diffs = [];
+    for (const [k,v] of Object.entries(prev)) {
+      if (!Object.hasOwn(next,k) || !shape[k] || shape[k] !== other[k]) {
+        gaps.add("unmatched fields");
+        continue;
+      }
+      diffs.push(neq(translate(v,shape[k]), next[k]));
+    }
+    return diffs;
+  }
+  const effects = [];
+  if (a.entered && b.entered && x.alarms !== y.alarms) effects.push("true");
+  if (a.sends.length !== b.sends.length) effects.push("true");
+  else for (const [i,p] of a.sends.entries()) {
+    const q = b.sends[i];
+    if (p.operation !== q.operation || p.kind !== q.kind) effects.push("true");
+    else {
+      const changes = fields(p.fields, q.fields, p.shape, q.shape);
+      effects.push(neq(old(p.when),q.when));
+      if (changes.length) effects.push(and([old(p.when),q.when,or(changes)]));
+    }
+  }
+  // Private state and route changes are only search hints. Two identical
+  // views over different terminal tags need not be distinguishable.
+  const values = fields(a.updates,b.updates,x.shape,y.shape);
+  const terminal = x.terminal || y.terminal;
+  if (a.to !== b.to || a.entered !== b.entered || x.terminal !== y.terminal) values.push("true");
+  if (!effects.length && !values.length) return;
+  return { rank: effects.length ? 0 : terminal ? 1 : 2, test: or([...effects,...values]) };
+}
+
+export function product(a,b,explored,gaps,bounds) {
+  const { strings, translate } = atoms(a.strings,b.strings,bounds.literals);
+  const smt = b.smt + old(a.smt);
+  const states = p => new Map(p.states.map(s => {
+    const timers = p.timers.filter(t => t.state === s.tag).map(t => [t.event,t.delayMs]);
+    return [s.tag, { ...s,alarms:JSON.stringify(timers) }];
+  }));
+  const prev = states(a), next = states(b);
+  const handlers = [], targets = [], timers = [];
+  const work = new Map([[null, [null,null]]]);
+  const left = Map.groupBy(a.handlers, h => h.from), right = Map.groupBy(b.handlers, h => h.from);
+  let size = smt.length;
+  outer: for (const [from,[l,r]] of work) {
+    for (const t of b.timers) if (t.state === r) timers.push({ ...t, state: from });
+    for (const p of left.get(l) ?? []) for (const q of right.get(r) ?? []) {
+      if (p.event !== q.event) continue;
+      const h = shared(p,q,translate,gaps);
+      handlers.push(h);
+      for (const u of p.routes) for (const v of q.routes) {
+        if (explored.pairs >= bounds.pairs) { gaps.add("pairs"); break outer; }
+        explored.pairs++;
+        const when = and([old(u.when),v.when]), to = pair(u.to,v.to);
+        const d = difference(u,v,prev.get(u.to),next.get(v.to),translate,gaps);
+        const updates = { ...v.updates,...side(u.updates) };
+        size += when.length + h.domain.length + h.valid.length + (d?.test.length ?? 0) + JSON.stringify(updates).length;
+        requireThat(size < bounds.bytes, "Source product too large");
+        h.routes.push({ to, entered: v.entered, when, updates });
+        work.set(to,[u.to,v.to]);
+        if (d) targets.push({ h, goal: and([when,d.test]), rank: d.rank,
+          target: { previous: { from:l, to:u.to, line:u.line }, current: { from:r, to:v.to, line:v.line }, event:q.event } });
+      }
+    }
+  }
+  explored.targets = targets.length;
+  return { plan: { handlers, smt, strings, timers }, targets: targets.sort((x,y) => x.rank - y.rank) };
+}

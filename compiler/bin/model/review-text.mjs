@@ -296,6 +296,17 @@ function printBoundReplay(sample) {
   if (sample.trials.length > actual.length) console.log("  Some changed limits have no replay. See --json.");
 }
 
+function printSourceReplay(change) {
+  if (!change) return;
+  console.log("  SQLite ·", change.path, value(change.before), "→", value(change.after),
+    "after", change.sharedInputs, "shared inputs.");
+  for (const { init, event, atMs } of change.inputs) {
+    const data = init ?? event?.payload;
+    console.log("    " + duration(atMs), (event?.kind ?? "start") + (data === undefined ? "" : " " + value(data)));
+  }
+  console.log("    Both releases committed these inputs. Simulated clock and replies, guards enabled.");
+}
+
 function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
   if (c) printChange(c, !!e.search?.change);
@@ -312,7 +323,7 @@ function compare(r, e) {
   }
   printChanges(r);
   if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
-  if (e.proof && !c) console.log(e.proof.status === "proved"
+  if (e.proof && !c && !e.sourceReplay?.change) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
   if (e.proof?.incomingMigration?.status === "matched") {
@@ -325,11 +336,12 @@ function compare(r, e) {
   if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
-  if (!c && e.search && !e.boundReplay?.trials.some(t => t.change)) {
+  if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change)) {
+    if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
   }
-  if (!c && e.search?.uncovered) {
+  if (!c && !e.sourceReplay?.change && e.search?.uncovered) {
     const { before, after } = e.search.uncovered;
     for (const [side, unseen] of [["Before", before], ["After", after]]) {
       if (unseen.terminal?.length) console.log(" ", side + ", comparison never reached", list(unseen.terminal.slice(0, 6)));
@@ -442,6 +454,7 @@ export function printReview(r, out) {
   const e = r.evidence, both = r.files.length === 2;
   console.log(r.status.toUpperCase(), r.files.join(" → "));
   if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
+  printSourceReplay(e.sourceReplay?.change);
   printExpressions(e, both);
   printDeclared(e.currentContract);
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {

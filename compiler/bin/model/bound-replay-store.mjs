@@ -26,7 +26,9 @@ async function record(p, run, step, expected, operation) {
   const state = run.state(), done = p.machine.terminalTags.has(state.tag);
   const views = Object.fromEntries(Object.entries(p.views).map(([name, view]) => [name, view(state)]));
   const result = done && (!Object.keys(views).length || state.tag === "Returned") ? state : undefined;
-  const observation = { done, views, ...(result && { result }), requests, emits: run.emits.slice() };
+  const timers = run.store.db.prepare("SELECT name, due_at_ms AS dueAtMs FROM timers WHERE status='Active' ORDER BY timer_id").all();
+  const observation = { done, views, ...(result && { result }), requests, emits: run.emits.slice(),
+    timers, deferred: step.steps[0].deferred };
   return { delivered, state: state.tag, count: rows.filter(r => r.kind === operation).length, observation };
 }
 
@@ -69,4 +71,19 @@ export async function confirmBound(previous, current, path, { operation, previou
   catch (e) { old = { status: "unreplayed", reason: e.message }; }
   const { change, ...prior } = old;
   return { ...run, status: change ? "changed" : "exceeded", previous: prior, change };
+}
+
+// The product search has no distinguished operation or numeric bound.
+// Compare the public observation after each committed shared input.
+export async function comparePath(previous, current, path) {
+  const actual = await scriptedRun(current, async run => {
+    const expected = [], records = [];
+    for (const step of path) records.push(await record(current, run, step, expected));
+    return records;
+  });
+  const { change } = await baseline(previous, path, actual);
+  if (!change) return;
+  const { previousCount, currentCount, ...delta } = change;
+  const inputs = actual.slice(0,change.sharedInputs).map(({ delivered },i) => ({ ...delivered, atMs:path[i].input.atMs }));
+  return { ...delta, inputs };
 }

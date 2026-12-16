@@ -317,6 +317,16 @@ The compiler supplies the question. For each unresolved expression, work backwar
 
 The search tries up to 24 sites, 48 paths of at most nine decisions, 16 assignments and eight replays over 30 simulated days. The initial clock is zero. It skips local peers, crash responses and deferred prefixes. It supplies typed hypothetical replies that a real service might never produce. Unknown, infeasible, unsupported or untried paths can remain. For example, none of 30 attempted scheduler paths could explain the three possible overflows. An unbounded number of retries is a different question.
 
+### What if both versions succeed?
+
+Run `node --test 04-bench/automatic/source-pair.test.mjs`. In the [two versions](source-pair.test.mjs) the weighing calculation succeeds. One release returns 1, the other returns 2. Ordinary comparison sampled 60 steps and missed that difference. A [joint model of the two programs](../../compiler/bin/model/source-product.mjs) found the shared start and the two necessary submissions. The same values reached both answers in SQLite. A neighboring value gave 0 in both. In another example an input of 99,817 and a timer at 5 ms left the next timer due at 12 ms versus 14 ms.
+
+The two programs share inputs, time and reply data. They have separate stored values and can visit different states. String literals can have different numbers in the two compiler runs. Translate them by value. Use changes in requests, timer settings, branch destinations and scalar assignments to guide [the search](../../compiler/bin/model/source-pair.mjs). Require an actual difference in completion, a public view or result, pending commands, emitted events, active timers or deferral under guards. Stop at the first shared difference. The next reply might be unavailable in one version. A private rename and a changed saved value hidden by the same public view both pass through this search without a finding.
+
+The search considers up to 512 route pairs, 24 goals, 48 paths up to nine steps, 16 assignments and 24 SQLite replays. It can miss changes in opaque calculations, views, ignored events, local workers and unexamined paths. Reply data is hypothetical. No difference found leaves equivalence open.
+
+Run `node 04-bench/automatic/source-matrix.mjs` to [exercise this layer directly](source-matrix.mjs). Sixteen parcel programs combine four storage expressions with four sealing conditions. For each, run all 64 combinations of three two-bit values on SQLite, then compare all 120 unordered pairs. The search reproduced all 108 differences and reported none in the 12 equal pairs. The independent table checked the exact input and both reported values. This covers the specified start, load and seal histories only.
+
 ### Which conditions must hold at this point?
 
 ```sh

@@ -1,92 +1,18 @@
 // A solver assignment alone never fails a review. Require an admitted
 // start and the same failure in generated decisions and a fresh SQLite
 // runner, with executable guards enabled in both. Do not inject replies.
-import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { ContractError } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { advance } from "./decision-model.mjs";
 import { inductionPlan } from "./induction.mjs";
-import { requireThat, same, wireKey } from "./load.mjs";
-import { examples, distinct } from "./sample-values.mjs";
+import { requireThat, same } from "./load.mjs";
+import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
-const bounds = { ...prefixLimits, values: 4, decisions: 256, replays: 8 };
-const fault = e => e instanceof ArithmeticError || e instanceof RefinementError || e instanceof ProtocolError;
+const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8 };
 const kindOf = e => ({ name: e.name, message: e.message });
-const noKey = (p, k) => !Object.hasOwn(p ?? {}, k);
-
-// Use Gamma spellings for reasoning and the generated wire schema for
-// execution. Fill only unmodeled fields (e.g. optional data) from examples.
-function substitute(seed, fields, roles) {
-  let value = seed;
-  for (const [name, v] of Object.entries(fields)) {
-    const [role, ...path] = name.split(".");
-    if (!roles.includes(role)) continue;
-    function replace(obj, at) {
-      if (at === path.length) return v;
-      const key = wireKey(path[at]);
-      return { ...obj, [key]: replace(noKey(obj,key) ? undefined : obj[key], at + 1) };
-    }
-    value = replace(value, 0);
-  }
-  return value;
-}
-
-function inputsFor(p, step, previous, gaps) {
-  const { fields, event: kind } = step;
-  const { inputs } = p.machine;
-  const now = Math.max(previous?.now ?? 0, fields.now);
-  const samples = (shape, roles, refs) => {
-    let seeds = [];
-    try { seeds = examples(p, shape, bounds.values, refs); }
-    catch { gaps.add("no extra samples"); }
-    return distinct([undefined, ...seeds].map(seed => substitute(seed, fields, roles)));
-  };
-  if (!kind) {
-    const key = p.key ? { [p.key]: JSON.stringify(["scope","request-1"]) } : {};
-    return samples(["record", p.layout.args], ["start","init"], [])
-      .map(init => ({ init: { ...init, ...key }, atMs: 0 }));
-  }
-  if (inputs.timers.has(kind)) {
-    return previous.timers.flatMap(({ name, due }, i) => name === kind ?
-      [{ atMs: Math.max(due, previous.now), event: { kind, timerId: i + 1, payload: { at: due } } }] : []);
-  }
-  const payload = (event, value) => value === undefined ? event : { ...event, payload: value };
-  if (inputs.events.has(kind)) {
-    return samples(p.layout.events[kind], ["input"], [previous.context])
-      .map(value => ({ atMs: now, event: payload({ kind }, value) }));
-  }
-  if (!inputs.replies.has(kind)) return [];
-  const [op, tag] = kind.split("::");
-  if (tag === "UncertainCrash") { gaps.add("crash"); return []; }
-  return previous.pending.flatMap(cmd => {
-    if (cmd.kind !== op) return [];
-    const event = { kind, attemptId: cmd.attemptId, claimGen: 1 };
-    if (tag === "Expired") {
-      if (!Number.isSafeInteger(cmd.safeUntilMs)) return [];
-      const at = Math.max(previous.now, cmd.safeUntilMs);
-      return [{ atMs: at, event: payload(event, { at }) }];
-    }
-    const atMs = tag === "TimedOut" ? previous.now + cmd.timeoutMs : now;
-    return samples(p.layout.operations[op].replies[tag], ["input"], [cmd.payload, previous.context])
-      .map(value => ({ atMs, event: payload(event, value) }));
-  });
-}
-
-function valid(p, input) {
-  try {
-    const { protocol } = p.machine;
-    if (input.init) {
-      protocol.arguments(input.init);
-      protocol.context(p.machine.extractContext(input.init));
-    } else protocol.event(input.event);
-    return true;
-  } catch (e) {
-    if (fault(e)) return false;
-    throw e;
-  }
-}
 
 async function confirm(p, path, expected) {
   let failure;

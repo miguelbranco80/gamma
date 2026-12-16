@@ -1,0 +1,81 @@
+// Turn symbolic source inputs into candidates for generated validators.
+// Only the actual queue can supply a matching claim or a pending timer.
+import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { wireKey } from "./load.mjs";
+import { examples, distinct } from "./sample-values.mjs";
+
+export const inputValues = 4;
+export const fault = e => e instanceof ArithmeticError || e instanceof RefinementError || e instanceof ProtocolError;
+const noKey = (p, k) => !Object.hasOwn(p ?? {}, k);
+
+// Use Gamma spellings for reasoning and the generated wire schema for
+// execution. Fill only unmodeled fields (e.g. optional data) from examples.
+function substitute(seed, fields, roles) {
+  let value = seed;
+  for (const [name, v] of Object.entries(fields)) {
+    const [role, ...path] = name.split(".");
+    if (!roles.includes(role)) continue;
+    function replace(obj, at) {
+      if (at === path.length) return v;
+      const key = wireKey(path[at]);
+      return { ...obj, [key]: replace(noKey(obj,key) ? undefined : obj[key], at + 1) };
+    }
+    value = replace(value, 0);
+  }
+  return value;
+}
+
+export function inputsFor(p, step, previous, gaps) {
+  const { fields, event: kind } = step;
+  const { inputs } = p.machine;
+  const now = Math.max(previous?.now ?? 0, fields.now);
+  const samples = (shape, roles, refs) => {
+    let seeds = [];
+    try { seeds = examples(p, shape, inputValues, refs); }
+    catch { gaps.add("no extra samples"); }
+    return distinct([undefined, ...seeds].map(seed => substitute(seed, fields, roles)));
+  };
+  if (!kind) {
+    const key = p.key ? { [p.key]: JSON.stringify(["scope","request-1"]) } : {};
+    return samples(["record", p.layout.args], ["start","init"], [])
+      .map(init => ({ init: { ...init, ...key }, atMs: 0 }));
+  }
+  if (inputs.timers.has(kind)) {
+    return previous.timers.flatMap(({ name, due }, i) => name === kind ?
+      [{ atMs: Math.max(due, previous.now), event: { kind, timerId: i + 1, payload: { at: due } } }] : []);
+  }
+  const payload = (event, value) => value === undefined ? event : { ...event, payload: value };
+  if (inputs.events.has(kind)) {
+    return samples(p.layout.events[kind], ["input"], [previous.context])
+      .map(value => ({ atMs: now, event: payload({ kind }, value) }));
+  }
+  if (!inputs.replies.has(kind)) return [];
+  const [op, tag] = kind.split("::");
+  if (tag === "UncertainCrash") { gaps.add("crash"); return []; }
+  return previous.pending.flatMap(cmd => {
+    if (cmd.kind !== op) return [];
+    const event = { kind, attemptId: cmd.attemptId, claimGen: 1 };
+    if (tag === "Expired") {
+      if (!Number.isSafeInteger(cmd.safeUntilMs)) return [];
+      const at = Math.max(previous.now, cmd.safeUntilMs);
+      return [{ atMs: at, event: payload(event, { at }) }];
+    }
+    const atMs = tag === "TimedOut" ? previous.now + cmd.timeoutMs : now;
+    return samples(p.layout.operations[op].replies[tag], ["input"], [cmd.payload, previous.context])
+      .map(value => ({ atMs, event: payload(event, value) }));
+  });
+}
+
+export function valid(p, input) {
+  try {
+    const { protocol } = p.machine;
+    if (input.init) {
+      protocol.arguments(input.init);
+      protocol.context(p.machine.extractContext(input.init));
+    } else protocol.event(input.event);
+    return true;
+  } catch (e) {
+    if (fault(e)) return false;
+    throw e;
+  }
+}
