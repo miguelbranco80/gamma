@@ -118,3 +118,53 @@ test("an update in a match copies every untouched field", async t => {
   compare("unverified", a, wrong);
   assert.equal((await lend(wrong)).interim.value.item.shelf, "A2");
 });
+
+test("total record comparisons can be split up, reordered and negated", async t => {
+  const gate = body => program(t, queue
+    .replace("event {", "fn differs(x: Item, y: Item) -> Bool { " + body + " }\nevent {")
+    .replace("book != p.item.book", "differs(p.item, second)"));
+  const a = gate("x != y"), b = gate("!(y.book == x.book && x.shelf == y.shelf)");
+  const proof = compare("proved", a, b);
+  assert.ok(proof.normalizations.includes("a helper comparing validated fields"));
+  assert.equal(proof.commonDigest, compare("proved", b, a).commonDigest);
+  assert.deepEqual(await lend(a), await lend(b));
+  assert.equal((await lend(a)).final.tag, "Waiting");
+  for (const body of ["x.book != y.book", "x.book != y.book && x.shelf != y.shelf"]) {
+    const wrong = gate(body);
+    compare("unverified", a, wrong);
+    assert.equal((await lend(wrong)).final.tag, "Sent");
+  }
+});
+
+test("a division can make left-to-right short-circuit order observable", async t => {
+  const guard = body => program(t, queue
+    .replace("event {", "fn guard(x: Item, n: Int) -> Bool { " + body + " }\nevent {")
+    .replace("book != p.item.book", "guard(p.item, 0)"));
+  const a = guard('x.book != "" || 1 / n == 3'), b = guard('1 / n == 3 || x.book != ""');
+  compare("unverified", a, b);
+  assert.equal((await lend(a)).final.tag, "Waiting");
+  await assert.rejects(lend(b), { name: "ArithmeticError" });
+});
+
+test("extracting a record predicate preserves argument order and all validators", async t => {
+  const base = queue.replace("book != p.item.book", 'book != p.item.book || p.item.shelf == ""');
+  // Deliberately give both parameters names also used by other inputs.
+  const extracted = queue
+    .replace("event {", 'fn wrong(book: Item, p: String) -> Bool { p != book.book || book.shelf == "" }\nevent {')
+    .replace("if book != p.item.book", "let reject = wrong(p.item, book) if reject");
+  const a = program(t, base), b = program(t, extracted);
+  assert.ok(compare("proved", a, b).normalizations.includes("an extracted test on validated values"));
+  assert.deepEqual(await lend(a), await lend(b));
+  for (const [type, arg, error] of [
+    ["Int", "1 / 0", "ArithmeticError"],
+    ["Other", "book", "RefinementError"],
+  ]) {
+    const withType = 'type Other = String where self != "A"\n';
+    const before = program(t, base.replace("type Item", withType + "type Item"));
+    const after = program(t, extracted.replace("type Item", withType + "type Item")
+      .replace("p: String)", "p: String, other: " + type + ")")
+      .replace("wrong(p.item, book)", "wrong(p.item, book, " + arg + ")"));
+    compare("unverified", before, after);
+    await assert.rejects(lend(after), { name: error });
+  }
+});

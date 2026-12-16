@@ -4,6 +4,7 @@
 use super::emitted;
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
+mod predicates;
 
 pub(super) struct Common {
     pub left: Program,
@@ -58,6 +59,7 @@ struct Pass<'a, 'r> {
     task: bool,
     rules: &'r mut Rules,
     inlined: BTreeSet<String>,
+    extra: BTreeSet<&'a str>,
 }
 
 impl<'a> Pass<'a, '_> {
@@ -210,6 +212,15 @@ impl<'a> Pass<'a, '_> {
                 args,
                 ..
             } => {
+                if self.extra.contains(callee.as_str()) {
+                    if let Some(mut body) = self.expanded_test(env, callee, args) {
+                        self.expr(env, &mut body);
+                        self.inlined.insert(callee.clone());
+                        self.rules.insert("an extracted test on validated values");
+                        *e = body;
+                        return;
+                    }
+                }
                 if let [arg] = &mut args[..] {
                     self.expr(env, arg);
                     if self.identity(callee, self.read(env, arg)) {
@@ -259,9 +270,10 @@ impl<'a> Pass<'a, '_> {
                     ..
                 } => {
                     self.expr(&env, value);
-                    let shape = match value {
-                        Expr::BinOp { op, lhs, rhs, .. } if self.test(&env, op, lhs, rhs) => Shape::Scalar("Bool"),
-                        _ => self.read(&env, value),
+                    let shape = if self.total_test(&env, value) {
+                        Shape::Scalar("Bool")
+                    } else {
+                        self.read(&env, value)
                     };
                     let fresh = env.insert(name.clone(), shape).is_none();
                     // Task lowering inserts frame loads before every resume
@@ -357,8 +369,15 @@ impl<'a> Pass<'a, '_> {
             task: p.machine.as_ref()?.is_task,
             rules,
             inlined: BTreeSet::new(),
+            extra: p
+                .functions
+                .iter()
+                .filter(|f| !other.functions.iter().any(|g| g.name == f.name))
+                .map(|f| f.name.as_str())
+                .collect(),
         };
         let mut result = p.clone();
+        pass.predicates(other, &mut result.functions);
         let m = result.machine.as_mut()?;
         let mut args = Env::from([("now".into(), Shape::Scalar("Int"))]);
         let source = p.machine.as_ref()?;
@@ -413,7 +432,7 @@ impl<'a> Pass<'a, '_> {
                 return None;
             }
         }
-        // Remove only an extra identity declaration. emitted() runs the
+        // Remove only an extra inlined declaration. emitted() runs the
         // checker again, including when reattaching the enforcement rules.
         result
             .functions

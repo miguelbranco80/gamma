@@ -1,0 +1,174 @@
+//! Compare total Boolean formulas over the validated parameters of a
+//! helper. A call still runs all of its input and result checks. Never
+//! commute short-circuit tests that might trap or run another helper.
+use super::{Env, Pass, Shape};
+use crate::{
+    ast::*,
+    codegen_ts::{emit_expr, to_camel},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+// No binder or nested call may capture an argument. In particular the
+// right hand side of a substituted identifier is never visited again.
+fn substitute(e: &mut Expr, args: &BTreeMap<&str, &Expr>) -> Option<()> {
+    match e {
+        Expr::Ident { name, .. } => *e = (*args.get(name.as_str())?).clone(),
+        Expr::Field { base, .. } | Expr::UnaryOp { expr: base, .. } => substitute(base, args)?,
+        Expr::BinOp { lhs, rhs, .. } => {
+            substitute(lhs, args)?;
+            substitute(rhs, args)?;
+        }
+        Expr::IntLit(..) | Expr::StrLit(..) | Expr::BoolLit(..) => (),
+        _ => return None,
+    }
+    Some(())
+}
+
+fn code(expr: &Expr) -> String {
+    emit_expr(expr, &Default::default())
+}
+
+// Homogeneous conjunctions and disjunctions, including De Morgan forms.
+// Only the accepted equality leaves below can be sorted.
+#[derive(Default)]
+struct Clause {
+    join: Option<&'static str>,
+    terms: Vec<Expr>,
+}
+
+impl Clause {
+    fn connect(&mut self, all: bool) -> Option<()> {
+        let op = if all { "&&" } else { "||" };
+        (*self.join.get_or_insert(op) == op).then_some(())
+    }
+
+    fn push(&mut self, x: &Expr, y: &Expr, equal: bool) {
+        let (lhs, rhs) = if code(x) <= code(y) { (x, y) } else { (y, x) };
+        self.terms.push(Expr::BinOp {
+            op: if equal { "==" } else { "!=" }.into(),
+            lhs: Box::new(lhs.clone()),
+            rhs: Box::new(rhs.clone()),
+            line: x.line(),
+        });
+    }
+
+    fn finish(mut self) -> Option<Expr> {
+        let join = self.join?;
+        self.terms.sort_by_cached_key(code);
+        self.terms.into_iter().reduce(|x, y| Expr::BinOp {
+            op: join.into(),
+            line: x.line(),
+            lhs: Box::new(x),
+            rhs: Box::new(y),
+        })
+    }
+}
+
+impl<'a> Pass<'a, '_> {
+    pub(super) fn total_test(&self, env: &Env<'a>, e: &Expr) -> bool {
+        match e {
+            Expr::BinOp { op, lhs, rhs, .. } if matches!(op.as_str(), "&&" | "||") => {
+                self.total_test(env, lhs) && self.total_test(env, rhs)
+            }
+            Expr::UnaryOp { op, expr, .. } if op == "!" => self.total_test(env, expr),
+            Expr::BinOp { op, lhs, rhs, .. } => self.test(env, op, lhs, rhs),
+            _ => matches!(self.read(env, e), Shape::Scalar("Bool")),
+        }
+    }
+
+    pub(super) fn expanded_test(&self, env: &Env<'a>, name: &str, args: &[Expr]) -> Option<Expr> {
+        let f = self.p.functions.iter().find(|f| f.name == name)?;
+        if f.params.len() != args.len() || f.ret_ty.name != "Bool" || !f.ret_ty.args.is_empty() {
+            return None;
+        }
+        let mut actual = BTreeMap::new();
+        for (param, arg) in f.params.iter().zip(args) {
+            // Even unused arguments are evaluated eagerly. Each must be a
+            // total read already admitted by this exact parameter validator.
+            let kind = match self.read(env, arg) {
+                Shape::Scalar(kind) => kind,
+                Shape::Fields(_, Some(record)) => record,
+                _ => return None,
+            };
+            if kind != param.ty.name
+                || !param.ty.args.is_empty()
+                || param.name == "now"
+                || actual.insert(param.name.as_str(), arg).is_some()
+            {
+                return None;
+            }
+        }
+        let mut body = f.body.clone();
+        substitute(&mut body, &actual)?;
+        self.total_test(env, &body).then_some(body)
+    }
+
+    pub(super) fn predicates(&mut self, other: &Program, functions: &mut [FnDecl]) {
+        for (source, f) in self.p.functions.iter().zip(functions) {
+            if !other
+                .functions
+                .iter()
+                .any(|g| g.name == source.name && code(&g.body) != code(&source.body))
+            {
+                continue;
+            }
+            let env: Env = source.params.iter().map(|p| (p.name.clone(), self.ty(&p.ty))).collect();
+            if env.len() != source.params.len() || env.contains_key("now") {
+                continue;
+            }
+            let mut c = Clause::default();
+            if self.clause(&env, &source.body, false, &mut c).is_some() {
+                if let Some(expr) = c.finish() {
+                    f.body = expr;
+                    self.rules.insert("a helper comparing validated fields");
+                }
+            }
+        }
+    }
+
+    fn clause(&self, env: &Env<'a>, e: &Expr, negate: bool, c: &mut Clause) -> Option<()> {
+        if c.terms.len() >= 128 {
+            return None;
+        }
+        match e {
+            Expr::UnaryOp { op, expr, .. } if op == "!" => self.clause(env, expr, !negate, c),
+            Expr::BinOp { op, lhs, rhs, .. } if matches!(op.as_str(), "&&" | "||") => {
+                c.connect((op == "&&") != negate)?;
+                self.clause(env, lhs, negate, c)?;
+                self.clause(env, rhs, negate, c)
+            }
+            Expr::BinOp { op, lhs, rhs, line } if matches!(op.as_str(), "==" | "!=") => {
+                let equal = (op == "==") != negate;
+                if self.test(env, op, lhs, rhs) {
+                    c.push(lhs, rhs, equal);
+                    return Some(());
+                }
+                // sameValue compares exact records by key. An inequality
+                // means *some* corresponding field differs, not every one.
+                let (Shape::Fields(fields, Some(x)), Shape::Fields(_, Some(y))) =
+                    (self.read(env, lhs), self.read(env, rhs))
+                else {
+                    return None;
+                };
+                if x != y || fields.is_empty() || fields.len() + c.terms.len() > 128 {
+                    return None;
+                }
+                c.connect(equal)?;
+                let mut keys = BTreeSet::new();
+                for f in fields {
+                    if !keys.insert(to_camel(&f.name)) || !matches!(self.ty(&f.ty), Shape::Scalar(_)) {
+                        return None;
+                    }
+                    let field = |base| Expr::Field {
+                        base,
+                        field: f.name.clone(),
+                        line: *line,
+                    };
+                    c.push(&field(lhs.clone()), &field(rhs.clone()), equal);
+                }
+                Some(())
+            }
+            _ => None,
+        }
+    }
+}
