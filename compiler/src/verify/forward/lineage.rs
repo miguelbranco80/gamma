@@ -15,6 +15,7 @@ struct Field {
     at: Vec<usize>,
     value: Origin,
     term: Option<String>,
+    joined: Option<String>,
 }
 
 pub(in crate::verify) struct Lineage {
@@ -156,7 +157,17 @@ impl Lineage {
                 _ => {}
             }
         }
+        // Only String + is concatenation. Keep the term when it uses
+        // an input reply too, without assuming every response agrees.
+        let joined = if ty.name == "String" && ty.args.is_empty()
+            && matches!(&value, Origin::Binary(op, _, _) if op == "+")
+        {
+            Some(value.term_json()).filter(|term| term != "null")
+        } else {
+            None
+        };
         self.fields.push(Field {
+            joined,
             name,
             at: at.to_vec(),
             term: value.expression(),
@@ -172,8 +183,9 @@ impl Lineage {
                 _ => vec![],
             };
             let from = paths.iter().map(|p| format!("[{}]", strings(p))).collect::<Vec<_>>().join(",");
+            let joined = f.joined.as_ref().map(|s| format!(r#","joined":{s}"#)).unwrap_or_default();
             format!(
-                r#"{{"name":{},"lines":{:?},"expression":{},"copyFrom":[{}],"stable":{},"term":{}}}"#,
+                r#"{{"name":{},"lines":{:?},"expression":{},"copyFrom":[{}],"stable":{},"term":{}{joined}}}"#,
                 string(&f.name), f.at, string(&f.value.describe()), from, f.term.is_some(),
                 f.term.as_deref().unwrap_or("null")
             )

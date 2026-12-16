@@ -11,6 +11,7 @@ import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
 import { ticketAnswers } from "./ticket-answers.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
+import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
@@ -278,6 +279,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
     const g = graph(input, limits);
     report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
     const exchanges = authorityPairs(input.report);
+    const joins = textAssemblies(input.report);
     const requests = auditFacts(input.report);
     const copies = publicCopies(input.report.projection);
     const invariants = invariantAudit(induction, report.explored);
@@ -292,7 +294,12 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       result.requests.counts = check.counts;
       return result;
     };
-    report.status = await search(compiler, file, g, report, bounds, audit, exchanges, induction);
+    const collect = { observe(step, prefix) {
+      exchanges?.observe(step, prefix);
+      joins?.observe(step, prefix);
+    } };
+    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction);
+    if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);
     if (report.status === "sampled" && exchanges) {
       report.authorityPairs = await exchanges.replay(compiler, file, report.program.digest, bounds);
     }

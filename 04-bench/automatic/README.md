@@ -369,6 +369,12 @@ The [independent audit](exchange-audit.mjs) made 2,528 starts, including 704 sta
 
 In the [22 stripped programs](exchange-corpus.mjs), 12 programs supplied 40 potential input and write combinations plus nine questions restricted to one decision. SQLite confirmed a matching write in 41 of these 49 cases, covering all 12 programs. Of 138 scalar comparisons, 59 were determined by the exchange alone. Two more required the same service key or start. Twenty-four pairs varied 48 fields. Another 29 fields remained open. The other eight combinations were proved impossible. There may be more possible combinations beyond the search budget. For the parallel payout, the same `Approve` can accompany different amounts, but the earlier budget and compliance requests see those amounts. For the payment task, `Approvals.check` and `Granted` determine all seven fields of `Bank.post`, even in a control that systematically pays the wrong ID.
 
+### Can two inputs give the same text?
+
+In [Pi](../exp7-pi/proposal.gamma), the pair `["A", "B,C"]` gives `after:A,B,C`. So does `["A,B", "C"]`. [Two guarded SQLite runs](text-assemblies.test.mjs) show the same body at `Tools.finish`, then the same body at `Tools.receipt` after a timeout. Decide whether the text is a display label or must preserve the original split. In the parallel payout the bank's key on both operations and the two cancellation identifiers each determine the starting request ID.
+
+Run `node --test 04-bench/automatic/text-assemblies.test.mjs` with the [bounds tools](bounds/README.md). [Lean](TextAssembly.lean) checks the two string arguments as lists of code units. With one distinct immutable input, the output length gives the input length even when repeated, then its first occurrence determines the input. With two separate inputs the join can lose the boundary. Lean reports no axioms for either result. The [extractor and replay](../../compiler/bin/model/text-assemblies.mjs) remain trusted. The check needs an actual pair accepted by the guards before reporting an ambiguous field. An unsuccessful search leaves the field open.
+
 ### Can a failed check still lead to payment?
 
 Set `out=$(mktemp -d)` and run `compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$out/payout"`. In `Checking` a budget failure can go back to `Checking` if the budget handle was already closed. From there both checks could appear to pass. But the first reply retires the only attempt. No second answer can take that path.

@@ -8,6 +8,7 @@ import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
+import { assemblyMessages } from "./text-assemblies.mjs";
 import { printRecurrence } from "./recurrence.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
@@ -525,6 +526,7 @@ export function printReview(r, out) {
     printTimers(e.currentTimers);
     printBoundaries(e.currentBoundaries,value);
     printInduction(e.currentInduction);
+    for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);
     if (e.currentInduction?.status === "proved") printRanking(e.currentInduction.ranking);
   }
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
