@@ -73,11 +73,11 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **An impossible deadlock.** [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. Model deadlocks still need concrete replay or a clear reason it was unavailable.
 
-- [ ] **Harmless edits stop ordinary review.** In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lacked a proof for a small rewrite. [The structural rules](scripts/refine-normalization.test.mjs) now recognize those pairs (`132f221`). The gate passes fourteen controls after modeling the checklist flag. Reversing the queue is a real external difference.
+- [x] **Harmless edits stop ordinary review** (`132f221`, `319a267`). In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lacked a proof for a small rewrite. [The structural rules](scripts/refine-normalization.test.mjs) now recognize those pairs (`132f221`). The gate passes fourteen controls after modeling the checklist flag. Reversing the queue is a real external difference.
 
-- [ ] **An anonymous pair of answers.** [Two catalog queries](04-bench/auto-holdout/checklist.gamma) need a counted outbox and a saved “one answer received” flag. [Read batches](04-bench/automatic/bounds/bounds.test.mjs) keep the full set of pending requests (`d7827cf`) and [the original checklist](04-bench/auto-holdout/checklist.test.mjs) now distinguishes both edits. Overlapping writes and refilling the same batch on `stay` remain unverified.
+- [x] **An anonymous pair of answers** (`319a267`). [Two catalog queries](04-bench/auto-holdout/checklist.gamma) need a counted outbox and a saved “one answer received” flag. [Read batches](04-bench/automatic/bounds/bounds.test.mjs) keep the full set of pending requests (`d7827cf`) and [the original checklist](04-bench/auto-holdout/checklist.test.mjs) now distinguishes both edits. Overlapping writes and refilling the same batch on `stay` remain unverified.
 
-- [ ] **Unexplained loss of a handle match.** In [the two-loan example](04-bench/auto-holdout/returns.gamma) a release field and the submitted loan code can disagree. If the author omitted an explicit identity, a failed attempt to infer it needs an explanation and an example.
+- [ ] **Conditional releases and unknown values.** [Comparing an unkeyed close](04-bench/automatic/release-risk.test.mjs) can reveal a real difference between an issued request and a job. A field that is only closed on one branch, or hidden by a computation, can still lack any observed close.
 
 - [ ] **Unknown Boolean from a reply.** When a machine saves a Boolean reply field and tests it later, a policy selecting that field can split the ordinary graph's unknown value. `E0826` can reject a policy that works when embedded. Keep the graph preservation check.
 

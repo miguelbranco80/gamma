@@ -1,6 +1,6 @@
 //! Ask the very same question for legacy declarations. A discovered
 //! equality describes a program. Only a declared key also guards recovery.
-use super::{ExternalOp, Flow, Machine, Program, Rule, TypeDecl};
+use super::{risk::Risk, ExternalOp, Flow, Machine, Program, Rule, TypeDecl};
 use crate::ast::TypeRef;
 use crate::json::string;
 use std::collections::BTreeMap;
@@ -13,6 +13,7 @@ pub(in crate::verify::forward) struct Subject {
     lines: Vec<usize>,
     // (handle field, operation argument, checked again on delivery)
     links: Vec<(String, String, bool)>,
+    risks: Vec<Risk>,
     truncated: bool,
 }
 
@@ -62,6 +63,7 @@ impl Subject {
                         continue;
                     }
                     let mut links = vec![];
+                    let mut risks = vec![];
                     // Include a declared key even for a deep chain of aliases.
                     if let Some((k, v)) = &r.closes_key {
                         links.push((k.clone(), v.clone(), true));
@@ -97,18 +99,38 @@ impl Subject {
                                     field: f.name.clone(),
                                     param: param.name.clone(),
                                 };
-                                if closes.iter().all(|close| flow.prove(close, &rule).is_ok()) {
+                                let mut proven = true;
+                                for close in &closes {
+                                    let Err(gap) = flow.prove(close, &rule) else {
+                                        continue;
+                                    };
+                                    proven = false;
+                                    if r.closes_key.is_some() {
+                                        break;
+                                    }
+                                    if let Some(risk) = Risk::read(flow, &closes, close, &rule, gap)
+                                    {
+                                        risks.push(risk);
+                                        break;
+                                    }
+                                }
+                                if proven {
                                     links.push((f.name.clone(), param.name.clone(), false));
                                 }
                             }
                         }
                     }
                     let lines = closes.iter().map(|c| c.line).collect();
+                    // Another established match may explain this field or
+                    // argument. Don't claim a discrepancy between arbitrary
+                    // combinations of compatible fields.
+                    risks.retain(|risk| attempts <= 256 && risk.plausible(attempts, &links));
                     facts.push(Self {
                         reply,
                         resource: resource.clone(),
                         lines,
                         links,
+                        risks,
                         truncated: attempts > 256,
                     });
                 }
@@ -131,8 +153,14 @@ impl Subject {
             })
             .collect::<Vec<_>>()
             .join(",");
+        let risks = self
+            .risks
+            .iter()
+            .map(Risk::json)
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            r#"{{"reply":{},"resource":{},"lines":{:?},"links":[{links}],"truncated":{}}}"#,
+            r#"{{"reply":{},"resource":{},"lines":{:?},"links":[{links}],"risks":[{risks}],"truncated":{}}}"#,
             string(&self.reply),
             string(&self.resource),
             self.lines,
@@ -152,6 +180,9 @@ impl Subject {
                 "inferred on fresh starts"
             };
             println!("    {head}.{f} = request.{p}  ({scope})");
+        }
+        for risk in self.risks.iter().take(4) {
+            risk.print(&self.resource);
         }
         if self.truncated {
             println!("    Stopped after 256 candidate field pairs.");

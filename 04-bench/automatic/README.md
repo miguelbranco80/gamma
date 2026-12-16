@@ -139,8 +139,11 @@ A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-ben
 
 With the original declarations, `--automatic` tries every matching pair of direct scalar fields up to a limit of 256 per reply. Seven of eleven reply kinds that can release a job in the baseline have a direct match. The other four send a payment ID and store derived check IDs. No direct match is expected. The [96-program experiment](keyed-matrix.test.mjs) varies the request, job, later swap, retry, entry and close. Across 752 SQLite releases, 72 programs closed the wrong job at least once. Adding the key rejected all 72 and accepted the other 24. [Imported types](keyed-import.test.mjs) and aliases keep the same check.
 
+[Remove the key](release-matrix.test.mjs) and the compiler can still suggest which fields to compare. On these 96 programs `review`'s search reproduced all 72 mismatches with synthetic inputs. The separately instrumented observer confirmed the attempt, request argument, saved value and event order. There were no suggestions in the other 24. In this matrix the graph itself had unrelated problems. A final ignored timeout can stall 64 variants. The others allow two outstanding closes on one route, giving `E0804`. The field witnesses still apply on the specific accepted histories. [Additional tests](release-risk.test.mjs) cover cases where a difference in source expressions cannot be reproduced. A warning can be mistaken. Only an explicit key makes the comparison compulsory.
+
 ```sh
 node --test 04-bench/automatic/keyed-matrix.test.mjs 04-bench/automatic/keyed-import.test.mjs 04-bench/automatic/lineage.test.mjs
+node --test 04-bench/automatic/release-risk.test.mjs 04-bench/automatic/release-matrix.test.mjs
 ```
 
 ## What has to happen first?

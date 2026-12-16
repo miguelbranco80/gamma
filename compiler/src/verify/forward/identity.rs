@@ -3,6 +3,7 @@
 //! sends *into this state* and decisions that stay here matter. A stay may
 //! preserve other attempts, even another attempt of the very same method.
 pub(super) mod inferred;
+mod risk;
 use super::{
     arguments, Decision, Env, Evaluate, Exit, Machine, Origin, Program, Step, TransitionPayload,
 };
@@ -22,6 +23,7 @@ struct Rule {
 #[derive(Clone)]
 struct Issued {
     op: String,
+    event: String,
     params: Env,
     line: usize,
 }
@@ -38,6 +40,7 @@ struct Release {
     state: String,
     value: Origin,
     line: usize,
+    unconditional: bool,
 }
 
 #[derive(Default)]
@@ -74,6 +77,11 @@ impl Flow {
                         .collect();
                     sent.push(Issued {
                         op: key.clone(),
+                        event: if reply.is_empty() {
+                            "init".into()
+                        } else {
+                            reply.into()
+                        },
                         params,
                         line: *line,
                     });
@@ -86,6 +94,7 @@ impl Flow {
                     reply: reply.to_string(),
                     value: Evaluate::new(p).origin(target, env),
                     line: *line,
+                    unconditional: false,
                 }),
                 Step::Borrow {
                     tag,
@@ -186,7 +195,16 @@ impl Flow {
                         // A single event occurrence, local to this decision.
                         branch.insert(name.clone(), Origin::Path(vec!["arrival".into()]));
                     }
+                    let first = flow.releases.len();
                     flow.visit(p, tag, &pat.event_key, &on.body, branch, vec![]);
+                    // Unkeyed closes disappear during code generation. Only
+                    // a top-level close is certain given an accepted answer.
+                    for close in &mut flow.releases[first..] {
+                        close.unconditional =
+                            on.body.steps.iter().any(
+                                |s| matches!(s, Step::Close { line, .. } if *line == close.line),
+                            );
+                    }
                 }
             }
         }
@@ -273,9 +291,35 @@ fn precise(key: &Origin, local: bool) -> bool {
     }
 }
 
-impl Flow {
-    fn prove(&self, close: &Release, rule: &Rule) -> Result<(), Diagnostic> {
-        let error = |line, reason| Diagnostic {
+enum Gap<'a> {
+    Unresolved(usize, &'static str),
+    Sources {
+        send: &'a Issued,
+        request: &'a Origin,
+        handle: Origin,
+        via_stay: Option<usize>,
+    },
+}
+
+impl Gap<'_> {
+    fn diagnostic(self, close: &Release, rule: &Rule) -> Diagnostic {
+        let (line, reason) = match self {
+            Self::Unresolved(line, reason) => (line, reason.to_string()),
+            Self::Sources {
+                send,
+                request,
+                handle,
+                ..
+            } => (
+                send.line,
+                format!(
+                    "The command uses {}, the handle uses {}",
+                    request.describe(),
+                    handle.describe().replace(".@Some.", ".")
+                ),
+            ),
+        };
+        Diagnostic {
             code: "E0211",
             line,
             message: format!(
@@ -286,23 +330,28 @@ impl Flow {
                 "send the saved handle's field and preserve it while that request can answer"
                     .into(),
             ),
-        };
+        }
+    }
+}
+
+impl Flow {
+    fn prove(&self, close: &Release, rule: &Rule) -> Result<(), Gap<'_>> {
         let edges = self
             .incoming
             .get(&close.state)
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let mut pending = vec![close.value.clone().get(&rule.field)];
+        let mut pending = vec![(close.value.clone().get(&rule.field), None)];
         let mut proven = Vec::new();
         let mut found = false;
-        while let Some(key) = pending.pop() {
+        while let Some((key, via_stay)) = pending.pop() {
             if proven.contains(&key) {
                 continue;
             }
             if !precise(&key, false) || key.size() > 256 || proven.len() >= 512 {
-                return Err(error(
+                return Err(Gap::Unresolved(
                     close.line,
-                    "the saved key is not determined by the incoming decisions".into(),
+                    "the saved key is not determined by the incoming decisions",
                 ));
             }
             for edge in edges {
@@ -316,27 +365,25 @@ impl Flow {
                 for req in requests {
                     let subject = req.params.get(&rule.param).unwrap_or(&Origin::Unknown);
                     if !precise(&value, true) || &value != subject {
-                        return Err(error(
-                            req.line,
-                            format!(
-                                "The command uses {}, the handle uses {}",
-                                subject.describe(),
-                                value.describe().replace(".@Some.", ".")
-                            ),
-                        ));
+                        return Err(Gap::Sources {
+                            send: req,
+                            request: subject,
+                            handle: value,
+                            via_stay,
+                        });
                     }
                     found = true;
                 }
                 if edge.stay {
                     if !precise(&value, false) {
-                        return Err(error(
+                        return Err(Gap::Unresolved(
                             edge.line,
-                            "a stay may change the job while its request is outstanding".into(),
+                            "a stay may change the job while its request is outstanding",
                         ));
                     }
                     // Close the induction under every stay, even those
                     // where that particular request may already be gone.
-                    pending.push(value);
+                    pending.push((value, Some(edge.line)));
                 }
             }
             proven.push(key);
@@ -344,9 +391,9 @@ impl Flow {
         if found {
             Ok(())
         } else {
-            Err(error(
+            Err(Gap::Unresolved(
                 close.line,
-                "no issuing path for this handle was found".into(),
+                "no issuing path for this handle was found",
             ))
         }
     }
@@ -381,7 +428,8 @@ pub(crate) fn check_release_keys(p: &Program, m: &Machine) -> Result<(), Diagnos
         let flow = Flow::read(p, m);
         for close in &flow.releases {
             if let Some(rule) = rules.get(&close.reply) {
-                flow.prove(close, rule)?;
+                flow.prove(close, rule)
+                    .map_err(|gap| gap.diagnostic(close, rule))?;
             }
         }
     }

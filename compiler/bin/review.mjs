@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { requireThat } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { regressions } from "./model/regressions.mjs";
+import { releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
 import { printReview } from "./model/review-text.mjs";
 
@@ -62,6 +63,11 @@ async function review(files, recover) {
   if (e.current.status === "invalid") return "invalid";
   report.connections = connections(e.current);
   report.replyOrigins = originRows(e.current);
+  // This source question can still be answered when TLC cannot model
+  // simultaneous writes or some other path has failed.
+  if (e.current.requestSources?.releases?.some(r => r.risks?.length)) {
+    e.releaseWitnesses = await releaseWitnesses(compiler, candidate, e.current);
+  }
   if (both) {
     await inspect("previous", files[0]);
     report.changes = regressions(e.previous, e.current);

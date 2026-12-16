@@ -274,3 +274,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 205. [Can a maintainer introduce a local name?](2026-12-16-prove-an-alias.md) compares 40 release pairs in both directions and reruns the SQLite controls.
 206. [One confirmation or two?](2026-12-16-twice-before-clearing.md) derives the least number required on every path to an effect.
 207. [The flag that ruled out a deadlock](2026-12-16-two-confirmations.md) checks the original batch, early success and lost pending work.
+208. [The desk returned the wrong loan](2026-12-16-two-loans.md) replays mismatched closes with no identity declaration.
