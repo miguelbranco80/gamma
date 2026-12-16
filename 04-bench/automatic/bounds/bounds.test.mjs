@@ -158,6 +158,16 @@ machine Pair uses Fan {
     /outbox at/);
 });
 
+test("named lanes prove two separate bounds and preserve the common method", t => {
+  const program = readFileSync(join(root, "04-bench/automatic/lanes/race.gamma"), "utf8");
+  const { result, reject } = fixture(t, program);
+  assert.equal(result.status, "proved");
+  assert.deepEqual(result.axioms, []);
+  assert.deepEqual(result.requests.map(r => [r.operation, r.maxSends]), [["Api.read.left", 1], ["Api.read.right", 1]]);
+  reject((_, rows) => rows[0].lane = "right", /lane for/);
+  reject((_, rows) => rows[1].method = "Api.other", /adapter method for/);
+});
+
 test("an empty operation set never advertises proof success", t => {
   const { result, proof } = fixture(t, "module Empty\nversion 1\nstates v1 { terminal Done }\nmachine Empty { init() => enter Done }");
   assert.equal(result.status, "no-requests");

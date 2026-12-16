@@ -64,6 +64,9 @@ export function certificates(g, { automatic }) {
   assert.deepEqual(requests.map(r => r.operation).sort(), g.operations, "missing or duplicate request certificate");
   const checked = requests.map(row => {
     const { operation: op, kind, issueActions, maxSends, remaining, witness } = row;
+    const [service, method, lane] = op.split(".");
+    assert.equal(row.lane, lane, "lane for " + op);
+    assert.equal(row.method, lane ? service + "." + method : undefined, "adapter method for " + op);
     assert.ok(["local", "read", "write"].includes(kind));
     const named = new Set(g.edges.filter(e => cost(e, op)).map(e => e.label));
     if (g.initial.includes(op)) named.add("Init");

@@ -1,6 +1,6 @@
 # Maintainability Benchmark (`04-bench/`)
 
-[What can Gamma check on its own?](automatic/README.md) removes all user assertions from 22 executable programs. It separates implementation facts, service promises and comparisons against a previous release.
+[What can Gamma check on its own?](automatic/README.md) removes all user assertions from 22 executable programs. It separates implementation facts, service promises and comparisons against a previous release. [Two reads](automatic/lanes/README.md) shows how a saved lane identifies a payload-free reply.
 
 [Which mistakes does Gamma catch now?](verification-results.md) compares both compilers on the same inputs, separates the changes that need stronger policies, and reproduces a compliance check with the wrong amount.
 

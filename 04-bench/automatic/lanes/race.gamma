@@ -1,0 +1,27 @@
+module Race
+version 1
+external Api {
+  send readonly read(key: String, timeout: Duration) -> Ready | TimedOut lanes(left, right)
+}
+event { Stop }
+states v1 { Waiting terminal Left terminal Right terminal Stopped }
+machine Race uses Api {
+  init() => {
+    send Api.read.left("first", timeout: 10s)
+    send Api.read.right("second", timeout: 10s)
+    enter Waiting
+  }
+  state Waiting {
+    on Stop => enter Stopped
+    on Api.read.left::Ready => enter Left
+    on Api.read.right::Ready => enter Right
+    on Api.read.left::TimedOut | Api.read.right::TimedOut => stay Waiting
+  }
+}
+
+view v1 -> String {
+  Waiting => "pending"
+  Left => "left"
+  Right => "right"
+  Stopped => "stopped"
+}

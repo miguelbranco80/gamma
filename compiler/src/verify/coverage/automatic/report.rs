@@ -53,8 +53,13 @@ impl Automatic {
             let maximum = b.maximum.map_or_else(|| "null".into(), |v| v.to_string());
             let rank = b.remaining.as_ref().map_or_else(|| "null".into(), |v| format!("{v:?}"));
             let lost = b.after_loss.as_ref().map_or_else(|| "null".into(), example);
+            let route = match b.operation.rsplit_once('.') {
+                Some((method, lane)) if method.contains('.') =>
+                    format!(r#","method":{},"lane":{}"#, string(method), string(lane)),
+                _ => String::new(),
+            };
             format!(
-                r#"{{"operation":{},"kind":{},"issueActions":{},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
+                r#"{{"operation":{}{route},"kind":{},"issueActions":{},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
                 string(&b.operation), string(b.kind), names(&b.labels), example(&b.witness)
             )
         }).collect::<Vec<_>>().join(",");
@@ -203,7 +208,11 @@ impl Automatic {
             let max = b
                 .maximum
                 .map_or_else(|| "no finite limit".into(), |n| format!("at most {n}"));
-            println!("    {} ({})  {max}", b.operation, b.kind);
+            if let Some((method, _)) = b.operation.rsplit_once('.').filter(|(m, _)| m.contains('.')) {
+                println!("    {} ({})  {max} on this lane. The total for {method} is not checked.", b.operation, b.kind);
+            } else {
+                println!("    {} ({})  {max}", b.operation, b.kind);
+            }
             if let Some(e) = &b.after_loss {
                 println!(
                     "    Another {} can follow an uncertain answer.",

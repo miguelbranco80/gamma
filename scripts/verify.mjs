@@ -482,7 +482,7 @@ try {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions and scalar rewrites", process.execPath, "--test", "scripts/refine.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
-    gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs");
+    gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs");

@@ -8,6 +8,9 @@ pub(crate) struct Counts(BTreeMap<String, u64>);
 
 pub(crate) fn variable(key: &str) -> String {
     let (ext, op) = key.split_once('.').unwrap();
+    if let Some((method, lane)) = op.split_once('.') {
+        return format!("sent_lane_{}_{ext}_{}_{method}_{lane}", ext.len(), method.len());
+    }
     format!("sent_{}_{ext}_{op}", ext.len())
 }
 

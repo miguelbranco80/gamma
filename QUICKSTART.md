@@ -95,6 +95,18 @@ Compiled clients check external arguments and replies at runtime, including nest
 
 ---
 
+### Two requests to the same method
+
+```gamma
+external Api {
+  send readonly read(key: String, timeout: Duration) -> Ready | TimedOut lanes(left, right)
+}
+```
+
+Use `send Api.read.left("first", timeout: 10s)` and `send Api.read.right("second", timeout: 10s)` together. Write `on Api.read.left::Ready => enter Left` for a reply to the first request. Give the second request its own handler. Account for both timeouts too.
+
+The [complete example](04-bench/automatic/lanes/race.gamma) uses one adapter method, `Api.read`. Gamma saves the lane with each request. Use the full name in `pending`, `sent` and `enforce`. Simultaneous attempts on one lane still share a handler and block model export.
+
 ### Calling a local Writer
 
 ```gamma
@@ -337,7 +349,7 @@ contract {
 - For direct `Option<linear>` state fields, the model tracks a live bit per field. A `close` of its matched handle clears the bit. A local name for `Some(handle)` keeps that bit. An unknown tag or a direct move from a differently named optional slot blocks export (`E0812`). Individual job identities remain outside the model.
 - [`gamma recover file.gamma`](compiler/README.md#testing-process-failure) tries process crashes and stale deliveries with generated inputs in temporary SQLite files. It keeps runtime rules active. A local task and Writer can be tested together with `--peer peer.gamma`. `SAMPLED` covers the reported schedules.
 - `gamma verify file.gamma --automatic` [shows paths](compiler/README.md#inspecting-an-implementation) through waits, retries, cancellations, timers and deferred events. It lists handlers that always precede each request and traces values back to instance arguments or incoming replies across each send site. It derives the maximum number of requests per operation in the finite model or shows a loop that exceeds any limit. It omits the contract and companions. `ANALYZED` means inspection completed, even when work can stall.
-- `gamma verify file.gamma --require Inv_paid_requires_approval` checks the compiled model and requires that particular invariant. Use `Live_` for a liveness rule. A missing claim blocks the check. `--json` reports the source, trace, assumptions and limits. Branching initialization (`E0803`), possible overlapping sends of one operation (`E0804`) and cancelling an attempt by ID on a `stay` path (`E0813`) block model export. The overlap check ignores data guards. See [checking a contract](compiler/README.md#checking-a-contract).
+- `gamma verify file.gamma --require Inv_paid_requires_approval` checks the compiled model and requires that particular invariant. Use `Live_` for a liveness rule. A missing claim blocks the check. `--json` reports the source, trace, assumptions and limits. Branching initialization (`E0803`), possible overlapping sends on one route (`E0804`) and cancelling an attempt by ID on a `stay` path (`E0813`) block model export. The overlap check ignores data guards. See [checking a contract](compiler/README.md#checking-a-contract).
 - `gamma verify file.gamma --fixed-window Bank.pay=6d` checks that the first `Bank.pay` uses `safe_until: now + 6d` and every retry reuses that absolute deadline in the same instance. It requires a reachable first issue. A missing or uncertain copy blocks this [optional check](compiler/README.md#keeping-the-original-payment-deadline) (`E0822`).
 - `gamma verify file.gamma --policy caller.policy` adds an independent `contract { ... }`. It can require invariants, liveness and witnesses over public `view` comparisons, `pending`, `sent`, `seen`, `seen_since` and `is_terminal`. It cannot refer to private state, add scheduling assumptions or change execution rules (`E0708`). Before reporting success Gamma [compares both control graphs](compiler/README.md#keeping-a-public-policy-outside-the-implementation). A change to an available choice or fairness obligation blocks the result (`E0826`).
 - With an [outcome rule](compiler/README.md#checking-a-business-outcome), `gamma verify` checks direct request fields such as `"id": "$args.id"` at every send of the write and lookup operations. `let original = id` and a local helper `fn copy(x: String) -> String { x }` both preserve the argument. A literal matching one example cannot establish preservation (`E0816`). For an append-only recipient the verifier must also exclude a second send of the named write, even on an untested branch.

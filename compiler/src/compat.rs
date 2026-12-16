@@ -119,6 +119,8 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
     let after = channels(b, new);
     for (name, (_, channel)) in &before {
         match after.get(name) {
+            None if after.keys().any(|key| key.starts_with(&format!("{name}."))) =>
+                errors.push(issue("E0412", new.line, format!("outstanding `{name}` calls have no lane. Drain them before switching to named lanes"))),
             None => errors.push(issue("E0412",new.line,format!("removed operation `{name}` can strand an outstanding call"))),
             Some((line,replacement)) if channel != replacement => errors.push(issue("E0412",*line,format!(
                 "operation `{name}` changed arguments, local or readonly status, reply variants or closure types"))),

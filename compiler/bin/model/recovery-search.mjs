@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { json, requireThat } from "./load.mjs";
+import { json, methodOf, requireThat } from "./load.mjs";
 import { inputs, load, session } from "./recovery.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8 };
@@ -197,18 +197,19 @@ export async function experiment(compiler, file, report, peerFile) {
     for (const [j, outcome] of row.recovery.outcomes.entries()) {
       for (const [k, step] of outcome.trace.entries()) {
         if (!step.repeat) continue;
-        const witness = { operation: step.send, caseIndex: i, outcomeIndex: j, stepIndex: k };
-        const previous = examples.get(step.send);
+        const operation = methodOf(step.send);
+        const witness = { operation, caseIndex: i, outcomeIndex: j, stepIndex: k };
+        const previous = examples.get(operation);
         // Prefer a directly interrupted write, then a path requiring
         // fewer invented service answers. A timeout alone may suffice.
         function score(w) {
           const c = report.cases[w.caseIndex];
           const prefix = c.recovery.outcomes[w.outcomeIndex].trace.slice(0, w.stepIndex);
-          const indirect = c.cut !== "after-write" || c.kind !== step.send;
+          const indirect = c.cut !== "after-write" || methodOf(c.kind) !== operation;
           return Number(indirect) * (bounds.recoveryDepth + 1) +
             prefix.filter(s => s.event?.includes("::") && !/::(TimedOut|UncertainCrash|Expired)$/.test(s.event)).length;
         }
-        if (!previous || score(witness) < score(previous)) examples.set(step.send, witness);
+        if (!previous || score(witness) < score(previous)) examples.set(operation, witness);
       }
     }
   }

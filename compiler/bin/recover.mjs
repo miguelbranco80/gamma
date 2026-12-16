@@ -112,7 +112,7 @@ function describe() {
     }
     console.log("    One extra transport copy →", ordinary, "ordinary records,", idempotent, "with exact deduplication.");
   }
-  if (!programRepeats.length && cuts("after-write").length) console.log("  No repeated write by the program in these samples.");
+  if (!programRepeats.length && cuts("after-write").length) console.log("  No repeated write by the program after restart in these samples.");
   for (const { operation, caseIndex, outcomeIndex, stepIndex } of programRepeats) {
     const row = cases[caseIndex], outcome = row.recovery.outcomes[outcomeIndex];
     const step = outcome.trace[stepIndex];
@@ -133,6 +133,8 @@ if (report.local) {
   );
 }
 if (report.cases?.some(c => c.interrupted)) {
+  if (report.cases.some(c => c.interrupted?.kind.split(".").length === 3))
+    report.limits.push("Named lanes select reply handlers. Recipient counts combine all lanes of each method.");
   report.limits.push(
     "Ordinary recipients record every write. Exact deduplication stores one row per operation and payload.",
     "Replies are hypothetical and independent of the records. A repeated write may be intentional.",

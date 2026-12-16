@@ -177,6 +177,16 @@ impl<'a> Checker<'a> {
         self.errors.push(Diagnostic { code, line, message: message.into(), help });
     }
 
+    fn lane_help(&self, key: &str) -> Option<String> {
+        let route = key.split("::").next()?;
+        if self.ext_ops.contains_key(route) { return None; }
+        let (service, name) = route.split_once('.')?;
+        let prefix = format!("{service}.{}.", adapter_method(name));
+        let lanes: Vec<_> = self.ext_ops.keys()
+            .filter(|op| op.starts_with(&prefix)).map(String::as_str).collect();
+        (!lanes.is_empty()).then(|| format!("Choose a declared lane from {}.", lanes.join(", ")))
+    }
+
     fn check_binding(&mut self, name: &str, line: usize) {
         if name == "now" {
             self.err("E0112", line, "`now` is reserved for the decision clock",
@@ -1245,7 +1255,7 @@ impl<'a> Checker<'a> {
             }
             for (ig, igline) in &sb.ignores {
                 if !all_known_events.contains(ig) {
-                    self.err("E0607", *igline, format!("unknown event `{}` in `ignore`", ig), None);
+                    self.err("E0607", *igline, format!("unknown event `{}` in `ignore`", ig), self.lane_help(ig));
                 }
                 if let Some(vp) = self.event_payloads.get(ig).cloned() {
                     self.require_payload_binding(ig, &vp, *igline);
@@ -1255,7 +1265,7 @@ impl<'a> Checker<'a> {
             for on in &sb.ons {
                 for pat in &on.patterns {
                     if !all_known_events.contains(&pat.event_key) {
-                        self.err("E0607", pat.line, format!("unknown event `{}` in `on` handler", pat.event_key), None);
+                        self.err("E0607", pat.line, format!("unknown event `{}` in `on` handler", pat.event_key), self.lane_help(&pat.event_key));
                     }
                     covered.insert(pat.event_key.clone());
                 }
@@ -1538,7 +1548,7 @@ impl<'a> Checker<'a> {
                         self.check_call_args("send", &key, &ps, args, env, live, consumed, state_binding, state_fields, *line);
                     }
                     _ => {
-                        self.err("E0101", *line, format!("undeclared send `{}`", key), None);
+                        self.err("E0101", *line, format!("undeclared send `{}`", key), self.lane_help(&key));
                         for (_, a) in args {
                             self.check_expr(a, env, live, consumed, state_binding, state_fields, *line);
                         }
@@ -2449,7 +2459,8 @@ impl<'a> Checker<'a> {
 
     fn check_rule(&mut self, rule: &BoundaryRule) {
         let Some(sig) = rule.signature(self.prog) else {
-            self.err("E0705", rule.line, format!("unknown or unused operation or reply `{}`", rule.target()), None);
+            self.err("E0705", rule.line, format!("unknown or unused operation or reply `{}`", rule.target()),
+                self.lane_help(&format!("{}.{}", rule.ext, rule.operation)));
             return;
         };
         let mut types: Vec<_> = sig.request.iter().map(|p| self.resolve_type_ref(&p.ty)).collect();
@@ -2621,7 +2632,7 @@ impl<'a> Checker<'a> {
                     || !self.prog.machine.as_ref().is_some_and(|m| m.uses.contains(ext))
                 {
                     self.err("E0704", *line,
-                        format!("`{name}({key})` needs a remote send declared by a used external"), None);
+                        format!("`{name}({key})` needs a remote send declared by a used external"), self.lane_help(&key));
                 }
             }
             Formula::SeenFlag { event, field, line, .. } => {
@@ -2635,7 +2646,7 @@ impl<'a> Checker<'a> {
             }
             Formula::Seen(ev, line) => {
                 if !event_tags.contains(ev) {
-                    self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), None);
+                    self.err("E0607", *line, format!("unknown event `{}` in contract `seen(...)`", ev), self.lane_help(ev));
                 }
             }
             Formula::SeenSince(ev, reset, line) => {

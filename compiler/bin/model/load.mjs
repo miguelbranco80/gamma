@@ -13,6 +13,9 @@ export const hash = data => createHash("sha256").update(data).digest("hex");
 export const read = file => readFileSync(file, "utf8");
 export const json = file => JSON.parse(read(file));
 export const tag = key => key.split("/")[0];
+// A durable route is Service.method or Service.method.lane. The lane
+// selects a handler inside Gamma. Both lanes reach the same recipient.
+export const methodOf = route => route.split(".").slice(0, 2).join(".");
 export const option = value => value === undefined ? { tag: "None" } : { tag: "Some", value };
 
 export function requireThat(condition, message) {
@@ -60,6 +63,8 @@ export async function compile(compiler, entry, runtime = new URL("../../../runti
 }
 
 export function coverage(machine, commands) {
+  requireThat(![...machine.inputs.replies].some(event => event.split(".").length > 2),
+    "This single-request example model cannot combine named lanes on one adapter");
   const replies = new Set();
   for (const [name, command] of Object.entries(commands)) {
     fields(command, ["read", "replies"], ["request", "requests"]);

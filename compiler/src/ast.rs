@@ -505,6 +505,22 @@ impl ExternalDecl {
     pub fn is_local(&self) -> bool {
         self.ops.iter().any(|o| matches!(o, ExternalOp::Send { local: true, .. }))
     }
+
+    /// One host method per declaration. The checker, outbox and control
+    /// model instead walk every route in `ops`, including each named lane.
+    pub fn methods(&self) -> impl Iterator<Item = (&str, &ExternalOp)> {
+        let mut seen = std::collections::BTreeSet::new();
+        self.ops.iter().filter_map(move |op| {
+            let (ExternalOp::Emit { name, .. } | ExternalOp::Send { name, .. }) = op;
+            let method = adapter_method(name);
+            (!name.contains('.') || seen.insert(method)).then_some((method, op))
+        })
+    }
+}
+
+/// The parser adds exactly one dot to a method name for a named lane.
+pub fn adapter_method(name: &str) -> &str {
+    name.split_once('.').map_or(name, |(method, _)| method)
 }
 
 impl Program {

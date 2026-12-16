@@ -229,9 +229,13 @@ impl<'p> Claims<'p> {
                 limit,
                 ..
             } => {
-                let n = s
-                    .sent
-                    .get(&format!("sent_{}_{external}_{operation}", external.len()))?;
+                let key = match operation.split_once('.') {
+                    Some((method, lane)) => format!(
+                        "sent_lane_{}_{external}_{}_{method}_{lane}", external.len(), method.len()
+                    ),
+                    None => format!("sent_{}_{external}_{operation}", external.len()),
+                };
+                let n = s.sent.get(&key)?;
                 match op.as_str() {
                     "==" => n == limit,
                     "!=" => n != limit,

@@ -69,6 +69,10 @@ try {
   const bindings = await import(pathToFileURL(entry).href);
   report.inputs = { owner: hash(text), compiled: hash(client), origins: hash(json(origins)),
     routes: hash(json(routes)), timers: hash(json(timers)), template: hash(template) };
+  if (routes.some(route => route.sends.some(name => name.split(".").length > 2))) {
+    report.status = "unverified";
+    throw Error("Outcome checks need ordinary operations. Named lanes share an adapter and cannot be audited separately.");
+  }
   report.writeBound = writeBound(spec, routes);
   report.forwarding = forwarding(spec, origins);
   const clients = rule.examples.map(example => context(bindings, rule, example));

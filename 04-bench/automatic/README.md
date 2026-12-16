@@ -54,6 +54,10 @@ The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output 
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
 
+## Which call answered?
+
+[Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
+
 ## What has to happen first?
 
 Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the intersection of events handled on every path into a snapshot. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.

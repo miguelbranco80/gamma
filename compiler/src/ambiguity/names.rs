@@ -159,12 +159,10 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
         payload(&mut errors, &v.tag, &v.payload);
     }
     for ext in &p.externals {
-        let methods = ext.ops.iter().map(|op| match op {
-            ExternalOp::Emit { name, line, .. } | ExternalOp::Send { name, line, .. } => {
-                (name, *line)
-            }
-        });
-        distinct(&mut errors, &ext.name, methods, to_lower_camel);
+        let methods: Vec<_> = ext.methods().map(|(name, op)| match op {
+            ExternalOp::Emit { line, .. } | ExternalOp::Send { line, .. } => (name.to_owned(), *line),
+        }).collect();
+        distinct(&mut errors, &ext.name, methods.iter().map(|(n, line)| (n, *line)), to_lower_camel);
         for op in &ext.ops {
             let (ExternalOp::Send { name, params, .. } | ExternalOp::Emit { name, params, .. }) =
                 op;

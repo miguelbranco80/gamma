@@ -3,7 +3,7 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
-import { compile, hash, requireThat, same } from "./load.mjs";
+import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { alternatives, inspect } from "./value-probe.mjs";
 import { accepts, distinct, examples, hints } from "./sample-values.mjs";
@@ -77,7 +77,7 @@ function recipient(path) {
   const append = db.prepare("INSERT INTO log VALUES (?)");
   const insert = db.prepare("INSERT OR IGNORE INTO once_only VALUES (?)");
   function accept({ kind, payload }) {
-    const key = JSON.stringify([kind, payload], (_, v) =>
+    const key = JSON.stringify([methodOf(kind), payload], (_, v) =>
       v && typeof v === "object" && !Array.isArray(v)
         ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v);
     db.exec("BEGIN IMMEDIATE");
@@ -349,7 +349,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     transportCopy() {
       const { kind, payload } = restart.claim;
       requireThat(peer.accept(restart.claim), "Recipient did not recognize an exact transport copy");
-      return peer.records().find(r => r.kind === kind && same(r.payload, payload));
+      return peer.records().find(r => r.kind === methodOf(kind) && same(r.payload, payload));
     },
     killInTransaction(event, kill) {
       store.withTransaction(() => {

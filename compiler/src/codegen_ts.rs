@@ -240,8 +240,8 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
         .collect();
 
     for ext in &used_externals {
-        for op in &ext.ops {
-            if let ExternalOp::Send { name, replies, line, .. } = op {
+        for (name, op) in ext.methods() {
+            if let ExternalOp::Send { replies, line, .. } = op {
                 let reply_ty = format!("{}{}Reply", ext.name, to_pascal(name));
                 let host_replies: Vec<String> = replies
                     .iter()
@@ -258,13 +258,13 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "export interface {} {{", externals_ty);
     for ext in &used_externals {
         let _ = writeln!(out, "  readonly {}: {{", ext.name);
-        for op in &ext.ops {
+        for (name, op) in ext.methods() {
             match op {
-                ExternalOp::Emit { name, params, .. } => {
+                ExternalOp::Emit { params, .. } => {
                     let arg_obj = ts_fields_obj(params);
                     let _ = writeln!(out, "    {}(args: {}): void;", to_lower_camel(name), arg_obj);
                 }
-                ExternalOp::Send { name, params, .. } => {
+                ExternalOp::Send { params, .. } => {
                     let payload_params: Vec<FieldDecl> = params
                         .iter()
                         .filter(|p| p.name != "timeout" && p.name != "safe_until")
@@ -609,7 +609,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                     out,
                     "          return await opts.externals.{}.{}(claim.payload as {}, ctx);",
                     ext.name,
-                    to_lower_camel(name),
+                    to_lower_camel(adapter_method(name)),
                     arg_obj
                 );
             }
@@ -655,10 +655,7 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let name = &machine.name;
     let mut adapters = Vec::new();
     for ext in &used_externals {
-        for op in &ext.ops {
-            let name = match op {
-                ExternalOp::Emit { name, .. } | ExternalOp::Send { name, .. } => name,
-            };
+        for (name, _) in ext.methods() {
             adapters.push(format!("[{:?}, {:?}]", ext.name, to_lower_camel(name)));
         }
     }

@@ -98,7 +98,7 @@ function model({ tla, module }) {
   const domain = new Set(quotedSet(get(/^OutboxOps == (.+)$/gm)));
   const multi = get(/^  \/\\ outbox \\(in|subseteq) OutboxOps$/gm) === "subseteq";
   assert.equal(domain.delete("NONE"), !multi);
-  for (const name of domain) assert.match(name, /^[A-Za-z_]\w*\.[A-Za-z_]\w*$/);
+  for (const name of domain) assert.match(name, /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,2}$/);
   const tags = quotedSet(get(/^States == (.+)$/gm));
   const terminal = quotedSet(get(/^TerminalStates == (.+)$/gm));
   const sections = new Map();

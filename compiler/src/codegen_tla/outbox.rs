@@ -18,7 +18,7 @@ fn overlap(op: &str, line: usize) -> Diagnostic {
     Diagnostic {
         code: "E0804", line,
         message: format!("unverified overlapping sends of `{op}`"),
-        help: Some("The model tracks operation names. Two live attempts could collapse to one. This check ignores data guards.".into()),
+        help: Some("Two live attempts on one route could collapse to one. Use distinct declared lanes for simultaneous sends. This check ignores data guards.".into()),
     }
 }
 

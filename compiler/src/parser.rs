@@ -536,6 +536,7 @@ impl Parser {
         let (name, _) = self.expect_ident()?;
         self.expect(TokKind::LBrace)?;
         let mut ops = Vec::new();
+        let mut divided = std::collections::BTreeSet::new();
         while self.peek().kind != TokKind::RBrace {
             if self.is_kw("emit") {
                 let oline = self.expect_kw("emit")?;
@@ -571,12 +572,40 @@ impl Parser {
                         break;
                     }
                 }
-                ops.push(ExternalOp::Send { local, name: op_name, readonly, params, replies, line: oline });
+                if self.is_kw("lanes") {
+                    self.bump();
+                    if local {
+                        return Err(format!("line {oline}: only remote sends can declare lanes"));
+                    }
+                    if !divided.insert(op_name.clone()) {
+                        return Err(format!("line {oline}: declare all lanes for {name}.{op_name} together"));
+                    }
+                    self.expect(TokKind::LParen)?;
+                    loop {
+                        let (lane, _) = self.expect_ident()?;
+                        // Expansion happens once, before checking or lowering.
+                        // A lane is a route, never an argument or a new method.
+                        ops.push(ExternalOp::Send {
+                            local, name: format!("{op_name}.{lane}"), readonly,
+                            params: params.clone(), replies: replies.clone(), line: oline,
+                        });
+                        if !self.eat(TokKind::Comma) { break; }
+                    }
+                    self.expect(TokKind::RParen)?;
+                } else {
+                    ops.push(ExternalOp::Send { local, name: op_name, readonly, params, replies, line: oline });
+                }
             } else {
                 return Err(format!("line {}: expected 'emit', 'send' or 'call' inside external '{}'", self.peek().line, name));
             }
         }
         self.expect(TokKind::RBrace)?;
+        for op in &ops {
+            let (ExternalOp::Send { name: method, line, .. } | ExternalOp::Emit { name: method, line, .. }) = op;
+            if divided.contains(method) {
+                return Err(format!("line {line}: {name}.{method} already declares lanes and cannot also be an ordinary method"));
+            }
+        }
         Ok(ExternalDecl { name, ops, line })
     }
 
@@ -726,7 +755,7 @@ impl Parser {
                 let line = self.bump().line;
                 let (ext, _) = self.expect_ident()?;
                 self.expect(TokKind::Dot)?;
-                let (op, _) = self.expect_ident()?;
+                let op = self.parse_operation()?;
                 let mut operation = format!("{ext}.{op}");
                 if self.eat(TokKind::ColonColon) {
                     let (tag, _) = self.expect_ident()?;
@@ -739,7 +768,7 @@ impl Parser {
                 self.expect_kw("on")?;
                 let (ext, _) = self.expect_ident()?;
                 self.expect(TokKind::Dot)?;
-                let (operation, _) = self.expect_ident()?;
+                let operation = self.parse_operation()?;
                 let reply = if self.eat(TokKind::ColonColon) { Some(self.expect_ident()?.0) } else { None };
                 self.expect(TokKind::LParen)?;
                 let mut bindings = Vec::new();
@@ -880,7 +909,7 @@ impl Parser {
                 self.expect(TokKind::LParen)?;
                 let (owner, _) = self.expect_ident()?;
                 self.expect(TokKind::Dot)?;
-                let (member, _) = self.expect_ident()?;
+                let member = if s == "pending" { self.parse_operation()? } else { self.expect_ident()?.0 };
                 self.expect(TokKind::RParen)?;
                 Ok(if s == "holds" {
                     Formula::Holds(owner, member, line)
@@ -893,7 +922,7 @@ impl Parser {
                 self.expect(TokKind::LParen)?;
                 let (external, _) = self.expect_ident()?;
                 self.expect(TokKind::Dot)?;
-                let (operation, _) = self.expect_ident()?;
+                let operation = self.parse_operation()?;
                 self.expect(TokKind::RParen)?;
                 let op = self.comparison()
                     .ok_or_else(|| format!("line {line}: compare sent(...) with a nonnegative integer"))?;
@@ -1037,7 +1066,7 @@ impl Parser {
     fn parse_event_patterns(&mut self) -> Result<Vec<EventPattern>, String> {
         let (first, line) = self.expect_ident()?;
         if self.eat(TokKind::Dot) {
-            let (op, _) = self.expect_ident()?;
+            let op = self.parse_operation()?;
             self.expect(TokKind::ColonColon)?;
             if self.eat(TokKind::LBrace) {
                 let mut pats = Vec::new();
@@ -1091,7 +1120,7 @@ impl Parser {
     fn parse_event_key(&mut self) -> Result<(String, usize), String> {
         let (first, line) = self.expect_ident()?;
         if self.eat(TokKind::Dot) {
-            let (op, _) = self.expect_ident()?;
+            let op = self.parse_operation()?;
             self.expect(TokKind::ColonColon)?;
             let (reply, _) = self.expect_ident()?;
             Ok((format!("{}.{}::{}", first, op, reply), line))
@@ -1209,10 +1238,19 @@ impl Parser {
         Ok(stmts)
     }
 
+    fn parse_operation(&mut self) -> Result<String, String> {
+        let (mut op, _) = self.expect_ident()?;
+        if self.eat(TokKind::Dot) {
+            op.push('.');
+            op.push_str(&self.expect_ident()?.0);
+        }
+        Ok(op)
+    }
+
     fn parse_qualified_call(&mut self) -> Result<(String, String, Vec<(Option<String>, Expr)>), String> {
         let (ext, _) = self.expect_ident()?;
         self.expect(TokKind::Dot)?;
-        let (op, _) = self.expect_ident()?;
+        let op = self.parse_operation()?;
         let args = self.parse_arg_list()?;
         Ok((ext, op, args))
     }

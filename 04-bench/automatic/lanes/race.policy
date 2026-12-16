@@ -1,0 +1,13 @@
+contract {
+  invariant left_won:
+    always (view(v1) == "left" ==> seen(Api.read.left::Ready))
+  invariant right_won:
+    always (view(v1) == "right" ==> seen(Api.read.right::Ready))
+  invariant once_each:
+    always (sent(Api.read.left) <= 1 && sent(Api.read.right) <= 1)
+  witness both: pending(Api.read.left) && pending(Api.read.right)
+  witness right_after_left:
+    seen(Api.read.left::TimedOut) && view(v1) == "right"
+  witness left_after_right:
+    seen(Api.read.right::TimedOut) && view(v1) == "left"
+}
