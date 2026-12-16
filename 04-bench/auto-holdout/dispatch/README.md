@@ -1,0 +1,61 @@
+# Print desk dispatch
+
+An editor asks two shops to quote for the same print run. The editor can revise the order or change the budget while the answers arrive. After ten seconds, the desk chooses one offer and submits the booking. See the [requirements](requirements.md) for the decision rules and public statuses.
+
+Use Node 24.3 or later in the 24 series, npm and Rust. Run from the repository root.
+
+```sh
+npm ci
+npm run build:compiler
+app=04-bench/auto-holdout/dispatch
+compiler/bin/gamma check "$app/dispatch.gamma"
+node --test "$app/dispatch.test.mjs"
+```
+
+The tests build a fresh TypeScript client and use SQLite with a controlled clock. They cover overlapping calls, revisions, a failed queue insert, arithmetic rollback and a restart after an invalid receipt. A fake shop can return a matching receipt without recording the job. The caller cannot observe that omission. The tests use synthetic data and make no network calls.
+
+## Blind release exercise
+
+Choose an unused output directory. Run
+
+```sh
+out=$(mktemp -d)/release
+node "$app/releases.mjs" "$out"
+```
+
+Give the reviewer `$out/blind/` and the [requirements](requirements.md). Compare `original.gamma` with each of the 22 files named by SHA-256. Record the printed key digest and predictions before opening `releases.mjs` or `$out/answers.json`. The answer key distinguishes intended refactors, mistakes and policy changes. The intended reason for a change comes from its author.
+
+Afterward, replay the independent examples with
+
+```sh
+node "$app/exercise.mjs" "$out"
+```
+
+This checks file digests and runs the same tests on each generated client. Every deliberate change or mistake has a named failing case. Passing the examples gives evidence for a refactor. It cannot establish equivalence on all inputs. Set `GAMMA` to use a different compiler binary.
+
+## First reading at 2e4b974
+
+The author had access to the language, generated TypeScript and SQLite. They fixed the key before seeing any verifier output. Its SHA-256 was `a8def0fb18cffad8a60fd3a48e5da8739ac5ed77702de6753b0c68ce5bafc399`. The [review driver](../blind-review.mjs) saw just source. With [Z3 and TLC](../../../scripts/README.md#tools) installed, continue from the commands above.
+
+```sh
+work=$(mktemp -d)
+for phase in single recover pair results
+do
+  node 04-bench/auto-holdout/blind-review.mjs "$phase" "$out/blind" "$work" > "$work/$phase.json.log"
+done
+node "$app/score.mjs" "$out" "$work/results.json.log"
+node "$app/score.mjs" "$out" "$app/first.json" "$app"
+```
+
+`GAMMA_ROOT` can name another checkout with a built compiler. The [first run](first.json) used 23 single reviews, 23 recovery reviews and 22 comparisons. The independent driver ran 35 cases on each version. An aborted database transaction left the selection timer due, and a shop that issued a matching receipt without recording the job was indistinguishable at the caller.
+
+| Author classification | Single and recovery, each | With original | Inspect, short / full |
+| --- | --- | --- | --- |
+| Original | 1 analyzed | — | 0 / 0 |
+| 6 refactors | 6 analyzed | 1 preserved, 5 unverified | 0 / 0 |
+| 11 mistakes | 10 analyzed, 1 failed | 2 changed, 1 failed, 6 review, 2 unverified | 3 / 6 |
+| 5 policy changes | 5 analyzed | 1 changed, 4 unverified | 2 / 2 |
+
+Two separate agents saw just the requirements and the combined single-file reports, in a different order from the key. The [short](reader-short.json) and [full](reader-full.json) readers marked **inspect** for a specific behavior at odds with the brief. They could mark **matches** if all critical requirements followed, and otherwise **unclear**. They could compare entries. Neither marked any as matches. The largest group of identical texts had 16 members for short reports and 11 for full. These are agent observations. They give no human timing or comprehension data.
+
+A confirmed overflow accounts for the single failure. A review flag indicates a changed fact and can deserve attention. We counted it separately from an executed difference. The original ran 6,014 sampled decisions without reaching Reserved or CheckWithPress. The first problem to investigate was already visible in the same report. A cutoff check had reached the missing booking with a deadline that extended past selection.

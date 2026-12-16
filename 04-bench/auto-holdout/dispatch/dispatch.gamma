@@ -1,0 +1,130 @@
+module PrintDesk
+version 1
+
+type Run { artwork: String, copies: Nat }
+type Quote {
+  press: String, run: Run, ticket: String,
+  cents: Nat, ready: Instant, expires: Instant
+}
+type Round {
+  run: Run, budget: Nat, closes: Instant,
+  pier: Option<Quote>, hill: Option<Quote>
+}
+type Receipt { order: String, press: String, ticket: String }
+
+external Press {
+  send readonly quote(press: String, run: Run, timeout: Duration)
+    -> Offered(Quote) | Busy | TimedOut lanes(pier, hill)
+  send book(order: String, quote: Quote, timeout: Duration, safe_until: Instant)
+    -> Reserved(Receipt) | Gone | Expired | TimedOut | UncertainCrash
+}
+
+event {
+  Revise { run: Run }
+  SetBudget { cents: Nat }
+  Withdraw
+}
+
+states v1 {
+  Collecting(Round)
+  Booking(Quote)
+  terminal Reserved(Receipt)
+  terminal CheckWithPress(Quote)
+  terminal NoOffer
+  terminal Withdrawn
+}
+
+fn new_round(run: Run, budget: Nat, at: Instant) -> Round {
+  Round { run: run, budget: budget, closes: at + 10s, pier: None, hill: None }
+}
+
+fn cutoff(q: Quote) -> Instant {
+  if q.expires < q.ready { q.expires } else { q.ready }
+}
+
+fn eligible(bid: Option<Quote>, press: String, round: Round, due: Instant, at: Instant) -> Option<Quote> {
+  match bid {
+    None => None
+    Some(q) => if q.press == press && q.run == round.run && q.ticket != "" &&
+                  q.cents <= round.budget && q.ready <= due && at < cutoff(q) {
+      Some(q)
+    } else { None }
+  }
+}
+
+fn choose(pier: Option<Quote>, hill: Option<Quote>) -> Option<Quote> {
+  match pier {
+    None => hill
+    Some(p) => match hill {
+      None => pier
+      Some(h) => if h.cents < p.cents || (h.cents == p.cents && h.ready < p.ready) {
+        hill
+      } else { pier }
+    }
+  }
+}
+
+machine Dispatch(order: String, due: Instant) uses Press {
+  init(run: Run, budget: Nat) => {
+    send Press.quote.pier("Pier", run, timeout: 12s)
+    send Press.quote.hill("Hill", run, timeout: 12s)
+    enter Collecting(new_round(run, budget, now))
+  }
+
+  state Collecting(round) after 10s => Select {
+    on Withdraw => { enter Withdrawn }
+    on SetBudget(change) => {
+      stay Collecting(round with { budget: change.cents })
+    }
+    on Revise(change) => {
+      send Press.quote.pier("Pier", change.run, timeout: 12s)
+      send Press.quote.hill("Hill", change.run, timeout: 12s)
+      enter Collecting(new_round(change.run, round.budget, now))
+    }
+
+    on Press.quote.pier::Offered(q) => {
+      if now < round.closes { stay Collecting(round with { pier: Some(q) }) }
+      else { stay Collecting(round) }
+    }
+    on Press.quote.hill::Offered(q) => {
+      if now < round.closes { stay Collecting(round with { hill: Some(q) }) }
+      else { stay Collecting(round) }
+    }
+    on Press.quote.pier::{Busy | TimedOut} => { stay Collecting(round) }
+    on Press.quote.hill::{Busy | TimedOut} => { stay Collecting(round) }
+
+    on Select => {
+      let pier = eligible(round.pier, "Pier", round, due, now)
+      let hill = eligible(round.hill, "Hill", round, due, now)
+      match choose(pier, hill) {
+        None => { enter NoOffer }
+        Some(winner) => {
+          send Press.book(order, winner, timeout: 3s, safe_until: cutoff(winner))
+          enter Booking(winner)
+        }
+      }
+    }
+  }
+
+  state Booking(winner) {
+    ignore Withdraw
+    ignore Revise
+    ignore SetBudget
+    on Press.book::Reserved(r) => {
+      if r.order == order && r.press == winner.press && r.ticket == winner.ticket {
+        enter Reserved(r)
+      } else { enter CheckWithPress(winner) }
+    }
+    on Press.book::{Gone | Expired} => { enter NoOffer }
+    on Press.book::{TimedOut | UncertainCrash} => { enter CheckWithPress(winner) }
+  }
+}
+
+view v1 -> String {
+  Collecting => "Open"
+  Booking(q) => "Booking " + q.press
+  Reserved(r) => "Reserved " + r.press + " / " + r.ticket
+  CheckWithPress(q) => "Check " + q.press + " / " + q.ticket
+  NoOffer => "Unavailable"
+  Withdrawn => "Withdrawn"
+}

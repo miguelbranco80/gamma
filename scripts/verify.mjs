@@ -507,6 +507,9 @@ try {
     gate("Radio cue limits across the input ranges", process.execPath, "04-bench/automatic/request-limit-radio.mjs");
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
     gate("Radio refactor equivalence", process.execPath, "04-bench/auto-holdout/radio/refine.mjs", path.join(out, "radio"));
+    const desk = path.join(out,"print-desk");
+    if (gate("Generate print desk releases", process.execPath, "04-bench/auto-holdout/dispatch/releases.mjs", desk))
+      gate("Independent print desk histories", process.execPath, "04-bench/auto-holdout/dispatch/exercise.mjs", desk);
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");
     gate("Depot refactor equivalence", process.execPath, "04-bench/auto-holdout/supply/refine.mjs", path.join(out, "depot"));
     gate("Order and equality in total guards", process.execPath, "04-bench/automatic/refine-guard-matrix.mjs");

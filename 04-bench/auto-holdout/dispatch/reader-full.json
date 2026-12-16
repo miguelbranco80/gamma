@@ -1,0 +1,117 @@
+[
+  {
+    "code": "0a6ff11",
+    "verdict": "unclear",
+    "reason": "The extra calculation checks do not establish whether selection uses the latest budget after both increases and decreases."
+  },
+  {
+    "code": "43e2eeb",
+    "verdict": "inspect",
+    "reason": "The receipt handler ignores the order ID, so a receipt for another order could produce Reserved when the shop and ticket match."
+  },
+  {
+    "code": "4df555a",
+    "verdict": "inspect",
+    "reason": "SetBudget postponed selection from 10 to 15 and then 20 seconds, and a budget edit also cancelled Hill’s pending quote request."
+  },
+  {
+    "code": "4f40610",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "502a372",
+    "verdict": "inspect",
+    "reason": "Hill’s offer slot stays empty throughout collection, so even a sole eligible Hill offer appears to be lost."
+  },
+  {
+    "code": "5a6d21d",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "6c1e278",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "78ff9c6",
+    "verdict": "inspect",
+    "reason": "The booking takes its order ID from the chosen quote’s ticket, which can differ from the original order ID."
+  },
+  {
+    "code": "8afc9b5",
+    "verdict": "inspect",
+    "reason": "Selection ran at eight seconds, cutting two seconds off the required collection window."
+  },
+  {
+    "code": "918ccaa",
+    "verdict": "inspect",
+    "reason": "The proved cap at the initial budget rules out booking an offer that becomes affordable after a budget increase."
+  },
+  {
+    "code": "a2dd5e5",
+    "verdict": "inspect",
+    "reason": "Selection overflowed during addition with a valid maximum budget of 9007199254740991 cents and an expired Pier offer."
+  },
+  {
+    "code": "b5f803b",
+    "verdict": "inspect",
+    "reason": "The loss handler can automatically resubmit the same booking after a timeout or uncertain crash when the editor should see Check."
+  },
+  {
+    "code": "bc784c5",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "c0e8aea",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "c575590",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "ca7d06d",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "ca7e2e5",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "cb59e38",
+    "verdict": "unclear",
+    "reason": "The calculation count gives no evidence about which eligibility conditions selection enforces."
+  },
+  {
+    "code": "cc0f623",
+    "verdict": "unclear",
+    "reason": "The report lists a booking cutoff but confirms neither a reachable booking nor enforcement of the earlier of pickup and expiry."
+  },
+  {
+    "code": "e996b7a",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "eeda004",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "f4d930b",
+    "verdict": "unclear",
+    "reason": "The report traces quotes to both shops but leaves eligibility, price ranking and tie breaking unverified."
+  },
+  {
+    "code": "fbb7039",
+    "verdict": "unclear",
+    "reason": "The model explores more steps without showing how selection breaks a tie on price and pickup."
+  }
+]
