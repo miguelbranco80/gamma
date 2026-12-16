@@ -3,6 +3,7 @@
 //! over immutable arguments and constants implies equality across sends.
 use super::answers::Answers;
 use super::identity::inferred::Subject;
+use super::reply_data::ReplyData;
 use super::{collect, Machine, Origin, Program};
 use crate::ast::{ExternalOp, TypeDecl, TypeRef};
 use crate::codegen_ts::to_camel;
@@ -23,6 +24,7 @@ pub(in crate::verify) struct Lineage {
     shared: Vec<Vec<String>>,
     releases: Vec<Subject>,
     answers: Answers,
+    reply_data: ReplyData,
     truncated: bool,
 }
 
@@ -51,6 +53,7 @@ impl Lineage {
             sites: Vec::new(),
             releases: Subject::read(p, machine, &types),
             answers: Answers::default(),
+            reply_data: ReplyData::read(machine, p),
             fields: Vec::new(),
             shared: Vec::new(),
             truncated: false,
@@ -188,8 +191,9 @@ impl Lineage {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            r#"{{"fields":[{fields}],"equal":[{shared}],"releases":[{releases}],{},"truncated":{}}}"#,
+            r#"{{"fields":[{fields}],"equal":[{shared}],"releases":[{releases}],{},"replyData":{},"truncated":{}}}"#,
             self.answers.json(),
+            self.reply_data.json(),
             self.truncated
         )
     }

@@ -285,3 +285,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 216. [Two v2 builds, one unopened v1 ticket](2026-12-16-two-builds-new-one-old-ticket.md) the fresh proof missed a changed receipt and an older ticket that could no longer be read.
 217. [Reading one answer twice](2026-12-16-two-reads-one-response.md) an immediate guard now retains the same input without a policy or a saved field.
 218. [False is a complete answer](2026-12-16-false-is-an-answer.md) the Boolean returned by a service can decide a later replay, including the false case.
+219. [Saving an answer can hide an unused value](2026-12-16-saved-and-unused.md) a caption crossed two states while the printer received the person's name.

@@ -72,6 +72,29 @@ function printPairs(sample) {
   if (sample.pairs.length > 3) console.log(" ", sample.pairs.length - 3, "more pairs in --json");
 }
 
+function printReplyData({ replyData: data, fields }) {
+  if (!data?.onlyCopies.length) return;
+  console.log("  No condition, outgoing message or declared view uses these reply values");
+  const rows = data.onlyCopies.slice(0, 4);
+  for (const r of rows) {
+    console.log("   ", r.reply, "at L" + r.line, "in", r.receivedIn,
+      r.savedIn.length ? "· copied into " + list(r.savedIn) : "· no state copy");
+  }
+  if (data.onlyCopies.length > rows.length) console.log("   ", data.onlyCopies.length - rows.length, "more in --json");
+  const saved = new Set(rows.flatMap(r => r.savedIn));
+  for (const { state, operation, line } of data.writesInStorageStates.filter(w => saved.has(w.state)).slice(0, 3)) {
+    const prefix = operation + ".";
+    const copies = fields.filter(f => f.lines.includes(line) && f.name.startsWith(prefix)
+      && !f.name.slice(prefix.length).includes(".") && f.copyFrom.length === 1 && f.copyFrom[0][0] === "arg");
+    if (copies.length) console.log("    In", state + ", the write at L" + line, "copies starting values",
+      list(copies.slice(0, 4).map(f => f.name + " ← " + f.copyFrom[0].slice(1).join("."))));
+  }
+  for (const v of data.terminalLiterals.filter(v => saved.has(v.state)).slice(0, 3)) {
+    console.log("    In", v.state + ", view", v.view, "at L" + v.line, "returns", value(v.value));
+  }
+  console.log("  The reply kind can matter. This source check excludes runtime rules and direct state access.");
+}
+
 function describe(current, connections, replies) {
   const a = current.automatic;
   if (!a) return;
@@ -149,6 +172,7 @@ function describe(current, connections, replies) {
     }
   }
   if (connections.length > 5) console.log("   ", connections.length - 5, "more input sources in --json");
+  printReplyData(current.requestSources);
   const releases = current.requestSources.releases;
   if (releases.length) {
     console.log("  Of", releases.length, "reply kinds used to close jobs,",

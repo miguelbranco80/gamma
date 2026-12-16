@@ -87,6 +87,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Saved Boolean from a reply** (`2b7a3d1`). A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can be selected without an owner policy.
 
+- [ ] **Partially used replies.** The [reply data pass](compiler/src/verify/forward/reply_data.rs) follows simple aliases and complete state copies. It does not establish which fields of a partly consumed record influence a later decision or whether a stored value matters to an external reader.
+
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.

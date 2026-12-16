@@ -169,6 +169,12 @@ Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` a
 
 The [comparison](../../compiler/bin/model/crossed-fields.mjs) requires one matching record parameter on each side, an identified answer that supplies part of the write, distinct scalar values and direct copies from the same input or adjacent starting arguments. [The tests](crossed-fields.test.mjs) check posted orders in SQLite, reuse a field twice, add an ambiguous parameter, vary the issuing quote and reverse a train journey on purpose. A reversal is a fact about the inputs. It does not tell us the intended direction of travel.
 
+### Does the reply data reach any decision or output?
+
+Run `node --test 04-bench/automatic/reply-data.test.mjs`. [A printer](../auto-holdout/badge.gamma) waits for a caption, then for ink to dry. Change the print argument to the original person's name. The data still goes through two states. No condition, command or public view reads the caption. In a second edit both possible receipts reach the final state but the view always returns the same string. Independent [SQLite controls](reply-data.test.mjs) vary the received values, including the recovered receipt.
+
+[The source check](../../compiler/src/verify/forward/reply_data.rs) counts all possible branches, even unreachable ones. It follows plain aliases and whole state copies. A terminal result without a declared view and a value returned from a task count as possible uses. The status-only payout deliberately retains a receipt, and a file exchange checks a digest in separate owner rules. Either can show up here. On 22 stripped programs, four of 37 typed handlers were listed across those two applications.
+
 ## Which value reached the command?
 
 [Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.
