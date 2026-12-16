@@ -14,6 +14,7 @@ import { printRecurrence } from "./recurrence.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
+import { jobEquation } from "./regressions.mjs";
 
 const list = names => names.join(", ");
 const value = x => {
@@ -211,9 +212,20 @@ function describe(current, connections, replies, replyRules) {
   printReplyData(current.requestSources, replyRules);
   const releases = current.requestSources.releases;
   if (releases.length) {
-    console.log("  Of", releases.length, "reply kinds used to close jobs,",
-      releases.filter(r => r.links.length).length, "have a matching field,",
-      releases.filter(r => r.links.some(l => l.guarded)).length, "check it on delivery.");
+    const linked = releases.filter(r => r.links.length || r.derived?.length).length;
+    const guarded = releases.filter(r => r.links.some(l => l.guarded)).length;
+    console.log("  Replies that close jobs ·", linked, "of", releases.length,
+      "linked to a request field on fresh runs ·", guarded, "with a declared check on delivery.");
+    const derived = new Map();
+    for (const r of releases) for (const link of r.derived ?? []) {
+      const equation = jobEquation(r.resource, link);
+      if (!derived.has(equation)) derived.set(equation, []);
+      derived.get(equation).push(r.reply);
+    }
+    for (const [equation, replies] of [...derived].slice(0, 4)) {
+      console.log("    On fresh starts", equation, "at", list(replies));
+    }
+    if (derived.size > 4) console.log("   ", derived.size - 4, "more job equations in --json");
   }
   const groups = new Map();
   for (const h of a.history) {

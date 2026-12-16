@@ -2,6 +2,8 @@
 //! Work backwards from the close. An entry cancels older attempts, so only
 //! sends *into this state* and decisions that stay here matter. A stay may
 //! preserve other attempts, even another attempt of the very same method.
+mod affix;
+mod earlier;
 pub(super) mod inferred;
 mod risk;
 use super::{
@@ -29,6 +31,7 @@ struct Issued {
 }
 
 struct Commit {
+    from: String,
     stay: bool,
     saved: Origin,
     sent: Vec<Issued>,
@@ -154,6 +157,7 @@ impl Flow {
                     .entry(target.tag.clone())
                     .or_default()
                     .push(Commit {
+                        from: state.to_owned(),
                         stay: !entered,
                         saved,
                         sent,
@@ -345,6 +349,15 @@ impl Gap<'_> {
 
 impl Flow {
     fn prove(&self, close: &Release, rule: &Rule) -> Result<(), Gap<'_>> {
+        self.check(close, rule, |_, request, handle| request == handle)
+    }
+
+    fn check(
+        &self,
+        close: &Release,
+        rule: &Rule,
+        mut matches: impl FnMut(&str, &Origin, &Origin) -> bool,
+    ) -> Result<(), Gap<'_>> {
         let edges = self
             .incoming
             .get(&close.state)
@@ -373,7 +386,7 @@ impl Flow {
                 };
                 for req in requests {
                     let subject = req.params.get(&rule.param).unwrap_or(&Origin::Unknown);
-                    if !precise(&value, true) || &value != subject {
+                    if !precise(&value, true) || !matches(&edge.from, subject, &value) {
                         return Err(Gap::Sources {
                             send: req,
                             request: subject,

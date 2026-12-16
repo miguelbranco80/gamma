@@ -10,6 +10,12 @@ const amount = n => n === null ? "no finite limit established" : "at most " + n;
 const op = r => r.operation;
 const join = xs => xs.join(", ");
 
+export function jobEquation(resource, { field, argument, wrapped, prefix, suffix }) {
+  const handle = resource + "." + field, request = "request." + argument;
+  const [to, from] = wrapped === "handle" ? [handle, request] : [request, handle];
+  return to + " = " + [prefix && JSON.stringify(prefix), from, suffix && JSON.stringify(suffix)].filter(Boolean).join(" + ");
+}
+
 export function regressions(previous, current) {
   const before = previous.automatic, now = current.automatic;
   const old = previous.requestSources, next = current.requestSources;
@@ -184,6 +190,14 @@ export function regressions(previous, current) {
         if (b?.resource === a.resource && b.links.some(k => k.field === link.field && k.argument === link.argument && (!link.guarded || k.guarded))) continue;
         mark("job-id", a.reply, "Lost " + (link.guarded ? "guard for " : "match for ") + a.resource + "." + link.field + " = request." + link.argument,
           { basis: "source", link, lines: b?.lines ?? [] });
+      }
+      for (const link of a.derived ?? []) {
+        const replacement = b?.resource === a.resource &&
+          b.derived?.find(k => k.field === link.field && k.argument === link.argument);
+        if (same(link, replacement)) continue;
+        const change = replacement ? "Changed " + jobEquation(a.resource, link) + " to " + jobEquation(b.resource, replacement)
+          : "No longer established " + jobEquation(a.resource, link);
+        mark("job-id", a.reply, change, { basis: "source", link, lines: b?.lines ?? [] });
       }
     }
     if (!old.truncated && next.truncated) mark("truncated", "Request fields", "Field expansion reached a limit", { basis: "source" });

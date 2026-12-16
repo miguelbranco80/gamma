@@ -1,6 +1,6 @@
 //! Ask the very same question for legacy declarations. A discovered
 //! equality describes a program. Only a declared key also guards recovery.
-use super::{risk::Risk, ExternalOp, Flow, Machine, Program, Rule, TypeDecl};
+use super::{affix::Affix, risk::Risk, ExternalOp, Flow, Machine, Program, Rule, TypeDecl};
 use crate::ast::TypeRef;
 use crate::json::string;
 use std::collections::BTreeMap;
@@ -13,6 +13,7 @@ pub(in crate::verify::forward) struct Subject {
     sites: Vec<(String, usize, usize)>,
     // (handle field, operation argument, checked again on delivery)
     links: Vec<(String, String, bool)>,
+    derived: Vec<(String, String, Affix)>,
     risks: Vec<Risk>,
     truncated: bool,
 }
@@ -63,6 +64,7 @@ impl Subject {
                         continue;
                     }
                     let mut links = vec![];
+                    let mut derived = vec![];
                     let mut risks = vec![];
                     // Include a declared key even for a deep chain of aliases.
                     if let Some((k, v)) = &r.closes_key {
@@ -101,12 +103,27 @@ impl Subject {
                                 };
                                 let mut proven = true;
                                 for close in &closes {
-                                    let Err(gap) = flow.prove(close, &rule) else {
+                                    let Err(gap) = flow.infer(close, &rule, |r, h| r == h) else {
                                         continue;
                                     };
+                                    let first_gap = proven;
                                     proven = false;
                                     if r.closes_key.is_some() {
                                         break;
+                                    }
+                                    if first_gap && kind == "string" {
+                                        if let Some(form) = Affix::prove(flow, &closes, &rule) {
+                                            derived.push((
+                                                f.name.clone(),
+                                                param.name.clone(),
+                                                form,
+                                            ));
+                                            // Keep the direct comparison visible when
+                                            // the two declarations use the same name.
+                                            if f.name != param.name {
+                                                break;
+                                            }
+                                        }
                                     }
                                     if let Some(risk) = Risk::read(flow, &closes, close, &rule, gap)
                                     {
@@ -134,6 +151,7 @@ impl Subject {
                         resource: resource.clone(),
                         sites,
                         links,
+                        derived,
                         risks,
                         truncated: attempts > 256,
                     });
@@ -173,6 +191,12 @@ impl Subject {
             })
             .collect::<Vec<_>>()
             .join(",");
+        let derived = self
+            .derived
+            .iter()
+            .map(|(field, param, form)| form.json(field, param))
+            .collect::<Vec<_>>()
+            .join(",");
         let risks = self
             .risks
             .iter()
@@ -180,7 +204,7 @@ impl Subject {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            r#"{{"reply":{},"resource":{},"lines":{lines:?},"sites":[{sites}],"links":[{links}],"risks":[{risks}],"truncated":{}}}"#,
+            r#"{{"reply":{},"resource":{},"lines":{lines:?},"sites":[{sites}],"links":[{links}],"derived":[{derived}],"risks":[{risks}],"truncated":{}}}"#,
             string(&self.reply),
             string(&self.resource),
             self.truncated
@@ -189,7 +213,7 @@ impl Subject {
 
     pub(in crate::verify::forward) fn print(&self) {
         let head = format!("{} closes {}", self.reply, self.resource);
-        if self.links.is_empty() {
+        if self.links.is_empty() && self.derived.is_empty() {
             println!("    {head}  no direct field match established");
         }
         for (f, p, guarded) in &self.links {
@@ -199,6 +223,16 @@ impl Subject {
                 "inferred on fresh starts"
             };
             println!("    {head}.{f} = request.{p}  ({scope})");
+        }
+        for (field, param, form) in &self.derived {
+            let equation = form.describe(
+                format!("{}.{field}", self.resource),
+                format!("request.{param}"),
+            );
+            println!(
+                "    {} closes {equation}  (inferred on fresh starts)",
+                self.reply
+            );
         }
         for risk in self.risks.iter().take(4) {
             risk.print(&self.resource);

@@ -100,7 +100,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **An anonymous pair of answers** (`319a267`). [Two catalog queries](04-bench/auto-holdout/checklist.gamma) need a counted outbox and a saved “one answer received” flag. [Read batches](04-bench/automatic/bounds/bounds.test.mjs) keep the full set of pending requests (`d7827cf`) and [the original checklist](04-bench/auto-holdout/checklist.test.mjs) now distinguishes both edits. Overlapping writes and refilling the same batch on `stay` remain unverified.
 
-- [ ] **Unknown release identity.** [Comparing an unkeyed close](04-bench/automatic/release-risk.test.mjs) can now show the actual value on one branch or a computed handle. Each close now has a distinct position even inside branches sharing a line. Missing candidate fields and paths beyond the search can still lack an observed close.
+- [ ] **Unknown release identity.** [Comparing an unkeyed close](04-bench/automatic/release-risk.test.mjs) can now show the actual value on one branch or a computed handle. [Two branches on one line](04-bench/automatic/release-risk.test.mjs) now have distinct positions (`e84b852`). A fixed prefix or suffix can also connect request and job. Missing candidate fields and paths beyond the search can still lack an observed close.
 
 - [x] **Saved Boolean from a reply** (`2b7a3d1`). A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can be selected without an owner policy.
 

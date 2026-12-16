@@ -372,3 +372,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 303. [What happens if the other reply arrives first?](2026-12-16-rare-reply-orders.md) solve for a pair of readings that expose a change of margin.
 304. [When should two answers be equal?](2026-12-16-two-equal-answers.md) show the actual requests or public results a reviewer might expect to differ.
 305. [Which reading wins?](2026-12-16-which-reading-wins.md) recover the three decisions from a two-answer launch and keep an exception that changes neither winner nor order.
+306. [The label on the job](2026-12-16-the-label-on-the-job.md) follow a payment ID into its budget and compliance checks and compare the actual release in SQLite.
