@@ -30,6 +30,9 @@ impl Domain<'_> {
         let next = depth + 1;
         match (ty.name.as_str(), ty.args.as_slice()) {
             ("Bool", []) => Some(2),
+            // The protocol always decodes these as primitives. Never
+            // substitute a same-named user shape, even on unchecked input.
+            ("Int" | "Nat" | "String" | "Instant" | "Duration" | "AttemptId", []) => None,
             ("Option", [inner]) => self.count(inner, next)?.checked_add(1),
             ("Result", [ok, err]) => self.count(ok, next)?.checked_add(self.count(err, next)?),
             (name, []) => match *self.types.get(name)? {

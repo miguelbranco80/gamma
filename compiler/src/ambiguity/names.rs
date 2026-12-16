@@ -134,6 +134,31 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
         str::to_owned,
     );
     for t in &p.types {
+        let (TypeDecl::Record { name, line, .. }
+        | TypeDecl::Enum { name, line, .. }
+        | TypeDecl::Alias { name, line, .. }) = t;
+        if matches!(
+            name.as_str(),
+            "Int"
+                | "Nat"
+                | "String"
+                | "Bool"
+                | "Instant"
+                | "Duration"
+                | "AttemptId"
+                | "Option"
+                | "Result"
+                | "List"
+                | "Map"
+                | "Set"
+        ) {
+            errors.push(Diagnostic {
+                code: "E0111",
+                line: *line,
+                message: format!("`{name}` is already a built-in type"),
+                help: Some("Give the new type a distinct name.".into()),
+            });
+        }
         match t {
             TypeDecl::Record {
                 name, fields: fs, ..
@@ -159,10 +184,20 @@ pub(super) fn check(p: &Program) -> Vec<Diagnostic> {
         payload(&mut errors, &v.tag, &v.payload);
     }
     for ext in &p.externals {
-        let methods: Vec<_> = ext.methods().map(|(name, op)| match op {
-            ExternalOp::Emit { line, .. } | ExternalOp::Send { line, .. } => (name.to_owned(), *line),
-        }).collect();
-        distinct(&mut errors, &ext.name, methods.iter().map(|(n, line)| (n, *line)), to_lower_camel);
+        let methods: Vec<_> = ext
+            .methods()
+            .map(|(name, op)| match op {
+                ExternalOp::Emit { line, .. } | ExternalOp::Send { line, .. } => {
+                    (name.to_owned(), *line)
+                }
+            })
+            .collect();
+        distinct(
+            &mut errors,
+            &ext.name,
+            methods.iter().map(|(n, line)| (n, *line)),
+            to_lower_camel,
+        );
         for op in &ext.ops {
             let (ExternalOp::Send { name, params, .. } | ExternalOp::Emit { name, params, .. }) =
                 op;
@@ -201,6 +236,29 @@ mod tests {
     fn rejects(source: &str) -> bool {
         let p = Parser::parse_source(&format!("module Names\nversion 1\n{source}")).unwrap();
         Checker::check(&p).iter().any(|d| d.code == "E0111")
+    }
+
+    #[test]
+    fn builtin_types_have_one_meaning() {
+        for name in [
+            "Int",
+            "Nat",
+            "String",
+            "Bool",
+            "Instant",
+            "Duration",
+            "AttemptId",
+            "Option",
+            "Result",
+            "List",
+            "Map",
+            "Set",
+        ] {
+            assert!(rejects(&format!("type {name} = Bool")), "{name}");
+            assert!(rejects(&format!("type {name} {{ ok: Bool }}")), "{name}");
+            assert!(rejects(&format!("type {name} = Up | Down")), "{name}");
+        }
+        assert!(!rejects("type Id = String"));
     }
 
     #[test]

@@ -6,6 +6,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
+- [ ] **A primitive took its size from an alias.** A declaration of `type String = Bool` reduced the inferred request limit to two. SQLite accepted three distinct strings. [Reproduction](04-bench/automatic/recipient.test.mjs).
 - [x] **A new attempt could change its own request** (`4d6be0b`). The old emitter bound its attempt ID before evaluating the payload. [The shadowing probe](04-bench/automatic/bindings.test.mjs) observed 1 on the wire for job 37.
 - [x] **Routing two fixed calls** (`0e38db8`). [Two reads](04-bench/automatic/lanes/README.md) share one adapter and keep distinct routes on recovery. Variable numbers of outstanding calls remain open.
 - [x] **A timeout could authorize release** (`d20d616`). [A skipped request](journal/2026-12-16-runner-is-no-witness.md) let a machine finish. The runner can deliver a timeout, an expired cutoff or a write crash with no confirmation by the service.

@@ -373,3 +373,48 @@ machine Paired uses Api {
     assert.deepEqual(ledger.totals(), [2, equal ? 1 : 2, 4]);
   }
 });
+
+test("a hidden alias cannot make a stream of arbitrary strings a two-value protocol", async t => {
+  const program = `module Wire
+version 1
+external Log {
+  send add(item: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash
+}
+event { Submit(String), Finish }
+states v1 { Ready Waiting terminal Done }
+machine Wire() uses Log {
+  init() => enter Ready
+  state Ready {
+    on Submit(v) => { send Log.add(v, timeout: 1s) enter Waiting }
+    on Finish => enter Done
+  }
+  state Waiting {
+    ignore Submit
+    ignore Finish
+    on Log.add::{Saved | TimedOut | UncertainCrash} => enter Ready
+  }
+}`;
+  const dir = mkdtempSync(join(tmpdir(), "gamma-type-names-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const alias = "type String = Bool";
+  writeFileSync(join(dir, "alias.gamma"), "module Other\nversion 1\n" + alias);
+  for (const body of [alias, 'use "./alias.gamma"']) {
+    writeFileSync(join(dir, "wire.gamma"), program.replace("external Log", body + "\nexternal Log"));
+    const result = invoke(dir, bin, ["verify", "wire.gamma", "--automatic", "--json"]);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.status, "invalid");
+    assert.ok(report.diagnostics.some(d => d.code === "E0111" && d.message.includes("String")), result.stdout);
+    assert.ok(!report.automatic);
+  }
+  const { compiled, methods: [log] } = await inspect(t, program);
+  assert.equal(log.maxDistinctPayloads, null);
+  const runner = execute(t, compiled.wireMachine, {});
+  const seen = new Set();
+  for (const item of ["A", "B", "C"]) {
+    runner.send({ kind: "Submit", payload: item });
+    const row = runner.single("Log.add");
+    seen.add(row.payload.item);
+    runner.reply(row, "Saved");
+  }
+  assert.equal(seen.size, 3);
+});
