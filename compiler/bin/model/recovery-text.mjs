@@ -116,7 +116,9 @@ export function recoverySummary(p, followedByRead = []) {
   const clip = s => s.length > 135 ? s.slice(0, 134) + "…" : s;
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
   if (p.programRepeats.length) {
-    console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") + ".");
+    const where = p.programRepeats.length > 2 ? " in --json" : "";
+    console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") +
+      ". One example per method" + where + ".");
   } else console.log("  No repeated write by the program in these samples.");
   // Prioritize the write whose uncertain outcome prompts a read.
   const priority = r => followedByRead.includes(r.operation) ? 0 : 1;
