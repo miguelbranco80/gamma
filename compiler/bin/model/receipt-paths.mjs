@@ -4,6 +4,7 @@ import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
+import { echoVariants,receiptFields } from "./receipt-fields.mjs";
 import { answer,change,replayReceipts } from "./receipt-run.mjs";
 import { distinct,examples } from "./sample-values.mjs";
 import { fault } from "./source-inputs.mjs";
@@ -70,6 +71,7 @@ function proposals(p,type,args) {
     if (depth >= 12 || shape?.[0] !== "record") return value;
     return Object.fromEntries(Object.entries(shape[1]).map(([k,v]) => [k,fill(v,value[k],depth+1,free)]));
   }
+  const echo = echoVariants(p,type,args,bounds.values);
   const values = examples(p,type,bounds.values);
   const bound = distinct(values.map(v => fill(type,v))), mixed = [];
   // A single string argument might fill both a guard key and a receipt.
@@ -80,10 +82,10 @@ function proposals(p,type,args) {
     if (visited <= i) break;
     mixed.push(value);
   }
-  return distinct([...bound.slice(0,2),...mixed,...bound,...values]).slice(0,bounds.values);
+  return distinct([...echo,...bound.slice(0,2),...mixed,...bound,...values]).slice(0,bounds.values);
 }
 
-function route(p,inputs,stats,gaps) {
+function route(p,inputs,stats,gaps,proof) {
   if (!inputs.length || inputs.length > bounds.steps) { gaps.add("steps"); return; }
   const prefix = [];
   for (const input of inputs) {
@@ -103,7 +105,8 @@ function route(p,inputs,stats,gaps) {
   if (!read?.readonly || lost.frame.pending.length !== 1 || !same(lost.queued,[[read]])) return;
   stats.reads++;
   if (write.kind.split(".")[0] !== read.kind.split(".")[0]) { gaps.add("different services"); return; }
-  const args = parameters(p,write), matching = match(args,parameters(p,read));
+  const args = parameters(p,write), lookup = parameters(p,read);
+  const matching = match(args,lookup) ?? receiptFields(p,proof,write,read,args,lookup);
   if (!matching) { gaps.add("unmatched lookup arguments"); return; }
   return { prefix,frame,write,lost,read,args,matching };
 }
@@ -149,13 +152,13 @@ function* trials(p,r,stats,gaps) {
   }
 }
 
-export async function receiptPaths(compiler,file,digest,seeds) {
+export async function receiptPaths(compiler,file,digest,seeds,proof) {
   if (!seeds.groups.size) return;
   const gaps = new Set(seeds.gaps), best = new Map();
   const explored = { prefixes:0,timeouts:0,reads:0,proposals:0,replays:0 };
   const report = { status:"unverified",bounds,explored,samples:[],
     scope:"Real SQLite runs with the same prefix, recorded write and hypothetical typed payload. Compare immediate reply with a simulated timeout at the adapter deadline followed by one read from the same service.",
-    limits:"Only unique shared reply types and matching concrete arguments. No assumption of a shared business key, correct recipient or required equality. Clocks differ. Terminal views or raw results only. Samples do not establish equivalence." };
+    limits:"Unique shared reply types. A lookup matches whole arguments or a proved projection also matched at runtime. No assumption of a shared business key, correct recipient or required equality. Clocks differ. Terminal views or raw results only. Samples do not establish equivalence." };
   try {
     const p = await enforcedProgram(compiler,file);
     requireThat(p.info.digest === digest,"Program changed during receipt replay");
@@ -164,7 +167,7 @@ export async function receiptPaths(compiler,file,digest,seeds) {
     outer: for (const group of seeds.groups.values()) for (const inputs of group) {
       if (explored.prefixes >= bounds.prefixes) { gaps.add("prefixes"); break outer; }
       explored.prefixes++;
-      const r = route(p,inputs,explored,gaps);
+      const r = route(p,inputs,explored,gaps,proof);
       if (!r) continue;
       for (const test of trials(p,r,explored,gaps)) {
         if ((best.get(test.key)?.rank ?? 0) < test.rank) best.set(test.key,test);

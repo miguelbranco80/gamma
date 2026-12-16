@@ -425,3 +425,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 356. [Nine more lines](2026-12-16-nine-more-lines.md) two readers looked at the same 49 programs after the short report started showing outcomes.
 357. [Which errors can run?](2026-12-16-which-errors-can-run.md) a branch, an unused argument and the order of parameter checks can each select the first failure.
 358. [Empty crates](2026-12-16-empty-crates.md) one check could reach an accepted scan while another missed the entire move.
+359. [A receipt from another station](2026-12-16-another-station.md) matching fields inside a request makes a second radio mistake visible without the previous version.

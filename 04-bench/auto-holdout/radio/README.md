@@ -80,3 +80,11 @@ The [comparison](../../automatic/README.md#what-will-the-caller-actually-see) no
 [Both proof directions](../check-refactors.mjs) succeeded for all five refactors. Six queries replayed in Z3, each with a nonempty domain and no model for a difference. The other two refactors per direction needed only normalization. None of the other 22 directional checks certified a change as equivalent. The earlier labels were known during this work.
 
 The one-file verdicts stayed exactly the same, including the overflow. All 358 independent runs still matched the owner's expectations. An adapter-only edit remains visible to the independent observer at the recipient. A fresh decision proof omits that code.
+
+## Same station after a timeout?
+
+Run `node --test 04-bench/automatic/receipt-fields.test.mjs` with the tools above. The station and slot in the lookup come from two different fields of the cue sent to the console. [Matching those fields](../../../compiler/bin/model/receipt-fields.mjs) lets one-file review deliver the same typed cue directly and through the recovery path. The program must support both paths. These answers are hypothetical.
+
+Across 17 programs there were 36 SQLite executions in 18 pairs. Only the rival edit gave two different answers for the same cue. A receipt with the track unchanged and a different station showed “Check the console” immediately and “Queued” after lookup. Restoring the station led to “Queued” in both runs. The [separate tests](reply-guards.test.mjs) exercise 32 variants on both paths for each of two programs.
+
+The wrong-key edit is a control. A lookup of the track instead of the slot can receive the right hypothetical receipt and still report success. Check `evidence.receiptPaths.samples[0].matching` in `review --json`. The lookup field `slot` came from `cue.track`. A real console can return a completely different response.

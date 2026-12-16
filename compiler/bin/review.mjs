@@ -158,7 +158,6 @@ async function review(files, recover) {
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);
-    e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes);
     e.writeOutcomes = await writeOutcomes(compiler,candidate,e.currentExecutions.program.digest,writes);
   }
   report.connections = connections(e.current);
@@ -214,6 +213,9 @@ async function review(files, recover) {
       report.error = "A recovered request contradicts a proved field equality after a missing write reply.";
       return "failed";
     }
+  }
+  if (e.currentExecutions?.status === "sampled") {
+    e.receiptPaths = await receiptPaths(compiler,candidate,e.currentExecutions.program.digest,writes,e.afterLoss);
   }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
