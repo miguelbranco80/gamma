@@ -9,7 +9,7 @@ import { checkBodies } from "./recovery-bodies.mjs";
 import { retiredWrites } from "./retired-writes.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
 
-export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16 };
+export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16, followPrefixes: 8 };
 
 // This is a search heuristic, never a proof of equivalent futures. In
 // particular we merge paths differing in attempt IDs or repeat counts.
@@ -101,7 +101,7 @@ function copyImage(from, to) {
 }
 
 async function recover(p, root, restart, gaps, observe) {
-  const queue = [[]], resumes = [], echoes = [], outcomes = [], tried = new Set();
+  const queue = [[]], resumes = [], echoes = [], follows = [], outcomes = [], tried = new Set();
   let checks = [], transportCopy, redelivered;
   async function trial(path, paths, seen, index) {
     const dir = join(root, "trial-" + index);
@@ -114,7 +114,7 @@ async function recover(p, root, restart, gaps, observe) {
     try {
       redelivered = run.start();
       await replay(run, path, alt => {
-        if (paths === echoes) return; // one changed read answer, then ordinary first answers
+        if (paths === echoes || paths === follows) return; // keep ordinary first answers for these probes
         const last = alt.at(-1);
         if (!last.echo) return paths.push(alt);
         const key = JSON.stringify([last.echo,last.replies]);
@@ -146,6 +146,16 @@ async function recover(p, root, restart, gaps, observe) {
         // discovery sequence and never displace the ordinary recovery queue.
         if (paths === echoes) outcome.echo = path.find(a => a.echo).echo;
         else if (paths === resumes) outcome.resumed = true;
+        else if (paths === follows) outcome.followedRepeat = true;
+        // A repeated write may itself time out. Keep the first stop as
+        // evidence, then on another cold image run one more pump to see
+        // what the resulting handler actually dispatched.
+        else if (reason === "repeat" && restart.cut === "after-write" && path.length < bounds.recoveryDepth &&
+            saved.work.some(w => w.status === "Pending") &&
+            run.trace.some(t => t.repeat && t.send === restart.claim.kind &&
+              (t.instanceId ?? "sample") === restart.claim.instanceId)) {
+          for (const a of actions) if (!a.event && !a.flush) follows.push([...path,a]);
+        }
         else if (reason === "waiting" && !p.local && restart.cut === "after-write" &&
             path.length < bounds.recoveryDepth && uncertain.includes(restart.claim.kind + "::UncertainCrash")) {
           for (const a of run.actions(restart.repeated ? "resume-2" : "resume", true)) if (a.event) resumes.push([...path, a]);
@@ -159,16 +169,17 @@ async function recover(p, root, restart, gaps, observe) {
     let cursor = 0;
     for (; cursor < paths.length && cursor < limit; cursor++)
       await trial(paths[cursor], paths, seen, label + cursor);
-    if (cursor < paths.length) gaps.add((paths === queue ? "Recovery" : paths === echoes ? "Nested echo" : "Fresh caller")
+    if (cursor < paths.length) gaps.add((paths === queue ? "Recovery" : paths === echoes ? "Nested echo" : paths === follows ? "Repeat follow-up" : "Fresh caller")
       + " reached its prefix limit");
     return cursor;
   }
   const prefixes = await explore(queue, bounds.recoveryPrefixes, "");
   const resumedPrefixes = await explore(resumes, bounds.resumePrefixes, "resume-");
   const echoPrefixes = await explore(echoes, bounds.echoPrefixes, "echo-");
+  const followPrefixes = await explore(follows, bounds.followPrefixes, "follow-");
   if (outcomes.some(o => o.reason === "depth limit")) gaps.add("Recovery reached its step limit");
   requireThat(!restart.redeliver.length || checks.length, "No redelivery was checked");
-  return { prefixes, resumedPrefixes, echoPrefixes, checks, outcomes, transportCopy, redelivered };
+  return { prefixes, resumedPrefixes, echoPrefixes, followPrefixes, checks, outcomes, transportCopy, redelivered };
 }
 
 // Also used by the repeated failure experiment.

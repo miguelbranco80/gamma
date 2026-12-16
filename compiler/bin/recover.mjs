@@ -15,6 +15,7 @@ const report = {
     "The case budget includes extra positions among concurrent writes on the same route when space permits.",
     "When a read causes a new write on the interrupted route, extra samples can echo scalar fields nested in the read.",
     "Redelivery uses the original event ID. For a single program waiting after a lost write reply, extra samples try one new caller.",
+    "The search keeps the first repeat. Some cold copies continue one more pump if the same write left work pending.",
     "The clock starts at zero and can jump to a timer. No network timing, concurrent owners or proof of progress.",
   ],
 };

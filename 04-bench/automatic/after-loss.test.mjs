@@ -288,11 +288,22 @@ test("Payout retains the approval, amount and joined key across the lookup and r
   assert.equal(c.interrupted.attemptId,3);
   assert.deepEqual(proof.samples.concurrent.matchedCases.map(i=>recovery.cases[i].interrupted.kind).sort(),
     ["Checks.cancel_budget","Checks.cancel_compliance"]);
-  for (const row of proof.rows.filter(r=>r.concurrentSample)) {
+  const concurrent = proof.rows.filter(r=>r.concurrentSample);
+  assert.deepEqual(concurrent.map(r=>[r.operation,r.direct]).sort(),[
+    ["Checks.cancel_budget",false],["Checks.cancel_budget",true],
+    ["Checks.cancel_compliance",false],["Checks.cancel_compliance",true],
+  ]);
+  for (const row of concurrent) {
     const {caseIndex,lossIndex,outcomeIndex,stepIndex} = row.concurrentSample;
     const branch = recovery.cases[caseIndex], steps = branch.recovery.outcomes[outcomeIndex].trace;
     const ids = [branch.interrupted.attemptId,steps[lossIndex].replyTo.attemptId,steps[stepIndex].attemptId];
-    assert.deepEqual(ids,row.operation === "Checks.cancel_budget" ? [3,3,5] : [4,4,6]);
+    const budget = row.operation === "Checks.cancel_budget";
+    if (row.direct) assert.deepEqual(ids,budget ? [3,3,5] : [4,4,6]);
+    else {
+      assert.deepEqual(ids,budget ? [3,3,7] : [4,4,7]);
+      assert.ok(steps.slice(0,stepIndex).some(s=>s.event===row.operation+"::TimedOut" &&
+        s.replyTo.attemptId===(budget ? 5 : 6)));
+    }
   }
   assert.deepEqual(o.trace.slice(0,stepIndex).flatMap(s=>s.event??[]),
     ["Bank.bank_payout::UncertainCrash","Bank.bank_lookup::NotFound","RetryNow"]);
@@ -403,4 +414,38 @@ test("a changed revision really can flip both unproved fields in a new Indexer w
   assert.deepEqual(o.trace[stepIndex].payload.edit,c.interrupted.payload.edit);
   assert.equal(c.interrupted.payload.accept,false);
   assert.equal(o.trace[stepIndex].payload.accept,true);
+});
+
+test("the next pump can reveal a changed job after an exact repeat times out", t=>{
+  const drain = stripped("04-bench/exp2-payout/tests/fixtures/drain.gamma");
+  const fault = drain.replace("on Compliance.cancel::{TimedOut | UncertainCrash} => {",
+    'on Compliance.cancel::TimedOut => { send Compliance.cancel("wrong-job", timeout: 5s) stay Draining(d) }\n' +
+    '    on Compliance.cancel::UncertainCrash => {');
+  assert.notEqual(fault,drain);
+  for (const source of [drain,fault]) {
+    const {proof,recovery} = trial(t,source).sample();
+    const row = select(proof,"Compliance.cancel");
+    const {caseIndex,outcomeIndex,stepIndex,lossIndex,bodyChanged} = row.sample;
+    const crash = recovery.cases[caseIndex], {outcomes,followPrefixes} = crash.recovery;
+    const run = outcomes[outcomeIndex];
+    assert.ok(followPrefixes > 0 && followPrefixes <= 8);
+    assert.ok(run.followedRepeat);
+    const fields = run.trace.slice(lossIndex,stepIndex+1);
+    assert.deepEqual(fields.map(x=>x.event ?? x.send),[
+      "Compliance.cancel::UncertainCrash","Compliance.cancel",
+      "Compliance.cancel::TimedOut","Compliance.cancel"
+    ]);
+    assert.deepEqual(fields.map(x=>x.attemptId ?? x.replyTo.attemptId),[1,2,2,3]);
+    assert.deepEqual(fields[1].payload,crash.interrupted.payload);
+    assert.equal(fields[1].repeat,true);
+    assert.equal(bodyChanged,source===fault);
+    assert.deepEqual(fields[3].payload,source===fault ? {id:"wrong-job"} : crash.interrupted.payload);
+    assert.equal(run.writes.length,source===fault ? 2 : 1);
+    // Keep the first stop and each actual prefix on separate cold copies.
+    const stopped = outcomes.find(o=>o.reason==="repeat" && !o.followedRepeat && o.work.some(w=>w.attemptId===3));
+    assert.ok(stopped);
+    assert.deepEqual(run.trace.slice(0,stopped.trace.length),stopped.trace);
+    assert.equal(stopped.writes.length,1);
+    assert.equal(stopped.writes[0].ordinary,2);
+  }
 });
