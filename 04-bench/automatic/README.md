@@ -582,6 +582,15 @@ node --test 04-bench/automatic/release-identity.test.mjs
 compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma
 ```
 
+A [text and shadowing check](release-text.test.mjs) starts with ten programs. Its optional matrix varies 13 text expressions, ten updates and which side carries the prefix or suffix. Repeated names occur inside guards, helpers and nested blocks. Every variant allows overlapping calls, so the control model refuses with `E0804`. The check compares the ordinary SQLite claim to the saved job immediately before `close s.job`.
+
+In 260 variants, 12 direct and 84 derived equations agreed with all 5,760 sampled closes for those programs. Another 64 programs broke the proposed equation on an actual execution and received no proof. The other 100 exercised expressions outside the selected templates. They received no equation and no execution verdict.
+
+```sh
+node --test 04-bench/automatic/release-text.test.mjs
+GAMMA_RELEASE_TEXT_FULL=1 node --test 04-bench/automatic/release-text.test.mjs
+```
+
 ## What has to happen first?
 
 Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the minimum count of each event handled on every path into a snapshot. A required event has a positive minimum. In a dispatch example, one edit drops the second confirmation. Both releases require `Confirm`, but the minimum falls from two to one for both the request and terminal. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.
