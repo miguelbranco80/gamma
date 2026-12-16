@@ -9,6 +9,7 @@ import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
+import { printIssueCutoffs } from "./issue-text.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
@@ -551,6 +552,7 @@ export function printReview(r, out) {
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
     printExchanges(e.currentExchanges);
+    printIssueCutoffs(e.currentCutoffs);
     printTimers(e.currentTimers);
     printBoundaries(e.currentBoundaries,value);
     printInduction(e.currentInduction);

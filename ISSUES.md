@@ -274,7 +274,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A cancelled command can still start in the same pump.** (`370a8c0`) An [already expired read](04-bench/automatic/recovery.test.mjs) entered `Stopped` and cancelled the write, but the runner called the write adapter next. Rechecking each dispatched claim immediately before handoff skips cancelled or replaced siblings. This cannot recall earlier calls.
 - [x] **Missing dispatch cutoff (`ed452e0`).** The [protocol](runtime/src/protocol.ts) now checks the presence of a cutoff as well as its type. Invalid rows block the entire claim group.
-- [x] **A replay that only checked the queued timeout.** A [one millisecond change at the adapter](04-bench/automatic/source-claims.test.mjs) used to leave a version comparison intact. The comparison now checks delivered commands against the issuing decision as well.
+- [x] **A replay that only checked the queued timeout.** (`2d85ba0`) A [one millisecond change at the adapter](04-bench/automatic/source-claims.test.mjs) used to leave a version comparison intact. The comparison now checks delivered commands against the issuing decision as well.
 
 - [ ] **Changed but well-typed dispatch metadata.** Extending a queued cutoff by two days permitted a second debit. [The offline comparison](04-bench/delivery-audit/README.md) catches this at the checkpoint before dispatch. The [restart tests](04-bench/automatic/recovery-dispatch.test.mjs) (`b6b318e`) now compare the decision's own settings against saved and delivered ones. A production store still needs independent, durable evidence of the intended values, including on live upgrades.
 

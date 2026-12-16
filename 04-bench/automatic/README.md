@@ -77,6 +77,19 @@ Sometimes the first public difference takes another event. Run `node --test 04-b
 
 For equal unfinished observations with different stored data, the sampler tries up to 16 follow-ups per program. It requires matching claimed requests and timer identities. It compares each fresh run with its original pair before applying the new input. The report keeps the immediate observation alongside the later change. In the stripped corpus 63 of the 68 comparisons differed immediately. The other five supplied no additional witness here.
 
+### Is the request already expired?
+
+A printer accepts a job before a saved closing time. With `safe_until: end` the worker cannot start it at closing time. With `safe_until: now + 2s` a job queued one millisecond after opening can still start at closing time. Changing `now >= end` to `now > end` in the rejection branch can queue a job with no time left. The [tests](issue-cutoffs.test.mjs) check these cases with a real SQLite runner and a test adapter.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$out/pay"
+z3 "$out/pay/current/issue-cutoffs.smt2"
+node --test 04-bench/automatic/issue-cutoffs.test.mjs
+```
+
+For each handler and operation with `safe_until`, the [source check](../../compiler/bin/model/issue-cutoff.mjs) compares the decision's `now`, the dispatch cutoff and each projected incoming state `Instant`. In `evidence.currentCutoffs`, each relation has three solver answers in order of before, at and after. Only `unsat` excludes an order. A proof applies when a decision successfully queues that operation. Without a [matching SQLite example](../../compiler/bin/model/issue-replay.mjs), any exclusion stays conditional. Replays use fresh starts and hypothetical responses. The cutoff may intentionally differ from a stored date. The check leaves actual handoff and recipient behavior open.
+
 ### When is the timer due?
 
 ```sh

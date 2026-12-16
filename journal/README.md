@@ -380,3 +380,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 311. [The second exposure](2026-12-16-second-exposure.md) stop on either side of a later concurrent write and follow its exact attempt through cancellation.
 312. [Pickup and podcasts](2026-12-16-pickup-and-podcasts.md) freeze the results for 32 new sources and 2,106 independent executions before changing the verifier.
 313. [When the worker starts](2026-12-16-when-the-worker-starts.md) replay a shared delayed dispatch and include the request clock in the version comparison.
+314. [An order with no time left](2026-12-16-queue-at-expiry.md) test fresh sends against their own cutoff and the dates already in the machine.

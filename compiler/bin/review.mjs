@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { boundReplay } from "./model/bound-replay.mjs";
+import { issueCutoffs } from "./model/issue-cutoff.mjs";
+import { cutoffChanges } from "./model/issue-text.mjs";
 import { timerAlignment } from "./model/timer-alignment.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
@@ -90,6 +92,8 @@ async function inspect(name, file) {
   const consistent = facts.digest && facts.status !== "contradicted" &&
     report.evidence[name + "Executions"]?.status !== "disagreement";
   if (consistent) {
+    const cutoffs = await issueCutoffs(compiler,file,facts.digest,out && dir);
+    if (cutoffs) report.evidence[name + "Cutoffs"] = cutoffs;
     const timers = await timerAlignment(compiler,file,facts.digest,out && dir);
     if (timers) {
       report.evidence[name + "Timers"] = timers;
@@ -148,6 +152,7 @@ async function review(files, recover) {
     if (e.previous.status === "invalid" || e.previousContract?.status === "invalid") return "invalid";
     report.changes = [
       ...declarationChanges(e.previousContract, e.currentContract),
+      ...cutoffChanges(e.previousCutoffs, e.currentCutoffs),
       ...alignmentChanges(e.previousTimers, e.currentTimers),
       ...boundaryChanges(e.previousBoundaries, e.currentBoundaries),
       ...regressions(e.previous, e.current),
@@ -189,6 +194,10 @@ async function review(files, recover) {
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
+    return "failed";
+  }
+  if ([e.currentCutoffs,e.previousCutoffs].some(x => x?.status === "disagreement")) {
+    report.error = "A request in SQLite disagrees with the dispatch cutoff analysis.";
     return "failed";
   }
   if ([e.currentBoundaries,e.previousBoundaries].some(x => x?.status === "disagreement")) {
