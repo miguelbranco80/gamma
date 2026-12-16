@@ -214,6 +214,8 @@ A fresh state whose alarm handler always enters a state must have an active time
 
 A type can keep its name and predicate text while changing which values it accepts. [Validator comparison](src/compat/validators.rs) follows calls, imported helper bodies and the validators on their arguments and results. For a changed dependency, `unverified` exits 2. Even an equivalent rewrite may need separate evidence. A structural incompatibility takes precedence.
 
+When `E0417` is the only diagnostic, a two-file `review` also [compares scalar acceptance](../04-bench/automatic/README.md#which-values-would-the-next-version-reject). Look under `evidence.validators` for the affected interfaces, checked aliases and values accepted on both sides, lost or added. `equal` and `extended` concern accepted values only. A calculation that traps rejects its input. No check here establishes compatibility of complete states, migrations or earlier executions. A disagreement with a generated validator fails the review.
+
 The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different handler calculation, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
 
 ## Checking equivalent decisions

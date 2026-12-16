@@ -2,6 +2,7 @@
 //! database. Successful comparison says nothing about the *values* a handler
 //! computes. Keep behavior tests, model checking and admission guards separate.
 mod validators;
+pub(crate) use validators::plan::build as validator_plan;
 use crate::ast::*;
 use crate::checker::{Checker, Diagnostic};
 use crate::json::string;

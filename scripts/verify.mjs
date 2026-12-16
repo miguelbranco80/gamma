@@ -487,7 +487,8 @@ try {
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
-      "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs");
+      "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs",
+      "04-bench/automatic/validator-evidence.test.mjs");
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
       "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs",
       "04-bench/automatic/saved-replies.test.mjs", "04-bench/automatic/direct-replies.test.mjs");

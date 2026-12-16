@@ -465,6 +465,16 @@ export function printReview(r, out) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
   }
+  if (e.validators) {
+    console.log("  Scalar validators only ·", e.validators.status, e.validators.error ?? "");
+    for (const v of e.validators.checks) {
+      if (v.status === "equal") console.log("   ", v.name, "accepts exactly the same values.");
+      if (v.status === "extended") console.log("   ", v.name, "still accepts all previous values.");
+      if (v.lost) console.log("   ", v.name, "previously accepted", value(v.lost.value), "and now rejects it.", v.lost.after.error);
+      if (v.added) console.log("   ", v.name, "now accepts", value(v.added.value), "which previously failed.");
+      if (v.reason) console.log("   ", v.name, v.reason);
+    }
+  }
   if (e.deadlock) printDeadlock(e.current, e.deadlock);
   printSamples(r, e, true);
   if (both) compare(r, e);

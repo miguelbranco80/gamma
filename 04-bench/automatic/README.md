@@ -548,6 +548,21 @@ The [controls](upgrade.test.mjs) change a stored payment key without changing fr
 
 On the 22 public programs from the corpus, comparing each with itself exercised 178 distinct checkpoints and 739 continuation paths across 17 programs. Thirty checkpoints had a claimed batch and 49 had already completed. The remaining five programs require a local peer and returned `unverified`. The default study uses two starting values, at most twelve checkpoints of up to four steps after creation, and six paths of at most two steps per checkpoint. Abandoned claims are whole batches interrupted before transport. The runner gets synthetic replies. Concurrent workers, partial reply orders and arbitrary persisted data remain outside this sample. A clean run establishes no general upgrade guarantee.
 
+### Which values would the next version reject?
+
+With Node 24, TLC, Z3 and a built compiler, run these from the repository root.
+
+```sh
+node --test 04-bench/automatic/validator-evidence.test.mjs
+node 04-bench/automatic/validator-matrix.mjs
+```
+
+[One change](validator-evidence.test.mjs) moves the excluded quotient in `accepted(self)` from 24,374 to 24,375. The type still says `Score`. A queued `Grade` can now contain a value the new version rejects. So can a reply to an earlier read. One lost value is 73,125. One newly admitted value is 73,122.
+
+`compat` still reports `E0417` without needing a solver. When this is the only obstacle in that check, [review](../../compiler/bin/model/validator-evidence.mjs) asks three questions per changed scalar. Do both accept a common value? Is any value lost? Is any value added? The [translation](../../compiler/src/refine/scalar/validators.rs) follows supported helper calls, including their argument and result checks. An evaluated division by zero or overflow prevents admission. We repeat each positive example with the generated assertions on both builds and direct caller or reply validators where available. In the review archive, `z3 validators/validator-1.smt2` repeats the three questions on the first alias.
+
+In the [finite exercise](validator-matrix.mjs), each of twelve predicates excludes all integers outside −8 through 8. Independently evaluating all admitted candidates for 132 ordered pairs gave two equal sets, 29 strict extensions, 90 losses and eleven empty starting sets. All classifications matched. A loss can also admit new values. An empty baseline stays unverified. The check handles up to 16 changed aliases, leaving unsupported expressions unresolved. This says which primitive values are accepted. It cannot guarantee that a particular value occurs in an actual queue.
+
 ## Restarting the program
 
 From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.

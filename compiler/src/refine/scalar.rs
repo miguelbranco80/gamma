@@ -4,6 +4,7 @@
 //! operation we separately require the exact safe-integer domain of Gamma.
 pub(super) mod reactions;
 pub(crate) mod induction;
+pub(crate) mod validators;
 
 use super::{ensure, Check};
 use crate::{
@@ -86,6 +87,9 @@ fn range(x: &str) -> String {
 // No user-supplied identifiers or string literals enter the SMT language.
 #[derive(Default)]
 struct Query {
+    // Only the dedicated acceptance check follows helper calls inside
+    // refinement predicates, including their own boundary checks.
+    validators: bool,
     lines: String,
     variables: Vec<String>,
     strings: Vec<String>,
@@ -127,18 +131,24 @@ impl Query {
     }
 
     fn domain(&mut self, p: &Program, ty: &str, x: &Value) -> Check<String> {
+        self.domain_at(p, ty, x, 0)
+    }
+
+    fn domain_at(&mut self, p: &Program, ty: &str, x: &Value, depth: usize) -> Check<String> {
         let (kind, constraint) = match ty {
             "Int" | "Instant" => (Kind::Number, range(&x.term)),
             "Nat" | "Duration" | "AttemptId" => (Kind::Number, format!("(<= 0 {} {MAX})", x.term)),
             "String" => (Kind::Text, "true".into()),
             "Bool" => (Kind::Boolean, "true".into()),
             _ => {
-                let (base, pred) = alias(p, ty)?;
-                let mut constraints = vec![self.domain(p, &base.name, x)?];
+                let (owner, base, pred) = declared_alias(p, ty)?;
+                let mut constraints = vec![self.domain(owner, &base.name, x)?];
                 if let Some(pred) = pred {
-                    ensure(predicate(pred), "Unsupported refinement expression")?;
+                    ensure(self.validators || predicate(pred), "Unsupported refinement expression")?;
                     let env = Env::from([("self".into(), x.clone())]);
-                    let result = self.expr(p, &env, pred, 0)?;
+                    // A helper argument can itself be checked by a
+                    // helper. Keep the nesting budget across this edge.
+                    let result = self.expr(owner, &env, pred, if self.validators { depth + 1 } else { 0 })?;
                     ensure(result.kind == Kind::Boolean, "Non-Boolean refinement")?;
                     constraints.extend([result.ok, result.term]);
                 }
@@ -201,14 +211,14 @@ impl Query {
         for (param, input) in f.params.iter().zip(args) {
             ensure(param.ty.args.is_empty(), "Unsupported helper argument")?;
             safe.push(input.ok.clone());
-            safe.push(self.domain(p, &param.ty.name, &input)?);
+            safe.push(self.domain_at(p, &param.ty.name, &input, depth)?);
             ensure(
                 env.insert(param.name.clone(), input).is_none(),
                 "Duplicate helper argument",
             )?;
         }
         let output = self.expr(p, &env, &f.body, depth)?;
-        safe.push(self.domain(p, &f.ret_ty.name, &output)?);
+        safe.push(self.domain_at(p, &f.ret_ty.name, &output, depth)?);
         safe.push(output.ok);
         Ok(self.value(output.kind, output.term, and(&safe)))
     }
@@ -283,13 +293,15 @@ impl Query {
                 safe.push(result.ok);
                 Ok(self.value(result.kind, result.term, and(&safe)))
             }
-            Expr::Call {
-                module: None,
-                callee,
-                args,
-                ..
-            } => {
-                let f = p
+            Expr::Call { module, callee, args, .. } if module.is_none() || self.validators => {
+                // Arguments run in the calling file. The body and all
+                // parameter/result validators belong to the callee.
+                let owner = match module {
+                    None => p,
+                    Some(name) => p.imported_modules.iter().find(|m| &m.module_name == name)
+                        .ok_or("Unresolved validator module")?,
+                };
+                let f = owner
                     .functions
                     .iter()
                     .find(|f| f.name == *callee)
@@ -298,7 +310,7 @@ impl Query {
                     .iter()
                     .map(|arg| self.expr(p, env, arg, d))
                     .collect::<Check<Vec<_>>>()?;
-                self.call(p, f, args, d)
+                self.call(owner, f, args, d)
             }
             _ => Err(format!("Unsupported scalar expression on line {}", e.line())),
         }
@@ -450,6 +462,10 @@ struct Start {
 }
 
 fn alias<'a>(p: &'a Program, ty: &str) -> Check<(&'a TypeRef, Option<&'a Expr>)> {
+    declared_alias(p, ty).map(|(_, base, pred)| (base, pred))
+}
+
+fn declared_alias<'a>(p: &'a Program, ty: &str) -> Check<(&'a Program, &'a TypeRef, Option<&'a Expr>)> {
     for module in p.imported_modules.iter().chain(std::iter::once(p)) {
         for decl in &module.types {
             if let TypeDecl::Alias {
@@ -463,7 +479,7 @@ fn alias<'a>(p: &'a Program, ty: &str) -> Check<(&'a TypeRef, Option<&'a Expr>)>
                         "String" | "Int" | "Nat" | "Bool" | "Duration" | "Instant" | "AttemptId"
                     )
                 {
-                    return Ok((base, refinement.as_ref()));
+                    return Ok((module, base, refinement.as_ref()));
                 }
             }
         }

@@ -24,6 +24,7 @@ import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
+import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { printReview } from "./model/review-text.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
@@ -135,6 +136,8 @@ async function review(files, recover) {
       ...newPrerequisites(e.previousInduction, e.currentInduction),
     ];
     check("proof", "refine", files);
+    const validators = await validatorEvidence(compiler, files, e, out);
+    if (validators) e.validators = validators;
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
@@ -157,6 +160,10 @@ async function review(files, recover) {
   }
   if (e.currentExchanges?.status === "disagreement") {
     report.error = "A claimed write field equality disagrees with SQLite.";
+    return "failed";
+  }
+  if (e.validators?.status === "disagreement") {
+    report.error = "A validator model disagrees with a generated validator or public input.";
     return "failed";
   }
   const changedCount = e.boundReplay?.trials.some(t => t.status === "changed");

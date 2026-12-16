@@ -326,3 +326,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 257. [What happens on the sixth attempt?](2026-12-16-the-sixth-attempt.md) the six service loops repeat with real saved values, but the next ID can still change a decision.
 258. [Who changed the letter?](2026-12-16-who-changed-the-letter.md) a complete request can be compared through recovery even when a field has no solver encoding.
 259. [What arrived after approval?](2026-12-16-the-first-purchase-after-approval.md) the queue can hold an older purchase while the right one is being approved.
+260. [Which grade did we lose?](2026-12-16-the-grade-that-disappeared.md) a helper edit moves the three rejected numbers without changing the type declaration.
