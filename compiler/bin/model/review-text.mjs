@@ -15,6 +15,7 @@ import { printRenewals } from "./timer-renewal.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
+import { printTimeoutLoops } from "./timeout-loops.mjs";
 import { printRecurrence } from "./recurrence.mjs";
 import { printGuards } from "./guard-review.mjs";
 import { printAnswers } from "./answer-text.mjs";
@@ -623,6 +624,7 @@ export function printReview(r, out) {
   if (!both && agreed) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
     printRecurrence(e.recurrence);
+    printTimeoutLoops(e.timeoutLoops);
   }
   printSamples(r, e, false);
   console.log("  Business requirements and actual recipients need separate checks.");

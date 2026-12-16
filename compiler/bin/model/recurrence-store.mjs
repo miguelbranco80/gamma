@@ -20,7 +20,7 @@ export async function ordinary(compiler, p) {
 // A full image of *live* SQLite state, including private state, exact
 // deadlines, queue generations and all peer rows. Keep the actual numeric
 // counters and history separate. Never normalize IDs inside user data.
-function image(db, id, now, paired) {
+export function repetitionImage(db, id, now, paired) {
   const rows = name => db.prepare("SELECT * FROM " + name + " ORDER BY rowid").all();
   const live = { now, envelopes: rows("envelopes"), outbox: [] };
   const own = live.envelopes.find(row => row.id === id);
@@ -158,7 +158,7 @@ export async function replay(p, prefix, target, second) {
           check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local);
           requireThat(local.waiting()?.batch === id, "Writer no longer owns the original live call");
         }
-        if (cycle !== undefined && i >= cycle) snapshots.push(image(db, id, now, !!local));
+        if (cycle !== undefined && i >= cycle) snapshots.push(repetitionImage(db, id, now, !!local));
       }
     }
 

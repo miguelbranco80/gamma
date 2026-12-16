@@ -524,7 +524,7 @@ try {
     gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/review.test.mjs", "04-bench/automatic/witness-results.test.mjs", "04-bench/automatic/witness-replay/required.test.mjs", "04-bench/automatic/witness-replay/probe.test.mjs", "04-bench/automatic/witness-source.test.mjs", "04-bench/automatic/declared.test.mjs", "04-bench/automatic/permits.test.mjs",
       "04-bench/auto-holdout/readable.test.mjs", "04-bench/automatic/repeated-caller.test.mjs",
       "04-bench/automatic/write-outcomes.test.mjs",
-      "04-bench/automatic/iteration.test.mjs", "04-bench/automatic/recurrence.test.mjs");
+      "04-bench/automatic/timeout-loops.test.mjs", "04-bench/automatic/iteration.test.mjs", "04-bench/automatic/recurrence.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Executed job comparisons", process.execPath, "--test",
       "04-bench/automatic/release-text.test.mjs", "04-bench/automatic/release-guards.test.mjs", "04-bench/automatic/release-identity.test.mjs", "04-bench/automatic/release-risk.test.mjs", "04-bench/automatic/release-matrix.test.mjs");

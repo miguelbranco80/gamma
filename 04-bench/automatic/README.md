@@ -459,6 +459,22 @@ An [independent compiler pass](../../compiler/src/refine/scalar/induction/ambien
 
 [Independent tests](iteration.test.mjs) enumerate 64 transition tables with three live values and one exit. With the exact starting point and period as hints, all 38 cycles closed and all 26 finite programs stopped. The driver also checked each decision across 760 actual dispatches while advancing the clock. A control stops at attempt six and gets no proof even though it repeats twice on SQLite.
 
+### What if every call takes the full timeout?
+
+Run from the root after `npm ci` and `npm run build:compiler`, with Node 24 and Z3 available. The review also needs the [model checker](../../scripts/README.md#tools).
+
+```sh
+compiler/bin/gamma review 04-bench/exp1-scheduler/scheduler.gamma
+node --test 04-bench/automatic/timeout-loops.test.mjs
+node 04-bench/automatic/timeout-loop-matrix.mjs
+```
+
+The [scheduler](../exp1-scheduler/scheduler.gamma) can stay in Draining. At 0, 5,000 and 10,000 ms the same cancellation waits under attempt IDs 2, 3 and 4. The [search](../../compiler/bin/model/timeout-loops.mjs) requires one live remote request, a full positive timeout, unchanged state and context, the same command except for the ID, and no active alarm, cutoff, deferred input or other wait. SQLite must record each transition and retire the old request. The [closure check](../../compiler/bin/model/iteration.mjs) rules out reading the clock or distinguishing IDs, and requires identical emissions. Under repeated timeouts that same decision can run again while IDs, clock and storage last, commits succeed, emissions return and no other input arrives. A service guarantee can rule out those replies.
+
+In another [test](timeout-loops.test.mjs) we reopened the database across 32 timeouts, then returned `Drained`. The scheduler reached Cancelled. A managed runner also aborted four hanging requests and accepted a real answer on the next call.
+
+The [matrix](timeout-loop-matrix.mjs) runs 64 transition tables with 760 SQLite deliveries. The initial search found all 26 reachable fixed points. It gave no proof to 26 terminating tables or 12 rotating loops. Nineteen repeated waits in eleven of the 22 applications had proofs both with and without contracts. A Writer serving an assigned queue needs additional evidence.
+
 ### What if the graph suggests the wrong period?
 
 A two-step loop through the same tag can hide a rotation through three saved values. After a mismatch in live data, `review` tries up to four extra prefix steps and four repetitions of the shortest label pattern in a second search under the same limits. It reports an adjusted loop only after both SQLite replay and the decision proof succeed. See `evidence.recurrence.adjusted` for the original proposal and the new boundaries.

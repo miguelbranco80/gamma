@@ -61,13 +61,14 @@ function independent(plan,machine,from,event) {
 // an opaque marker for the new ID and reject any envelope read. These
 // controls can detect disagreement with codegen. Independence itself
 // follows from the whole lowered handler check, never from samples.
-function step(machine, context, queue, here, next, at, token) {
+function step(machine, context, queue, here, next, at, token, timeoutEmits) {
   const { protocol:v, version } = machine;
   const { command, state, reply } = here;
   const kind = command.kind + "::" + reply.tag;
   const event = { kind,...(reply.value !== undefined && { payload:reply.value }) };
   requireThat(machine.inputs.replies.has(kind) && !machine.terminalTags.has(state.tag) &&
-    !["Expired","UncertainCrash","TimedOut"].includes(reply.tag), "Need an ordinary answer");
+    (timeoutEmits === undefined ? !["Expired","UncertainCrash","TimedOut"].includes(reply.tag) :
+      same(reply,{ tag:"TimedOut" })), "Wrong answer class for this cycle");
   requireThat(!Object.hasOwn(command,"attemptId") && command.safeUntilMs == null, "Unexpected transport fields");
   v.state(version,state);
   v.command({ ...command,attemptId:1 },context,queue);
@@ -80,7 +81,7 @@ function step(machine, context, queue, here, next, at, token) {
   v.event(event);
   let allocations = 0;
   const output = machine.step(state,event,() => { allocations++; return token; },at,context);
-  requireThat(allocations === 1 && !output.deferred && !output.emits.length && !output.timers.length &&
+  requireThat(allocations === 1 && !output.deferred && same(output.emits,timeoutEmits ?? []) && !output.timers.length &&
     !output.transfers?.length && !output.cancelledAttempts.length, "Another effect on the cycle");
   requireThat(same(output.nextState,next.state) &&
     same(output.outboxCmds,[{ ...next.command,attemptId:token }]), "Decision does not close this cycle");
@@ -125,4 +126,33 @@ export function iteration(compiler,p,queue,route) {
         "No claim about provider behavior, scheduling, delivery, storage, counter capacity, resource limits or the existence of an infinite physical run.",
       ] };
   } catch (e) { return { status:e instanceof Unsupported ? "open" : "unverified",reason:e.message.slice(0,240) }; }
+}
+
+// A separate, single-step theorem for timeout retries. A real timeout
+// consumes time, so require the full positive duration and forbid every
+// cutoff or active timer. A deterministic log can be repeated too.
+export function checkTimeoutIteration(compiler,p,proof) {
+  const { digest:expected,...data } = proof;
+  const { program,context,state,command,emits } = data;
+  requireThat(data.schema === "timeout" && program === p.info.digest && digest(data) === expected,
+    "Changed program or timeout data");
+  const { machine } = p;
+  requireThat(machine.local?.role !== "writer" && Array.isArray(emits) &&
+    Number.isSafeInteger(command.timeoutMs) && command.timeoutMs > 0, "Expected a timed request without assigned work");
+  machine.protocol.context(context);
+  const plan = inductionPlan(compiler,p.info.file,program);
+  const line = independent(plan,machine,state.tag,command.kind + "::TimedOut");
+  const here = { state,command,reply:{ tag:"TimedOut" } };
+  for (const [at,id] of [[0,2],[Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER],[1,Symbol("fresh")]])
+    step(machine,context,undefined,here,here,at,id,emits);
+  requireThat(digest(data) === expected,"Changed timeout input");
+  return line;
+}
+
+export function timeoutIteration(compiler,p,frame,emits) {
+  const data = { schema:"timeout",program:p.info.digest,context:frame.context,...image(frame),emits };
+  const saved = JSON.parse(JSON.stringify(data));
+  requireThat(same(saved,data),"A value changed in the timeout file");
+  const proof = { ...saved,digest:digest(saved) };
+  return { line:checkTimeoutIteration(compiler,p,proof),proof };
 }

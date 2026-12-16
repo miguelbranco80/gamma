@@ -9,6 +9,7 @@ import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { cutoffChanges } from "./model/issue-text.mjs";
+import { timeoutLoops } from "./model/timeout-loops.mjs";
 import { timerAlignment } from "./model/timer-alignment.mjs";
 import { timerPaths } from "./model/timer-paths.mjs";
 import { timerRenewal } from "./model/timer-renewal.mjs";
@@ -113,6 +114,8 @@ async function inspect(name, file, observeWrite) {
     }
   }
   if (name === "current" && consistent) {
+    const retries = await timeoutLoops(compiler,file,facts.digest);
+    if (retries) report.evidence.timeoutLoops = retries;
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
     const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
     if (fields) report.evidence.currentExchanges = fields;
@@ -224,6 +227,10 @@ async function review(files, recover) {
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {
     report.error = "The active timer or its saved instant disagrees with the decision analysis.";
+    return "failed";
+  }
+  if (e.timeoutLoops?.status === "disagreement") {
+    report.error = e.timeoutLoops.disagreement.error;
     return "failed";
   }
   if (e.currentRenewals?.status === "disagreement" || e.currentTimerPaths?.status === "disagreement") {
