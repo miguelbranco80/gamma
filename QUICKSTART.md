@@ -41,7 +41,7 @@ A helper inside a library calls siblings in that library. Use the module name fo
   ```gamma
   type Amount = Int where self > 0
   ```
-  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and generated code checks refined arguments at initialization and before a `send` or `emit` commits. A failing check raises `RefinementError` and rolls back the transaction. Refined `Int` and `Nat` inputs must fit a JavaScript safe integer. [`gamma review`](04-bench/automatic/README.md#can-this-expression-fail) also checks whether a value stored inside a record or active option can fail its destination rule.
+  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and generated code checks refined arguments at initialization and before a `send` or `emit` commits. A failing check raises `RefinementError` and rolls back the transaction. Refined `Int` and `Nat` inputs must fit a JavaScript safe integer. An exported `assertAmount` checks every underlying type and each `where` clause. [`gamma review`](04-bench/automatic/README.md#can-this-expression-fail) also checks whether a value stored inside a record or active option can fail its destination rule.
 - **`sealed type` (module firewall):**
   ```gamma
   sealed type ApprovalToken { who: String }
@@ -253,7 +253,7 @@ view v1 -> String {
 }
 ```
 
-A `view` reads the current state and returns a value. Give it a unique version name starting with `v` and a positive number, such as `v1` or `v2`. Put names like `finished` on fields of a returned record. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
+A `view` reads the current state and returns a value. Give it a unique version name starting with `v` and a positive number, such as `v1` or `v2`. Put names like `finished` on fields of a returned record. Each version must cover every state exactly once (`E0702`). It can read a non-linear payload. The view has no commands or clock. It checks the complete return value. For instance, a negative `Int` read as a `Nat` fails even inside a returned record. A read failure leaves the committed state unchanged. [Payout](04-bench/exp4-payments/payout.gamma) defines two views of the same stored ticket. The generated `payoutViews.v1(state)` and `payoutViews.v2(state)` are pure functions. The view number is independent of the stored schema version.
 
 In a contract or a separate policy, `view(v1) == "Ready"` compares the published result. For a record use `view(v1.status) != "Pending"` or `view(v1.finished) == true`. Choose a String or Bool and a literal of its type (`E0710`). Each arm must give that field directly as a literal or match a terminal enum and give one literal per case for verification (`E0823`). Each terminal result must have an explicit constructor on every return path. You can put that choice in a local helper returning the enum, as in `enter Done(decide(x))`. Other fields can vary. Pair a rule with a `witness` to check that the model can reach the intended label. See [checking public results](compiler/README.md#checking-public-results).
 

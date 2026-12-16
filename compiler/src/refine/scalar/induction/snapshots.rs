@@ -6,7 +6,7 @@ use super::{
     and, clear, copy, evaluations::Target, shape, string, strings, variants, Check, Env, Plan,
     Shape,
 };
-use crate::ast::{Expr, ExprMatchArm, Program, TypeDecl, VariantDecl, VariantPayload, ViewArm};
+use crate::ast::{Expr, ExprMatchArm, Program, VariantDecl, VariantPayload, ViewArm};
 
 struct Arm<'a> {
     label: &'a str,
@@ -62,20 +62,9 @@ impl Plan<'_> {
                 .ok_or("Missing input state")
         };
         for view in &p.views {
-            // Generated views assert a declared scalar refinement. They
-            // don't pass the whole return record through the store.
-            let refined = std::iter::once(p)
-                .chain(&p.imported_modules)
-                .flat_map(|p| &p.types)
-                .any(|t| {
-                    matches!(t, TypeDecl::Alias { name, refinement: Some(_), .. }
-                    if name == &view.result.name)
-                });
-            let target = if refined {
-                Target::Refined(&view.result.name)
-            } else {
-                Target::Evaluate
-            };
+            // Views validate every field of the result independently of
+            // the state that was previously committed to the store.
+            let target = Target::Checked(&view.result);
             let label = format!("view {}", view.name);
             for arm in &view.arms {
                 let input = payload(p.version, &arm.tag)?;
@@ -157,11 +146,6 @@ impl Plan<'_> {
         }
         self.sites.clear();
         let label = format!("{}.{}", arm.label, arm.state);
-        if let Target::Refined(ty) = arm.target {
-            if super::super::kind(p, ty).is_err() {
-                self.emit_site("validator", &label, arm.body.line(), "true", None);
-            }
-        }
         self.at(&env, "true", &label, arm.body, arm.target, 0);
         if !self.sites.is_empty() {
             self.rows.push(format!(

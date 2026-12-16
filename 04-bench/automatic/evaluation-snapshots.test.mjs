@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { ArithmeticError, RefinementError } from "../../runtime/src/index.ts";
+import { ArithmeticError, ProtocolError, RefinementError } from "../../runtime/src/index.ts";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
 import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { printInduction } from "../../compiler/bin/model/induction-text.mjs";
@@ -139,4 +139,53 @@ view v1 -> Int { Done(r) => match r { Fixed => 4 Quote(n) => 100 / n } }`;
     .replace("Fixed => 4", "Fixed => 4 "+tags.map(tag=>tag+" => 4").join(" ")));
   assert.equal(opaque.report.counts.unsupported,1);
   assert.equal(opaque.report.proof,undefined);
+});
+
+test("a simple copy out of an Int field still has to meet all three declared domains",async t=>{
+  const code=`module Counter
+version 1
+type Published { available: Nat, delay: Duration, chosen: AttemptId }
+states v1 { terminal Done(Int) }
+machine Counter { init(n: Int) => enter Done(n) }
+view v1 -> Published { Done(n) => Published { available: n, delay: n, chosen: n } }`;
+  const app=await setup(t,code);
+  const {counterViews:v}=app.bindings;
+  const names=["available","delay","chosen"];
+  assert.deepEqual(app.report.sites.map(s=>[s.label,s.kind,s.status]),
+    names.map(name=>["view v1.Done."+name,"value","open"]));
+  const inspect=file=>{
+    const cmd=spawnSync(gamma,["review",file,"--json"],{encoding:"utf8"});
+    return {exit:cmd.status,views:JSON.parse(cmd.stdout).evidence.currentViews};
+  };
+  const {exit,views}=inspect(app.file);
+  assert.equal(exit,1);
+  assert.equal(views.status,"failed");
+  assert.equal(views.firstFailure.name,"ProtocolError");
+  assert.ok(views.firstFailure.state.value<0);
+  const fixed=await setup(t,code.replace("Done(n) }","Done(if n < 0 { 0 } else { n }) }"));
+  // The same snapshot has the same obligations. Only fresh writes changed.
+  assert.equal(fixed.report.counts.open,3);
+  const good=inspect(fixed.file);
+  assert.equal(good.exit,0);
+  assert.deepEqual(good.views.safety.checks.map(c=>c.status),["proved","proved","proved"]);
+  for (const value of [-Number.MAX_SAFE_INTEGER,-1,0,1,Number.MAX_SAFE_INTEGER]) {
+    const read=()=>v.v1({tag:"Done",value});
+    if (value<0) assert.throws(read,ProtocolError);
+    else assert.deepEqual(read(),{available:value,delay:value,chosen:value});
+  }
+});
+
+test("a predicate on a complete record cannot disappear behind a valid Boolean field",async t=>{
+  const {report,bindings:{agreementViews:v}}=await setup(t,`module Agreement
+version 1
+type Row { active: Bool }
+type Active = Row where self.active
+states v1 { terminal Done(Bool) }
+machine Agreement { init(on_call: Bool) => enter Done(on_call) }
+view v1 -> Active { Done(flag) => Row { active: flag } }`);
+  assert.equal(report.sites.length,1);
+  assert.equal(report.sites[0].kind,"validator");
+  assert.equal(report.sites[0].status,"unsupported");
+  assert.throws(()=>v.v1({tag:"Done",value:false}),RefinementError);
+  assert.deepEqual(v.v1({tag:"Done",value:true}),{active:true});
 });

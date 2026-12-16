@@ -105,7 +105,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     } else if has_refinements || has_result || uses_option(prog) || has_functions {
         let _ = writeln!(out, "import {{");
         let _ = writeln!(out, "  arithmetic as $arith, sameValue as $same,");
-        if has_functions { let _ = writeln!(out, "  defineValues,"); }
+        if has_functions || has_refinements { let _ = writeln!(out, "  defineValues,"); }
         if has_refinements { let _ = writeln!(out, "  snapshotValue as $snapshotValue,"); }
         if has_refinements {
             let _ = writeln!(out, "  RefinementError,");
@@ -119,7 +119,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         let _ = writeln!(out, "}} from {};\n", crate::json::string(runtime_import));
     }
 
-    if has_functions || prog.machine.is_some() {
+    if has_functions || has_refinements || prog.machine.is_some() {
         protocol::emit_types(&mut out, libraries.iter().filter(|l| l.declare_types).map(|l| l.program).chain(std::iter::once(prog)));
     }
     if observe_releases {
@@ -341,11 +341,10 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
                     let _ = writeln!(out, "        const {} = $snapshot.value;", local_ident(b));
                 }
                 let body = emit_expr(&arm.value, &sealed_records);
-                if refined_aliases.contains_key(&view.result.name) {
-                    let _ = writeln!(out, "        return assert{}({});", view.result.name, body);
-                } else {
-                    let _ = writeln!(out, "        return {body};");
-                }
+                // A view can construct a new record after the SQLite commit.
+                // Check the complete result, just as for a pure function.
+                let _ = writeln!(out, "        return $values.value<{}>({}, {}, \"view {}.result\");",
+                    ts_type(&view.result), protocol::shape(&view.result), body, view.name);
                 let _ = writeln!(out, "      }}");
             }
             let _ = writeln!(out, "    }}\n  }},");
@@ -831,6 +830,11 @@ fn emit_type_decls(out: &mut String, types: &[TypeDecl], source_label: &str, sea
                     };
                     let pred_display = crate::json::string(&pred_ts);
                     let _ = writeln!(out, "export function assert{}(value: {}): {} {{", name, base_ts, name);
+                    // The public assertion checks all declared bases. The
+                    // type table calls only this layer's own predicate.
+                    let _ = writeln!(out, "  return $values.value<{name}>({name:?}, value, {name:?});");
+                    let _ = writeln!(out, "}}");
+                    let _ = writeln!(out, "function $where${name}(value: {base_ts}): {name} {{");
                     let _ = writeln!(out, "  value = $snapshotValue(value);");
                     let _ = writeln!(out, "  const self = value;");
                     let _ = writeln!(out, "  if (!({})) {{", pred_ts);

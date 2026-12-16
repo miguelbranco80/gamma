@@ -93,6 +93,8 @@ All accepted source variants above passed strict TypeScript and TLC with the [be
 
 Two other controls matter. The compiler rejected a literal retry amount of `0` with `E0109`. It accepted the computed zero above. With unedited source, the host rejected `0` at creation but admitted `1.5` and `Infinity` for a positive integer field. The adapter observed `1.5` and `null` respectively after JSON storage. These inputs came from JavaScript. Infinity cannot be written as a JSON number.
 
+That observation describes the earlier build. Since `210f924`, the [admission control](automatic/integer-admission.test.mjs) rejects both values. It also takes 1 and 9,007,199,254,740,991 through a deferred approval and a reopened database to the bank adapter.
+
 ## How much did the TypeScript baseline matter?
 
 In the [original P1 comparison](exp2-payout/tests/language-mutants.test.ts#L80), a hand-built approval record bypasses verification in TypeScript. Gamma rejects construction outside [the issuing module](exp2-payout/approval.gamma) with `E0503`. We tried the same edit with progressively stronger TypeScript checks, using the benchmark's strict options with Node types enabled.

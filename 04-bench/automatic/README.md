@@ -1182,7 +1182,7 @@ Run `node --test 04-bench/automatic/evaluation-queues.test.mjs`. In an independe
 
 Run `node --test 04-bench/automatic/evaluation-snapshots.test.mjs` and `node 04-bench/automatic/evaluation-audit.mjs` after building the compiler. The [snapshot checks](../../compiler/src/refine/scalar/induction/snapshots.rs) start again from each declared input domain. No assumption about values saved in fresh runs of the current release is available.
 
-Across 22 programs, the [independent inventory](evaluation-audit.mjs) found two calculations in public views, one directly in a migration and three calls to a migration helper. The 18 separate questions gave 12 unconditional checks and six string limits. The library needs room for `Held for ` or `Issued to ` in front of a patron's name. Four old payout states need room for `payout:` before the request.
+Across 22 programs, the [independent inventory](evaluation-audit.mjs) found two calculations in public views, one directly in a migration and three calls to a migration helper. With complete return validation there are also 64 generated checks of view results. The 43 snapshot questions gave 12 unconditional checks, six string limits and 25 open fields across five repair states when reasoning from primitive inputs alone. The library needs room for `Held for ` or `Issued to ` in front of a patron's name. Four old payout states need room for `payout:` before the request.
 
 In the [negative control](evaluation-snapshots.test.mjs), startup always returns four. Both versions accept a stored zero. Two divisions and a positive return type can still fail on that input. A guard on each division and a positive fallback close all three checks. This establishes neither that zero occurs on a given installation nor that the fallback is the public answer the owner wants.
 
@@ -1257,6 +1257,12 @@ Run `node --test 04-bench/automatic/view-guards.test.mjs`. The [startup check](.
 A result under `safety.checks[].proof.requiresStartGuards` requires enforcement in the running program. Inspect `safety.startGuards` for the assumed requests, fields and one independently accepted SQLite launch. An open read gets a second search when the first example failed a guard. The second search has the same bounds and its own counts at `withStartGuards`. It still requires an actual committed result and failed read. No proof follows from a failed search. Rules with text joins or local queues, unlinked earlier data and migrations can leave questions open.
 
 The [finite test](view-guards.test.mjs) tried 50 launches in each of nine programs. Of 309 admitted launches, 57 produced a failing read on the chosen continuation. The check proved four versions safe and reproduced all four kinds of failure. The ninth rejected every launch. Two rules on a single string supplied a separate control where only `"cold"` reproduces the failure.
+
+### Does the returned value fit its type?
+
+A view can construct a fresh record after the state is safely stored. An `Int` field can be negative even if the view promises a `Nat`. The [generated reader](../../compiler/src/codegen_ts.rs) checks the result including nested fields, aliases and variant payloads. [Snapshot evaluation](../../compiler/src/refine/scalar/induction/snapshots.rs) asks a separate question at this destination. The view can still read valid data from a fresh write even if its result would fail on an arbitrary input state.
+
+Run `node --test 04-bench/automatic/integer-admission.test.mjs 04-bench/automatic/evaluation-snapshots.test.mjs`. The [boundary cases](integer-admission.test.mjs) exercise exported assertions, a result read after reopen and the actual generated payout with simulated adapters. An invalid amount left no instance. The smallest and largest positive safe integers arrived unchanged. A fractional value and the wrong positive amount substituted into saved commands prevented the two groups of claims from committing.
 
 ### Can an accepted reply leave an unreadable result?
 

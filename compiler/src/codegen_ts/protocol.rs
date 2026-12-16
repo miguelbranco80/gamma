@@ -48,7 +48,7 @@ pub(super) fn emit_types<'a>(out: &mut String, modules: impl Iterator<Item = &'a
                 } => {
                     let _ = writeln!(
                         out,
-                        "  {name}: [\"refined\", {}, value => assert{name}(value as {})],",
+                        "  {name}: [\"refined\", {}, value => $where${name}(value as {})],",
                         shape(base),
                         ts_type(base)
                     );

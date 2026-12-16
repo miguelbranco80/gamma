@@ -28,7 +28,7 @@ const $values = defineValues({
   ApprovalToken: ["record", { req: "String", approver: "String", epoch: "Nat" }],
   RequestId: "String",
   ReceiptId: "String",
-  Amount: ["refined", "Int", value => assertAmount(value as number)],
+  Amount: ["refined", "Int", value => $where$Amount(value as number)],
   BudgetCheckHandle: ["record", { checkId: "String" }],
   ComplianceCheckHandle: ["record", { checkId: "String" }],
   DrainTarget: ["variants", { ToCancelled: null, ToRejected: "String" }],
@@ -71,6 +71,9 @@ export type ReceiptId = string;
 // payout.gamma:20
 export type Amount = number;
 export function assertAmount(value: number): Amount {
+  return $values.value<Amount>("Amount", value, "Amount");
+}
+function $where$Amount(value: number): Amount {
   value = $snapshotValue(value);
   const self = value;
   if (!(Number.isSafeInteger(self) && ((self > 0)))) {
@@ -214,34 +217,34 @@ export const payoutFlowViews = {
     $snapshot = $snapshotValue($snapshot);
     switch ($snapshot.tag) {
       case "Checking": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "Draining": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "WaitingApproval": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "Paying": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "Reconciling": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "RetryWait": {
-        return "Pending";
+        return $values.value<string>("String", "Pending", "view v1.result");
       }
       case "Paid": {
-        return "Paid";
+        return $values.value<string>("String", "Paid", "view v1.result");
       }
       case "Rejected": {
-        return "Rejected";
+        return $values.value<string>("String", "Rejected", "view v1.result");
       }
       case "Cancelled": {
-        return "Cancelled";
+        return $values.value<string>("String", "Cancelled", "view v1.result");
       }
       case "NeedsReconciliation": {
-        return "NeedsReconciliation";
+        return $values.value<string>("String", "NeedsReconciliation", "view v1.result");
       }
     }
   },

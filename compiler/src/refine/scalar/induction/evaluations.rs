@@ -151,7 +151,12 @@ impl Plan<'_> {
                     Fields(fs) => Some(fs),
                     _ => name.and_then(|_| record(p, type_name)),
                 };
-                if schema.is_none() && matches!(target, Checked(_)) {
+                // A record literal can also flow to an alias with a
+                // whole-record predicate. The member checks alone cannot
+                // establish that predicate.
+                if matches!(target, Checked(_))
+                    && (schema.is_none() || name.and_then(|t| record(p, t)).is_none())
+                {
                     self.emit_site("validator", label, e.line(), when, None);
                 }
                 return self.fields_at(env, when, label, fields, schema, depth + 1);
