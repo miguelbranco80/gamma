@@ -29,10 +29,25 @@ export function auditFacts(model) {
     .filter(f => f.name.startsWith(op + "."))
     .map(f => ({ ...f, path: f.name.slice(op.length + 1).split(".") }))]));
 
-  return function audit(commands, previous, trace, stats) {
-    if (!commands.length) return { requests: previous };
+  const origins = new Map(requestSources.replyOrigins.map(o => [o.field, o.sources]));
+
+  function answered(answer, obtained, replies, init) {
+    const events = replies.filter(e => e.reply === answer.reply).reverse();
+    return events.some((e, i) => {
+      if ((answer.saturated ? i < answer.later : i !== answer.later) || e.receivedIn !== answer.receivedIn) return false;
+      if (!same(obtained, field(e.payload, answer.path))) return false;
+      const op = answer.reply.split("::")[0];
+      const requests = requestSources.replyRequests.find(r => r.operation === op && r.receivedIn === answer.receivedIn);
+      return requests?.lines.length && requests.fields.every(f => !f.term ||
+        same(value(f.term, init), e.local ? e.issued : e.issued[f.name]));
+    });
+  }
+
+  return function audit({ commands, received }, previous, trace, stats) {
     const init = trace[0].init;
-    const prior = [...previous];
+    const prior = [...(previous?.calls ?? [])];
+    const replies = [...(previous?.replies ?? [])];
+    if (received) replies.push(received);
     for (const cmd of commands) {
       const { kind, payload, local } = cmd;
       const method = methodOf(kind);
@@ -74,8 +89,15 @@ export function auditFacts(model) {
           }
           stats.copies++;
         }
+        const answers = origins.get(f.name);
+        if (answers) {
+          if (!answers.some(a => answered(a, obtained, replies, init))) {
+            return { miss: { reason: "No matching handled reply and issuing request", field: f.name, answers, obtained } };
+          }
+          stats.answers++;
+        }
       }
     }
-    return { requests: prior };
+    return { requests: { calls: prior, replies } };
   };
 }

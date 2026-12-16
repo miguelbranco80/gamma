@@ -1,6 +1,7 @@
 //! Per-request value facts. Join *all* constructors including those a
 //! bounded control search may never exercise. Only an expression entirely
 //! over immutable arguments and constants implies equality across sends.
+use super::answers::Answers;
 use super::identity::inferred::Subject;
 use super::{collect, Machine, Origin, Program};
 use crate::ast::{ExternalOp, TypeDecl, TypeRef};
@@ -21,6 +22,7 @@ pub(in crate::verify) struct Lineage {
     fields: Vec<Field>,
     shared: Vec<Vec<String>>,
     releases: Vec<Subject>,
+    answers: Answers,
     truncated: bool,
 }
 
@@ -48,6 +50,7 @@ impl Lineage {
         let mut result = Self {
             sites: Vec::new(),
             releases: Subject::read(p, machine, &types),
+            answers: Answers::default(),
             fields: Vec::new(),
             shared: Vec::new(),
             truncated: false,
@@ -93,6 +96,18 @@ impl Lineage {
                 }
             }
         }
+        let reply = |path: &[String]| path[0] == "input" && path[1].contains("::");
+        let targets = result
+            .fields
+            .iter()
+            .filter(|f| match &f.value {
+                Origin::Path(p) => reply(p),
+                Origin::Choices(ps) => ps.iter().all(|p| reply(p)),
+                _ => false,
+            })
+            .map(|f| f.name.clone())
+            .collect::<Vec<_>>();
+        result.answers = Answers::read(machine, p, &targets);
         result.sites = sites;
         result.fields.sort_by(|a, b| a.name.cmp(&b.name));
         let mut groups = BTreeMap::<&str, Vec<String>>::new();
@@ -173,7 +188,8 @@ impl Lineage {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            r#"{{"fields":[{fields}],"equal":[{shared}],"releases":[{releases}],"truncated":{}}}"#,
+            r#"{{"fields":[{fields}],"equal":[{shared}],"releases":[{releases}],{},"truncated":{}}}"#,
+            self.answers.json(),
             self.truncated
         )
     }
@@ -219,6 +235,7 @@ impl Lineage {
                 unclear += 1;
             }
         }
+        self.answers.print();
         if unclear > 0 || self.truncated {
             println!("    Further fields without an equality or direct copy source  {unclear} (see --json)");
         }

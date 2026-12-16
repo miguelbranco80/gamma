@@ -101,6 +101,23 @@ An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/s
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
 
+## Which approval was used?
+
+In [permits.gamma](permits.gamma), the desk approves A, approves B, then pays A. In `choose`, replacing `first.grant_id` by `second.grant_id` changes one thing. The payment uses B's grant. Both variants pass a rule that the subject must equal the original. SQLite sent `A/1` and `B/2` respectively. From the repository root try the change without writing a rule.
+
+```sh
+file=04-bench/automatic/permits.gamma
+dir=$(mktemp -d)
+sed 's/first.grant_id/second.grant_id/' "$file" > "$dir/edit.gamma"
+compiler/bin/gamma review "$dir/edit.gamma"
+compiler/bin/gamma review "$file" "$dir/edit.gamma"
+node --test 04-bench/automatic/permits.test.mjs
+```
+
+The two-file command exits 1. It shows the two approvals, the changed payload, and that the old and new grants came from checks of `original` and `alternate`. The names alone do not establish which subject a person intended. No assertion is needed to show the change.
+
+[The analysis](../../compiler/src/verify/forward/answers.rs) tracks the handling state and how many later replies of that kind have been handled. A loop can make several distances possible. It groups eight or more together. A shared subject requires agreement across all sites that can supply the selected answer. With two different requests into the same state the [controls](permits.test.mjs) report the occurrence and leave the subject open. Independently, the execution samples compare actual replies and their issuing data with those facts. They made 7,381 such comparisons on the original 22 examples.
+
 ## Which value reached the command?
 
 [Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.

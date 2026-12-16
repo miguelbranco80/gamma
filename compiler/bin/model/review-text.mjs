@@ -1,3 +1,5 @@
+import { originLabel } from "./connections.mjs";
+
 const list = names => names.join(", ");
 const value = x => JSON.stringify(x)?.slice(0, 120) ?? "absent";
 const bound = n => n === null ? "no finite limit established" : "≤" + n;
@@ -11,7 +13,7 @@ function loop(ex) {
   return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
 }
 
-function describe(current, connections) {
+function describe(current, connections, replies) {
   const a = current.automatic;
   if (!a) return;
   const g = current.inputCoverage;
@@ -61,7 +63,22 @@ function describe(current, connections) {
     console.log(" ", c.field, "at L" + c.lines.join(",") + " comes from", labels.join(" or "));
     if (c.sources.length !== 1) continue;
     const s = c.sources[0];
+    const origins = replies.find(r => r.field === c.field)?.replies ?? [];
+    const reported = new Set();
+    if (origins.length > 1) console.log("    Several answers can supply this value. See --json.");
+    if (origins.length === 1) {
+      const o = origins[0];
+      if (o.later || o.links.some(l => !l.equal) || !s.matches.length) {
+        console.log("    From", originLabel(o), o.lines.length ? "for request at L" + o.lines.join(",") : "");
+      }
+      for (const link of o.links.slice(0, 4)) {
+        if (link.equal) console.log("    Same value for", link.earlier, "and", link.later, "on this path");
+        else console.log("   ", link.earlier, "uses", link.source.slice(0, 80) + ".", link.later, "uses", link.use.slice(0, 80));
+        reported.add(link.earlier);
+      }
+    }
     for (const { sources, uses } of s.matches.slice(0, 4)) {
+      if (sources.every(n => reported.has(n))) continue;
       console.log("    Same value for", list(sources), "and", list(uses));
     }
   }
@@ -103,7 +120,7 @@ export function printReview(r, out) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
   }
-  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? []);
+  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? []);
   for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
     if (!runs) continue;
     const { explored: x, disagreement, firstFailure } = runs;

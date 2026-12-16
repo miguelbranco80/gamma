@@ -1,6 +1,7 @@
 // Differential facts for two versions of one machine. Nothing here is a
 // violation of a business rule. Losing a source proof can be as simple as
 // moving to an equivalent expression outside the analyzer's vocabulary.
+import { originRows, originLabel } from "./connections.mjs";
 import { isDeepStrictEqual as same } from "node:util";
 
 const minus = (a, b) => a.filter(x => !b.includes(x));
@@ -147,6 +148,16 @@ export function regressions(previous, current) {
       const different = retained.filter(n => n !== first && (!fields.get(first).stable || !same(fields.get(first).term, fields.get(n).term)));
       if (different.length) mark("agreement", first, "Equality no longer established with " + join(different),
         { basis: "source", fields: different });
+    }
+    const origins = by(originRows(current), r => r.field);
+    for (const a of originRows(previous)) {
+      const b = origins.get(a.field);
+      const describe = row => row?.replies.map(({ lines, ...rest }) => rest) ?? [];
+      if (same(describe(a), describe(b))) continue;
+      const label = row => row?.replies.map(o => originLabel(o) +
+        (o.links.length ? " on " + o.links.map(k => k.source.slice(0, 80)).join(", ") : "")).join(" or ") || "unresolved";
+      mark("reply-origin", a.field, "Answer origin changed from " + label(a) + " to " + label(b),
+        { basis: "source", from: a.replies, to: b?.replies ?? [], lines: fields.get(a.field)?.lines });
     }
     const releases = by(next.releases, r => r.reply);
     for (const a of old.releases) {

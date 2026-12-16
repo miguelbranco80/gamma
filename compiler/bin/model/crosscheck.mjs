@@ -52,7 +52,18 @@ function detail(p, old, input) {
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
   });
-  return { ...result, path, commands };
+  // Count handled replies, excluding ignored inputs. A real attempt is
+  // looked up before retirement, independently of the field-flow pass.
+  let received;
+  const e = input.event;
+  if (e?.kind.includes("::") && Object.hasOwn(p.machine.source.states[old.state.tag].on, e.kind)) {
+    const local = e.kind === p.machine.local?.reply;
+    const cmd = local ? old.waiting : old.pending.find(c => c.attemptId === e.attemptId);
+    requireThat(cmd && e.kind.split("::")[0] === (local ? cmd.operation : cmd.kind), "Missing issuing command");
+    received = { reply: e.kind, receivedIn: old.state.tag, payload: e.payload, local,
+      issued: local ? cmd.subject : cmd.payload };
+  }
+  return { ...result, path, commands, received };
 }
 
 function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
@@ -70,17 +81,17 @@ function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
     const v = g.vertices[i];
     return !v.replay && v.tag === state.tag && eq(v.pending, expected.pending) && eq(v.deferred, expected.deferred);
   });
-  return vertices.length ? { vertices, ...audit(result.commands, requests, trace, stats) } : { miss: { before: at, expected, reason: "No matching committed snapshot" } };
+  return vertices.length ? { vertices, ...audit(result, requests, trace, stats) } : { miss: { before: at, expected, reason: "No matching committed snapshot" } };
 }
 
 async function reproduce(compiler, file, digest, g, trace, expected, audit) {
   const p = await program(compiler, file, false);
   requireThat(digest === p.info.digest, "Source changed during the comparison");
-  let frame, vertices = [], requests = [];
+  let frame, vertices = [], requests;
   for (const [i, input] of trace.entries()) {
     const step = detail(p, frame, input);
     requireThat(step.frame, "Input no longer accepted");
-    const result = match(g, vertices, step, new Set(), audit, requests, trace.slice(0, i + 1), { commands: 0, values: 0, copies: 0 });
+    const result = match(g, vertices, step, new Set(), audit, requests, trace.slice(0, i + 1), { commands: 0, values: 0, copies: 0, answers: 0 });
     if (result.miss) {
       requireThat(i === trace.length - 1 && same(expected, result.miss), "Model disagreement changed during replay");
       return { ...result.miss, trace, replayed: true };
@@ -118,7 +129,7 @@ async function search(compiler, file, g, report, bounds, audit) {
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   // Visit one representative of a new set of graph vertices before
   // exhausting all possible payload variations of a shorter prefix.
-  const preferred = [{ frame: undefined, vertices: [], requests: [], trace: [] }], more = [];
+  const preferred = [{ frame: undefined, vertices: [], requests: undefined, trace: [] }], more = [];
   const groups = new Set();
   let first = 0, later = 0;
   outer: while (first < preferred.length || later < more.length) {
@@ -172,7 +183,7 @@ async function search(compiler, file, g, report, bounds, audit) {
 export async function crosscheck(compiler, file, dir, bounds = defaults) {
   const report = {
     status: "unverified", bounds,
-    explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0 },
+    explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
     scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };

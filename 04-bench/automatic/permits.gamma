@@ -1,0 +1,26 @@
+module Dispatch
+version 1
+type Permit { grant_id: String }
+fn choose(first: Permit, second: Permit) -> String { first.grant_id }
+external Desk {
+  send readonly check(subject: String, timeout: Duration) -> Approved(Permit) | TimedOut
+  send pay(subject: String, grant: String, timeout: Duration) -> Paid | TimedOut | UncertainCrash
+}
+states v1 { Checking Again(Permit) Paying terminal Done }
+machine Dispatch(original: String, alternate: String) uses Desk {
+  init() => { send Desk.check(original, timeout: 1s) enter Checking }
+  state Checking {
+    on Desk.check::Approved(first) => { send Desk.check(alternate, timeout: 1s) enter Again(first) }
+    on Desk.check::TimedOut => enter Done
+  }
+  state Again(first) {
+    on Desk.check::Approved(second) => {
+      send Desk.pay(original, choose(first, second), timeout: 1s)
+      enter Paying
+    }
+    on Desk.check::TimedOut => enter Done
+  }
+  state Paying {
+    on Desk.pay::{Paid | TimedOut | UncertainCrash} => enter Done
+  }
+}

@@ -7,7 +7,7 @@ import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { requireThat } from "./model/load.mjs";
-import { connections } from "./model/connections.mjs";
+import { connections, originRows } from "./model/connections.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { upgrade } from "./model/upgrade.mjs";
 import { printReview } from "./model/review-text.mjs";
@@ -61,6 +61,7 @@ async function review(files, recover) {
   await inspect("current", candidate);
   if (e.current.status === "invalid") return "invalid";
   report.connections = connections(e.current);
+  report.replyOrigins = originRows(e.current);
   if (both) {
     await inspect("previous", files[0]);
     report.changes = regressions(e.previous, e.current);

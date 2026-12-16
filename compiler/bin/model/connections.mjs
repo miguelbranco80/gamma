@@ -1,3 +1,5 @@
+import { isDeepStrictEqual as same } from "node:util";
+
 // State only what the two analyses establish. The source follows values
 // through *all* constructors. The graph asks whether the answer is required
 // before every occurrence. Two equal literals give no evidence of shared input.
@@ -44,4 +46,42 @@ export function connections(current) {
     answers.push({ field: name, lines: [...new Set(lines)], sources });
   }
   return answers;
+}
+
+// A handler is reached by an answer to an actual pending request. Only
+// compare a request field when all sites issuing into that state agree.
+// Different expressions can still yield the same concrete value.
+export function originRows(report) {
+  const s = report.requestSources;
+  if (!s?.replyOrigins) return [];
+  const calls = report.automatic?.history.filter(h => h.kind === "request").map(h => h.name) ?? [];
+  const stable = s.fields.filter(f => f.stable);
+  const result = [];
+  for (const { field, sources } of s.replyOrigins) {
+    const target = calls.find(op => field.startsWith(op + "."));
+    if (!target) continue;
+    const replies = sources.map(answer => {
+      const op = answer.reply.split("::")[0];
+      const incoming = s.replyRequests.find(site => site.operation === op && site.receivedIn === answer.receivedIn);
+      const links = [];
+      for (const from of incoming?.fields ?? []) {
+        if (!from.term) continue;
+        const to = stable.find(f => f.name === target + "." + from.name);
+        if (!to || op === target) continue;
+        const equal = same(from.term, to.term);
+        if (equal && !usesArgument(from.term)) continue;
+        links.push({ earlier: op + "." + from.name, later: to.name, equal, source: from.expression, use: to.expression,
+          fromTerm: from.term, toTerm: to.term });
+      }
+      return { ...answer, links, lines: incoming?.lines ?? [] };
+    });
+    result.push({ field, replies });
+  }
+  return result;
+}
+
+export function originLabel(answer) {
+  const ago = answer.saturated ? "at least " + answer.later : answer.later;
+  const order = answer.later === 0 ? "latest" : ago + (answer.later === 1 ? " later reply of this kind" : " later replies of this kind");
+  return answer.reply + " in " + answer.receivedIn + " (" + order + ")";
 }

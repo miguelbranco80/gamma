@@ -1,5 +1,6 @@
 //! Every incoming path must preserve a fact about a fresh instance.
 //! The pass never assumes anything about an upgraded snapshot.
+mod answers;
 mod identity;
 pub(crate) use identity::check_release_keys;
 mod lineage;
@@ -20,6 +21,7 @@ struct Site {
     line: usize,
     local: bool,
     values: Vec<(String, Origin)>,
+    destinations: std::collections::BTreeSet<String>,
 }
 
 impl Site {
@@ -46,6 +48,7 @@ struct Pass<'a> {
     entries: Env,
     sends: Vec<Site>,
     collecting: bool,
+    trace_answers: bool,
 }
 
 impl Pass<'_> {
@@ -84,6 +87,7 @@ impl Pass<'_> {
                             line: *line,
                             local: *local,
                             values,
+                            destinations: Default::default(),
                         });
                     }
                     if let Some(b) = bind {
@@ -115,7 +119,15 @@ impl Pass<'_> {
     }
 
     fn decision(&mut self, decision: &Decision, mut env: Env) {
+        let first = self.sends.len();
         self.steps(&decision.steps, &mut env);
+        if self.trace_answers && first < self.sends.len() {
+            let mut targets = std::collections::BTreeSet::new();
+            answers::targets(decision, &mut targets);
+            for site in &mut self.sends[first..] {
+                site.destinations.clone_from(&targets);
+            }
+        }
         match &decision.exit {
             Exit::Commit {
                 target, payload, ..
@@ -174,6 +186,10 @@ fn arguments(machine: &Machine) -> Env {
 }
 
 fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
+    collect_paths(machine, program, false)
+}
+
+fn collect_paths(machine: &Machine, program: &Program, trace_answers: bool) -> Vec<Site> {
     let args = arguments(machine);
     let mut init = args.clone();
     for p in &machine.decl.init.params {
@@ -189,6 +205,7 @@ fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
         entries: Env::new(),
         sends: Vec::new(),
         collecting: false,
+        trace_answers,
     };
     loop {
         let previous = pass.entries.clone();
@@ -201,12 +218,20 @@ fn collect(machine: &Machine, program: &Program) -> Vec<Site> {
             for reaction in &state.reactions {
                 let mut env = args.clone();
                 if let Some(b) = &state.source.binding {
-                    env.insert(b.clone(), saved.cloned().unwrap_or_default());
+                    let mut value = saved.cloned().unwrap_or_default();
+                    if trace_answers {
+                        answers::advance(&mut value, reaction.patterns);
+                    }
+                    env.insert(b.clone(), value);
                 }
                 for p in reaction.patterns {
                     if let Some(b) = &p.binding {
                         let value = if reaction.patterns.len() == 1 {
-                            Origin::input(&p.event_key)
+                            if trace_answers && p.event_key.contains("::") {
+                                answers::received(&p.event_key, &state.source.state_tag)
+                            } else {
+                                Origin::input(&p.event_key)
+                            }
                         } else {
                             Origin::Unknown
                         };
