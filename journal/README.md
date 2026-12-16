@@ -321,3 +321,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 252. [Which state did we start in?](2026-12-16-every-start.md) the first choice in a program matters to both reachability and request bounds.
 253. [One quote, two prices](2026-12-16-one-quote-two-prices.md) two independent runs can share the quote and permit while disagreeing on the cost.
 254. [The amount that changes by one cent](2026-12-16-that-one-cent.md) one question compares runs, another compares the two orders within a run.
+255. [The program stopped before we sent the write](2026-12-16-before-the-adapter.md) a cancelled sibling remained on the runner’s list of calls to start.

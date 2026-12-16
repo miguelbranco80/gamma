@@ -43,6 +43,12 @@ Run `node --test 04-bench/automatic/deadlock-replay.test.mjs`. The [tests](deadl
 
 An impossible arithmetic comparison can still take both arms in the model. A genuine stop after 31 days also goes unconfirmed. The [search](../../compiler/bin/model/deadlock-replay.mjs) stops at 32 model steps, 4,096 candidates, 32 database runs or 30 simulated days. It skips crashes, abstract clock advances, local peers and additional model assumptions. The report keeps both the model trace and the replay status. A bounded FIFO filled by callers can appear stuck while the real store still accepts more calls.
 
+### Can a cancelled call still start?
+
+Run `node --test --test-name-pattern='one expiry' 04-bench/automatic/recovery.test.mjs`. This [compiled control](recovery.test.mjs) queues a read expiring immediately and a write. Both are already claimed when the read expires. The handler stops the program and cancels the write. The runner used to send that write while the machine was already stopped. The [runtime controls](../../runtime/tests/siblings.test.ts) check the new handoff guard, including a clock or adapter dispatching another event synchronously.
+
+We reversed the order. The write was already in the adapter before the expiry. Both programs stopped with a cancelled write row, but only this second one had an effect. The test also kills the process after creation and compares both recipient histories on restart.
+
 ### Do simultaneous events give different answers?
 
 Run `node --test 04-bench/automatic/orders.test.mjs` and `compiler/bin/gamma review 04-bench/exp7-pi/driver/deadline.gamma`. The 30 ms alarm competes with an in-flight reply. One order gives `Received`, the other `Expired`. In [the checklist](../auto-holdout/checklist.gamma), one positive and one negative answer give `Blocked` in either order. Accepting the first positive answer changes that.

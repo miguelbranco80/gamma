@@ -7,6 +7,8 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stripped } from "./bare.mjs";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { load } from "../../compiler/bin/model/recovery.mjs";
 
 const repo = resolve(import.meta.dirname, "../..");
@@ -347,4 +349,64 @@ test("typed caller probes reach a guarded payment without an example approval", 
   assert.equal(retry.writes.find(w => w.kind === "Bank.bank_payout").ordinary, 2);
   assert.equal(retry.writes.find(w => w.kind === "Bank.bank_payout").idempotent, 1);
   assert.ok(report.gaps.length > 0);
+});
+
+test("one expiry cancels a claimed write, but cannot recall a call already handed off", async t => {
+  const source = `module Dispatch
+version 1
+external Store {
+  send readonly inspect(timeout: Duration, safe_until: Instant) -> Ready | TimedOut | Expired
+  send write(key: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash
+}
+states v1 { Waiting terminal Stopped terminal Finished }
+machine Dispatch(key: String) uses Store {
+  init() => {
+    send Store.inspect(timeout: 1s, safe_until: now)
+    send Store.write(key, timeout: 2s)
+    enter Waiting
+  }
+  state Waiting {
+    on Store.inspect::{Ready | TimedOut | Expired} => enter Stopped
+    on Store.write::{Saved | TimedOut | UncertainCrash} => enter Finished
+  }
+}`;
+  const dir = scratch(t);
+  for (const earlier of [false,true]) {
+    const file = join(dir, "case" + Number(earlier) + ".gamma");
+    const lines = source.split("\n");
+    const first = lines.findIndex(s => s.trimStart().startsWith("send Store.inspect"));
+    assert.match(lines[first + 1],/send Store\.write/);
+    if (earlier) [lines[first],lines[first + 1]] = [lines[first + 1],lines[first]];
+    writeFileSync(file,lines.join("\n"));
+    const machine = (await compile(gamma,file)).bindings.dispatchMachine;
+    const store = new SqliteGammaStore({ dbPath:":memory:", bootId:"one", nowMs:() => 0 });
+    t.after(() => store.close());
+    const effects = [];
+    const runner = createRunner(machine,store,{
+      execSend(claim) {
+        assert.equal(claim.kind,"Store.write");
+        effects.push([claim.payload.key,runner.getState("job").state.tag]);
+        return { tag:"Saved" };
+      },
+    });
+    runner.create("job",{ key:"batch" });
+    const stats = await runner.pump("job");
+    assert.equal(runner.getState("job").state.tag,"Stopped");
+    assert.deepEqual(effects,earlier ? [["batch","Waiting"]] : []);
+    assert.equal(stats.intentsExpired,1);
+    assert.equal(stats.intentsDispatched,Number(earlier));
+    const rows = store.db.prepare("SELECT status FROM outbox ORDER BY kind").all();
+    assert.deepEqual(rows.map(x => x.status),["Settled","Cancelled"]);
+    const result = run(file);
+    assert.equal(result.status,"sampled");
+    const created = find(result, "created", "Init");
+    assert.equal(created.saved.work.length,2);
+    assert.ok(created.recovery.outcomes.length);
+    for (const o of created.recovery.outcomes) {
+      assert.deepEqual(o.trace.map(t => t.send ?? t.event),
+        earlier ? ["Store.write", "Store.inspect::Expired"] : ["Store.inspect::Expired"]);
+      assert.equal(o.state.tag,"Stopped");
+      assert.equal(o.writes.length,Number(earlier));
+    }
+  }
 });

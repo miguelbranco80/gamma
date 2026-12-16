@@ -66,9 +66,11 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     return emitAll(store.dispatchEvent(machine, instanceId, event));
   }
 
-  async function executeClaim(claim: OutboxClaim): Promise<{ expired: boolean }> {
-    // Re-sample a FRESH clock immediately before external send to guard against paused workers.
+  async function executeClaim(claim: OutboxClaim): Promise<"dispatched" | "expired" | "inactive"> {
+    // Re-sample time after claiming. Earlier expiries, adapters or even the
+    // clock callback can synchronously cancel a sibling before handoff.
     const sendNow = store.nowMs();
+    if (!store.ownsClaim(claim)) return "inactive";
     if (claim.safeUntilMs !== null && sendNow >= claim.safeUntilMs) {
       dispatch(claim.instanceId, {
         kind: `${claim.kind}::Expired`,
@@ -76,7 +78,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
         attemptId: claim.attemptId,
         claimGen: claim.claimGen,
       });
-      return { expired: true };
+      return "expired";
     }
 
     // A transport may mutate its argument. Keep the claimed route private.
@@ -89,7 +91,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
       attemptId: claim.attemptId,
       claimGen: claim.claimGen,
     });
-    return { expired: false };
+    return "dispatched";
   }
 
   async function pump(instanceId: string): Promise<PumpStats> {
@@ -142,8 +144,8 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
       executeClaim(claim).finally(release[i]!)));
     for (const result of results) {
       if (result.status === "rejected") throw result.reason;
-      if (result.value.expired) intentsExpired += 1;
-      else intentsDispatched += 1;
+      if (result.value === "expired") intentsExpired += 1;
+      else if (result.value === "dispatched") intentsDispatched += 1;
     }
 
     return { timersFired, abandonedRecovered, intentsDispatched, intentsExpired };

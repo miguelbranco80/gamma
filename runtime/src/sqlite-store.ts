@@ -104,6 +104,7 @@ export class SqliteGammaStore {
   readonly #verifyContext: SqliteStoreOptions["verifyContext"];
   readonly #needsVerifier: StatementSync;
   readonly #requireVerifier: StatementSync;
+  readonly #currentClaim: StatementSync;
   #queue?: LocalQueue;
   private transactionDepth = 0;
   private workChanged = false;
@@ -128,6 +129,9 @@ export class SqliteGammaStore {
     this.initPragmasAndSchema();
     this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
     this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
+    this.#currentClaim = this.db.prepare(`SELECT 1 FROM outbox
+      WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'
+        AND claim_gen = ? AND boot_id = ? AND kind = ?`);
   }
 
   #checkConfiguration(): void {
@@ -1093,6 +1097,12 @@ export class SqliteGammaStore {
       }
       return claims;
     });
+  }
+
+  /** A sibling can settle or cancel a claim before its adapter starts.
+   * A live reservation still owns its generation past lease expiry. */
+  ownsClaim(claim: OutboxClaim): boolean {
+    return !!this.#currentClaim.get(claim.instanceId, claim.attemptId, claim.claimGen, this.bootId, claim.kind);
   }
 
   /** Query all Active timers whose deadline is due at `now`. */
