@@ -33,9 +33,11 @@ function options(p,frame) {
   return choices;
 }
 
-export async function readTrial(p,fresh,dir,seed,loss,tag,index,gaps,menu) {
-  const {start,write,recovered} = seed;
-  const {read:known,inputs} = recovered.history;
+// A write can be repeated directly even when no receipt could be found.
+// Accept just a proposed prefix for that case. A lookup continuation
+// needs the exact earlier history and the same read arguments.
+export async function lossTrial(p,fresh,dir,seed,loss,lookup) {
+  const {start} = seed;
   const witness = {dbPath:join(dir,"worker.db"),states:[],reboots:[],reclaims:[]};
   const observed = [], machine = observingInputs(fresh.machine,observed);
   return scriptedRun({...fresh,machine},async run=>{
@@ -56,10 +58,14 @@ export async function readTrial(p,fresh,dir,seed,loss,tag,index,gaps,menu) {
     }
 
     for (const input of start.inputs) await step(input);
-    requireThat(same(trace,start.inputs) && same(run.state(),start.state) && frame.pending.length===1,"Different prefix");
+    requireThat(same(trace,start.inputs) && frame.pending.length===1,"Different prefix");
     const [first] = frame.pending;
+    requireThat(!first.readonly && p.machine.inputs.replies.has(first.kind+"::"+loss),"No matching write");
     const sent = await handoff(run,first,frame.now,1);
-    requireThat(same(sent.call,write) && same(run.calls,start.calls) && !write.readonly,"Different write history");
+    const write = sent.call;
+    checkCommands(run,expected,{queued:[]});
+    if (lookup) requireThat(same(run.state(),start.state) && same(write,seed.write) &&
+      same(run.calls,start.calls),"Different write history");
     const crash = loss==="UncertainCrash";
     const previous = run.store.bootId;
     await step(reply(write,loss,crash ? {attemptId:write.attemptId} : undefined));
@@ -76,11 +82,23 @@ export async function readTrial(p,fresh,dir,seed,loss,tag,index,gaps,menu) {
       return {row};
     }
     const [read] = frame.pending;
+    if (!lookup && read.readonly) return {row};
+    if (!read.readonly && read.safeUntilMs!==undefined && read.safeUntilMs<=frame.now) {
+      // Expiry must be produced by the real pump with no second handoff.
+      const n = run.calls.length;
+      await step(reply({...read,atMs:frame.now,claimGen:1},"Expired",{at:frame.now}));
+      if (run.calls.length!==n) throw new RequestMismatch("Expired request reached an adapter");
+      row.expired = read;
+      row.afterExpiry = observe();
+      return {row};
+    }
     const sentRead = await claim(read);
     if (!read.readonly) {
       row.instead = sentRead.call;
       return {row};
     }
+    const {tag,index,gaps,menu} = lookup;
+    const {read:known,inputs} = seed.recovered.history;
     requireThat(read.kind===known.kind && same(read.payload,known.payload),"Different first lookup");
     row.read = sentRead.call;
     await step(reply(row.read,tag));
@@ -151,7 +169,7 @@ export async function afterRead(compiler,file,e) {
             ++result.explored.runs;
             const dir = mkdtempSync(join(tmpdir(),"gamma-next-read-"));
             try {
-              const {row} = await readTrial(p,fresh,dir,seed,loss,tag,i,gaps,menu);
+              const {row} = await lossTrial(p,fresh,dir,seed,loss,{tag,index:i,gaps,menu});
               result.rows.push(row);
               if (!row.read) break answers;
             } catch (err) {

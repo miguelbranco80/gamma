@@ -39,6 +39,7 @@ import { parseArgs } from "node:util";
 import { requireThat, same } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
+import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { writeBatches } from "./model/write-batches.mjs";
@@ -277,6 +278,12 @@ async function review(files, recover) {
     }
   }
   if (!both && e.currentExecutions?.status==="sampled") {
+    const retries = await retryHandoffs(compiler,candidate,e.currentExecutions.program.digest,writes);
+    if (retries) e.retryHandoffs = retries;
+    if (retries?.status==="disagreement") {
+      report.error = retries.error;
+      return "failed";
+    }
     const follow = await afterRead(compiler,candidate,e);
     if (follow) e.afterRead = follow;
     if (follow?.status==="disagreement") {
@@ -377,7 +384,7 @@ async function review(files, recover) {
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.recoveryRequestLimits?.status === "unverified"
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
-      || e.afterRead?.status === "unverified" || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
+      || e.retryHandoffs?.status === "unverified" || e.afterRead?.status === "unverified" || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";

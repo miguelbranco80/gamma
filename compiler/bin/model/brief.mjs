@@ -7,6 +7,7 @@ import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
+import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
@@ -249,6 +250,7 @@ function notable(e,r,add) {
   for (const line of choiceShort(e.choices)) add(line);
   for (const line of recordShort(e.requestRecords)) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
+  for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);
   for (const line of afterReadShort(e.afterRead)) add(line);
   for (const line of scaleShort(e.scaling)) add(line);
   for (const line of textChoiceShort(e.textChoices)) add(line);
@@ -354,7 +356,7 @@ function issues(r,e,add) {
     else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
     else add("Declared checks · "+c.status);
   }
-  for (const x of [e.currentExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.afterLoss?.samples]) {
+  for (const x of [e.currentExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {
     if (!["unverified","failed","disagreement"].includes(x?.status)) continue;
     const message = x.error ?? x.disagreement?.error ?? x.failure?.message;
     if (message) add(message);

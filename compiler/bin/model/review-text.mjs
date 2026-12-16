@@ -15,6 +15,7 @@ import { textChoiceFull } from "./text-choice.mjs";
 import { scaleFull } from "./scale-law.mjs";
 import { recordFull } from "./request-record-text.mjs";
 import { choiceFull } from "./choice-law.mjs";
+import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadFull } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyFull } from "./empty-slots.mjs";
@@ -660,6 +661,7 @@ export function printReview(r, out) {
     printExchanges(e.currentExchanges);
     printIssueCutoffs(e.currentCutoffs);
     for (const line of receiptActionLines(e)) console.log("  "+line);
+    for (const line of retryLines(e.retryHandoffs,e.afterRead)) console.log("  "+line);
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of choiceFull(e.choices)) console.log("  "+line);

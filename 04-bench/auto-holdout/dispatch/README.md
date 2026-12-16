@@ -112,3 +112,21 @@ A single-file review of `9b1fde4` originally reached `Reserved` with a correct r
 [This test](../../automatic/answer-timer.test.mjs) uses the found history against both releases with both replies. It checks the actual adapter call on each run. The original enters `CheckWithPress` with a different order. The edited desk still reserves. Both reserve with a matching order. Another edit sends the ticket in place of the order. That one can also reach `Reserved` with two different order numbers. The example alone cannot tell which side of the exchange used the wrong value.
 
 Run `node --test 04-bench/automatic/answer-timer.test.mjs`. These are synthetic names and service replies. The search uses field names to prioritize examples. The [conditional equalities](../../automatic/README.md#does-this-reply-match-its-own-request) come from the program.
+
+## Did the desk book again?
+
+The original goes to `CheckWithPress` when the booking answer is lost. The edit `8000853` queues another booking. The [runner](../../automatic/retry-handoffs.test.mjs) can distinguish three histories after a first call at 10 seconds.
+
+| What the worker sees | Dispatch cutoff | What the adapter sees |
+| --- | ---: | --- |
+| Replacement at 10 seconds | 10.001 s | Another booking at 10 seconds |
+| Timeout at 13 seconds | 10.001 s | No second call. The retry expires |
+| Timeout at 13 seconds | 13.001 s | Another booking at 13 seconds |
+
+The first two histories start with identical inputs. The third is a fresh execution with later dates in the inputs. The event times stay fixed. Within each run the second booking has the same arguments as the first one and a new attempt number. The experiment leaves the effect of a second request up to the shop.
+
+```sh
+node --test 04-bench/automatic/retry-handoffs.test.mjs
+```
+
+[The replay](../../automatic/README.md#did-the-retry-reach-the-adapter) also tests the exact cutoff, a different order number in a retry and a change to request data between the generated decision and the store.

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
 import { edits } from "../auto-holdout/pocket/edits.mjs";
-import { afterRead,readTrial } from "../../compiler/bin/model/after-read.mjs";
+import { afterRead,lossTrial } from "../../compiler/bin/model/after-read.mjs";
 import { afterReadShort } from "../../compiler/bin/model/after-read-text.mjs";
 import { enforcedProgram } from "../../compiler/bin/model/compare-rules.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
@@ -134,5 +134,5 @@ test("a host that rewrites the second read cannot confirm a matching question",a
     if (event.kind!=="CheckAgain") return r;
     return {...r,outboxCmds:r.outboxCmds.map(c=>({...c,payload:{request:"wrong"}}))};
   }};
-  await assert.rejects(readTrial(p,fresh,dir,seed,"TimedOut","Missing",0,new Set(),{}),RequestMismatch);
+  await assert.rejects(lossTrial(p,fresh,dir,seed,"TimedOut",{tag:"Missing",index:0,gaps:new Set(),menu:{}}),RequestMismatch);
 });

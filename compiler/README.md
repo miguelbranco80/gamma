@@ -208,6 +208,8 @@ When [a service loop](../04-bench/automatic/README.md#which-loops-actually-repea
 
 [The same receipt on two paths](../04-bench/automatic/README.md#can-a-recovered-receipt-change-the-answer) can lead to different published answers. In `evidence.receiptPaths` a matched read follows a timeout, and the two runs have the same recorded write. A lookup can use [two fields inside a larger command](../04-bench/auto-holdout/radio/README.md#same-station-after-a-timeout) when the source proves both copies and the concrete values match. When available, a control shows which answer changed with one field. A difference is a question for the owner. A replay error leaves the check unverified.
 
+[Does a second write reach the adapter?](../04-bench/automatic/README.md#did-the-retry-reach-the-adapter) Single-file review can replay timeout and worker replacement even if the program never asks for a receipt. It records a second handoff separately from a request that expires in SQLite. See `evidence.retryHandoffs`.
+
 After a lookup, can the caller [ask again](../04-bench/automatic/README.md#can-the-caller-still-check-again)? Review can show `Missing → Unconfirmed` followed by `CheckAgain → Album.find → Found → Ready (final)`. It checks real SQLite handoffs against simulated service replies. A later receipt is tried only for the same operation and arguments. See `evidence.afterRead` for histories and bounds.
 
 A [recorded write](../04-bench/automatic/receipt-actions.test.mjs) can lead to a lookup on timeout and a terminal decision on restart, or vice versa. Both review formats can show the different actions even when a comparison of the two receipts is impossible. The two examples must agree through the write and its recording.

@@ -103,6 +103,19 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### Did the retry reach the adapter?
+
+A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.
+
+For each sampled isolated write, single-file review tries a worker replacement and a timeout. If the next write expires immediately, it can also try a new input with future dates in plain records extended by one timeout. It retains the event clock and validates the new inputs, actual claim, retirement and further call or expiry. See `evidence.retryHandoffs`. A second call does not establish a duplicate commit. A repeated payload may describe two different legitimate intentions.
+
+At most 48 runs, including up to 12 with different dates. The runner needs a single party, a real owner change on the crash path, one live write and no intervening steps. A fresh worker opens the same SQLite file. The adapters and clock are simulated. An empty search leaves other writes, later steps and other schedules open. A timed-out worker and a real process kill are separate experiments.
+
+```sh
+node --test 04-bench/automatic/retry-handoffs.test.mjs
+node 04-bench/automatic/reply-paths.mjs --retries "$out/reviews"
+```
+
 ### Can the caller still check again?
 
 Suppose a save times out. A lookup says `Missing`. Does that end the request? [Compare the two answers](../auto-holdout/pocket/README.md#when-a-record-is-missing). Single-file review tries the data-free answers to a lookup after both timeout and worker replacement. It reports the resulting state, whether it is final and what happens on a further caller action, timer or immediate request. If the worker sends another write instead, look for a second handoff. That shows what reached the adapter. Only the recipient can say what it committed.
