@@ -1,0 +1,297 @@
+//! Keep labels even when two actions have the same endpoints. Only one
+//! might answer a request, replace a timer, or consume a queued event.
+use super::{progress, Checked, Program, State, TlaOutput};
+use std::collections::{BTreeSet, VecDeque};
+
+#[derive(Debug)]
+pub(super) struct Step<'a> {
+    pub to: usize,
+    pub label: &'a str,
+    pub event: &'a str,
+    pub line: Option<usize>,
+    pub caller: bool,
+    pub entered: bool,
+    groups: Vec<usize>,
+}
+
+impl Step<'_> {
+    pub fn reply(&self) -> Option<&str> {
+        self.event.split_once("::").map(|(op, _)| op)
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Point {
+    pub tag: String,
+    pub label: String,
+    pub event: String,
+    pub line: Option<usize>,
+}
+
+#[derive(Debug)]
+pub(super) struct Example {
+    pub trace: Vec<Point>,
+    // Repeat the actions strictly after this snapshot, including the
+    // final action which returns to that exact snapshot.
+    pub cycle_start: Option<usize>,
+}
+
+#[derive(Debug)]
+pub(super) struct Finding {
+    pub tags: BTreeSet<String>,
+    pub example: Example,
+}
+
+// A step is identified by the node it leaves and its index in that row.
+type Edge = (usize, usize);
+
+pub(super) struct Graph<'a> {
+    pub states: Vec<&'a State>,
+    pub steps: Vec<Vec<Step<'a>>>,
+    pub(super) initial: usize,
+    order: Vec<usize>,
+    parents: Vec<Option<Edge>>,
+}
+
+impl<'a> Graph<'a> {
+    pub fn read(c: &'a Checked, p: &Program, m: &'a TlaOutput) -> Self {
+        let states: Vec<_> = c.graph.nodes.values().map(|n| &n.state).collect();
+        let callers: BTreeSet<_> = p.events.iter().map(|e| e.tag.as_str()).collect();
+        let mut steps: Vec<_> = states.iter().map(|_| Vec::new()).collect();
+        progress::labelled(p, m, &c.graph, &c.routes, |from, to, label, groups| {
+            let loc = m.locations.get(label);
+            let event = loc.map_or(label, |loc| loc.event.as_str());
+            steps[from].push(Step {
+                to,
+                label,
+                event,
+                line: loc.map(|l| l.line),
+                caller: !states[from].replay && callers.contains(event),
+                entered: c.routes.get(label).is_some_and(|r| r.entered),
+                groups,
+            });
+        });
+        let initial = c
+            .graph
+            .nodes
+            .keys()
+            .position(|k| k == &c.graph.initial)
+            .unwrap();
+        Self::new(states, steps, initial)
+    }
+
+    fn new(states: Vec<&'a State>, steps: Vec<Vec<Step<'a>>>, initial: usize) -> Self {
+        let mut order = vec![initial];
+        let mut parents = vec![None; states.len()];
+        let mut next = 0;
+        while let Some(&s) = order.get(next) {
+            next += 1;
+            for (i, e) in steps[s].iter().enumerate() {
+                if e.to != initial && parents[e.to].is_none() {
+                    parents[e.to] = Some((s, i));
+                    order.push(e.to);
+                }
+            }
+        }
+        Self {
+            states,
+            steps,
+            initial,
+            order,
+            parents,
+        }
+    }
+
+    fn path(mut at: usize, parents: &[Option<Edge>]) -> Vec<Edge> {
+        let mut path = vec![];
+        while let Some(edge) = parents[at] {
+            path.push(edge);
+            at = edge.0;
+        }
+        path.reverse();
+        path
+    }
+
+    pub(super) fn example(&self, at: usize, last: Option<usize>) -> Example {
+        let mut trace = vec![Point {
+            tag: self.states[self.initial].tag.clone(),
+            label: "Init".into(),
+            event: "Init".into(),
+            line: None,
+        }];
+        for (s, i) in Self::path(at, &self.parents)
+            .into_iter()
+            .chain(last.map(|i| (at, i)))
+        {
+            trace.push(self.point(s, i));
+        }
+        Example {
+            trace,
+            cycle_start: None,
+        }
+    }
+
+    pub(super) fn point(&self, s: usize, i: usize) -> Point {
+        let e = &self.steps[s][i];
+        Point {
+            tag: self.states[e.to].tag.clone(),
+            label: e.label.into(),
+            event: e.event.into(),
+            line: e.line,
+        }
+    }
+
+    // Existential reachability. This is distinct from eventual progress
+    // for every fair execution, and says nothing about elapsed time.
+    pub fn backward(&self, target: impl Fn(usize) -> bool) -> Vec<bool> {
+        let mut prev = vec![vec![]; self.states.len()];
+        for (s, row) in self.steps.iter().enumerate() {
+            for e in row {
+                prev[e.to].push(s);
+            }
+        }
+        let mut todo: Vec<_> = (0..self.states.len()).filter(|&s| target(s)).collect();
+        let mut reached = vec![false; self.states.len()];
+        while let Some(s) = todo.pop() {
+            if !reached[s] {
+                reached[s] = true;
+                todo.extend(&prev[s]);
+            }
+        }
+        reached
+    }
+
+    // Report all affected source tags and one shortest prefix.
+    pub fn nodes(&self, test: impl Fn(usize) -> bool) -> Option<Finding> {
+        self.find(|s| test(s).then_some(None))
+    }
+
+    pub fn edges(&self, test: impl Fn(&State, &Step) -> bool) -> Option<Finding> {
+        self.find(|s| {
+            self.steps[s]
+                .iter()
+                .position(|e| test(self.states[s], e))
+                .map(Some)
+        })
+    }
+
+    fn find(&self, test: impl Fn(usize) -> Option<Option<usize>>) -> Option<Finding> {
+        let mut found = None;
+        for &s in &self.order {
+            if let Some(last) = test(s) {
+                let f = found.get_or_insert_with(|| Finding {
+                    tags: BTreeSet::new(),
+                    example: self.example(s, last),
+                });
+                f.tags.insert(self.states[s].tag.clone());
+            }
+        }
+        found
+    }
+
+    /// Is there a fair infinite suffix confined to 'allowed', taking
+    /// only steps selected by 'keep'? The finite prefix is unrestricted.
+    pub fn forever(
+        &self,
+        allowed: impl Fn(usize) -> bool,
+        keep: impl Fn(&Step) -> bool,
+    ) -> Option<Finding> {
+        let allowed: Vec<_> = (0..self.states.len()).map(allowed).collect();
+        if !allowed.contains(&true) {
+            return None;
+        }
+        let mut net = progress::cycles::Graph::new(allowed.len());
+        for (s, row) in self.steps.iter().enumerate().filter(|(s, _)| allowed[*s]) {
+            for e in row {
+                net.observe(s, e.to, &e.groups, keep(e));
+            }
+        }
+        let mut inside = vec![false; allowed.len()];
+        let mut accepting = vec![];
+        for part in net.components(&allowed) {
+            for &s in &part {
+                inside[s] = true;
+            }
+            let fair = net.fair(&part, &inside);
+            for &s in &part {
+                inside[s] = false;
+            }
+            if fair {
+                accepting.push(part);
+            }
+        }
+        let mut component = vec![None; allowed.len()];
+        for (i, part) in accepting.iter().enumerate() {
+            for &s in part {
+                component[s] = Some(i);
+            }
+        }
+        let mut found = self.nodes(|s| component[s].is_some())?;
+        let start = *self.order.iter().find(|&&s| component[s].is_some())?;
+        let part = &accepting[component[start].unwrap()];
+        for &s in part {
+            inside[s] = true;
+        }
+        // A fair loop visits one disabling snapshot or one actual
+        // discharge for every obligation enabled at the loop entrance.
+        // All other obligations are disabled at the entrance itself.
+        let mut visits = BTreeSet::new();
+        for group in self.steps[start].iter().flat_map(|e| &e.groups) {
+            let visit = part.iter().find_map(|&s| {
+                let mut enabled = false;
+                for (i, e) in self.steps[s].iter().enumerate() {
+                    if e.groups.contains(group) {
+                        enabled = true;
+                        if inside[e.to] && keep(e) {
+                            return Some((s, Some(i)));
+                        }
+                    }
+                }
+                (!enabled).then_some((s, None))
+            });
+            visits.insert(visit.expect("fair component has a visit for every group"));
+        }
+        let trace = &mut found.example.trace;
+        let begin = trace.len() - 1;
+        found.example.cycle_start = Some(begin);
+        let mut at = start;
+        for (goal, edge) in visits.into_iter().chain([(start, None)]) {
+            if at != goal {
+                let mut queue = VecDeque::from([at]);
+                let mut parents = vec![None; inside.len()];
+                while let Some(s) = queue.pop_front() {
+                    if s == goal {
+                        break;
+                    }
+                    for (i, e) in self.steps[s].iter().enumerate() {
+                        if e.to != at && inside[e.to] && parents[e.to].is_none() && keep(e) {
+                            parents[e.to] = Some((s, i));
+                            queue.push_back(e.to);
+                        }
+                    }
+                }
+                assert!(parents[goal].is_some(), "component is strongly connected");
+                for (s, i) in Self::path(goal, &parents) {
+                    trace.push(self.point(s, i));
+                }
+                at = goal;
+            }
+            if let Some(i) = edge {
+                trace.push(self.point(at, i));
+                at = self.steps[at][i].to;
+            }
+        }
+        if trace.len() == begin + 1 {
+            trace.push(Point {
+                tag: self.states[start].tag.clone(),
+                label: "Stutter".into(),
+                event: "Stutter".into(),
+                line: None,
+            });
+        }
+        Some(found)
+    }
+}
+
+#[cfg(test)]
+mod tests;

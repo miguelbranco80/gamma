@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 struct Options {
     json: bool,
+    automatic: bool,
     out: Option<PathBuf>,
     policy: Option<String>,
     outcomes: Option<String>,
@@ -29,6 +30,7 @@ impl Options {
     fn parse(args: &[String]) -> Result<Self, String> {
         let mut opts = Self {
             json: false,
+            automatic: false,
             out: None,
             policy: None,
             outcomes: None,
@@ -44,6 +46,7 @@ impl Options {
             };
             match arg.as_str() {
                 "--json" => opts.json = true,
+                "--automatic" if !opts.automatic => opts.automatic = true,
                 "--out" if opts.out.is_none() => opts.out = Some(PathBuf::from(value()?)),
                 "--policy" if opts.policy.is_none() => opts.policy = Some(value()?.clone()),
                 "--outcomes" if opts.outcomes.is_none() => opts.outcomes = Some(value()?.clone()),
@@ -57,6 +60,9 @@ impl Options {
                 }
                 _ => return Err(format!("invalid verification option {arg}")),
             }
+        }
+        if opts.automatic && (opts.policy.is_some() || opts.outcomes.is_some() || !opts.required.is_empty() || !opts.windows.is_empty()) {
+            return Err("--automatic checks the machine alone".into());
         }
         Ok(opts)
     }
@@ -91,6 +97,7 @@ struct Report<'a> {
     fairness: Vec<String>,
     distinct: Option<usize>,
     coverage: Option<coverage::Coverage>,
+    automatic: Option<coverage::Automatic>,
     windows: Vec<coverage::Window>,
     projection: projection::Projection,
     trace: Vec<Trace>,
@@ -122,6 +129,13 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        let mut omitted = (0, 0);
+        if opts.automatic {
+            if let Some(contract) = program.contract.take() {
+                omitted.0 = contract.items.len();
+                omitted.1 = contract.items.iter().filter(|i| matches!(i, ContractItem::Enforce(_))).count();
+            }
+        }
         self.source = fs::read_to_string(path).map_err(|e| e.to_string())?;
         if let Some(file) = &opts.policy {
             self.diagnostics = Checker::check(&program);
@@ -197,7 +211,7 @@ impl Report<'_> {
                 return Ok(());
             }
         };
-        if self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none()
+        if !opts.automatic && self.claims.is_empty() && self.witnesses.is_empty() && opts.outcomes.is_none()
             && self.windows.is_empty() && self.agreements.is_empty() {
             self.issue(
                 "E0805",
@@ -314,8 +328,13 @@ impl Report<'_> {
                     self.diagnostics.push(Diagnostic { code: "E0822", line, message, help: None });
                 }
             }
+            if opts.automatic {
+                self.automatic = Some(checked.automatic(&program, &model, omitted));
+            }
             self.coverage = Some(checked.summary);
-            if self.diagnostics.is_empty() { self.status = "bounded"; }
+            if self.diagnostics.is_empty() {
+                self.status = if opts.automatic { "analyzed" } else { "bounded" };
+            }
         } else if let Some(message) = &outcome.failure {
             self.status = "counterexample";
             self.trace = outcome.trace(&model);
@@ -351,13 +370,14 @@ pub fn run(file: &str, args: &[String]) -> i32 {
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     // Use the reviewed companion by default. An explicit path is also
     // useful when testing a copy of the program against the same promise.
-    if opts.outcomes.is_none() {
+    if !opts.automatic && opts.outcomes.is_none() {
         let companion = Path::new(file).with_extension("outcomes.json");
         if !matches!(fs::symlink_metadata(&companion), Err(e) if e.kind() == std::io::ErrorKind::NotFound) {
             opts.outcomes = Some(companion.to_string_lossy().into_owned());
         }
     }
     let mut replay = format!("gamma verify {}", quote(file));
+    if opts.automatic { replay.push_str(" --automatic"); }
     if let Some(outcomes) = &opts.outcomes {
         replay.push_str(&format!(" --outcomes {}", quote(outcomes)));
     }
@@ -385,6 +405,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         fairness: vec![],
         distinct: None,
         coverage: None,
+        automatic: None,
         windows: opts.windows.clone(),
         projection: Default::default(),
         trace: vec![],
@@ -419,7 +440,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
     } else {
         report.print();
     }
-    if report.status == "bounded" {
+    if report.status == "bounded" || (opts.automatic && report.status == "analyzed") {
         0
     } else {
         1

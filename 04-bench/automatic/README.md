@@ -39,3 +39,17 @@ A second author prepared six applications with 40 inputs and 134 executed schedu
 - Execution traces SHA-256 `b0d1b23a0f9e6b2fe515a238410fb9e431a42577e8ffce108ce4f441ba42f730`
 
 Record the first attempted diagnosis by the compiler alone, later comparisons with an earlier version and the independent observations separately. A suggestion to inspect a reachable state counts as evidence only if the path explains the specific failure. Flagging every edit would catch both intentional changes too.
+
+## Inspection result
+
+Build the current compiler, install TLC as in [the guide](../../compiler/README.md#checking-a-contract), and use the archived `scratch` tree from above.
+
+```sh
+npm run build:compiler
+GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/inspect.mjs "$scratch/inspection"
+node --test 04-bench/automatic/progress.test.mjs
+```
+
+The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output includes one machine-readable report per program and an aggregate `inspection.json`. The first run with TLC 1.8.0 covered 425 snapshots, 1,271 eligible inputs and 1,445 labelled transitions. There were no control snapshots without some route to a terminal. **Thirteen programs could nevertheless stay active forever after new caller input stopped.** A loop of timeouts and replacement calls can do that. Six programs included waits for a caller. Five had guards left open by the abstraction.
+
+Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. These observations warrant different questions for the author. None establish that a payment happened.

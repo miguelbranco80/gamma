@@ -30,7 +30,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Record equality across copies (`2da34dd`).** A [compiled function](04-bench/verify-cli.test.mjs) comparing two identical addresses returned false because each input was decoded into a separate object. Check equality by value throughout the executable language.
 - [x] **Worker sends the wrong queued subject (`6c80ccc`).** A [saved command edit](journal/2026-12-14-missing-write.md) published the wrong channel before the caller's receipt check ran. [Two worker tests](journal/2026-12-14-the-next-caller.md) compare commands to the remaining assignments before commit and on dispatch.
 - [x] **Wrong target despite correct reply correlation (`47ab706`, `c03c868`).** The [cancellation probe](journal/2026-12-14-wrong-cancellation.md) leaves a remote compliance job running. [Runtime predicates](journal/2026-12-14-enforcing-the-subject.md) reject wrong jobs before commit and on saved commands. Unannotated code still needs a rule.
-- [x] **One release per reply.** [A single answer could close two jobs](journal/2026-12-16-one-answer-two-jobs.md). `E0210` rejects the second release on any path. `E0204` rejects a close on a missing or plain value.
+- [x] **One release per reply** (`5c17f13`). [A single answer could close two jobs](journal/2026-12-16-one-answer-two-jobs.md). `E0210` rejects the second release on any path. `E0204` rejects a close on a missing or plain value.
 - [ ] **Linear obligation identity & value preservation across steps:** `linear` checks type and count. It still matters *which* resource, request or amount an obligation authorizes — `cancel_child(task_id, task_id)` compiles and lets a wrong-child `Drained` close `r.child`, and `bank_payout(token, amount + 1)` compiles without matching `ApprovalToken`. Tie obligation identity directly to `send`/capabilities (opaque resource IDs, indexed/correlated handles, or runtime checks).
 - [x] **Expression type-checker (`E0110`):** `gamma check` now type-checks expressions (operators, field types, function calls, `if` conditions, `match` arms, `Result<T, E>`, `Option<T>`, and `RecordWith`) directly before codegen (`edcade9`, tested by `P2` in `04-bench/exp2-payout/`).
 - [x] **User-enum `match` exhaustiveness in `checker.rs`:** Enforced via `E0606` across both transition and expression `match` (tested by `G12`).
@@ -52,7 +52,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Learn from code without a handwritten claim.** [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. Keep missing claims fatal for normal verification. Add a distinct way to ask for derived information with explicit coverage and evidence.
+- [ ] **Terminal sends.** A transition issuing a request can currently enter a terminal state where no reply handler can run. SQLite can still dispatch the request after restart. The control model stays at the terminal. Reject this construction and keep optional notifications distinct.
+
+- [x] **Learn from code without a handwritten claim.** [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
 
 - [ ] **Does adding an owner policy preserve behavior on a new program?** The [five shipped policies](scripts/policy-graphs.mjs) have explicit maps back to the ordinary graphs. CI checks every history and outgoing choice in those models. The general CLI needs a mapping when an observation splits one action, changes which data is kept, or intentionally makes an open decision precise. A mistake shared by both translations can still pass.
 

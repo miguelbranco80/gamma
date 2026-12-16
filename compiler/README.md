@@ -17,6 +17,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **`gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
 - **[`gamma audit <outcomes.json> <history.json>`](#checking-an-archived-history)** compares observed commits and results with independently recorded authorizations.
+- **[`gamma verify <file.gamma> --automatic`](#inspecting-an-implementation)** looks for stalled work, retired requests, unused answers and timer changes with no assertions.
 - **[`gamma verify <file.gamma>`](#checking-a-contract)** runs TLC and relates its counterexample to Gamma source lines. A sibling `<file>.outcomes.json` also checks [argument copies, recipient commits and recovery](#checking-a-business-outcome).
 - **`gamma tla <file.gamma> <out_dir>`** — Emits `<Module>.tla` and `<Module>.cfg` from the shared decision tree (supporting both single-send and multi-send / `Option<linear>` machines) for TLC model checking and runtime trace validation.
 
@@ -300,6 +301,22 @@ A [named predicate](../QUICKSTART.md#enforcing-an-exchange) observes a send, emi
 The optional `from Port.call(first, second)` on a worker send binds the current queued item and optionally the remaining item as an `Option`. The compiler checks the local interface and selector types. The runtime looks up the batch in the same transaction. Direct transition tests that exercise such predicates supply a fourth argument to `protocol.decision`, the remaining queued prefix (`operation`, `head`, `tail`).
 
 A [negative control](../04-bench/verify-cli.test.mjs) changes a destination, passes TLC and fails execution before the first cancellation is queued. `gamma verify --json` separates [`runtimeChecks`](#checking-each-construction) from `claims`. Requiring an invariant with the same name still fails if the invariant is absent. Direct calls to a pure transition require the caller to run `protocol.decision(version, step, context)` separately.
+
+## Inspecting an implementation
+
+Build the compiler and install TLC as in [checking a contract](#checking-a-contract). Run from the root.
+
+```sh
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma --automatic
+compiler/bin/gamma verify 04-bench/exp5-publish/publish.gamma --automatic --json --out inspection
+node --test 04-bench/automatic/progress.test.mjs
+```
+
+`ANALYZED` (exit zero) means the inspection completed. It can report a loop or a lost event. A counterexample from TLC, a type error or incomplete exploration still fails. This mode omits the entire inline contract including runtime rules and fairness annotations. It ignores outcome companions. Use the regular command separately to check the owner's claims. Mixing the modes is an error.
+
+The [analysis](src/verify/coverage/automatic.rs) runs on the validated, labelled control graph. `report.automatic` distinguishes a caller wait from active work and a route to a terminal from reaching it on every fair run. It considers whether an attempt can be replaced, ignored or pending forever. It tracks rearmed and consumed timers, ignored replays and queued events left at a terminal. A path illustrates one reachable occurrence. `cycleStart` indexes the snapshot after which the remaining actions can repeat. `Stutter` means the environment never acts again. The tags in a finding cover at least one such snapshot per listed tag.
+
+The [assumptions and bounds](#assumptions-and-bounds) apply throughout. A local writer is allowed to stop answering. A remote timeout is an answer. A caller who repeatedly resets a timer can prevent it firing. Any open guard can admit an abstract path that a real input would never take. See the [22-program experiment](../04-bench/automatic/README.md) for examples.
 
 ## Checking a contract
 

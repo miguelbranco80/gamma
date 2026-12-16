@@ -1,6 +1,6 @@
 //! Independently evaluate source progress rules over the complete graph.
 //! Do not read the generated temporal formulas or list of fair actions.
-mod cycles;
+pub(super) mod cycles;
 use super::{claims::Claims, dot, Problem, State, TlaOutput};
 use crate::ast::{ContractItem, ExternalOp, Formula, Program};
 use crate::codegen_tla::{numbers::Update, Route};
@@ -22,6 +22,22 @@ fn network(
     routes: &BTreeMap<&str, &Route>,
 ) -> cycles::Graph {
     let mut net = cycles::Graph::new(graph.nodes.len());
+    labelled(p, m, graph, routes, |from, to, _, groups| {
+        net.observe(from, to, &groups, true);
+    });
+    net
+}
+
+// Group membership belongs to the original labelled edge. An analysis
+// restricting future steps must not silently assume the removed actions
+// were disabled. In particular a caller-free suffix still owes replies.
+pub(super) fn labelled<'a>(
+    p: &Program,
+    m: &TlaOutput,
+    graph: &dot::Graph<'a>,
+    routes: &BTreeMap<&str, &Route>,
+    mut observe: impl FnMut(usize, usize, &'a str, Vec<usize>),
+) {
     let indices: BTreeMap<_, _> = graph
         .nodes
         .keys()
@@ -107,21 +123,16 @@ fn network(
                     }
                 }
             }
-            let completed = groups.into_iter().map(|group| {
-                let next = ids.len();
-                *ids.entry(group).or_insert(next)
-            });
-            let dest = indices[to];
-            if i == dest {
-                for group in completed {
-                    net.retire(i, group);
-                }
-            } else {
-                net.step(i, dest, completed);
-            }
+            let completed = groups
+                .into_iter()
+                .map(|group| {
+                    let next = ids.len();
+                    *ids.entry(group).or_insert(next)
+                })
+                .collect();
+            observe(i, indices[to], label, completed);
         }
     }
-    net
 }
 
 // A ~> B is !F(A && !F B). Give each response two bits for these

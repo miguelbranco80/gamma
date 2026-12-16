@@ -106,7 +106,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -134,7 +134,8 @@ impl Report<'_> {
             optional(self.tlc.as_deref()),
             string(&self.replay),
             optional(self.control_status),
-            self.outcome_json.as_deref().unwrap_or("null")
+            self.outcome_json.as_deref().unwrap_or("null"),
+            self.automatic.as_ref().map_or_else(String::new, |a| format!(r#","automatic":{}"#, a.json()))
         )
     }
 
@@ -185,6 +186,7 @@ impl Report<'_> {
                 println!("  L{line} data choice left open  {}", self.snippet(*line).unwrap_or(""));
             }
         }
+        if let Some(report) = &self.automatic { report.print(); }
         for w in self.windows.iter().filter(|w| w.checked) {
             println!("  {}", w.summary());
         }

@@ -1,0 +1,225 @@
+//! Questions the machine itself can answer, with no owner-supplied
+//! claims. These are observations, not universal business requirements.
+//! A server may be intended to wait forever or never enter a terminal.
+mod graph;
+mod report;
+use super::{progress, Checked, Program, State, TlaOutput};
+use crate::ast::ExternalOp;
+use graph::{Finding, Graph};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Tags = BTreeSet<String>;
+type Evidence = Option<Finding>;
+
+struct Attempt {
+    local: bool,
+    handled: Tags,
+    ignored: Tags,
+    ignore: Evidence,
+    cancelled: Evidence,
+    replaced: Evidence,
+    retained: Evidence,
+}
+
+struct Timer {
+    event: String,
+    consumed: Evidence,
+    reset: Evidence,
+    postponed: Evidence,
+}
+
+struct Deferred {
+    replayed: Tags,
+    ignored: Evidence,
+    stranded: Evidence,
+    retained: Evidence,
+}
+
+pub(in crate::verify) struct Automatic {
+    omitted: (usize, usize),
+    open: bool,
+    terminals: Tags,
+    unreached: Tags,
+    active: usize,
+    waits: Tags,
+    ignored: BTreeMap<String, Tags>,
+    closed: Evidence,
+    no_terminal: Evidence,
+    busy: Evidence,
+    quiet: Evidence,
+    attempts: BTreeMap<String, Attempt>,
+    timers: BTreeMap<String, Timer>,
+    deferred: BTreeMap<String, Deferred>,
+}
+
+impl Checked<'_> {
+    pub(in crate::verify) fn automatic(&self, p: &Program, m: &TlaOutput, omitted: (usize, usize)) -> Automatic {
+        let g = Graph::read(self, p, m);
+        let states = &g.states;
+        let tags = |f: &dyn Fn(usize) -> bool| -> Tags {
+            states
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| f(*i))
+                .map(|(_, s)| s.tag.clone())
+                .collect()
+        };
+        let declared = p
+            .state_versions
+            .iter()
+            .filter(|v| v.version == p.version)
+            .flat_map(|v| &v.states);
+        let terminals: Tags = declared
+            .clone()
+            .filter(|s| s.is_terminal)
+            .map(|s| s.tag.clone())
+            .collect();
+        let reached = tags(&|_| true);
+        let unreached = declared
+            .filter(|s| !reached.contains(&s.tag))
+            .map(|s| s.tag.clone())
+            .collect();
+        let terminal = |i: usize| terminals.contains(&states[i].tag);
+        let can_finish = g.backward(terminal);
+        let can_leave =
+            g.backward(|i| g.steps[i].iter().any(|e| states[e.to].tag != states[i].tag));
+
+        let mut timers = BTreeMap::new();
+        let mut ignored = BTreeMap::new();
+        for h in &p.machine.as_ref().unwrap().handlers {
+            let name = &h.state_tag;
+            // Ignore of an ordinary caller has no graph edge. It is
+            // observable only after priority replay has finished.
+            if states.iter().any(|s| s.tag == *name && !s.replay) {
+                let inputs: Tags = h
+                    .ignores
+                    .iter()
+                    .filter(|(e, _)| p.events.iter().any(|v| v.tag == *e))
+                    .map(|(e, _)| e.clone())
+                    .collect();
+                if !inputs.is_empty() {
+                    ignored.insert(name.clone(), inputs);
+                }
+            }
+            let Some(t) = &h.timer else { continue };
+            let event = &t.event_name;
+            let armed = |s: &State| s.tag == *name && s.timer != Some(0);
+            if !states.iter().any(|s| armed(s)) {
+                continue;
+            }
+            timers.insert(
+                name.clone(),
+                Timer {
+                    event: event.clone(),
+                    consumed: g.edges(|s, e| armed(s) && e.event == event && !e.entered),
+                    reset: g.edges(|s, e| {
+                        armed(s) && e.event != event && e.entered && states[e.to].tag == *name
+                    }),
+                    postponed: g.forever(|i| armed(states[i]), |e| e.event != event),
+                },
+            );
+        }
+        // A deferred caller has no independent wake until replay is
+        // eligible. A cutoff observation alone is not scheduled work.
+        let active = |i: usize| {
+            let s = states[i];
+            !terminal(i)
+                && (s.replay
+                    || !s.pending.is_empty()
+                    || (s.timer != Some(0) && timers.contains_key(&s.tag)))
+        };
+        let mut attempts = BTreeMap::new();
+        for ext in &p.externals {
+            for item in &ext.ops {
+                let ExternalOp::Send { name, local, .. } = item else {
+                    continue;
+                };
+                let op = format!("{}.{name}", ext.name);
+                let pending = |s: &State| s.pending.contains(&op);
+                if !states.iter().any(|s| pending(s)) {
+                    continue;
+                }
+                let mut handled = Tags::new();
+                let mut ignored = Tags::new();
+                for e in g.steps.iter().flatten().filter(|e| e.reply() == Some(&op)) {
+                    if e.label.starts_with("IgnoreReply_") {
+                        ignored.insert(e.event.to_owned());
+                    } else {
+                        handled.insert(e.event.to_owned());
+                    }
+                }
+                // E0804 rejects overlapping names before export. Over a
+                // checked edge the *same attempt* survives exactly when
+                // neither its own reply nor an enter retires it.
+                attempts.insert(
+                    op.clone(),
+                    Attempt {
+                        local: *local,
+                        handled,
+                        ignored,
+                        ignore: g.edges(|_, e| {
+                            e.reply() == Some(&op) && e.label.starts_with("IgnoreReply_")
+                        }),
+                        cancelled: g.edges(|s, e| {
+                            pending(s)
+                                && e.entered
+                                && e.reply() != Some(&op)
+                                && !pending(states[e.to])
+                        }),
+                        replaced: g.edges(|s, e| {
+                            pending(s)
+                                && e.entered
+                                && e.reply() != Some(&op)
+                                && pending(states[e.to])
+                        }),
+                        retained: g.forever(
+                            |i| pending(states[i]),
+                            |e| !e.entered && e.reply() != Some(&op),
+                        ),
+                    },
+                );
+            }
+        }
+        let mut deferred = BTreeMap::new();
+        let items: BTreeSet<_> = states.iter().flat_map(|s| &s.queue).collect();
+        for event in items {
+            let replayed = tags(&|i| {
+                g.steps[i]
+                    .iter()
+                    .any(|e| e.event == event && e.label.starts_with("Replay_"))
+            });
+            // FIFO among equal events: infinite retention of one item
+            // implies a suffix with no further replay of that event.
+            // Appending a fresh copy cannot save an older occurrence.
+            deferred.insert(
+                event.clone(),
+                Deferred {
+                    replayed,
+                    ignored: g
+                        .edges(|_, e| e.event == event && e.label.starts_with("ReplayIgnore_")),
+                    stranded: g.nodes(|i| terminal(i) && states[i].queue.contains(event)),
+                    retained: g.forever(
+                        |i| !terminal(i) && states[i].queue.contains(event),
+                        |e| e.event != event || !e.label.starts_with("Replay"),
+                    ),
+                },
+            );
+        }
+        Automatic {
+            omitted,
+            open: !self.summary.open_guards.is_empty(),
+            unreached,
+            active: (0..states.len()).filter(|&i| active(i)).count(),
+            waits: tags(&|i| !terminal(i) && !active(i)),
+            ignored,
+            closed: g.nodes(|i| !terminal(i) && !can_leave[i]),
+            no_terminal: g.nodes(|i| !terminals.is_empty() && !can_finish[i]),
+            busy: g.forever(active, |_| true),
+            quiet: g.forever(active, |e| !e.caller),
+            attempts,
+            timers,
+            deferred,
+            terminals,
+        }
+    }
+}

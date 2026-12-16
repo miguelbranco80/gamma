@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
-pub(super) struct Graph {
+pub(in crate::verify::coverage) struct Graph {
     next: Vec<Vec<usize>>,
     prev: Vec<Vec<usize>>,
     // A changing successor or real retirement can satisfy a promise. Keep all
@@ -41,9 +41,25 @@ impl Graph {
         self.enabled[at].entry(group).or_default().insert(at);
     }
 
+    // A forbidden edge still enables its original fairness groups, but
+    // cannot discharge one on a path restricted to the remaining edges.
+    pub fn observe(&mut self, from: usize, to: usize, groups: &[usize], allowed: bool) {
+        if !allowed {
+            for &group in groups {
+                self.enabled[from].entry(group).or_default();
+            }
+        } else if from == to {
+            for &group in groups {
+                self.retire(from, group);
+            }
+        } else {
+            self.step(from, to, groups.iter().copied());
+        }
+    }
+
     // Iterative Kosaraju. Restrict the search to states consistent with
     // the current set of future facts, but retain full enabledness above.
-    fn components(&self, allowed: &[bool]) -> Vec<Vec<usize>> {
+    pub fn components(&self, allowed: &[bool]) -> Vec<Vec<usize>> {
         let mut visited = vec![false; allowed.len()];
         let mut order = Vec::new();
         for start in 0..allowed.len() {
@@ -90,7 +106,7 @@ impl Graph {
     // If some promise is continuously enabled throughout the component
     // and can only leave, no fair suffix can stay. Otherwise one closed
     // walk can visit every required edge and every disabling state.
-    fn fair(&self, part: &[usize], inside: &[bool]) -> bool {
+    pub fn fair(&self, part: &[usize], inside: &[bool]) -> bool {
         self.enabled[part[0]].keys().all(|group| {
             part.iter().any(|&s| {
                 self.enabled[s]

@@ -1,6 +1,7 @@
 //! Acceptance of a control model needs a successor for each eligible
 //! input, even if another label has the same successor. Start from the
 //! parsed interface, not the flattened branches, routes or fairness list.
+mod automatic;
 mod claims;
 mod dot;
 mod effects;
@@ -8,6 +9,7 @@ mod progress;
 mod windows;
 use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
 use crate::ast::{ExternalOp, Program};
+pub(super) use automatic::Automatic;
 pub(super) use dot::State;
 use std::collections::{BTreeMap, BTreeSet};
 pub(super) use windows::Window;

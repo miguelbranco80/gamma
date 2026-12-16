@@ -228,3 +228,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 
 160. [Start with a program and no claims](2026-12-16-verification-without-claims.md) measures what a new reader gets before writing an invariant.
 161. [One answer could close two jobs](2026-12-16-one-answer-two-jobs.md) records a type checker bug with an ordinary machine and two handles.
+162. [What is the program waiting for?](2026-12-16-waiting-for-what.md) separates a path to completion from inevitable completion in 22 programs.
