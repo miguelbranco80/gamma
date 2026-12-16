@@ -24,6 +24,8 @@ for (const [i, { file }] of samples.entries()) {
   // Derive source bounds without reading this graph or its answers.
   const induction = sourceFacts(gamma, join(out, file), join(out, archive));
   assert.equal(induction.status, "proved", file + " " + induction.error);
+  assert.equal(induction.outgoing.status, "analyzed", file + " " + induction.outgoing.error);
+  assert.equal(induction.outgoing.stats.truncated, 0);
   assert.equal(induction.evaluation.status, "analyzed", file + " " + induction.evaluation.error);
   writeFileSync(join(out, archive, "induction.json"), JSON.stringify(induction, null, 2) + "\n");
   const checks = await crosscheck(gamma, join(out, file), join(out, archive), undefined, induction);
@@ -52,7 +54,8 @@ for (const [i, { file }] of samples.entries()) {
   const theorems = requests.flatMap(r => r.proved).length;
   assert.equal(theorems, 2 * finite + unbounded);
   rows.push({ file, status, states, edges, finite, unbounded, theorems, archive, proof,
-    evaluations: induction.evaluation.counts,
+    evaluations: induction.evaluation.counts, outgoing: checks.explored.induction.outgoing,
+    fieldFacts: induction.outgoing.rows.flatMap(r => r.facts).length,
     direct, singleReply, comparisons: checks.explored.induction.comparisons,
     prerequisites: checks.explored.induction.prerequisites, proved: induction.stats.prerequisites.proved,
     decisions: checks.explored.decisions, values: checks.explored.values, copies: checks.explored.copies, answers: checks.explored.answers });
@@ -61,7 +64,7 @@ for (const [i, { file }] of samples.entries()) {
 const total = key => rows.reduce((n, row) => n + row[key], 0);
 const evaluations = Object.fromEntries(Object.keys(rows[0].evaluations).map(k =>
   [k, rows.reduce((n, row) => n + row.evaluations[k], 0)]));
-const totals = { evaluations, programs: rows.length, empty: rows.filter(r => !r.theorems).length,
+const totals = { evaluations, programs: rows.length, outgoing: total("outgoing"), fieldFacts: total("fieldFacts"), empty: rows.filter(r => !r.theorems).length,
   direct: total("direct"), singleReply: total("singleReply"), comparisons: total("comparisons"),
   prerequisites: total("prerequisites"), proved: total("proved"),
   states: total("states"), edges: total("edges"), finite: total("finite"), unbounded: total("unbounded"),

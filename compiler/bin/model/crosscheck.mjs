@@ -73,13 +73,15 @@ function detail(p, old, input) {
     // leaves it in place while looking for the first eligible item.
     if (event && event !== input.event && decision.deferred) return;
     const sends = decision.outboxCmds.map(c => c.kind);
+    const offset = commands.length;
     commands.push(...decision.outboxCmds);
     for (const t of decision.transfers ?? []) if (t.kind === "call") {
       sends.push(t.operation);
       commands.push({ kind: t.operation, payload: t.subject, local: true });
     }
     const handled = !!event && Object.hasOwn(p.machine.source.states[state].on, event.kind);
-    snapshots.push({ from: state ?? null, event, handled, entered: decision.entered, next: decision.nextState, sends });
+    snapshots.push({ from: state ?? null, event, handled, entered: decision.entered, next: decision.nextState, sends,
+      requests: commands.slice(offset) });
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });

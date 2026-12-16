@@ -1,5 +1,7 @@
 // Keep the new property separate from a concrete change or a sampled path.
 // In particular, losing a proof need not mean that the property is false.
+import { outgoingMessages, outgoingChanges } from "./outgoing-text.mjs";
+
 const stateField = k => k === "saved" || k.startsWith("saved.");
 const label = k => typeof k === "string" ? k.replace(/^saved\./, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
 const list = tags => tags.length < 2 ? tags.join("") : tags.slice(0, -1).join(", ") + " and " + tags.at(-1);
@@ -121,12 +123,15 @@ export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
   printSafety(r.evaluation, log);
-  const lines = messages(r), rules = selected(r);
-  if (!lines.length && !rules.length) return;
+  const lines = messages(r), rules = selected(r), sends = outgoingMessages(r.outgoing);
+  if (r.outgoing?.status === "unverified") log("  Outgoing equations unavailable.", r.outgoing.error);
+  if (r.outgoing?.stats?.truncated) log("  Some outgoing fields reached the comparison limit.");
+  if (!lines.length && !rules.length && !sends.length) return;
   log("  Proved on successful steps from a fresh start, using Z3");
   for (const l of lines.slice(0, 5)) log("    " + l);
+  for (const l of sends.slice(0, 2)) log("    " + l);
   for (const l of rules.slice(0, 3)) log("    " + l);
-  if (lines.length > 5 || rules.length > 3) log("    More proved facts in --json.");
+  if (lines.length > 5 || rules.length > 3 || sends.length > 2) log("    More proved facts in --json.");
 }
 
 function implies(g, f) {
@@ -188,7 +193,7 @@ export function inductionChanges(old, next) {
         text: "No longer proved that " + describe(f) });
     }
   }
-  return [...changes, ...compareRules(old, next, false)];
+  return [...changes, ...compareRules(old, next, false), ...outgoingChanges(old.outgoing, next.outgoing)];
 }
 
 // A stricter threshold can also be a regression. Keep new proofs separate

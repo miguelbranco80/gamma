@@ -253,6 +253,7 @@ function printChange(c, guarded) {
 function printChanges(r) {
   if (!r.changes.length) return;
   const priority = x => x.basis === "declaration" ? 0 : x.kind === "request-bound" ? 1 :
+    x.kind === "outgoing" && (x.fact.plus || x.fact.divisor || x.fact.factor) ? 1 :
     x.basis === "model" ? 3 : 2;
   const rows = r.changes.toSorted((a,b) => priority(a) - priority(b));
   console.log("  Changes in declarations, source or model facts");

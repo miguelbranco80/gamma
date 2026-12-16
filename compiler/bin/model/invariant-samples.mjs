@@ -6,6 +6,8 @@ export function observed(vars, field) {
   if (typeof field !== "string") return field;
   if (field.startsWith("queued(") || field.startsWith("handled(")) return vars.counts.get(field) ?? 0;
   const [role, ...path] = field.split(".");
+  // A local request passes its sole argument as the subject.
+  if (role === "sent" && vars.local) path.shift();
   return path.reduce((x, k) => Object.hasOwn(x ?? {}, wireKey(k)) ? x[wireKey(k)] : undefined, vars[role]);
 }
 
@@ -17,13 +19,22 @@ export function inspectFact(vars, fact) {
     const other = observed(vars, fact.plus);
     if ([left, other, right].every(Number.isSafeInteger)) {
       const total = BigInt(left) + BigInt(other);
-      if (op === ">=" && total >= BigInt(right) || op === "<=" && total <= BigInt(right)) return;
+      if (op === ">=" && total >= BigInt(right) || op === "<=" && total <= BigInt(right) ||
+          op === "==" && total === BigInt(right)) return;
     }
     return { fact, left, other, right };
   }
-  const y = shift ? right + shift : right;
-  const holds = { "==": left === y, "!=": left !== y, "<=": left <= y, ">=": left >= y,
-    "<": left < y, ">": left > y, "or": left || y, "orNot": !left || !y };
+  if (fact.factor || fact.divisor || shift) {
+    if (Number.isSafeInteger(left) && Number.isSafeInteger(right)) {
+      const y = BigInt(right);
+      const expected = fact.factor ? y * BigInt(fact.factor) :
+        fact.divisor ? y / BigInt(fact.divisor) : y + BigInt(shift);
+      if (op === "==" && BigInt(left) === expected) return;
+    }
+    return { fact, left, right };
+  }
+  const holds = { "==": left === right, "!=": left !== right, "<=": left <= right, ">=": left >= right,
+    "<": left < right, ">": left > right, "or": left || right, "orNot": !left || !right };
   if (!Object.hasOwn(holds, op) || !holds[op]) return { fact, left, right };
 }
 
@@ -37,12 +48,13 @@ export function invariantAudit(proof, stats) {
     return n === undefined ? [] : [{ a: "queued(" + r.operation + ")", op: "<=", b: n }];
   });
   const rules = Map.groupBy(proof.prerequisites ?? [], r => r.from);
-  const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0 };
+  const outgoing = Map.groupBy(proof.outgoing?.rows ?? [], r => r.operation);
+  const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0, outgoing: 0 };
   return (step, previous) => {
     const counts = new Map(previous?.counts);
     const increment = k => counts.set(k, (counts.get(k) ?? 0) + 1);
     let before = step.previous;
-    for (const { from, event, handled, entered, next, sends } of step.snapshots) {
+    for (const { from, event, handled, entered, next, sends, requests } of step.snapshots) {
       const prior = { start: step.frame.context, saved: before?.value, input: event?.payload, init: step.init, now: step.frame.now };
       for (const rule of rules.get(from) ?? []) {
         if (rule.event !== (event?.kind ?? null)) continue;
@@ -53,6 +65,16 @@ export function invariantAudit(proof, stats) {
           const miss = inspectFact(prior, fact);
           if (miss) return { miss: { ...problem, ...miss } };
           sampled.prerequisites++;
+        }
+      }
+      for (const { kind, payload, local } of requests) for (const row of outgoing.get(kind) ?? []) {
+        if (row.scope !== "operation" && (row.from !== from || row.event !== (event?.kind ?? null))) continue;
+        const vars = { ...prior, sent: payload, local };
+        for (const fact of row.facts) {
+          const miss = inspectFact(vars, fact);
+          if (miss) return { miss: { check: "induction", reason: "Execution refutes an outgoing equation",
+            from, event: event?.kind ?? null, target: kind, ...miss } };
+          sampled.outgoing++;
         }
       }
       before = next;

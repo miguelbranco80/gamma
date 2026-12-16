@@ -95,7 +95,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [x] **A different contract can accompany the same executable.** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.
+- [ ] **From queue to dispatch.** [Inferred outgoing equations](04-bench/automatic/outgoing.test.mjs) apply at successful decisions. A well-typed change to net in a stored order can still break conservation on delivery. A program that consistently computes another fee can still conserve the total.
+
+- [x] **A different contract can accompany the same executable (`b229a5b`).** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.
 
 - [ ] **A lost bound needs a concrete example.** Resetting `attempts` to one loses the [five-request proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps). The [report](compiler/bin/model/induction-text.mjs) (`1c33de9`) highlights it, but the general comparison can run out of samples before the sixth request.
 

@@ -315,6 +315,24 @@ In [Submission](../auto-holdout/fresh/conference/app.gamma), the explicit minimu
 
 `New proof` and `Lost proof` describe what the comparison can establish. No rule is a sufficient condition. Another event can reach the same state differently. For example, an [appointment](../exp6-first-use/appointments/main.gamma) needs an expired deadline to reach `NoShow` on `CheckIn`. Its alarm handler has no such comparison. If an alternative is unknown the verifier can lose a useful fact even for an equivalent program.
 
+### What did we actually send?
+
+Run this with Z3 on PATH.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma --out "$out/order"
+z3 "$out/order/current/induction.smt2"
+z3 "$out/order/current/outgoing.smt2"
+node --test 04-bench/automatic/outgoing.test.mjs
+```
+
+Expect `sat`, `unsat` and `unsat`. In [payout v2](../exp4-payments/payout-v2.gamma), the approval request, bank post, lookup and local record agree on operation, payee, currency and gross. The fee plus net equals starting gross, and the fee is gross divided by 100 with truncation toward zero. The inference needs no separate assertion of either equation. Changing the divisor to 200 preserves the sum and changes the fee rule. On 347 the [actual task and Writer](outgoing.test.mjs) produced a fee of one and net of 346 instead of three and 344.
+
+The [inference pass](../../compiler/bin/model/outgoing-facts.mjs) checks every occurrence of an operation, including simultaneous sends and sends inside conditional borrows. It can prove a relation restricted to one state and event. An operation-wide claim must hold wherever the operation is queued. Untranslated fields stay unknown. The results apply to successful decisions, and mathematical sums need not fit in a machine integer. Check `currentInduction.outgoing.contexts` for missing field expressions and `stats.truncated` for search limits.
+
+Across 22 stripped programs we found 208 equations in 16 programs, counting separately by scope. Of 130 handler and operation combinations, 29 had at least one missing scalar term. An [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 145,912 actual field values or equations without a mismatch. In a separate test an altered SQLite row produced a different net at dispatch. The request proof covers what the program queued. An authorization service and a bank could still interpret that order differently.
+
 ## How many different requests can reach one recipient?
 
 Run `node --test 04-bench/automatic/recipient.test.mjs`. On the stripped corpus, [the analysis](../../compiler/src/verify/coverage/automatic/recipient.rs) found an upper bound of one distinct payload for 21 of 22 remote write methods across the programs. Seven bounds improved on the queue count alone. The Indexer's `Repository.apply` still had no finite limit. This observation concerns each fresh instance separately, within the existing bounded model. It allows a wrong constant to be repeated forever.
