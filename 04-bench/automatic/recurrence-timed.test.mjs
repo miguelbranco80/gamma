@@ -75,6 +75,8 @@ test("review reaches a real caller cancellation, a timeout and two fresh receipt
     [[1,"Lapsed",90000,"Cancelled"],[2,"Recheck",40000,"Fired"],[3,"Recheck",70000,"Fired"]]);
   assert.match(brief(report),/Twice in SQLite · Pool.receipt::Pending, Recheck over 30s per turn/);
   assert.match(brief(report),/can keep repeating if/);
+  assert.match(brief(report),/minimum ≤ Pool.move.load.units ≤ start.order.maximum · multiple of 6/);
+  assert.match(brief(report),/last handled Pool.stock::Counted.crates − 8\./);
   const move = r.trace[4].request;
   assert.deepEqual([move.atMs,move.timeoutMs,move.safeUntilMs],[0,10000,90000]);
   assert.deepEqual([6,8].map(i=>r.trace[i].input.timerId),[2,3]);

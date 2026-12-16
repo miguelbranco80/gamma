@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { same,wireKey } from "./load.mjs";
 
@@ -35,6 +36,10 @@ function comparison(r,e,add) {
       add("Before · "+d.before.message);
       add("After · "+d.after.message);
     }
+  }
+  if (r.status==="changed" && e.currentInduction?.status==="proved" && e.previousInduction?.status==="proved") {
+    const changed = r.changes?.filter(c=>c.kind==="request-limit").map(shortLimitChange).find(Boolean);
+    if (changed) add(changed);
   }
   const guard = e.guardHistories?.witnesses?.[0], saved = e.validatorHistories?.witnesses?.[0];
   if (guard) {
@@ -197,6 +202,7 @@ function notable(e,r,add) {
   }
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
+  for (const line of shortRequestLimits(e.currentInduction)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
   terminal(e,add);

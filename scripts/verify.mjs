@@ -504,6 +504,7 @@ try {
     }
     gate("Locker lookup during a delayed opening", process.execPath, "--test", "04-bench/auto-holdout/field/pickup/keyed.test.mjs");
     gate("Direct and recovered cue comparisons", process.execPath, "--test", "04-bench/auto-holdout/radio/reply-guards.test.mjs");
+    gate("Radio cue limits across the input ranges", process.execPath, "04-bench/automatic/request-limit-radio.mjs");
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
     gate("Radio refactor equivalence", process.execPath, "04-bench/auto-holdout/radio/refine.mjs", path.join(out, "radio"));
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");

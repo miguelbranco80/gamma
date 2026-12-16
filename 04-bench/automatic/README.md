@@ -973,6 +973,8 @@ The [history proof](../../compiler/bin/model/limit-history.mjs) introduces varia
 
 Across 22 stripped programs, seven sent numbers. Three supplied 17 facts. Sixteen in the two payment versions overlap existing equations. The remaining one says a transfer sends at most its gross amount. Across ten additional programs, four sent numbers. The depot and radio programs supplied seven facts, including a cue duration five to eight seconds shorter than the available window. The [counter](request-limit-corpus.mjs) also accepts `--json`. These are overlapping families. A missing bound leaves that question open.
 
+Run `node 04-bench/automatic/request-limit-radio.mjs` to [check the interval on a whole input range](../auto-holdout/radio/README.md#how-long-can-the-cue-be). `gamma review --brief` also shows up to two lines for a request with newly inferred limits. A comparison with different behavior can show both margins alongside the observed change. The inferred limits need not be tight.
+
 ### Did we lose a limit in the edit?
 
 Run `node --test 04-bench/automatic/request-limit-comparison.test.mjs 04-bench/automatic/request-limits.test.mjs`. [The comparison](../../compiler/bin/model/request-limit-text.mjs) looks for a corresponding result at least as strong, including a stronger multiple or exact equation. A missing literal may only mean that the new source suggests a different set of questions. Gamma can try the earlier margin or factor again on the new code. Check `rechecked-request-history.smt2` and `rechecked-request-limits.smt2` under `current` when the retry succeeds. Only the question transfers. The current code has to justify the answer.

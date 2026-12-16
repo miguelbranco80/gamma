@@ -88,3 +88,9 @@ Run `node --test 04-bench/automatic/receipt-fields.test.mjs` with the tools abov
 Across 17 programs there were 36 SQLite executions in 18 pairs. Only the rival edit gave two different answers for the same cue. A receipt with the track unchanged and a different station showed “Check the console” immediately and “Queued” after lookup. Restoring the station led to “Queued” in both runs. The [separate tests](reply-guards.test.mjs) exercise 32 variants on both paths for each of two programs.
 
 The wrong-key edit is a control. A lookup of the track instead of the slot can receive the right hypothetical receipt and still report success. Check `evidence.receiptPaths.samples[0].matching` in `review --json`. The lookup field `slot` came from `cue.track`. A real console can return a completely different response.
+
+## How long can the cue be?
+
+Run `compiler/bin/gamma review 04-bench/auto-holdout/radio/app.gamma --brief` with the [verification tools](../../../scripts/README.md#tools). A cue sent to playout is at least five and at most eight seconds shorter than the break. [This follows from the decisions](../../automatic/README.md#how-much-can-we-send). The station's policy determines whether those margins are acceptable.
+
+For a separate finite check, run `node 04-bench/automatic/request-limit-radio.mjs`. For one clean licensed offer, a fixed clock, every declared window and cut length and both fade settings, 4,290 of 514,800 combinations queued a cue. Of these, 572 reached the shortest permitted duration and 2,574 the longest. Every window reached all four durations. This uses the generated validator and decisions. Multiple offers, network timing and real playback remain outside this sweep.

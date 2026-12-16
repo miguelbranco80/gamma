@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join,resolve } from "node:path";
 import { test } from "node:test";
+import { shortRequestLimits,shortLimitChange } from "../../compiler/bin/model/request-limit-text.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { inductionChanges } from "../../compiler/bin/model/induction-text.mjs";
 import { sourceFacts, recheckRequestLimits } from "../../compiler/bin/model/induction.mjs";
 import { invoke } from "./bare.mjs";
@@ -43,6 +45,11 @@ test("check implications in both directions and distinguish an inference gap fro
   assert.equal(loss.fact.shift,-8);
   assert.equal(loss.replacement.shift,-5);
   assert.equal(loss.basis,"source");
+  assert.match(shortRequestLimits(original).join(" "),/Mill.price.size.*multiple of 6/);
+  assert.deepEqual(shortRequestLimits({ ...original,status:"contradicted" }),[]);
+  assert.match(shortLimitChange(loss),/minus 8 before, minus 5 now/);
+  assert.equal(shortLimitChange({ ...loss,subject:"X".repeat(120) }),undefined);
+  assert.equal(shortLimitChange({ ...loss,replacement:undefined }),undefined);
   assert.deepEqual(compare(lower,original),[]);
   const file = join(dir,"changed.gamma");
   assert.deepEqual(recheckRequestLimits(gamma,file,lower.digest,[loss]).rows,[]);
@@ -68,6 +75,7 @@ test("check implications in both directions and distinguish an inference gap fro
   const report = JSON.parse(readFileSync(join(dir,"report/report.json")));
   assert.equal(report.status,"preserved");
   assert.equal(report.evidence.proof.status,"proved");
+  assert.doesNotMatch(brief(report),/minus 8 before/);
   assert.ok(!report.changes.some(c => c.kind === "request-limit"));
   // The retry has to discharge the precise old target. Neither its
   // previous certificate nor a passing caller sample is a premise.

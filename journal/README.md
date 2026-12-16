@@ -440,3 +440,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 371. [What did the code say about how many crates to move?](2026-12-16-crates-from-decisions.md) five limits on each move and two limits on a radio cue follow from ordinary code.
 372. [A reading from before the crash](2026-12-16-reading-before-restart.md) reconstruct the same measurement history separately for each resumed execution.
 373. [Carry the question across an edit](2026-12-16-recheck-the-old-margin.md) retrying an earlier constant keeps a harmless rewrite distinct from losing three crates of reserve.
+374. [Can a reviewer see the margin?](2026-12-16-short-report-margins.md) the short report now shows a proved request limit and a separate sweep checks the radio interval.

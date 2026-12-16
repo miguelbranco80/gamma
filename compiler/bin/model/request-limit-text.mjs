@@ -24,7 +24,8 @@ function describe(field, facts) {
   const lower = bounds.find(f => f.op === ">="), upper = bounds.find(f => f.op === "<=");
   if (lower && upper) {
     parts.unshift(bound(lower) + " ≤ " + field + " ≤ " + bound(upper));
-  } else parts.unshift(field);
+  } else if (bounds.length) parts.unshift(single(field,bounds.shift()));
+  else parts.unshift(field);
   for (const f of bounds) {
     if (lower && upper && (f === lower || f === upper)) continue;
     parts.push((f.op === "<=" ? "≤ " : "≥ ") + bound(f));
@@ -32,15 +33,19 @@ function describe(field, facts) {
   return parts.join(" · ");
 }
 
-export function requestLimitMessages(result, outgoing) {
-  const lines = [];
+function visible(result, outgoing) {
+  const rows = [];
   for (const row of result?.rows ?? []) {
     const equations = (outgoing?.rows ?? []).filter(e => e.operation === row.operation &&
       e.scope === "operation").flatMap(e => e.facts);
     const remaining = row.facts.filter(f => !repeated(row,f,equations));
-    if (remaining.length) lines.push(row.operation + " · " + describe(row.field,remaining));
+    if (remaining.length) rows.push({...row,facts:remaining});
   }
-  return lines;
+  return rows;
+}
+
+export function requestLimitMessages(result, outgoing) {
+  return visible(result,outgoing).map(r=>r.operation+" · "+describe(r.field,r.facts));
 }
 
 const covers = (prior, next) => {
@@ -83,4 +88,37 @@ export function requestLimitChanges(before, after) {
     }
   }
   return changes;
+}
+
+// Never cut a margin off the end of a bound in the short report.
+export function shortRequestLimits(proof) {
+  if (proof?.status!=="proved" || proof.requestLimits?.status!=="proved") return [];
+  const rows = visible(proof.requestLimits,proof.outgoing).sort((a,b)=>
+    Number(b.kind==="write")-Number(a.kind==="write") || b.facts.length-a.facts.length);
+  const lines = [];
+  for (const {operation,field,facts} of rows) {
+    const name = operation+"."+field.replace(/^sent\./,"");
+    for (const group of [facts.filter(f=>!f.event),facts.filter(f=>f.event)]) {
+      if (!group.length) continue;
+      const line = "Proved · "+describe(name,group)+".";
+      if (line.length<=126) lines.push(line);
+      else for (const f of group) {
+        const short = "Proved · "+single(name,f)+".";
+        if (short.length<=126) lines.push(short);
+      }
+    }
+    if (lines.length) break;
+  }
+  return lines.slice(0,2);
+}
+
+export function shortLimitChange(change) {
+  if (!change.replacement) return;
+  const {subject,field,replacement,fact} = change, name = subject+"."+field.replace(/^sent\./,"");
+  const margin = f=>f.shift<0 ? "minus "+(-f.shift) : f.shift>0 ? "plus "+f.shift : "plus 0";
+  const line = fact.op==="multipleOf" ?
+    "Proved multiples for "+name+" · "+fact.factor+" before, "+replacement.factor+" now." :
+    "Proved · "+name+" "+(fact.op==="<=" ? "≤ " : "≥ ")+bound({...fact,shift:0})+
+      " "+margin(fact)+" before, "+margin(replacement)+" now.";
+  if (line.length<=126) return line;
 }
