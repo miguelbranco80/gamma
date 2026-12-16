@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
+import { holdOriginal } from "./delayed-write.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { alternatives, inspect } from "./value-probe.mjs";
 import { accepts, distinct, examples, hints } from "./sample-values.mjs";
@@ -108,6 +109,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   const rows = p.writer ? [...tables, "local_binding", "local_calls"] : tables;
   const dbPath = name => dir ? join(dir, name + ".sqlite") : ":memory:";
   const peer = recipient(dbPath("peer"));
+  const held = p.writer ? undefined : holdOriginal(restart, peer, machineDigest);
   const trace = [], checks = [];
   const last = new Map([[id, restart?.saved.state.tag]]);
   for (const row of restart?.saved.local ?? []) if (row.batch) last.set(row.batch, row.writer.state.tag);
@@ -164,6 +166,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event] };
       round.calls.push({ choices, reply, event, claim, at });
       hit?.(readonly ? "read-in-flight" : "before-write", at);
+      held?.observe(claim, reply, trace.length);
       const repeat = !readonly && peer.accept(claim);
       const sent = { ...scope(instanceId), atMs: now, send: kind, payload, attemptId, claimGen, readonly, repeat };
       trace.push(sent);
@@ -343,7 +346,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
 
   function snapshot() { return { saved: saved(), machineDigest: machineDigest(), fingerprint: fingerprint(), now, trace }; }
   return {
-    start, actions, apply, snapshot, saved, checks, trace,
+    start, actions, apply, snapshot, saved, checks, trace, held,
     // Independent control on a disposable branch. Never give the program
     // credit or blame for a copy made by the transport.
     transportCopy() {

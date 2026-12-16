@@ -320,3 +320,11 @@ The two payment releases use one Writer. Starting from the Writer selects the la
 The [controls](recovery.test.mjs) also run with the shipped rules enabled. After a bank records a full payout, kill the worker before its answer. Reopening generates `UncertainCrash`. If the lookup times out, the retry timer leads to an identical request. The ordinary recipient records it twice. The unique table records it once. No inaccurate lookup reply is needed. With the file archiver, the repeated publication instead needs the synthetic `Absent` answer. That case does depend on whether the recipient can give that answer after the first commit.
 
 The smaller introductory payout stops after a missing lookup. Editing it to send again produces the second record. A separate database change lets a stale reply settle a newer generation of the same read. The test must fail on that change. A deliberately copied transport request is recorded separately in every case.
+
+### A truthful missing receipt
+
+Run `node --test 04-bench/automatic/delayed-write.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [scheduler](../../compiler/bin/model/delayed-write.mjs) keeps a single interrupted command in transit through restart. It delivers that original exactly once after a read of the same service and a later stop. A new write can get there before the first. The old results before the delivery remain in `outcome.writes`.
+
+Across the 22 stripped programs, this produced 15 schedules in six. The scheduler, full payout and file archive each sent a second write first. The generated replies are hypothetical. A [control on the demo worker](delayed-write.test.mjs) instead saves the first debit as a message, kills the process, runs the demo's own SQL lookup and finally delivers the original. The lookup truthfully returned `Missing`. Stopping for review left one late debit. Retrying produced two debits. Retrying with a unique order constraint left one.
+
+The service in this experiment accepts late commands. Deduplication by the whole payload and a unique index on one field answer different questions. The file archive control changes a field and defeats exact deduplication. The search excludes local peers and needs a payload-free read answer and no earlier record for that service.

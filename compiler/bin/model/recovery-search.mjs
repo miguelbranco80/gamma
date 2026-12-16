@@ -119,8 +119,12 @@ async function recover(p, root, restart, gaps) {
         : seen.has(key) ? "similar frame"
         : path.length === bounds.recoveryDepth ? "depth limit" : undefined;
       seen.add(key);
-      if (reason) outcomes.push({ reason, trace: run.trace, ...saved });
-      else for (const a of actions) queue.push([...path, a]);
+      if (reason) {
+        const outcome = { reason, trace: run.trace, ...saved };
+        const late = run.held?.finish(outcome);
+        if (late) outcome.delayedOriginal = late;
+        outcomes.push(outcome);
+      } else for (const a of actions) queue.push([...path, a]);
       if (!path.length && restart.cut === "after-write") transportCopy = run.transportCopy();
     } finally { run.close(); }
   }

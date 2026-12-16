@@ -42,6 +42,8 @@ if (report.cases?.some(c => c.interrupted)) {
   report.limits.push(
     "Ordinary recipients record every write. Exact deduplication stores one row per operation and payload.",
     "Replies are hypothetical and independent of the records. A repeated write may be intentional.",
+    "Delayed delivery samples require one in-flight write and a payload-free read answer on that service. No local peers. No meaning is assigned to the answer or request key.",
+    "The original arrives after completion or after a second write leaves the caller waiting. The recipient applies no deadline.",
   );
 }
 const data = JSON.stringify(report, null, 2);

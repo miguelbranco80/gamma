@@ -272,12 +272,14 @@ Use Node 24 with SQLite and a system supporting `SIGKILL`. Build the compiler fi
 compiler/bin/gamma recover 04-bench/exp2-payout/intro/payout.gamma
 compiler/bin/gamma recover 04-bench/exp6-first-use/files/main.gamma --out restart-samples
 compiler/bin/gamma recover 04-bench/exp4-payments/writer.gamma --peer 04-bench/exp4-payments/payout.gamma
-node --test 04-bench/automatic/recovery.test.mjs
+node --test 04-bench/automatic/recovery.test.mjs 04-bench/automatic/delayed-write.test.mjs
 ```
 
 [Discovery](bin/model/recovery-search.mjs) generates inputs from the wire types, runs the SQLite interpreter and samples caller, timer and reply sequences. Failed scalar equalities can suggest other input values. The selected [child processes](bin/model/recover-worker.mjs) compile again without that probe and run in disposable directories. They stop inside an input transaction or at a selected point before or after a commit. Reopening the files checks the saved rows, then drives the normal recovery pump and tries stale or duplicate deliveries. Generated enforcement stays active. No application adapter runs.
 
 `SAMPLED` means those restarts completed. `programRepeats` points to repeated **operation and payload** pairs on one instance. The [recipient experiment](bin/model/recovery.mjs) keeps two counts in a separate SQLite file. One table accepts each write and the other remembers exact requests. A forced extra transport delivery is separate from a repeat requested by the program. The generated reply is independent of those records. Neither count establishes what a real bank or object store would do.
+
+In [a separate schedule](bin/model/delayed-write.mjs), the interrupted request stays in transit. A later read of the same service occurs with an empty recipient log. After a payload-free answer and completion, or a second write followed by a wait, the original arrives once. `cases[].recovery.outcomes[].delayedOriginal` holds the log at read time and after arrival. The service accepts late arrivals without a deadline. A reply tag alone cannot establish what a provider promised. The [demo control](../04-bench/automatic/delayed-write.test.mjs) also tests an actual SQL lookup.
 
 For a local port the [peer selector](bin/model/recover-local.mjs) looks at up to 16 adjacent regular `.gamma` files, matching both the operation and the full interface. Use `--peer` to select a particular counterpart. For several releases of the same peer the latest version is selected and the others appear in `gaps`. Ambiguous programs or tied versions need an explicit choice. Use trusted source directories. A machine with no local port needs no sibling scan.
 

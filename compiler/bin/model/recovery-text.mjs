@@ -1,3 +1,4 @@
+import { printDelayed } from "./delayed-write.mjs";
 import { same } from "./load.mjs";
 
 function showOutcome(outcome) {
@@ -101,6 +102,7 @@ export function describeRecovery(report) {
   }
   if (!programRepeats.length && cuts("after-write").length) console.log("  No repeated write by the program after restart in these samples.");
   printRepeated(report);
+  printDelayed(report, 3);
 }
 
 // Keep one short execution at the point of uncertainty. Repeating a
@@ -116,6 +118,7 @@ export function recoverySummary(p) {
     console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") + ". One example per method.");
   } else console.log("  No repeated write by the program in these samples.");
   printRepeated(p, 2);
+  printDelayed(p, 1);
   console.log("  One recovery owner. Replies and recipients are simulated.");
   const row = p.cases.find(c => c.cut === "after-write");
   if (row && !p.programRepeats.length) {
