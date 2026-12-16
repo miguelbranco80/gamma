@@ -171,6 +171,24 @@ Run `node --test 04-bench/automatic/timer-renewal.test.mjs`. Review `04-bench/ex
 
 A [separate control](timer-renewal.test.mjs) resets every 15 ms. The caller returns the same state, context and single relative alarm with no work. The checked handler cannot read the clock or allocate an attempt. Thus the same input can keep rearming the timer while dates, IDs and storage permit. Forty SQLite restarts confirm the schedule. The proof and the examples make no promise about when callers arrive or a worker runs. A changing saved cutoff can leave this open even with two observed resets.
 
+### Can a reply or intervening step rearm a timer?
+
+A caption service has twelve seconds to collect two answers. An edit replaces `stay Checking` with `enter Checking` on the first English answer. The worker hands both requests to their adapters. At 11,999 ms, that answer moves the cutoff from 12,000 to 23,999 ms and cancels the French request. [Supplying both answers](timer-paths.test.mjs) queues publication in the original and eventually holds it in the edited build. The one-file review demonstrates the reset without the original.
+
+```sh
+node --test 04-bench/automatic/timer-paths.test.mjs
+node 04-bench/automatic/timer-path-matrix.mjs
+work="$(mktemp -d)"
+node 04-bench/auto-holdout/field/run.mjs prepare "$work/field"
+node 04-bench/automatic/timer-path-corpus.mjs "$work/field" "$work/timers"
+compiler/bin/gamma review "$work/field/subtitle/s05.gamma" --out "$work/review"
+z3 "$work/review/current/timer-paths.smt2"
+```
+
+In `evidence.currentTimerPaths` the [source check](../../compiler/bin/model/timer-paths.mjs) considers routes back to the timed state before its own alarm fires. Other states can use the same event name. A date that never increases across the intervening steps can bound the next due date if every return checks it. Alternatively, an integer that never increases and drops on each return bounds their number. Compare Z3's responses with `proof.expected`. A return can be unreachable. The [two SQLite runs](../../compiler/bin/model/timer-paths-run.mjs) compare the same prefix with and without more work. Neither the bounds nor the trials guarantee that a worker will fire a timer.
+
+The [independent matrix](timer-path-matrix.mjs) tried 1,536 schedules on 32 programs. All eight established date limits were attained. Each remaining variant exceeded the analogous limit computed from its starting date. In the [54-program survey](timer-path-corpus.mjs), the scheduler moved RunTimeout from 30,000 to 40,000 ms by timing out and retrying. Only `s05` among the 32 locker and caption programs gave a second example. The search is limited to one instance, short histories and selected fields. Direct caller-only resets have their own check above.
+
 ### Who wins after the deadline?
 
 Run `node --test 04-bench/automatic/timer-boundaries.test.mjs`. In the appointment review above, also run `z3 "$out/visit/current/timer-boundaries.smt2"`. Each answer tests whether one handler target is possible in one time interval. Only `unsat` excludes a target. If all but one are excluded, the remaining tag is conditional on the handler committing. A matching caller step in SQLite changes the label from `conditional` to `forced`. This refers to the decision before immediate deferred replay. It says nothing about whether every input is accepted, or even whether a later public view distinguishes the outcomes.

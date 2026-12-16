@@ -10,6 +10,7 @@ import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
 import { printIssueCutoffs } from "./issue-text.mjs";
+import { printTimerPaths } from "./timer-paths.mjs";
 import { printRenewals } from "./timer-renewal.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printInduction } from "./induction-text.mjs";
@@ -583,6 +584,7 @@ export function printReview(r, out) {
     printIssueCutoffs(e.currentCutoffs);
     printTimers(e.currentTimers);
     printRenewals(e.currentRenewals);
+    printTimerPaths(e.currentTimerPaths);
     printBoundaries(e.currentBoundaries,value);
     printInduction(e.currentInduction);
     for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);
