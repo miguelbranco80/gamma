@@ -9,7 +9,7 @@ use super::{
 use crate::decision::Machine;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn declared(p: &Program) -> BTreeMap<String, BTreeSet<String>> {
+pub(crate) fn declared(p: &Program) -> BTreeMap<String, BTreeSet<Slot>> {
     let mut fields = BTreeMap::new();
     for ext in &p.externals {
         for op in &ext.ops {
@@ -17,13 +17,9 @@ pub(crate) fn declared(p: &Program) -> BTreeMap<String, BTreeSet<String>> {
                 continue;
             };
             for r in replies {
-                for slot in booleans::schema(p, &r.payload) {
-                    if let Slot::Field(field) = slot {
-                        fields
-                            .entry(format!("{}.{name}::{}", ext.name, r.tag))
-                            .or_insert_with(BTreeSet::new)
-                            .insert(field);
-                    }
+                let slots = booleans::schema(p, &r.payload);
+                if !slots.is_empty() {
+                    fields.insert(format!("{}.{name}::{}", ext.name, r.tag), slots);
                 }
             }
         }
@@ -35,7 +31,7 @@ pub(super) fn infer(
     p: &Program,
     m: &Machine<'_>,
     reaction: impl Fn(&StateBlock, &[EventPattern]) -> PathFacts,
-) -> Result<BTreeMap<String, String>, Vec<Diagnostic>> {
+) -> Result<BTreeMap<String, Slot>, Vec<Diagnostic>> {
     let declared = declared(p);
     if declared.is_empty() {
         return Ok(BTreeMap::new());
@@ -52,9 +48,16 @@ pub(super) fn infer(
                 let patterns = std::slice::from_ref(pat);
                 let mut facts = reaction(state.source, patterns);
                 if let (Some(var), Some(fields)) = (&pat.binding, declared.get(&pat.event_key)) {
-                    let record =
-                        Fields::bits(fields.iter().map(|f| (f.clone(), Term::Input(f.clone()))));
-                    facts.vars.bind(var, Value::Record(record));
+                    let source = if fields.contains(&Slot::Scalar) {
+                        Value::Bit(Term::Input(Slot::Scalar))
+                    } else {
+                        Value::Record(Fields::bits(
+                            fields
+                                .iter()
+                                .map(|slot| (slot.input_name().into(), Term::Input(slot.clone()))),
+                        ))
+                    };
+                    facts.vars.bind(var, source);
                 }
                 handlers.push((patterns, paths::collect(&on.body, facts, &views)?));
             }

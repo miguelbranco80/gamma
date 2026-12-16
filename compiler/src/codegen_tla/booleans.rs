@@ -44,6 +44,22 @@ pub(crate) enum Slot {
 }
 
 impl Slot {
+    // Only the wire format needs a marker for the whole reply. The
+    // brackets cannot occur in a Gamma field name, including "value".
+    pub(crate) fn input_name(&self) -> &str {
+        match self {
+            Self::Scalar => "<payload>",
+            Self::Field(name) => name,
+        }
+    }
+
+    pub(crate) fn path(&self, base: &str) -> String {
+        match self {
+            Self::Scalar => base.into(),
+            Self::Field(name) => format!("{base}.{name}"),
+        }
+    }
+
     pub fn key(&self) -> String {
         match self {
             Slot::Scalar => "value".into(),
@@ -101,7 +117,7 @@ pub(crate) enum Term {
     Constant(bool),
     Read(Slot),
     // Temporary marker used only for the policy-free dependency pass.
-    Input(String),
+    Input(Slot),
     Not(Box<Term>),
     And(Box<Term>, Box<Term>),
     Or(Box<Term>, Box<Term>),
@@ -160,10 +176,10 @@ impl Term {
         }
     }
 
-    pub(super) fn inputs(&self, fields: &mut BTreeSet<String>) {
+    pub(super) fn inputs(&self, fields: &mut BTreeSet<Slot>) {
         match self {
-            Self::Input(name) => {
-                fields.insert(name.clone());
+            Self::Input(slot) => {
+                fields.insert(slot.clone());
             }
             Self::Not(a) => a.inputs(fields),
             Self::And(a, b) | Self::Or(a, b) | Self::Equal(a, b) => {

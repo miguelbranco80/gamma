@@ -241,7 +241,7 @@ fn reply_bits() {
     m.locations
         .get_mut("Step_Open_API_a__Ok_1")
         .unwrap()
-        .reply_flag = Some(("accepted".into(), false));
+        .reply_flag = Some((crate::codegen_tla::booleans::Slot::Field("accepted".into()), false));
     let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
     assert!(reason.contains("trace observation differs"), "{reason}");
     println!("wrong label: {reason}");
@@ -391,8 +391,7 @@ fn changed_claims() {
     }
 }
 
-// Removing an alternative can leave every state and every input intact.
-// An unobserved reply supplies both destinations independently.
+// Removing an alternative can leave every state and event tag intact.
 fn branch_loss() {
     let source = OFFERS
         .replace("-> Ok | TimedOut", "-> Ok(Bool) | Lost | TimedOut")
@@ -403,7 +402,15 @@ fn branch_loss() {
             on API.a::Lost => enter Done
             on API.a::TimedOut => enter Review",
         );
-    let (p, mut m) = compile(&source);
+    // An exact Boolean now exposes the missing input value itself. Retain
+    // the independent branch test for an unprojected numeric predicate.
+    omit_alternative(&source, "missing input API.a::Ok=true");
+    let open = source.replace("Ok(Bool)", "Ok(Int)").replace("if ready", "if ready > 0");
+    omit_alternative(&open, "missing branch Step_Open_API_a__Ok_1");
+}
+
+fn omit_alternative(source: &str, expected: &str) {
+    let (p, mut m) = compile(source);
     let (raw, n, total) = run(&m);
     let baseline = check(&p, &m, &raw, n, total).unwrap().summary;
     let omit = "  \\/ Step_Open_API_a__Ok_1\n";
@@ -420,10 +427,7 @@ fn branch_loss() {
     );
     let checked = check(&p, &m, &dump, states, count);
     let (_, reason) = checked.unwrap_err();
-    assert!(
-        reason.contains("missing branch Step_Open_API_a__Ok_1"),
-        "{reason}"
-    );
+    assert!(reason.contains(expected), "{reason}");
     println!("{reason}");
 }
 

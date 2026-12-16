@@ -115,6 +115,8 @@ Run `node --test 04-bench/automatic/direct-replies.test.mjs 04-bench/policy-pres
 
 [The door example](direct-replies.test.mjs) includes a reachable stop and an impossible one. The executable replay has to match the actual bit, including its wire spelling.
 
+The signal example uses `Ready(Bool)`. Deliver `Finish` early and let the queue replay it, or deliver it after the answer. Both orders must use the received bit. Replacing the scalar with a record containing `value: Bool` keeps the same answers but changes the interface. The cross-check rejects the wrong shape even if the destination tags match. The `<payload>` marker only appears in generated evidence.
+
 ## Do answers end the loop?
 
 Run `node --test 04-bench/automatic/service.test.mjs` and `cargo test --manifest-path compiler/Cargo.toml automatic::service`. The [conditional search](../../compiler/src/verify/coverage/automatic/service.rs) keeps ordinary fairness and asks two additional questions once callers stop. What if recurring losses on a route imply recurring service answers there? What if continuously enabled local replies arrive?

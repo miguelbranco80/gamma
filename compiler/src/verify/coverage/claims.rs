@@ -2,6 +2,7 @@
 //! never invoke the TLA+ formula or history renderers.
 use super::{Problem, State, TlaOutput};
 use crate::ast::{ContractItem, Expr, Formula, Program, ViewDecl, ViewPath, ViewValue};
+use crate::codegen_tla::booleans::Slot;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default, Debug)]
@@ -71,7 +72,7 @@ impl<'p> Claims<'p> {
         let declared = crate::codegen_tla::reply_inputs::declared(p);
         if c.flags
             .iter()
-            .any(|(e, f)| model.reply_inputs.get(e) != Some(f))
+            .any(|(e, f)| !matches!(model.reply_inputs.get(e), Some(Slot::Field(name)) if name == f))
             || model
                 .reply_inputs
                 .iter()

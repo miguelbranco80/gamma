@@ -104,3 +104,96 @@ test("a saved input retains priority over another field read immediately", async
   assert.ok(report.inputCoverage.openGuards.some(g => g.source.includes("r.logged")));
   assert.equal((await probe()).status, "sampled");
 });
+
+const scalar = `module Signal
+version 1
+external Switch { send readonly read(timeout: Duration) -> Ready(Bool) | TimedOut }
+event { Finish }
+states v1 { Waiting Review(Bool) terminal Yes terminal No }
+machine Signal uses Switch {
+  init() => { send Switch.read(timeout: 1s) enter Waiting }
+  state Waiting {
+    defer Finish
+    on Switch.read::Ready(ready) => {
+      let flag = ready
+      enter Review(flag)
+    }
+    on Switch.read::TimedOut => enter No
+  }
+  state Review(known) {
+    on Finish => if known { enter Yes } else { enter No }
+  }
+}
+view v1 -> String { Waiting => "wait" Review(b) => "wait" Yes => "yes" No => "no" }`;
+const record = scalar.replace("external Switch", "type Answer { value: Bool }\nexternal Switch")
+  .replace("Ready(Bool)", "Ready(Answer)").replace("flag = ready", "flag = ready.value");
+const ready = "Switch.read::Ready";
+const policy = `contract {
+  invariant answered: always (view(v1) == "yes" ==> seen(Switch.read::Ready))
+  witness approved: view(v1) == "yes"
+  witness refused: view(v1) == "no" && seen(Switch.read::Ready)
+}`;
+
+test("a naked Boolean and a field named value keep distinct input identities through early replay", async t => {
+  for (const [text, field] of [[scalar, "<payload>"], [record, "value"]]) {
+    const { report, file, probe, verify } = fixture(t, text);
+    assert.deepEqual(report.projection.replyInputs, { [ready]: field });
+    assert.deepEqual(report.projection.replyFlags, {});
+    assert.deepEqual(report.inputCoverage.openGuards, []);
+    const checked = await probe();
+    assert.equal(checked.status, "sampled", checked.error);
+    const owner = verify(text, policy, "bounded").report;
+    assert.equal(owner.policyPreservation.status, "preserved");
+    for (const { name, trace } of owner.witnesses) {
+      const value = name === "Reach_approved";
+      const answer = trace.find(s => s.event === ready);
+      assert.deepEqual(answer.replyFlag, { field, value });
+      assert.deepEqual(answer.savedBooleans, { value });
+    }
+    const { bindings: { signalMachine: m } } = await compile(gamma, file);
+    const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "run", nowMs: () => 0 });
+    t.after(() => db.close());
+    for (const value of [true, false]) for (const early of [true, false]) {
+      const id = String(value) + String(early);
+      db.createInstance(m, id, {});
+      const [request] = db.claimPendingOutbox(id, 0, m.protocol.command);
+      if (early) assert.ok(db.dispatchEvent(m, id, { kind: "Finish" }).deferred);
+      const { attemptId, claimGen } = request;
+      db.dispatchEvent(m, id, { kind: ready, attemptId, claimGen, payload: text === scalar ? value : { value } });
+      if (!early) db.dispatchEvent(m, id, { kind: "Finish" });
+      assert.equal(db.getState(id).state.tag, value ? "Yes" : "No");
+    }
+    const reversed = await probe(text.replace("flag = ready", "flag = !ready"));
+    assert.equal(reversed.status, "disagreement");
+    assert.equal(reversed.disagreement.replayed, true);
+    // Identical branch sets and stored results cannot justify changing
+    // a scalar API to a record API or the reverse.
+    assert.equal((await probe(text === scalar ? record : scalar)).status, "disagreement");
+  }
+});
+
+test("scalar results support direct guards and cannot impersonate a public record field", async t => {
+  const immediate = scalar.replace("enter Review(flag)", "if flag { enter Review(true) } else { enter Review(false) }");
+  const { report, verify, probe } = fixture(t, immediate);
+  assert.deepEqual(report.projection.replyInputs, { [ready]: "<payload>" });
+  assert.deepEqual(report.inputCoverage.openGuards, []);
+  assert.equal((await probe()).status, "sampled");
+  const invalid = "contract { witness bad: seen(Switch.read::Ready where value == true) }";
+  const failure = verify(immediate, invalid, "invalid").report;
+  assert.equal(failure.diagnostics[0].code, "E0711");
+  assert.equal(verify(record, invalid, "bounded").report.policyPreservation.status, "preserved");
+});
+
+test("a scalar false that leads to a genuine stop replays as false", t => {
+  const program = scalar.replace("Review(Bool) terminal", "Review(Bool) Stopped terminal")
+    .replace("state Review(known)", "state Stopped { ignore Finish }\n  state Review(known)")
+    .replace("else { enter No }", "else { enter Stopped }")
+    .replace('Waiting => "wait"', 'Stopped => "wait" Waiting => "wait"');
+  const { file } = fixture(t, program, "counterexample");
+  const run = invoke(import.meta.dirname, gamma, ["review", file, "--json"]);
+  const { evidence } = JSON.parse(run.stdout);
+  assert.equal(evidence.deadlock.status, "replayed");
+  const answer = evidence.deadlock.trace.find(s => s.event === ready);
+  assert.equal(answer.input.event.payload, false);
+  assert.equal(evidence.deadlock.final.state, "Stopped");
+});

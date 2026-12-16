@@ -42,7 +42,7 @@ pub struct Choice {
 pub struct Location {
     pub choice: Option<Choice>,
     pub event: String,
-    pub reply_flag: Option<(String, bool)>,
+    pub reply_flag: Option<(booleans::Slot, bool)>,
     pub line: usize,
 }
 
@@ -64,7 +64,7 @@ pub struct TlaOutput {
     pub renewals: BTreeSet<String>,
     pub views: views::Views,
     pub flags: BTreeMap<String, String>,
-    pub reply_inputs: BTreeMap<String, String>,
+    pub reply_inputs: BTreeMap<String, booleans::Slot>,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -212,7 +212,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     memory.replies.inputs = reply_inputs::infer(prog, machine, reaction)?;
     // Explicit observations take precedence. A different ordinary input
     // field is still caught when comparing an external policy graph.
-    memory.replies.inputs.extend(memory.replies.fields.clone());
+    memory.replies.inputs.extend(memory.replies.fields.iter()
+        .map(|(event, field)| (event.clone(), booleans::Slot::Field(field.clone()))));
     let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
     if init_leaves.len() != 1 {
         errors.push(Diagnostic {
@@ -788,7 +789,7 @@ fn emit_action(
 ) {
     let _ = writeln!(out, "{} ==", act_name);
     if let Some(bit) = leaf.facts.flag {
-        let _ = writeln!(out, "  \\* Reply input {} = {bit}", memory.replies.inputs[ev_key]);
+        let _ = writeln!(out, "  \\* Reply input {} = {bit}", memory.replies.inputs[ev_key].input_name());
     }
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
     if matches!(delivery, Delivery::Replay { .. }) {

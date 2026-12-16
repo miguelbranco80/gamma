@@ -1,7 +1,7 @@
 //! Split a handled reply on one decision or contract-selected Bool.
 //! Split before exploring the handler even when the handler ignores the
 //! field. The two possible inputs need not produce different outputs.
-use super::booleans::Term;
+use super::booleans::{Slot, Term};
 use super::numbers::Fields;
 use super::{Diagnostic, EventPattern, PathFacts};
 use crate::codegen_tla::values::Value;
@@ -12,7 +12,7 @@ pub(super) struct Flags {
     // Remember only the source contract's lifetime observations.
     pub(super) fields: BTreeMap<String, String>,
     // A decision may use an input immediately or after saving it.
-    pub(super) inputs: BTreeMap<String, String>,
+    pub(super) inputs: BTreeMap<String, Slot>,
     errors: Vec<Diagnostic>,
 }
 
@@ -76,8 +76,13 @@ impl Flags {
                 let mut case = facts.clone();
                 case.flag = Some(value);
                 if let Some(var) = &p.binding {
-                    let record = Fields::bits([(field.clone(), Term::Constant(value))]);
-                    case.vars.bind(var, Value::Record(record));
+                    let input = match field {
+                        Slot::Scalar => Value::Flag(value),
+                        Slot::Field(name) => {
+                            Value::Record(Fields::bits([(name.clone(), Term::Constant(value))]))
+                        }
+                    };
+                    case.vars.bind(var, input);
                 }
                 case
             })

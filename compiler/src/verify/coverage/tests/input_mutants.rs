@@ -1,5 +1,6 @@
 //! Keep input alternatives, stored bits and lifetime history independent.
 use super::{check, compile, run};
+use crate::codegen_tla::booleans::Slot;
 
 const SOURCE: &str = r#"
 module Offers
@@ -34,7 +35,10 @@ fn select_only_used_fields_of_the_right_reply() {
     ] {
         let (_, model) = compile(&SOURCE.replace("Saved(r.valid)", &format!("Saved({update})")));
         assert!(model.flags.is_empty());
-        assert_eq!(model.reply_inputs.get(REPLY).map(String::as_str), selected);
+        assert_eq!(
+            model.reply_inputs.get(REPLY).map(Slot::input_name),
+            selected
+        );
     }
     let (_, unused) = compile(&SOURCE.replace("if b", "if true"));
     assert!(unused.reply_inputs.is_empty());
@@ -68,10 +72,12 @@ pub(super) fn audit() {
         assert!(reason.contains(why), "{from}: {reason}");
     }
     m.tla = original;
-    m.reply_inputs.insert(REPLY.to_string(), "unrelated".into());
+    m.reply_inputs
+        .insert(REPLY.to_string(), Slot::Field("unrelated".into()));
     let reason = check(&p, &m, &raw, states, edges).unwrap_err().1;
     assert!(reason.contains("declared Boolean fields"), "{reason}");
-    m.reply_inputs.insert(REPLY.to_string(), "logged".into());
+    m.reply_inputs
+        .insert(REPLY.to_string(), Slot::Field("logged".into()));
     let reason = check(&p, &m, &raw, states, edges).unwrap_err().1;
     assert!(reason.contains("trace observation differs"), "{reason}");
 }

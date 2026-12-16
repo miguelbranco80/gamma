@@ -50,7 +50,11 @@ function follow(g, from, taken, edgeIds) {
       if (edge.label === "TerminalStutter") continue;
       if (edge.event !== taken.event || before.replay !== taken.replay) continue;
       if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
-      if (edge.replyInput && taken.replyBits?.["field_" + wireKey(edge.replyInput.field)] !== edge.replyInput.value) continue;
+      if (edge.replyInput) {
+        const { field, value } = edge.replyInput;
+        const key = field === "<payload>" ? "value" : "field_" + wireKey(field);
+        if (taken.replyBits?.[key] !== value) continue;
+      }
       if (!matches(g.vertices[edge.dst]) || !eq([...edge.sends].sort(), taken.sends)) continue;
       after.add(edge.dst);
       edgeIds.add(index);

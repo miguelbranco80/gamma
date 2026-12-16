@@ -368,7 +368,7 @@ pub(super) fn check<'a>(
                         if !flags.contains(&(key.as_str(), bit)) {
                             return Err((
                                 input.line,
-                                format!("missing input {}.{field}={bit} in {}", input.event, s.tag),
+                                format!("missing input {}={bit} in {}", field.path(&input.event), s.tag),
                             ));
                         }
                     }

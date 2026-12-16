@@ -145,7 +145,7 @@ impl Projection {
         let inputs = map(m
             .reply_inputs
             .iter()
-            .map(|(e, f)| format!("{}:{}", string(e), string(f))));
+            .map(|(e, f)| format!("{}:{}", string(e), string(f.input_name()))));
         let selections = map(m
             .flags
             .iter()
@@ -214,7 +214,7 @@ impl Projection {
         if let Some((field, b)) = step.location.as_ref().and_then(|l| l.reply_flag.as_ref()) {
             fields.push_str(&format!(
                 r#","replyFlag":{{"field":{},"value":{b}}}"#,
-                string(field)
+                string(field.input_name())
             ));
         }
         if !self.flags.is_empty() {
@@ -307,7 +307,7 @@ impl Projection {
             .location
             .as_ref()
             .and_then(|l| l.reply_flag.as_ref())
-            .map(|(field, b)| format!("reply.{field}={b}"));
+            .map(|(field, b)| format!("{}={b}", field.path("reply")));
         let flags = self
             .flags
             .iter()

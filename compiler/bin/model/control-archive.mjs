@@ -200,7 +200,7 @@ function model({ tla, module, report }) {
     const annotations = conditions.filter(line => line.startsWith("\\* Reply input"));
     let replyInput;
     if (reply && label.startsWith("Step_") && inputs.has(event)) {
-      const marker = /^\\\* Reply input (\w+) = (true|false)$/.exec(one(annotations, "reply input on " + label));
+      const marker = /^\\\* Reply input (<payload>|\w+) = (true|false)$/.exec(one(annotations, "reply input on " + label));
       assert.ok(marker && marker[1] === inputs.get(event), "unexpected input field on " + label);
       selected.add(event);
       replyInput = { field: marker[1], value: marker[2] === "true" };

@@ -34,7 +34,9 @@ function matches(want, step, input) {
     step.phase === "Replay" ? "ReplayIgnore" : input.event.timerId ? "IgnoreTimer" : "IgnoreReply";
   if (want.action.split("_")[0] !== action) return false;
   const flag = want.replyFlag;
-  return !flag || input.event?.payload?.[wireKey(flag.field)] === flag.value;
+  if (!flag) return true;
+  const answer = input.event?.payload;
+  return (flag.field === "<payload>" ? answer : answer?.[wireKey(flag.field)]) === flag.value;
 }
 
 function callers(machine, tag) {
