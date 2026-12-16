@@ -114,12 +114,26 @@ impl Plan<'_> {
                 let schema = target.and_then(|name| record(p, name));
                 return self.fields_at(env, when, label, updates, schema, depth + 1);
             }
-            Expr::Variant { payload, .. } => {
+            Expr::Variant { tag, payload, .. } => {
+                let schema = target
+                    .and_then(|ty| super::variants::named(p, ty))
+                    .and_then(|choices| choices.iter().find(|v| v.tag == *tag))
+                    .map(|v| &v.payload);
                 match payload {
                     TransitionPayload::Unit => {}
-                    TransitionPayload::Expr(arg) => self.at(env, when, label, arg, None, depth + 1),
+                    TransitionPayload::Expr(arg) => {
+                        let name = match schema {
+                            Some(VariantPayload::Single(t)) if t.args.is_empty() => Some(t.name.as_str()),
+                            _ => None,
+                        };
+                        self.at(env, when, label, arg, name, depth + 1)
+                    }
                     TransitionPayload::Fields(fields) => {
-                        self.fields_at(env, when, label, fields, None, depth + 1)
+                        let decl = match schema {
+                            Some(VariantPayload::Fields(fs)) => Some(fs.as_slice()),
+                            _ => None,
+                        };
+                        self.fields_at(env, when, label, fields, decl, depth + 1)
                     }
                 }
                 return;

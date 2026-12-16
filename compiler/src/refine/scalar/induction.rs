@@ -51,7 +51,10 @@ fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a F
 // refinement increases the set of values to check. Keep source spellings
 // until the independent replay reads a generated TypeScript field.
 fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
-    if depth > 4 || (depth > 2 && !key.contains('#')) || out.len() >= 64 {
+    // Keep the same record depth whether or not the path passes through
+    // an Option or Result. A plain saved.head.payment.operation should
+    // be available whenever saved.tail.#Some.payment.operation would be.
+    if depth > 4 || out.len() >= 64 {
         return;
     }
     if !ty.args.is_empty() {

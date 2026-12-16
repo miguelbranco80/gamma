@@ -341,3 +341,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 272. [A second answer](2026-12-16-a-second-answer.md) why a budget failure cannot be followed by a new payment.
 273. [How many retries before it breaks?](2026-12-16-how-many-retries.md) put a proved minimum history next to an open calculation.
 274. [The last usable request ID](2026-12-16-last-usable-request.md) an open calculation pointed to a real storage limit.
+275. [Which payment finished?](2026-12-16-which-payment-finished.md) follow the head of a batch as precisely as its optional tail.

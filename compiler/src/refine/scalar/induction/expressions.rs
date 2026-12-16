@@ -2,7 +2,7 @@
 //! value separate from its projections. Reading one field, ignoring an
 //! argument, or selecting a constant result cannot erase eager work.
 use super::{and, clear, copy, name, record, variants, Env, Kind, Plan, Value};
-use crate::ast::{Expr, Program, TransitionPayload, TypeRef};
+use crate::ast::{Expr, Program, TransitionPayload, TypeRef, VariantPayload};
 use crate::codegen_ts::to_camel;
 
 const ROOT: &str = "$";
@@ -203,6 +203,63 @@ impl Plan<'_> {
         })
     }
 
+    // Named sums do not have persistent scalar slots yet. For a helper
+    // that constructs a known arm, check its actual payload and return
+    // validator. Keep any later choice of arm unconstrained.
+    fn returned(
+        &mut self,
+        p: &Program,
+        env: &Env,
+        body: &Expr,
+        ty: &TypeRef,
+        depth: usize,
+    ) -> Option<Evaluated> {
+        if ty.args.is_empty() {
+            if let Some(choices) = variants::named(p, &ty.name) {
+                self.allowance(depth)?;
+                let d = depth + 1;
+                let safe = match body {
+                    Expr::Variant { tag, payload, .. } => {
+                        let variant = choices.iter().find(|v| v.tag == *tag)?;
+                        match (&variant.payload, payload) {
+                            (VariantPayload::Unit, TransitionPayload::Unit) => "true".into(),
+                            (VariantPayload::Single(t), TransitionPayload::Expr(e)) => {
+                                let v = self.pure(p, env, e, d)?;
+                                and(&[v.safe, self.admits(p, t, &v.fields, ROOT, d)?])
+                            }
+                            _ => return None,
+                        }
+                    }
+                    Expr::If {
+                        cond,
+                        then_expr,
+                        else_expr,
+                        ..
+                    } => {
+                        let test = self.pure(p, env, cond, d)?.scalar()?;
+                        if test.kind != Kind::Boolean {
+                            return None;
+                        }
+                        let yes = self.returned(p, env, then_expr, ty, d)?;
+                        let no = self.returned(p, env, else_expr, ty, d)?;
+                        and(&[test.ok, ite(&test.term, &yes.safe, &no.safe)])
+                    }
+                    _ => return None,
+                };
+                return Some(Evaluated {
+                    fields: Env::new(),
+                    safe,
+                });
+            }
+        }
+        let value = self.pure(p, env, body, depth)?;
+        let validated = self.admits(p, ty, &value.fields, ROOT, depth)?;
+        Some(Evaluated {
+            fields: value.fields,
+            safe: and(&[value.safe, validated]),
+        })
+    }
+
     fn pure(&mut self, p: &Program, env: &Env, expr: &Expr, depth: usize) -> Option<Evaluated> {
         self.allowance(depth)?;
         let d = depth + 1;
@@ -360,9 +417,8 @@ impl Plan<'_> {
                     checks.push(v.safe);
                     checks.push(self.admits(owner, &param.ty, &v.fields, ROOT, d)?);
                 }
-                let result = self.pure(owner, &local, &f.body, d)?;
+                let result = self.returned(owner, &local, &f.body, &f.ret_ty, d)?;
                 checks.push(result.safe);
-                checks.push(self.admits(owner, &f.ret_ty, &result.fields, ROOT, d)?);
                 Some(Evaluated {
                     fields: result.fields,
                     safe: self.q.bind(Kind::Boolean, and(&checks)),

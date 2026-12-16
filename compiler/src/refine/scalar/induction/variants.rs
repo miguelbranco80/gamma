@@ -3,7 +3,21 @@
 //! A slot underneath an absent constructor can hold an arbitrary scalar.
 //! Never publish unconditional facts about such a payload.
 use super::{clear, component, copy, Env, Kind, Plan, Shape};
-use crate::ast::{Expr, Program, TransitionPayload, TypeRef};
+use crate::ast::{Expr, Program, TransitionPayload, TypeDecl, TypeRef, VariantDecl};
+
+pub(super) fn named<'a>(p: &'a Program, ty: &str) -> Option<&'a [VariantDecl]> {
+    let mut choices = std::iter::once(p)
+        .chain(&p.imported_modules)
+        .flat_map(|module| &module.types)
+        .filter_map(|decl| match decl {
+            TypeDecl::Enum { name, variants, .. } if name == ty => Some(variants),
+            _ => None,
+        });
+    let (Some(variants), None) = (choices.next(), choices.next()) else {
+        return None;
+    };
+    Some(variants)
+}
 
 pub(super) fn slots(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
     match (ty.name.as_str(), ty.args.as_slice()) {
