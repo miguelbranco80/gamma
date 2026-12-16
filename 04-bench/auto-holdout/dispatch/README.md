@@ -130,3 +130,25 @@ node --test 04-bench/automatic/retry-handoffs.test.mjs
 ```
 
 [The replay](../../automatic/README.md#did-the-retry-reach-the-adapter) also tests the exact cutoff, a different order number in a retry and a change to request data between the generated decision and the store.
+
+## Second reading at d30432b
+
+We reran the 23 sources with the [same driver](../blind-review.mjs) and original answer key. Both new readers could compare reports and had the owner requirements. Each saw just one report format and no program text. This is a regression exercise after disclosure. The compiler authors knew the examples.
+
+| Cases | Release comparison | [Short reader](reread/reader-short.json) flagged | [Full reader](reread/reader-full.json) flagged |
+| --- | --- | ---: | ---: |
+| 11 mistakes | 10 changed and one failed | 11 | 11 |
+| 5 policy changes | 5 changed | 4 | 5 |
+| 6 intended refactors | 6 preserved | 0 | 0 |
+| Original | No comparison | 0 | 0 |
+
+Both single-file runs, with and without recovery, reported 22 analyzed and one failed. The comparison classified all 22 edits. The readers cited different order numbers in one receipt, a second booking after timeout, and a withdrawal still accepted after handoff. These are agent readings on related cases. They tell us little about a human facing an unfamiliar program alone.
+
+The short reader missed one change. The state stayed `CheckWithPress`, while the public label went from `Check Pier / input-3` to `Call Pier / input-3`. After recording the readings, I changed [the short text](../../../compiler/bin/model/brief.mjs) to show the public answer when there is a single view. The original counts above still include the miss.
+
+```sh
+node "$app/score.mjs" "$out" "$app/second.json" "$app/reread"
+node --test 04-bench/automatic/brief.test.mjs
+```
+
+[Machine results](second.json) had SHA-256 `7cd11f3102d393d3c097fb6d31cac5537c072f6ff820265338542432eab56829`. The short bundle had `511dcc1908de0fbdedcc09098115dc139cac854132b655fa3e52f9b23580bf6a` and the full one had `59d614bd7f0da81aee5282bd6a374ea8499843617cd4d08fbf2706e863c7fe4d`.

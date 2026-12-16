@@ -6,7 +6,7 @@ The [frozen corpus](freeze.json) was built and run against `5a59ac6` before eval
 
 [Pocket Copy](pocket/README.md) combines image sizing and a lost save reply. Comparison exposed all six mistakes. Both initial readers missed an incorrect final rejection when the library had no record yet. [Two fresh readers](pocket/README.md#second-reading-at-51923e3) each flagged all 11 changes to behavior on the disclosed cases. One refactor still looked unclear from a single file. Comparing releases proved all four.
 
-[Print dispatch](dispatch/README.md) has two concurrent quotes, a timer, a changing budget and a booking receipt. In the first test the short report was identical on 16 different programs.
+[Print dispatch](dispatch/README.md) has two concurrent quotes, a timer, a changing budget and a booking receipt. In the first test the short report was identical on 16 different programs. In the [second reading](dispatch/README.md#second-reading-at-d30432b), both new readers flagged all 11 mistakes. One missed a change to the public wording.
 
 [The community radio desk](radio/README.md) is an independent 17-program test of selection, scoring, public feedback, upgrades and a playout console. It records one-file, restart and release comparisons separately.
 

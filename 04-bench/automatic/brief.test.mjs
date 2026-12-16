@@ -123,3 +123,25 @@ test("the search location need not be the expression that failed on that step",(
   assert.doesNotMatch(text,/let total failed/);
   assert.match(text,/Previous · Replayed decision without executable guards · Approve · outside integer range/);
 });
+
+test("a changed public answer can sit behind exactly the same internal state",()=>{
+  const reply=kind=>({inputs:[{event:{kind}}]});
+  const ending={tag:"Waiting",views:{status:"Check counter 5"}};
+  const report={files:["app.gamma"],status:"analyzed",evidence:{
+    current:{},currentExecutions:{status:"sampled"},
+    writeOutcomes:{status:"sampled",callers:[],answers:[{ending,
+      noRecord:reply("Desk.submit::Done"),recorded:reply("Desk.submit::TimedOut")}]}
+  }};
+  assert.match(brief(report),/0 records.*1 record.*status "Check counter 5"/);
+  ending.views.status="Call counter 5";
+  assert.match(brief(report),/status "Call counter 5"/);
+});
+
+test("a long predicate cannot hide the value that was actually rejected",()=>{
+  const failure={from:"Measuring",event:"Sample",target:{line:9,label:"volume"},
+    trace:[{atMs:1000,event:{kind:"Sample",payload:{count:1601,width:1}}}],
+    message:"Refinement check failed for Units (where "+("x".repeat(200))+"): received 0"};
+  const text=brief({status:"failed",files:["app.gamma"],evidence:{currentExpressions:{firstFailure:failure}}});
+  assert.match(text,/Units · received 0/);
+  assert.match(text,/Input at 1s · .*1601.*width/);
+});

@@ -150,13 +150,19 @@ function terminal(e,add) {
   const w = e.writeOutcomes;
   if (w?.status!=="sampled") return;
   const a = w.callers[0], b = w.answers[0];
+  const shown = end=>{
+    const views=Object.entries(end.views??{});
+    if (views.length!==1) return end.tag;
+    const [[name,result]]=views;
+    return name+" "+value(result);
+  };
   if (a) {
     const events = a.recorded.inputs.map(i=>i.event.kind).join(" → ");
-    add("After handoff · "+events+" ended in "+a.ending.tag+" with either zero or one "+a.write.kind+" record.");
+    add("After handoff · "+events+" ended in "+shown(a.ending)+" with either zero or one "+a.write.kind+" record.");
   }
   if (b) {
     const first = t=>t.inputs[0].event.kind;
-    add(first(b.noRecord)+" with zero records and "+first(b.recorded)+" with one both ended in "+b.ending.tag+".");
+    add("Simulated · "+first(b.noRecord)+" (0 records) and "+first(b.recorded)+" (1 record) → "+shown(b.ending)+".");
   }
 }
 
@@ -348,7 +354,11 @@ function issues(r,e,add) {
     const checked = e[name+"Expressions"]?.firstFailure;
     if (checked) {
       const at = checked.from ? checked.from+" on "+checked.event : "init";
-      add(prefix+"SQLite with guards · "+at+" · "+checked.message);
+      const input = last(checked.trace);
+      const data = input?.init ?? input?.event?.payload;
+      const error = checked.message.replace(/ \(where .*\): received /," · received ");
+      add(prefix+"SQLite with guards · "+at+" · "+error);
+      if (data!==undefined) add("Input at "+when(input.atMs)+" · "+JSON.stringify(data));
       // Finding an input for one expression can expose an earlier error
       // in the same step. The line is only the origin of the search.
       add("Search started at line "+checked.target.line+" · "+checked.target.label+".");
