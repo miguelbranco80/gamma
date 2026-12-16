@@ -42,9 +42,15 @@ pub(super) fn base<'a>(p: &'a Program, ty: &'a str) -> &'a str {
 
 impl Plan<'_> {
     fn emit_site(&mut self, kind: &str, label: &str, line: usize, when: &str, ok: Option<String>) {
+        let text = self
+            .text
+            .take()
+            .filter(|_| ok.is_some())
+            .map(super::text::Text::metadata)
+            .unwrap_or_default();
         let safe = ok.as_deref().map(string).unwrap_or_else(|| "null".into());
         self.sites.push(format!(
-            r#"{{"kind":"{kind}","label":{},"line":{line},"when":{},"safe":{safe}}}"#,
+            r#"{{"kind":"{kind}","label":{},"line":{line},"when":{},"safe":{safe}{text}}}"#,
             string(label),
             string(when)
         ));
@@ -123,7 +129,9 @@ impl Plan<'_> {
                     TransitionPayload::Unit => {}
                     TransitionPayload::Expr(arg) => {
                         let name = match schema {
-                            Some(VariantPayload::Single(t)) if t.args.is_empty() => Some(t.name.as_str()),
+                            Some(VariantPayload::Single(t)) if t.args.is_empty() => {
+                                Some(t.name.as_str())
+                            }
                             _ => None,
                         };
                         self.at(env, when, label, arg, name, depth + 1)
@@ -206,6 +214,9 @@ impl Plan<'_> {
         } else {
             return;
         };
+        // Joined contents may be arbitrary during evaluation. Never let
+        // a synthetic string identity escape into a saved-state proof.
+        self.text = Some(super::text::Text::default());
         let safe = self.checked(env, e).and_then(|value| {
             if ty.is_none() && !timeout {
                 return Some(value.safe);

@@ -181,14 +181,15 @@ machine Shelf(keep: Bool, count: Int) {
 });
 
 test("unsupported projections cannot reuse a shadowed input or prove a total calculation",async t => {
-  const unsupported = trial('match q { Some(name) => if name + "x" == "ax" { 12 / 0 } else { 1 } None => 3 }',
+  const joined = trial('match q { Some(name) => if name + "x" == "ax" { 12 / 0 } else { 1 } None => 3 }',
     "","Option<String>");
   const deep = trial("match q { Some(a) => match a { Some(b) => match b { Some(c) => match c { Some(d) => " +
     "match d { Some(n) => 8 / n None => 0 } None => 0 } None => 0 } None => 0 } None => 0 }",
     "","Option<Option<Option<Option<Option<Int>>>>>").replace("machine Trial {","machine Trial(n: Int) {");
-  for (const text of [unsupported,deep]) {
+  for (const [text,status] of [[joined,"open"],[deep,"unsupported"]]) {
     const v = setup(t,text);
-    assert.equal(v.proof.evaluation.counts.unsupported,1);
+    assert.equal(v.proof.evaluation.counts[status],1);
+    assert.equal(v.proof.evaluation.counts.proved,0);
     assert.equal(v.plan.handlers[1].routes[0].updates.saved,undefined);
   }
 });

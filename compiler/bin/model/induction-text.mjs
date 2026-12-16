@@ -125,17 +125,25 @@ function messages(r) {
 function printSafety(e, log) {
   if (!e) return;
   if (e.status !== "analyzed") { log("  Expression checks unavailable.", e.error); return; }
-  const { total, proved, excluded, clockMargin, open, unsupported } = e.counts;
+  const { total, proved, excluded, clockMargin, stringMargin, open, unsupported } = e.counts;
   if (!total) return;
   const details = [proved + " proved safe"];
   if (clockMargin) {
     const ms = Math.max(...e.sites.map(s => s.marginMs ?? 0));
     details.push(clockMargin + " need a clock margin of up to " + ms + " ms");
   }
+  if (stringMargin) details.push(stringMargin + " need a string length bound");
   if (excluded) details.push(excluded + " unreachable");
   if (open) details.push(open + " unresolved");
   if (unsupported) details.push(unsupported + " unsupported");
   log("  Selected calculations and value checks · " + details.join(", ") + ".");
+  if (stringMargin) {
+    const rows = e.sites.filter(s => s.status === "string-margin");
+    const n = Math.min(...rows.map(s => s.text.maxInput));
+    const ms = Math.max(...rows.map(s => s.marginMs ?? 0));
+    log("    These joins fit this Node limit if each incoming string has at most " +
+      n.toLocaleString("en-US") + " UTF-16 units" + (ms ? " and the clock has " + ms + " ms of margin" : "") + ".");
+  }
   const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
   if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ".");
   const groups = Map.groupBy(e.sites.filter(s => s.requiresQueued), s => JSON.stringify(s.requiresQueued));

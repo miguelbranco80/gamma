@@ -4,6 +4,7 @@
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
 mod evaluations;
 mod expressions;
+mod text;
 mod variants;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
@@ -139,6 +140,7 @@ struct Plan<'a> {
     work: usize,
     projections: usize,
     nesting: usize,
+    text: Option<text::Text>,
 }
 
 #[derive(Clone, Default)]
@@ -481,6 +483,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         work: 0,
         projections: 0,
         nesting: 0,
+        text: None,
     };
     let mut saved = BTreeMap::new();
     let mut states = vec![];

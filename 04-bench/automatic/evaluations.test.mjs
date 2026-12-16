@@ -62,11 +62,16 @@ test("check intermediate arithmetic, target ranges, scalar helpers and validated
   assert.deepEqual(labels(check(result.replace("n - 1", "n"))), [["End","proved"]]);
 });
 
-test("unsupported string arithmetic and unreachable values stay separate from proved rows", t => {
+test("conditional string and unreachable value checks stay separate from proved rows", t => {
   const { check } = setup(t);
   const r = check(program('if n + "!" == "ok" { enter End(0) } else { enter End(1) }', "String"));
-  assert.deepEqual(labels(r), [["condition","unsupported"]]);
-  assert.equal(r.evaluation.proof, undefined);
+  assert.deepEqual(labels(r), [["condition","string-margin"]]);
+  assert.equal(r.evaluation.counts.proved, 0);
+  assert.equal(r.evaluation.sites[0].text.copies, 1);
+  assert.equal(r.evaluation.sites[0].text.fixed, 1);
+  const opaque = check(program("enter End(match n { Small => 1 Large => 0 })", "Size", "type Size = Small | Large"));
+  assert.deepEqual(labels(opaque), [["End","unsupported"]]);
+  assert.equal(opaque.evaluation.proof, undefined);
   const empty = check(program("enter End(1 / (n - n))", "Never", "type Never = Int where self > 4 && self < 4"));
   assert.deepEqual(labels(empty), [["End","excluded"]]);
 });

@@ -1,6 +1,7 @@
 // An inductive postcondition talks only about successful decisions.
 // Here the question is earlier: could a particular expression fail as
 // soon as execution reaches it, before any assumption of success?
+import { constants } from "node:buffer";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, invariant } from "./induction-logic.mjs";
@@ -9,6 +10,25 @@ import { hash, requireThat } from "./load.mjs";
 
 const clock = (now, ms) => "(<= (- " + (Number.MAX_SAFE_INTEGER - ms) + ") " + now + " " +
   (Number.MAX_SAFE_INTEGER - ms) + ")";
+
+// If L bounds every string read by this expression, the compiler
+// supplied fixed + copies * L bounds the longest intermediate. Keep
+// this environmental premise separate from the scalar failure goal.
+function checkText(item) {
+  const { row, text } = item;
+  if (!text || !["proved","clock-margin"].includes(row.status)) return;
+  const { fixed, copies, joins } = text;
+  const limit = constants.MAX_STRING_LENGTH;
+  if (![fixed,copies,joins,limit].every(n => Number.isSafeInteger(n) && n >= 0) || !joins || fixed > limit) {
+    row.status = "unsupported";
+    delete row.marginMs;
+    return;
+  }
+  const maxInput = copies ? Math.floor((limit - fixed) / copies) : limit;
+  row.text = { fixed, copies, joins, limit, maxInput };
+  if (maxInput < limit) row.status = "string-margin";
+  item.tooLong = "(> (+ " + fixed + " (* " + copies + " " + maxInput + ")) " + limit + ")";
+}
 
 function safety(plan, model, check, solve, out, induction) {
   const alternatives = [...new Set(plan.constants.filter(x => Number.isSafeInteger(x) && x > 0))]
@@ -25,7 +45,7 @@ function safety(plan, model, check, solve, out, induction) {
       const failure = safe && and([before, "(not " + safe + ")"]);
       const offset = queries.length;
       if (safe) queries.push(before, failure);
-      sites.push({ row, h, offset, before, failure });
+      sites.push({ row, h, offset, before, failure, text:site.text });
     }
   }
   const results = queries.length ? check(model.header, queries) : [];
@@ -56,15 +76,19 @@ function safety(plan, model, check, solve, out, induction) {
     }
   }
 
-  queueRequirements(sites, model, pre, solve);
+  for (const item of sites) checkText(item);
+  // A queue bound for a numeric failure could miss an earlier string
+  // failure in the same expression. Never conflate the two.
+  queueRequirements(sites.filter(s => !s.text), model, pre, solve);
 
   // Replay only the reported results. In particular, no other query
   // left an unsatisfiable assertion in scope when this check started.
   const goals = [];
-  for (const { row, before, failure, h, earlier } of sites) {
+  for (const { row, before, failure, h, earlier, tooLong } of sites) {
     if (row.status === "unsupported" || (row.status === "open" && !earlier)) continue;
-    const bad = earlier ?? (row.status === "excluded" ? before :
-      row.status === "clock-margin" ? and([failure, clock(h.vars.now, row.marginMs)]) : failure);
+    const numeric = earlier ?? (row.status === "excluded" ? before :
+      row.marginMs ? and([failure, clock(h.vars.now, row.marginMs)]) : failure);
+    const bad = tooLong ? "(or " + numeric + " " + tooLong + ")" : numeric;
     const where = h.from ? h.from + " on " + h.event : "init";
     const note = earlier ? "open, requires at least " + row.requiresQueued.atLeast + " earlier " +
       row.requiresQueued.operation + " requests queued" : row.status;
@@ -86,12 +110,13 @@ function safety(plan, model, check, solve, out, induction) {
   const count = status => rows.filter(s => s.status === status).length;
   return { status: "analyzed", proof, sites: rows,
     counts: { total: rows.length, proved: count("proved"), excluded: count("excluded"),
-      clockMargin: count("clock-margin"), open: count("open"), unsupported: count("unsupported") },
+      clockMargin: count("clock-margin"), stringMargin: count("string-margin"), open: count("open"), unsupported: count("unsupported") },
     scope: "Listed scalar calculations, selected value checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
     limits: [
       "A proved row covers only that expression and its modeled checks. Excluded means the overapproximation ruled out reaching the site. An open query can be spurious.",
       "requiresQueued is a necessary lower bound on requests queued in earlier committed decisions of the same fresh instance. It neither establishes reachability nor counts deliveries.",
       "Clock margins require the decision clock to be at least that many milliseconds inside both safe integer limits. They are sufficient, possibly larger than necessary.",
+      "A string margin bounds each string entering this expression in UTF-16 code units. It assumes the same or larger Node string limit and sufficient memory. Joined contents are arbitrary. Any reported clock margin is also required.",
       "Incomplete for record updates, variants, strings, helper bodies and unsupported expressions. No whole-program totality, views, migrations, owner rules, recipient behavior or host arithmetic.",
     ] };
 }

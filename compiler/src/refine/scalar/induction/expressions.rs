@@ -139,7 +139,13 @@ impl Plan<'_> {
             if let Some(t) = test {
                 let term = ite(&t.term, &a.term, &b.term);
                 let safe = and(&[t.ok.clone(), ite(&t.term, &a.ok, &b.ok)]);
-                fields.insert(key.clone(), self.q.value(a.kind, term, safe));
+                let v = self.q.value(a.kind, term, safe);
+                if a.kind == Kind::Text {
+                    if let Some(text) = &mut self.text {
+                        text.choice(&self.q, &v.term, &a.term, &b.term);
+                    }
+                }
+                fields.insert(key.clone(), v);
             } else if a.term == b.term {
                 fields.insert(key.clone(), a.clone());
             }
@@ -296,6 +302,10 @@ impl Plan<'_> {
             Expr::BinOp { op, lhs, rhs, .. } => {
                 let a = self.pure(p, env, lhs, d)?.scalar()?;
                 let b = self.pure(p, env, rhs, d)?.scalar()?;
+                if op == "+" && a.kind == Kind::Text && b.kind == Kind::Text {
+                    let text = self.text.as_mut()?;
+                    return Some(Evaluated::one(text.append(&mut self.q, a, b)?));
+                }
                 self.q.binary(op, a, b).ok().map(Evaluated::one)
             }
             Expr::If {
