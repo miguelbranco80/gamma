@@ -331,6 +331,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       const check = invariants(step, previous);
       if (check.miss) return check;
       result.requests.counts = check.counts;
+      if (check.limitInputs) result.requests.limitInputs = check.limitInputs;
       return result;
     };
     const matches = matchingExamples(input.report);

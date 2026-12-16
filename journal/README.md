@@ -437,3 +437,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 368. [The caller still waiting after a Writer upgrade](2026-12-16-writer-reply-upgrade.md) the last of 28 restored rules now has a concrete pair of jobs to inspect.
 369. [Two answers for B can clear both loans](2026-12-16-answers-in-a-batch.md) SQLite closes the first loan after hearing only about the second. The ordinary model still declines the overlapping writes.
 370. [The service always answers and the transfer still waits](2026-12-16-reply-sets-alarm.md) replaying a receipt and an alarm closes a cycle with fresh attempts and elapsed time.
+371. [What did the code say about how many crates to move?](2026-12-16-crates-from-decisions.md) five limits on each move and two limits on a radio cue follow from ordinary code.

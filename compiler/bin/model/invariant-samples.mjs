@@ -1,6 +1,7 @@
 // Read values from the generated interpreter. No symbolic terms or
 // candidate generation code is shared with the induction pass.
 import { rankingAudit } from "./ranking-audit.mjs";
+import { requestLimitAudit } from "./request-limit-audit.mjs";
 import { wireKey } from "./load.mjs";
 
 export function observed(vars, field) {
@@ -57,7 +58,10 @@ export function invariantAudit(proof, stats) {
   const outgoing = Map.groupBy(proof.outgoing?.rows ?? [], r => r.operation);
   const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0, outgoing: 0 };
   const progress = rankingAudit(proof.ranking, observed, sampled);
+  const limits = requestLimitAudit(proof.requestLimits, observed, sampled);
   return (step, previous) => {
+    const checked = limits?.(step, previous);
+    if (checked?.miss) return checked;
     const counts = new Map(previous?.counts);
     const increment = k => counts.set(k, (counts.get(k) ?? 0) + 1);
     let before = step.previous;
@@ -100,6 +104,6 @@ export function invariantAudit(proof, stats) {
       }
       sampled.decisions++;
     }
-    return { counts };
+    return { counts, ...checked };
   };
 }

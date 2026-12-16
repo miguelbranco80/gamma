@@ -954,6 +954,25 @@ With Z3 on PATH, run `node --test 04-bench/automatic/pure-matches.test.mjs` and 
 
 In a [finite comparison](pure-match-audit.mjs), 24 programs each received 156 inputs. SQLite committed 3,132 and rejected 612. The symbolic calculation agreed with the result or fault in all 3,744 cases. We left unselected payloads unconstrained. This exercise does not establish total coverage of value shapes, runtime guards or time.
 
+### How much can we send?
+
+Run this with Node 24, the compiler, Z3 and TLC.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --out "$out/depot"
+z3 "$out/depot/current/request-history.smt2"
+z3 "$out/depot/current/request-limits.smt2"
+node --test 04-bench/automatic/request-limits.test.mjs
+node 04-bench/automatic/request-limit-corpus.mjs
+```
+
+In the [depot](../auto-holdout/supply/app.gamma), every move is between the order's minimum and maximum, is a multiple of six, fits the reported free space and leaves eight or more crates at the origin. These are facts about the issued quantity relative to the last reports handled. We know neither the current physical counts nor whether eight is the right reserve. The [test](request-limits.test.mjs) actually issues twelve when stock is twenty, space is twelve and both order bounds are twelve.
+
+The [history proof](../../compiler/bin/model/limit-history.mjs) introduces variables for earlier readings. Handling a newer report replaces its predecessor, even in a self-transition. Merely receiving a deferred event leaves the earlier value in place until the event is handled. Numeric constants in the source suggest candidate margins and factors. An initial case and an inductive step have to justify each retained relationship. The [request proof](../../compiler/bin/model/request-limits.mjs) then checks every sending decision, including repeated sends. It also requires a possible send in the abstraction and a possible nonzero value before reporting a multiple. Expect `sat` then `unsat` for each file above. [An independent check](../../compiler/bin/model/request-limit-audit.mjs) uses integer arithmetic on actual generated executions.
+
+Across 22 stripped programs, seven sent numbers. Three supplied 17 facts. Sixteen in the two payment versions overlap existing equations. The remaining one says a transfer sends at most its gross amount. Across ten additional programs, four sent numbers. The depot and radio programs supplied seven facts, including a cue duration five to eight seconds shorter than the available window. The [counter](request-limit-corpus.mjs) also accepts `--json`. These are overlapping families. A missing bound leaves that question open.
+
 ### What did we actually send?
 
 Run this with Z3 on PATH.

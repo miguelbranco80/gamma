@@ -2,6 +2,7 @@
 // In particular, losing a proof need not mean that the property is false.
 import { rankingChanges } from "./ranking-text.mjs";
 import { outgoingMessages, outgoingChanges } from "./outgoing-text.mjs";
+import { requestLimitMessages } from "./request-limit-text.mjs";
 
 const stateField = k => k === "saved" || k.startsWith("saved.");
 const label = k => typeof k === "string" ? k.replace(/^saved\./, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
@@ -169,14 +170,17 @@ export function printInduction(r, log = console.log) {
   if (t?.skipped || t?.unknown || t?.truncated) log("  Some numeric probes were omitted. Bounds may be loose.");
   if (r.stats?.prerequisites?.skipped) log("  Some prerequisites reached the search limit. See --json.");
   const lines = messages(r), rules = selected(r), sends = outgoingMessages(r.outgoing);
+  const limits = requestLimitMessages(r.requestLimits, r.outgoing);
+  if (r.requestLimits?.status === "unverified") log("  Numeric request limits unavailable.", r.requestLimits.error);
   if (r.outgoing?.status === "unverified") log("  Outgoing equations unavailable.", r.outgoing.error);
   if (r.outgoing?.stats?.truncated) log("  Some outgoing fields reached the comparison limit.");
-  if (!lines.length && !rules.length && !sends.length) return;
+  if (!lines.length && !rules.length && !sends.length && !limits.length) return;
   log("  Proved on successful steps from a fresh start, using Z3");
   for (const l of lines.slice(0, 5)) log("    " + l);
   for (const l of sends.slice(0, 2)) log("    " + l);
+  for (const l of limits.slice(0, 2)) log("    " + l);
   for (const l of rules.slice(0, 3)) log("    " + l);
-  if (lines.length > 5 || rules.length > 3 || sends.length > 2) log("    More proved facts in --json.");
+  if (lines.length > 5 || rules.length > 3 || sends.length > 2 || limits.length > 2) log("    More proved facts in --json.");
 }
 
 function implies(g, f) {
