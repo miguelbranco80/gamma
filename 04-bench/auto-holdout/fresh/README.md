@@ -15,6 +15,10 @@ There are 25 distinct sources. All pass ordinary checking. Replaying [18 warehou
 
 The warehouse comparison even showed the two different badges and quantities used to post a disputed count. The conference search reached `OneReport`, then failed to reach any of the three decision outcomes on several variants. It sampled one field at a time. A useful second review needs a different person, a valid score and sometimes expertise, all at once. The [edited source](conference/variants.mjs) that accepts a score of six illustrates another gap. The helper comparison found an assignment, but the executable starts with the author alone. A score arrives in a later event.
 
+## Rerunning the comparisons
+
+After the first reading, the [caller search](../../../compiler/bin/model/caller-values.mjs) started trying coordinated values on one through three inputs. For all 25 programs, `compare --enforced` observed a difference on all 16 faults and both deliberate changes. All seven controls had equal samples. See the [SQLite tests](../../automatic/caller-values.test.mjs). This rerun uses known examples. A comparison cannot approve an edit solely because those samples matched.
+
 ## Reproduce
 
 Use Node 24, Rust, npm, Java, TLC and Z3 as in the [tool guide](../../../scripts/README.md#tools). Run from the repository root. The benchmark executable can also be selected through `GAMMA`. It must include its own JS files and runtime. The independent tests import the runtime in this checkout. The initial exercise used the runtime at `c476f67`.

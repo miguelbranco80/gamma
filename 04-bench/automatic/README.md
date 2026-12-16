@@ -268,6 +268,12 @@ One comparison can suggest a literal value for one field. Initially two coordina
 
 Run `node --test 04-bench/automatic/inverse.test.mjs scripts/compare.test.mjs`. [Working backwards](../../compiler/bin/model/value-probe.mjs) through the actual operations can now recover `12345` for a payment or a saved submission, also reproducing a [computed caller input that stalls the program](deadlock-replay.test.mjs). The probe can confuse unrelated quantities with the same value. It makes suggestions only. The [controls](revisit.test.mjs) still include a missed example using two inequalities in place of that equality.
 
+### What if two fields have to change together?
+
+Run `node --test 04-bench/automatic/caller-values.test.mjs`. The [second application](../auto-holdout/fresh/README.md) exposed six false negatives in the search for a changed decision. The earlier search never tried an eligible pair of different reviewers on those edits. [Combining scalar fields](../../compiler/bin/model/caller-values.mjs) produces examples for all six. The [tests](caller-values.test.mjs) replay all nine conference differences, including the intended one, through separate SQLite stores reopened before each event. They also shorten the depth, cut the decision budget one step early and cap a four-number record.
+
+A sequence outside the original reference table demonstrated why a rejected score matters. The first report scores 1. A report scoring 7 gets rejected but overwrites the 1 in one version. When a valid 3 arrives, that version offers an oral presentation and the original declines. Nobody wrote an invariant forbidding this. A direct comparison can show the difference, leaving the choice of behavior to the program's owner.
+
 ## Upgrading a saved instance
 
 Even two v2 builds must still read unopened v1 tickets in the same way to qualify as a preserved edit. Run `node --test scripts/refine-migration.test.mjs`. [A payment](../../scripts/refine-migration.test.mjs) saved with the original writer returned the posting before an edit to the v2 migration, and the permit after. A changed prior schema in a filing example refused the same ticket. Fresh equivalence held for both edits. The [historical comparison](../../compiler/src/refine/migration.rs) blocks a clean `review` until it matches checked code or direct field copies. It cannot establish whether an older schema was declared truthfully.

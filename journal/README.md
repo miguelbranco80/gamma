@@ -290,3 +290,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 221. [The same forty programs, after tuning](2026-12-16-return-to-the-forty.md) four real stops, fourteen preserved edits and two different ways to read an uncertain result.
 222. [The second reviewer never arrived](2026-12-16-one-conference-report.md) a held-out conference process found six blind spots despite a clean result on warehouse mutations.
 223. [Working backwards from a failed comparison](2026-12-16-undo-the-calculation.md) a later calculation can suggest an earlier payment or a caller event that stalls the program.
+224. [The score that survived rejection](2026-12-16-a-third-report.md) combining caller values finds all six missed conference changes, including one after a rejected score.

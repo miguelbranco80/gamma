@@ -210,6 +210,7 @@ function printChange(c, guarded) {
   const show = n => timed && typeof n === "number" ? duration(n) + " from start" : value(n);
   const path = timed ? "Alarm due" : (c.operation ? c.operation + " " : "") + c.path;
   console.log(" ", path, show(c.before), "→", show(c.after));
+  if (c.publicChange) console.log(" ", c.publicChange.path, value(c.publicChange.before), "→", value(c.publicChange.after));
   if (c.input) console.log("  Start", value(c.input));
   if (!c.trace?.length) return;
   const lines = c.trace.map(({ atMs, init, event }) => {
@@ -276,6 +277,12 @@ export function printReview(r, out) {
   }
   if (!c && e.search) {
     console.log("  Search", e.search.status + ".", e.search.error ?? "A sample without a difference cannot establish equivalence.");
+  }
+  if (!c && e.search?.uncovered) {
+    const { before, after } = e.search.uncovered;
+    for (const [side, unseen] of [["Before", before], ["After", after]]) {
+      if (unseen.terminal?.length) console.log(" ", side + ", comparison never reached", list(unseen.terminal.slice(0, 6)));
+    }
   }
   if (e.upgrade) {
     const { status, explored, change } = e.upgrade;

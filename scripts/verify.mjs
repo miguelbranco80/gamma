@@ -484,7 +484,7 @@ try {
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
-      "04-bench/automatic/inverse.test.mjs");
+      "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
       "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs",

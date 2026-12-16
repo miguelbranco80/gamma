@@ -1,6 +1,7 @@
 // Search for a short observable change under identical, typed inputs.
 // No temporal abstraction or language equivalence claim is made here.
 import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
+import { callerCombinations } from "./caller-values.mjs";
 import { candidates } from "./compare-probe.mjs";
 import { revisions, revisit } from "./compare-revisit.mjs";
 import { decision, enforcedProgram, supported } from "./compare-rules.mjs";
@@ -110,6 +111,12 @@ function run(pair, frames, input, trackers) {
   if (a.guard || b.guard) return decision(a, b);
   const change = delta(a.observation, b.observation);
   if (change) {
+    // A machine going terminal is less informative than the two answers
+    // its callers actually receive. Retain the original difference too.
+    if (!change.path.startsWith("views.") && a.observation.views && b.observation.views) {
+      const view = delta(a.observation.views, b.observation.views, "views");
+      if (view) change.publicChange = view;
+    }
     const [_, area, index] = /^(pending|emits|transfers)\[(\d+)\]/.exec(change.path) ?? [];
     if (area) {
       const item = a.observation[area]?.[index] ?? b.observation[area]?.[index];
@@ -185,6 +192,18 @@ function search(pair, bounds, trackers, explored, truncated) {
       return { ...result.change, trace: result.trace, kind: "decision", revisit: { editedInput, observedAt: trace.length - 1 } };
     }
   }
+  const extra = callerCombinations(pair, bounds, bounds.limit - explored.steps, ({ frames, trace }, input) => {
+    count(input, trace.length);
+    const next = run(pair, frames, input, trackers);
+    if (next.blocked) explored.bothRejected++;
+    return next;
+  });
+  if (extra) {
+    explored.combinations = extra.summary;
+    for (const gap of extra.summary.gaps) truncated.add("combinations." + gap);
+    if (extra.change) return { ...extra.change, trace: extra.trace, kind: "decision" };
+    if (extra.summary.gaps.includes("limit")) throw new Error("Reached the step budget during caller combinations");
+  }
 }
 
 function gaps(tracker) {
@@ -249,6 +268,7 @@ export async function compare(compiler, files, bounds = defaults, required = [],
       : "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
     limits: ["Sampled values, event orders and clock boundaries. No branch completeness or equivalence.",
       "Revisited traces change one earlier scalar. Inverting observed arithmetic or concatenation can suggest a value. A sample never proves equality.",
+      "Extra combinations use flat scalar caller records from a selected start at time zero up to the first external call.",
       "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
     bounds, explored, proven: [], sampled,
     uncovered: { before, after, bounds: [...truncated], required: missing },

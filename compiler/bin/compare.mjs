@@ -43,9 +43,11 @@ else {
       console.log(" ", input.atMs + "ms", input.init ? "start " + JSON.stringify(input.init) : JSON.stringify(input.event));
     }
     console.log(" ", [change.operation, change.path].filter(Boolean).join(" "), JSON.stringify(change.before), "→", JSON.stringify(change.after));
+    if (change.publicChange) console.log(" ", change.publicChange.path, JSON.stringify(change.publicChange.before), "→", JSON.stringify(change.publicChange.after));
   }
   if (explored) {
     console.log(" ", explored.steps, "paired decisions,", explored.starts, "starts, up to", explored.depth, "inputs after start");
+    if (explored.combinations) console.log("  Tried", explored.combinations.tried, "steps combining caller values.");
     if (explored.revisits) {
       console.log(" ", explored.revisits, "revised traces,", explored.unavailable, "with a changed schedule");
     }
