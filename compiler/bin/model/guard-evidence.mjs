@@ -25,9 +25,13 @@ function coverage(pair, checks) {
     expected.add(operation);
     if (reply !== undefined) expected.add(operation + "::" + reply);
   }
-  const actual = checks.map(({ operation, reply, readonly, expiry }) => {
+  const actual = checks.map(({ operation, reply, readonly, expiry, query }) => {
+    const sources = new Set(pair.flatMap(p => p.layout.rules ?? [])
+      .filter(r => r.operation === operation && r.from).map(r => r.from));
+    if (query) requireThat(same(sources, new Set(query.queue ? [query.queue] : [])), "Unexpected queue source");
     for (const { layout } of pair) {
       const op = layout.operations[operation];
+      if (query?.queue) requireThat(layout.operations[query.queue]?.mode === "local", "Missing retained local operation");
       requireThat(op.mode === (readonly ? "read" : "write") && expiry === Object.hasOwn(op.replies, "Expired") &&
         (reply === null || Object.hasOwn(op.replies, reply)), "Changed operation " + operation);
     }
@@ -48,20 +52,31 @@ export function admission(check) {
   return { accepted: true };
 }
 
-function replay({ machine: { protocol } }, check, { context, request, result }, expected) {
+function replay({ machine: { protocol } }, check, { context, request, result, queue }, expected) {
   const cmd = { kind: check.operation, payload: request, readonly: check.readonly, timeoutMs: 1 };
   if (check.expiry) cmd.safeUntilMs = 1;
   protocol.context(context);
-  const sent = admission(() => protocol.command(cmd, context));
+  const sent = admission(() => protocol.command(cmd, context, queue));
   if (result && !sent.accepted) throw new Disagreement("Request failed before the reply");
-  const observed = result ? admission(() => protocol.exchange(cmd.kind, request, context, result)) : sent;
+  const observed = result ? admission(() => protocol.exchange(cmd.kind, request, context, result, queue)) : sent;
   if (observed.accepted !== expected) throw new Disagreement("Solver and generated protocol disagree");
   return observed;
 }
 
-function exchange(reply, values) {
+function wire(value) {
+  if (!value || typeof value !== "object") return value;
+  if (Object.hasOwn(value, "#isSome")) {
+    requireThat(typeof value["#isSome"] === "boolean" && Object.hasOwn(value, "#Some") &&
+      Object.keys(value).length === 2, "Incomplete optional exchange input");
+    return value["#isSome"] ? { tag: "Some", value: wire(value["#Some"]) } : { tag: "None" };
+  }
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wire(v)]));
+}
+
+function exchange(previous, reply, values, source) {
   const data = { context: {}, request: {} };
   if (reply !== null) data.reply = { tag: reply };
+  if (source) data.queue = { operation: source };
   for (const [path, x] of Object.entries(values)) {
     const [root, ...fields] = path.split(".");
     requireThat(Object.hasOwn(data, root) && fields.length && fields.length <= 5 && fields.every(Boolean),
@@ -74,8 +89,13 @@ function exchange(reply, values) {
     }
     Object.defineProperty(part, field, { value: x, enumerable: true });
   }
-  const { context, request } = data;
-  return { context, request, ...(data.reply && { result: data.reply }) };
+  const { context, request, queue, reply: result } = wire(data);
+  if (queue) {
+    requireThat(previous.machine.local?.role === "writer" && previous.machine.local.operation === source,
+      "Wrong Writer interface");
+    previous.machine.protocol.arguments({ ...context, head: queue.head, tail: queue.tail });
+  }
+  return { context, request, ...(result && { result }), ...(queue && { queue }) };
 }
 
 const questions = {
@@ -85,7 +105,7 @@ const questions = {
 };
 
 function confirm(pair, check, values, before, after) {
-  const tuple = exchange(check.reply, values);
+  const tuple = exchange(pair[0], check.reply, values, check.query.queue);
   try {
     return { ...tuple, before: replay(pair[0], check, tuple, before), after: replay(pair[1], check, tuple, after) };
   } catch (e) {
@@ -96,10 +116,10 @@ function confirm(pair, check, values, before, after) {
 
 // A second search can propose a different old tuple. Assert no loss
 // until both generated validators have actually checked that proposal.
-export function checkLossProposal(pair,{operation,reply},values) {
+export function checkLossProposal(pair,{operation,reply,queue},values) {
   const op=pair[0].layout.operations[operation];
   const check={operation,readonly:op.mode==="read",expiry:Object.hasOwn(op.replies,"Expired")};
-  const tuple=exchange(reply,values);
+  const tuple=exchange(pair[0],reply,values,queue);
   return {...tuple,before:replay(pair[0],check,tuple,true),after:replay(pair[1],check,tuple,false)};
 }
 
@@ -108,6 +128,7 @@ function prove(check, pair, index, dir, solve) {
   const row = { operation, reply, status: "unverified" };
   try {
     requireThat(query, reason ?? "Missing exchange query");
+    if (query.queue) row.queue = query.queue;
     if (query.joins.length) row.abstractJoins = query.joins.length;
     const ids = query.variables.map(({ id }) => id);
     requireThat(ids.every((id, i) => id === "x" + i), "Unexpected input symbols");
@@ -154,7 +175,8 @@ export async function guardEvidence(compiler, files, { out, digests } = {}) {
       "Assumes the checked scalar lowering and Z3. Arithmetic and validation failures deny admission.",
       "String concatenation may fail. Its abstract result can be spurious. Only concrete replays establish an admission difference.",
       "An admitted exchange need not be generated by a reachable state or returned by a real adapter.",
-      "No inference about local ports, emits, migrations, handler behavior, progress or whole-program equivalence.",
+      "Writer comparisons with a queue assume one or two assigned subjects accepted by the previous Writer's input validator.",
+      "No inference about local answers, emits, migrations, handler behavior, progress or whole-program equivalence.",
     ],
   };
   try {

@@ -2,6 +2,7 @@
 //! request and reply. A failed predicate or arithmetic trap denies admission.
 //! Request preservation is independent of any reply. Compare reply guards on
 //! requests admitted by both releases so a failed reopen is reported once.
+mod queue;
 use super::{and, ensure, json, kind, to_camel, Check, Env, Kind, Query, Value};
 use crate::ast::*;
 use std::collections::BTreeSet;
@@ -78,6 +79,9 @@ impl Inputs<'_> {
     }
 
     fn input(&mut self, path: &str, ty: &TypeRef, domain: &mut Vec<String>) -> Check<Env> {
+        if let ("Option", [inner]) = (ty.name.as_str(), ty.args.as_slice()) {
+            return self.option(path, inner, domain);
+        }
         if ty.args.is_empty() {
             for decl in std::iter::once(self.p)
                 .chain(&self.p.imported_modules)
@@ -93,7 +97,7 @@ impl Inputs<'_> {
         Ok(Env::from([(String::new(), self.scalar(path, ty, domain)?)]))
     }
 
-    fn admission(&mut self, operation: &str, reply: Option<&str>) -> Check<(String, String)> {
+    fn admission(&mut self, operation: &str, reply: Option<&str>, queue: Option<&str>) -> Check<(String, String, String)> {
         let p = self.p;
         let machine = p.machine.as_ref().ok_or("Missing machine")?;
         let mut request = vec![];
@@ -138,6 +142,7 @@ impl Inputs<'_> {
         } else {
             None
         };
+        let prefix = queue.map(|name| self.prefix(name)).transpose()?;
         for item in p.contract.iter().flat_map(|c| &c.items) {
             let ContractItem::Enforce(rule) = item else { continue };
             if format!("{}.{}", rule.ext, rule.operation) != operation
@@ -145,15 +150,19 @@ impl Inputs<'_> {
             {
                 continue;
             }
-            ensure(rule.source.is_none(), "Guard depends on an outstanding local queue")?;
             let mut env = context.clone();
+            if let Some(source) = &rule.source {
+                ensure(queue == Some(&source.operation) && rule.reply.is_none(), "Different guard queues")?;
+                let assigned = prefix.as_ref().ok_or("Missing assigned queue")?;
+                assigned.attach(&mut env, source)?;
+                request.push(assigned.valid.clone());
+            }
             let mut bindings = rule.bindings.iter();
             for parts in args.iter().chain(result.iter().filter(|_| rule.reply.is_some())) {
                 bind(&mut env, bindings.next().ok_or("Missing exchange binding")?, parts)?;
             }
             ensure(bindings.next().is_none(), "Extra exchange binding")?;
-            let v = self.q.expr(p, &env, &rule.predicate, 0)
-                .or_else(|_| super::induction::guard_predicate(p, self.q, &env, &rule.predicate))?;
+            let v = self.predicate(&env, &rule.predicate, 0)?;
             ensure(v.kind == Kind::Boolean, "Non-Boolean exchange predicate")?;
             let domain = if rule.reply.is_none() {
                 &mut request
@@ -162,7 +171,7 @@ impl Inputs<'_> {
             };
             domain.extend([v.ok, v.term]);
         }
-        Ok((and(&request), and(&answer)))
+        Ok((and(&request), and(&answer), prefix.map_or("true".into(), |x| x.valid)))
     }
 }
 
@@ -181,6 +190,7 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
         ..Query::default()
     };
     let mut shared = Env::new();
+    let queue = queue::operation(old, new, operation);
     let mut side = |p: &Program| {
         let mut args = Inputs {
             p,
@@ -188,16 +198,18 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
             shared: &mut shared,
             seen: BTreeSet::new(),
         };
-        let (request, answer) = args.admission(operation, reply)?;
-        Ok::<_, String>((request, answer, args.seen))
+        let (request, answer, assigned) = args.admission(operation, reply, queue)?;
+        Ok::<_, String>((request, answer, args.seen, assigned))
     };
-    let (a, x, fields) = side(old)?;
-    let (b, y, other) = side(new)?;
+    let (a, x, fields, assigned) = side(old)?;
+    let (b, y, other, _) = side(new)?;
     ensure(fields == other, "Changed exchange inputs")?;
     let (base, before, after) = if reply.is_some() {
-        (format!("(and {a} {b})"), x, y)
+        (format!("(and {assigned} {a} {b})"), x, y)
     } else {
-        ("true".into(), a, b)
+        // A real assignment passed the earlier Writer's argument validator.
+        // Its replacement must check those same values under the new rules.
+        (assigned, a, b)
     };
     let text = format!(
         "(set-option :produce-models true)\n{}(assert {base})\n(define-fun oldAccepts () Bool {before})\n(define-fun newAccepts () Bool {after})\n",
@@ -208,8 +220,9 @@ pub(crate) fn query(old: &Program, new: &Program, operation: &str, reply: Option
         .iter()
         .map(|parts| format!("[{}]", json::strings(parts)))
         .collect::<Vec<_>>();
+    let source = queue.map_or(String::new(), |name| format!(r#","queue":{}"#, json::string(name)));
     Ok(format!(
-        r#"{{"variables":[{}],"strings":[{}],"joins":[{}],"smt":{}}}"#,
+        r#"{{"variables":[{}],"strings":[{}],"joins":[{}],"smt":{}{source}}}"#,
         q.variables.join(","),
         json::strings(&q.strings),
         joins.join(","),
