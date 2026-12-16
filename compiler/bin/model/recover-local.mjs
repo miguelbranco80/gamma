@@ -62,7 +62,7 @@ export async function pair(entry, peerFile, compile) {
     digest: hash(JSON.stringify([task.digest, writer.digest])) };
 }
 
-function contains(value, part) {
+export function contains(value, part) {
   return same(value, part) || (value !== null && typeof value === "object" &&
     Object.values(value).some(child => contains(child, part)));
 }

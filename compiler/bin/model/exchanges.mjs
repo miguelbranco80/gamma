@@ -20,6 +20,7 @@ import { prefixLimits } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 24, fields: 24, prefixes: 4, assignments: 32,
+  writerBatchSteps: 13, writerBatchInputs: 16, writerBatchAnswers: 2,
   writerInputs: 4, writerReplies: 8, attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
 const wire = k => k.split(".").slice(1).map(wireKey);
 const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
@@ -133,7 +134,9 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       await writerExchanges(compiler,file,prior,peerFile,groups,bounds,stats,gaps) :
       await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,prior),peerFile);
     result.program = p.info;
-    if (p.writerTrials) result.limits += " Writer samples use the first guarded single-caller queue, stopping before any local answer.";
+    if (p.writerTrials) result.limits += " Writer samples use one or two live callers. A local answer in a two-item " +
+      "batch assumes a verifier accepting an exact external reply for a request carrying the queued subject. " +
+      "The store checks and resumes the first caller. The actual host may require more evidence.";
     const unresolved = [];
     for (const g of groups) {
       g.row.omitted = omitted(prior.layout,g);

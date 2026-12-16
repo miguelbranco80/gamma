@@ -79,6 +79,125 @@ function confirm(task, writer, side) {
   } finally { s.close(); }
 }
 
+// Reconstruct both tasks through public operations. This verifier is
+// independent of the sampler. A lookup can return a conflict only if
+// the first write actually recorded it at the observed head.
+function confirmBatch(task,writer,side) {
+  const { caller,continuation:{second,resumed,rows} } = side;
+  const firstId = caller.trace[0].instance, secondId = second.trace[0].instance;
+  assert.notEqual(firstId,secondId);
+  const journal = new Map(), validated = [], events = [];
+  let now = 0;
+  const s = new SqliteGammaStore({dbPath:":memory:",bootId:"paired",nowMs:()=>now,onTrace:t=>events.push(t)});
+  try {
+    const q = s.linkWriter(task,writer,(subject,value) => {
+      assert.equal(subject.operation,firstId);
+      assert.deepEqual(value,journal.get(firstId));
+      assert.deepEqual(value.change,subject);
+      validated.push(subject.operation);
+      return true;
+    });
+    const take = (m,id) => {
+      const batch = s.claimPendingOutbox(id,now,m.protocol.command);
+      assert.equal(batch.length,1);
+      return batch[0];
+    };
+    const deliver = (m,id,request,tag,value) => {
+      const result = s.dispatchEvent(m,id,{kind:request.kind+"::"+tag,
+        attemptId:request.attemptId,claimGen:request.claimGen,payload:value});
+      assert.ok(result.accepted && !result.duplicate && !result.deferred);
+    };
+    for (const {trace,waiting} of [caller,second]) {
+      assert.equal(trace.length,2);
+      const [{instance,args},{request,reply}] = trace;
+      assert.equal(instance,args.operation);
+      s.createInstance(task,instance,args);
+      assert.deepEqual(take(task,instance),request);
+      assert.equal(request.payload.blob,args.blob);
+      assert.deepEqual(reply,{tag:"Present",value:args.blob});
+      deliver(task,instance,request,"Present",args.blob);
+      assert.equal(s.getState(instance).state.tag,waiting.wait_tag);
+    }
+    const calls = () => s.db.prepare("SELECT * FROM local_calls ORDER BY seq").all().map(r=>({...r}));
+    const batch = q.flush();
+    assert.deepEqual(calls(),[caller.waiting,second.waiting]);
+    const [head,tail] = calls().map(r=>JSON.parse(r.subject_json));
+    assert.deepEqual(side.inputs[0],{atMs:0,init:{batch,head,tail:{tag:"Some",value:tail}}});
+    const claimed = [];
+    const ask = kind => {
+      const c = take(writer,batch);
+      assert.equal(c.kind,"Repository."+kind);
+      claimed.push({...c,atMs:now});
+      return c;
+    };
+    let c = ask("current");
+    assert.deepEqual(c.payload.edit,head);
+    let at = 1;
+    const retry = side.inputs[2].event.kind;
+    if (retry !== "Repository.apply::Stored") {
+      assert.ok(["Repository.apply::Moved","Repository.apply::TimedOut"].includes(retry));
+      const earlier = side.inputs[at++].event.payload;
+      deliver(writer,batch,c,"Head",earlier);
+      c = ask("apply");
+      assert.deepEqual(c.payload,{edit:head,observed:earlier,accept:head.base===earlier});
+      assert.equal(c.attemptId,side.inputs[at].event.attemptId);
+      if (retry.endsWith("TimedOut")) now += c.timeoutMs;
+      assert.equal(side.inputs[at++].atMs,now);
+      deliver(writer,batch,c,retry.split("::")[1]);
+      if (retry.endsWith("TimedOut")) {
+        c = ask("find");
+        assert.equal(journal.has(c.payload.edit.operation),false);
+        assert.equal(side.inputs[at++].event.kind,"Repository.find::Absent");
+        deliver(writer,batch,c,"Absent");
+      }
+      c = ask("current");
+      assert.deepEqual(c.payload.edit,head);
+    }
+    const observed = side.inputs[at++].event.payload;
+    deliver(writer,batch,c,"Head",observed);
+    c = ask("apply");
+    assert.deepEqual(c.payload,{edit:head,observed,accept:head.base===observed});
+    assert.equal(c.payload.accept,false);
+    const receipt = {change:head,previous:observed,accepted:false,revision:observed};
+    assert.equal(side.inputs[at++].event.kind,"Repository.apply::Stored");
+    journal.set(head.operation,receipt);
+    deliver(writer,batch,c,"Stored");
+    c = ask("find");
+    assert.deepEqual(c.payload.edit,head);
+    assert.deepEqual(side.inputs[at++].event.payload,journal.get(c.payload.edit.operation));
+    deliver(writer,batch,c,"Known",journal.get(c.payload.edit.operation));
+    assert.deepEqual(validated,[firstId]);
+    assert.deepEqual(events.filter(e=>e.eventKind==="Catalog.publish::Decided").map(e=>e.instanceId),[firstId]);
+    assert.equal(resumed.atMs,now);
+    assert.equal(resumed.requestAttempt,c.attemptId);
+    assert.equal(resumed.instance,firstId);
+    assert.deepEqual(resumed.event,{kind:"Catalog.publish::Decided",payload:receipt});
+    assert.deepEqual(resumed.state,{tag:"Returned",value:{tag:"Conflict",value:observed}});
+    assert.deepEqual(s.getState(firstId).state,resumed.state);
+    assert.equal(s.getState(firstId).version,resumed.committedVersion);
+    assert.equal(s.getState(secondId).state.tag,second.waiting.wait_tag);
+    assert.deepEqual(calls(),rows);
+    assert.deepEqual(calls()[0],{...caller.waiting,answer_json:JSON.stringify(receipt)});
+    assert.deepEqual(calls()[1],second.waiting);
+    // The channel may move between calls. The first decision remains
+    // immutable. Only the second task still owns an outstanding entry.
+    c = ask("current");
+    assert.deepEqual(c.payload.edit,tail);
+    const next = side.inputs[at++].event.payload;
+    assert.equal(side.inputs.length,at);
+    deliver(writer,batch,c,"Head",next);
+    c = ask("apply");
+    assert.deepEqual(c.payload,{edit:tail,observed:next,accept:tail.base===next});
+    assert.deepEqual(claimed.pop(),side.write);
+    assert.deepEqual(claimed.splice(side.anchor-1,1),[side.request]);
+    assert.deepEqual(claimed,side.others);
+    assert.deepEqual(side.inputs[side.anchor].event,side.answer);
+    assert.deepEqual(calls(),rows);
+    assert.deepEqual(s.db.prepare("SELECT status FROM outbox WHERE instance_id=? ORDER BY attempt_id")
+      .all(batch).map(r=>r.status),[...side.inputs.slice(1).map(()=>"Settled"),"Dispatched"]);
+  } finally { s.close(); }
+}
+
 test("one live queued call fixes the immediate write, while a later head can change the next write", async t => {
   const { dir } = fixture(t);
   const r = await exchanges(gamma,file("indexer"),undefined,dir);
@@ -103,10 +222,20 @@ test("one live queued call fixes the immediate write, while a later head can cha
   assert.equal(direct.example.request.attemptId,1);
   assert.equal(r.rows.length,6);
   for (const row of r.rows.filter(x => x.later)) {
-    assert.ok(row.recordChecks.every(c => c.status === "open"));
-    if (row.event === "Repository.find::Known") {
-      assert.ok(!row.example && !row.pairs && row.fields.every(f => f.status === "open"));
-      continue;
+    assert.ok(row.recordChecks.every(c => c.status === "differs"));
+    assert.ok(row.fields.every(f => f.status === "varies"));
+    assert.equal(row.pairs.length,2);
+    const pair = row.pairs.find(p=>p.from==="secondCaller");
+    assert.deepEqual(pair.changed,["edit.base","edit.blob","edit.channel","edit.operation"]);
+    assert.deepEqual(pair.before.caller,pair.after.caller);
+    assert.deepEqual(pair.before.request,pair.after.request);
+    assert.deepEqual(pair.before.answer,pair.after.answer);
+    assert.deepEqual(pair.before.inputs.slice(1),pair.after.inputs.slice(1));
+    assert.equal(pair.before.write.atMs,row.event==="Repository.find::Absent" ? 5000 : 0);
+    for (const side of [pair.before,pair.after,...row.recordTraces]) {
+      assert.ok(side.inputs.length + side.caller.trace.length + side.continuation.second.trace.length + 1 <=
+        r.bounds.writerBatchSteps);
+      confirmBatch(publishMachine,indexerMachine,side);
     }
     const { before,after,changed } = row.pairs[0];
     assert.deepEqual(changed,["accept","observed"]);
@@ -118,12 +247,21 @@ test("one live queued call fixes the immediate write, while a later head can cha
     assert.equal(before.inputs.at(-1).event.kind,"Repository.current::Head");
     assert.notEqual(before.inputs.at(-1).event.payload,after.inputs.at(-1).event.payload);
     assert.ok(before.anchor < before.inputs.length-1);
-    for (const side of [before,after]) confirm(publishMachine,indexerMachine,side);
+    for (const side of [before,after]) {
+      if (row.event === "Repository.find::Known") {
+        assert.equal(side.write.attemptId,5);
+        assert.equal(side.request.attemptId,3);
+        confirmBatch(publishMachine,indexerMachine,side);
+      } else confirm(publishMachine,indexerMachine,side);
+    }
   }
   const text = exchangeMessages(r).join("\n");
   assert.match(text,/this decision only/);
   assert.match(text,/changed a later Repository.current::Head/);
-  assert.ok(r.explored.replays <= r.bounds.replays);
+  assert.match(text,/resumed the first caller/);
+  assert.match(text,/second ticket with identical Writer answers/);
+  assert.match(text,/simulated host/);
+  for (const k of ["paths","decisions","replays"]) assert.ok(r.explored[k] <= r.bounds[k]);
 });
 
 test("no caller, a blocked start or a rejected write cannot earn a Writer guarantee",async t => {
@@ -174,6 +312,10 @@ test("interface labels, guards and sibling discovery are all optional for a matc
   assert.equal(decision(r).operation,"Remote.write");
   assert.ok(decision(r).fields.every(f => f.status === "determined"));
   assert.ok(r.rows.some(x => x.pairs?.some(pair => pair.changed.includes("version_seen"))));
+  const later = r.rows.find(x=>x.event==="Remote.find::Known");
+  assert.ok(later.fields.every(f=>f.status==="varies"));
+  assert.equal(later.pairs[0].before.continuation.resumed.event.kind,"Mailbox.reserve::Decided");
+  assert.equal(later.pairs[1].from,"secondCaller");
 });
 
 test("a changed adapter claim or persisted queue invalidates the prefix", async t => {
@@ -202,6 +344,75 @@ test("a changed adapter claim or persisted queue invalidates the prefix", async 
   const drift = await check(file("indexer"));
   assert.equal(drift.status,"unverified");
   assert.match(drift.error,/disagree|changed/);
+});
+
+test("a stale queue head or changed local receipt cannot establish a second-item write",async t => {
+  const {save} = fixture(t);
+  const peerFile = save("peer",read("publish"));
+  const initial = read("indexer");
+  const stale = initial.replace("Repository.current(next,","Repository.current(s.head,");
+  const fabricated = initial.replace("reply Catalog.publish(s.head, receipt)",
+    'reply Catalog.publish(s.head, Receipt { change: receipt.change, previous: receipt.previous, accepted: receipt.accepted, revision: "other" })');
+  for (const [name,code] of [["stale",stale],["fabricated",fabricated]]) {
+    assert.notEqual(code,initial);
+    const r = await check(save(name,code),{peerFile});
+    assert.equal(r.status,"analyzed",r.error);
+    const fixed = decision(r).fields.filter(f=>f.status==="determined");
+    if (name === "stale") assert.deepEqual(fixed.map(f=>f.name),["observed"]);
+    else assert.equal(fixed.length,6);
+    const known = r.rows.find(x=>x.event==="Repository.find::Known");
+    assert.ok(!known.example && !known.pairs && known.fields.every(f=>f.status==="open"));
+    if (name==="stale") assert.ok(r.explored.guarded);
+    else assert.ok(r.gaps.some(g=>g.includes("echo")));
+  }
+  const wrong = stripped("04-bench/exp5-publish/indexer.gamma")
+    .replace("Repository.current(next,","Repository.current(s.head,");
+  const rejected = await check(save("unchecked",wrong),{peerFile});
+  assert.equal(rejected.status,"analyzed",rejected.error);
+  const row = decision(rejected);
+  assert.ok(row.recordChecks.every(c=>c.status==="differs"));
+  const {before,after} = row.pairs.find(p=>p.from==="secondCaller");
+  assert.deepEqual(before.request,after.request);
+  assert.deepEqual(before.answer,after.answer);
+  assert.equal(before.request.payload.edit.operation,before.caller.waiting.caller);
+  assert.equal(before.write.payload.edit.operation,before.continuation.second.waiting.caller);
+  assert.notEqual(before.write.payload.edit.operation,after.write.payload.edit.operation);
+});
+
+test("the real verifier, persisted first answer and second claim all have to agree",async t => {
+  const store = SqliteGammaStore.prototype;
+  const claim = store.claimPendingOutbox, link = store.linkWriter;
+  let rejected = 0;
+  t.mock.method(store,"linkWriter",function(task,writer,verify) {
+    return link.call(this,task,writer,(subject,answer) => {
+      verify(subject,answer);
+      rejected++;
+      return false;
+    });
+  });
+  const denied = await check(file("indexer"));
+  assert.ok(rejected);
+  assert.equal(denied.status,"unverified");
+  assert.match(denied.error,/Unconfirmed local evidence/);
+  t.mock.restoreAll();
+  for (const mutation of ["answer","claim"]) {
+    let injected = 0;
+    t.mock.method(store,"claimPendingOutbox",function(...args) {
+      const rows = claim.apply(this,args);
+      const changed = this.db.prepare("SELECT 1 FROM local_calls WHERE answer_json IS NOT NULL").get();
+      for (const row of rows) if (changed && !row.readonly) {
+        if (mutation === "answer") this.db.prepare("UPDATE local_calls SET answer_json='{}' WHERE seq=1").run();
+        else row.payload.edit.operation = "wrong ticket";
+        injected++;
+      }
+      return rows;
+    });
+    const r = await check(file("indexer"));
+    assert.ok(injected);
+    assert.equal(r.status,"unverified");
+    assert.match(r.error,mutation==="answer" ? /caller answers/ : /claim/);
+    t.mock.restoreAll();
+  }
 });
 
 test("a non-Writer direct scope cannot reuse a genuine later target from an input schedule",async t => {

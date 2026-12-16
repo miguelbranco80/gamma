@@ -4,6 +4,7 @@ import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { hash, requireThat, same } from "./load.mjs";
 import { bind, Unsupported } from "./recover-local.mjs";
 import { program } from "./upgrade-store.mjs";
+import { batchReplay } from "./writer-batch.mjs";
 
 const caller = "sample";
 const frontier = new Error("Stop before answering the new write");
@@ -54,9 +55,9 @@ function image(db, id, now, paired) {
   return { live, history, counters };
 }
 
-function check(db, machine, id, frame, version, local) {
+function check(db, machine, id, frame, version, local, batchCaller = false) {
   const saved = db.prepare("SELECT * FROM envelopes WHERE id=?").get(id);
-  requireThat(saved?.schema_ver === machine.version && saved.is_terminal === 0 &&
+  requireThat(saved?.schema_ver === machine.version && saved.is_terminal === Number(batchCaller && machine.terminalTags.has(frame.state.tag)) &&
     saved.ver === version && saved.next_attempt_id === frame.next &&
     same(JSON.parse(saved.context_json), frame.context) && same(JSON.parse(saved.state_json), frame.state),
     "Saved context, private state or counters disagree with the decision");
@@ -73,7 +74,7 @@ function check(db, machine, id, frame, version, local) {
     .all(id).map(row => JSON.parse(row.event_json));
   requireThat(same(alarms, frame.timers) && same(inbox, frame.deferred),
     "Stored deadlines or queued events disagree with the decision");
-  if (id !== caller) return;
+  if (id !== caller || batchCaller) return;
   const wait = local?.waiting();
   if (!frame.waiting) requireThat(!wait, "Unexpected local wait");
   else requireThat(wait?.caller === caller && wait.wait_tag === frame.state.tag &&
@@ -81,9 +82,9 @@ function check(db, machine, id, frame, version, local) {
     same(JSON.parse(wait.subject_json), frame.waiting.subject), "Local subject or caller changed");
 }
 
-// A successful discovery of the caller prefix returns the real single-item
-// batch. A final replay reconstructs that same batch, without seeding any rows.
-export async function replay(p, prefix, target) {
+// Discovery returns the batch assigned by flush. The final replay
+// reconstructs it from scratch, without seeding rows or local events.
+export async function replay(p, prefix, target, second) {
   const trace = [], decisions = [], snapshots = [];
   let now = 0, round;
   const store = new SqliteGammaStore({
@@ -91,7 +92,8 @@ export async function replay(p, prefix, target) {
   });
   try {
     const { db } = store;
-    const local = p.writer && bind(p, store, caller, () => { throw new Error("Unexpected local answer"); });
+    const batch = second && batchReplay(p,store,[prefix,second],() => round,check);
+    const local = batch || (p.writer && bind(p, store, caller, () => { throw new Error("Unexpected local answer"); }));
     const effects = {
       execEmit() { throw new Error("Unexpected emit"); },
       async execSend(claim) {
@@ -114,24 +116,25 @@ export async function replay(p, prefix, target) {
     const writer = p.writer && createRunner(p.writer.machine, store, effects);
 
     function record(id, machine, step, version) {
+      if (batch && machine === p.writer.machine) batch.committed(step,decisions);
       const [row] = decisions;
       const { input, frame, reply } = step;
       requireThat(decisions.length === 1 && row.instanceId === id && row.nowMs === now && now === frame.now &&
         !row.deferred && row.stateTag === frame.state.tag && row.phase === (reply ? "Step" : "Init") &&
         row.eventKind === (input.event?.kind ?? "Init"), "Expected exactly one matching committed decision");
       decisions.length = 0;
-      check(db, machine, id, frame, version, local);
+      check(db, machine, id, frame, version, local, !!batch && machine === p.machine);
       const line = reply ? machine.source.states[trace.at(-1).state].on[row.eventKind] : machine.source.init;
       trace.push({ instance: id, machine: machine.name, atMs: now, event: row.eventKind, line, state: row.stateTag,
         ...(reply ? { request: round.claim, reply } : { args: input.init }) });
     }
 
-    async function run(id, path, cycle) {
-      const driver = id === caller ? task : writer;
-      const machine = id === caller ? p.machine : p.writer.machine;
+    async function run(id, path, cycle, isTask = id === caller) {
+      const driver = isTask ? task : writer;
+      const machine = isTask ? p.machine : p.writer.machine;
       for (const [i, step] of path.entries()) {
         if (i === 0) {
-          if (id === caller) requireThat(driver.create(id, step.input.init).accepted, "Start failed");
+          if (isTask) requireThat(driver.create(id, step.input.init).accepted, "Start failed");
         } else {
           const [cmd] = path[i - 1].frame.pending;
           const claim = claimFor(cmd, id);
@@ -144,7 +147,8 @@ export async function replay(p, prefix, target) {
           requireThat(same({ ...row }, { ...round.seen, status: "Settled" }), "Claim did not settle exactly");
         }
         record(id, machine, step, i + 1);
-        if (id !== caller) {
+        if (!isTask && batch) batch.verify();
+        else if (!isTask) {
           check(db, p.machine, caller, prefix.at(-1).frame, prefix.length, local);
           requireThat(local.waiting()?.batch === id, "Writer no longer owns the original live call");
         }
@@ -153,7 +157,13 @@ export async function replay(p, prefix, target) {
     }
 
     let id = caller;
-    if (prefix) {
+    if (batch) {
+      for (const c of batch.callers) await run(c.id,c.path,undefined,true);
+      const assigned = batch.flush();
+      if (!target) return assigned;
+      requireThat(target.frontier && same(assigned.input,target.path[0].input), "Two-item batch changed on replay");
+      id = assigned.input.init.batch;
+    } else if (prefix) {
       await run(id, prefix);
       const wait = local.waiting();
       requireThat(wait && wait.batch === null, "Expected one unassigned call");
@@ -181,7 +191,7 @@ export async function replay(p, prefix, target) {
       const row = db.prepare("SELECT * FROM outbox WHERE instance_id=? AND attempt_id=?").get(id, claim.attemptId);
       requireThat(stopped && round.seen && !decisions.length && same(row, round.seen) && same(waiting, local.waiting()),
         "The unanswered write did not remain at the adapter");
-      return { trace, waiting: { ...waiting }, write: round.claim };
+      return { trace, waiting: { ...waiting }, write: round.claim, ...(batch && {batch:batch.evidence()}) };
     }
     const n = target.period;
     requireThat(snapshots.length === 2 * n + 1, "Missing repeat steps");

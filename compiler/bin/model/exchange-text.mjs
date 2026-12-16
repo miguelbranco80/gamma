@@ -10,13 +10,19 @@ export function exchangeMessages(report, limit = 3) {
   if (!report) return [];
   if (report.status === "unverified") return ["Exchange checks unavailable. " + report.error];
   if (report.status === "disagreement") return ["An exchange proof disagrees with SQLite. See --json."];
-  const rank = r => Number(!!r.earlierWrite?.example)*32 + Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
+  const handoff = r => r.pairs?.find(p => p.before.continuation &&
+    p.before.continuation.resumed.requestAttempt === p.before.answer.attemptId);
+  const batched = report.rows.some(r => r.example?.continuation || r.pairs?.some(p => p.before.continuation) ||
+    r.recordTraces?.some(s => s.continuation));
+  const rank = r => Number(!!r.earlierWrite?.example)*32 + Number(!!handoff(r))*24 +
+    Number(batched && r.scope === "same-decision")*16 + Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
     Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   const excluded = report.afterInput?.status === "proved" ? report.afterInput.excluded : [];
   if (!rows.length && !excluded.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
+  if (batched) lines.push("  With two callers, the simulated host accepts an exact external answer for the queued item.");
   if (excluded.length) {
     lines.push("  Proved on a fresh instance, including all later decisions");
     for (const items of [...Map.groupBy(excluded,x => JSON.stringify([x.operation,x.receivedIn])).values()].slice(0,limit)) {
@@ -40,9 +46,17 @@ export function exchangeMessages(report, limit = 3) {
         oneLiveCall:"the reply retires the only live remote call" };
       lines.push("    No earlier pending write on this route survives here · " + why[prior.basis]);
     } else if (prior) lines.push("    Could not rule out an earlier pending write on this route.");
-    const kept = [];
+    const transfer = handoff(row)?.before.continuation;
+    if (transfer) lines.push("    " + transfer.resumed.event.kind + " resumed the first caller. The second was still waiting.");
+    const kept = [], across = [];
     for (const c of row.recordChecks ?? []) {
       if (c.status === "equal") kept.push(c.writePath);
+      const sample = row.recordTraces?.[c.trace];
+      if (c.status === "differs" && sample?.continuation &&
+          sample.continuation.resumed.requestAttempt >= sample.answer.attemptId) {
+        across.push(c.writePath);
+        continue;
+      }
       if (c.status === "differs") {
         const short = v => JSON.stringify(v).slice(0,48);
         lines.push("    Within one run · " + c.type + " · " + row.request + "." + c.requestPath +
@@ -52,6 +66,8 @@ export function exchangeMessages(report, limit = 3) {
     }
     for (const c of row.otherRecordDifferences ?? [])
       lines.push("    Within one run · " + c.type + " · " + c.writePath + " changed in SQLite. See --json.");
+    if (across.length && !row.pairs?.some(p => p.from === "secondCaller"))
+      lines.push("    Changed across queued items · " + across.join(", "));
     if (kept.length) lines.push("    Same values as " + row.request + " · " + kept.join(", "));
     const fixed = row.request ? "matching request and reply" : "matching caller input";
     for (const [mode,label] of [["exchange","Equal across runs with " + fixed],
@@ -59,7 +75,9 @@ export function exchangeMessages(report, limit = 3) {
       const fields = row.fields.filter(f => f.determinedBy === mode).map(f => f.name);
       if (fields.length) lines.push("    " + label + " · " + fields.join(", "));
     }
-    const pair = row.pairs?.[0];
+    const second = row.pairs?.find(p => p.from === "secondCaller");
+    if (second) lines.push("    Changing the second ticket with identical Writer answers changed " + second.changed.join(", "));
+    const pair = row.pairs?.find(p => p.from !== "secondCaller");
     if (pair) {
       const name = pair.changed[0];
       lines.push("    SQLite replay · " + name + " " + show(pair.before,name) + " vs " + show(pair.after,name) +
