@@ -138,6 +138,13 @@ function printSafety(e, log) {
   log("  Selected calculations and value checks · " + details.join(", ") + ".");
   const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
   if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ".");
+  const groups = Map.groupBy(e.sites.filter(s => s.requiresQueued), s => JSON.stringify(s.requiresQueued));
+  for (const [,rows] of [...groups].slice(0, 2)) {
+    const { atLeast, operation } = rows[0].requiresQueued;
+    const lines = [...new Set(rows.map(s => "L" + s.line + " " + s.label))];
+    log("    Failure at " + list(lines.slice(0, 3)) + " requires at least " +
+      BigInt(atLeast).toLocaleString("en-US") + " earlier " + operation + " requests queued in this instance.");
+  }
 }
 
 export function printInduction(r, log = console.log) {

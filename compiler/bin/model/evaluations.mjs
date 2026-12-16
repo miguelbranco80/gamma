@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, invariant } from "./induction-logic.mjs";
+import { queueRequirements } from "./evaluation-queues.mjs";
 import { hash, requireThat } from "./load.mjs";
 
 const clock = (now, ms) => "(<= (- " + (Number.MAX_SAFE_INTEGER - ms) + ") " + now + " " +
@@ -55,15 +56,19 @@ function safety(plan, model, check, solve, out, induction) {
     }
   }
 
+  queueRequirements(sites, model, pre, solve);
+
   // Replay only the reported results. In particular, no other query
   // left an unsatisfiable assertion in scope when this check started.
   const goals = [];
-  for (const { row, before, failure, h } of sites) {
-    if (row.status === "unsupported" || row.status === "open") continue;
-    const bad = row.status === "excluded" ? before :
-      row.status === "clock-margin" ? and([failure, clock(h.vars.now, row.marginMs)]) : failure;
+  for (const { row, before, failure, h, earlier } of sites) {
+    if (row.status === "unsupported" || (row.status === "open" && !earlier)) continue;
+    const bad = earlier ?? (row.status === "excluded" ? before :
+      row.status === "clock-margin" ? and([failure, clock(h.vars.now, row.marginMs)]) : failure);
     const where = h.from ? h.from + " on " + h.event : "init";
-    goals.push("; " + where + " L" + row.line + " " + row.label + " (" + row.status + ")\n" + bad);
+    const note = earlier ? "open, requires at least " + row.requiresQueued.atLeast + " earlier " +
+      row.requiresQueued.operation + " requests queued" : row.status;
+    goals.push("; " + where + " L" + row.line + " " + row.label + " (" + note + ")\n" + bad);
   }
   let proof;
   if (goals.length) {
@@ -85,6 +90,7 @@ function safety(plan, model, check, solve, out, induction) {
     scope: "Listed scalar calculations, selected value checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
     limits: [
       "A proved row covers only that expression and its modeled checks. Excluded means the overapproximation ruled out reaching the site. An open query can be spurious.",
+      "requiresQueued is a necessary lower bound on requests queued in earlier committed decisions of the same fresh instance. It neither establishes reachability nor counts deliveries.",
       "Clock margins require the decision clock to be at least that many milliseconds inside both safe integer limits. They are sufficient, possibly larger than necessary.",
       "Incomplete for record updates, variants, strings, helper bodies and unsupported expressions. No whole-program totality, views, migrations, owner rules, recipient behavior or host arithmetic.",
     ] };
