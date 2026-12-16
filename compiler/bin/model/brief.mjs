@@ -3,6 +3,7 @@
 import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
+import { guardedLines } from "./guarded-expressions.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
@@ -388,6 +389,17 @@ function issues(r,e,add) {
     const sampled = e[name+"Executions"], f = sampled?.firstFailure;
     if (allRefused(sampled)) {
       for (const line of refusalLines(sampled,value)) add(prefix+line);
+      if (!checked && !e[name+"Views"]?.firstFailure) {
+        const view=e[name+"Views"]?.safety?.checks?.find(x=>x.status==="proved" &&
+          (x.proof?.replyEvents || x.proof?.requiresStartGuards));
+        if (view) {
+          const {target,proof}=view;
+          const checks=[proof.requiresStartGuards?"launch":"",...(proof.replyEvents??[])].filter(Boolean);
+          add(prefix+target.label+" at line "+target.line+" is safe on fresh writes with "+checks.join(" and ")+" checks enabled.");
+        }
+        const [detail]=guardedLines(e[name+"Expressions"]);
+        if (detail) add(prefix+detail);
+      }
       continue;
     }
     if (!f || !f.replayed || checked && checked.message===f.message) continue;

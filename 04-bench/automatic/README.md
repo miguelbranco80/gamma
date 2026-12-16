@@ -1252,9 +1252,17 @@ The bill in the [read test](view-replay.test.mjs) is unreadable for quantity 411
 
 Run `node --test 04-bench/automatic/view-guards.test.mjs`. The [startup check](../../compiler/bin/model/initial-guards.mjs) keeps each route, including any that send nothing. Each request uses its own arguments. Only immutable context passes to a later decision. A new event setting the amount is free to supply 411. Each text literal receives one number across **all** the launch rules. Otherwise one rule's `"cold"` and another's `"hot"` might accidentally mean the same thing.
 
-A result under `safety.checks[].proof.requiresStartGuards` requires enforcement in the running program. Inspect `safety.startGuards` for the assumed requests, fields and one independently accepted SQLite launch. An open read gets a second search when the first example failed a guard. The second search has the same bounds and its own counts at `withStartGuards`. It still requires an actual committed result and failed read. No proof follows from a failed search. Startup rules with text joins or local queues, rules on later sends and replies, and migrations can leave questions open.
+A result under `safety.checks[].proof.requiresStartGuards` requires enforcement in the running program. Inspect `safety.startGuards` for the assumed requests, fields and one independently accepted SQLite launch. An open read gets a second search when the first example failed a guard. The second search has the same bounds and its own counts at `withStartGuards`. It still requires an actual committed result and failed read. No proof follows from a failed search. Rules with text joins or local queues, unlinked earlier data and migrations can leave questions open.
 
 The [finite test](view-guards.test.mjs) tried 50 launches in each of nine programs. Of 309 admitted launches, 57 produced a failing read on the chosen continuation. The check proved four versions safe and reproduced all four kinds of failure. The ninth rejected every launch. Two rules on a single string supplied a separate control where only `"cold"` reproduces the failure.
+
+### Can an accepted reply leave an unreadable result?
+
+A store commits `Done(units - rate)`. Its public view divides 42 by the saved value. The [reply admission test](view-admission.test.mjs) shows two different outcomes. A quote that must differ from the actual order quantity excludes zero. Allowing only quotes of 411 still admits a matching order. The first example tried in the latter case was refused here. A second search using the reply rule led to a committed zero. SQLite kept the result after the read failed.
+
+The [write check](../../compiler/bin/model/view-safety.mjs) considers each incoming route with its own rules. It tries the ordinary proof, startup alone, reply alone, then both when necessary. `safety.checks[].proof.replyEvents` identifies the request and reply checks used. `safety.replyGuards` records the handlers and issuing decisions. `withReplyGuards` counts a new attempt with the available checks. An unguarded sibling writing the same field can defeat the proof.
+
+Run `node --test 04-bench/automatic/view-admission.test.mjs`. Six different predicates on five order sizes and five quotes gave 75 refusals and 75 commits. Eleven commits left an unreadable result. All three safe variants were proved safe. Another program needs both an independent check at launch and a reply rule. Moving either boundary by one admits a failure.
 
 ### Which earlier guards protect this calculation?
 

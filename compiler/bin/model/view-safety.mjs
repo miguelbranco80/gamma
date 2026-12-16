@@ -22,7 +22,7 @@ export function viewSites(plan,open) {
   });
 }
 
-function check({target,read,site,routes,tag},plan,out,index,until,initial) {
+function check({target,read,site,routes,tag},plan,out,index,until,initial,events) {
   const row={target,paths:routes.length,status:"open"};
   try {
     requireThat(performance.now()<until,"View check budget exhausted");
@@ -52,6 +52,7 @@ function check({target,read,site,routes,tag},plan,out,index,until,initial) {
     }
     row.proof={digest:hash(script),expected:answers};
     if (initial) row.proof.requiresStartGuards=true;
+    if (events?.length) row.proof.replyEvents=events;
     if (out) {
       row.proof.file="view-writes-"+index+".smt2";
       writeFileSync(join(out,row.proof.file),script,{flag:"wx"});
@@ -69,10 +70,28 @@ export function viewSafety(plan,sites,out) {
     limits:"Assumes the compiler, scalar and snapshot projections, and Z3. A possible assignment may never reach storage."};
 }
 
-export function guardedViews(report,plan,sites,out,initial) {
+export function guardedViews(report,plan,sites,out,prior) {
   const until=performance.now()+limits.ms;
-  report.startGuards=initial.evidence;
-  report.limits+=" Guarded proofs additionally require the startup request checks and immutable context to agree with execution.";
-  report.checks=report.checks.map((row,i)=>row.reason==="A possible write remains" ?
-    check(sites[i],plan,out,i,until,initial) : row);
+  const {start,replies}=prior;
+  if (start) report.startGuards=start.evidence;
+  if (replies) report.replyGuards=replies;
+  report.limits+=" Guarded proofs require the indicated checks and the same immutable context and issued request at execution.";
+  const admitted=viewSites(prior.plan,sites.map(s=>s.target));
+  report.checks=report.checks.map((row,i)=>{
+    if (row.reason!=="A possible write remains") return row;
+    // Preserve an existing proof with fewer assumptions. Never borrow
+    // a guard from a sibling reply that writes to the same state.
+    if (start) {
+      row=check(sites[i],plan,out,i,until,start);
+      if (row.status==="proved") return row;
+    }
+    if (!replies) return row;
+    const events=[...new Set(replies.sites.filter(s=>admitted[i].routes.some(({h})=>
+      h===prior.plan.handlers[s.handler])).map(s=>s.event))];
+    if (!events.length) return row;
+    row=check(admitted[i],prior.plan,out,i,until,undefined,events);
+    if (!start || row.status==="proved") return row;
+    return check(admitted[i],prior.plan,out,i,until,start,events);
+  });
+  return admitted;
 }

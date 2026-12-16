@@ -119,7 +119,7 @@ export function refusalLines(runs,value) {
   const step=at.event?.kind??"start";
   const message=runs.firstFailure.message.replace(/^Gamma \/ /,"");
   return [
-    "With rules off, the sample hit "+message+". SQLite refused "+(runs.explored.failed===1?"that input":"all "+runs.explored.failed+" failing samples")+".",
+    "With rules off, the sample hit "+message+". SQLite refused "+(runs.explored.failed===1?"that input":"all "+runs.explored.failed+" failing samples from that graph search")+".",
     "Rule "+rule.name+" (line "+rule.line+") refused "+step+(input===undefined?"":"("+value(input)+")")+". Check how the caller handles a refusal.",
   ];
 }

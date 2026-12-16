@@ -338,7 +338,7 @@ If the same step replies to the first caller and sends another request, `from` d
 
 `gamma lean file.gamma --enforce Store.save` exports the supported request predicates on `Store.save` as one Lean proposition. [Scope and limits](compiler/README.md#checking-request-rules).
 
-A reply rule runs before the handler. For example, `n > 0` can protect a later `42 / n` in the handler. If `rate != requested` protects `42 / (units - rate)`, Gamma can check how `requested` relates to `units` at each possible send. A send rule runs after computing its own arguments. [Automatic review](04-bench/automatic/README.md#which-earlier-guards-protect-this-calculation) can distinguish these cases. If every failing sample is refused with rules enabled, you may see [`REVIEW`](04-bench/automatic/README.md#was-the-failing-input-accepted). This still stops CI.
+A reply rule runs before the handler. For example, `n > 0` can protect a later `42 / n` in the handler. If `rate != requested` protects `42 / (units - rate)`, Gamma can check how `requested` relates to `units` at each possible send. When a handler saves the difference, the checks can also protect a later [read of the saved value](04-bench/automatic/README.md#can-an-accepted-reply-leave-an-unreadable-result). A send rule runs after computing its own arguments. [Automatic review](04-bench/automatic/README.md#which-earlier-guards-protect-this-calculation) can distinguish these cases. If every failing sample is refused with rules enabled, you may see [`REVIEW`](04-bench/automatic/README.md#was-the-failing-input-accepted). This still stops CI.
 
 ### 10. `contract` (checking a model with TLC)
 ```gamma

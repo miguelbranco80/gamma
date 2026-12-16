@@ -5,7 +5,7 @@ import { ContractError, sameValue as same } from "../../../runtime/src/index.ts"
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
-import { initialGuards } from "./initial-guards.mjs";
+import { priorChecks } from "./guarded-expressions.mjs";
 import { and } from "./induction-logic.mjs";
 import { requireThat } from "./load.mjs";
 import { checkCommands } from "./replay-commands.mjs";
@@ -113,7 +113,8 @@ async function exercise(compiler, file, plan, targets, result, gaps, initial) {
       } catch (e) { gaps.add(e.message.slice(0,128)); }
     }
   }
-  const search = { ...plan, smt: plan.smt + plan.snapshots.smt, strings: initial?.strings ?? plan.snapshots.strings,
+  const search = { ...plan, smt: plan.smt + plan.snapshots.smt,
+    strings: initial?.strings ?? [...new Set([...plan.strings,...plan.snapshots.strings])],
     startConditions: initial?.header };
   for (const proposal of proposals(search, targets, result, gaps, bounds)) {
     if (!p) {
@@ -147,16 +148,17 @@ export async function viewReplay(compiler, file, proof, out) {
     await exercise(compiler, file, plan, goals(sites,gaps), result, gaps);
     if (!result.firstFailure && result.safety.checks.some(c=>c.reason==="A possible write remains")) {
       try {
-        const guarded = await initialGuards(compiler,file,plan,await enforcedProgram(compiler,file));
-        if (guarded) {
-          guardedViews(result.safety,plan,sites,out,guarded);
+        const prior = await priorChecks(compiler,file,plan,await enforcedProgram(compiler,file),gaps);
+        if (prior) {
+          const admitted=guardedViews(result.safety,plan,sites,out,prior);
           // Keep the original independent probes. A solver can choose
           // the same value for two inputs even when the guard refuses it.
-          const unresolved = sites.filter((s,i)=>result.safety.checks[i]?.status!=="proved");
+          const unresolved = admitted.filter((s,i)=>result.safety.checks[i]?.status!=="proved");
           if (unresolved.length && result.explored.guarded) {
             const retry = {explored:statistics()};
-            result.withStartGuards = retry.explored;
-            await exercise(compiler,file,plan,goals(unresolved,gaps),retry,gaps,guarded);
+            if (prior.replies) result.withReplyGuards=retry.explored;
+            else result.withStartGuards=retry.explored;
+            await exercise(compiler,file,prior.plan,goals(unresolved,gaps),retry,gaps,prior.start);
             if (retry.firstFailure) result.firstFailure=retry.firstFailure;
           }
         }
@@ -168,7 +170,7 @@ export async function viewReplay(compiler, file, proof, out) {
         check.status="disagreement";
     }
     result.status = result.firstFailure ? "failed" :
-      result.explored.reads || result.withStartGuards?.reads ? "sampled" : "no-replay";
+      result.explored.reads || result.withStartGuards?.reads || result.withReplyGuards?.reads ? "sampled" : "no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }
