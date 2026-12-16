@@ -352,3 +352,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 283. [The first wrong count](2026-12-16-first-wrong-count.md) inspect the retry counter before it changes an observable choice.
 284. [One job in the wrong place](2026-12-16-one-job-wrong-place.md) check which optional field holds the surviving obligation.
 285. [Paid with no receipt](2026-12-16-paid-with-no-receipt.md) check what can be known about an answer with an unknown value.
+286. [Inside the receipt](2026-12-16-inside-the-receipt.md) follow the saved identifier into a response even when TLC cannot name it.

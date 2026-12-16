@@ -72,8 +72,14 @@ test("the same Returned state can mean the opposite public answer on the very sa
   assert.equal(absent.disagreement.field, "views.v1.revision.tag");
   assert.deepEqual(absent.disagreement.possible, ["Some"]);
   assert.equal(absent.disagreement.actual, "None");
-  // Changing only the body of Some is beyond this finite projection.
-  assert.equal((await probe(publisher.replace("Some(rev)", 'Some("X")'))).status, "sampled");
+  // The body of Some is checked against an independent copy from the
+  // saved revision. Its actual value never enters the finite model.
+  const wrong = await probe(publisher.replace("Some(rev)", 'Some("X")'));
+  assert.equal(wrong.status, "disagreement", wrong.error);
+  assert.equal(wrong.disagreement.check, "view-copy");
+  assert.equal(wrong.disagreement.field, "views.v1.revision.value");
+  assert.equal(wrong.disagreement.actual, "X");
+  assert.ok(wrong.disagreement.replayed);
   const reject = (edit, reason) => {
     const copy = structuredClone(input);
     edit(copy);
@@ -255,7 +261,18 @@ test("the Paid status can survive removal of the receipt or entry", async t => {
   }
   // A wrong posting ID can keep the very same constructor.
   const wrong = await probe(payout.replace("Some(r.posting)", "Some(r.entry)"));
-  assert.equal(wrong.status, "sampled", wrong.error);
+  assert.equal(wrong.status, "disagreement", wrong.error);
+  assert.equal(wrong.disagreement.check, "view-copy");
+  assert.equal(wrong.disagreement.source, "saved.Paid.posting");
+  assert.equal(wrong.disagreement.field, "views.v1.receipt.value");
+  assert.notEqual(wrong.disagreement.actual, wrong.disagreement.expected);
+  assert.ok(wrong.disagreement.replayed);
+
+  // Rebuilding *both* from that edit consistently copies the entry instead.
+  // Only an independent requirement can decide which field customers need.
+  const other = setup(t, payout.replace("Some(r.posting)", "Some(r.entry)"));
+  assert.deepEqual(other.projection.viewCopies.find(c => c.view === "v1").from, ["entry"]);
+  assert.equal((await other.probe()).status, "sampled");
 });
 
 test("a scalar constructor and a field called tag have different public paths", async t => {
@@ -280,4 +297,59 @@ view v2 -> Receipt { End => Receipt { tag: None, status_flag: Ok(4) } }`;
     assert.equal(changed.status, "disagreement", changed.error);
     assert.equal(changed.disagreement.field, "views." + path);
   }
+});
+
+test("whole values and nested copies use wire names and the state actually stored in SQLite", async t => {
+  const source = `module Copies version 1
+type Keys { posting_id: String, journal_id: String }
+type Link { posting: String, book_entry: Option<String> }
+type Ticket { link: Link, display: String }
+fn label(input: String) -> String { "Paid " + input }
+states v1 { terminal Done(Keys) }
+machine Copies {
+  init(row: Keys) => enter Done(row)
+}
+view v1 -> Keys { Done(row) => row }
+view v2 -> Ticket {
+  Done(row) => Ticket {
+    link: Link { posting: row.posting_id, book_entry: Some(row.journal_id) },
+    display: label(row.posting_id)
+  }
+}`;
+  const { probe, file, out, input, projection } = setup(t, source);
+  assert.deepEqual(projection.viewCopies.map(r => [r.view, r.from, r.to]), [
+    ["v1", [], []], ["v2", ["posting_id"], ["link", "posting"]],
+    ["v2", ["journal_id"], ["link", "book_entry", "value"]],
+  ]);
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.ok(ok.explored.viewCopies.byRow.every(n => n > 0));
+  const { bindings: { copiesMachine, copiesViews } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "copies", nowMs: () => 0 });
+  try {
+    db.createInstance(copiesMachine, "case", { row: { postingId: "P71", journalId: "L99" } });
+    const { state } = db.getState("case");
+    assert.deepEqual(copiesViews.v1(state), { postingId: "P71", journalId: "L99" });
+    assert.deepEqual(copiesViews.v2(state), {
+      link: { posting: "P71", bookEntry: { tag: "Some", value: "L99" } },
+      display: "Paid P71",
+    });
+  } finally { db.close(); }
+  const wrong = await probe(source.replace("Some(row.journal_id)", "Some(row.posting_id)"));
+  assert.equal(wrong.status, "disagreement", wrong.error);
+  assert.equal(wrong.disagreement.source, "saved.journal_id");
+  assert.equal(wrong.disagreement.field, "views.v2.link.book_entry.value");
+  assert.equal(wrong.disagreement.line, projection.viewCopies[2].line);
+  // The computed label is outside both the literal and copy checks.
+  assert.equal((await probe(source.replace('"Paid "', '"Pending "'))).status, "sampled");
+  projection.viewCopies[1].from = ["journal_id"];
+  writeFileSync(join(out, "report.json"), JSON.stringify(input.report));
+  const stale = await probe();
+  assert.equal(stale.status, "disagreement", stale.error);
+  assert.equal(stale.disagreement.field, "views.v2.link.posting");
+  delete projection.viewCopies;
+  writeFileSync(join(out, "report.json"), JSON.stringify(input.report));
+  const missing = await probe();
+  assert.equal(missing.status, "unverified");
+  assert.match(missing.error, /public copy table/);
 });

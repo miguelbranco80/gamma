@@ -6,6 +6,7 @@ import { requireThat, same, wireKey } from "./load.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { publicCoverage, publicStep } from "./public-answers.mjs";
+import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
@@ -263,7 +264,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, counter buckets, inline enum tags, optional handle presence, selected reply fields, projected public answers on committed snapshots, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, counter buckets, inline enum tags, optional handle presence, selected reply fields, projected public answers on committed snapshots, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins (including direct reads by public views) and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {
@@ -272,10 +273,14 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
     report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
     const exchanges = authorityPairs(input.report);
     const requests = auditFacts(input.report);
+    const copies = publicCopies(input.report.projection);
     const invariants = invariantAudit(induction, report.explored);
     const audit = (step, previous, trace, stats) => {
       const result = requests(step, previous, trace, stats);
-      if (!invariants || result.miss) return result;
+      if (result.miss) return result;
+      const miss = copies(step, stats);
+      if (miss) return { miss };
+      if (!invariants) return result;
       const check = invariants(step, previous);
       if (check.miss) return check;
       result.requests.counts = check.counts;

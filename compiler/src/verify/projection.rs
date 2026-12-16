@@ -1,5 +1,6 @@
 //! Expose the actual finite domains and their values without presenting
 //! a saturated count as an exact observation or an unknown as a number.
+mod view_copies;
 use super::{coverage::State, Trace};
 use crate::{
     ast::{Program, ViewValue},
@@ -157,7 +158,7 @@ impl Projection {
             .collect();
         let observed = if m.views.automatic {
             let slot = m.views.slot.as_ref().map_or_else(|| "null".to_owned(), |name| string(name));
-            format!(r#","viewSlot":{slot}"#)
+            format!(r#","viewSlot":{slot},"viewCopies":{}"#, view_copies::read(p))
         } else { String::new() };
         let data = format!(
             r#"{{"views":{table}{observed},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,

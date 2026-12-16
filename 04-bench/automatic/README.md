@@ -175,6 +175,10 @@ In payments a ticket can still say `Paid` with no receipt. The automatic graph t
 
 Across 12 programs with public answers the check compared 99,648 values on 40,940 snapshots. Of 36 public paths there were 106 mapped state and path combinations and 56 left open. [Changing each reachable answer](public-audit.mjs), including individual cases of one returned result, produced 132 disagreements in 132 attempts. Four publisher edits also failed against the unchanged model, including swapping a conflict for a success. Regenerating both sides from the same wrong rule can still make them agree.
 
+When a view copies a saved value, the compiler also [records the two paths](../../compiler/src/verify/projection/view_copies.rs). The [runner](../../compiler/bin/model/public-copies.mjs) reads both ends after deferred events have drained. In a payment it can check `Some(r.posting)` all the way to the identifier. The identifier itself stays outside TLC. Replacing the posting with the entry can pass a constructor check and fail this check.
+
+Across the same programs, 11 had at least one direct copy. We exercised all 31 copy rules in 40,324 comparisons. Substituting a different saved field on the same branch gave eight replayed disagreements out of eight. Calculated labels remain outside this check. The source and the executable can still both copy the wrong field.
+
 ### Do the counters actually match?
 
 In the payout example, replacing `attempts + 1` with `attempts + 2` can leave the same state, request and public result on the first retry. The [counter comparison](../../compiler/bin/model/saved-counters.mjs) checks the saved value on each decision, including replay within one transaction. On the first `RetryNow` it now sees three attempts where the graph expects two.

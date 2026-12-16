@@ -1,5 +1,6 @@
 // Mutate each individual public answer from a completed bounds/corpus.mjs
-// run. Preserve its model, source program and neighboring answers.
+// run. Preserve its model, source program and neighboring answers. Where
+// another source exists in the same case, substitute it for the real copy.
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ const gamma = process.env.GAMMA ?? resolve(import.meta.dirname, "../../compiler/
 const root = resolve(process.argv[2]);
 const json = path => JSON.parse(readFileSync(path));
 const totals = { programs: 0, paths: 0, snapshots: 0, values: 0, projected: 0, open: 0,
-  modeledOnly: 0, tested: 0, rejected: 0 };
+  modeledOnly: 0, tested: 0, rejected: 0, copyRows: 0, sampledRows: 0, copies: 0, substitutions: 0 };
 for (const { file, archive } of json(join(root, "report.json")).rows) {
   const src = join(root, archive);
   const { publicCoverage: coverage, explored, status } = json(join(src, "executions.json"));
@@ -48,6 +49,24 @@ for (const { file, archive } of json(join(root, "report.json")).rows) {
           totals.rejected++;
         }
       }
+    }
+    const copies = record.projection.viewCopies;
+    totals.copyRows += copies.length;
+    totals.sampledRows += explored.viewCopies?.byRow.filter(n => n > 0).length ?? 0;
+    totals.copies += explored.viewCopies?.comparisons ?? 0;
+    for (const row of copies) {
+      const other = copies.find(c => c.state === row.state && c.variant === row.variant &&
+        JSON.stringify(c.from) !== JSON.stringify(row.from));
+      if (!other) continue;
+      const original = row.from;
+      row.from = other.from;
+      writeFileSync(path, JSON.stringify(record));
+      row.from = original;
+      const r = await crosscheck(gamma, join(root, file), temp);
+      assert.equal(r.status, "disagreement", JSON.stringify({ file, row, other, error: r.error }));
+      assert.equal(r.disagreement.check, "view-copy");
+      assert.ok(r.disagreement.replayed);
+      totals.substitutions++;
     }
   } finally {
     rmSync(temp, { recursive: true, force: true });
