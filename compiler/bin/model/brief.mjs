@@ -261,6 +261,16 @@ function issues(r,e,add) {
     const d = part?.diagnostics?.[0];
     if (d) add([d.code,d.line ? "line "+d.line : "",d.message].filter(Boolean).join(" "));
   }
+  const batch = e.writeBatches;
+  if (batch?.pair) {
+    const [,other] = batch.pair;
+    const reply = other.answers[0], close = reply.closes[0];
+    const views = Object.values(other.views);
+    const ending = views.length===1 ? value(views[0]) : other.terminal.tag;
+    add("Both runs reached "+ending+". In one, no ordinary reply committed for "+value(other.unanswered[0])+".");
+    if (close) add("The reply for "+value(reply.body)+" closed "+value(close.handle)+" at line "+close.line+".");
+    add("One example launch. A cancelled write may already have taken effect.");
+  }
   const stop = e.deadlock;
   if (stop?.status==="replayed") {
     const x = stop.final, event = last(stop.trace);

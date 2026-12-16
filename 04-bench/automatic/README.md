@@ -129,6 +129,23 @@ On the same 22 original and 22 stripped programs, [Pi](../exp7-pi/driver/paralle
 
 Run `node 04-bench/automatic/order-request-matrix.mjs` to [check 24 programs](order-request-matrix.mjs) against all 192 two-bit histories in SQLite. The pending fields differed in 20 programs and matched in four. In two of those four, the history still differed. An earlier command can be cancelled before dispatch, leaving a different payload in a cancelled row or changing the surviving attempt number. The proof excludes both. See `example.orders[].issued` for the actual rows created during each replay.
 
+### Which requests received an answer?
+
+From the repository root with Node 24, the [verification tools](../../scripts/README.md#tools), `npm ci` and `npm run build:compiler`, run these commands. The review exits 2 because the control model still reports `E0804`.
+
+```sh
+node --test 04-bench/automatic/write-batches.test.mjs
+compiler/bin/gamma review 04-bench/automatic/crates.gamma
+```
+
+[Three crates](crates.gamma) have amber, blue and coral labels. The first `Loaded` answer always closes coral and cancels the sibling attempts. In two SQLite runs the same adapters received the same requests. The machine reached `Aboard` after answers for coral, blue and amber in one run, amber, blue and amber in the other. In the second run the late coral answer could no longer commit. The recipient might still have loaded that crate.
+
+A count hides which request survived. In [parallel returns](../auto-holdout/subjects.mjs), a timeout on A followed by a retry leaves B and A. Timing out B instead leaves A and A. Both queues have two entries. Even the count can be wrong if removing a token and adding back an already present operation name collapses a replacement.
+
+For one shown start, the [decision check](../../compiler/bin/model/write-batches.mjs) records the full saved state, ordered live commands and which distinct launch bodies have received ordinary replies. A later attempt with the same body counts. A timeout or crash tag does not. At each reached snapshot it tries every slot and unit reply. A stay consumes one slot and appends any replacement. Entry discards all siblings before queuing new work. The [whole handler check](../../compiler/src/refine/scalar/induction/ambient.rs) excludes reads of time, attempt bindings and targeted cancellations. Unit handlers cannot inspect delivery metadata. With fresh numbers, a repeated snapshot therefore has the same possible next decisions. This relies on checked lowering and deterministic generated code.
+
+The check accepts one remote write operation, two to four requests at launch, at most four per entry and at most one per stay. Callers, timers, local peers, lanes, keyed closes, executable guards, cutoffs and valued replies are outside its scope. A budget limit leaves the graph open. The [paired replay](../../compiler/bin/model/write-batch-replay.mjs) tries up to twelve ordinary replies at one instant. It checks the claims, generations, cancellations, late answers and commits against a build that records actual closes. No pair implies no guarantee. The [controls](write-batches.test.mjs) compare all 87 choices in 19 snapshots with a hand-written TLA+ model and change one retry destination while preserving occupancy. Only the tests run that model. No proof of scheduling, delivery, recipient effects, ownership or program correctness follows.
+
 ### How far can an outgoing value move?
 
 For a named pair of ordinary replies, the [range check](../../compiler/bin/model/order-ranges.mjs) asks which integer values can appear in the pending queue after either order. The [caption checks](order-requests.test.mjs) reach −120 and 120. Comparing truncated ten-unit bins admits −129 and 129. Another edit changes only the minimum to −80. None of those ranges says which policy is right. A [scale](scales.gamma) variation produces only even values between −14 and 10.

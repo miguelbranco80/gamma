@@ -1,0 +1,65 @@
+module Crates
+version 1
+
+linear type Label { mark: String }
+
+external Dock {
+  send load(stamp: String, timeout: Duration) -> Loaded closes Label | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Three { x: Label, y: Label, z: Label }
+  Two { x: Label, y: Label }
+  One(Label)
+  terminal Aboard
+}
+
+machine Crates uses Dock {
+  init() => {
+    let a = Label { mark: "amber" }
+    let b = Label { mark: "blue" }
+    let c = Label { mark: "coral" }
+    send Dock.load(a.mark, timeout: 1s)
+    send Dock.load(b.mark, timeout: 2s)
+    send Dock.load(c.mark, timeout: 3s)
+    enter Three { x: a, y: b, z: c }
+  }
+
+  state Three(s) {
+    on Dock.load::Loaded => {
+      close s.z
+      send Dock.load(s.x.mark, timeout: 1s)
+      send Dock.load(s.y.mark, timeout: 2s)
+      enter Two { x: s.x, y: s.y }
+    }
+    on Dock.load::{TimedOut | UncertainCrash} => {
+      send Dock.load(s.z.mark, timeout: 3s)
+      stay Three(s)
+    }
+  }
+
+  state Two(s) {
+    on Dock.load::Loaded => {
+      close s.y
+      send Dock.load(s.x.mark, timeout: 1s)
+      enter One(s.x)
+    }
+    on Dock.load::{TimedOut | UncertainCrash} => {
+      send Dock.load(s.y.mark, timeout: 2s)
+      stay Two(s)
+    }
+  }
+
+  state One(x) {
+    on Dock.load::Loaded => { close x enter Aboard }
+    on Dock.load::{TimedOut | UncertainCrash} => {
+      send Dock.load(x.mark, timeout: 1s)
+      stay One(x)
+    }
+  }
+}
+
+view v1 -> String {
+  Three | Two | One => "Loading"
+  Aboard => "Loaded"
+}

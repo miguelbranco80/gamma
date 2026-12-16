@@ -67,6 +67,27 @@ function loop(ex) {
   return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
 }
 
+function printWriteBatch(batch) {
+  if (!batch || batch.status==="unsupported") return;
+  if (batch.status!=="explored") {
+    console.log("  Write batch check incomplete.",batch.reason);
+    return;
+  }
+  console.log("  One example launch of",batch.operation,"·",batch.nodes.length,"snapshots and",batch.edges,
+    "reply choices, including hypothetical timeouts and crash tags. E0804 still applies.");
+  if (!batch.pair) return;
+  const [first,second] = batch.pair;
+  const shown = Object.keys(first.views).length ? " with "+value(first.views) : "";
+  console.log("    Both SQLite runs reached",first.terminal.tag+shown+". Different requests received the same reply kinds.");
+  for (const run of batch.pair) {
+    console.log("     ",run.answers.map(a=>a.event.kind.split("::")[1]+" #"+a.event.attemptId+" "+value(a.body)).join(" → "));
+  }
+  const hit = second.answers[0], close = hit.closes[0];
+  console.log("    In the second run, handling #"+hit.event.attemptId,"cancelled #"+hit.cancelled.join(", #")+".",
+    close ? "The close at L"+close.line+" used "+value(close.handle)+"." : "");
+  console.log("    No ordinary reply committed for",value(second.unanswered[0])+". A cancelled write may already have taken effect.");
+}
+
 function printOrders(orders) {
   if (!orders) return;
   if (orders.error) console.log("  Could not test simultaneous events.", orders.error);
@@ -560,6 +581,7 @@ function candidateExamples(e, both) {
     if (e.orders?.error || pairs?.error) console.log("  Some candidate examples unavailable. See --json.");
     return;
   }
+  printWriteBatch(e.writeBatches);
   printOrders(e.orders);
   printAnswers(e.currentAnswers,value);
   printRepeatedCallers(e.repeatedCallers);

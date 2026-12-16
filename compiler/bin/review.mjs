@@ -31,6 +31,7 @@ import { requireThat } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
+import { writeBatches } from "./model/write-batches.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
 import { receiptPaths } from "./model/receipt-paths.mjs";
@@ -155,6 +156,10 @@ async function review(files, recover) {
   if (model?.timers.length || model?.operations.some(o => o.maxPending > 1) ||
       model?.operations.filter(o => !o.local).length > 1 || e.current.diagnostics.some(d => ["E0807", "E0804"].includes(d.code))) {
     e.orders = await orderSamples(compiler, candidate, out && join(out,"current"));
+  }
+  // This narrower decision check never changes the model verdict.
+  if (e.current.diagnostics.some(d=>d.code==="E0804")) {
+    e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);
