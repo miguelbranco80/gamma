@@ -1,0 +1,36 @@
+module Parcel
+version 1
+type Check { deadline: Instant, weighed: Bool }
+external Scale {
+  send readonly weigh(timeout: Duration) -> Weight(Int) | TimedOut lanes(entry, exit)
+}
+external Belt {
+  send divert(safe_until: Instant, timeout: Duration) -> Moved | Expired | UncertainCrash | TimedOut
+}
+states v1 { Checking(Check) Moving terminal Held terminal Done }
+machine Parcel uses Scale, Belt {
+  init() => {
+    send Scale.weigh.entry(timeout: 2ms)
+    send Scale.weigh.exit(timeout: 5ms)
+    enter Checking(Check { deadline: now + 11ms, weighed: false })
+  }
+  state Checking(w) after 11ms => Close {
+    on Close => enter Held
+    on Scale.weigh.entry::TimedOut => enter Held
+    on Scale.weigh.exit::TimedOut => enter Held
+    on Scale.weigh.entry::Weight(n) => {
+      if n == 3127 && now <= w.deadline - 4ms { stay Checking(w with { weighed: true }) } else { enter Held }
+    }
+    on Scale.weigh.exit::Weight(n) => {
+      if !w.weighed || n != 3127 || now >= w.deadline { enter Held }
+      else {
+        send Belt.divert(safe_until: w.deadline, timeout: 3ms)
+        enter Moving
+      }
+    }
+  }
+  state Moving {
+    on Belt.divert::Moved => enter Done
+    on Belt.divert::{Expired | UncertainCrash | TimedOut} => enter Held
+  }
+}

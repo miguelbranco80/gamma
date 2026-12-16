@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
@@ -13,42 +13,7 @@ import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { invoke } from "./bare.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
-const parcel = `module Parcel
-version 1
-type Check { deadline: Instant, weighed: Bool }
-external Scale {
-  send readonly weigh(timeout: Duration) -> Weight(Int) | TimedOut lanes(entry, exit)
-}
-external Belt {
-  send divert(safe_until: Instant, timeout: Duration) -> Moved | Expired | UncertainCrash | TimedOut
-}
-states v1 { Checking(Check) Moving terminal Held terminal Done }
-machine Parcel uses Scale, Belt {
-  init() => {
-    send Scale.weigh.entry(timeout: 2ms)
-    send Scale.weigh.exit(timeout: 5ms)
-    enter Checking(Check { deadline: now + 11ms, weighed: false })
-  }
-  state Checking(w) after 11ms => Close {
-    on Close => enter Held
-    on Scale.weigh.entry::TimedOut => enter Held
-    on Scale.weigh.exit::TimedOut => enter Held
-    on Scale.weigh.entry::Weight(n) => {
-      if n == 3127 && now <= w.deadline - 4ms { stay Checking(w with { weighed: true }) } else { enter Held }
-    }
-    on Scale.weigh.exit::Weight(n) => {
-      if !w.weighed || n != 3127 || now >= w.deadline { enter Held }
-      else {
-        send Belt.divert(safe_until: w.deadline, timeout: 3ms)
-        enter Moving
-      }
-    }
-  }
-  state Moving {
-    on Belt.divert::Moved => enter Done
-    on Belt.divert::{Expired | UncertainCrash | TimedOut} => enter Held
-  }
-}`;
+const parcel = readFileSync(new URL("./scales.gamma",import.meta.url),"utf8");
 
 function files(t,...sources) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-parcel-"));
@@ -163,4 +128,26 @@ test("an adapter-only timeout change cannot supply evidence even if SQLite kept 
   assert.equal(r.status,"no-replay");
   assert.match(r.firstRejection,/Adapter request/);
   assert.equal(r.change,undefined);
+});
+
+test("a timeout consumes exactly its own interval, even after a sibling replies", async t => {
+  const earlier = parcel.replace("now <= w.deadline - 4ms","now == w.deadline - 4ms");
+  for (const prerequisite of ["","w.weighed && "]) {
+    const later = earlier.replace("exit::TimedOut => enter Held",
+      "exit::TimedOut => { if " + prerequisite + "now == w.deadline { enter Done } else { enter Held } }");
+    const r = await search(t,earlier,later);
+    assert.equal(r.status,"changed",JSON.stringify(r));
+    const { path,before,after,inputs } = r.change;
+    assert.deepEqual([path,before,after],["result.tag","Held","Done"]);
+    assert.equal(inputs[1].claimAtMs,6);
+    assert.equal(inputs.at(-1).atMs,11);
+    assert.equal(inputs.at(-1).event.kind,"Scale.weigh.exit::TimedOut");
+    if (prerequisite) assert.deepEqual(inputs[1],{ event:entry,claimAtMs:6,atMs:7 });
+  }
+  const p = await program(gamma,files(t,earlier)[0]);
+  for (const atMs of [10,12]) await assert.rejects(scriptedRun(p,async r => {
+    await r.step({ init:{},atMs:0 });
+    await r.step({ event:entry,claimAtMs:6,atMs:7 });
+    await r.step({ event:{ kind:"Scale.weigh.exit::TimedOut",attemptId:2,claimGen:1 },atMs });
+  }),/simulated timeout/);
 });

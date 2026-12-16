@@ -14,25 +14,34 @@ import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, literals: 64, pairs: 512, values: inputValues, decisions: 512, replays: 24 };
 
-// A single pump claims the pending group. For consecutive ordinary
-// replies, try the earliest dispatch at which *all* would beat their
-// timeouts. Earlier answers may have to move too. This is a candidate
-// schedule only. Re-evaluate guards and let both stores run the pump.
+// A single pump claims the pending group. Try a dispatch that lets
+// consecutive ordinary answers beat their deadlines. A timeout needs
+// exact equality. Re-evaluate shifted inputs and let both stores check
+// every handoff and answer. Keep the original candidates as a fallback.
 function schedules(inputs,steps,index,frame) {
   if (!inputs[0]?.event?.attemptId) return inputs;
   const pending = frame.pending.slice();
   let claimAtMs = frame.now;
   for (const { event, fields } of steps.slice(index)) {
     const [kind,tag] = event.split("::");
-    if (!tag || ["Expired","TimedOut","UncertainCrash"].includes(tag)) break;
+    if (!tag || ["Expired","UncertainCrash"].includes(tag)) break;
     const i = pending.findIndex(c => c.kind === kind);
     if (i === -1) break;
     const [command] = pending.splice(i,1);
-    claimAtMs = Math.max(claimAtMs,fields.now - command.timeoutMs + 1);
+    claimAtMs = Math.max(claimAtMs,fields.now - command.timeoutMs + Number(tag !== "TimedOut"));
   }
-  if (claimAtMs <= frame.now) return inputs;
-  const delayed = inputs.map(i => ({ ...i, claimAtMs, atMs:Math.max(i.atMs,claimAtMs) }));
-  return [...delayed,...inputs];
+  const timeout = steps[index].event.endsWith("::TimedOut"), target = steps[index].fields.now;
+  const proposed = [];
+  for (const input of inputs) {
+    // inputsFor gives a timeout a full interval from the last step.
+    // A sibling may have started its clock on an earlier pump.
+    const interval = input.atMs - frame.now;
+    if (timeout && target >= Math.max(frame.now,interval) && target < input.atMs)
+      proposed.push({ ...input, atMs:target });
+    if (claimAtMs > frame.now) proposed.push({ ...input, claimAtMs,
+      atMs:timeout ? claimAtMs + interval : Math.max(input.atMs,claimAtMs) });
+  }
+  return [...proposed,...inputs];
 }
 
 async function replay(previous,current,proposal,result,gaps,tried) {
