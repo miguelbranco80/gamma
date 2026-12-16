@@ -144,3 +144,7 @@ Freeze the compiler and runtime at `c476f67` before inspecting the next two appl
 Give the frozen compiler only the source in a fresh directory, then both releases. Capture the one-file review with process kills and the ordinary comparison without extra assumptions. Keep the two text streams separate from the labels until read. Score failures, evidence of behavioral differences, unverified programs and reader judgments separately, as in the [first protocol](../automatic/README.md#first-assessment-protocol). Preserve this result before acting on findings.
 
 [The first reading](fresh/README.md) includes all 25 programs and 1,518 independent executions, including the six conference regressions on which the frozen comparison found no example.
+
+## A print desk with arithmetic and optional inputs
+
+[Ten further programs](measure/README.md) have 150 independently specified SQLite histories. Two frozen comparisons found four and six of seven faults, respectively. Both proved the rounding rewrite and reported the intentional restocking change. A print job with exactly enough paper exposed the remaining miss.

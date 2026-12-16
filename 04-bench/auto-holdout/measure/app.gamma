@@ -1,0 +1,52 @@
+module PrintDesk
+version 1
+
+type Pages = Int where self > 0 && self <= 2000
+type Copies = Int where self > 0 && self <= 500
+type Reams = Int where self >= 0
+type Slip { status: String, reams: Int }
+
+fn reams_needed(pages: Pages, copies: Copies, duplex: Bool) -> Int {
+  let sheets = if duplex { ((pages + 1) / 2) * copies } else { pages * copies }
+  (sheets + 499) / 500
+}
+
+event {
+  Stock { job: String, press: String, available: Option<Reams> }
+}
+
+states v1 {
+  Waiting(Instant)
+  terminal Ready(Int)
+  terminal Short
+  terminal Expired
+}
+
+machine PrintDesk(job: String, press: String, pages: Pages, copies: Copies, duplex: Bool) {
+  init() => { enter Waiting(now + 90s) }
+
+  state Waiting(deadline) after 90s => Alarm {
+    on Alarm => { enter Expired }
+    on Stock(report) => {
+      if now >= deadline { enter Expired }
+      else if report.job != job || report.press != press { stay Waiting(deadline) }
+      else {
+        match report.available {
+          None => { stay Waiting(deadline) }
+          Some(stock) => {
+            let needed = reams_needed(pages, copies, duplex)
+            if stock < needed { enter Short }
+            else { enter Ready(needed) }
+          }
+        }
+      }
+    }
+  }
+}
+
+view v1 -> Slip {
+  Waiting(deadline) => Slip { status: "waiting", reams: 0 }
+  Ready(count) => Slip { status: "ready", reams: count }
+  Short => Slip { status: "short", reams: 0 }
+  Expired => Slip { status: "expired", reams: 0 }
+}

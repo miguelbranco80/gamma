@@ -490,6 +490,7 @@ try {
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",
       "04-bench/auto-holdout/checklist.test.mjs", "04-bench/automatic/booleans.test.mjs",
       "04-bench/automatic/saved-replies.test.mjs", "04-bench/automatic/direct-replies.test.mjs");
+    gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");

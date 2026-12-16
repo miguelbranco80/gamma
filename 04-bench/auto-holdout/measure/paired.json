@@ -1,0 +1,100 @@
+{
+  "digest": "8a4b3ff13e8532ad9ae25f6a2f1917a4e542a2d32dde1a9d8bf9be90d15dd89a",
+  "rows": [
+    {
+      "id": "original",
+      "group": "control",
+      "single": "analyzed",
+      "pair": "preserved",
+      "proof": "proved"
+    },
+    {
+      "id": "ceil-from-below",
+      "group": "control",
+      "single": "analyzed",
+      "pair": "preserved",
+      "proof": "proved"
+    },
+    {
+      "id": "pool-copies",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "sampled",
+      "pairedSearch": "changed",
+      "via": "sourceReplay",
+      "path": "views.v1.reams"
+    },
+    {
+      "id": "extra-ream",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "changed",
+      "via": "search",
+      "path": "views.v1.reams"
+    },
+    {
+      "id": "require-spare",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "unverified",
+      "proof": "unverified",
+      "ordinary": "sampled",
+      "pairedSearch": "sampled"
+    },
+    {
+      "id": "any-press",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "sampled",
+      "pairedSearch": "changed",
+      "via": "sourceReplay",
+      "path": "done"
+    },
+    {
+      "id": "missing-is-empty",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "changed",
+      "via": "search",
+      "path": "timers[0]"
+    },
+    {
+      "id": "accept-at-cutoff",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "changed",
+      "via": "search",
+      "path": "timers[0]"
+    },
+    {
+      "id": "restart-alarm",
+      "group": "fault",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "changed",
+      "via": "search",
+      "path": "timers[0].due"
+    },
+    {
+      "id": "allow-restock",
+      "group": "change",
+      "single": "analyzed",
+      "pair": "changed",
+      "proof": "unverified",
+      "ordinary": "changed",
+      "via": "search",
+      "path": "timers[0]"
+    }
+  ]
+}
