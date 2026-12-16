@@ -1,8 +1,9 @@
-//! Split a handled reply on one decision or contract-selected Bool.
-//! Split before exploring the handler even when the handler ignores the
-//! field. The two possible inputs need not produce different outputs.
+//! Split a handled reply before exploring its handler. Different Boolean
+//! assignments need not produce different outputs. Only a contract-selected
+//! field persists in the event history.
 use super::booleans::{Slot, Term};
 use super::numbers::Fields;
+use super::reply_inputs::{Inputs, LIMIT};
 use super::{Diagnostic, EventPattern, PathFacts};
 use crate::codegen_tla::values::Value;
 use std::collections::BTreeMap;
@@ -12,7 +13,7 @@ pub(super) struct Flags {
     // Remember only the source contract's lifetime observations.
     pub(super) fields: BTreeMap<String, String>,
     // A decision may use an input immediately or after saving it.
-    pub(super) inputs: BTreeMap<String, Slot>,
+    pub(super) inputs: Inputs,
     errors: Vec<Diagnostic>,
 }
 
@@ -21,6 +22,31 @@ pub(super) fn label(event: &str, field: &str, b: bool) -> String {
 }
 
 impl Flags {
+    pub(super) fn add_views(&mut self, views: Inputs) {
+        for (event, fields) in views {
+            let selected = self.inputs.entry(event).or_default();
+            for field in fields {
+                if selected.len() == LIMIT {
+                    break;
+                }
+                selected.insert(field);
+            }
+        }
+    }
+
+    pub(super) fn add_history(&mut self) {
+        for (event, name) in &self.fields {
+            let selected = self.inputs.entry(event.clone()).or_default();
+            let slot = Slot::Field(name.clone());
+            // An explicit history field is required, even at the limit.
+            // Losing an ordinary input fails external policy preservation.
+            if selected.len() == LIMIT && !selected.contains(&slot) {
+                selected.pop_last();
+            }
+            selected.insert(slot);
+        }
+    }
+
     pub fn record(&mut self, event: &str, field: &str, line: usize) {
         let prior = self
             .fields
@@ -67,20 +93,23 @@ impl Flags {
 
     pub fn cases(&self, patterns: &[EventPattern], facts: PathFacts) -> Vec<PathFacts> {
         let [p] = patterns else { return vec![facts] };
-        let Some(field) = self.inputs.get(&p.event_key) else {
+        let Some(fields) = self.inputs.get(&p.event_key) else {
             return vec![facts];
         };
-        [false, true]
-            .into_iter()
-            .map(|value| {
+        (0..1usize << fields.len())
+            .map(|bits| {
                 let mut case = facts.clone();
-                case.flag = Some(value);
+                for (position, field) in fields.iter().rev().enumerate() {
+                    case.reply_inputs
+                        .insert(field.clone(), bits & (1 << position) != 0);
+                }
                 if let Some(var) = &p.binding {
-                    let input = match field {
-                        Slot::Scalar => Value::Flag(value),
-                        Slot::Field(name) => {
-                            Value::Record(Fields::bits([(name.clone(), Term::Constant(value))]))
-                        }
+                    let input = if let Some(value) = case.reply_inputs.get(&Slot::Scalar) {
+                        Value::Flag(*value)
+                    } else {
+                        Value::Record(Fields::bits(case.reply_inputs.iter().map(
+                            |(field, &bit)| (field.input_name().into(), Term::Constant(bit)),
+                        )))
                     };
                     case.vars.bind(var, input);
                 }

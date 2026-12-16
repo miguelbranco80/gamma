@@ -5,12 +5,25 @@ use super::{coverage::State, Trace};
 use crate::{
     ast::{Program, ViewValue},
     codegen_tla::{
+        reply_inputs::Assignment,
         views::{Answer, Views},
         TlaOutput,
     },
     json::string,
 };
 use std::collections::{BTreeMap, BTreeSet};
+
+pub(super) fn reply_json(row: &Assignment) -> String {
+    let inputs = row
+        .iter()
+        .map(|(field, b)| format!(r#"{{"field":{},"value":{b}}}"#, string(field.input_name())))
+        .collect::<Vec<_>>();
+    match inputs.as_slice() {
+        [] => String::new(),
+        [one] => format!(r#","replyFlag":{one}"#),
+        rest => format!(r#","replyInputs":[{}]"#, rest.join(",")),
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Projection {
@@ -143,10 +156,18 @@ impl Projection {
             }));
             format!("{}:{entries}", string(&path.label()))
         }));
-        let inputs = map(m
-            .reply_inputs
-            .iter()
-            .map(|(e, f)| format!("{}:{}", string(e), string(f.input_name()))));
+        // Retain the original single-field wire format.
+        let inputs = map(m.reply_inputs.iter().map(|(event, fields)| {
+            let names = fields
+                .iter()
+                .map(|f| string(f.input_name()))
+                .collect::<Vec<_>>();
+            let names = match names.as_slice() {
+                [one] => one.clone(),
+                rest => format!("[{}]", rest.join(",")),
+            };
+            format!("{}:{names}", string(event))
+        }));
         let selections = map(m
             .flags
             .iter()
@@ -222,13 +243,11 @@ impl Projection {
         let Some(s) = step.snapshot.as_ref() else {
             return String::new();
         };
-        let mut fields = String::new();
-        if let Some((field, b)) = step.location.as_ref().and_then(|l| l.reply_flag.as_ref()) {
-            fields.push_str(&format!(
-                r#","replyFlag":{{"field":{},"value":{b}}}"#,
-                string(field.input_name())
-            ));
-        }
+        let mut fields = step
+            .location
+            .as_ref()
+            .map(|l| reply_json(&l.reply_inputs))
+            .unwrap_or_default();
         if !self.flags.is_empty() {
             let bits = self
                 .flags
@@ -318,7 +337,8 @@ impl Projection {
         let reply = step
             .location
             .as_ref()
-            .and_then(|l| l.reply_flag.as_ref())
+            .into_iter()
+            .flat_map(|l| &l.reply_inputs)
             .map(|(field, b)| format!("{}={b}", field.path("reply")));
         let flags = self
             .flags

@@ -4,7 +4,7 @@ import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "
 import { limits as textLimits, textSplits } from "./text-splits.mjs";
 import { requireThat } from "./load.mjs";
 import { actions, starts } from "./decision-model.mjs";
-import { decision } from "./guided-replay.mjs";
+import { decision, replySeeds } from "./guided-replay.mjs";
 import { candidates } from "./compare-probe.mjs";
 import { program } from "./upgrade-store.mjs";
 import { beforeHandoff } from "./scripted-peer.mjs";
@@ -36,7 +36,8 @@ export async function search(compiler, file, p, term, witness) {
   function* choices(prior, guided) {
     const mode=words?"text":guided?"guided":"alternate";
     const seeds=prior.frame ? actions([p],[prior.frame],bounds,gaps) : starts([p],bounds);
-    for (const { input, execute } of candidates([p],words?words.enrich(seeds):seeds,bounds.probes)) {
+    const inputs=guided ? replySeeds(model[prior.trace.length],seeds) : seeds;
+    for (const { input, execute } of candidates([p],words?words.enrich(inputs):inputs,bounds.probes)) {
       if (stats[mode]>=(words?textLimits.attempts:bounds[mode]) || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
       stats[mode]++;
       const {event}=input;

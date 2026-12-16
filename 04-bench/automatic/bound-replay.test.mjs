@@ -84,6 +84,50 @@ test("review distinguishes the targeted replay from the limited general sample",
   assert.doesNotMatch(p.stdout, /No differing execution/);
 });
 
+test("a joint reply can explain a lost bound even after seven unrelated fields", async t => {
+  const source = `module Authorization
+version 1
+type Verdict {
+  user: String, account: String, order: String, currency: String,
+  country: String, limit: Nat, remaining: Nat, allowed: Bool, revoked: Bool
+}
+external Office {
+  send readonly check(timeout: Duration) -> Answer(Verdict) | TimedOut
+  send readonly lookup(timeout: Duration) -> Done | TimedOut
+}
+states v1 { Checking Looking terminal Done }
+machine Authorization uses Office {
+  init() => { send Office.check(timeout: 1s) enter Checking }
+  state Checking {
+    on Office.check::Answer(r) => {
+      if r.allowed && !r.revoked {
+        send Office.lookup(timeout: 1s)
+        enter Looking
+      } else { enter Done }
+    }
+    on Office.check::TimedOut => enter Done
+  }
+  state Looking {
+    on Office.lookup::Done | Office.lookup::TimedOut => enter Done
+  }
+}`;
+  const { inspect, run } = setup(t);
+  const before = inspect(source), after = inspect(source.replace("enter Looking", "send Office.lookup(timeout: 1s) enter Looking"));
+  const bound = after.model.automatic.requests.find(s => s.operation === "Office.lookup");
+  const row = bound.witness.trace[1];
+  assert.deepEqual(row.replyInputs, [{ field: "allowed", value: true }, { field: "revoked", value: false }]);
+  const [trial] = (await run(before, after)).trials;
+  assert.equal(trial.status, "changed", trial.reason);
+  assert.deepEqual([trial.change.previousCount, trial.change.currentCount], [1, 2]);
+  assert.deepEqual(trial.requests.map(r => r.attemptId), [2, 3]);
+  const { allowed, revoked } = trial.trace[1].input.event.payload;
+  assert.deepEqual([allowed, revoked], [true, false]);
+  row.replyInputs[1].value = true;
+  const [wrong] = (await run(before, after)).trials;
+  assert.equal(wrong.status, "unreplayed");
+  assert.equal(wrong.count, undefined);
+});
+
 const batch = `module Batch
 version 1
 external Catalog {

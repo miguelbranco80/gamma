@@ -243,7 +243,11 @@ fn reply_bits() {
     m.locations
         .get_mut("Step_Open_API_a__Ok_1")
         .unwrap()
-        .reply_flag = Some((crate::codegen_tla::booleans::Slot::Field("accepted".into()), false));
+        .reply_inputs
+        .insert(
+            crate::codegen_tla::booleans::Slot::Field("accepted".into()),
+            false,
+        );
     let reason = check(&p, &m, &dot, n, total).unwrap_err().1;
     assert!(reason.contains("trace observation differs"), "{reason}");
     println!("wrong label: {reason}");

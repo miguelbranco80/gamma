@@ -70,14 +70,16 @@ impl<'p> Claims<'p> {
             ));
         }
         let declared = crate::codegen_tla::reply_inputs::declared(p);
-        if c.flags
-            .iter()
-            .any(|(e, f)| !matches!(model.reply_inputs.get(e), Some(Slot::Field(name)) if name == f))
-            || model
+        if c.flags.iter().any(|(e, f)| {
+            !model
                 .reply_inputs
-                .iter()
-                .any(|(e, f)| !declared.get(e).is_some_and(|row| row.contains(f)))
-        {
+                .get(e)
+                .is_some_and(|fields| fields.contains(&Slot::Field(f.clone())))
+        }) || model.reply_inputs.iter().any(|(e, fields)| {
+            fields.is_empty()
+                || fields.len() > crate::codegen_tla::reply_inputs::LIMIT
+                || !declared.get(e).is_some_and(|row| fields.is_subset(row))
+        }) {
             return Err((
                 0,
                 "reply inputs differ from the declared Boolean fields".into(),

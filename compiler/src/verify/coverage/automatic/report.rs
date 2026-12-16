@@ -22,11 +22,12 @@ fn path_json(path: &graph::Example, tags: &Tags) -> String {
         .iter()
         .map(|p| {
             format!(
-                r#"{{"state":{},"action":{},"event":{},"line":{}}}"#,
+                r#"{{"state":{},"action":{},"event":{},"line":{}{}}}"#,
                 string(&p.tag),
                 string(&p.label),
                 string(&p.event),
-                num(p.line)
+                num(p.line),
+                crate::verify::projection::reply_json(&p.reply_inputs)
             )
         })
         .collect::<Vec<_>>()

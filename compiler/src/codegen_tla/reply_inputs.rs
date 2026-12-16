@@ -1,4 +1,4 @@
-//! Infer a Boolean input for an immediate or later guard. This pass
+//! Infer Boolean inputs for immediate and later guards. This pass
 //! never reads contract observations. Automatic review may also observe
 //! a Boolean guard on the constructor of a public answer.
 use super::booleans::{self, Booleans, Slot, Term};
@@ -9,6 +9,13 @@ use super::{
 };
 use crate::decision::Machine;
 use std::collections::{BTreeMap, BTreeSet};
+
+// At most sixteen valuations of one reply. All other fields keep their
+// ordinary unknown semantics. This bounds action expansion, not the data
+// or the combinations of answers allowed from a recipient.
+pub(crate) const LIMIT: usize = 4;
+pub(crate) type Inputs = BTreeMap<String, BTreeSet<Slot>>;
+pub(crate) type Assignment = BTreeMap<Slot, bool>;
 
 pub(crate) fn declared(p: &Program) -> BTreeMap<String, BTreeSet<Slot>> {
     let mut fields = BTreeMap::new();
@@ -33,7 +40,7 @@ pub(super) fn infer(
     m: &Machine<'_>,
     reaction: impl Fn(&StateBlock, &[EventPattern]) -> PathFacts,
     views: &views::Views,
-) -> Result<BTreeMap<String, Slot>, Vec<Diagnostic>> {
+) -> Result<Inputs, Vec<Diagnostic>> {
     let declared = declared(p);
     if declared.is_empty() {
         return Ok(BTreeMap::new());
@@ -89,14 +96,19 @@ pub(super) fn infer(
             }
         }
     }
-    // Preserve an existing saved field even if another value is read
-    // immediately. Otherwise split a unique direct guard input. Multiple
-    // candidates at the same priority leave both choices open.
+    // Keep saved dependencies first, then fill the remaining positions
+    // with immediate guards. Repeated uses share the same coordinate.
     Ok(uses
         .into_iter()
         .filter_map(|(event, (stored, immediate))| {
-            let mut fields = if stored.is_empty() { immediate } else { stored };
-            (fields.len() == 1).then(|| (event.clone(), fields.pop_first().unwrap()))
+            let mut fields = BTreeSet::new();
+            for field in stored.into_iter().chain(immediate) {
+                fields.insert(field);
+                if fields.len() == LIMIT {
+                    break;
+                }
+            }
+            (!fields.is_empty()).then(|| (event.clone(), fields))
         })
         .collect())
 }

@@ -57,7 +57,7 @@ enum Action<'a> {
         decisions: &'a [usize],
         to: &'a str,
         result: &'a [usize],
-        flag: Option<bool>,
+        inputs: Vec<bool>,
     },
     Other(&'a str, &'a str),
 }
@@ -75,17 +75,22 @@ fn actions<'a>(m: &'a TlaOutput, base: &TlaOutput) -> Result<Vec<(Action<'a>, &'
             continue;
         }
         let action = if let Some(path) = &at.choice {
-            let flag = if let Some(field) = base.reply_inputs.get(&at.event) {
-                let Some((key, b)) = &at.reply_flag else {
-                    return Err(format!("missing ordinary reply flag on {label}"));
-                };
-                if key != field {
-                    return Err(format!("changed ordinary reply field on {label}"));
-                }
-                Some(*b)
-            } else {
-                None
-            };
+            // A policy can refine a reply by adding an observation. Match
+            // the original tuple by field name even if the order changes.
+            let inputs = base
+                .reply_inputs
+                .get(&at.event)
+                .into_iter()
+                .flatten()
+                .map(|field| {
+                    at.reply_inputs.get(field).copied().ok_or_else(|| {
+                        format!(
+                            "changed ordinary reply field {} on {label}",
+                            field.input_name()
+                        )
+                    })
+                })
+                .collect::<Result<_, _>>()?;
             Action::Handler {
                 replay: label.starts_with("Replay_"),
                 from: &path.from,
@@ -97,7 +102,7 @@ fn actions<'a>(m: &'a TlaOutput, base: &TlaOutput) -> Result<Vec<(Action<'a>, &'
                 } else {
                     &[]
                 },
-                flag,
+                inputs,
             }
         } else {
             Action::Other(label, &at.event)

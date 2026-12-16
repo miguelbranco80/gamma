@@ -89,12 +89,12 @@ const promise = `contract {
   witness later: sent(Gate.capacity) >= 3 && ${no}
 }`;
 
-// Two independent reply fields leave the ordinary choices open.
+// Two independent reply fields give four ordinary assignments.
 // Reading backup changes the route but both paths still decline.
 const withBackup = text => text.replace("available: Bool", "available: Bool, backup: Bool")
   .replace("} else { enter Declined }\n  }", "} else { if d.backup { enter Declined } else { enter Declined } }\n  }");
 
-test("a precise reply may reorder the original branches, and counters retain their original cap", t => {
+test("the policy retains joint reply choices, and counters retain their original cap", t => {
   const { verify } = project(t);
   const { report, out } = verify(gate, promise, "bounded");
   assert.equal(report.policyPreservation.status, "preserved");
@@ -107,8 +107,8 @@ test("a precise reply may reorder the original branches, and counters retain the
   const order = path => [...readFileSync(join(reordered.out, path, "Seats.tla"), "utf8")
     .matchAll(/^Step_Polling_Gate_capacity__Answer_\d+ ==\n(?: .+\n)+/gm)]
     .map(([body]) => body.match(/state' = "(\w+)"/)[1]);
-  assert.deepEqual(order("ordinary"), ["Ready", "Declined", "Declined"]);
-  assert.deepEqual(order("."), ["Declined", "Declined", "Ready"]);
+  assert.deepEqual(order("ordinary"), ["Declined", "Declined", "Ready", "Ready"]);
+  assert.deepEqual(order("."), order("ordinary"));
   const graph = path => readFileSync(join(out, path, "Control.dot"), "utf8");
   assert.match(graph("ordinary"), /sent_4_Gate_capacity = 2/);
   assert.doesNotMatch(graph("ordinary"), /sent_4_Gate_capacity = 3/);
@@ -143,13 +143,17 @@ test("the ordinary model already excludes contradictory reads of one reply field
   const ordinary = readFileSync(join(out, "ordinary", "Seats.tla"), "utf8");
   assert.equal((ordinary.match(/^Step_Polling_Gate_capacity__Answer_\d+ ==$/gm) ?? []).length, 2);
   for (const bit of [true, false]) assert.ok(ordinary.includes("Reply input available = " + bit));
+  const joint = verify(withBackup(repeated), promise, "bounded").report;
+  assert.equal(joint.policyPreservation.status, "preserved");
+  assert.equal(joint.policyPreservation.splitActions, 0);
+  assert.deepEqual(joint.projection.replyInputs, { "Gate.capacity::Answer": ["available", "backup"] });
 });
 
 test("a policy cannot silently erase an open path even with the same endpoints", t => {
   const { verify } = project(t);
-  // The second field leaves the same impossible nested choice open in
-  // the ordinary model. The owner can resolve the first field only.
-  const ambiguous = withBackup(repeated);
+  // A formula with 33 terms exceeds the ordinary expression budget.
+  // Observing the bit directly can eliminate a nested choice.
+  const ambiguous = repeated.replaceAll("d.available", Array(17).fill("d.available").join(" && "));
   const { report } = verify(ambiguous, promise, "unverified");
   assert.equal(report.policyPreservation, null);
   assert.equal(report.diagnostics[0].code, "E0826");

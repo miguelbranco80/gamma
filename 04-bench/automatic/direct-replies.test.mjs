@@ -92,7 +92,7 @@ test("swapping the input in the application or only the exported relation change
   assert.equal((await probe()).status, "disagreement");
 });
 
-test("a saved input retains priority over another field read immediately", async t => {
+test("a saved input and an immediate guard share one reply", async t => {
   const code = source.replace("Waiting terminal", "Waiting Saved(Bool) terminal")
     .replace('Waiting => "wait"', 'Saved(b) => "wait" Waiting => "wait"')
     .replace("if allowed {", "if r.logged {")
@@ -100,9 +100,10 @@ test("a saved input retains priority over another field read immediately", async
     .replace("states v1", "event { Finish }\nstates v1")
     .replace("state Waiting {", "state Saved(b) { on Finish => if b { enter Allowed } else { enter Refused } }\n  state Waiting {\n    ignore Finish");
   const { report, probe } = fixture(t, code);
-  assert.deepEqual(report.projection.replyInputs, { [event]: "allow_entry" });
-  assert.ok(report.inputCoverage.openGuards.some(g => g.source.includes("r.logged")));
+  assert.deepEqual(report.projection.replyInputs, { [event]: ["allow_entry", "logged"] });
+  assert.deepEqual(report.inputCoverage.openGuards, []);
   assert.equal((await probe()).status, "sampled");
+  assert.equal((await probe(code.replace("if r.logged", "if !r.logged"))).status, "disagreement");
 });
 
 const scalar = `module Signal

@@ -1,6 +1,7 @@
 //! Keep labels even when two actions have the same endpoints. Only one
 //! might answer a request, replace a timer, or consume a queued event.
 use super::{progress, Checked, Program, State, TlaOutput};
+use crate::codegen_tla::reply_inputs::Assignment;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Debug)]
@@ -26,6 +27,7 @@ pub(super) struct Point {
     pub label: String,
     pub event: String,
     pub line: Option<usize>,
+    pub reply_inputs: Assignment,
 }
 
 #[derive(Debug)]
@@ -49,6 +51,7 @@ pub(super) struct Graph<'a> {
     pub states: Vec<&'a State>,
     pub steps: Vec<Vec<Step<'a>>>,
     pub(super) initial: BTreeMap<usize, String>,
+    joint_inputs: BTreeMap<&'a str, &'a Assignment>,
     order: Vec<usize>,
     parents: Vec<Option<Edge>>,
 }
@@ -93,7 +96,16 @@ impl<'a> Graph<'a> {
                 Some((i, label))
             })
             .collect();
-        Self::with_starts(states, steps, initial)
+        let mut graph = Self::with_starts(states, steps, initial);
+        // Request-count and loop examples also guide executable replay.
+        // Preserve joint assignments even on edges with equal endpoints.
+        graph.joint_inputs = m
+            .locations
+            .iter()
+            .filter(|(_, at)| at.reply_inputs.len() > 1)
+            .map(|(label, at)| (label.as_str(), &at.reply_inputs))
+            .collect();
+        graph
     }
 
     #[cfg(test)]
@@ -122,6 +134,7 @@ impl<'a> Graph<'a> {
             states,
             steps,
             initial,
+            joint_inputs: BTreeMap::new(),
             order,
             parents,
         }
@@ -145,6 +158,7 @@ impl<'a> Graph<'a> {
             label: self.initial[&root].clone(),
             event: "Init".into(),
             line: None,
+            reply_inputs: Assignment::new(),
         }];
         for (s, i) in path.into_iter().chain(last.map(|i| (at, i))) {
             trace.push(self.point(s, i));
@@ -162,6 +176,12 @@ impl<'a> Graph<'a> {
             label: e.label.into(),
             event: e.event.into(),
             line: e.line,
+            reply_inputs: self
+                .joint_inputs
+                .get(e.label)
+                .copied()
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 
@@ -345,6 +365,7 @@ impl<'a> Graph<'a> {
                 label: "Stutter".into(),
                 event: "Stutter".into(),
                 line: None,
+                reply_inputs: Assignment::new(),
             });
         }
         Some(found)

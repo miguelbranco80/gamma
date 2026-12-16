@@ -5,8 +5,33 @@ export * from "./compare-runtime.mjs";
 export { arithmetic, sameValue } from "./value-probe.mjs";
 import { inspect, alternatives } from "./value-probe.mjs";
 import { accepts } from "./sample-values.mjs";
+import { wireKey } from "./load.mjs";
 
 export const fromRunner = event => event?.timerId !== undefined || /::(Expired|UncertainCrash)$/.test(event?.kind);
+
+// Ordinary record samples vary one field at a time. For a joint input
+// try all Boolean tuples on one typed payload per attempt. Only the
+// field names come from the graph. The protocol still validates each event.
+export function* replyCombinations(seeds, fieldsFor) {
+  const tried = new Set();
+  for (const input of seeds) {
+    yield input;
+    const event = input.event;
+    if (!event?.attemptId || fromRunner(event)) continue;
+    const fields = fieldsFor(event.kind);
+    if (!fields || fields.length < 2 || fields.length > 4) continue;
+    const keys = fields.map(wireKey);
+    if (!keys.every(key => typeof event.payload?.[key] === "boolean")) continue;
+    const id = event.kind + "#" + event.attemptId;
+    if (tried.has(id)) continue;
+    tried.add(id);
+    for (let bits = 0; bits < 2 ** keys.length; bits++) {
+      const payload = { ...event.payload };
+      keys.forEach((key, i) => { payload[key] = !!(bits & (1 << i)); });
+      yield { ...input, event: { ...event, payload } };
+    }
+  }
+}
 
 // Only edit typed data. Never touch keys, tags, attempts, claim
 // generations, scheduled times or payloads manufactured by the runner.

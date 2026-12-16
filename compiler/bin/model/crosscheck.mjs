@@ -19,7 +19,7 @@ import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
 import { describe } from "./compare-runtime.mjs";
-import { candidates } from "./compare-probe.mjs";
+import { candidates, replyCombinations } from "./compare-probe.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
 const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
@@ -62,11 +62,10 @@ function follow(g, from, taken, edgeIds) {
       if (edge.label === "TerminalStutter") continue;
       if (edge.event !== taken.event || before.replay !== taken.replay) continue;
       if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
-      if (edge.replyInput) {
-        const { field, value } = edge.replyInput;
+      if (edge.replyInputs?.some(({ field, value }) => {
         const key = field === "<payload>" ? "value" : "field_" + wireKey(field);
-        if (taken.replyBits?.[key] !== value) continue;
-      }
+        return taken.replyBits?.[key] !== value;
+      })) continue;
       if (!matches(g.vertices[edge.dst]) || !eq([...edge.sends].sort(), taken.sends)) continue;
       after.add(edge.dst);
       edgeIds.add(index);
@@ -225,7 +224,8 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     const row = first < preferred.length ? preferred[first++] : more[later++];
     const { frames, trace } = row;
     const seeds = frames.length ? actions(pair, frames, bounds, truncation) : starts(pair, bounds);
-    for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
+    const inputs = replyCombinations(seeds, kind => g.replyFields.get(kind));
+    for (const { input, execute } of candidates(pair, inputs, bounds.probes)) {
       if (e.tried >= bounds.limit) { truncation.add("limit"); break outer; }
       const prefix = [...trace, input];
       const result = exercise(row, input, prefix, execute);

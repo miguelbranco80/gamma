@@ -237,6 +237,10 @@ impl Bindings {
                     (Flag(a), "!=", Flag(b)) => Flag(a != b),
                     (Flag(a), "&&", Flag(b)) => Flag(a && b),
                     (Flag(a), "||", Flag(b)) => Flag(a || b),
+                    // The other operand may be outside the projection.
+                    // On any successful evaluation these results are fixed.
+                    (Flag(false), "&&", _) | (_, "&&", Flag(false)) => Flag(false),
+                    (Flag(true), "||", _) | (_, "||", Flag(true)) => Flag(true),
                     (Field(f), "+", Literal(n)) | (Literal(n), "+", Field(f)) => Increment(f, n),
                     (Field(f), op, Literal(n)) => super::numbers::Test::compare(f, op, n, false),
                     (Literal(n), op, Field(f)) => super::numbers::Test::compare(f, op, n, true),

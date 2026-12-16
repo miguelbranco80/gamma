@@ -27,16 +27,22 @@ const REPLY: &str = "Desk.lookup::Found";
 #[test]
 fn select_only_used_fields_of_the_right_reply() {
     for (update, selected) in [
-        ("r.valid", Some("valid")),
-        ("!r.logged", Some("logged")),
-        ("r.valid == r.valid", None),
-        ("r.valid || r.logged", None),
-        ("false", None),
+        ("r.valid", vec!["valid"]),
+        ("!r.logged", vec!["logged"]),
+        ("r.valid == r.valid", vec![]),
+        ("r.valid || r.logged", vec!["logged", "valid"]),
+        ("false", vec![]),
     ] {
         let (_, model) = compile(&SOURCE.replace("Saved(r.valid)", &format!("Saved({update})")));
         assert!(model.flags.is_empty());
         assert_eq!(
-            model.reply_inputs.get(REPLY).map(Slot::input_name),
+            model
+                .reply_inputs
+                .get(REPLY)
+                .into_iter()
+                .flatten()
+                .map(Slot::input_name)
+                .collect::<Vec<_>>(),
             selected
         );
     }
@@ -45,6 +51,7 @@ fn select_only_used_fields_of_the_right_reply() {
 }
 
 pub(super) fn audit() {
+    joint_inputs();
     let (p, mut m) = compile(SOURCE);
     let original = m.tla.clone();
     let (raw, states, edges) = run(&m);
@@ -73,11 +80,47 @@ pub(super) fn audit() {
     }
     m.tla = original;
     m.reply_inputs
-        .insert(REPLY.to_string(), Slot::Field("unrelated".into()));
+        .insert(REPLY.to_string(), [Slot::Field("unrelated".into())].into());
     let reason = check(&p, &m, &raw, states, edges).unwrap_err().1;
     assert!(reason.contains("declared Boolean fields"), "{reason}");
     m.reply_inputs
-        .insert(REPLY.to_string(), Slot::Field("logged".into()));
+        .insert(REPLY.to_string(), [Slot::Field("logged".into())].into());
+    let reason = check(&p, &m, &raw, states, edges).unwrap_err().1;
+    assert!(reason.contains("trace observation differs"), "{reason}");
+}
+
+fn joint_inputs() {
+    let (p, mut m) = compile(&SOURCE.replace("Saved(r.valid)", "Saved(r.valid && r.logged)"));
+    let (raw, states, edges) = run(&m);
+    let clean = check(&p, &m, &raw, states, edges).unwrap();
+    assert!(clean.summary.open_guards.is_empty());
+
+    // Dropping just (false, true) leaves every vertex and both values of
+    // each field reachable. Even TLC's ordinary invariants still pass.
+    let label = "Step_Waiting_Desk_lookup__Found_1";
+    let entry = format!("  \\/ {label}\n");
+    let original = m.tla.clone();
+    assert_eq!(original.matches(&entry).count(), 1);
+    m.tla = original.replace(&entry, "");
+    let (changed, n, count) = run(&m);
+    assert_eq!((n, count), (states, edges - 1));
+    let reason = check(&p, &m, &changed, n, count).unwrap_err().1;
+    assert!(
+        reason.contains(
+            "missing input Desk.lookup::Found.logged=false, Desk.lookup::Found.valid=true"
+        ),
+        "{reason}"
+    );
+
+    // The saved result is false on both off-diagonal inputs. Swapping
+    // the label must still break the comparison to the actual route.
+    m.tla = original;
+    m.locations
+        .get_mut(label)
+        .unwrap()
+        .reply_inputs
+        .values_mut()
+        .for_each(|b| *b = !*b);
     let reason = check(&p, &m, &raw, states, edges).unwrap_err().1;
     assert!(reason.contains("trace observation differs"), "{reason}");
 }

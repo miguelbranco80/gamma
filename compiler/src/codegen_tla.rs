@@ -42,7 +42,7 @@ pub struct Choice {
 pub struct Location {
     pub choice: Option<Choice>,
     pub event: String,
-    pub reply_flag: Option<(booleans::Slot, bool)>,
+    pub reply_inputs: reply_inputs::Assignment,
     pub line: usize,
 }
 
@@ -64,7 +64,7 @@ pub struct TlaOutput {
     pub renewals: BTreeSet<String>,
     pub views: views::Views,
     pub flags: BTreeMap<String, String>,
-    pub reply_inputs: BTreeMap<String, booleans::Slot>,
+    pub reply_inputs: reply_inputs::Inputs,
 }
 
 /// All branch alternatives, before guards and reply enabling conditions.
@@ -86,7 +86,7 @@ pub struct Route {
     pub optional: BTreeMap<String, bool>,
     pub tags: BTreeMap<String, Tag>,
     pub closed: BTreeSet<String>,
-    pub flag: Option<bool>,
+    pub reply_inputs: reply_inputs::Assignment,
 }
 
 impl Route {
@@ -105,7 +105,7 @@ impl Route {
             optional: leaf.opt_lin_updates.clone(),
             tags: leaf.enum_updates.clone(),
             closed: leaf.facts.closed.clone(),
-            flag: leaf.facts.flag,
+            reply_inputs: leaf.facts.reply_inputs.clone(),
         }
     }
 }
@@ -228,14 +228,9 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
     memory.replies.inputs = reply_inputs::infer(prog, machine, reaction, &views::Views::default())?;
     if automatic && views.slot.is_some() {
         // Observing a result must never displace an existing input.
-        for (event, field) in reply_inputs::infer(prog, machine, reaction, &views)? {
-            memory.replies.inputs.entry(event).or_insert(field);
-        }
+        memory.replies.add_views(reply_inputs::infer(prog, machine, reaction, &views)?);
     }
-    // Explicit observations take precedence. A different ordinary input
-    // field is still caught when comparing an external policy graph.
-    memory.replies.inputs.extend(memory.replies.fields.iter()
-        .map(|(event, field)| (event.clone(), booleans::Slot::Field(field.clone()))));
+    memory.replies.add_history();
     let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
     if init_leaves.is_empty() {
         return Err(vec![Diagnostic {
@@ -482,7 +477,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     // outside this projection admit every arm, as in a handler.
     let branching = init_leaves.len() > 1;
     let line = if branching { machine.decl.init.line } else { init_leaves[0].line };
-    locations.insert("Init".to_owned(), Location { choice: None, reply_flag: None, event: "init".into(), line });
+    locations.insert("Init".to_owned(), Location { choice: None, reply_inputs: Default::default(), event: "init".into(), line });
     for (i, init_leaf) in init_leaves.iter().enumerate() {
         if branching {
             let _ = writeln!(tla, "InitialCase_{i} ==");
@@ -569,7 +564,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             // Redefer in another state keeps the old item in place.
             if timers.named(def_ev) && !firing { continue; }
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
-            actions.push((act.clone(), Location { choice: None, reply_flag: None, event: def_ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: def_ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
@@ -597,7 +592,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
                     line: *line, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
@@ -616,7 +611,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
             if timers.owns(s_tag, ev) {
                 // The store retires an ignored timer too. No handled-event bit is set.
                 let act = format!("IgnoreTimer_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
+                actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: ev.clone(), line: *line }));
                 let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
                 let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
                 let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
@@ -627,7 +622,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 continue;
             }
             let act = format!("ReplayIgnore_{}_{}", s_tag, sanitize(ev));
-            actions.push((act.clone(), Location { choice: None, reply_flag: None, event: ev.clone(), line: *line }));
+            actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==\n  /\\ state = \"{}\"", act, s_tag);
             emit_replay_guard(&mut tla, s_tag, ev);
             emit_dequeue(&mut tla, s_tag, s_tag);
@@ -667,7 +662,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             decisions: leaf.facts.decisions.clone(), result: leaf.facts.result.clone(),
                         }),
                         event: ev_key.clone(), line: leaf.line,
-                        reply_flag: leaf.facts.flag.map(|b| (memory.replies.inputs[ev_key].clone(), b)),
+                        reply_inputs: leaf.facts.reply_inputs.clone(),
                     };
                     let remember = is_global || observed.contains(ev_key);
                     if direct {
@@ -843,8 +838,8 @@ fn emit_action(
     slot_fields: &[String],
 ) {
     let _ = writeln!(out, "{} ==", act_name);
-    if let Some(bit) = leaf.facts.flag {
-        let _ = writeln!(out, "  \\* Reply input {} = {bit}", memory.replies.inputs[ev_key].input_name());
+    for (field, bit) in &leaf.facts.reply_inputs {
+        let _ = writeln!(out, "  \\* Reply input {} = {bit}", field.input_name());
     }
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
     if matches!(delivery, Delivery::Replay { .. }) {
@@ -935,7 +930,8 @@ fn emit_action(
     }
     if matches!(delivery, Delivery::Replay { remember: true } | Delivery::Input { remember: true }) {
         let mut add = vec![ev_key.to_owned()];
-        if let (Some(b), Some(field)) = (leaf.facts.flag, memory.replies.fields.get(ev_key)) {
+        if let Some(field) = memory.replies.fields.get(ev_key) {
+            let b = leaf.facts.reply_inputs[&booleans::Slot::Field(field.clone())];
             add.push(replies::label(ev_key, field, b));
         }
         let _ = writeln!(out, "  /\\ seen' = seen \\cup {{{}}}", quote_set(&add));

@@ -359,23 +359,36 @@ pub(super) fn check<'a>(
             if let Some(r) = route {
                 routes.insert(label, r);
             }
-            let flag = route.and_then(|r| r.flag);
+            let handled = key.starts_with("Step_") || key.starts_with("Replay_");
+            let reply = route.map(|r| &r.reply_inputs).filter(|row| !row.is_empty());
             let recorded = model
                 .locations
                 .get(label)
-                .and_then(|loc| loc.reply_flag.as_ref());
-            let selected = model.reply_inputs.get(event).zip(flag);
-            if recorded.map(|(name, b)| (name, *b)) != selected {
+                .map(|loc| &loc.reply_inputs)
+                .filter(|row| !row.is_empty());
+            let selected = model.reply_inputs.get(event).filter(|_| handled);
+            let matches_selection = match (selected, reply) {
+                (None, None) => true,
+                (Some(fields), Some(row)) => row.keys().eq(fields),
+                _ => false,
+            };
+            if recorded != reply || !matches_selection {
                 return Err((
                     *line,
                     format!("trace observation differs from the reply on {label}"),
                 ));
             }
-            if let Some(bit) = flag {
-                flags.insert((key, bit));
+            if let Some(row) = reply {
+                let bits = row
+                    .values()
+                    .fold(0usize, |bits, &b| 2 * bits + usize::from(b));
+                flags.insert((key, bits));
             }
-            let handled = key.starts_with("Step_") || key.starts_with("Replay_");
-            let observed = flag.filter(|_| claims.flags.contains_key(event));
+            let observed = claims.flags.get(event).and_then(|field| {
+                reply?
+                    .get(&crate::codegen_tla::booleans::Slot::Field(field.clone()))
+                    .copied()
+            });
             if !claims.history(Some(s), handled.then_some(event), observed, next) {
                 return Err((
                     *line,
@@ -407,12 +420,23 @@ pub(super) fn check<'a>(
                 ));
             }
             if key.starts_with("Step_") || key.starts_with("Replay_") {
-                if let Some(field) = model.reply_inputs.get(&input.event) {
-                    for bit in [false, true] {
-                        if !flags.contains(&(key.as_str(), bit)) {
+                if let Some(fields) = model.reply_inputs.get(&input.event) {
+                    // Seeing each bit both ways does not establish that
+                    // every combination is enabled at this source state.
+                    for bits in 0..1usize << fields.len() {
+                        if !flags.contains(&(key.as_str(), bits)) {
+                            let missing = fields
+                                .iter()
+                                .enumerate()
+                                .map(|(i, field)| {
+                                    let bit = bits & (1 << (fields.len() - 1 - i)) != 0;
+                                    format!("{}={bit}", field.path(&input.event))
+                                })
+                                .collect::<Vec<_>>()
+                                .join(", ");
                             return Err((
                                 input.line,
-                                format!("missing input {}={bit} in {}", field.path(&input.event), s.tag),
+                                format!("missing input {missing} in {}", s.tag),
                             ));
                         }
                     }

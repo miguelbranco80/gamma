@@ -80,7 +80,7 @@ pub(super) struct PathFacts {
     pub fields: Fields,
     pub sent_deadlines: BTreeMap<String, (Update, usize)>,
     pub bindings: usize,
-    pub flag: Option<bool>,
+    pub reply_inputs: super::reply_inputs::Assignment,
     pub closed: BTreeSet<String>,
     pub moved: Transfers,
     pub any_close: bool,

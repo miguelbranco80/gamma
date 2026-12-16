@@ -171,6 +171,14 @@ function inbox({ report, cfg, tla }, callers, sections, steps) {
 function model(input) {
   const { tla, module, report } = input;
   const inputs = new Map(Object.entries(report.projection?.replyInputs ?? {}));
+  for (const [event, value] of inputs) {
+    const fields = Array.isArray(value) ? value : [value];
+    assert.ok(fields.length >= (Array.isArray(value) ? 2 : 1) && fields.length <= 4 &&
+      fields.every(f => typeof f === "string" && (/^\w+$/.test(f) || (fields.length === 1 && f === "<payload>"))),
+      "invalid reply inputs for " + event);
+    assert.deepEqual(fields, distinct(sorted(fields), "reply input"), "unordered reply inputs for " + event);
+    inputs.set(event, fields);
+  }
   assert.ok(tla.startsWith("---- MODULE " + module + " ----\n") && tla.trimEnd().endsWith("===="));
   const get = re => one([...tla.matchAll(re)], re.source)[1];
   assert.equal(get(/^Spec == (.+)$/gm), "Init /\\ [][Next]_vars /\\ Fairness");
@@ -265,22 +273,26 @@ function model(input) {
     // Reply input labels are not state or history bits. Check them
     // against the declared projection before using them during execution.
     const annotations = conditions.filter(line => line.startsWith("\\* Reply input"));
-    let replyInput;
+    let replyInputs;
     if (reply && label.startsWith("Step_") && inputs.has(event)) {
-      const marker = /^\\\* Reply input (<payload>|\w+) = (true|false)$/.exec(one(annotations, "reply input on " + label));
-      assert.ok(marker && marker[1] === inputs.get(event), "unexpected input field on " + label);
+      const fields = inputs.get(event);
+      assert.equal(annotations.length, fields.length, "wrong reply input count on " + label);
+      replyInputs = annotations.map((line, i) => {
+        const marker = /^\\\* Reply input (<payload>|\w+) = (true|false)$/.exec(line);
+        assert.ok(marker && marker[1] === fields[i], "unexpected input field on " + label);
+        return { field: marker[1], value: marker[2] === "true" };
+      });
       selected.add(event);
-      replyInput = { field: marker[1], value: marker[2] === "true" };
     } else assert.equal(annotations.length, 0, "unexpected reply input on " + label);
     const result = published.slot ? value(published.slot) : undefined;
     if (result !== undefined) assert.match(result, /^"\w+"$/, "unknown public result assignment");
-    steps.set(label, { label, event, init, from, next: next?.slice(1, -1), reply, replyInput,
+    steps.set(label, { label, event, init, from, next: next?.slice(1, -1), reply, replyInputs,
       variant: result?.slice(1, -1), ...update });
   }
   assert.equal(selected.size, inputs.size, "unused reply input");
   const callers = new Set(quotedSet(get(/^GlobalEvents == (.+)$/gm)));
   return { vars, tags, terminal, steps, multi, domain, published, checkQueue: inbox(input, callers, sections, steps),
-    roots, paths: initialLabels.length };
+    roots, paths: initialLabels.length, inputs };
 }
 
 // Compare every initial column. Only outbox set order and the numeric
@@ -293,7 +305,7 @@ function snapshot(vars, fields, sends) {
 // Read the raw DOT lines, preserving parallel labels on the same endpoints.
 export function graph(input, limits) {
   const counts = summary(input, limits);
-  const { vars, tags, terminal, steps, multi, domain, published, checkQueue, roots, paths } = model(input);
+  const { vars, tags, terminal, steps, multi, domain, published, checkQueue, roots, paths, inputs: replyFields } = model(input);
   const numbers = counters(input, vars);
   const saved = savedSlots(input.tla, vars, tags, published.slot, quotedSet);
   assert.equal(paths, counts.initialPaths, "TLA+ initial paths");
@@ -373,25 +385,26 @@ export function graph(input, limits) {
     assert.deepEqual([...kept, ...step.sends].sort(), after.pending, "outbox at " + label);
     assert.ok(!outgoing[src].has(label), "duplicate edge " + label);
     outgoing[src].set(label, id);
-    return { src, dst, label, event: step.event, sends: step.sends, replyInput: step.replyInput };
+    return { src, dst, label, event: step.event, sends: step.sends, replyInputs: step.replyInputs,
+      replyInput: step.replyInputs?.length === 1 ? step.replyInputs[0] : undefined };
   });
   const reached = new Set(starts.map(s => s.at));
   for (const s of reached) {
     assert.ok(outgoing[s].size, "incomplete graph at " + s);
     const inputs = new Map();
     for (const i of outgoing[s].values()) {
-      const { dst, event, replyInput } = edges[i];
+      const { dst, event, replyInputs } = edges[i];
       reached.add(dst);
-      if (!replyInput) continue;
-      if (!inputs.has(event)) inputs.set(event, new Set());
-      inputs.get(event).add(replyInput.value);
+      if (!replyInputs) continue;
+      if (!inputs.has(event)) inputs.set(event, { arity: replyInputs.length, rows: new Set() });
+      inputs.get(event).rows.add(replyInputs.map(r => Number(r.value)).join(""));
     }
-    for (const [event, values] of inputs) assert.equal(values.size, 2, "missing input for " + event);
+    for (const [event, { arity, rows }] of inputs) assert.equal(rows.size, 2 ** arity, "missing input for " + event);
   }
   assert.equal(reached.size, vertices.length, "disconnected graph");
   const operations = sorted(new Set([...steps.values()].flatMap(s => s.sends)));
   const replies = sorted(new Set([...steps.values()].filter(s => s.reply).map(s => s.event)));
   assert.ok(operations.length <= limits.operations && edges.length * operations.length <= limits.edgeChecks,
     "request certificates outside checker limits");
-  return { starts, operations, replies, vertices, outgoing, edges, answers: published, counters: numbers.cells, slots: saved.active };
+  return { starts, operations, replies, vertices, outgoing, edges, replyFields, answers: published, counters: numbers.cells, slots: saved.active };
 }

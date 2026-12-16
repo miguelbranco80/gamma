@@ -2,7 +2,7 @@
 // under executable guards and require an independent SQLite replay.
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { requireThat, same, wireKey } from "./load.mjs";
-import { candidates } from "./compare-probe.mjs";
+import { candidates, replyCombinations } from "./compare-probe.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 import { program } from "./upgrade-store.mjs";
 
@@ -29,10 +29,16 @@ export function matches(want, step, input) {
   const action = step.deferred ? "Defer" : !step.ignored ? step.phase :
     step.phase === "Replay" ? "ReplayIgnore" : input.event.timerId ? "IgnoreTimer" : "IgnoreReply";
   if (want.action.split("_")[0] !== action) return false;
-  const flag = want.replyFlag;
-  if (!flag) return true;
+  const flags = want.replyInputs ?? (want.replyFlag ? [want.replyFlag] : []);
   const answer = input.event?.payload;
-  return (flag.field === "<payload>" ? answer : answer?.[wireKey(flag.field)]) === flag.value;
+  return flags.every(({ field, value }) => typeof value === "boolean" &&
+    (field === "<payload>" ? answer : answer?.[wireKey(field)]) === value);
+}
+
+export function replySeeds(want, seeds) {
+  if (!want?.replyInputs) return seeds;
+  const fields = want.replyInputs.map(r => r.field);
+  return replyCombinations(seeds, kind => kind === want.event ? fields : undefined);
 }
 
 export async function commitStep(run, { input, steps }) {
@@ -66,7 +72,8 @@ export async function guidedReplay(compiler, file, p, model, result, gaps, optio
   async function visit(frame, index, path) {
     const seeds = options.inputs ? options.inputs(frame,index) :
       frame ? actions(pair, [frame], bounds, gaps) : starts(pair, bounds);
-    for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
+    const inputs = options.inputs ? seeds : replySeeds(model[index], seeds);
+    for (const { input, execute } of candidates(pair, inputs, bounds.probes)) {
       if (explored.tried >= bounds.limit || explored.sqlite >= bounds.runs) {
         gaps.add(explored.tried >= bounds.limit ? "limit" : "runs");
         return;

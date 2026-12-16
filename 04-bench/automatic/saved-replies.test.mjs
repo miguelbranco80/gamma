@@ -149,22 +149,24 @@ test("whole-record copy, named aliases, with updates and grouped replies carry e
   assert.equal(checked.status, "sampled", checked.error);
 });
 
-test("ambiguous fields and opaque computations stay open, conflicting owner observations fail closed", t => {
-  const ambiguous = source.replace("ok = row.may_open", "ok = row.may_open && row.logged");
+test("both known fields remain visible, a helper stays opaque and only one field enters history", t => {
+  const both = source.replace("ok = row.may_open", "ok = row.may_open && row.logged");
   const opaque = source.replace("external Office", "fn allowed(v: Verdict) -> Bool { v.may_open }\nexternal Office")
     .replace("ok = row.may_open", "ok = allowed(row)");
-  for (const text of [ambiguous, opaque]) {
+  for (const text of [both, opaque]) {
     const { report, verify } = automatic(t, text);
-    assert.deepEqual(report.projection.replyInputs, {});
-    assert.ok(report.inputCoverage.openGuards.length > 0);
+    assert.deepEqual(report.projection.replyInputs, text === both ? { [event]: ["logged", "may_open"] } : {});
+    assert.equal(report.inputCoverage.openGuards.length > 0, text === opaque);
     verify(text + "\ncontract { witness granted: in Granted\n witness denied: in Declined }", null, "bounded");
   }
   const { verify } = project(t);
   const unrelated = "seen(Office.review::Answer where logged == true)";
-  const conflict = "contract { invariant logged: always (" + unrelated + " ==> seen(Office.review::Answer)) }";
-  const refused = verify(source, conflict, "unverified").report;
-  assert.equal(refused.diagnostics[0].code, "E0826");
-  assert.match(refused.diagnostics[0].message, /changed ordinary reply field/);
+  const extra = "contract { invariant logged: always (" + unrelated + " ==> seen(Office.review::Answer)) }";
+  const extended = verify(source, extra, "bounded").report;
+  assert.equal(extended.policyPreservation.status, "preserved");
+  assert.equal(extended.policyPreservation.splitActions, 2);
+  assert.deepEqual(extended.projection.replyInputs, { [event]: ["logged", "may_open"] });
+  assert.deepEqual(extended.projection.replyFlags, { [event]: "logged" });
   const twice = verify(source, policy.replace("contract {", "contract { witness recorded: " + unrelated), "unverified").report;
   assert.equal(twice.diagnostics[0].code, "E0824");
 });

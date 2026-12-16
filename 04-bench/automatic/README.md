@@ -541,11 +541,26 @@ Invert the flag during execution. The graph still offers both destinations and t
 
 ### Can one answer disagree with itself?
 
-Run `node --test 04-bench/automatic/direct-replies.test.mjs 04-bench/policy-preservation.test.mjs`. [A second read](../policy-preservation.test.mjs) of the same availability bit once yielded the opposite value. The ordinary model now selects that field even when the answer is used immediately. The seats model kept its 19 states and went from 55 to 46 edges. Both fairness groups survived comparison with the owner's policy. With two direct fields the ordinary input can remain open. An observation that drops an available alternative still fails `E0826`.
+Run `node --test 04-bench/automatic/direct-replies.test.mjs 04-bench/policy-preservation.test.mjs`. [A second read](../policy-preservation.test.mjs) of the same availability bit once yielded the opposite value. The ordinary model now selects that field even when the answer is used immediately. The seats model kept its 19 states and went from 55 to 46 edges. Both fairness groups survived comparison with the owner's policy. A reply can carry [up to four selected bits](#what-if-several-flags-come-from-one-answer). An observation that drops an available alternative still fails `E0826`.
 
 [The door example](direct-replies.test.mjs) includes a reachable stop and an impossible one. The executable replay has to match the actual bit, including its wire spelling.
 
 The signal example uses `Ready(Bool)`. Deliver `Finish` early and let the queue replay it, or deliver it after the answer. Both orders must use the received bit. Replacing the scalar with a record containing `value: Bool` keeps the same answers but changes the interface. The cross-check rejects the wrong shape even if the destination tags match. The `<payload>` marker only appears in generated evidence.
+
+### What if several flags come from one answer?
+
+A service returns `may_open` and `has_key`. The handler saves two fields.
+
+```gamma
+let allowed = r.may_open && r.has_key
+enter Review { open: allowed, keyed: r.has_key }
+```
+
+Can the next handler find `open` true and `keyed` false? An earlier model allowed this and TLC found a deadlock. The [selector](../../compiler/src/codegen_tla/reply_inputs.rs) now retains both values on each occurrence. No such stop is possible in this example. Invert the last operand of the conjunction and the stop is real. The [tests](joint-replies.test.mjs) require an actual SQLite run to reproduce it.
+
+Run `node --test 04-bench/automatic/joint-replies.test.mjs 04-bench/automatic/bound-replay.test.mjs`. For two through four fields we checked all 28 assignments against SQLite, including the saved values and final answers. A second check uses 80 programs with pairs of Boolean operators to compare the generated action labels with independent truth tables. It covers 192 direct inputs and 192 where one operand is hidden by a helper. Keep both alternatives available exactly when the unknown operand can affect the answer. A [request count control](bound-replay.test.mjs) also needs the combination `allowed && !revoked` behind seven unrelated fields to reproduce a change from one request to two.
+
+The model can select four direct fields per reply event, giving up to sixteen combinations. A helper or a fifth relevant field can leave a branch open. [Coverage](../../compiler/src/verify/coverage.rs) checks the combinations at every eligible state. Keeping both values of each field while removing one combination must fail. An external policy must preserve each ordinary choice, including its reply values. [History](../../compiler/README.md#checking-the-answer) can still record one selected field per reply across events.
 
 ## Do answers end the loop?
 
