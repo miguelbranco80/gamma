@@ -289,3 +289,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 220. [Which reservation did we ask for?](2026-12-16-what-did-we-ask-after-restart.md) an observed lookup can ask for a room twice and omit the original slot.
 221. [The same forty programs, after tuning](2026-12-16-return-to-the-forty.md) four real stops, fourteen preserved edits and two different ways to read an uncertain result.
 222. [The second reviewer never arrived](2026-12-16-one-conference-report.md) a held-out conference process found six blind spots despite a clean result on warehouse mutations.
+223. [Working backwards from a failed comparison](2026-12-16-undo-the-calculation.md) a later calculation can suggest an earlier payment or a caller event that stalls the program.

@@ -101,7 +101,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **A second caller can be invisible to the comparison.** At `c476f67` the [conference exercise](04-bench/auto-holdout/fresh/README.md) reached one report but missed six of eight concrete regressions. A search needs distinct people and coordinated data. Only two unchanged controls out of seven acceptable variants across both applications were approved.
 
-- [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. It can still miss the branch `cents * 2 == 24690` after visiting every named handler. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) now finds that input, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.
+- [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. [Working backwards through arithmetic](04-bench/automatic/inverse.test.mjs) can reach `cents * 2 == 24690`. An equivalent pair of inequalities can still evade the samples. [Scalar equivalence](compiler/README.md#checking-equivalent-decisions) handles some changed functions and initial requests, proves a fee rewrite and includes enforcement by default. General changed handlers and live upgrades remain open.
 
 - [x] **Completed histories could block startup** (`bbaa0ca`). [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.
 

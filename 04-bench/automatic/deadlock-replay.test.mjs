@@ -127,6 +127,12 @@ test("a rare value can be found and replayed in an ordinary build", async t => {
   assert.equal(direct.trace[1].input.event.payload.amount, 234395);
 });
 
+test("a computed rare amount reaches the actual stall through a caller event", async t => {
+  const real = await setup(t, choose.replace("e.amount / 2 * 2 != 1", "e.amount * 7 + 2 != 86417")).replay();
+  stopped(real, [["init", "Waiting", 0], ["Enter", "Stalled", 0]]);
+  assert.equal(real.trace[1].input.event.payload.amount, 12345);
+});
+
 test("a real stop beyond the simulated time bound also stays unconfirmed", async t => {
   const { file, report, replay } = setup(t, `module Wait
 version 1

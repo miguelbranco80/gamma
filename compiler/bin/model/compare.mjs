@@ -248,7 +248,7 @@ export async function compare(compiler, files, bounds = defaults, required = [],
       ? "Fresh generated decisions with runtime guards. Synthetic replies, including local caller answers. No worker queue, verifier, storage or upgrades."
       : "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
     limits: ["Sampled values, event orders and clock boundaries. No branch completeness or equivalence.",
-      "Revisited traces change one earlier scalar, without solving for arithmetic inputs or combining edits.",
+      "Revisited traces change one earlier scalar. Inverting observed arithmetic or concatenation can suggest a value. A sample never proves equality.",
       "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
     bounds, explored, proven: [], sampled,
     uncovered: { before, after, bounds: [...truncated], required: missing },

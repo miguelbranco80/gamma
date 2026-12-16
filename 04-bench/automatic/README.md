@@ -264,7 +264,9 @@ Self-comparison on the 22 public programs with their shipped rules gave 19 sampl
 
 Run `node --test 04-bench/automatic/revisit.test.mjs`. A guard tested only after the bank times out rejects an original payout of 12,345. [Replaying a single edit](../../compiler/bin/model/compare-revisit.mjs) finds the changed amount. The [controls](revisit.test.mjs) reproduce the refusal in SQLite. They also use a later caller event to change a nested field of an earlier event and a timer to change a previous reply. Changing the earlier value can change which timer was armed. Reusing the old firing in that case would invent a difference.
 
-One comparison can suggest a literal value for one field. Requiring two new field values at once or a solution to `amount * 2 == 24690` still evaded these samples. The tests execute both missed cases separately. Across the 22 public programs, comparing each with itself under the shipped rules added 128 paired decisions, all in the full payout. All 22 kept their previous classifications.
+One comparison can suggest a literal value for one field. Initially two coordinated changes or a solution to `amount * 2 == 24690` evaded these samples. Across the 22 public programs, the initial comparison with earlier input revisions under the shipped rules added 128 paired decisions, all in the full payout. All 22 kept their previous classifications.
+
+Run `node --test 04-bench/automatic/inverse.test.mjs scripts/compare.test.mjs`. [Working backwards](../../compiler/bin/model/value-probe.mjs) through the actual operations can now recover `12345` for a payment or a saved submission, also reproducing a [computed caller input that stalls the program](deadlock-replay.test.mjs). The probe can confuse unrelated quantities with the same value. It makes suggestions only. The [controls](revisit.test.mjs) still include a missed example using two inequalities in place of that equality.
 
 ## Upgrading a saved instance
 

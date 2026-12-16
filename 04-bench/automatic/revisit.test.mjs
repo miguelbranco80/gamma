@@ -183,8 +183,19 @@ test("a timer can guide a previous reply payload without editing the attempt, ge
   }
 });
 
-test("two coordinated changes and arithmetic inversion still escape one-field hints", async t => {
-  for (const condition of ['code == "violet" && record.info.region == "alps"', "record.amount * 2 == 24690"]) {
+test("arithmetic in a later handler can suggest an earlier input", async t => {
+  const files = pair(t, caller.replace('code == "violet"', "record.amount * 2 == 24690"), '"old"', '"new"');
+  const clipped = cli("unverified", files, "--require", "all", "--revisits", "0");
+  assert.deepEqual(clipped.uncovered.bounds, ["revisits"]);
+  const { change } = cli("changed", files, "--require", "all");
+  assert.equal(change.replayed, true);
+  assert.deepEqual(change.revisit, { editedInput: 1, observedAt: 2 });
+  assert.equal(change.trace[1].event.payload.amount, 12345);
+  assert.deepEqual(await submitted(t, files, change.trace[1].event.payload), ["old", "new"]);
+});
+
+test("coordinated changes and narrow intervals can still escape a one-field search", async t => {
+  for (const condition of ['code == "violet" && record.info.region == "alps"', "record.amount * 2 >= 24690 && record.amount * 2 <= 24690"]) {
     const files = pair(t, caller.replace('code == "violet"', condition), '"old"', '"new"');
     const report = cli("sampled", files, "--require", "all");
     if (condition.startsWith("code")) assert.ok(report.explored.revisits > 0);
@@ -296,7 +307,7 @@ test("a shared guard refusal can supply a missing start value, without counting 
 test("replay stops at the earliest observable change, even before the comparison that suggested the input", async t => {
   const source = caller.replace("code == \"violet\"", "record.amount == 12345")
     .replace("enter Saved(record)", `{
-      let first = if record.amount * 2 == 24690 { "initial" } else { "regular" }
+      let first = if record.amount * 2 >= 24690 && record.amount * 2 <= 24690 { "initial" } else { "regular" }
       emit Host.log(first)
       enter Saved(record)
     }`);

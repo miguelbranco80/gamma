@@ -2,7 +2,7 @@
 // Generated code receives the real Boolean. Recheck every reported change
 // with a fresh build importing the ordinary comparison runtime, without this probe.
 export * from "./compare-runtime.mjs";
-export { sameValue } from "./value-probe.mjs";
+export { arithmetic, sameValue } from "./value-probe.mjs";
 import { inspect, alternatives } from "./value-probe.mjs";
 import { accepts } from "./sample-values.mjs";
 

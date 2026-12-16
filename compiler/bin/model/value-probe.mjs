@@ -1,7 +1,56 @@
 // Record failed scalar comparisons only while generating samples. No
 // application code or generated branch receives a different answer.
-import { sameValue as equal } from "../../../runtime/src/index.ts";
-let comparisons;
+import { arithmetic as calculate, sameValue as equal } from "../../../runtime/src/index.ts";
+let comparisons, expressions;
+
+// Leave generated arithmetic and failures intact. Try to make a later
+// failed equality true by changing one scalar, holding the other fixed.
+// Matching by value can conflate unrelated inputs. These are hints only.
+export function arithmetic(op, a, b) {
+  const result = calculate(op, a, b);
+  if (expressions && expressions.length < 32) expressions.push({ result, op, a, b });
+  return result;
+}
+
+function inverse(pairs, steps) {
+  let remaining = 64;
+  function hint(from, to) {
+    const value = typeof to === "bigint" ? Number(to) : to;
+    if (value === from || (typeof value === "number" && !Number.isSafeInteger(value))) return;
+    if (!pairs.has(from)) pairs.set(from, new Set());
+    pairs.get(from).add(value);
+  }
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const { result, op, a, b } = steps[i];
+    if (!pairs.has(result)) continue;
+    for (const want of [...pairs.get(result)]) {
+      if (remaining-- <= 0) return;
+      if (typeof result === "string") {
+        if (want.endsWith(b)) hint(a, want.slice(0, want.length - b.length));
+        if (want.startsWith(a)) hint(b, want.slice(a.length));
+        continue;
+      }
+      const x = BigInt(a), y = BigInt(b), z = BigInt(want);
+      switch (op) {
+        case "+": hint(a, z - y); hint(b, z - x); break;
+        case "-": hint(a, z + y); hint(b, x - z); break;
+        case "*":
+          if (y && z % y === 0n) hint(a, z / y);
+          if (x && z % x === 0n) hint(b, z / x);
+          break;
+        case "/": {
+          // Truncation has many preimages. Try one exact multiple and
+          // one possible denominator. Never suggest division by zero.
+          hint(a, z * y);
+          const denominator = z ? x / z : 0n;
+          if (denominator && x / denominator === z) hint(b, denominator);
+          break;
+        }
+      }
+    }
+  }
+}
+
 export function sameValue(a, b) {
   const result = equal(a, b);
   if (!result && comparisons && comparisons.size < 32 &&
@@ -33,8 +82,15 @@ export function* alternatives(value, pairs, skip) {
 
 export function inspect(decide) {
   const pairs = new Map();
-  const prior = comparisons;
+  const prior = comparisons, old = expressions;
   comparisons = pairs;
-  try { return { result: decide(), pairs }; }
-  finally { comparisons = prior; }
+  expressions = [];
+  try {
+    const result = decide();
+    if (pairs.size) inverse(pairs, expressions);
+    return { result, pairs };
+  } finally {
+    comparisons = prior;
+    expressions = old;
+  }
 }

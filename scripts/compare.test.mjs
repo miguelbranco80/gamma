@@ -186,18 +186,28 @@ test("a buffered event is replayed in the transaction that enters its handler", 
   assert.ok(clipped.uncovered.bounds.includes("replay"));
 });
 
-test("visiting every named handler can still miss a changed value inside a branch", async t => {
+test("a reverse calculation finds a changed payment missed even with full handler coverage", async t => {
   const next = mutate(t, intro, "send Bank.pay(id, cents, timeout: 5s)",
     'let account = if cents * 2 == 24690 { "another" } else { id }\n    send Bank.pay(account, cents, timeout: 5s)');
-  const report = compare("sampled", intro, next, "--require", "all");
-  assert.deepEqual(report.uncovered.before, {});
-  assert.deepEqual(report.uncovered.after, {});
+  const report = compare("changed", intro, next, "--require", "all");
+  assert.equal(report.change.trace[0].init.cents, 12345);
+  assert.equal(report.change.path, "pending[0].payload.id");
+  assert.equal(report.change.replayed, true);
+  const { compare: run, defaults } = await import("../compiler/bin/model/compare.mjs");
+  const flat = await run(gamma, [resolve(root, intro), next], { ...defaults, probes: 0 }, ["all"]);
+  assert.equal(flat.status, "sampled");
+  assert.deepEqual(flat.uncovered.before, {});
+  assert.deepEqual(flat.uncovered.after, {});
+  // Covering all named handlers still misses a narrow interval.
+  const range = mutate(t, next, "cents * 2 == 24690", "cents * 2 >= 24690 && cents * 2 <= 24690");
+  const missed = compare("sampled", intro, range, "--require", "all");
+  assert.deepEqual(missed.uncovered.before, {});
+  assert.deepEqual(missed.uncovered.after, {});
 
-  // Exercise the unsampled amount through ordinary builds, outside the
-  // exploration bridge. If generation improves, replace this blind spot.
+  // Exercise both variants with ordinary generated functions.
   const args = { id: "I", cents: 12345 };
   const accounts = [];
-  for (const file of [intro, next]) {
+  for (const file of [intro, next, range]) {
     const { bindings: { payoutMachine: machine } } = await compile(gamma, resolve(root, file));
     machine.protocol.arguments(args);
     const context = machine.extractContext(args);
@@ -205,7 +215,7 @@ test("visiting every named handler can still miss a changed value inside a branc
     machine.protocol.decision(machine.version, step, context);
     accounts.push(step.outboxCmds[0].payload.id);
   }
-  assert.deepEqual(accounts, ["I", "another"]);
+  assert.deepEqual(accounts, ["I", "another", "another"]);
 });
 
 test("a crash after claim but before the cutoff check is still an uncertain answer", async t => {
