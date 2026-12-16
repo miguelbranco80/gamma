@@ -14,7 +14,7 @@ export function exchangeMessages(report, limit = 3) {
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
-    "  Compare successful writes. Replies are hypothetical."];
+    "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
   for (const row of rows.slice(0,limit)) {
     lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation);
     const kept = [];

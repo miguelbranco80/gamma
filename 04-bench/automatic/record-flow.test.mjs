@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { exchanges } from "../../compiler/bin/model/exchanges.mjs";
 import { exchangeMessages } from "../../compiler/bin/model/exchange-text.mjs";
@@ -199,4 +199,73 @@ test("a conflicting observation overrides a proved equality even after an agreei
   add(sample(4));
   assert.equal(status(row)["to_ship.count"],"disagreement");
   assert.equal(row.recordTraces[0].write.payload.toShip.count,5);
+});
+
+test("an earlier request can reach the adapter after the later decision queues a matching write", async t => {
+  const { save, check } = fixture(t);
+  const file = save("prepare", `module Dispatch
+version 1
+type Order { item_id: String, amount: Int, flag: Bool }
+external Desk {
+  send readonly quote(item: Order, timeout: Duration) -> Approved(Order) | TimedOut
+  send buy(item: Order, timeout: Duration) -> Booked | TimedOut | UncertainCrash
+}
+
+event { Prepare(Order) }
+states v1 { Checking(Order) terminal Done }
+machine Dispatch(base: Order) uses Desk {
+  init() => { send Desk.quote(base, timeout: 1s) enter Checking(base with { flag: !base.flag }) }
+  state Checking(old) {
+    on Prepare(other) => if old.flag != base.flag {
+      send Desk.buy(other, timeout: 1s)
+      stay Checking(old)
+    } else { stay Checking(old) }
+    on Desk.quote::Approved(answer) => { send Desk.buy(base, timeout: 1s) stay Checking(base) }
+    on Desk.quote::TimedOut => enter Done
+    ignore Desk.buy::Booked
+    ignore Desk.buy::TimedOut
+    ignore Desk.buy::UncertainCrash
+  }
+}`);
+  const report = await check(file);
+  const approved = report.rows.find(r => r.event === "Desk.quote::Approved");
+  assert.equal(approved.operation, "Desk.buy");
+  assert.deepEqual(status(approved), { "item.item_id":"equal", "item.amount":"equal", "item.flag":"equal" });
+  assert.equal(approved.fields.length, 3);
+  assert.ok(approved.fields.every(f => f.status === "determined"));
+  assert.match(exchangeMessages(report).join("\n"), /newly queued writes.*earlier request/);
+
+  const { bindings:{ dispatchMachine:machine } } = await compile(gamma, file);
+  const base = { itemId:"approved", amount:10, flag:true };
+  for (const amount of [40, 50]) {
+    const store = new SqliteGammaStore({ dbPath:":memory:", bootId:"one", nowMs:() => 0 });
+    const sent = [], pending = Promise.withResolvers();
+    const runner = createRunner(machine, store, {
+      execEmit() { assert.fail(); },
+      execSend({ kind, attemptId, payload }) {
+        sent.push({ kind, attemptId, payload, version:runner.getState("x").version });
+        if (kind === "Desk.quote") return pending.promise;
+        assert.equal(kind, "Desk.buy");
+        return { tag:"Booked" };
+      },
+    });
+    try {
+      runner.create("x", { base });
+      const quote = runner.pump("x");
+      assert.equal(sent[0].kind, "Desk.quote");
+      const early = { itemId:"earlier", amount, flag:false };
+      assert.equal(runner.dispatch("x", { kind:"Prepare", payload:early }).version, 2);
+      pending.resolve({ tag:"Approved", value:base });
+      await quote;
+      assert.equal(runner.getState("x").version, 3);
+      assert.equal(sent.length, 1);
+      const rows = store.db.prepare("SELECT status, payload_json FROM outbox ORDER BY attempt_id").all();
+      assert.deepEqual(rows.map(r => r.status), ["Settled", "Pending", "Pending"]);
+      assert.deepEqual(rows.map(r => JSON.parse(r.payload_json).item), [base, early, base]);
+      await runner.pump("x");
+      assert.deepEqual(sent.map(s => s.version), [1, 3, 3]);
+      assert.deepEqual(sent.map(s => s.attemptId), [1, 2, 3]);
+      assert.deepEqual(sent.map(s => s.payload.item), [base, early, base]);
+    } finally { store.close(); }
+  }
 });

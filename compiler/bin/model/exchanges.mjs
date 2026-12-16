@@ -106,7 +106,7 @@ async function observe(plan, p, g, stats, gaps, samples) {
 export async function exchanges(compiler, file, digest, out, { peerFile, samples = [] } = {}) {
   const gaps = new Set(), stats = { paths:0, queries:0, assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
   const result = { status:"unverified", bounds, explored: stats,
-    scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare any indicated write in that decision or later, including retries. sameKey and sameStart additionally hold the service key or the entire start fixed.",
+    scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare requests newly queued by that decision or later decisions, including retries. Earlier pending writes may reach the adapter afterward. sameKey and sameStart additionally hold the service key or the entire start fixed.",
     limits: "Only when both writes occur. Other inputs, context, schedules, and attempts may differ. Replies are hypothetical. No claim about permission, causality, delivery, other stores or upgrades." };
   try {
     const plan = inductionPlan(compiler,file,digest);

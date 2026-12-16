@@ -100,12 +100,13 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Saved but unused receipt** (`e92d8a8`). [Whole reply data](04-bench/automatic/reply-data.test.mjs) can reach the final state while no public view or outgoing message uses it. A review now distinguishes this from the choice of reply kind.
 
+- [ ] **Pending writes at approval.** A [purchase for forty](04-bench/automatic/README.md#when-did-we-queue-that-order) queued before approval for ten can arrive afterward. The exchange proof covers newly queued writes. It does not exclude earlier work.
 - [ ] **No example for a possible exchange.** (`d998427`) The [analysis](04-bench/automatic/exchange-corpus.mjs) withheld results on ten of 34 possible combinations in the bare programs. Five need a live caller for a Writer and five lack a confirmed prefix. Eighteen more field comparisons on observed paths were unresolved.
 - [ ] **Partially used replies.** (`68df33d`) The [reply data pass](compiler/src/verify/forward/reply_data.rs) identifies unread top-level fields through simple aliases and complete state copies. [Reports and stock reservations](04-bench/automatic/reply-fields.test.mjs) include independent command checks. A reference can be immaterial to a result, especially inside a helper. Nested fields and external readers remain open.
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [x] **Recovery beyond the solver's fields.** [Whole-body checks](04-bench/automatic/recovery-bodies.test.mjs) now compare complete issued JSON values to observed deliveries, local subjects, outbox rows and mock records, even if the source proof omits an optional field.
+- [x] **Recovery beyond the solver's fields.** (`13f1e94`) [Whole-body checks](04-bench/automatic/recovery-bodies.test.mjs) now compare complete issued JSON values to observed deliveries, local subjects, outbox rows and mock records, even if the source proof omits an optional field.
 - [x] **From queue to dispatch (`8644be6`).** [Recovery samples](04-bench/automatic/outgoing-recovery.test.mjs) check inferred request equations against recorded work, adapter arguments and attributable simulated recipient rows. A changed payment ID on restart now stops review. This only checks sampled data. A program that consistently computes another fee can still conserve the total.
 
 - [x] **A different contract can accompany the same executable (`b229a5b`).** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.

@@ -267,7 +267,7 @@ node 04-bench/automatic/exchange-corpus.mjs "$scratch/comparisons"
 z3 "$scratch/comparisons/review-7/current/exchanges.smt2"
 ```
 
-The [source comparison](../../compiler/bin/model/exchange-proof.mjs) considers two runs independently. Select a particular handling of an answer in one state. Keep the request body and answer fixed across runs. For a caller, keep that input fixed. For each scalar field of a write in that handler or later, ask if the two values could differ. A missing expression stays free. Stays can retain an outstanding request. Only fields unchanged through every stay can connect its saved state to the answer. Later assignments keep a link only when every incoming path copies it. The proof covers successful paths including loop repetitions and can admit impossible ones. Both writes must occur. The guard checks in the executable can exclude more paths.
+The [source comparison](../../compiler/bin/model/exchange-proof.mjs) considers two runs independently. Select a particular handling of an answer in one state. Keep the request body and answer fixed across runs. For a caller, keep that input fixed. For each scalar field of a write newly queued by that handler or a later one, ask if the two values could differ. A missing expression stays free. Stays can retain an outstanding request. Only fields unchanged through every stay can connect its saved state to the answer. Later assignments keep a link only when every incoming path copies it. The proof covers successful paths including loop repetitions and can admit impossible ones. Both writes must occur. The guard checks in the executable can exclude more paths.
 
 [Execution](../../compiler/bin/model/exchange-replay.mjs) has to confirm at least one matching write before the tool reports an equality. A difference needs two SQLite runs with scripted adapters, hypothetical answers and all executable guards. Look at `alsoChanged` to see other inputs, requests or schedules that differ. No local reply is invented. A proof about a selected answer makes no claim that this answer authorized or caused the write.
 
@@ -289,6 +289,20 @@ Approvals.check.order.net 72394 → Bank.post.order.net 72393
 The test reconstructs those requests using the public SQLite store, a different ticket and its own arithmetic for 73,124, 73,125 and 73,126. A release with a guard that stops the incorrect send cannot supply a witness for that send.
 
 The [correspondence](../../compiler/bin/model/record-flow.mjs) requires one argument of a shared declared record type on either side. The argument names can differ. A pair of indistinguishable parameters is left ambiguous. The proof checks the listed scalar paths before imposing constraints shared with a second run. Each question occupies one output line of `exchanges.smt2` starting at `row.recordCheck`, indexed from zero. A successful base and a real occurrence are required. A differing result must be observed on the actual reply's request and a later write. An unprojected optional note can change even when every listed scalar agrees. The [test](record-flow.test.mjs) confirms that SQLite discrepancy separately. A match on an unprojected field in the sample establishes no guarantee. The tool cannot decide which changes were intended. In the first run five possible exchanges in the publishing worker lacked a caller, leaving 20 fields open.
+
+### When did we queue that order?
+
+The [delivery test](record-flow.test.mjs) requests a quote for ten. A different event queues a purchase for forty while the quote is outstanding. Approval queues a purchase for ten. The adapter then sees both, in that order. The same approval also works when the earlier amount is fifty. All three fields of the newly queued order are determined, while the first order delivered after approval can still differ.
+
+Two optional audits use Node 24, Z3 and the built compiler. The programs use no author-supplied rules.
+
+```sh
+node 04-bench/automatic/record-flow-audit.mjs
+node 04-bench/automatic/scalar-decision-audit.mjs
+```
+
+- [Reachable exchanges](record-flow-audit.mjs) used independently selected schedules across 73 programs, 13,888 starts and 22,848 queued writes. We tried 2,304 stale answers and 2,304 deferred replays. All 144 cross-run implications held across 41,152 comparisons. The 88 claims that record fields stayed equal held in 34,240 comparisons. Other observations included 22,232 differing field values. A write can count against several earlier events.
+- [Decision coverage](scalar-decision-audit.mjs) supplies typed saved states directly, with no assertion that a user can reach them. The source relation admitted all 5,274 successful decisions in 44 programs, including 120 starts. We set aside 126 arithmetic failures. Changing two correct outputs gave two rejections.
 
 ### Did two fields trade places?
 
