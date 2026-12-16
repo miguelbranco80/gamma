@@ -504,6 +504,7 @@ try {
     gate("Locker lookup during a delayed opening", process.execPath, "--test", "04-bench/auto-holdout/field/pickup/keyed.test.mjs");
     gate("Direct and recovered cue comparisons", process.execPath, "--test", "04-bench/auto-holdout/radio/reply-guards.test.mjs");
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
+    gate("Radio refactor equivalence", process.execPath, "04-bench/auto-holdout/radio/refine.mjs", path.join(out, "radio"));
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",

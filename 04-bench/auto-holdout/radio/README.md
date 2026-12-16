@@ -59,3 +59,24 @@ We examined the five unresolved pairs after recording the first run. Subsequent 
 Run `node --test 04-bench/auto-holdout/radio/reply-guards.test.mjs` with Z3 on PATH. The [independent check](reply-guards.test.mjs) compares the condition for each handler with the five required cue fields. In the base program, both a normal booking and a successful lookup have to match the entire cue. In the rival edit, the direct response still needs all five. Recovery only checks the track.
 
 We also varied every subset of the five fields in a simulated reply. Across two programs and two routes that gives 128 SQLite runs. Fifteen lookup cases changed from Investigate to Scheduled. Those are exactly the cases with the right track and at least one other wrong field. The owner supplied the expectation that the whole cue should match. The source check derives which fields are required on each route.
+
+## Second run at `582cd63`
+
+Repeat all three review commands on a new bundle and compare the [second results](second.json). Run the independent examples as above and use a new output directory for the [proof check](refine.mjs). This requires Z3 on PATH.
+
+```sh
+diff "$lab/second.json" "$work/scores.json"
+node "$lab/refine.mjs" "$work/proofs"
+```
+
+| Group | First comparison | Second comparison |
+| --- | --- | --- |
+| Eight errors | 6 changed, 1 incompatible, 1 failed | Same |
+| Five refactors | 2 preserved, 3 unverified | 5 preserved |
+| Three intentional changes | 1 changed, 2 unverified | 3 changed |
+
+The [comparison](../../automatic/README.md#what-will-the-caller-actually-see) now follows the public desk display even when both programs remain in Selecting. Four seconds of silence changes “Offer a track” to “Ready to cue”. With the new scoring, a different track leads after the second offer. An owner still decides which rule is wanted.
+
+[Both proof directions](../check-refactors.mjs) succeeded for all five refactors. Six queries replayed in Z3, each with a nonempty domain and no model for a difference. The other two refactors per direction needed only normalization. None of the other 22 directional checks certified a change as equivalent. The earlier labels were known during this work.
+
+The one-file verdicts stayed exactly the same, including the overflow. All 358 independent runs still matched the owner's expectations. An adapter-only edit remains visible to the independent observer at the recipient. A fresh decision proof omits that code.

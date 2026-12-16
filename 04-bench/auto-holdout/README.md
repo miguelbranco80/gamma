@@ -156,3 +156,7 @@ Give the frozen compiler only the source in a fresh directory, then both release
 [Two further applications](field/README.md) supply 32 sources and 2,106 independent executions. At `fd6595e` comparison exposed concrete changes in 16 of 18 faults and all four deliberate edits. None of the eight intended refactors received an equivalence proof.
 
 [Replaying the same inputs](field/README.md#second-reading) after extending the checks reproduced all 22 differences and proved the other eight edits preserved fresh decisions. All program changes were visible to the developers by then.
+
+## A radio desk
+
+[Seventeen programs](radio/README.md) supply eight errors, three deliberate changes, five refactors and the original. The first comparison left three equivalent edits and two policy changes open. A [second reading](radio/README.md#second-run-at-582cd63) proved the five refactors and showed changes to the desk's actual display. The one-file verdicts were unchanged.
