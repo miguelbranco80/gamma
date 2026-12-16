@@ -488,6 +488,14 @@ An [independent compiler pass](../../compiler/src/refine/scalar/induction/ambien
 
 [Independent tests](iteration.test.mjs) enumerate 64 transition tables with three live values and one exit. With the exact starting point and period as hints, all 38 cycles closed and all 26 finite programs stopped. The driver also checked each decision across 760 actual dispatches while advancing the clock. A control stops at attempt six and gets no proof even though it repeats twice on SQLite.
 
+### What if each answer schedules a timer?
+
+Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --brief` and `node --test 04-bench/automatic/recurrence-timed.test.mjs`. In the [depot](../auto-holdout/supply/app.gamma), receipt lookups can keep returning Pending. Even a service that answers every call can leave the transfer waiting. At 10, 40 and 70 seconds, SQLite has the same live work with a fresh attempt. Two different alarms fired. The original expiry timer had been cancelled.
+
+A [search](../../compiler/bin/model/recurrence-timed.mjs) tries up to 16 paths, 512 decisions and 30 simulated days. It accepts up to nine labels through the first turn. One machine, one outstanding request or timer per phase. A prefix can include a caller and full timeout. Each turn needs identical data, immediate ordinary answers, alarms fired when due, no other caller and the same work, including due times relative to now. [SQLite checks](../../compiler/bin/model/recurrence-timed-store.mjs) cover the handoff and settlement, fresh timer and attempt numbers and inactive history.
+
+[The additional decision check](../../compiler/bin/model/recurrence-timed-law.mjs) rules out dependencies on IDs, clock reads, cutoffs, cancellation and keyed replies during a turn. It checks the cycle again against a fresh build. On success, any finite number of turns fits the argument provided the clock and counters have room. Three controls repeat twice then diverge on time, a new ID or expiry. A client intervening or the service changing its answer can still end the wait.
+
 ### What if every call takes the full timeout?
 
 Run from the root after `npm ci` and `npm run build:compiler`, with Node 24 and Z3 available. The review also needs the [model checker](../../scripts/README.md#tools).

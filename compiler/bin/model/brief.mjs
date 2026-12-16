@@ -205,6 +205,13 @@ function notable(e,r,add) {
   timerChange(e,add);
   ordering(e,add);
   cutoff(e,add);
+  const cycle = e.recurrence;
+  if (cycle?.timed && cycle.status==="replayed") {
+    const word = cycle.trace.slice(cycle.start+1,cycle.start+cycle.period+1).map(t=>t.event);
+    add("Twice in SQLite · "+first(word)+" over "+when(cycle.periodMs)+" per turn.");
+    if (cycle.timedIteration.status==="proved")
+      add("This can keep repeating if those replies arrive immediately, timers fire when due and no one intervenes.");
+  }
   const watch = e.timeoutLoops?.rows?.find(x=>x.status==="proved");
   if (watch && e.timeoutLoops.status==="analyzed") {
     const [a,b] = watch.sample.boundaries;

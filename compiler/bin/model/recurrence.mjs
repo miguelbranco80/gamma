@@ -11,22 +11,24 @@ import { inputs, load, Unsupported } from "./recovery.mjs";
 import { distinct, examples } from "./sample-values.mjs";
 import { iteration } from "./iteration.mjs";
 import { ordinary, replay } from "./recurrence-store.mjs";
+import { timedLoop, printTimedLoop } from "./recurrence-timed.mjs";
 
 const bounds = Object.freeze({ arguments: 4, replies: 8, prefix: 6, path: 24, decisions: 512, stores: 16 });
 const loss = (tag, readonly) => tag === "TimedOut" || tag === "Expired" || !readonly && tag === "UncertainCrash";
 const live = ({ next, pending, ...rest }) => ({ ...rest, pending: pending.map(({ attemptId, ...cmd }) => cmd) });
 
-function hint(progress) {
+function hint(progress, timers = []) {
   const { trace, cycleStart } = progress.activeLoopWithBoth;
   if (!Array.isArray(trace) || trace[0]?.event !== "Init" || !Number.isInteger(cycleStart) ||
       cycleStart < 0 || cycleStart >= trace.length - 1 || trace.length > bounds.path ||
       trace[cycleStart].state !== trace.at(-1).state)
     throw new Unsupported("Need a short closed route from initialization");
   const word = trace.slice(cycleStart + 1);
-  if (word.some(({ event }) => !progress.adapterEvents.includes(event) || progress.lossEvents.includes(event) ||
-      /::(TimedOut|Expired)$/.test(event)))
+  const alarm = event => timers.some(t => t.event === event);
+  if (word.some(({ event }) => (!alarm(event) && !progress.adapterEvents.includes(event)) ||
+      progress.lossEvents.includes(event) || /::(TimedOut|Expired)$/.test(event)))
     throw new Unsupported("The repeated route needs more than ordinary adapter replies");
-  return { trace, start: cycleStart, period: word.length };
+  return { trace, start: cycleStart, period: word.length, timed:word.some(t => alarm(t.event)) };
 }
 
 // Keep the projected order of labels, but try another point at which
@@ -236,7 +238,8 @@ async function analyze(compiler, file, report, peerFile, adjust) {
   const progress = report?.automatic?.conditionalProgress;
   if (!progress?.activeLoopWithBoth) return;
   try {
-    const guide = hint(progress);
+    const guide = hint(progress, peerFile ? [] : report.projection?.timerDeclarations);
+    if (guide.timed) return timedLoop(compiler,file,guide);
     const p = await load(compiler, file, false, peerFile);
     const worker = !!p.writer && resolve(file) === resolve(p.writer.file);
     const actual = await ordinary(compiler, p);
@@ -261,6 +264,7 @@ async function analyze(compiler, file, report, peerFile, adjust) {
 export function printRecurrence(r, log = console.log) {
   if (!r) return;
   if (r.status !== "replayed") { log("  Could not reproduce this service loop in SQLite. " + r.reason); return; }
+  if (r.timed) return printTimedLoop(r,log);
   if (r.adjusted) log("  The graph suggested a different loop. The saved cycle starts on attempt " +
     r.boundaries[0].attemptId + " and takes " + r.period + (r.period === 1 ? " reply." : " replies."));
   const first = r.trace[r.start];

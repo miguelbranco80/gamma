@@ -43,7 +43,7 @@ function certificate(p, queue, { start,period,path }) {
 
 // No answer can read a transport ID in Gamma. A keyed close is a
 // separate consumer of envelope fields, outside this fragment.
-function independent(plan,machine,from,event) {
+export function independent(plan,machine,from,event) {
   need(!machine.keyedReplies?.has(event),"Keyed close needs its receipt");
   const handlers = plan.handlers.filter(h => h.from === from && h.event === event);
   requireThat(handlers.length === 1, "Missing unique handler");
