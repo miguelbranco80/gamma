@@ -502,6 +502,7 @@ try {
         path.join(out, "field"));
     }
     gate("Locker lookup during a delayed opening", process.execPath, "--test", "04-bench/auto-holdout/field/pickup/keyed.test.mjs");
+    gate("Direct and recovered cue comparisons", process.execPath, "--test", "04-bench/auto-holdout/radio/reply-guards.test.mjs");
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
@@ -527,7 +528,7 @@ try {
       "04-bench/automatic/release-text.test.mjs", "04-bench/automatic/release-guards.test.mjs", "04-bench/automatic/release-identity.test.mjs", "04-bench/automatic/release-risk.test.mjs", "04-bench/automatic/release-matrix.test.mjs");
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/later-batches.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");
     gate("Emitted arithmetic and validation coverage", process.execPath, "04-bench/automatic/evaluation-audit.mjs");
-    gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/numeric-thresholds.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluation-text.test.mjs", "04-bench/automatic/evaluation-projections.test.mjs", "04-bench/automatic/evaluation-validators.test.mjs", "04-bench/automatic/evaluation-records.test.mjs", "04-bench/automatic/evaluation-queues.test.mjs", "04-bench/automatic/evaluation-snapshots.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
+    gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/numeric-thresholds.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluation-text.test.mjs", "04-bench/automatic/evaluation-projections.test.mjs", "04-bench/automatic/evaluation-validators.test.mjs", "04-bench/automatic/record-conditions.test.mjs", "04-bench/automatic/evaluation-records.test.mjs", "04-bench/automatic/evaluation-queues.test.mjs", "04-bench/automatic/evaluation-snapshots.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
       "04-bench/automatic/variants.test.mjs", "04-bench/automatic/pure-matches.test.mjs",
       "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/absence.test.mjs", "04-bench/automatic/live-work.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
       "04-bench/automatic/timer-paths.test.mjs", "04-bench/automatic/timer-renewal.test.mjs", "04-bench/automatic/timer-boundaries.test.mjs", "04-bench/automatic/issue-cutoffs.test.mjs",

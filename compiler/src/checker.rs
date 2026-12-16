@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use crate::ast::*;
+pub(crate) mod equalities;
 
 #[derive(Debug, Clone)]
 pub struct Diagnostic {
@@ -134,15 +135,20 @@ pub struct Checker<'a> {
     all_reply_keys: BTreeSet<String>,
     /// Current version's states: tag -> StateVariantDecl
     cur_states: BTreeMap<String, &'a StateVariantDecl>,
+    comparisons: Option<equalities::Index<'a>>,
     pub errors: Vec<Diagnostic>,
 }
 
 impl<'a> Checker<'a> {
     pub fn check(prog: &'a Program) -> Vec<Diagnostic> {
+        Self::scan(prog, None)
+    }
+
+    fn scan(prog: &'a Program, mut comparisons: Option<&mut equalities::Index<'a>>) -> Vec<Diagnostic> {
         let mut all_errors = Vec::new();
         // Check imported modules first in their own module scope
         for imp in &prog.imported_modules {
-            let mut imp_errs = Checker::check(imp);
+            let mut imp_errs = Self::scan(imp, comparisons.as_deref_mut());
             all_errors.append(&mut imp_errs);
         }
 
@@ -160,6 +166,7 @@ impl<'a> Checker<'a> {
             op_reply_keys: BTreeMap::new(),
             all_reply_keys: BTreeSet::new(),
             cur_states: BTreeMap::new(),
+            comparisons: comparisons.is_some().then(Default::default),
             errors: Vec::new(),
         };
         c.errors.extend(crate::ambiguity::check(prog));
@@ -176,6 +183,9 @@ impl<'a> Checker<'a> {
             c.check_contract();
         } else if let Some(contract) = &prog.contract {
             c.err("E0705", contract.line, "a contract requires a task or machine", None);
+        }
+        if let (Some(all), Some(local)) = (comparisons, c.comparisons) {
+            all.merge(local);
         }
         all_errors.extend(c.errors);
         all_errors
@@ -2371,6 +2381,9 @@ impl<'a> Checker<'a> {
                         Ty::Bool
                     }
                     "==" | "!=" => {
+                        if self.comparisons.is_some() {
+                            self.record_comparison(expr, &lty, &rty);
+                        }
                         if self.is_ty_linear(&lty) || self.is_ty_linear(&rty) {
                             self.err("E0204", *line, "comparing linear values would discard their obligations",
                                 Some("compare plain fields instead".into()));

@@ -4,6 +4,7 @@
 use super::{and, clear, copy, name, record, variants, Env, Kind, Plan, Value};
 use crate::ast::{Expr, Program, TransitionPayload, TypeRef, VariantPayload};
 use crate::codegen_ts::to_camel;
+mod equality;
 
 const ROOT: &str = "$";
 
@@ -318,6 +319,11 @@ impl Plan<'_> {
                 Some(Evaluated::one(self.q.value(x.kind, term, x.ok)))
             }
             Expr::BinOp { op, lhs, rhs, .. } => {
+                if let Some(fields) = self.record_tests.get(expr) {
+                    let a = self.pure(p, env, lhs, d)?;
+                    let b = self.pure(p, env, rhs, d)?;
+                    return self.record_equal(fields, op, a, b);
+                }
                 let a = self.pure(p, env, lhs, d)?.scalar()?;
                 let b = self.pure(p, env, rhs, d)?.scalar()?;
                 if op == "+" && a.kind == Kind::Text && b.kind == Kind::Text {

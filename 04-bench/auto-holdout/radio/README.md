@@ -53,3 +53,9 @@ node "$lab/review.mjs" score "$work" > "$work/scores.json"
 The only single-file failure was a real arithmetic exception on a rare legal input. The owner called that edit wrong for a different reason. Adding a second to the dispatch cutoff lets a cue go out too late. The agreement between the two verdicts does not mean Gamma inferred the intended cutoff. A comparison also found a different track after an edit to tie breaking. Changing what daytime radio permits was deliberate in another version. The verifier sees observable changes in both.
 
 We examined the five unresolved pairs after recording the first run. Subsequent results on this application measure improvements on known cases.
+
+## What did the lookup accept?
+
+Run `node --test 04-bench/auto-holdout/radio/reply-guards.test.mjs` with Z3 on PATH. The [independent check](reply-guards.test.mjs) compares the condition for each handler with the five required cue fields. In the base program, both a normal booking and a successful lookup have to match the entire cue. In the rival edit, the direct response still needs all five. Recovery only checks the track.
+
+We also varied every subset of the five fields in a simulated reply. Across two programs and two routes that gives 128 SQLite runs. Fifteen lookup cases changed from Investigate to Scheduled. Those are exactly the cases with the right track and at least one other wrong field. The owner supplied the expectation that the whole cue should match. The source check derives which fields are required on each route.

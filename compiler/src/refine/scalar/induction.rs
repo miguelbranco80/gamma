@@ -137,6 +137,7 @@ fn name(e: &Expr) -> Option<String> {
 
 struct Plan<'a> {
     p: &'a Program,
+    record_tests: &'a crate::checker::equalities::Index<'a>,
     results: &'a BTreeMap<String, Vec<String>>,
     observe: bool,
     q: Query,
@@ -522,8 +523,10 @@ fn build(
             }
         }
     }
+    let record_tests = crate::checker::equalities::Index::checked(p)?;
     let fresh = || Plan {
         p,
+        record_tests: &record_tests,
         results,
         observe,
         q: Query::default(),
