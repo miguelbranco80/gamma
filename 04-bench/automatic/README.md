@@ -239,6 +239,21 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### How much does each number shrink?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/pocket/pocket-copy.gamma --brief --out "$out/photo"
+z3 "$out/photo/current/scale-0.smt2"
+node --test 04-bench/automatic/scale-law.test.mjs
+```
+
+The photo job swaps axes for sideways photos. It scales only above 640 pixels in compact mode and 1,600 otherwise. It rounds down and keeps at least one pixel. [The check](../../compiler/bin/model/scale-law.mjs) takes two positive integers and up to two controlling flags. It needs one unconditional request with exactly two integer coordinates, reachable for examples just after initialization. Look for `evidence.scaling`. No image or expected ratios are provided.
+
+The first 16 solver answers establish feasible inputs for the examples. The last answer, `unsat`, excludes an exception anywhere in the validated handler domain. For input `x`, larger input `m` and limit `c`, rounding down to `y` requires `y × m ≤ x × c < (y + 1) × m`. At the minimum retain just the upper inequality. Check the minimum separately. For nearest with halves up use `(2y − 1) × m ≤ 2 × x × c < (2y + 1) × m`. This avoids using the program's division to decide whether that division was correct.
+
+[The quota example](scale-law.test.mjs) changes the limits, pairing, lower bound and rounding. It also tests an exception on a pair absent from the examples, a failing calculation whose value is discarded, a blocking guard and a changed request. A blocked replay cannot support a printed rule. Neither the formula nor the examples prescribe the correct limit for an owner.
+
 ### Can the caller raise the budget?
 
 Run `node --test 04-bench/automatic/numeric-updates.test.mjs`. For the [desk command below](#which-parts-of-the-saved-order-reach-the-booking), also run `z3 "$out/run/current/numeric-updates.smt2"`. Look for `evidence.numericUpdates`. Lower, equal and higher proposals must each be possible. The final question asks whether any successful update breaks the proposed formula.

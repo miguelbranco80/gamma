@@ -467,3 +467,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 398. [One copy saved, two booked](2026-12-16-two-copies.md) grouping the existing field proofs makes a partial order check visible.
 399. [The same budget can buy another second](2026-12-16-same-budget.md) new numeric update checks distinguish the change in value from the fate of the timer and calls.
 400. [The file was already optional at the call](2026-12-16-same-file.md) the third photo refactor now has a proof in both directions.
+401. [When one pixel makes the difference](2026-12-16-how-to-round.md) a complete rule for two scaled numbers includes the cap, swapped axes, rounding and the lower bound.

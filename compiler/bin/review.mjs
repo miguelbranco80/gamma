@@ -9,6 +9,7 @@ import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { numericUpdates } from "./model/numeric-updates.mjs";
+import { scaleLaws } from "./model/scale-law.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
 import { emptySlots } from "./model/empty-slots.mjs";
@@ -138,6 +139,8 @@ async function inspect(name, file, observeWrite) {
     if (report.files.length===1) {
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
       if (updates) report.evidence.numericUpdates = updates;
+      const scaling = await scaleLaws(compiler,file,facts.digest,out && dir);
+      if (scaling) report.evidence.scaling = scaling;
       const records = await requestRecords(compiler,file,facts);
       if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
@@ -280,6 +283,10 @@ async function review(files, recover) {
   }
   if (e.numericUpdates?.status==="disagreement") {
     report.error = e.numericUpdates.disagreement;
+    return "failed";
+  }
+  if (e.scaling?.status==="disagreement") {
+    report.error = e.scaling.error;
     return "failed";
   }
   if (e.requestRecords?.status==="disagreement") {

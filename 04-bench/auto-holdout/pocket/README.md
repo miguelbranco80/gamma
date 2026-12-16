@@ -59,3 +59,7 @@ node --test 04-bench/automatic/refine-cases.test.mjs
 ```
 
 Each caller of the extracted helper constructs either `Some(file)` or `None` at the call. Select the corresponding arm on a [checked copy](../../../compiler/src/refine/normalize/option.rs). Preserve the existing call to `ready` and its validators. Only validated reads can disappear, including arguments discarded by the selected branch. The other route returns a declared unit case. The compiler rechecks the copies and compares the whole generated programs. Both directions now report `PRESERVED`. The [independent library tests](../../automatic/refine-cases.test.mjs) change a selected field, a failure result and unused arguments that can still fail before the call.
+
+## What is the size rule?
+
+[Review the original alone](../../automatic/README.md#how-much-does-each-number-shrink) and compare the short report with the versions starting `6e0ead` and `746af9`. One rounds to the nearest pixel with ties up. The other raises the standard limit to 2,048. Neither was flagged by the first full reader. After opening the key, the scaling check proved a rule on 15 of the 16 programs and replayed 240 SQLite histories. Removing the one-pixel minimum prevented the proof. The original calculation failure still surfaces. These are regression results on disclosed edits.

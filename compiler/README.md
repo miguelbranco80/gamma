@@ -222,6 +222,8 @@ If a request or ending needs multiple handled submissions of one kind, [a SQLite
 
 If a write has a cutoff and carries several dates, [single-file review](../04-bench/automatic/README.md#which-date-stops-dispatch) can compare the cutoff to each date and to the earliest and latest. Look for `evidence.requestDates`. A simulated delay after the worker claims the write can expose a handoff at one of those dates.
 
+[Scaling two numbers](../04-bench/automatic/README.md#how-much-does-each-number-shrink) checks field pairing, the size limit, rounding and the smallest result after scaling. `evidence.scaling` includes solver questions and the actual requests reaching a simulated adapter.
+
 [Caller updates](../04-bench/automatic/README.md#can-the-caller-raise-the-budget) compare the prior number, the proposal and what survived the commit. `evidence.numericUpdates` also reports what happened to the current alarm and pending calls in the examples. Reentering a state can replace its alarm even when the number stays the same.
 
 [Matching a saved record to a request](../04-bench/automatic/README.md#which-parts-of-the-saved-order-reach-the-booking) uses the existing induction and outgoing certificates. `evidence.requestRecords` groups direct equalities, including nested fields, and records differences seen in fresh SQLite runs. Each match is conditional on issuing the request from the named handler. Matching names only suggest comparisons.
