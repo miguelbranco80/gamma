@@ -509,7 +509,8 @@ try {
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/later-batches.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");
     gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
       "04-bench/automatic/variants.test.mjs", "04-bench/automatic/pure-matches.test.mjs",
-      "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-pair.test.mjs");
+      "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/prefix-clock.test.mjs",
+      "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-pair.test.mjs");
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
       "04-bench/automatic/initial.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,

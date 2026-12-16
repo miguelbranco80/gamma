@@ -330,3 +330,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 261. [Does the lost grade reach the queue?](2026-12-16-does-the-grade-reach-the-queue.md) the old program supplies the saved job before we check what the candidate would reject.
 262. [A change in a saved record](2026-12-16-the-hidden-record.md) a typed counterexample may contain a combination of fields the old program never saved.
 263. [Which calculation actually ran?](2026-12-16-the-selected-computation.md) following an optional duration exposed a clock error in the scheduler.
+264. [One millisecond after zero](2026-12-16-one-millisecond.md) the first addition can fail before the first child starts.

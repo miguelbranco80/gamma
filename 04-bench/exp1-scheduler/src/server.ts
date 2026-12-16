@@ -169,8 +169,8 @@ export async function startSchedulerServer(
           sendJson(res, 400, { error: "taskId and childId (non-empty strings) are required" });
           return;
         }
-        if (safeWindowMs !== undefined && (typeof safeWindowMs !== "number" || safeWindowMs < 0)) {
-          sendJson(res, 400, { error: "safeWindowMs must be a non-negative number when provided" });
+        if (safeWindowMs !== undefined && (typeof safeWindowMs !== "number" || !Number.isSafeInteger(safeWindowMs) || safeWindowMs < 0)) {
+          sendJson(res, 400, { error: "safeWindowMs must be a non-negative safe integer when provided" });
           return;
         }
 

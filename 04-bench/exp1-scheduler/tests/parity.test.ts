@@ -71,6 +71,30 @@ async function runScenario<S extends StateTag>(
 }
 
 describe("Behavioral parity: ts-baseline vs generated gamma machine on @gamma/runtime", () => {
+  it("queues the last representable cutoff and no work on the next millisecond", () => {
+    const now = 1_700_000_000_000;
+    const last = Number.MAX_SAFE_INTEGER - now;
+    for (const machine of [tsBaselineScheduler, taskSchedulerMachine]) {
+      for (const ms of [last, last + 1]) {
+        let attempts = 0;
+        const ctx = { taskId: "t" };
+        const args = { ...ctx, childId: "c", safeWindowMs: some(ms) };
+        const result = machine.init(args, () => ++attempts, now, ctx);
+        if (ms === last) {
+          assert.equal(result.nextState.tag, "Running");
+          assert.equal(attempts, 1);
+          assert.equal(result.outboxCmds[0]?.safeUntilMs, Number.MAX_SAFE_INTEGER);
+        } else {
+          assert.deepEqual(result.nextState, { tag: "TimedOut", value: "window_out_of_range" });
+          assert.equal(attempts, 0);
+          assert.deepEqual(result.outboxCmds, []);
+          assert.deepEqual(result.timers, []);
+          assert.deepEqual(result.emits, []);
+        }
+      }
+    }
+  });
+
   it("matches identically on happy path with early deferred Approve", async () => {
     const run = (m: any) =>
       runScenario(m, async ({ runner, record, setSendHandler, oracleTrace }) => {

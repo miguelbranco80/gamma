@@ -108,6 +108,12 @@ export const tsBaselineScheduler: MachineDefinition<
     const child: ChildHandle = { childId: args.childId };
     const windowMs = args.safeWindowMs.tag === "Some" ? args.safeWindowMs.value : 3_600_000;
     const safeUntilMs = nowMs + windowMs;
+    if (!Number.isSafeInteger(safeUntilMs)) {
+      return {
+        nextState: { tag: "TimedOut", value: "window_out_of_range" },
+        entered: true, emits: [], outboxCmds: [], cancelledAttempts: [], timers: [],
+      };
+    }
     const outboxCmds: OutboxIntent[] = [
       {
         attemptId: allocAttemptId(),

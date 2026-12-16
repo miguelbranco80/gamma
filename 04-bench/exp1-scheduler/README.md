@@ -4,6 +4,8 @@ An **isolated consumer** of the packaged [`gamma` CLI](../../compiler/README.md)
 
 The scheduler explicitly assumes `fair ChildRuntime.cancel_child::Drained`. Its eventual exit from Draining depends on a recipient that will eventually confirm the stop under repeated cancellation. [Why the type alone is insufficient](../../journal/2026-12-14-an-answer-isnt-a-promise.md).
 
+The HTTP host requires a nonnegative, exactly representable integer when `safeWindowMs` is present. If the absolute cutoff would exceed the integer range, the scheduler records `TimedOut("window_out_of_range")` without a child, request or timer. The last representable cutoff still works. See [the parity test](tests/parity.test.ts).
+
 A manual `RetryChild` replaces the attempt and restarts its 30 s timer until the absolute retry cutoff. At the cutoff or later, it starts draining. A [control](tests/verify-tla.test.ts) removes just this guard. The [timer model](../../compiler/src/codegen_tla/timers.rs) then admits an infinite sequence of replacements, each cancelling its predecessor. The [SQLite comparison](tests/parity.test.ts) checks the last millisecond, equality and another 100 requests while draining.
 
 ## How the pieces flow
@@ -47,7 +49,7 @@ npm install               # links `@gamma/cli` (`gamma`) and `@gamma/runtime`
 npm run build:compiler    # compiles Rust `compiler/target/release/gamma`
 ```
 
-### 2. Compile `scheduler.gamma` & run all 45 tests (from `04-bench/exp1-scheduler/`)
+### 2. Compile `scheduler.gamma` & run all 48 tests (from `04-bench/exp1-scheduler/`)
 
 ```bash
 cd 04-bench/exp1-scheduler
@@ -57,8 +59,8 @@ npm run build:gamma       # runs: gamma build scheduler.gamma src/generated/task
 npm run tla:gamma         # runs: gamma tla scheduler.gamma src/generated/tla
 npm run check:ts          # strict tsc --noEmit across src/, ts-baseline/, tests/
 
-npm test                  # 34/34: SQLite runner, parity, mutants, ForceCancel edit, boundary-drift & shutdown
-npm run test:app          #  3/3: real HTTP lifecycle, mid-flight Cancel, real OS `kill -9` restart
+npm test                  # 35/35: SQLite runner, parity, mutants, ForceCancel edit, boundary-drift & shutdown
+npm run test:app          #  4/4: window validation, real HTTP lifecycle, mid-flight Cancel, real OS `kill -9` restart
 npm run verify:tla        #  9/9: TLC invariants/liveness + 4 TLC mutants + SQLite trace validation
 npm run bench             # cold-spawn CLI/tsc + SQLite WAL durable acceptance latencies
 ```
@@ -118,12 +120,12 @@ Clean up demo DB files afterwards with `rm -f /tmp/gamma-scheduler.sqlite*`.
 
 ---
 
-## Observed results (tests rerun locally on 15 December 2026)
+## Observed results (tests rerun locally on 16 December 2026)
 
-- **45 / 45 automated tests pass**
-  - `npm test` (**34/34**): `runner.test.ts` (6/6), `parity.test.ts` (5/5), `mutants.test.ts` (17/17), `obligation-edit.test.ts` (2/2), `boundary-drift.test.ts` (4/4 — renaming an external reply or event payload in `scheduler.gamma` breaks `tsc` directly in `src/server.ts`; typed errors; graceful shutdown preserving `Dispatched` outbox rows).
+- **48 / 48 automated tests pass**
+  - `npm test` (**35/35**): `runner.test.ts` (6/6), `parity.test.ts` (6/6), `mutants.test.ts` (17/17), `obligation-edit.test.ts` (2/2), `boundary-drift.test.ts` (4/4 — renaming an external reply or event payload in `scheduler.gamma` breaks `tsc` directly in `src/server.ts`; typed errors; graceful shutdown preserving `Dispatched` outbox rows).
   - `npm run verify:tla` (**9/9**) covers `verify-tla.test.ts` (5/5 — clean spec + 4 mutants passing `gamma check` caught by TLC) and `trace-validate.test.ts` (4/4 — 6 SQLite scenarios including retry at the cutoff, a separate ignored `Ping` in Draining, and rejection of an invented `Pong`, an altered clock and two divergent trace or adapter edits).
-  - `npm run test:app` (**3/3**): HTTP happy path + early deferred `Approve` + `eventId` dedup; mid-flight `Cancel` -> durable `Draining` + late `/run` fencing; real OS `SIGKILL` (`kill -9`) across two Node processes on one SQLite WAL file recovering with `runCount === 1`.
+  - `npm run test:app` (**4/4**) covers safe windows, HTTP happy path + early deferred `Approve` + `eventId` dedup; mid-flight `Cancel` -> durable `Draining` + late `/run` fencing; real OS `SIGKILL` (`kill -9`) across two Node processes on one SQLite WAL file recovering with `runCount === 1`.
 - **Deciding edit (`ForceCancel` stranding a live child):**
   - Strict `tsc --noEmit` on `ts-baseline`: **exits `0`** (silently compiles the orphaned-child bug).
   - `gamma check` on `scheduler.gamma`: **exits `1`** with `error[E0204]: linear obligation 'r.child' dropped without closing before entering 'Cancelled'`; cheating via `close r.child` inside `on Cancel` is rejected with `error[E0207]`.

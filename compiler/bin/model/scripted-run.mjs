@@ -5,10 +5,11 @@ import { setImmediate } from "node:timers/promises";
 import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
 
-export async function scriptedRun({ machine, replayWriter }, script) {
+export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0 } = {}) {
+  requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
   const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
   const stop = new Error("End of script");
-  let now = 0, error, before;
+  let now = startMs, error, before;
   const store = new SqliteGammaStore({
     dbPath: ":memory:", bootId: "replay", nowMs: () => now,
     onTrace({ phase, eventKind, stateTag, deferred, nowMs }) {
@@ -55,7 +56,7 @@ export async function scriptedRun({ machine, replayWriter }, script) {
   }
   async function step(input) {
     const { atMs, event, init } = input;
-    requireThat(atMs >= now && (!init || atMs === 0), "Unexpected simulated clock");
+    requireThat(atMs >= now && (!init || atMs === startMs), "Unexpected simulated clock");
     const start = trace.length;
     let delivered = event;
     if (init) runner.create(id, init);

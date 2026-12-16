@@ -116,6 +116,26 @@ async function waitForExit(proc: ChildProcess): Promise<{ code: number | null; s
 }
 
 describe("TaskScheduler HTTP + SQLite + SIGKILL host integration (src/)", () => {
+  it("rejects malformed windows and never starts a child past the clock range", async () => {
+    const { dir, dbPath } = makeTmpDb("gamma-ex-window-");
+    const worker = await startChildWorker();
+    const srv = await startSchedulerServer({ dbPath, workerUrl: worker.url, bootId: "window", quiet: true });
+    const create = (safeWindowMs: number) => httpJson<{ state: { tag: string; value: string } }>(
+      `${srv.url}/tasks`, "POST", { taskId: "job", childId: "child", safeWindowMs },
+    );
+    try {
+      for (const n of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) assert.equal((await create(n)).status, 400);
+      const created = await create(Number.MAX_SAFE_INTEGER);
+      assert.equal(created.status, 202);
+      assert.deepEqual(created.data.state, { tag: "TimedOut", value: "window_out_of_range" });
+      assert.equal(worker.getStats().jobs["child"], undefined);
+    } finally {
+      await srv.close();
+      await worker.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("1. HTTP lifecycle: creates task, defers early Approve, deduplicates eventId, and replays to Completed", async () => {
     const { dir, dbPath } = makeTmpDb("gamma-ex-happy-");
     const worker = await startChildWorker();

@@ -52,7 +52,7 @@ export function inputsFor(p, step, previous, gaps) {
   if (!kind) {
     const key = p.key ? { [p.key]: JSON.stringify(["scope","request-1"]) } : {};
     return samples(["record", p.layout.args], ["start","init"], [])
-      .map(init => ({ init: { ...init, ...key }, atMs: 0 }));
+      .map(init => ({ init: { ...init, ...key }, atMs: fields.now ?? 0 }));
   }
   if (inputs.timers.has(kind)) {
     return previous.timers.flatMap(({ name, due }, i) => name === kind ?

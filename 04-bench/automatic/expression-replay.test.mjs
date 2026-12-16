@@ -205,7 +205,7 @@ machine Hidden(name: String, n: Int) {
   assert.equal(r.status,"sampled");
   assert.equal(r.firstFailure,undefined);
   const scheduler = await run(stripped("04-bench/exp1-scheduler/scheduler.gamma"));
-  assert.equal(scheduler.open,4);
+  assert.equal(scheduler.open,3);
   assert.ok(scheduler.explored.paths > 0);
   assert.equal(scheduler.status,"no-replay");
   assert.ok(!scheduler.firstFailure);
@@ -232,4 +232,59 @@ test("solver values require complete, unambiguous typed assignments", () => {
   for (const bad of [sample.replace("x0_1","x1_1"),sample.replace("7","9007199254740992"),sample.replace("false","2"),sample + "()"]) {
     assert.throws(() => model(q,bad));
   }
+});
+
+test("a legal duration can overflow the first addition at time one", async t => {
+  const { run, review, file } = setup(t);
+  const scheduler = stripped("04-bench/exp1-scheduler/scheduler.gamma");
+  const mutant = scheduler.replace("if now > 9007199254740991 - window_ms", "if false");
+  assert.notEqual(mutant, scheduler);
+  const result = await run(mutant);
+  assert.equal(result.status, "failed", result.error);
+  const f = result.firstFailure;
+  assert.deepEqual([f.event, f.atMs, f.target.label, f.name], ["init", 1, "let safe_until_ms", "ArithmeticError"]);
+  assert.equal(f.trace.length, 1);
+  const args = f.trace[0].init;
+  assert.deepEqual(args.safeWindowMs, { tag:"Some", value:Number.MAX_SAFE_INTEGER });
+  const fail = review("--json");
+  assert.equal(fail.status, 1);
+  assert.equal(JSON.parse(fail.stdout).status, "failed");
+
+  const repaired = await run(scheduler);
+  assert.ok(!repaired.firstFailure);
+  const { bindings:{ taskSchedulerMachine:m } } = await compile(gamma, file);
+  for (const now of [0, 1, 1700000000000]) {
+    const store = new SqliteGammaStore({ dbPath:":memory:", bootId:"new", nowMs:() => now });
+    try {
+      const last = Number.MAX_SAFE_INTEGER - now;
+      const create = (id, value) => store.createInstance(m, id, { ...args, safeWindowMs:{ tag:"Some", value } });
+      assert.equal(create("exact", last).state.tag, "Running");
+      const row = store.db.prepare("SELECT safe_until_ms FROM outbox WHERE instance_id='exact'").get();
+      assert.equal(row.safe_until_ms, Number.MAX_SAFE_INTEGER);
+      if (!now) continue;
+      const failed = create("late", last + 1);
+      assert.deepEqual(failed.state, { tag:"TimedOut", value:"window_out_of_range" });
+      for (const table of ["outbox", "timers"]) {
+        const n = store.db.prepare("SELECT COUNT(*) AS n FROM " + table + " WHERE instance_id='late'").get().n;
+        assert.equal(n, 0);
+      }
+      assert.deepEqual(failed.emits, []);
+    } finally { store.close(); }
+  }
+});
+
+test("a failure at one absolute start and a later timer need only three seconds of elapsed time", async t => {
+  const { run } = setup(t);
+  const r = await run(`module Day
+version 1
+states v1 { Waiting(Int) terminal Done(Int) }
+machine Day {
+  init() => enter Waiting(if now == 1700000000017 { 0 } else { 1 })
+  state Waiting(n) after 3s => Tick {
+    on Tick => enter Done(1 / n)
+  }
+}`);
+  assert.equal(r.status, "failed", r.error);
+  assert.deepEqual(r.firstFailure.trace.map(s => s.atMs), [1700000000017, 1700000003017]);
+  assert.equal(r.firstFailure.event, "Tick");
 });

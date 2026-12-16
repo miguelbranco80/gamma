@@ -234,7 +234,10 @@ machine Slip uses Desk {
 });
 
 test("the scheduler default window is safe to select, but adding a nonzero clock can overflow",async t => {
-  const v = setup(t,stripped("04-bench/exp1-scheduler/scheduler.gamma"));
+  const original = stripped("04-bench/exp1-scheduler/scheduler.gamma");
+  const mutant = original.replace("if now > 9007199254740991 - window_ms", "if false");
+  assert.notEqual(mutant, original);
+  const v = setup(t, mutant);
   const site = name => v.proof.evaluation.sites.find(s => s.label === "let " + name)?.status;
   assert.equal(site("window_ms"),"proved");
   assert.equal(site("safe_until_ms"),"open");

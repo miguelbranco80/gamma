@@ -118,15 +118,20 @@ migrate v1 -> v2 {
 machine TaskScheduler(task_id: String) uses Host, ChildRuntime {
 
   init(child_id: String, safe_window_ms: Option<Duration>) => {
-    let child = ChildHandle { child_id: child_id }
     let window_ms = match safe_window_ms {
       Some(w) => w
       None    => 1h
     }
-    let safe_until_ms = now + window_ms
-    send ChildRuntime.run_child(task_id, child.child_id, timeout: 10s, safe_until: safe_until_ms)
-    emit Host.log("task_started", task_id)
-    enter Running { child: child, retries: 0, safe_until_ms: safe_until_ms, notes: None }
+    // No representable absolute cutoff means no child may start.
+    if now > 9007199254740991 - window_ms {
+      enter TimedOut("window_out_of_range")
+    } else {
+      let child = ChildHandle { child_id: child_id }
+      let safe_until_ms = now + window_ms
+      send ChildRuntime.run_child(task_id, child.child_id, timeout: 10s, safe_until: safe_until_ms)
+      emit Host.log("task_started", task_id)
+      enter Running { child: child, retries: 0, safe_until_ms: safe_until_ms, notes: None }
+    }
   }
 
   state Running(r) after 30s => RunTimeout {

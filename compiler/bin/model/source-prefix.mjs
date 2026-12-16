@@ -54,16 +54,28 @@ const scalar = type => type === "Bool" ? "boolean" : type === "String" ? "string
 
 export function query(path, plan, bounds) {
   const clauses = [], variables = [], immediate = [];
+  // The default keeps the original zero-based schedules. A symbolic start
+  // separates an absolute clock (maxClockMs) from time spent in this search
+  // (elapsedMs), including a one-step test close to the safe integer limit.
+  const { startMs = 0, maxClockMs = Number.MAX_SAFE_INTEGER } = bounds;
+  const symbolic = startMs === "symbolic";
+  requireThat(Number.isSafeInteger(bounds.elapsedMs) && bounds.elapsedMs >= 0 &&
+    Number.isSafeInteger(maxClockMs) && maxClockMs >= 0 &&
+    (symbolic || (Number.isSafeInteger(startMs) && startMs >= 0 && startMs <= maxClockMs)),
+    "Invalid prefix clock bounds");
+  const first = rename(path[0].h.vars.now, 0);
   let entered = 0;
   for (const [i, { h, r, goal }] of path.entries()) {
     const local = s => rename(s, i);
     clauses.push(local(h.domain), local(h.valid), local(r ? r.when : goal));
     const now = local(h.vars.now);
-    if (i === 0) clauses.push(equal(now, "0"));
+    if (i === 0) clauses.push(symbolic ? "(<= 0 " + now + " " + maxClockMs + ")" : equal(now, startMs));
     else {
       const prior = path[i - 1];
       const previous = rename(prior.h.vars.now, i - 1);
-      clauses.push("(<= " + previous + " " + now + " " + bounds.elapsedMs + ")");
+      const end = startMs === 0 ? bounds.elapsedMs : "(+ " + first + " " + bounds.elapsedMs + ")";
+      clauses.push("(<= " + previous + " " + now + " " + end + ")");
+      if (maxClockMs < Number.MAX_SAFE_INTEGER) clauses.push("(<= " + now + " " + maxClockMs + ")");
       if (prior.r.entered) entered = i - 1;
       const timer = plan.timers.find(t => t.state === h.from && t.event === h.event);
       if (timer) {
@@ -107,6 +119,21 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits) {
   requireThat(max * plan.smt.length <= bounds.bytes, "Source path header too large");
   const head = Array.from({ length: max }, (_,i) => rename(plan.smt, i));
   const queries = paths.map(p => query(p, plan, bounds));
+  // Prefer familiar clock starts if equally useful. In particular, a
+  // user-supplied duration may already overflow one millisecond into
+  // the epoch. A very large start would obscure which input matters.
+  if (bounds.startMs === "symbolic" && bounds.preferSmallStart) {
+    const start = q => rename(q.path[0].h.vars.now, 0);
+    const checks = queries.map(q => [0, 1].map(t => "(push 1)\n(assert " + and([q.test, equal(start(q),t)]) +
+      ")\n(check-sat)\n(pop 1)\n").join("")).join("");
+    const answers = solve(head.join("") + checks, bounds).split("\n");
+    requireThat(answers.length === 2 * queries.length && answers.every(s => ["sat","unsat","unknown"].includes(s)),
+      "Incomplete clock preference search");
+    for (const [i, q] of queries.entries()) {
+      const choice = [0, 1].find(t => answers[2 * i + t] === "sat");
+      if (choice !== undefined) q.test = and([q.test, equal(start(q),choice)]);
+    }
+  }
   // Prefer the same clock on adjacent non-timer steps when possible.
   const body = queries.map(q => "(push 1)\n(assert " + q.test + ")\n(check-sat)\n" +
     "(push 1)\n(assert " + q.immediate + ")\n(check-sat)\n" +

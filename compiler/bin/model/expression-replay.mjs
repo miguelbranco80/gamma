@@ -11,7 +11,8 @@ import { scriptedRun } from "./scripted-run.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
-const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8 };
+const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
+  startMs: "symbolic", preferSmallStart: true, maxClockMs: Number.MAX_SAFE_INTEGER };
 const kindOf = e => ({ name: e.name, message: e.message });
 
 async function confirm(p, path, expected) {
@@ -34,7 +35,7 @@ async function confirm(p, path, expected) {
           step.state === next && step.event === (input.event?.kind ?? "init") && step.atMs === input.atMs,
           "Different committed prefix");
       }
-    });
+    }, { startMs: path[0].input.atMs });
   } catch (e) {
     // An error in cleanup or a rejected prefix cannot attest this step.
     if (failure && same(expected, kindOf(e))) return failure;
@@ -55,7 +56,9 @@ async function replay(p, proposal, result, gaps) {
       if (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays) {
         gaps.add("execution budget"); return;
       }
-      if (!Number.isSafeInteger(input.atMs) || input.atMs > bounds.elapsedMs) { gaps.add("elapsedMs"); continue; }
+      const start = trace[0]?.input.atMs ?? input.atMs;
+      if (!Number.isSafeInteger(input.atMs) || input.atMs < start || start < 0 ||
+          input.atMs - start > bounds.elapsedMs) { gaps.add("elapsedMs"); continue; }
       if (!valid(p, input)) { stats.rejected++; continue; }
       let next;
       stats.decisions++;
@@ -85,7 +88,7 @@ export async function expressionReplay(compiler, file, proof) {
   const gaps = new Set();
   const result = { status: "unverified", bounds, open: open.length,
     explored: { paths: 0, satisfiable: 0, assignments: 0, decisions: 0, rejected: 0, guarded: 0, replays: 0 },
-    scope: "Fresh SQLite runner with guards. Clock starts at zero. Replies are hypothetical. No real recipients, services or upgrades.",
+    scope: "Fresh SQLite runner with guards. Nonnegative simulated start, preferring zero or one millisecond. Replies are hypothetical. No real recipients, services or upgrades.",
     limits: "The target is a search hint. The observed error may be another expression on the same step. No failure in this search does not prove safety." };
   try {
     const plan = inductionPlan(compiler, file, proof.digest);
@@ -95,7 +98,7 @@ export async function expressionReplay(compiler, file, proof) {
       return { h, goal: "(and " + site.when + " (not " + site.safe + "))", target };
     });
     let p;
-    for (const proposal of proposals(plan, goals, result, gaps)) {
+    for (const proposal of proposals(plan, goals, result, gaps, bounds)) {
       if (!p) {
         p = await enforcedProgram(compiler, file, await program(compiler,file));
         requireThat(p.info.digest === plan.digest, "Build changed since expression analysis");
