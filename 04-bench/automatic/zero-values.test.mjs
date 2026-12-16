@@ -206,7 +206,10 @@ view v1 -> Count { Waiting(n) => n Total(n) => n }
   assert.equal(m.extractContext(args).initial,0);
   assert.equal(m.init(args,assert.fail,signed,args).nextState.value,0);
   const state=Object.freeze({tag:"Waiting",value:signed});
-  const event=Object.freeze({kind:"Finish",payload:signed});
+  const event=Object.freeze({kind:"Finish",payload:signed,
+    get attemptId() { assert.fail("read an unrelated attempt"); },
+    get claimGen() { assert.fail("read an unrelated claim"); },
+  });
   assert.equal(m.step(state,event,assert.fail,signed,args).nextState.value,0);
   assert.equal(api.savedViews.v1(state),0);
   assert.equal(api.migrateV1ToV2(state,args).value,0);

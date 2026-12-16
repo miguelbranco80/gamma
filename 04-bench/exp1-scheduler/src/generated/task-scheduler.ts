@@ -243,7 +243,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   },
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
-    state = $snapshotValue(state); event = $snapshotValue(event);
+    state = $snapshotValue(state);
     ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$task_id = ctx.taskId;
     void g$task_id;
@@ -299,7 +299,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
           // scheduler.gamma:173
           case "ChildRuntime.run_child::Done":
           {
-            const g$output = event.payload as string;
+            const g$output = $snapshotValue(event.payload) as string;
             // scheduler.gamma:174 closed linear obligation (g$r.child)
             emits.push({ kind: "Host.log", payload: { event: "child_done", taskId: g$task_id } });
             // scheduler.gamma:176
@@ -308,7 +308,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
           // scheduler.gamma:179
           case "ChildRuntime.run_child::Failed":
           {
-            const g$reason = event.payload as string;
+            const g$reason = $snapshotValue(event.payload) as string;
             // scheduler.gamma:180 closed linear obligation (g$r.child)
             emits.push({ kind: "Host.log_reason", payload: { event: "child_failed", reason: g$reason } });
             // scheduler.gamma:182
@@ -334,7 +334,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
           // scheduler.gamma:198
           case "ChildRuntime.probe_child::Found":
           {
-            const g$output = event.payload as string;
+            const g$output = $snapshotValue(event.payload) as string;
             // scheduler.gamma:199 closed linear obligation (g$r.child)
             emits.push({ kind: "Host.log", payload: { event: "child_reconciled", taskId: g$task_id } });
             // scheduler.gamma:201
@@ -422,7 +422,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
           // scheduler.gamma:243
           case "Approve":
           {
-            const g$approver = event.payload as string;
+            const g$approver = $snapshotValue(event.payload) as string;
             emits.push({ kind: "Host.log", payload: { event: "task_completed", taskId: g$task_id } });
             // scheduler.gamma:245
             return { nextState: { tag: "Completed", value: { result: g$w.result, approver: g$approver } }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };

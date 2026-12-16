@@ -482,7 +482,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   },
 
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<PayoutFlowStateV2> {
-    state = $snapshotValue(state); event = $snapshotValue(event);
+    state = $snapshotValue(state);
     ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);
     const g$req = ctx.req;
     void g$req;
@@ -558,7 +558,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:167
           case "Checks.run_budget::Fail":
           {
-            const g$why = event.payload as string;
+            const g$why = $snapshotValue(event.payload) as string;
             const _m168 = g$s.budget;
             switch (_m168.tag) {
               case "Some": {
@@ -588,7 +588,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:183
           case "Checks.run_compliance::Fail":
           {
-            const g$why = event.payload as string;
+            const g$why = $snapshotValue(event.payload) as string;
             const _m184 = g$s.compliance;
             switch (_m184.tag) {
               case "Some": {
@@ -815,7 +815,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:287
           case "Approve":
           {
-            const g$a = event.payload as { readonly who: string; readonly sig: string; readonly epoch: number };
+            const g$a = $snapshotValue(event.payload) as { readonly who: string; readonly sig: string; readonly epoch: number };
             const _m288 = $lib$Approval.verify(g$req, g$a.who, g$a.sig, g$a.epoch);
             switch (_m288.tag) {
               case "Ok": {
@@ -885,7 +885,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:316
           case "Bank.bank_payout::Paid":
           {
-            const g$receipt = event.payload as ReceiptId;
+            const g$receipt = $snapshotValue(event.payload) as ReceiptId;
             emits.push({ kind: "Host.log", payload: { event: "payout_paid", req: g$req } });
             // payout.gamma:318
             return { nextState: { tag: "Paid", value: g$receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };
@@ -893,7 +893,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:321
           case "Bank.bank_payout::Fatal":
           {
-            const g$why = event.payload as string;
+            const g$why = $snapshotValue(event.payload) as string;
             if ((g$p.attempts >= 2)) {
               emits.push({ kind: "Host.log_reason", payload: { event: "payout_retry_failed", reason: g$why } });
               // payout.gamma:324
@@ -954,7 +954,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
           // payout.gamma:345
           case "Bank.bank_lookup::Found":
           {
-            const g$receipt = event.payload as ReceiptId;
+            const g$receipt = $snapshotValue(event.payload) as ReceiptId;
             emits.push({ kind: "Host.log", payload: { event: "payout_reconciled_paid", req: g$req } });
             // payout.gamma:347
             return { nextState: { tag: "Paid", value: g$receipt }, entered: true, emits, outboxCmds, cancelledAttempts, timers: [] as TimerSpec[] };

@@ -513,7 +513,9 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     // step()
     let evidence = if keyed_replies.is_empty() { "" } else { ", $request" };
     let _ = writeln!(out, "  step(state, event, allocAttemptId, nowMs, ctx{evidence}): StepResult<{}> {{", cur_state_ty);
-    let _ = writeln!(out, "    state = $snapshotValue(state); event = $snapshotValue(event);");
+    // Snapshot only a bound payload. Reading unrelated delivery metadata
+    // here would invalidate the check that a loop cannot observe its IDs.
+    let _ = writeln!(out, "    state = $snapshotValue(state);");
     let _ = writeln!(out, "    ctx = $snapshotValue(ctx); nowMs = $snapshotValue(nowMs);");
     for p in &machine.params {
         let camel = to_camel(&p.name);
@@ -555,7 +557,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
                     .get(key)
                     .map(|s| s.as_str())
                     .unwrap_or("unknown");
-                let _ = writeln!(out, "            const {} = event.payload as {};", local_ident(b), payload_ty);
+                let _ = writeln!(out, "            const {} = $snapshotValue(event.payload) as {};", local_ident(b), payload_ty);
             }
             let keys: Vec<_> = on.patterns.iter().filter_map(|p| {
                 let (field, param) = keyed_replies.get(&p.event_key)?;

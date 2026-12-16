@@ -412,3 +412,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 343. [One reply replaces the timer and cancels the other request](2026-12-16-one-reply-another-clock.md) check returns to a timed state through other work, including a second state with the same alarm name.
 344. [The fifteen wrong cues](2026-12-16-the-fifteen-wrong-cues.md) use each comparison's checked record type when deriving a handler condition.
 345. [One zero before and after restart](2026-12-16-one-zero-before-and-after-restart.md) a caller distinguished two proved functions before SQLite saw the result.
+346. [Keep delivery IDs opaque](2026-12-16-keep-delivery-ids-opaque.md) copying the whole event broke nine checks of repeating decisions.

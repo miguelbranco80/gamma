@@ -284,7 +284,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [ ] **Two observable zeros for one proved value.** [A live result or refinement error](04-bench/automatic/zero-values.test.mjs) retained JavaScript `-0`, even though arithmetic and SQLite returned `0`. Check the generated client and direct entry points before serialization.
+- [ ] **A raw envelope read hid valid loop proofs.** A [throwing getter](04-bench/automatic/iteration.test.mjs) detected that `4dd12fd` read IDs even when only the reply value mattered. Keep the check and take a snapshot at the payload binding.
+
+- [x] **Two observable zeros for one proved value.** (`4dd12fd`) [A live result or refinement error](04-bench/automatic/zero-values.test.mjs) retained JavaScript `-0`, even though arithmetic and SQLite returned `0`. Check the generated client and direct entry points before serialization.
 
 - [x] **A cancelled command can still start in the same pump.** (`370a8c0`) An [already expired read](04-bench/automatic/recovery.test.mjs) entered `Stopped` and cancelled the write, but the runner called the write adapter next. Rechecking each dispatched claim immediately before handoff skips cancelled or replaced siblings. This cannot recall earlier calls.
 - [x] **Missing dispatch cutoff (`ed452e0`).** The [protocol](runtime/src/protocol.ts) now checks the presence of a cutoff as well as its type. Invalid rows block the entire claim group.
