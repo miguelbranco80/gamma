@@ -19,10 +19,16 @@ export function exchangeMessages(report, limit = 3) {
     Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   const excluded = report.afterInput?.status === "proved" ? report.afterInput.excluded : [];
-  if (!rows.length && !excluded.length) return ["No matching write confirmed for the exchange checks. See --json."];
+  const single = report.afterInput?.status === "proved" ? report.afterInput.single ?? [] : [];
+  if (!rows.length && !excluded.length && !single.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
   if (batched) lines.push("  With two callers, the simulated host accepts an exact external answer for the queued item.");
+  for (const [state,items] of [...Map.groupBy(single,q => q.state)].slice(0,limit)) {
+    const names = items.slice(0,4).map(q=>q.operation).join(", ");
+    lines.push("  In " + state + ", at most one live attempt per operation · " + names);
+    lines.push("    Handling its reply retires that attempt. Other operations are checked separately.");
+  }
   if (excluded.length) {
     lines.push("  Proved on a fresh instance, including all later decisions");
     for (const items of [...Map.groupBy(excluded,x => JSON.stringify([x.operation,x.receivedIn])).values()].slice(0,limit)) {
@@ -40,10 +46,16 @@ export function exchangeMessages(report, limit = 3) {
         return "#" + c.attemptId + (c.queuedBefore ? " queued earlier " : " queued here ") +
           (v.length > 52 ? v.slice(0,51) + "…" : v);
       });
+      if (prior.example.timing) {
+        const {request,timing} = prior.example;
+        lines.push("    SQLite · #" + timing.retry + " was already queued when #" + request.attemptId +
+          " answered. The two concurrent calls started " + timing.setupMs + " ms apart.");
+      }
       lines.push("    SQLite adapter after " + row.event + " · " + calls.join(", "));
     } else if (prior?.status === "excluded") {
       const why = { enter:"entry cancels it", noIncomingWrite:"no such write is issued into this state",
-        oneLiveCall:"the reply retires the only live remote call" };
+        oneLiveCall:"the reply retires the only live remote call",
+        onlyLiveOnRoute:"the reply retires the only live attempt on this route" };
       lines.push("    No earlier pending write on this route survives here · " + why[prior.basis]);
     } else if (prior) lines.push("    Could not rule out an earlier pending write on this route.");
     const transfer = handoff(row)?.before.continuation;

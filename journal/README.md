@@ -356,3 +356,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 287. [Two receipts for one payment](2026-12-16-different-receipts.md) compare what two clients see after the same restart.
 288. [TLC found a tie](2026-12-16-tlc-found-a-tie.md) reconcile a positive model example with a source proof that rules it out.
 289. [Where the comma goes](2026-12-16-where-the-comma-goes.md) check which inputs a concatenated request still distinguishes.
+290. [Two five-second calls](2026-12-16-two-five-second-calls.md) track the start of each adapter before dismissing a possible retry.

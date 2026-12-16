@@ -9,7 +9,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
   const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
   const stop = new Error("End of script");
-  let now = startMs, error, before;
+  let now = startMs, handoff = 0, error, before;
   const store = new SqliteGammaStore({
     dbPath: ":memory:", bootId: "replay", nowMs: () => now,
     onTrace({ phase, eventKind, stateTag, deferred, nowMs }) {
@@ -24,9 +24,14 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     execEmit(command) { emits.push(command); },
     execSend(claim) {
       requireThat(!outstanding.has(claim.attemptId), "SQLite repeated an active attempt");
+      const next = now + handoff;
+      requireThat(Number.isSafeInteger(next),"Adapter clock overflow");
       const { promise, resolve, reject } = Promise.withResolvers();
       outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
       calls.push({ ...claim, atMs: now });
+      // One atomic group can reach its adapters at different times.
+      // Simulate bounded synchronous work before the callback returns.
+      now = next;
       return promise;
     },
   });
@@ -35,11 +40,13 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   function pump() {
     rounds.push(runner.pump(id).catch(e => { if (e !== stop) error ??= e; }));
   }
-  async function claim(events) {
+  async function claim(events, setupMs = 0) {
     const requests = events.filter(e => e.attemptId && !e.kind.endsWith("::Expired"));
     if (requests.some(e => !outstanding.has(e.attemptId))) {
       const count = trace.length;
-      pump();
+      requireThat(Number.isSafeInteger(setupMs) && setupMs >= 0, "Invalid adapter time");
+      handoff = setupMs;
+      try { pump(); } finally { handoff = 0; }
       await setImmediate();
       check();
       requireThat(trace.length === count, "A due timer or expiry intervened before the claim");
@@ -69,6 +76,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       await claim([event]);
       const request = outstanding.get(event.attemptId);
       const tag = event.kind.split("::")[1];
+      requireThat(atMs >= now, "Reply precedes the adapter handoff");
       const elapsed = atMs - request.sent;
       requireThat(tag !== "UncertainCrash", "A crash is outside this runner script");
       requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,

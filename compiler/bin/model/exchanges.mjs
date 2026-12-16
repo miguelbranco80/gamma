@@ -158,7 +158,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       result.afterInput = reach.summary;
       if (out && reach.script) writeFileSync(join(out,"after-input.smt2"),reach.script);
     }
-    result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups);
+    result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups,reach?.retireOnly);
     const disagrees = f => f.status === "disagreement";
     result.status = result.afterInput?.status === "disagreement" || result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
       result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";

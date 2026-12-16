@@ -3,8 +3,9 @@
 import { requireThat, same } from "./load.mjs";
 import { examples } from "./sample-values.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
+import { eligible, retryBeforeReply, setupMs } from "./earlier-retries.mjs";
 
-const bounds = { schedules: 12, payloads: 3 };
+const bounds = { schedules: 12, payloads: 3, setupMs };
 
 // Every successful route, including one taken by FIFO replay, is present
 // in this plan. Ignore predicates and explicit cancellations. Both can
@@ -42,13 +43,16 @@ function* schedules(p, sample, kinds) {
 
 async function replay(p, row, sample, inputs) {
   return scriptedRun(p, async run => {
+    const shifted = !inputs && await retryBeforeReply(run,row,sample);
+    if (!inputs && !shifted) return;
+    inputs ??= shifted.inputs;
     const { db } = run.store, anchor = inputs.at(-1), answer = anchor.event, id = sample.write.instanceId;
     const attempts = db.prepare(`SELECT attempt_id AS attemptId, claim_gen AS claimGen, payload_json AS body,
       timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs
       FROM outbox WHERE instance_id=? AND status=? AND readonly=0 AND kind=? ORDER BY attempt_id`);
     const writes = status => attempts.all(id,status,row.operation);
     const ready = db.prepare("SELECT 1 FROM outbox WHERE instance_id=? AND kind=? AND attempt_id=? AND status='Pending'");
-    for (const input of inputs.slice(0,-1)) {
+    if (!shifted) for (const input of inputs.slice(0,-1)) {
       const { steps } = await run.step(input);
       requireThat(steps[0]?.event === (input.event?.kind ?? "init"), "Different prefix");
       // Start the selected request as soon as possible. Hold its answer
@@ -67,7 +71,7 @@ async function replay(p, row, sample, inputs) {
     if (steps.length !== 1 || step.event !== row.event || step.deferred || step.ignored) return;
     const after = writes("Pending");
     const kept = after.find(a => before.some(b => same(a,b)));
-    if (!kept) return;
+    if (!kept || (shifted && shifted.timing.retry !== kept.attemptId)) return;
     const index = run.calls.length;
     await run.claim([{ kind:row.operation, attemptId:kept.attemptId, claimGen:kept.claimGen + 1 }]);
     const dispatched = writes("Dispatched");
@@ -80,7 +84,7 @@ async function replay(p, row, sample, inputs) {
       return { ...call, queuedBefore: before.some(b => same(saved,b)) };
     });
     requireThat(calls.some(c => c.queuedBefore), "No earlier handoff");
-    return { inputs, ...(request && { request }), trace:run.trace, handledAt,
+    return { inputs, ...(request && { request }), ...(shifted && {timing:shifted.timing}), trace:run.trace, handledAt,
       pendingBefore:before.map(r => r.attemptId), pendingAfter:after.map(r => r.attemptId), calls };
   });
 }
@@ -106,16 +110,22 @@ async function observe(plan, p, row) {
       }
     } catch (e) { gaps.add(e.message.slice(0,160)); }
   }
+  if (!example && tried < bounds.schedules && eligible(row)) {
+    tried++;
+    try { example = await replay(p,row,sample); }
+    catch (e) { gaps.add(e.message.slice(0,160)); }
+  }
   return { status:example ? "observed" : "open", tried, gaps:[...gaps], ...(example && { example }) };
 }
 
-export async function earlierWrites(plan, machine, p, groups) {
+export async function earlierWrites(plan, machine, p, groups, retireOnly) {
   const exclude = exclusions(plan,machine);
   for (const g of groups) {
-    const basis = exclude(g);
+    const basis = exclude(g) ?? (retireOnly?.has(g) ? "onlyLiveOnRoute" : undefined);
     try { g.row.earlierWrite = basis ? { status:"excluded", basis } : await observe(plan,p,g.row); }
     catch (e) { g.row.earlierWrite = { status:"open", reason:e.message.slice(0,160) }; }
   }
-  return { bounds, scope:"Same route and fresh instance. Could a Pending write queued before handling this input survive it? " +
-    "A witness reaches a scripted adapter afterward. Excludes already dispatched calls, restarts, other instances and recipient effects." };
+  return { bounds, scope:"Same write operation on one fresh instance. Could a Pending write queued before handling this input survive it? " +
+    "A witness reaches a scripted adapter afterward. The two-adapter experiment allows staggered starts and overlapping pumps. " +
+    "Excludes already dispatched calls, restarts, other instances and recipient effects." };
 }

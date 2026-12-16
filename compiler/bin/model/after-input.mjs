@@ -102,7 +102,7 @@ function discover(edges, anchors, {ops,consume}) {
 // or nondeterministically remember one handled occurrence forever.
 // Use actual nonnegative counts, not the discovery graph's saturation
 // rule. The invariant is downward closed under further retirement.
-function check(plan,anchors,{bits,ops,consume},cells,excluded,bounds) {
+function check(plan,anchors,{bits,ops,consume},cells,excluded,single,bounds) {
   let script = plan.smt;
   const define = (name,sort) => {
     script += "(declare-const " + name + " " + sort + ")\n";
@@ -142,6 +142,18 @@ function check(plan,anchors,{bits,ops,consume},cells,excluded,bounds) {
     requireThat(script.length <= bounds.bytes, "Pending call proof budget");
     expected.push("unsat");
   }
+  // A separate consequence of the closed invariant. This concerns
+  // every live attempt (Pending or Dispatched), before any given
+  // reply has retired its own attempt. Its tag may be arbitrary.
+  for (const q of single) {
+    const index = ops.indexOf(q.operation);
+    const inv = invariant(q.state,{},pending,prior,reads);
+    script += "; live limit for " + q.operation + " in " + q.state + "\n";
+    q.query = expected.length;
+    script += test(and([inv,"(> " + pending[index] + " 1)"]));
+    requireThat(script.length <= bounds.bytes, "Pending call proof budget");
+    expected.push("unsat");
+  }
   const actual = solve(script,bounds).split("\n");
   requireThat(key(expected) === key(actual), "Could not establish the proposed write exclusions");
   return {script,proof:{digest:hash(script),expected}};
@@ -149,9 +161,11 @@ function check(plan,anchors,{bits,ops,consume},cells,excluded,bounds) {
 
 export function afterInput(plan,machine,groups,bounds) {
   const rows = groups.filter(g => g.row.scope !== "same-decision");
-  if (!rows.some(g => !g.row.example && !g.row.pairs)) return;
+  const self = groups.filter(({h,row}) => row.source === "reply" && row.request === row.operation &&
+    h.routes.some(r => !r.entered));
+  if (!self.length && !rows.some(g => !g.row.example && !g.row.pairs)) return;
   const summary = { status:"open", limits,
-    scope:"New writes queued during or after this handler on one fresh instance, with ordinary SQLite retirement. No upgrade, previous work, delivery or intent claim." };
+    scope:"New writes queued during or after this handler on one fresh instance, with ordinary SQLite retirement. The single-operation limit counts Pending and Dispatched attempts together before retirement. No upgrade, delivery or intent claim." };
   try {
     const dims = dimensions(plan,machine);
     const anchors = new Map([...new Set(rows.map(g => g.h))].map((h,i) => [h,i+1]));
@@ -162,8 +176,17 @@ export function afterInput(plan,machine,groups,bounds) {
       return may && !may.has(g.row.operation);
     }).map(g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation}));
     Object.assign(summary,{ cells:cells.length, moves, operations:dims.ops, bits:Object.fromEntries(dims.bits) });
-    if (!excluded.length) return {summary,graph};
-    const {script,proof} = check(plan,anchors,dims,cells,excluded,bounds);
+    // A handled reply retires one actual attempt on its exact route.
+    // Omit deferred answers and operations outside the count budget.
+    const single = [];
+    for (const {h,row} of self) {
+      const i = dims.consume(h), state = h.from, operation = row.operation;
+      if (i < 0 || dims.ops[i] !== operation || single.some(q => q.state === state && q.operation === operation)) continue;
+      const counts = cells.filter(c => c.tag === state).map(c => c.counts[i]);
+      if (counts.includes(1) && counts.every(n => n <= 1)) single.push({state,operation,maxLive:1});
+    }
+    if (!excluded.length && !single.length) return {summary,graph};
+    const {script,proof} = check(plan,anchors,dims,cells,excluded,single,bounds);
     let disagreement = false;
     for (const {h,row} of groups) {
       if (!excluded.some(x => anchors.get(h) === x.marker && x.operation === row.operation)) continue;
@@ -175,7 +198,9 @@ export function afterInput(plan,machine,groups,bounds) {
         row.fields = [];
       }
     }
-    return {script,graph,summary:{...summary,proof,excluded,status:disagreement ? "disagreement" : "proved"}};
+    const retireOnly = new Set(disagreement ? [] : self.filter(({h,row}) => single.some(q =>
+      q.operation === row.operation && q.state === h.from && dims.ops[dims.consume(h)] === q.operation)));
+    return {script,graph,retireOnly,summary:{...summary,proof,excluded,single,status:disagreement ? "disagreement" : "proved"}};
   } catch (e) {
     return {summary:{...summary,error:e.message.slice(0,240)}};
   }
