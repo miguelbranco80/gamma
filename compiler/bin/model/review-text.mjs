@@ -1,6 +1,7 @@
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
+import { guardedLines } from "./guarded-expressions.mjs";
 import { printCompletion } from "./view-completion.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
@@ -501,7 +502,12 @@ function printExpressions(e, both) {
     const f = report.firstFailure;
     if (!f) {
       if (report.error) console.log("  " + label + "Expression replay unavailable.", report.error);
-      else console.log("  " + label + "No confirmed failure in", report.explored.paths, "candidate paths. Safety remains open.");
+      else {
+        for (const line of guardedLines(report)) console.log("  "+label+line);
+        const proved=report.afterAdmission?.checks.filter(r=>r.status==="proved").length??0;
+        if (proved<report.open) console.log("  " + label + "No confirmed failure in",
+          report.explored.paths+(report.withGuards?.paths??0), "candidate paths. Safety remains open.");
+      }
       continue;
     }
     const at = f.from ? f.from + " on " + f.event : "init";

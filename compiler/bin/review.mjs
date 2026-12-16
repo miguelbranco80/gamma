@@ -166,7 +166,7 @@ async function inspect(name, file, observeWrite) {
     const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
     if (fields) report.evidence.currentExchanges = fields;
   }
-  const expressions = await expressionReplay(compiler, file, facts);
+  const expressions = await expressionReplay(compiler, file, facts, out && dir);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
   const views = await viewReplay(compiler, file, facts, out && dir);
   if (views) report.evidence[name + "Views"] = views;

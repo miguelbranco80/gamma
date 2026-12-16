@@ -2,6 +2,7 @@
 // start and the same failure in generated decisions and a fresh SQLite
 // runner, with executable guards enabled in both. Do not inject replies.
 import { ContractError } from "../../../runtime/src/index.ts";
+import { guardedExpressions,priorChecks } from "./guarded-expressions.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { advance } from "./decision-model.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -9,7 +10,6 @@ import { requireThat, same } from "./load.mjs";
 import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
-import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
   startMs: "symbolic", preferSmallStart: true, maxClockMs: Number.MAX_SAFE_INTEGER };
@@ -82,35 +82,65 @@ async function replay(p, proposal, result, gaps) {
   return visit(undefined, 0, []);
 }
 
-export async function expressionReplay(compiler, file, proof) {
+const statistics=()=>({ paths:0,satisfiable:0,assignments:0,decisions:0,rejected:0,guarded:0,replays:0 });
+
+function goals(plan,open) {
+  return open.map(target=>{
+    const h=plan.handlers[target.handler],site=h.sites[target.index];
+    requireThat(site.safe && target.label===site.label && target.line===site.line,"Inconsistent expression site");
+    return {h,goal:"(and "+site.when+" (not "+site.safe+"))",target};
+  });
+}
+
+export async function expressionReplay(compiler, file, proof, out) {
   const open = proof?.evaluation?.sites?.filter(s => s.status === "open");
   if (!open?.length || proof.status !== "proved") return;
   const gaps = new Set();
   const result = { status: "unverified", bounds, open: open.length,
-    explored: { paths: 0, satisfiable: 0, assignments: 0, decisions: 0, rejected: 0, guarded: 0, replays: 0 },
+    explored: statistics(),
     scope: "Fresh SQLite runner with guards. Nonnegative simulated start, preferring zero or one millisecond. Replies are hypothetical. No real recipients, services or upgrades.",
     limits: "The target is a search hint. The observed error may be another expression on the same step. No failure in this search does not prove safety." };
   try {
     const plan = inductionPlan(compiler, file, proof.digest);
-    const goals = open.map(target => {
-      const h = plan.handlers[target.handler], site = h.sites[target.index];
-      requireThat(site.safe && target.label === site.label && target.line === site.line, "Inconsistent expression site");
-      return { h, goal: "(and " + site.when + " (not " + site.safe + "))", target };
-    });
-    let p;
-    for (const proposal of proposals(plan, goals, result, gaps, bounds)) {
-      if (!p) {
-        p = await enforcedProgram(compiler, file, await program(compiler,file));
-        requireThat(p.info.digest === plan.digest, "Build changed since expression analysis");
-        requireThat(!p.machine.local, "A local worker needs a paired run");
-        result.program = p.info;
+    let p,probe;
+    async function exercise(source,targets,run) {
+      for (const proposal of proposals(source,goals(source,targets),run,gaps,bounds)) {
+        if (!p) {
+          probe=await enforcedProgram(compiler,file);
+          p=await enforcedProgram(compiler,file,probe);
+          requireThat(p.info.digest===plan.digest,"Build changed since expression analysis");
+          requireThat(!p.machine.local,"A local worker needs a paired run");
+          result.program=p.info;
+        }
+        const confirmed=await replay(p,proposal,run,gaps);
+        if (confirmed) {result.firstFailure=confirmed;break;}
+        const x=run.explored;
+        if (x.decisions>=bounds.decisions || x.replays>=bounds.replays) break;
       }
-      const confirmed = await replay(p, proposal, result, gaps);
-      if (confirmed) { result.firstFailure = confirmed; break; }
-      const x = result.explored;
-      if (x.decisions >= bounds.decisions || x.replays >= bounds.replays) break;
     }
-    result.status = result.firstFailure ? "failed" : result.explored.decisions ? "sampled" : "no-replay";
+    await exercise(plan,open,result);
+    // The first search remains independent. Keep a refusal as evidence
+    // and make a new attempt with necessary earlier checks in the query.
+    if (!result.firstFailure && p?.info.enforcements && open.some(s=>s.from!==null)) {
+      try {
+        const prior=await priorChecks(compiler,file,plan,probe,gaps);
+        if (prior) {
+          result.afterAdmission=guardedExpressions(prior,open,out);
+          if (result.explored.guarded) {
+            const search={...prior.plan,strings:prior.start?.strings??prior.plan.strings,
+              startConditions:prior.start?.header};
+            const retry={explored:statistics()};
+            result.withGuards=retry.explored;
+            await exercise(search,open.filter(s=>s.from!==null),retry);
+            if (result.firstFailure) {
+              for (const row of result.afterAdmission.checks)
+                if (row.target===result.firstFailure.target && row.status==="proved") row.status="disagreement";
+            }
+          }
+        }
+      } catch (e) {gaps.add(e.message.slice(0,160));}
+    }
+    result.status=result.firstFailure?"failed":result.explored.decisions || result.withGuards?.decisions?"sampled":"no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }

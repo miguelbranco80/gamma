@@ -1238,6 +1238,14 @@ A result under `safety.checks[].proof.requiresStartGuards` requires enforcement 
 
 The [finite test](view-guards.test.mjs) tried 50 launches in each of nine programs. Of 309 admitted launches, 57 produced a failing read on the chosen continuation. The check proved four versions safe and reproduced all four kinds of failure. The ninth rejected every launch. Two rules on a single string supplied a separate control where only `"cold"` reproduces the failure.
 
+### Which earlier guards protect this calculation?
+
+`42 / n` is safe inside a handler whose incoming reply passed `n > 0`. An existing launch rule can protect a later calculation on an immutable argument. The same rule cannot protect the expression that computed its own input. The [additional proof](../../compiler/bin/model/guarded-expressions.mjs) asks about each still-open site separately after successful startup or reply admission. It requires a possible assignment and an impossible failure. A possible assignment may never be reached. No later send guard, migration or local queue participates.
+
+The original attempt to find a failure remains independent. If a guard refuses the proposed value, the [search](../../compiler/bin/model/expression-replay.mjs) can try again with the earlier checks. In an invoice, both the submitted quantity and the returned quote have to exceed 410. The original search stopped after a refusal. The second found two values of 411. SQLite confirmed division by zero at `42 / (units - rate)`. Inspect `currentExpressions.afterAdmission` and `withGuards`. With `--out` rerun the listed solver file. Each pair of answers tests whether the site can run and whether the calculation can fail.
+
+Run `node --test 04-bench/automatic/guarded-expressions.test.mjs`. The [independent checks](guarded-expressions.test.mjs) try 1,323 combinations of order, reply and rule. They include 693 rejected starts, 350 rejected replies, ten actual arithmetic failures and 270 successful results.
+
 ### Can the solver find a failing input?
 
 Run `node --test 04-bench/automatic/expression-replay.test.mjs`. In [the weighing example](expression-replay.test.mjs), an ordinary sample of 40 decisions found no error. The [search](../../compiler/bin/model/source-prefix.mjs) chose an initial weight strictly between 12,000 and 12,346, a second value of 35,434 and a final submission of 34,567. The two submissions sum to 70,001. That opens the guard, then the divisor is zero. An independent run reproduced the failure, checked that the failed step rolled back and supplied another value that succeeded.

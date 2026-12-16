@@ -338,6 +338,8 @@ If the same step replies to the first caller and sends another request, `from` d
 
 `gamma lean file.gamma --enforce Store.save` exports the supported request predicates on `Store.save` as one Lean proposition. [Scope and limits](compiler/README.md#checking-request-rules).
 
+A reply rule runs before the handler. For example, `n > 0` can protect a later `42 / n` in the handler. A send rule runs after computing its own arguments. [Automatic review](04-bench/automatic/README.md#which-earlier-guards-protect-this-calculation) can distinguish these cases.
+
 ### 10. `contract` (checking a model with TLC)
 ```gamma
 contract {
