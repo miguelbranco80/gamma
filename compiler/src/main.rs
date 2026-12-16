@@ -205,6 +205,13 @@ fn main() {
                 }
             }
         }
+        "__induction-plan" => {
+            let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
+            match refine::induction_plan(&module, label) {
+                Ok(text) => println!("{text}"),
+                Err(reason) => { eprintln!("{reason}"); process::exit(2); }
+            }
+        }
         // Private review helper. Generate both variants from one checked
         // module, even if an imported file changes on disk during a search.
         "__release-probe" => {

@@ -1,0 +1,423 @@
+//! A second view of the checked decisions for inductive inference. Preserve
+//! every commit, even when its input can never be delivered. An unknown
+//! guard admits both continuations and a missing term proves no equality.
+//! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
+use super::{and, Env, Kind, Query, Value};
+use crate::{
+    ast::*,
+    codegen_ts,
+    decision::{Decision, Exit, Module, Step},
+    json::{string, strings},
+    refine::{ensure, Check},
+};
+use std::collections::BTreeMap;
+
+type Shape = BTreeMap<String, String>;
+
+fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
+    std::iter::once(p)
+        .chain(&p.imported_modules)
+        .flat_map(|m| &m.types)
+        .find_map(|ty| match ty {
+            TypeDecl::Record { name: n, fields, .. } if n == name => Some(fields.as_slice()),
+            _ => None,
+        })
+}
+
+// Only validated primitive domains are assumed. Ignoring an alias's
+// refinement increases the set of values to check. Keep source spellings
+// until the independent replay reads a generated TypeScript field.
+fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
+    if !ty.args.is_empty() || depth > 2 || out.len() > 64 {
+        return;
+    }
+    if super::kind(p, &ty.name).is_ok() {
+        let primitive = super::alias(p, &ty.name)
+            .map(|(base, _)| &base.name)
+            .unwrap_or(&ty.name);
+        out.insert(key.into(), primitive.clone());
+    } else if let Some(fields) = record(p, &ty.name) {
+        for f in fields {
+            component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1);
+        }
+    }
+}
+
+fn shape(p: &Program, key: &str, payload: &VariantPayload) -> Shape {
+    let mut out = Shape::new();
+    match payload {
+        VariantPayload::Unit => {}
+        VariantPayload::Single(ty) => component(p, &mut out, key, ty, 0),
+        VariantPayload::Fields(fields) => {
+            for f in fields {
+                component(p, &mut out, &format!("{key}.{}", f.name), &f.ty, 1);
+            }
+        }
+    }
+    out
+}
+
+fn object<'a>(entries: impl Iterator<Item = (&'a String, &'a String)>) -> String {
+    entries
+        .map(|(k, v)| format!("{}:{}", string(k), string(v)))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn terms(values: &Env) -> String {
+    object(values.iter().map(|(k, v)| (k, &v.term)))
+}
+
+// Removing a variable must also erase all its projections, including
+// fields whose replacement has no scalar translation.
+fn clear(env: &mut Env, key: &str) {
+    let prefix = format!("{key}.");
+    env.retain(|name, _| name != key && !name.starts_with(&prefix));
+}
+
+fn copy(env: &Env, key: &str, dest: &str) -> Env {
+    let prefix = format!("{key}.");
+    env.iter()
+        .filter(|(name, _)| *name == key || name.starts_with(&prefix))
+        .map(|(name, value)| (format!("{dest}{}", &name[key.len()..]), value.clone()))
+        .collect()
+}
+
+fn name(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Ident { name, .. } => Some(name.clone()),
+        Expr::Field { base, field, .. } => Some(format!("{}.{field}", name(base)?)),
+        _ => None,
+    }
+}
+
+struct Plan<'a> {
+    p: &'a Program,
+    q: Query,
+    rows: Vec<String>,
+    gaps: std::collections::BTreeSet<String>,
+    paths: usize,
+}
+
+#[derive(Clone, Default)]
+struct Route {
+    env: Env,
+    tests: Vec<String>,
+    sends: Vec<String>,
+}
+
+impl Plan<'_> {
+    fn vars(&mut self, shape: &Shape) -> Check<(Env, Vec<String>)> {
+        let mut env = Env::new();
+        let mut domains = vec![];
+        for (name, ty) in shape {
+            let v = self.q.variable(super::kind(self.p, ty)?, name);
+            domains.push(self.q.domain(self.p, ty, &v)?);
+            env.insert(name.clone(), v);
+        }
+        Ok((env, domains))
+    }
+
+    fn scalar(&mut self, env: &Env, expr: &Expr) -> Option<Value> {
+        if let Some(key) = name(expr) {
+            return env.get(&key).cloned();
+        }
+        self.q.expr(self.p, env, expr, 0).ok()
+    }
+
+    fn fields(&mut self, dest: &str, result: &mut Env, env: &Env, updates: &[(String, Expr)]) {
+        for (field, expr) in updates {
+            let key = format!("{dest}.{field}");
+            // A declaration collision is a checker error. Also forget any
+            // previous member mapping to the same host field.
+            let prefix = format!("{dest}.");
+            let wire = codegen_ts::to_camel(field);
+            result.retain(|old, _| {
+                !old.strip_prefix(&prefix)
+                    .is_some_and(|tail| codegen_ts::to_camel(tail.split('.').next().unwrap()) == wire)
+            });
+            result.extend(self.value(&key, env, expr));
+        }
+    }
+
+    fn value(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
+        if let Some(source) = name(expr) {
+            return copy(env, &source, dest);
+        }
+        let mut result = Env::new();
+        match expr {
+            Expr::RecordLit { fields, .. } => self.fields(dest, &mut result, env, fields),
+            Expr::RecordWith { base, updates, .. } => {
+                result = self.value(dest, env, base);
+                result.remove(dest);
+                self.fields(dest, &mut result, env, updates);
+            }
+            _ => {
+                if let Some(v) = self.scalar(env, expr) {
+                    result.insert(dest.to_string(), v);
+                }
+            }
+        }
+        result
+    }
+
+    // Nested borrow scopes may issue requests without changing local
+    // bindings after the scope. An unconstrained bit admits either arm.
+    fn steps(&mut self, route: &mut Route, steps: &[Step], guard: &str) -> Check<()> {
+        for step in steps {
+            match step {
+                Step::Let { name, value, .. } => {
+                    let new = self.value(name, &route.env, value);
+                    clear(&mut route.env, name);
+                    route.env.extend(new);
+                }
+                Step::Send {
+                    key,
+                    line,
+                    bind,
+                    args,
+                    readonly,
+                    local,
+                    ..
+                } => {
+                    let mut fields = Env::new();
+                    for arg in args {
+                        if !local && matches!(arg.param.name.as_str(), "timeout" | "safe_until") {
+                            continue;
+                        }
+                        fields.extend(self.value(&format!("sent.{}", arg.param.name), &route.env, arg.value));
+                    }
+                    let kind = if *local {
+                        "local"
+                    } else if *readonly {
+                        "read"
+                    } else {
+                        "write"
+                    };
+                    route.sends.push(format!(
+                        r#"{{"operation":{},"kind":"{kind}","line":{line},"when":{},"fields":{{{}}}}}"#,
+                        string(key),
+                        string(guard),
+                        terms(&fields)
+                    ));
+                    if let Some(name) = bind {
+                        clear(&mut route.env, name);
+                    }
+                }
+                Step::Borrow {
+                    binding,
+                    yes,
+                    no,
+                    line,
+                    ..
+                } => {
+                    self.gaps.insert(format!("Either borrow arm at L{line}"));
+                    let bit = self.q.variable(Kind::Boolean, "borrow").term;
+                    let original = route.env.clone();
+                    if let Some(b) = binding {
+                        clear(&mut route.env, b);
+                    }
+                    self.steps(route, yes, &format!("(and {guard} {bit})"))?;
+                    route.env = original.clone();
+                    self.steps(route, no, &format!("(and {guard} (not {bit}))"))?;
+                    route.env = original;
+                }
+                Step::Close { .. } | Step::Cancel { .. } | Step::Reply { .. } | Step::Emit { .. } => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn walk(&mut self, routes: &mut Vec<String>, mut r: Route, d: &Decision) -> Check<()> {
+        self.steps(&mut r, &d.steps, "true")?;
+        match &d.exit {
+            Exit::Commit {
+                target,
+                payload,
+                entered,
+                line,
+                ..
+            } => {
+                self.paths += 1;
+                ensure(self.paths <= 1024, "Too many source paths")?;
+                let updates = match payload {
+                    TransitionPayload::Unit => Env::new(),
+                    TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
+                    TransitionPayload::Fields(fields) => {
+                        let mut result = Env::new();
+                        self.fields("saved", &mut result, &r.env, fields);
+                        result
+                    }
+                };
+                routes.push(format!(
+                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}]}}"#,
+                    string(&target.tag),
+                    string(&and(&r.tests)),
+                    terms(&updates),
+                    r.sends.join(",")
+                ));
+            }
+            Exit::Branch { cond, yes, no } => {
+                let mut a = r.clone();
+                if let Some(v) = self.scalar(&r.env, cond).filter(|v| v.kind == Kind::Boolean) {
+                    // A successful decision used this Boolean. Do not
+                    // assume any additional validator ruled out a path.
+                    a.tests.push(v.term.clone());
+                    r.tests.push(format!("(not {})", v.term));
+                } else {
+                    self.gaps
+                        .insert(format!("Either test result at L{}", cond.line()));
+                }
+                self.walk(routes, a, yes)?;
+                self.walk(routes, r, no)?;
+            }
+            Exit::Case { arms, scrutinee, .. } => {
+                self.gaps
+                    .insert(format!("Any match arm at L{}", scrutinee.line()));
+                for arm in arms {
+                    let mut branch = r.clone();
+                    if let Some(b) = arm.binding {
+                        clear(&mut branch.env, b);
+                    }
+                    self.walk(routes, branch, &arm.body)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+struct Entry<'a> {
+    state: &'a StateBlock,
+    source: &'a Shape,
+    pat: &'a EventPattern,
+    payload: Option<&'a VariantPayload>,
+}
+
+impl Plan<'_> {
+    fn handler(&mut self, context: &Shape, event: Option<Entry>, line: usize, d: &Decision) -> Check<()> {
+        let mut inputs = context.clone();
+        let mut route = Route::default();
+        let mut bindings = vec![];
+        for f in &self.p.machine.as_ref().unwrap().params {
+            bindings.push((format!("start.{}", f.name), f.name.as_str()));
+        }
+        let mut from = "null".to_owned();
+        let mut trigger = "null".to_owned();
+        if let Some(entry) = event {
+            from = string(&entry.state.state_tag);
+            trigger = string(&entry.pat.event_key);
+            inputs.extend(entry.source.clone());
+            if let Some(b) = &entry.state.binding {
+                bindings.push(("saved".into(), b));
+            }
+            if let Some(payload) = entry.payload {
+                inputs.extend(shape(self.p, "input", payload));
+            }
+            if let Some(b) = &entry.pat.binding {
+                bindings.push(("input".into(), b));
+            }
+        } else {
+            for f in &self.p.machine.as_ref().unwrap().init.params {
+                let key = format!("init.{}", f.name);
+                component(self.p, &mut inputs, &key, &f.ty, 0);
+                bindings.push((key, &f.name));
+            }
+        }
+        inputs.insert("now".to_string(), "Instant".to_string());
+        bindings.push(("now".into(), "now"));
+        let (env, domain) = self.vars(&inputs)?;
+        for (source, binding) in &bindings {
+            clear(&mut route.env, binding);
+            route.env.extend(copy(&env, source, binding));
+        }
+        let mut routes = vec![];
+        self.walk(&mut routes, route, d)?;
+        ensure(!routes.is_empty(), "Handler without a commit")?;
+        self.rows.push(format!(
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"shape":{{{}}},"vars":{{{}}},"routes":[{}]}}"#,
+            string(&and(&domain)), object(inputs.iter()), terms(&env), routes.join(",")
+        ));
+        Ok(())
+    }
+}
+
+pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
+    let p = module.program;
+    let machine = module.machine.as_ref().ok_or("Expected a machine")?;
+    let version = p
+        .state_versions
+        .iter()
+        .find(|s| s.version == p.version)
+        .ok_or("Missing schema")?;
+    let mut context = Shape::new();
+    for f in &machine.decl.params {
+        component(p, &mut context, &format!("start.{}", f.name), &f.ty, 0);
+    }
+    let mut events: BTreeMap<_, _> = p.events.iter().map(|e| (e.tag.clone(), &e.payload)).collect();
+    for ext in &p.externals {
+        for op in &ext.ops {
+            if let ExternalOp::Send { name, replies, .. } = op {
+                for reply in replies {
+                    events.insert(format!("{}.{name}::{}", ext.name, reply.tag), &reply.payload);
+                }
+            }
+        }
+    }
+    let mut plan = Plan {
+        p,
+        q: Query::default(),
+        rows: vec![],
+        gaps: Default::default(),
+        paths: 0,
+    };
+    let mut saved = BTreeMap::new();
+    let mut states = vec![];
+    for s in &version.states {
+        let fields = shape(p, "saved", &s.payload);
+        states.push(format!(
+            r#"{{"tag":{},"terminal":{},"shape":{{{}}}}}"#,
+            string(&s.tag),
+            s.is_terminal,
+            object(fields.iter())
+        ));
+        saved.insert(&s.tag, fields);
+    }
+    plan.handler(&context, None, machine.decl.init.line, &machine.initial)?;
+    for state in &machine.states {
+        let source = saved.get(&state.source.state_tag).ok_or("Missing state schema")?;
+        for r in &state.reactions {
+            for pat in r.patterns {
+                let entry = Entry {
+                    state: state.source,
+                    source,
+                    pat,
+                    payload: events.get(&pat.event_key).copied(),
+                };
+                plan.handler(&context, Some(entry), r.line, &r.body)?;
+            }
+        }
+    }
+    let source = codegen_ts::emit_typescript(module, label, "@gamma/runtime");
+    let numbers = plan
+        .q
+        .numbers
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok(format!(
+        concat!(
+            r#"{{"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
+            r#""constants":[{}],"strings":[{}],"gaps":[{}]}}"#
+        ),
+        string(&source),
+        string(&plan.q.lines),
+        object(context.iter()),
+        states.join(","),
+        plan.rows.join(","),
+        numbers,
+        strings(&plan.q.strings),
+        strings(&plan.gaps.into_iter().collect::<Vec<_>>())
+    ))
+}

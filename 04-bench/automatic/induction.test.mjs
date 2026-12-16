@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { compile, hash } from "../../compiler/bin/model/load.mjs";
+import { inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
+import { inductionChanges } from "../../compiler/bin/model/induction-text.mjs";
+import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
+import { variants } from "../auto-holdout/fresh/conference/variants.mjs";
+import { invoke, stripped } from "./bare.mjs";
+
+const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
+const request = (r, name) => r.requests.find(row => row.operation === name);
+const state = (r, name) => r.states.find(s => s.tag === name);
+const paper = variants[0].source;
+
+function setup(t) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-induction-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "main.gamma");
+  const prove = (source, keep = false) => {
+    writeFileSync(file, source);
+    const r = sourceFacts(gamma, file, keep ? dir : undefined);
+    assert.equal(r.status, "proved", r.error);
+    return r;
+  };
+  return { dir, file, prove };
+}
+
+test("the bound and the meaning of attempts follow from successful steps, without a graph or a contract", t => {
+  const { dir, prove } = setup(t);
+  writeFileSync(join(dir, "approval.gamma"), stripped("04-bench/exp2-payout/approval.gamma"));
+  const payout = stripped("04-bench/exp2-payout/payout.gamma");
+  const a = prove(payout);
+  const b = prove(payout.replace("attempts >= 5", "attempts >= 6"));
+  const c = prove(payout.replace("p.attempts + 1", "1"));
+  for (const name of ["Bank.bank_payout", "Bank.bank_lookup"]) {
+    assert.deepEqual([a, b, c].map(p => request(p, name).upperBound), [5, 6, null]);
+  }
+  assert.deepEqual(request(a, "Bank.bank_payout").counters,
+    ["Paying", "Reconciling", "RetryWait"].map(state => ({ state, field: "saved.attempts", shift: 0 })));
+  assert.deepEqual(request(c, "Bank.bank_payout").counters, []);
+  assert.ok(inductionChanges(a, c).some(d => d.fact.a === "queued(Bank.bank_payout)" && d.subject === "Paying"));
+  assert.ok(state(a, "RetryWait").facts.some(f => f.a === "saved.attempts" && f.op === "<=" && f.b === 4));
+  assert.ok(a.stats.rounds > 2);
+});
+
+test("a false postcondition fails in Z3 and a false reported bound fails on actual code", async t => {
+  const { file, dir, prove } = setup(t);
+  const proof = prove(stripped("04-bench/exp2-payout/intro/payout.gamma"), true);
+  const script = readFileSync(join(dir, proof.proof.file), "utf8");
+  assert.equal(hash(script), proof.proof.digest);
+  assert.match(script, /; init -> Paying at L/);
+  const solve = input => {
+    const p = spawnSync("z3", ["-in", "-smt2"], { input, encoding: "utf8" });
+    assert.equal(p.status, 0, p.stdout + p.stderr);
+    return p.stdout.trim().split(/\s+/);
+  };
+  assert.deepEqual(solve(script), ["sat", "unsat"]);
+  assert.deepEqual(solve(script.replace("(<= (+ 0 (ite true 1 0)) 1)", "(<= (+ 0 (ite true 1 0)) 0)")), ["sat", "sat"]);
+  assert.throws(() => inductionPlan(gamma, file, "other"), /changed during/);
+  const out = join(dir, "model");
+  const p = invoke(dir, gamma, ["verify", file, "--automatic", "--out", out]);
+  assert.equal(p.status, 0, p.stdout + p.stderr);
+  const check = r => crosscheck(gamma, file, out, undefined, r);
+  const good = await check(proof);
+  assert.equal(good.status, "sampled", good.error);
+  assert.ok(good.explored.induction.comparisons > 0);
+  assert.equal(good.explored.induction.decisions, good.explored.decisions);
+  const stale = await check({ ...proof, digest: "other" });
+  assert.equal(stale.status, "unverified");
+  assert.match(stale.error, /changed since source induction/);
+  const wrong = structuredClone(proof);
+  request(wrong, "Bank.pay").upperBound = 0;
+  const bad = await check(wrong);
+  assert.equal(bad.status, "disagreement", bad.error);
+  assert.equal(bad.disagreement.check, "induction");
+  assert.equal(bad.disagreement.replayed, true);
+  assert.deepEqual([bad.disagreement.left, bad.disagreement.right], [1, 0]);
+});
+
+test("a saved score is restricted on every visit, including updates that stay in the same state", t => {
+  const { file, dir, prove } = setup(t);
+  const facts = r => state(r, "OneReport").facts;
+  const a = prove(paper);
+  const b = prove(variants.find(v => v.id === "six-point-scale").source);
+  const c = prove(variants.find(v => v.id === "overwrite-mark").source);
+  const max = r => facts(r).find(f => f.a === "saved.score" && f.op === "<=")?.b;
+  assert.deepEqual([a,b,c].map(max), [5,6,undefined]);
+  assert.ok(facts(a).some(f => f.a === "saved.score" && f.op === ">=" && f.b === 1));
+  assert.ok(facts(a).some(f => f.a === "saved.reviewer" && f.op === "!=" && f.b === "start.author"));
+  assert.ok(inductionChanges(a,b).some(x => x.text.includes("score is at most 5")));
+  assert.deepEqual(inductionChanges(b,a).filter(x => x.fact.a === "saved.score"), []);
+  const impossible = prove(paper.replace("total >= 9", "total >= 999"));
+  assert.equal(state(a, "Oral").excluded, false);
+  assert.equal(state(impossible, "Oral").excluded, true);
+  assert.deepEqual(state(impossible, "Oral").facts, []);
+  const p = invoke(dir, gamma, ["review", file, "--out", "review"]);
+  assert.equal(p.status, 0, p.stdout + p.stderr);
+  assert.match(p.stdout, /No fresh path reaches Oral/);
+  assert.match(p.stdout, /reviewer differs from start.author/);
+  const r = JSON.parse(readFileSync(join(dir,"review/report.json")));
+  assert.equal(hash(readFileSync(join(dir, "review/current/induction.smt2"))), r.evidence.currentInduction.proof.digest);
+});
+
+test("a single reply per attempt really is a separate assumption", async t => {
+  const { file, prove } = setup(t);
+  const proof = prove(stripped("04-bench/exp7-pi/driver/parallel.gamma"));
+  assert.equal(request(proof, "Api.next").upperBound, null);
+  assert.deepEqual(request(proof, "Api.next").withSingleReply, { trigger: "Api.fast", upperBound: 1 });
+  const { bindings: { parallelMachine: m } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "dispatch", nowMs: () => 0 });
+  t.after(() => db.close());
+  const before = db.createInstance(m, "example", {});
+  const { attemptId, claimGen } = db.claimPendingOutbox("example", 0).find(c => c.kind === "Api.fast");
+  const event = { kind: "Api.fast::Ready", attemptId, claimGen };
+  assert.equal(db.dispatchEvent(m, "example", event).accepted, true);
+  assert.equal(db.dispatchEvent(m, "example", event).duplicate, true);
+  assert.deepEqual(db.claimPendingOutbox("example", 0).map(c => c.kind), ["Api.next"]);
+  // The pure decision itself will accept two copies.
+  let next = 3;
+  const run = state => m.step(state, event, () => next++, 0, {});
+  const a = run(before.state), b = run(a.nextState);
+  assert.deepEqual([...a.outboxCmds, ...b.outboxCmds].map(c => c.kind), ["Api.next","Api.next"]);
+});
+
+test("nested optional branches issue at most three requests and inner bindings do not escape", async t => {
+  const { file, prove } = setup(t);
+  const r = prove(`module Probe
+version 1
+external Repo { send readonly lookup(value: Nat, timeout: Duration) -> Hit | TimedOut }
+event { Read(Option<Nat>), Finish }
+states v1 { Idle(Option<Nat>) Waiting(Nat) terminal Done(Nat) }
+machine Probe(n:Nat) uses Repo {
+  init(initial:Option<Nat>) => enter Idle(initial)
+  state Idle(saved) {
+    ignore Finish
+    on Read(payload) => {
+      if let Some(n) = saved {
+        if let Some(n) = payload {
+          send Repo.lookup(n, timeout: 1s)
+          send Repo.lookup(n, timeout: 1s)
+        } else {
+          send Repo.lookup(n, timeout: 1s)
+        }
+      } else {
+        send Repo.lookup(n, timeout: 1s)
+        send Repo.lookup(n, timeout: 1s)
+        send Repo.lookup(n, timeout: 1s)
+      }
+      enter Waiting(n)
+    }
+  }
+  state Waiting(x) {
+    ignore Read
+    ignore Repo.lookup::Hit, Repo.lookup::TimedOut
+    on Finish => enter Done(x)
+  }
+}`);
+  assert.equal(request(r, "Repo.lookup").upperBound, 3);
+  assert.ok(state(r, "Waiting").facts.some(f => f.a === "saved" && f.op === "==" && f.b === "start.n"));
+  const { bindings: { probeMachine: m } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "scope", nowMs: () => 0 });
+  t.after(() => db.close());
+  const some = value => ({ tag: "Some", value });
+  const none = { tag: "None" };
+  for (const [initial, payload, expected] of [[none, none, [11,11,11]], [some(7), none, [7]], [some(7), some(2), [2,2]]]) {
+    const id = String(expected.length);
+    db.createInstance(m, id, { n: 11, initial });
+    const after = db.dispatchEvent(m, id, { kind: "Read", payload });
+    assert.deepEqual(after.state, { tag: "Waiting", value: 11 });
+    assert.deepEqual(db.claimPendingOutbox(id, 0).map(c => c.payload.value), expected);
+  }
+});
+
+test("unsupported tests admit both arms, and omitting initial refinements can admit invalid starts", t => {
+  const { prove } = setup(t);
+  const r = prove(paper.replace("if total >= 9", 'if r.reviewer + "!" == first.reviewer'));
+  assert.ok(r.gaps.some(s => s.startsWith("Either test result")));
+  for (const name of ["Oral","Poster"]) assert.equal(state(r, name).excluded, false);
+  const noInputs = prove(`module Absent
+version 1
+type Impossible = Int where self > 4 && self <= 3
+states v1 { terminal End(Int) }
+machine Absent(n: Impossible) { init() => enter End(n) }`);
+  assert.equal(state(noInputs, "End").excluded, false);
+  assert.match(noInputs.limits.join(" "), /actual start/);
+});
+
+test("an immediate deferred input has its own induction step, including any request it queues", async t => {
+  const { file, dir, prove } = setup(t);
+  const r = prove(`module Inbox
+version 1
+external Box { send readonly read(n: Nat, timeout: Duration) -> Saved | TimedOut }
+event { Put(Nat), Release }
+states v1 { Held Open Waiting(Nat) terminal Done }
+machine Inbox uses Box {
+  init() => enter Held
+  state Held {
+    defer Put
+    on Release => enter Open
+  }
+  state Open {
+    ignore Release
+    on Put(n) => {
+      send Box.read(n, timeout: 2s)
+      enter Waiting(1)
+    }
+  }
+  state Waiting(count) {
+    ignore Put, Release
+    on Box.read::{Saved | TimedOut} => enter Done
+  }
+}`);
+  assert.equal(request(r, "Box.read").upperBound, 1);
+  const out = join(dir, "model");
+  const p = invoke(dir, gamma, ["verify", file, "--automatic", "--out", out]);
+  assert.equal(p.status, 0, p.stdout + p.stderr);
+  const result = await crosscheck(gamma, file, out, undefined, r);
+  assert.equal(result.status, "sampled", result.error);
+  const { decisions, induction, tried, invalid, failed } = result.explored;
+  assert.ok(decisions > tried - invalid - failed);
+  assert.equal(decisions, induction.decisions);
+  const { bindings: { inboxMachine: m } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "replay", nowMs: () => 0 });
+  t.after(() => db.close());
+  db.createInstance(m, "test", {});
+  db.dispatchEvent(m, "test", { kind: "Put", payload: 37 });
+  assert.equal(db.getState("test").state.tag, "Held");
+  db.dispatchEvent(m, "test", { kind: "Release" });
+  assert.deepEqual(db.getState("test").state, { tag: "Waiting", value: 1 });
+  assert.deepEqual(db.claimPendingOutbox("test", 0).map(c => c.payload.n), [37]);
+});

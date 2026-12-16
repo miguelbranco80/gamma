@@ -6,7 +6,7 @@ For instance, the [small payout](../../exp2-payout/intro/payout.gamma) queues at
 
 ## Run
 
-From the repository root use Node 24, Rust, a JDK and Lean 4.22.0. The [tool instructions](../../../scripts/README.md#tools) cover offline installation. A local installation can also supply absolute `TLC_JAR` and `LEAN` paths. The tests accept an absolute `GAMMA` path for a separately built compiler.
+From the repository root use Node 24, Rust, a JDK and Lean 4.22.0. The corpus and source induction tests also require Z3. The [tool instructions](../../../scripts/README.md#tools) cover offline installation. A local installation can also supply absolute `TLC_JAR` and `LEAN` paths. The tests accept an absolute `GAMMA` path for a separately built compiler.
 
 ```sh
 npm ci
@@ -18,12 +18,15 @@ out=$(mktemp -d)
 compiler/bin/gamma verify 04-bench/exp2-payout/intro/payout.gamma --automatic --out "$out/model"
 node 04-bench/automatic/bounds/check.mjs "$out/model" "$out/proof"
 node --test 04-bench/automatic/bounds/bounds.test.mjs 04-bench/automatic/crosscheck.test.mjs
+node --test 04-bench/automatic/induction.test.mjs
 node 04-bench/automatic/bounds/corpus.mjs "$out/corpus"
 ```
 
 Use fresh output directories. The checker reads an existing archive without invoking Gamma or rerunning TLC. It writes the translated `graph.json`, generated `Bounds.lean`, Lean's `lean.log` and finally `report.json` with operation names, theorem names and SHA-256 hashes. A model with no request sites gets `no-requests`, a graph and a report only. A failed check exits nonzero without publishing a success report.
 
 The [corpus driver](corpus.mjs) uses [the stripped programs](../bare.mjs). A local run on 22 machines covered 425 snapshots and 1,445 labelled edges. Four machines had no request sites. Of 51 program and operation pairs, 25 had finite maxima and 26 allowed arbitrarily large finite counts. Lean checked 76 theorems without axioms.
+
+The corpus driver compares each finite answer against [an independent induction over source decisions](../README.md#what-stays-true-across-any-number-of-steps). See `model-*/induction.json` and replay `z3 model-1/induction.smt2` from the resulting corpus directory. The original payout is number 1. Expect `sat` and `unsat`. That proof infers an upper bound. The separate Lean job checks tightness on the graph.
 
 The driver also checks [sample executions](../README.md#can-the-model-follow-the-real-program) before running Lean. See `model-*/executions.json`. The separate `check.mjs` command still needs only the archive. Reading a certificate by itself does not run the source.
 

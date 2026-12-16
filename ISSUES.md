@@ -7,7 +7,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 ## Compiler & Type System (`compiler/`)
 
 - [x] **Updating a value under another record's schema.** (`58d6690`) [An inline update](04-bench/automatic/bindings.test.mjs) accepted a host field spelling and changed an unrelated value. [Ownership tests](compiler/src/ownership_tests.rs) caught a replaced linear job. Check every update against the actual operand and reject non-records.
-- [x] **Decision clock domain.** A fractional store clock reached a branch between 0 and 1 even though an `Instant` must be an integer. The [clock check](04-bench/automatic/bindings.test.mjs) covers both generated decisions and a SQLite store with an injected clock.
+- [x] **Decision clock domain.** (`7abb793`) A fractional store clock reached a branch between 0 and 1 even though an `Instant` must be an integer. The [clock check](04-bench/automatic/bindings.test.mjs) covers both generated decisions and a SQLite store with an injected clock.
 - [x] **A primitive took its size from an alias** (`11fefcf`). A declaration of `type String = Bool` reduced the inferred request limit to two. SQLite accepted three distinct strings. [Reproduction](04-bench/automatic/recipient.test.mjs).
 - [x] **A new attempt could change its own request** (`4d6be0b`). The old emitter bound its attempt ID before evaluating the payload. [The shadowing probe](04-bench/automatic/bindings.test.mjs) observed 1 on the wire for job 37.
 - [x] **Routing two fixed calls** (`0e38db8`). [Two reads](04-bench/automatic/lanes/README.md) share one adapter and keep distinct routes on recovery. Variable numbers of outstanding calls remain open.
@@ -77,7 +77,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Confirming a reported deadlock** (`6f0bcd6`). [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails.
 
-- [ ] **Feasible paths.** Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
+- [ ] **Feasible paths.** The [source proof](04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) can exclude some abstract states. It overapproximates match arms and inputs. A missing bound remains open. Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
 
 - [ ] **Answers and external context.** The [paired search](04-bench/automatic/authority-pairs.test.mjs) holds a request and its answer constant across two runs. It cannot say what a real issuer knows from earlier calls. A [separate check](04-bench/automatic/crossed-fields.test.mjs) shows directly crossed inputs in corresponding records. Computed transformations, ambiguous record parameters and unsampled paths can still leave no example.
 

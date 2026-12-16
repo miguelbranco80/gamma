@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
+import { inductionChanges } from "./model/induction-text.mjs";
+import { sourceFacts } from "./model/induction.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -52,8 +54,17 @@ function check(name, command, params) {
 
 async function inspect(name, file) {
   const result = check(name, "verify", [file, "--automatic"]);
+  if (result.status === "invalid") return;
+  const dir = join(out ?? temporary, name);
+  const facts = sourceFacts(compiler, file, out && dir);
+  report.evidence[name + "Induction"] = facts;
   if (result.status !== "analyzed") return;
-  const runs = await crosscheck(compiler, file, join(out ?? temporary, name));
+  const runs = await crosscheck(compiler, file, dir, undefined, facts);
+  if (runs.disagreement?.check === "induction") facts.status = "contradicted";
+  if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
+    facts.status = "unverified";
+    facts.error = "Program changed since source induction";
+  }
   report.evidence[name + "Executions"] = runs;
 }
 
@@ -92,7 +103,7 @@ async function review(files, recover) {
   }
   if (both) {
     await inspect("previous", files[0]);
-    report.changes = regressions(e.previous, e.current);
+    report.changes = [...regressions(e.previous, e.current), ...inductionChanges(e.previousInduction, e.currentInduction)];
     check("proof", "refine", files);
     // Reproduce a behavior change even outside the proof fragment.
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);

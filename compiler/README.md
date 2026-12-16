@@ -125,7 +125,7 @@ This is a conditional guarantee about the value constructed if a selected send r
 
 ## Reviewing a program
 
-From the root, build the CLI and install the [verification tools](../scripts/README.md#tools). Inspection needs Node 24 and TLC. Selected equivalence proofs also need Z3. For the sample below the third command is an intentional incompatible release. Use a fresh directory for the report.
+From the root, build the CLI and install the [verification tools](../scripts/README.md#tools). Inspection needs Node 24 and TLC. Installing Z3 adds automatic source proofs and enables additional equivalence proofs. For the sample below the third command is an intentional incompatible release. Use a fresh directory for the report.
 
 ```sh
 app=04-bench/exp2-payout/intro
@@ -139,6 +139,8 @@ node --test 04-bench/automatic/review.test.mjs
 The [execution samples](bin/model/crosscheck.mjs) spend any remaining allowance on combinations of small caller records. `evidence.currentExecutions.terminalCoverage` separates reached endings from `modeledOnly`. A missing execution can mean insufficient samples or an impossible branch left open by the model. Even a sample of every ending can miss a wrong intermediate step.
 
 Where a write copies a field from an answer, [two guarded runs](bin/model/authority-pairs.mjs) may show that the same exchange can precede different writes. The search holds a selected service request and reply constant. For a caller input only the input is held constant. It varies one starting argument and reports other earlier requests that differed. See `evidence.currentExecutions.authorityPairs`. These are synthetic decisions. A missing pair is inconclusive.
+
+With Z3 on PATH, [source induction](../04-bench/automatic/README.md#what-stays-true-across-any-number-of-steps) also checks what remains true over successful fresh steps, independently of the finite graph. For example, Gamma can prove that `attempts` equals the number of payments queued. Inspect `evidence.currentInduction` for facts by state, omitted expressions and any assumption about reply dispatch. Replay `z3 inspection/current/induction.smt2` and expect `sat` then `unsat`. A missing solver or exhausted budget leaves this part unverified. Losing a proof can trigger a comparison finding without proving a violation.
 
 [Reply data](src/verify/forward/reply_data.rs) can also go unused. `requestSources.replyData.onlyCopies` lists a handled reply whose value reaches no condition, effect or declared view. The source check follows direct aliases and same-typed whole copies through states. An opaque use can suppress a finding. A reply tag, owner guard, stored value or migration can still matter, and the handler may never run. See [the printer examples](../04-bench/automatic/reply-data.test.mjs).
 

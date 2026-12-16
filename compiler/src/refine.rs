@@ -8,6 +8,8 @@ mod normalize;
 mod positions;
 mod scalar;
 
+pub(crate) use scalar::induction::plan as induction_plan;
+
 use crate::{ast::*, checker::Checker, codegen_ts, decision::Module, json, load_program_recursive};
 use std::path::Path;
 

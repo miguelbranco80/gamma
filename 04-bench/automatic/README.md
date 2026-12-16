@@ -250,6 +250,25 @@ On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 re
 
 The [independent reader and Lean proofs](bounds/README.md) recompute which actions add work from the raw graph and generated model. Lean checks a path attaining each finite maximum and proves that every path respects it. For an unbounded operation, Lean proves there is a path exceeding any given count. The model can admit impossible input values, so a repeatable loop here still needs a concrete explanation.
 
+## What stays true across any number of steps?
+
+Run the following commands with [Z3 on PATH](../../scripts/README.md#tools). No expected number appears on the command line.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$out/attempts"
+z3 "$out/attempts/current/induction.smt2"
+node --test 04-bench/automatic/induction.test.mjs
+```
+
+The [payout](../exp2-payout/payout.gamma) saves a number called `attempts`. In `Paying`, `Reconciling` and `RetryWait` that number equals the total times this fresh instance has queued a payment. In `RetryWait` the number lies between one and four. At every step, at most five payments have been queued. Changing the retry guard to six changes the answer to six. Assigning `attempts: 1` on retry loses both the equality and the upper bound. Only a separate requirement can say that five is the intended maximum.
+
+[The compiler](../../compiler/src/refine/scalar/induction.rs) describes every path to a successful decision using symbolic inputs. Unknown conditions admit both branches. A missing value cannot establish an equality. [The inference pass](../../compiler/bin/model/induction.mjs) starts with guesses about states, scalar fields and counts. It drops every guess contradicted by initialization or by any transition from the remaining guesses, revisiting dependents. This is a form of [Houdini inference](../../02-studies/automatic-verification.md#checking-many-guesses-together). The final check starts over with the retained facts. `sat` means some abstract initial step exists. `unsat` means no initial or later step can violate that conjunction. Both answers are required. The [tests](induction.test.mjs) corrupt the SMT postcondition and the reported count separately.
+
+This argument allows more inputs than the real program can accept. It neither guarantees that a decision succeeds nor establishes that a state can actually occur. With the oral-presentation threshold raised to 999, the finite graph still reaches `Oral` and the source proof rules it out. Missing results remain open. An additional `withSingleReply` bound relies on a specific dispatch rule. The [parallel decision](../exp7-pi/driver/parallel.gamma) issues `Api.next` on every `Api.fast::Ready`. Calling that decision twice with the same reply issues two requests. The SQLite store delivers the reply once.
+
+The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 299,657 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
+
 ## How many different requests can reach one recipient?
 
 Run `node --test 04-bench/automatic/recipient.test.mjs`. On the stripped corpus, [the analysis](../../compiler/src/verify/coverage/automatic/recipient.rs) found an upper bound of one distinct payload for 21 of 22 remote write methods across the programs. Seven bounds improved on the queue count alone. The Indexer's `Repository.apply` still had no finite limit. This observation concerns each fresh instance separately, within the existing bounded model. It allows a wrong constant to be repeated forever.

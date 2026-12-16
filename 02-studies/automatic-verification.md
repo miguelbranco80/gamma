@@ -19,6 +19,14 @@ Checking a program without a handwritten theorem can mean several things. The so
 
 Contrast that with a trace containing the value 17 in both columns on every row. The [Daikon manual](https://plse.cs.washington.edu/daikon/download/doc/daikon.html) describes detection of likely invariants from observed executions. A candidate equality can suggest a question for a stronger checker. Two unrelated inputs that always had the same value in the sample can also explain it.
 
+## Checking many guesses together
+
+[Flanagan and Leino, *Houdini, an Annotation Assistant for ESC/Java*](https://cormacflanagan.com/papers/fme01.pdf) start with a finite collection of candidate annotations. The checker can use one conjecture to justify another. When a constructor or method refutes a candidate, the next pass has fewer assumptions. It has to revisit results that depended on that candidate. Discarding guesses eventually stops. The remaining statements have the strength and limitations of the underlying checker.
+
+Consider a record with a saved count and two states, Ready and Waiting. One conjecture says the count in Waiting is at most four. Another says increasing it on entry to Ready leaves at most five. A separate route arriving at Waiting with five refutes the first. Even if all paths into Ready passed the first check, that obligation has to be revisited. An induction over transitions needs a base case at every initial entry and preservation across every step, including ones returning to their starting state.
+
+[Rondon, Kawaguchi and Jhala, *Liquid Types*](https://patrickrondon.com/research/papers/liquid-types-pldi08.pdf) infer refinements using a finite vocabulary of logical qualifiers. Their examples show how path conditions and value bindings contribute information. A vocabulary containing bounds on individual fields can miss the fact that two fields grow together. A qualifier comparing them may express that relation concisely. Failure with one vocabulary can be a limitation of the inference. The authors' measurements concern their OCaml benchmarks and qualifier sets.
+
 ## A previous program supplies a reference
 
 [SymDiff](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/paper-44.pdf) compares programs through Boogie. Its procedure matching controls which parameters and globals correspond. Its partial equivalence question asks whether terminating runs from equal inputs agree on their outputs. A hanging candidate needs a separate progress argument. A pair that agrees on the wrong result satisfies equality.

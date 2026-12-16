@@ -2,6 +2,7 @@ import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
+import { printInduction } from "./induction-text.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
@@ -240,6 +241,7 @@ export function printReview(r, out) {
     recoverySummary(e.recovery);
   }
   if (e.currentExecutions?.status !== "disagreement") printLossLookups(r.lossLookups ?? [], r.files.length === 2);
+  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") printInduction(e.currentInduction);
   printOrders(e.orders);
   printRepeatedCallers(e.repeatedCallers);
   printPairs(e.currentExecutions?.authorityPairs);

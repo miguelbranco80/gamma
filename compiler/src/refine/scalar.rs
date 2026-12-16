@@ -3,6 +3,7 @@
 //! Z3 integers range over the mathematical integers. At each arithmetic
 //! operation we separately require the exact safe-integer domain of Gamma.
 pub(super) mod reactions;
+pub(crate) mod induction;
 
 use super::{ensure, Check};
 use crate::{
@@ -92,6 +93,7 @@ struct Query {
     domains: Vec<String>,
     next: usize,
     visits: usize,
+    numbers: std::collections::BTreeSet<i64>,
 }
 
 impl Query {
@@ -231,7 +233,10 @@ impl Query {
                     .ok_or_else(|| format!("Unsupported scalar field {name}.{field}"))
             }
             Expr::BoolLit(b, _) => Ok(atom(Kind::Boolean, b.to_string())),
-            Expr::IntLit(n, _) if (0..=MAX).contains(n) => Ok(atom(Kind::Number, n.to_string())),
+            Expr::IntLit(n, _) if (0..=MAX).contains(n) => {
+                self.numbers.insert(*n);
+                Ok(atom(Kind::Number, n.to_string()))
+            }
             Expr::StrLit(s, _) => Ok(self.text(s)),
             Expr::UnaryOp { op, expr, .. } => {
                 let x = self.expr(p, env, expr, d)?;

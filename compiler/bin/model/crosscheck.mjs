@@ -6,6 +6,7 @@ import { requireThat, same, wireKey } from "./load.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
+import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
 import { candidates } from "./compare-probe.mjs";
@@ -65,7 +66,7 @@ function follow(g, from, taken, edgeIds) {
 }
 
 function detail(p, old, input) {
-  const path = [], commands = [];
+  const path = [], commands = [], snapshots = [];
   const result = advance(p, old, input, (state, event, decision) => {
     // A replay may encounter a still-deferred item. The control graph
     // leaves it in place while looking for the first eligible item.
@@ -76,6 +77,8 @@ function detail(p, old, input) {
       sends.push(t.operation);
       commands.push({ kind: t.operation, payload: t.subject, local: true });
     }
+    const handled = !!event && Object.hasOwn(p.machine.source.states[state].on, event.kind);
+    snapshots.push({ event, handled, next: decision.nextState, sends });
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
@@ -91,7 +94,7 @@ function detail(p, old, input) {
     received = { reply: e.kind, receivedIn: old.state.tag, payload: e.payload, local,
       issued: local ? cmd.subject : cmd.payload };
   }
-  return { ...result, path, commands, received };
+  return { ...result, path, snapshots, commands, received };
 }
 
 function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
@@ -149,10 +152,13 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit, exchanges) {
+async function search(compiler, file, g, report, bounds, audit, exchanges, induction) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
+  if (induction?.status === "proved") {
+    requireThat(induction.digest === p.info.digest, "Program changed since source induction");
+  }
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
@@ -235,11 +241,11 @@ async function search(compiler, file, g, report, bounds, audit, exchanges) {
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
-    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, selected reply fields, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, known saved Booleans, selected reply fields, event order, queued operations, pending routes and deferred names. Check request limits, stable fields, copy origins and any supplied induction results along these prefixes. Owner rules omitted on both sides.",
     limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
   };
   try {
@@ -247,7 +253,17 @@ export async function crosscheck(compiler, file, dir, bounds = defaults) {
     const g = graph(input, limits);
     report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
     const exchanges = authorityPairs(input.report);
-    report.status = await search(compiler, file, g, report, bounds, auditFacts(input.report), exchanges);
+    const requests = auditFacts(input.report);
+    const invariants = invariantAudit(induction, report.explored);
+    const audit = (step, previous, trace, stats) => {
+      const result = requests(step, previous, trace, stats);
+      if (!invariants || result.miss) return result;
+      const check = invariants(step, previous);
+      if (check.miss) return check;
+      result.requests.counts = check.counts;
+      return result;
+    };
+    report.status = await search(compiler, file, g, report, bounds, audit, exchanges, induction);
     if (report.status === "sampled" && exchanges) {
       report.authorityPairs = await exchanges.replay(compiler, file, report.program.digest, bounds);
     }
