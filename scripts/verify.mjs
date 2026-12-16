@@ -483,7 +483,7 @@ try {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs",
-      "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
+      "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
       "04-bench/automatic/refine-first-errors.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
@@ -507,6 +507,8 @@ try {
     gate("Radio programming and console observations", process.execPath, "04-bench/auto-holdout/radio/exercise.mjs");
     gate("Radio refactor equivalence", process.execPath, "04-bench/auto-holdout/radio/refine.mjs", path.join(out, "radio"));
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");
+    gate("Depot refactor equivalence", process.execPath, "04-bench/auto-holdout/supply/refine.mjs", path.join(out, "depot"));
+    gate("Order and equality in total guards", process.execPath, "04-bench/automatic/refine-guard-matrix.mjs");
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",

@@ -94,3 +94,9 @@ Across those 99 programs the check replayed 721 paths and 2,725 more decisions, 
 ## Interrupting a transfer
 
 Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`. The ordinary nine kills missed the move. [Seven more](../../automatic/README.md#can-the-worker-reach-the-write) include the matching scan, the move on either side of recipient commit and a lookup in progress. On both write interruptions, recovery gets `UncertainCrash` and asks about the original transfer. The recipient has zero records in one case and one record in the other. The interrupted lookup is claimed again at generation two. This only exercises a simulated recipient. A lookup that always reports missing work can still leave the machine waiting.
+
+## Can we name these tests?
+
+The first run left two helper extractions open. One names a valid order by reversing a rejection test. The other accepts a validated count and destination and tests both against a move. [The proof rules](../../automatic/README.md#can-a-helper-change-who-gets-a-seat) now retain known numeric domains and reorder comparisons that cannot fail. The checks also preserve the outcome exactly at a limit. Moving a calculation that could fail across a short circuit still needs a different argument.
+
+After building the compiler with Z3 on `PATH`, run `node 04-bench/auto-holdout/supply/refine.mjs "$(mktemp -d)/proofs"`. [This gate](refine.mjs) checks the frozen sources and both directions of each edit. All five refactors had proofs in both directions, including four scalar obligations replayed with Z3. The 44 comparisons for the changed programs received no proof. That last test alone does not establish a change. The [independent histories](score.mjs) supply distinct observations. The equivalence starts from a fresh instance and assumes unchanged validators and service inputs.

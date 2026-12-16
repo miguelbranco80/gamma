@@ -55,6 +55,18 @@ enum Shape<'a> {
     Unknown,
 }
 
+impl Shape<'_> {
+    // Comparisons need the representation. Calling a helper that checks
+    // a Nat also needs evidence of nonnegativity on the actual read.
+    fn scalar(self) -> Option<&'static str> {
+        match self {
+            Self::Scalar("Nat" | "Duration" | "Instant" | "AttemptId") => Some("Int"),
+            Self::Scalar(kind) => Some(kind),
+            _ => None,
+        }
+    }
+}
+
 type Env<'a> = BTreeMap<String, Shape<'a>>;
 type Rules = BTreeSet<&'static str>;
 
@@ -75,7 +87,11 @@ impl<'a> Pass<'a, '_> {
             match ty.name.as_str() {
                 "Bool" => return Shape::Scalar("Bool"),
                 "String" => return Shape::Scalar("String"),
-                "Int" | "Nat" | "Instant" | "Duration" | "AttemptId" => return Shape::Scalar("Int"),
+                "Int" => return Shape::Scalar("Int"),
+                "Nat" => return Shape::Scalar("Nat"),
+                "Duration" => return Shape::Scalar("Duration"),
+                "Instant" => return Shape::Scalar("Instant"),
+                "AttemptId" => return Shape::Scalar("AttemptId"),
                 _ => {}
             }
             let mut types = self
@@ -149,7 +165,7 @@ impl<'a> Pass<'a, '_> {
     }
 
     fn test(&self, env: &Env<'a>, op: &str, lhs: &Expr, rhs: &Expr) -> bool {
-        let (Shape::Scalar(a), Shape::Scalar(b)) = (self.read(env, lhs), self.read(env, rhs)) else {
+        let (Some(a), Some(b)) = (self.read(env, lhs).scalar(), self.read(env, rhs).scalar()) else {
             return false;
         };
         a == b && (matches!(op, "==" | "!=") || (a == "Int" && matches!(op, "<" | ">" | "<=" | ">=")))
@@ -194,7 +210,7 @@ impl<'a> Pass<'a, '_> {
     // supplied read. Nat, Duration, user refinements and record cloning are
     // deliberately outside this rule. A discarded second argument is eager.
     fn identity(&self, callee: &str, arg: Shape) -> bool {
-        let Shape::Scalar(kind) = arg else {
+        let Some(kind) = arg.scalar() else {
             return false;
         };
         self.p.functions.iter().any(|f| {
@@ -210,6 +226,7 @@ impl<'a> Pass<'a, '_> {
 
     fn expr(&mut self, env: &Env<'a>, e: &mut Expr) {
         match e {
+            Expr::UnaryOp { op, expr, .. } if op == "!" => self.expr(env, expr),
             Expr::Call {
                 module: None,
                 callee,
@@ -321,6 +338,10 @@ impl<'a> Pass<'a, '_> {
                 ..
             } => {
                 self.expr(&env, cond);
+                if let Some(normal) = self.guard(&env, cond) {
+                    *cond = normal;
+                    self.rules.insert("the order or negation of total comparisons");
+                }
                 if let Expr::BinOp { op, .. } = cond {
                     if op == "!=" {
                         // Same two operand evaluations and same call to

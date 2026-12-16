@@ -29,12 +29,13 @@ fn code(expr: &Expr) -> String {
 }
 
 // Homogeneous conjunctions and disjunctions, including De Morgan forms.
-// Only the accepted equality leaves below can be sorted.
+// A decision guard can also compare validated integer reads by order.
 #[derive(Default)]
 struct Clause {
     join: Option<&'static str>,
     terms: Vec<Expr>,
     records: bool,
+    guard: bool,
 }
 
 impl Clause {
@@ -66,6 +67,21 @@ impl Clause {
 }
 
 impl<'a> Pass<'a, '_> {
+    // Normalize only total comparisons in the decision itself. In
+    // particular, short-circuiting may hide a failing call or arithmetic.
+    pub(super) fn guard(&self, env: &Env<'a>, e: &Expr) -> Option<Expr> {
+        if !self.total_test(env, e) {
+            return None;
+        }
+        let mut c = Clause {
+            guard: true,
+            ..Clause::default()
+        };
+        self.clause(env, e, false, &mut c)?;
+        let normal = c.finish()?;
+        (code(e) != code(&normal)).then_some(normal)
+    }
+
     pub(super) fn total_test(&self, env: &Env<'a>, e: &Expr) -> bool {
         match e {
             Expr::BinOp { op, lhs, rhs, .. } if matches!(op.as_str(), "&&" | "||") => {
@@ -87,9 +103,9 @@ impl<'a> Pass<'a, '_> {
             // Even unused arguments are evaluated eagerly. Each must be a
             // total read already admitted by this exact parameter validator.
             let kind = match self.read(env, arg) {
-                Shape::Scalar(kind) => kind,
+                Shape::Scalar(kind) if kind == param.ty.name => kind,
                 Shape::Fields(_, Some(record)) => record,
-                _ => return None,
+                other => other.scalar()?,
             };
             if kind != param.ty.name
                 || !param.ty.args.is_empty()
@@ -171,6 +187,24 @@ impl<'a> Pass<'a, '_> {
                     };
                     c.push(&field(lhs.clone()), &field(rhs.clone()), equal);
                 }
+                Some(())
+            }
+            Expr::BinOp { op, lhs, rhs, line } if c.guard && self.test(env, op, lhs, rhs) => {
+                // All numbers here are validated safe integers. A negated
+                // strict inequality includes the equality boundary.
+                let (op, a, b) = match (op.as_str(), negate) {
+                    ("<", false) | (">=", true) => ("<", lhs, rhs),
+                    (">", false) | ("<=", true) => ("<", rhs, lhs),
+                    ("<=", false) | (">", true) => ("<=", lhs, rhs),
+                    (">=", false) | ("<", true) => ("<=", rhs, lhs),
+                    _ => return None,
+                };
+                c.terms.push(Expr::BinOp {
+                    op: op.into(),
+                    lhs: a.clone(),
+                    rhs: b.clone(),
+                    line: *line,
+                });
                 Some(())
             }
             _ => None,

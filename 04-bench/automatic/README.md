@@ -1133,6 +1133,14 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Can a helper change who gets a seat?
+
+Run `node --test 04-bench/automatic/refine-total-guards.test.mjs` after building the compiler. A [choir signup](refine-total-guards.test.mjs) checks the room and time before admitting a session. Four pairs of formulas agree on 50 inputs each, including both safe integer extremes. Swapping the boundary in each new helper changes the answer at equality.
+
+In the SQLite example a membership card names a section and seat number. Moving those checks into a helper preserves the request. Excluding seat 42719 in the helper keeps the caller waiting. Excluding it in the owner rule instead rolls back the dispatch. Neither edit earns a proof. The controls also exercise a signed number passed to a `Nat` parameter, a rebound name, an unused argument and a division hidden by short-circuit evaluation.
+
+Run `node 04-bench/automatic/refine-guard-matrix.mjs` for the [comparison matrix](refine-guard-matrix.mjs). It varies the integer relation, operand order, Boolean equality and connector. The original generated programs run on 36 combinations of numbers and flags per pair. Of 288 pairs, 12 received a proof and agreed on every input. The other 276 each disagreed on at least one input and received no proof.
+
 ### Can the caller see a difference before the database does?
 
 After `npm run build:compiler` with Node 24 and Z3 on the path, run from the root.
