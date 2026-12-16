@@ -148,3 +148,7 @@ Give the frozen compiler only the source in a fresh directory, then both release
 ## A print desk with arithmetic and optional inputs
 
 [Ten further programs](measure/README.md) have 150 independently specified SQLite histories. Two frozen comparisons found four and six of seven faults, respectively. Both proved the rounding rewrite and reported the intentional restocking change. A print job with exactly enough paper exposed the remaining miss.
+
+## Pickup and podcast publishing
+
+[Two further applications](field/README.md) supply 32 sources and 2,106 independent executions. At `fd6595e` comparison exposed concrete changes in 16 of 18 faults and all four deliberate edits. None of the eight intended refactors received an equivalence proof.

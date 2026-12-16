@@ -85,6 +85,10 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Eight refactors without a proof.** In [two fresh applications](04-bench/auto-holdout/field/README.md) at `fd6595e`, seven intended refactors came back unverified and one required review. All agreed with the independent examples.
+
+- [ ] **When the read starts matters.** Two [podcast edits](04-bench/auto-holdout/field/subtitle/README.md) changed what happens at a cutoff. At `fd6595e` version comparison requested review for both without a concrete difference. One-file verdicts alone missed all 18 known faults in these two applications.
+
 - [x] **Confirming a reported deadlock** (`6f0bcd6`). [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. The saved-flag projection now rejects that spurious choice. [Review](04-bench/automatic/deadlock-replay.test.mjs) attempts a concrete replay and withholds confirmation if it fails.
 
 - [x] **A retry bound alone leaves other loops unchecked (`1e52e50`).** [Source repetition](04-bench/automatic/ranking.test.mjs) can now exclude recurring paths using saved integers and the consumption of requests or timers. The separate proof reports the additional assumptions each result uses.

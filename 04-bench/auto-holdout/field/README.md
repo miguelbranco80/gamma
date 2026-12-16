@@ -1,0 +1,35 @@
+# A parcel locker and a podcast feed
+
+Two authors wrote [pickup](pickup/README.md) and [subtitles](subtitle/README.md) from the public guidance with `check` and `build` at `e29a6ff`. Each supplied a separate SQLite driver, expected histories, a baseline, four intended refactors, two deliberate policy changes and nine faulty edits. Each edit starts from the baseline. The authors had no review output. We froze the [first comparison](first.json) at `fd6595e` before using the results to improve the verifier.
+
+## Reproduce
+
+Use Node 24.3 or later in the 24 series, Rust and Cargo, npm, Java 21, TLC and Z3 as in the [tool setup](../../../scripts/README.md#tools). From the root, after `npm ci` and the tool setup, run
+
+```sh
+npm run build:compiler
+bench=04-bench/auto-holdout/field
+out="$(mktemp -d)/field"
+node "$bench/run.mjs" prepare "$out"
+node "$bench/run.mjs" single "$out"
+node "$bench/run.mjs" pair "$out"
+node "$bench/run.mjs" score "$out" > "$out/scores.json"
+diff -u "$bench/first.json" "$out/scores.json"
+```
+
+Differences are expected on newer compilers. For the original run, build a separate checkout of `fd6595e` in place and export `GAMMA` with the absolute path to that checkout's `compiler/bin/gamma` before running this driver. Keep the runtime and the tools available. The [driver](run.mjs) requires a new output directory. `prepare` checks 35 histories per locker program and 82 per subtitle program. Each deliberate change is also checked under its revised policy, giving 630 and 1,476 executions respectively. These driver checks run in CI. The longer reviews run on demand.
+
+The driver checks source hashes and gives the CLI only the source or the two sources, in a directory named for the digest. The text and JSON stay in that directory. The manifest and independent observations stay outside it. No extra contracts, restart search or owner examples are passed to review.
+
+## First reading at `fd6595e`
+
+| Kind | One file | With the previous file |
+| --- | --- | --- |
+| 2 baselines | 2 analyzed | No comparison |
+| 8 intended refactors | 8 analyzed | 7 unverified, 1 review, 0 proved |
+| 4 policy changes | 4 analyzed | 4 changed |
+| 18 faulty edits | 18 analyzed | 16 changed, 2 review |
+
+A difference is evidence someone needs to interpret. The same verdict covered all four desired changes. `ANALYZED` means the individual checks completed. All eighteen faults had a failing history in the independent drivers. The one-file verdict alone distinguished none of them.
+
+The comparison missed a concrete execution for two podcast changes. One shifted an update's cutoff to the answer time plus twelve seconds (`s10`). The other lost a guard when a read completes at expiry (`s12`). The intended pickup rewrite `p06` received a request for review despite agreeing with all 35 examples. Agreement on examples by itself cannot establish equivalence. Repeat runs on these same sources count as regression tests.

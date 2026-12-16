@@ -1,0 +1,102 @@
+module Captions
+version 1
+
+type Position = Nat where self <= 86400000
+type Cue { cut: String, file: String, at: Position }
+type Check { deadline: Instant, other: Option<Position> }
+
+fn matches(cue: Cue, cut: String, file: String) -> Bool {
+  cue.cut == cut && cue.file == file
+}
+
+fn aligned(shift: Int) -> Bool {
+  shift >= -120 && shift <= 120
+}
+
+event { Withdraw }
+
+external Catalog {
+  send readonly locate(cut: String, file: String, timeout: Duration)
+    -> Found(Cue) | Missing | TimedOut lanes(english, french)
+}
+
+external Feed {
+  send attach(cut: String, english: String, french: String, shift: Int,
+              safe_until: Instant, timeout: Duration)
+    -> Published(String) | Refused | TimedOut | UncertainCrash | Expired
+}
+
+states v1 {
+  Checking(Check)
+  Queued
+  terminal Live(String)
+  terminal Held
+  terminal Withdrawn
+  terminal Audit
+}
+
+machine Captions(cut: String, english: String, french: String) uses Catalog, Feed {
+  init() => {
+    if english == french { enter Held }
+    else {
+      send Catalog.locate.english(cut, english, timeout: 8s)
+      send Catalog.locate.french(cut, french, timeout: 8s)
+      enter Checking(Check { deadline: now + 12s, other: None })
+    }
+  }
+
+  state Checking(w) after 12s => Cutoff {
+    on Withdraw => { enter Withdrawn }
+    on Cutoff => { enter Held }
+    on Catalog.locate.english::{Missing | TimedOut} => { enter Held }
+    on Catalog.locate.french::{Missing | TimedOut} => { enter Held }
+
+    on Catalog.locate.english::Found(en) => {
+      if now >= w.deadline || !matches(en, cut, english) { enter Held }
+      else {
+        match w.other {
+          None => { stay Checking(w with { other: Some(en.at) }) }
+          Some(frAt) => {
+            let shift = en.at - frAt
+            if aligned(shift) {
+              send Feed.attach(cut, english, french, shift, safe_until: w.deadline, timeout: 4s)
+              enter Queued
+            } else { enter Held }
+          }
+        }
+      }
+    }
+
+    on Catalog.locate.french::Found(fr) => {
+      if now >= w.deadline || !matches(fr, cut, french) { enter Held }
+      else {
+        match w.other {
+          None => { stay Checking(w with { other: Some(fr.at) }) }
+          Some(enAt) => {
+            let shift = enAt - fr.at
+            if aligned(shift) {
+              send Feed.attach(cut, english, french, shift, safe_until: w.deadline, timeout: 4s)
+              enter Queued
+            } else { enter Held }
+          }
+        }
+      }
+    }
+  }
+
+  state Queued {
+    ignore Withdraw
+    on Feed.attach::Published(receipt) => { enter Live(receipt) }
+    on Feed.attach::{Refused | Expired} => { enter Held }
+    on Feed.attach::{TimedOut | UncertainCrash} => { enter Audit }
+  }
+}
+
+view v1 -> String {
+  Checking => "checking"
+  Queued => "queued"
+  Live(receipt) => "live " + receipt
+  Held => "held"
+  Withdrawn => "withdrawn"
+  Audit => "audit"
+}

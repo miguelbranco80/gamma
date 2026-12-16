@@ -1,0 +1,110 @@
+module Pickup
+version 1
+
+type Slot { parcel: String, station: String, bay: String, lease: String }
+type Offer { slot: Slot, deadline: Instant }
+type Proof { slot: Slot, slip: String }
+type Display { label: String, detail: String }
+
+fn confirms(slot: Slot, proof: Proof) -> Bool {
+  proof.slot == slot && proof.slip != ""
+}
+
+event {
+  Scan { bay: String }
+  Cancel
+}
+
+external Directory {
+  send readonly locate(parcel: String, station: String, timeout: Duration)
+    -> Assigned(Slot) | Missing | TimedOut
+}
+
+external Locker {
+  send release(slot: Slot, timeout: Duration, safe_until: Instant)
+    -> Released(Proof) | Refused | TimedOut | UncertainCrash | Expired
+  send readonly history(slot: Slot, timeout: Duration)
+    -> Found(Proof) | Absent | TimedOut
+}
+
+states v1 {
+  Finding
+  Offered(Offer)
+  Releasing(Slot)
+  Tracing(Slot)
+  terminal Cancelled
+  terminal Lapsed
+  terminal Unavailable
+  terminal Refer
+  terminal Opened(String)
+}
+
+machine Pickup(parcel: String, station: String) uses Directory, Locker {
+  init() => {
+    send Directory.locate(parcel, station, timeout: 3s)
+    enter Finding
+  }
+
+  state Finding {
+    ignore Scan
+    on Cancel => { enter Cancelled }
+    on Directory.locate::Missing => { enter Unavailable }
+    on Directory.locate::TimedOut => { enter Refer }
+    on Directory.locate::Assigned(slot) => {
+      if slot.parcel == parcel && slot.station == station && slot.bay != "" && slot.lease != "" {
+        enter Offered(Offer { slot: slot, deadline: now + 60s })
+      } else { enter Refer }
+    }
+  }
+
+  state Offered(offer) after 60s => Elapsed {
+    on Cancel => { enter Cancelled }
+    on Elapsed => { enter Lapsed }
+    on Scan(scan) => {
+      if now >= offer.deadline { enter Lapsed }
+      else {
+        if scan.bay != offer.slot.bay { stay Offered(offer) }
+        else {
+          send Locker.release(offer.slot, timeout: 4s, safe_until: offer.deadline)
+          enter Releasing(offer.slot)
+        }
+      }
+    }
+  }
+
+  state Releasing(slot) {
+    ignore Scan
+    ignore Cancel
+    on Locker.release::Released(proof) => {
+      if confirms(slot, proof) { enter Opened(proof.slip) }
+      else { enter Refer }
+    }
+    on Locker.release::Refused => { enter Unavailable }
+    on Locker.release::Expired => { enter Lapsed }
+    on Locker.release::{TimedOut | UncertainCrash} => {
+      send Locker.history(slot, timeout: 3s)
+      enter Tracing(slot)
+    }
+  }
+
+  state Tracing(slot) {
+    ignore Scan
+    ignore Cancel
+    on Locker.history::Found(proof) => {
+      if confirms(slot, proof) { enter Opened(proof.slip) }
+      else { enter Refer }
+    }
+    on Locker.history::{Absent | TimedOut} => { enter Refer }
+  }
+}
+
+view v1 -> Display {
+  Finding => Display { label: "Locating", detail: "" }
+  Offered(offer) => Display { label: "Scan", detail: offer.slot.bay }
+  Releasing | Tracing => Display { label: "Working", detail: "" }
+  Cancelled => Display { label: "Cancelled", detail: "" }
+  Lapsed => Display { label: "Expired", detail: "" }
+  Unavailable => Display { label: "Unavailable", detail: "" }
+  Refer => Display { label: "Ask staff", detail: "" }
+  Opened(slip) => Display { label: "Opened", detail: slip }
+}

@@ -121,6 +121,8 @@ Run `GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/review-corpus.mjs "$sc
 
 ## Independent cases
 
+[Pickup and podcast publishing](../auto-holdout/field/README.md) added 32 fresh sources. All 18 faulty variants passed through single-file review as `ANALYZED` at `fd6595e`. The two-file review found 16 concrete differences on the faulty variants and proved none of the eight intended refactors.
+
 A second author prepared six applications with 40 inputs and 134 executed schedules, five with changes in the adapter. Of 38 runnable sources, 17 are controls or intentional changes and 21 have an independently observed failure. Two more cases exercise the type checker. These counts and hashes were frozen before evaluating new checks. [The first results](../auto-holdout/README.md#first-run-at-852961c) preserve the original compiler's answers, including a false deadlock and ten stopped controls. In the [second run on the same programs](../auto-holdout/README.md#second-reading-at-c476f67) all four reported deadlocks replayed in SQLite and only one control still differed.
 
 [Two more applications](../auto-holdout/fresh/README.md) exposed six missed behavior changes in a second set of 25. [The rerun](../auto-holdout/fresh/README.md#second-reading-at-620c6b0) proved five rewrites and found all eighteen differences after adding handler proofs and trying combinations of caller fields.
