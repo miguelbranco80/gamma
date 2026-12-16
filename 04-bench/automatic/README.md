@@ -41,6 +41,10 @@ The [sampler](../../compiler/bin/model/order-samples.mjs) proposes a prefix and 
 
 On 22 original and 22 stripped programs, each run compared 68 pairs across five programs. Order affected the scheduler, payout and Pi deadline. Five programs need a bound peer. The rest produced no eligible pair in the sample. The search tries up to 1,500 inputs, twelve preceding deliveries and 32 pairs per program. It excludes crash histories and simultaneous timeouts. [Controls](orders.test.mjs) cover a guard that rejects one path, private differences with an identical view, and an intentional race.
 
+Sometimes the first public difference takes another event. Run `node --test 04-bench/automatic/order-followup.test.mjs`. Two concurrent reads return. Whichever arrived first, both orders now display `waiting` with the same outstanding confirmation. The same third reply makes one answer `left` and the other `right`. [Other controls](order-followup.test.mjs) distinguish a later alarm and an identical caller input that triggers replay from two different deferred queues.
+
+For equal unfinished observations with different stored data, the sampler tries up to 16 follow-ups per program. It requires matching claimed requests and timer identities. It compares each fresh run with its original pair before applying the new input. The report keeps the immediate observation alongside the later change. In the stripped corpus 63 of the 68 comparisons differed immediately. The other five supplied no additional witness here.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.

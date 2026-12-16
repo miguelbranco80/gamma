@@ -302,3 +302,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 233. [The minimum score was four](2026-12-16-four-points.md) conditions inferred across decisions explain why a selection needs two high scores.
 234. [Twelve ordered, two reserved](2026-12-16-part-of-an-answer.md) a read of the reservation ID was hiding an unread quantity.
 235. [The empty space needed by an alarm](2026-12-16-deferred-archive.md) the independent archive reader now checks both kinds of queue entry.
+236. [The third reply](2026-12-16-the-third-reply.md) one further shared input can reveal an earlier ordering decision.

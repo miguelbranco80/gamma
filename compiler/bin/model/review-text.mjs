@@ -37,6 +37,7 @@ function printOrders(orders) {
   for (const d of orders.differences.toSorted((a, b) => rank(a) - rank(b)).slice(0, 3)) {
     const [a, b] = d.before.map(label);
     console.log("  Order matters at", duration(d.atMs), "in", d.state + " for", d.change.path);
+    if (d.followup) console.log("    Observations match after the pair. Both then receive", label(d.followup), "at", duration(d.followup.atMs));
     console.log("   ", a, "first gives", value(d.change.before), suffix(d.outcomes[0]));
     console.log("   ", b, "first gives", value(d.change.after), suffix(d.outcomes[1]));
   }

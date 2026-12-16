@@ -95,7 +95,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.
+- [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. After equal unfinished views [one common input](04-bench/automatic/order-followup.test.mjs) can distinguish two private choices. An unfinished difference can resolve itself later. Longer continuations, concurrent owners, local peers and crashes remain outside this search.
 
 - [ ] **Lookup identity after recovery.** [Direct comparisons](04-bench/automatic/lost-replies.test.mjs) can establish a common expression or show mismatched values across a restart. An intervening decision or several pending requests can obscure which action motivated a read. Only the recipient knows its actual key.
 
@@ -131,7 +131,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
 - [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
 - [x] **Losing the instant on a transition to another state (`e8cc64c`).** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.
-- [x] **Reading a deferred timer model.** A [valid four-place queue](04-bench/automatic/deferred-review.test.mjs) failed `gamma review` because the graph reader expected the ordinary two-place configuration. It now checks the additional capacity invariant and its queue declarations.
+- [x] **Reading a deferred timer model.** (`b9d9b00`) A [valid four-place queue](04-bench/automatic/deferred-review.test.mjs) failed `gamma review` because the graph reader expected the ordinary two-place configuration. It now checks the additional capacity invariant and its queue declarations.
 
 - [x] **Replaying a deferred timer** (`2f2c46e`). [Tests with SQLite and TLC](04-bench/deferred-timers.test.mjs) cover two fired timers interleaved with two callers. `E0817` reports a possible third queued firing with a trace. Older queues missing the original firing ID need manual reconciliation.
 
