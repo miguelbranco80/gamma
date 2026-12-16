@@ -190,6 +190,8 @@ export async function upgrade(compiler, files, settings = {}) {
     const check = spawnSync(compiler, ["compat", ...files, "--json"], { encoding: "utf8", timeout: 20000 });
     if (check.error) throw check.error;
     const compatible = JSON.parse(check.stdout);
+    requireThat(compatible.status !== "unverified",
+      "Saved protocol unverified. " + compatible.diagnostics[0]?.message);
     requireThat(check.status === 0 && compatible.status === "compatible",
       "Incompatible saved protocol. Run gamma compat before upgrade sampling.");
     requireThat(pair.every(p => !p.machine.local), "Live checkpoints with a local peer are unsupported");

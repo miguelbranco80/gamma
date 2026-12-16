@@ -1,6 +1,7 @@
 //! Conservative structural comparison of two real releases, before opening a
 //! database. Successful comparison says nothing about the *values* a handler
 //! computes. Keep behavior tests, model checking and admission guards separate.
+mod validators;
 use crate::ast::*;
 use crate::checker::{Checker, Diagnostic};
 use crate::json::string;
@@ -280,7 +281,11 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
             }
         }
     }
-    errors
+    if errors.is_empty() {
+        validators::check(a, b)
+    } else {
+        errors
+    }
 }
 
 fn checked(path: &str) -> Result<Program, Vec<Diagnostic>> {
@@ -313,6 +318,8 @@ pub fn run(previous: &str, args: &[String]) -> i32 {
             (
                 if errors.is_empty() {
                     "compatible"
+                } else if errors.iter().all(|e| e.code == "E0417") {
+                    "unverified"
                 } else {
                     "incompatible"
                 },
@@ -349,10 +356,10 @@ pub fn run(previous: &str, args: &[String]) -> i32 {
         }
         println!("{scope}");
     }
-    if status == "compatible" {
-        0
-    } else {
-        1
+    match status {
+        "compatible" => 0,
+        "unverified" => 2,
+        _ => 1,
     }
 }
 
