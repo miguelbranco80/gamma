@@ -322,3 +322,27 @@ test("review distinguishes three stops and never passes an unexplained model res
     assert.equal(Boolean(r.blocked), status === "unverified");
   }
 });
+
+test("one start queues a request and another enters the same state with no work", async t => {
+  const app = `module Wait version 1
+external Service { send readonly check(timeout: Duration) -> Ready | TimedOut }
+states v1 { Waiting terminal Done }
+machine Wait(run: Bool) uses Service {
+  init() => {
+    if run { send Service.check(timeout: 1s) enter Waiting }
+    else { enter Waiting }
+  }
+  state Waiting { on Service.check::{Ready | TimedOut} => enter Done }
+}`;
+  const { report, replay, file } = setup(t, app);
+  assert.equal(report.trace[0].action, "Init");
+  const found = await replay();
+  stopped(found, [["init", "Waiting", 0]]);
+  assert.equal(found.calls.length, 0);
+  // The original same-tag trace must no longer replay when every start
+  // has pending work, even if the state tag itself hasn't changed.
+  writeFileSync(file, app.replace("else { enter Waiting }", "else { send Service.check(timeout: 1s) enter Waiting }"));
+  const changed = await replay();
+  assert.equal(changed.status, "unreplayed");
+  assert.ok(changed.gaps.includes("remaining work"));
+});

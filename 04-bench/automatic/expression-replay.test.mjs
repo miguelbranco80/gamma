@@ -103,7 +103,7 @@ test("a safe rewrite and a stale proof cannot supply a failure", async t => {
   assert.match(stale.error,/changed/);
 });
 
-test("an initial branch can be tested even when no graph is available", async t => {
+test("test a rare initial branch directly, independently of the control graph", async t => {
   const { run } = setup(t);
   const narrow = `module Trial
 version 1

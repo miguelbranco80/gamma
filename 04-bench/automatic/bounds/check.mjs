@@ -8,7 +8,7 @@ import { certificates } from "./certificates.mjs";
 import { render } from "./render.mjs";
 
 const json = data => JSON.stringify(data, null, 2) + "\n";
-const pin = "3f9de33b315d5ba6becd6d3e7c1270a5b7a615eebf1dc4bdc3229fc6cdd6a13f";
+const pin = "c1a2501a68ebb067dcbc442f606b2be92f3897453f1fcfdf397a21217fa28a7f";
 const local = resolve(import.meta.dirname, "../../../tools/lean-4.22.0/bin/lean");
 const binary = process.env.LEAN ?? (existsSync(local) ? local : "lean");
 const lean = binary.includes("/") ? resolve(binary) : binary;

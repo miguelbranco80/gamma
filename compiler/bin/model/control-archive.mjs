@@ -45,18 +45,25 @@ function summary({ report: r, log, module }, limits) {
   assert.match(r.tlc, /^TLC2 Version /);
   assert.ok(lines.includes("Semantic processing of module " + module));
   assert.doesNotMatch(log, /Error:/);
-  assert.match(log, /^Finished computing initial states: 1 distinct state generated /m);
+  const init = one(lines.filter(s => s.startsWith("Finished computing initial states:")), "TLC initial summary");
+  const starts = /^Finished computing initial states: ([\d,]+) (?:distinct states? generated|states generated, with ([\d,]+) of them distinct) at /.exec(init);
+  assert.ok(starts, "invalid TLC initial summary");
+  const initialPaths = Number(starts[1].replaceAll(",", ""));
+  const initialStates = Number((starts[2] ?? starts[1]).replaceAll(",", ""));
+  assert.ok(initialStates > 0 && initialStates <= initialPaths && Number.isSafeInteger(initialPaths));
+  assert.equal(r.inputCoverage.initialPaths ?? 1, initialPaths, "initial paths");
+  assert.equal(r.inputCoverage.initialStates ?? 1, initialStates, "initial states");
   const done = one(lines.map((line, i) => line === "Model checking completed. No error has been found." ? i : -1)
     .filter(i => i >= 0), "successful TLC completion");
   const at = lines.findLastIndex(line => line.includes(" distinct states found"));
   const match = /^([\d,]+) states generated, ([\d,]+) distinct states found, 0 states left on queue\.$/.exec(lines[at]);
   assert.ok(at > done && match, "missing final TLC summary");
-  const states = Number(match[2].replaceAll(",", "")), edges = Number(match[1].replaceAll(",", "")) - 1;
+  const states = Number(match[2].replaceAll(",", "")), edges = Number(match[1].replaceAll(",", "")) - initialPaths;
   assert.ok(states >= 1 && states <= limits.states && edges >= 1 && edges <= limits.edges, "graph outside checker limits");
   assert.equal(r.distinctStates, states);
   assert.equal(r.inputCoverage.states, states);
   assert.equal(r.inputCoverage.edges, edges, "TLC edge count");
-  return { states, edges };
+  return { states, edges, initialPaths, initialStates };
 }
 
 function quotedSet(text) {
@@ -185,9 +192,17 @@ function model(input) {
     assert.match(line, /^  \\\/\s+\w+$/);
     return line.trim().split(/\s+/)[1];
   }), "Next action");
-  const actions = new Map([["Init", "Init"], ["TerminalStutter", "TerminalStutter"]]);
+  const cases = [...sections.keys()].filter(name => name.startsWith("InitialCase_"));
+  if (cases.length) {
+    assert.ok(cases.length >= 2);
+    assert.deepEqual(cases, cases.map((_, i) => "InitialCase_" + i), "initial case numbers");
+    assert.deepEqual(sections.get("Init"), cases.map(name => "  \\/ " + name), "initial alternatives");
+  }
+  const initialLabels = cases.length ? cases : ["Init"];
+  const actions = new Map(initialLabels.map(label => [label, "Init"]));
+  actions.set("TerminalStutter", "TerminalStutter");
   const names = new Set(labels);
-  assert.ok(names.has("TerminalStutter") && !names.has("Init"));
+  assert.ok(names.has("TerminalStutter") && !names.has("Init") && !cases.some(c => names.has(c)));
   for (const line of sections.get("StepForEvent(ev)")) {
     if (/^\s*(?:\[\] OTHER -> )?FALSE$/.test(line)) continue;
     const row = /^\s*(?:CASE|\[\]) ev = "([@\w.:]+)" -> (.+)$/.exec(line);
@@ -200,8 +215,9 @@ function model(input) {
     }
   }
   const steps = new Map(), selected = new Set();
-  for (const label of ["Init", ...labels]) {
-    const init = label === "Init", body = sections.get(label);
+  const roots = new Map();
+  for (const label of [...initialLabels, ...labels]) {
+    const init = !names.has(label), body = sections.get(label);
     assert.ok(body && actions.has(label), "action missing from the generated relation " + label);
     const conditions = body.map(s => s.trim().replace(/^\/\\ /, ""));
     const unchanged = conditions.flatMap(s => {
@@ -225,6 +241,17 @@ function model(input) {
       if (line.includes("outbox'")) assert.match(line, /^outbox' = [^']+$/, "unknown outbox assignment in " + label);
     }
     const update = assignment(value("outbox"), multi, domain);
+    if (init) {
+      assert.equal(conditions.length, vars.length, "unexpected initial constraint");
+      assert.ok(!update.keep, "initial outbox cannot refer to a prior snapshot");
+      const fields = new Map(vars.map(key => [key, value(key)]));
+      for (const [key, text] of fields) {
+        if (key.startsWith("num_") && text === "Unknown_" + key.slice(4))
+          fields.set(key, get(new RegExp("^" + text + " == (\\d+)$", "gm")));
+      }
+      const key = snapshot(vars, fields, update.sends);
+      roots.set(key, roots.has(key) ? null : label);
+    }
     const event = actions.get(label);
     const reply = event.includes("::") ? event.split("::")[0] : null;
     if (reply) assert.ok(conditions.includes(multi ? '"' + reply + '" \\in outbox' : 'outbox = "' + reply + '"'),
@@ -241,18 +268,27 @@ function model(input) {
       selected.add(event);
       replyInput = { field: marker[1], value: marker[2] === "true" };
     } else assert.equal(annotations.length, 0, "unexpected reply input on " + label);
-    steps.set(label, { label, event, from, next: next?.slice(1, -1), reply, replyInput, ...update });
+    steps.set(label, { label, event, init, from, next: next?.slice(1, -1), reply, replyInput, ...update });
   }
   assert.equal(selected.size, inputs.size, "unused reply input");
   const callers = new Set(quotedSet(get(/^GlobalEvents == (.+)$/gm)));
-  return { vars, tags, terminal, steps, multi, domain, checkQueue: inbox(input, callers, sections, steps) };
+  return { vars, tags, terminal, steps, multi, domain, checkQueue: inbox(input, callers, sections, steps),
+    roots, paths: initialLabels.length };
+}
+
+// Compare every initial column. Only outbox set order and the numeric
+// unknown abbreviation may differ between generated predicates and DOT.
+function snapshot(vars, fields, sends) {
+  return JSON.stringify(vars.map(k => k === "outbox" ? sorted(sends) : fields.get(k)));
 }
 
 // Fingerprints are signed 64-bit integers. Number would silently merge some.
 // Read the raw DOT lines, preserving parallel labels on the same endpoints.
 export function graph(input, limits) {
   const counts = summary(input, limits);
-  const { vars, tags, terminal, steps, multi, domain, checkQueue } = model(input);
+  const { vars, tags, terminal, steps, multi, domain, checkQueue, roots, paths } = model(input);
+  assert.equal(paths, counts.initialPaths, "TLA+ initial paths");
+  assert.equal(roots.size, counts.initialStates, "TLA+ initial states");
   const nodes = new Map(), arcs = [], initial = [], stutters = [];
   assert.ok(input.dot.startsWith("strict digraph DiskGraph {\n") && input.dot.trimEnd().endsWith("}"));
   for (const line of input.dot.trim().split("\n")) {
@@ -267,7 +303,6 @@ export function graph(input, limits) {
     }
     const [, fp, raw, suffix] = node;
     assert.ok(fp.length <= 20 && String(BigInt.asIntN(64, BigInt(fp))) === fp && !nodes.has(fp), "invalid fingerprint " + fp);
-    if (suffix === ",style = filled") initial.push(fp);
     if (suffix?.startsWith(",tooltip=")) assert.equal(suffix.slice(9), raw);
     const fields = new Map();
     for (const item of JSON.parse(raw).split("\n")) {
@@ -295,6 +330,11 @@ export function graph(input, limits) {
       assert.match(value, /^[012]$/);
       if (value !== "2") bits[name.slice(4)] = value === "1";
     }
+    if (suffix === ",style = filled") {
+      const key = snapshot(vars, fields, pending);
+      initial.push({ fp, label: roots.get(key) });
+      assert.ok(roots.delete(key), "unexpected initial state or initial outbox");
+    }
     nodes.set(fp, { fp, tag, pending, replay: replay === "TRUE", deferred, bits });
   }
   assert.equal(nodes.size, counts.states, "DOT state count");
@@ -302,14 +342,15 @@ export function graph(input, limits) {
   assert.ok(stutters.every(fp => nodes.has(fp)));
   const vertices = [...nodes.values()].sort((a, b) => BigInt(a.fp) < BigInt(b.fp) ? -1 : 1);
   const index = new Map(vertices.map((v, i) => [v.fp, i]));
-  const start = index.get(one(initial, "initial vertex"));
-  const first = steps.get("Init");
-  assert.equal(first.next, vertices[start].tag);
-  assert.deepEqual(sorted(first.sends), vertices[start].pending, "wrong initial outbox");
+  assert.equal(roots.size, 0, "missing initial state");
+  const starts = initial.map(({ fp, label }) => {
+    const at = index.get(fp);
+    return { at, sends: vertices[at].pending, label: initial.length === 1 ? "Init" : label ?? "Init_" + at };
+  }).sort((a, b) => a.at - b.at);
   const outgoing = vertices.map(() => new Map());
   const edges = arcs.map(([a, b, label], id) => {
     const src = index.get(a), dst = index.get(b), step = steps.get(label);
-    assert.ok(step && label !== "Init" && vertices[src] && vertices[dst], "unknown edge " + label);
+    assert.ok(step && !step.init && vertices[src] && vertices[dst], "unknown edge " + label);
     const before = vertices[src], after = vertices[dst];
     if (step.from) assert.equal(step.from, before.tag, label);
     if (label === "TerminalStutter") assert.ok(src === dst && terminal.includes(before.tag));
@@ -323,7 +364,7 @@ export function graph(input, limits) {
     outgoing[src].set(label, id);
     return { src, dst, label, event: step.event, sends: step.sends, replyInput: step.replyInput };
   });
-  const reached = new Set([start]);
+  const reached = new Set(starts.map(s => s.at));
   for (const s of reached) {
     assert.ok(outgoing[s].size, "incomplete graph at " + s);
     const inputs = new Map();
@@ -341,5 +382,5 @@ export function graph(input, limits) {
   const replies = sorted(new Set([...steps.values()].filter(s => s.reply).map(s => s.event)));
   assert.ok(operations.length <= limits.operations && edges.length * operations.length <= limits.edgeChecks,
     "request certificates outside checker limits");
-  return { start, initial: first.sends, operations, replies, vertices, outgoing, edges };
+  return { starts, operations, replies, vertices, outgoing, edges };
 }

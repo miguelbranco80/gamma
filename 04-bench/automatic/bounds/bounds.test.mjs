@@ -254,3 +254,124 @@ contract {
   assert.equal(bad.status, "counterexample");
   assert.equal(bad.claims.find(r => r.status === "violated").name, "Inv_bound");
 });
+
+test("a bound must cover ALL starts, even two batches of different sizes in the same state", async t => {
+  const program = batches.replace("machine Batches uses", "machine Batches(small: Bool) uses")
+    .replace("init() => {", `init() => {
+    if small { send Catalog.exists("one", timeout: 1s) enter First } else {`)
+    .replace("enter First\n", "enter First\n    }\n");
+  const { input, result, reject, kernel, dir, archive } = fixture(t, program);
+  assert.deepEqual(result.axioms, []);
+  assert.equal(result.requests[0].maxSends, 5);
+  const g = graph(input);
+  assert.equal(g.starts.length, 2);
+  assert.deepEqual(g.starts.map(s => s.sends.length).sort(), [1, 3]);
+  const narrow = g.starts.find(s => s.sends.length === 1);
+  const wide = g.starts.find(s => s.sends.length === 3);
+  const [req] = input.report.automatic.requests;
+  assert.equal(req.witness.trace[0].action, wide.label);
+  assert.equal(req.issueCounts[wide.label], 3);
+  assert.equal(req.issueCounts[narrow.label], 1);
+  assert.equal(req.remaining[wide.at], 2);
+  // The narrow batch alone is reachable from the wide one on two
+  // timeouts. Losing its initial marker leaves every node reachable.
+  reject(a => a.dot = a.dot.replace(/,style = filled\]/g, "];"), /missing initial state/);
+  reject(a => a.tla = a.tla.replace("\\/ InitialCase_1", "\\/ InitialCase_0"), /initial alternatives/);
+  reject(a => a.tla = a.tla.replace('outbox = {"Catalog.exists"}', "outbox = {}"), /initial state/);
+  reject(a => a.report.inputCoverage.initialPaths = 1, /initial paths/);
+  reject(a => a.log = a.log.replace("2 distinct states generated", "1 distinct state generated"), /initial paths/);
+  reject((_, [b]) => b.witness.trace[0].action = "Init", /invalid initial action/);
+  // All local rank inequalities, the smaller witness and every other
+  // check still hold. Only the *other* initial budget rules this out.
+  reject((_, [b]) => { b.witness.trace[0].action = narrow.label; b.maxSends = 3; }, /initial count exceeds/);
+  // Bypass JS. Every added start needs its own budget and the attaining
+  // prefix must start at a real member of the exact list.
+  kernel(s => s.replace(/^def starts .+$/m, line => line.slice(0, -1) + ", (0, [0,0,0,0,0,0])]"),
+    /decide[\s\S]*is false/);
+  kernel(s => s.replace(/selected \(es := starts\) \d+ rfl/, "selected (es := starts) 999 rfl"),
+    /type mismatch[\s\S]*pick starts 999/i);
+
+  const file = join(dir, "input.gamma");
+  const { crosscheck } = await import("../../../compiler/bin/model/crosscheck.mjs");
+  const observed = await crosscheck(gamma, file, archive);
+  assert.equal(observed.status, "sampled", JSON.stringify(observed.disagreement));
+  assert.ok(observed.explored.starts >= 2);
+  const { compile } = await import("../../../compiler/bin/model/load.mjs");
+  const { SqliteGammaStore } = await import("@gamma/runtime");
+  const { bindings: { batchesMachine: m } } = await compile(gamma, file);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => 0 });
+  t.after(() => db.close());
+  for (const small of [true, false]) {
+    const id = String(small);
+    db.createInstance(m, id, { small });
+    const pending = () => db.claimPendingOutbox(id, 0, m.protocol.command);
+    const first = pending();
+    assert.equal(first.length, small ? 1 : 3);
+    const { attemptId, claimGen } = first[0];
+    db.dispatchEvent(m, id, { kind: "Catalog.exists::Found", attemptId, claimGen });
+    assert.equal(pending().length, 2);
+  }
+  // A different program starts with two requests. This snapshot does
+  // exist later in the right graph. It must fail on creation itself.
+  writeFileSync(file, program.replace('send Catalog.exists("three", timeout: 1s)', ""));
+  const changed = await crosscheck(gamma, file, archive);
+  assert.equal(changed.status, "disagreement", changed.error);
+  assert.equal(changed.disagreement.trace.length, 1);
+  assert.equal(changed.disagreement.replayed, true);
+
+  const policy = `
+contract {
+  invariant total: always (sent(Catalog.exists) <= 5)
+  witness one: sent(Catalog.exists) == 1
+  witness three: sent(Catalog.exists) == 3
+  witness five: sent(Catalog.exists) == 5
+}`;
+  writeFileSync(file, program + policy);
+  const good = JSON.parse(run(gamma, ["verify", file, "--json"]));
+  assert.equal(good.status, "bounded");
+  assert.deepEqual(good.witnesses.map(w => w.trace.length), [1,1,2]);
+  writeFileSync(file, program + policy.replace("<= 5", "<= 4"));
+  const bad = JSON.parse(run(gamma, ["verify", file, "--json"], 1));
+  assert.equal(bad.status, "counterexample");
+  assert.equal(bad.trace[1].state, "Second");
+});
+
+test("a loop and reissue after loss are reachable only from the second startup path", t => {
+  const program = source.replace("machine Relay()", "machine Relay(sendIt: Bool)")
+    .replace("init() => {", "init() => { if sendIt { enter Finished } else {")
+    .replace("enter Sending }", "enter Sending } }")
+    .replace("send Sink.inspect(timeout: 1s) enter Checking", "send Sink.put(timeout: 1s) enter Sending");
+  const { input, result } = fixture(t, program);
+  assert.deepEqual(result.axioms, []);
+  const put = input.report.automatic.requests.find(r => r.operation === "Sink.put");
+  assert.equal(put.maxSends, null);
+  assert.equal(put.witness.trace[0].state, "Sending");
+  assert.equal(put.reissueAfterLoss.trace[0].state, "Sending");
+  assert.equal(put.reissueAfterLoss.trace.length, 2);
+});
+
+
+test("the largest initial batch need not have the largest total, and merged roots have no exact branch", t => {
+  const body = `send Catalog.exists("first", timeout: 1s) enter First`;
+  const program = batches.replace("machine Batches uses", "machine Batches(large: Bool, other: Bool) uses")
+    .replace("init() => {", "init() => { if large {")
+    .replace("enter First\n", "enter Second } else { if other { " + body + " } else { " + body + " } }\n")
+    .replace("enter Second\n", `send Catalog.exists("six", timeout: 1s)
+      send Catalog.exists("seven", timeout: 1s)
+      enter Second
+`);
+  const { input, result } = fixture(t, program);
+  assert.equal(input.report.inputCoverage.initialPaths, 3);
+  const g = graph(input);
+  assert.equal(g.starts.length, 2);
+  const direct = g.starts.find(s => s.sends.length === 3);
+  const indirect = g.starts.find(s => s.sends.length === 1);
+  assert.equal(direct.label, "InitialCase_0");
+  assert.equal(indirect.label, "Init_" + indirect.at);
+  const [row] = input.report.automatic.requests;
+  assert.equal(row.witness.trace[0].action, indirect.label);
+  assert.equal(row.remaining[direct.at], 0);
+  assert.equal(row.remaining[indirect.at], 4);
+  assert.equal(result.requests[0].maxSends, 5);
+  assert.deepEqual(result.axioms, []);
+});

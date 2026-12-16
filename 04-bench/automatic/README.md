@@ -109,6 +109,12 @@ The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output 
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
 
+## What if startup has two answers?
+
+Run `node --test 04-bench/automatic/initial.test.mjs 04-bench/automatic/bounds/bounds.test.mjs` with TLC and Lean available. The [startup cases](initial.test.mjs) admit several committed snapshots before the first external event. One program can start in `Open(true)` or `Open(false)`. A single `Go` loses only on the second path. Another has two paths to one initial snapshot. Losing the second path there would incorrectly certify a retry deadline.
+
+Each bound in the [Lean checks](bounds/README.md) must cover every possible start, including the requests already queued at creation. A model trace with more than one distinct start identifies its predicate when unique (`InitialCase_0` and so on), or the merged snapshot in fingerprint order (`Init_` with its index). Ordinary TLC counterexamples and witnesses still begin with `Init`. The archive checks the full starting state. Open data conditions can admit extra cases, so model reachability alone cannot supply the real inputs.
+
 ## Can the model follow the real program?
 
 Run `node --test 04-bench/automatic/crosscheck.test.mjs` from the root. The [execution check](../../compiler/bin/model/crosscheck.mjs) reads the labelled TLC graph and the generated TLA+ actions, compiles the source, generates type-checked inputs and compares actual decisions with every remaining possible path. It checks order, state tags, newly queued operations, pending routes and the deferred FIFO. Clock advancement between decisions is allowed. Resetting to any vertex with the right state name would hide errors. A mismatch has to replay on a fresh build without the value probe.

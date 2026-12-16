@@ -9,10 +9,17 @@ export function controlArchive(report, dot, log) {
   const { states, success } = tlcSummary(log, 0);
   const summary = log.split(/\r?\n/).findLast(l => l.includes(" distinct states found"));
   const generated = Number(summary?.split(" ")[0].replaceAll(",", ""));
+  const init = [...log.matchAll(/^Finished computing initial states: ([\d,]+) (?:distinct states? generated|states generated, with ([\d,]+) of them distinct) at /gm)];
+  if (init.length !== 1) return false;
+  const paths = Number(init[0][1].replaceAll(",", ""));
+  const roots = Number((init[0][2] ?? init[0][1]).replaceAll(",", ""));
   return success && states === report.distinctStates && report.inputCoverage?.states === states &&
-    report.inputCoverage.edges === generated - 1 &&
+    Number.isSafeInteger(paths) && roots >= 1 && roots <= paths && roots <= states &&
+    (report.inputCoverage.initialPaths ?? 1) === paths && (report.inputCoverage.initialStates ?? 1) === roots &&
+    (dot.match(/^-?\d+ \[label=".*",style = filled\]$/gm) ?? []).length === roots &&
+    report.inputCoverage.edges === generated - paths &&
     (dot.match(/^-?\d+ \[label="/gm) ?? []).length === states &&
-    (dot.match(/^-?\d+ -> -?\d+ \[label="/gm) ?? []).length === generated - 1;
+    (dot.match(/^-?\d+ -> -?\d+ \[label="/gm) ?? []).length === generated - paths;
 }
 
 export function modelCoverage({ name, file, required, rules = {}, fair = [] }, report) {

@@ -126,15 +126,25 @@ test("temporal attribution also works with a TLC release that omits names", t =>
   assert.ok(report.trace.some(s => s.state === "Draining"));
 });
 
+test("two startup paths to an identical projection preserve every Drain claim", t => {
+  const { verify } = fixture(t);
+  const init = "enter Checking { job: job }";
+  const result = verify(source.replace(init, 'if id == "" { ' + init + " } else { " + init + " }"));
+  assert.equal(result.status, "bounded", JSON.stringify(result.diagnostics));
+  assert.equal(result.inputCoverage.initialPaths, 2);
+  assert.equal(result.inputCoverage.initialStates, 1);
+  assert.equal(result.inputCoverage.openGuards.length, 1);
+  assert.equal(result.claims.length, 3);
+  assert.ok(result.claims.every(c => c.status === "bounded"));
+});
+
 test("static errors, unmodeled decisions, missing claims and missing tools never pass", t => {
   const { verify, out } = fixture(t);
   const send = "send Compliance.cancel(s.job.id, timeout: 5s)";
-  const init = "enter Checking { job: job }";
   for (const [code, expected, status] of [
     ["module Broken version", "E0001", "invalid"],
     [source.replace(/enter Draining \{[^\n]+/, "enter Rejected(why)"), "E0204", "invalid"],
     [source.replace("ToRejected(why)", 'if why == "" { ToCancelled } else { ToRejected(why) }'), "E0802", "unverified"],
-    [source.replace(init, 'if id == "" { ' + init + " } else { " + init + " }"), "E0803", "unverified"],
     [source.replace(send, send + "\n      " + send), "E0804", "unverified"],
     [source.slice(0, source.indexOf("contract {")), "E0805", "unverified"],
   ]) {

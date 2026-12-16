@@ -186,18 +186,23 @@ pub(super) struct Node<'a> {
 
 #[derive(Debug)]
 pub(super) struct Graph<'a> {
-    pub initial: i64,
+    pub initial: BTreeSet<i64>,
     pub nodes: BTreeMap<i64, Node<'a>>,
     pub edges: usize,
 }
 
-pub(super) fn parse(raw: &str, distinct: usize, generated: usize) -> Option<Graph<'_>> {
+pub(super) fn parse(
+    raw: &str,
+    distinct: usize,
+    generated: usize,
+    starts: usize,
+) -> Option<Graph<'_>> {
     if !raw.starts_with("strict digraph DiskGraph {") || !raw.trim_end().ends_with('}') {
         return None;
     }
     let mut nodes: BTreeMap<i64, Node<'_>> = BTreeMap::new();
-    let mut initial = None;
-    let mut edges = 0;
+    let mut initial = BTreeSet::new();
+    let mut edges = 0usize;
     for line in raw.lines().map(str::trim) {
         // TLC 2.19 sometimes also dumps the implicit stuttering step
         // for temporal checks. It has no input and is not a Next edge.
@@ -225,7 +230,7 @@ pub(super) fn parse(raw: &str, distinct: usize, generated: usize) -> Option<Grap
         } else {
             let id = ids.parse().ok()?;
             let body = if let Some(text) = label.strip_suffix("\",style = filled]") {
-                if initial.replace(id).is_some() {
+                if !initial.insert(id) {
                     return None;
                 }
                 text
@@ -243,13 +248,17 @@ pub(super) fn parse(raw: &str, distinct: usize, generated: usize) -> Option<Grap
             }
         }
     }
-    let initial = initial?;
-    // A single initialization, no symmetry or state/transition constraints.
-    if nodes.len() != distinct || edges + 1 != generated {
+    // TLC generates one state per disjunct, but fills a single DOT node
+    // when two assignments coincide. No symmetry or extra constraints.
+    if initial.is_empty()
+        || initial.len() > starts
+        || nodes.len() != distinct
+        || edges.checked_add(starts)? != generated
+    {
         return None;
     }
     let mut reached = BTreeSet::new();
-    let mut todo = vec![initial];
+    let mut todo: Vec<_> = initial.iter().copied().collect();
     while let Some(id) = todo.pop() {
         if reached.insert(id) {
             todo.extend(nodes.get(&id)?.steps.values().copied());

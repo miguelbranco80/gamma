@@ -170,7 +170,7 @@ pub(super) fn analyze(
             components
                 .bound(g, |label| usize::from(labels.contains(label)))
                 .0
-                .map(|v| v[g.initial])
+                .and_then(|v| g.initial.keys().map(|&i| v[i]).max())
         };
         for event in events {
             let mut handled = Tags::new();

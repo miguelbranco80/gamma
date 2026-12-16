@@ -88,8 +88,17 @@ impl Observation {
             operation,
             ..Self::default()
         };
-        let init = m.routes.iter().find(|r| r.from.is_none()).unwrap();
-        let mut queue = VecDeque::from([(g.initial, result.step(&None, init))]);
+        let indices: BTreeMap<_, _> = c
+            .graph
+            .nodes
+            .keys()
+            .enumerate()
+            .map(|(i, &k)| (k, i))
+            .collect();
+        let mut queue = VecDeque::new();
+        for &(id, init) in &c.starts {
+            queue.push_back((indices[&id], result.step(&None, init)));
+        }
         let mut fresh = BTreeSet::new();
         let mut issued = BTreeMap::<usize, Copies>::new();
         while let Some((id, mut history)) = queue.pop_front() {

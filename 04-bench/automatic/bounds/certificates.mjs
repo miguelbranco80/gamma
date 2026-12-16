@@ -12,8 +12,10 @@ function path(g, witness, op) {
   const { trace, tags } = witness;
   assert.ok(Array.isArray(trace) && trace.length && trace.length <= 2 * g.vertices.length + 1, "witness length");
   assert.deepEqual(tags, [...new Set(trace.map(t => t.state))].sort(), "witness tags");
-  const steps = [{ at: g.start, count: occurrences(g.initial, op) }];
-  assert.deepEqual(trace[0], { state: g.vertices[g.start].tag, action: "Init", event: "Init", line: null });
+  const root = g.starts.find(s => s.label === trace[0].action);
+  assert.ok(root, "invalid initial action");
+  const steps = [{ at: root.at, count: occurrences(root.sends, op) }];
+  assert.deepEqual(trace[0], { state: g.vertices[root.at].tag, action: root.label, event: "Init", line: null });
   for (const { state, action, event, line } of trace.slice(1)) {
     const { at, count } = steps.at(-1);
     const id = g.outgoing[at].get(action), edge = g.edges[id];
@@ -32,7 +34,9 @@ function finite(g, { operation: op, remaining: r, maxSends, witness }, steps) {
   assert.ok(natural(maxSends) && maxSends <= steps[0].count + cap, "invalid finite maximum");
   assert.ok(Array.isArray(r) && r.length === g.vertices.length &&
     r.every(n => natural(n) && n <= cap), "bad remaining table for " + op);
-  assert.equal(steps[0].count + r[g.start], maxSends, "initial count and rank for " + op);
+  assert.equal(steps[0].count + r[steps[0].at], maxSends, "initial count and rank for " + op);
+  for (const root of g.starts)
+    assert.ok(occurrences(root.sends, op) + r[root.at] <= maxSends, "initial count exceeds maximum for " + op);
   assert.equal(steps.at(-1).count, maxSends, "witness does not attain the maximum for " + op);
   const parents = g.vertices.map(() => []);
   for (const e of g.edges) {
@@ -73,7 +77,8 @@ export function certificates(g, { automatic }) {
     assert.equal(row.method, lane ? service + "." + method : undefined, "adapter method for " + op);
     assert.ok(["local", "read", "write"].includes(kind));
     const weights = new Map(g.edges.filter(e => cost(e, op)).map(e => [e.label, cost(e, op)]));
-    if (g.initial.includes(op)) weights.set("Init", occurrences(g.initial, op));
+    for (const root of g.starts)
+      if (root.sends.includes(op)) weights.set(root.label, occurrences(root.sends, op));
     const named = new Set(weights.keys());
     assert.deepEqual(issueActions, [...named].sort(), "TLA+ issue actions for " + op);
     // Older archives had unit weights and no concurrent copies.

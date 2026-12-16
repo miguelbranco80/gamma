@@ -75,10 +75,15 @@ impl Components {
         }
         // Only follow tight edges. Stopping at remaining=0 gives a shortest
         // witness achieving the upper bound, even through zero-cost cycles.
-        let mut path = g.example(g.initial, None);
+        let root = *g
+            .initial
+            .keys()
+            .max_by_key(|&&i| remaining[i] + issues(&g.initial[&i]))
+            .unwrap();
+        let mut path = g.example(root, None);
         g.extend_trace(
             &mut path.trace,
-            g.initial,
+            root,
             |u| remaining[u] == 0,
             |s, e| remaining[s] == issues(e.label) + remaining[e.to],
         );
@@ -91,7 +96,7 @@ impl Components {
 // lookups, timers, cancellations or a fresh round of caller input.
 fn reissue(g: &Graph, op: &str, sends: &BTreeMap<String, usize>) -> Option<Example> {
     let n = g.steps.len();
-    let mut todo = VecDeque::from([g.initial]);
+    let mut todo = VecDeque::from_iter(g.initial.keys().copied());
     let mut parents = vec![None; 2 * n];
     while let Some(u) = todo.pop_front() {
         let s = u % n;
@@ -100,15 +105,17 @@ fn reissue(g: &Graph, op: &str, sends: &BTreeMap<String, usize>) -> Option<Examp
                 || matches!(e.event.split_once("::"),
                 Some((name, "TimedOut" | "UncertainCrash")) if name == op);
             if lost && sends.contains_key(e.label) {
-                let mut path = g.example(g.initial, None);
-                for (a, b) in Graph::path(u, &parents) {
+                let prefix = Graph::path(u, &parents);
+                let root = prefix.first().map_or(u, |e| e.0) % n;
+                let mut path = g.example(root, None);
+                for (a, b) in prefix {
                     path.trace.push(g.point(a % n, b));
                 }
                 path.trace.push(g.point(s, i));
                 return Some(path);
             }
             let v = e.to + if lost { n } else { 0 };
-            if v != g.initial && parents[v].is_none() {
+            if !g.initial.contains_key(&v) && parents[v].is_none() {
                 parents[v] = Some((u, i));
                 todo.push_back(v);
             }
@@ -120,7 +127,6 @@ fn reissue(g: &Graph, op: &str, sends: &BTreeMap<String, usize>) -> Option<Examp
 pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) -> Vec<Bound> {
     let mut results = vec![];
     let components = Components::new(g);
-    let init = &m.routes.iter().find(|r| r.from.is_none()).unwrap().sends;
     for ext in &p.externals {
         for item in &ext.ops {
             let ExternalOp::Send {
@@ -145,13 +151,20 @@ pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) 
                 .map(|(label, r)| (label.to_string(), count(&r.sends)))
                 .filter(|(_, n)| *n > 0)
                 .collect();
-            if init.contains(&operation) {
-                issues.insert("Init".into(), count(init));
+            for (&i, label) in &g.initial {
+                let n = count(&g.states[i].pending);
+                if n > 0 {
+                    issues.insert(label.clone(), n);
+                }
             }
-            let (remaining, witness) = components.bound(g, |label| {
-                issues.get(label).copied().unwrap_or(0)
+            let (remaining, witness) =
+                components.bound(g, |label| issues.get(label).copied().unwrap_or(0));
+            let maximum = remaining.as_ref().and_then(|v| {
+                g.initial
+                    .keys()
+                    .map(|&i| v[i] + count(&g.states[i].pending))
+                    .max()
             });
-            let maximum = remaining.as_ref().map(|v| v[g.initial] + count(init));
             let kind = if *local {
                 "local"
             } else if *readonly {
@@ -234,6 +247,50 @@ mod tests {
             }
             tested += 1;
             let parts = Components::new(&g);
+            // Add every nonempty subset of two more starts. The original
+            // start still reaches every vertex, but another can have a
+            // larger budget at creation or a different best continuation.
+            for extra in [vec![0], vec![2], vec![0, 2]] {
+                let starts = extra
+                    .into_iter()
+                    .chain([1])
+                    .map(|i| (i, format!("init{i}")))
+                    .collect();
+                let multi = Graph::with_starts(g.states.clone(), g.steps.clone(), starts);
+                let cost = |name: &str| match name {
+                    "init0" => 1,
+                    "init2" => 2,
+                    "issue" => 1,
+                    _ => 0,
+                };
+                let mut seen = [[false; 6]; 3];
+                let mut todo: Vec<_> = multi.initial.iter().map(|(&i, s)| (i, cost(s))).collect();
+                let mut high = 0;
+                while let Some((s, n)) = todo.pop() {
+                    if seen[s][n] {
+                        continue;
+                    }
+                    seen[s][n] = true;
+                    high = high.max(n);
+                    for edge in &multi.steps[s] {
+                        todo.push((edge.to, (n + cost(edge.label)).min(5)));
+                    }
+                }
+                let (rank, witness) = parts.bound(&multi, cost);
+                let first = &witness.trace[0];
+                let root: usize = first.tag.parse().unwrap();
+                assert_eq!(multi.initial[&root], first.label);
+                // At most two initial requests and two more on a simple
+                // path. Reaching five therefore implies a positive cycle.
+                assert_eq!(rank.is_none(), high == 5);
+                if let Some(rank) = rank {
+                    assert_eq!(rank[root] + cost(&first.label), high);
+                    assert_eq!(
+                        witness.trace.iter().map(|p| cost(&p.label)).sum::<usize>(),
+                        high
+                    );
+                }
+            }
             let (rank, path) = parts.bound(&g, |label| usize::from(labels.contains(label)));
             let (weighted, _) = parts.bound(&g, |label| if label == "issue" { 3 } else { 0 });
             assert_eq!(

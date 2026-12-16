@@ -266,11 +266,40 @@ impl Checked<'_> {
             out
         };
 
-        // Walk from the initial pair. A destination is fixed by its source
-        // choice, never guessed from a matching tag or convenient endpoint.
+        // Match every initial decision in the source, including outcomes
+        // that project to the same vertex. A policy can split a terminal
+        // answer by constructor, just as it can on a handler.
+        let choice = |r: &crate::codegen_tla::Route| {
+            let (steps, result) = r.initial_choice.as_ref().unwrap();
+            (
+                steps.clone(),
+                r.to.clone(),
+                if records_result(base, &r.to) {
+                    result.clone()
+                } else {
+                    vec![]
+                },
+            )
+        };
+        let ordinary: BTreeMap<_, _> = self.starts.iter().map(|(id, r)| (choice(r), *id)).collect();
+        if ordinary.len() != self.starts.len() {
+            return Err("ambiguous initial policy projection".into());
+        }
+        let mut covered = BTreeSet::new();
+        let mut todo = Vec::new();
+        for &(id, r) in &policy.starts {
+            let key = choice(r);
+            let original = ordinary.get(&key).ok_or("extra policy initialization")?;
+            covered.insert(key);
+            todo.push((id, *original));
+        }
+        if covered.len() != ordinary.len() {
+            return Err("missing policy initialization".into());
+        }
+        // A destination is fixed by its source choice, never guessed from
+        // a matching tag or convenient endpoint.
         let mut paired = BTreeMap::new();
         let mut reached = BTreeSet::new();
-        let mut todo = vec![(policy.graph.initial, self.graph.initial)];
         while let Some((id, original)) = todo.pop() {
             if let Some(other) = paired.insert(id, original) {
                 if other != original {

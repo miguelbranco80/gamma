@@ -43,13 +43,19 @@ struct Edge<'a> {
     issues: &'a [String],
 }
 
-fn entering(rows: &[Vec<Edge>], start: usize, init: &[String]) -> Vec<Option<Seen>> {
+fn entering<'a>(
+    rows: &[Vec<Edge>],
+    starts: impl IntoIterator<Item = (usize, &'a [String])>,
+) -> Vec<Option<Seen>> {
     let mut before = vec![None; rows.len()];
-    before[start] = Some(Seen {
-        events: BTreeMap::new(),
-        operations: init.iter().cloned().collect(),
-    });
-    let mut todo = VecDeque::from([start]);
+    let mut todo = VecDeque::new();
+    for (start, init) in starts {
+        before[start] = Some(Seen {
+            events: BTreeMap::new(),
+            operations: init.iter().cloned().collect(),
+        });
+        todo.push_back(start);
+    }
     let mut queued = vec![false; rows.len()];
     while let Some(from) = todo.pop_front() {
         queued[from] = false;
@@ -79,8 +85,7 @@ pub(super) struct History {
     pub issued: Tags,
 }
 
-pub(super) fn analyze(g: &Graph, c: &Checked, m: &TlaOutput, terminals: &Tags) -> Vec<History> {
-    let init = &m.routes.iter().find(|r| r.from.is_none()).unwrap().sends;
+pub(super) fn analyze(g: &Graph, c: &Checked, _m: &TlaOutput, terminals: &Tags) -> Vec<History> {
     let rows: Vec<Vec<_>> = g
         .steps
         .iter()
@@ -97,7 +102,12 @@ pub(super) fn analyze(g: &Graph, c: &Checked, m: &TlaOutput, terminals: &Tags) -
                 .collect()
         })
         .collect();
-    let before = entering(&rows, g.initial, init);
+    let before = entering(
+        &rows,
+        g.initial
+            .keys()
+            .map(|&i| (i, g.states[i].pending.as_slice())),
+    );
     let mut entries = BTreeMap::<(&'static str, String), (Tags, Seen)>::new();
     let mut visit = |to: usize, trigger: &str, issues: &[String], past: Seen| {
         let mut observe = |kind, name: &String| {
@@ -115,7 +125,9 @@ pub(super) fn analyze(g: &Graph, c: &Checked, m: &TlaOutput, terminals: &Tags) -
             observe("terminal", tag);
         }
     };
-    visit(g.initial, "Init", init, Seen::default());
+    for &i in g.initial.keys() {
+        visit(i, "Init", &g.states[i].pending, Seen::default());
+    }
     for (i, row) in rows.iter().enumerate() {
         for edge in row {
             let Some(input) = edge.handled else { continue };
@@ -162,7 +174,7 @@ mod tests {
                     }
                 }
             }
-            let actual = entering(&rows, 0, &[]);
+            let actual = entering(&rows, [(0, &[][..])]);
             let mut want = [Some(0usize), None, None];
             let mut todo = vec![(0usize, 0usize, 0usize)];
             while let Some((s, spent, distance)) = todo.pop() {
@@ -205,7 +217,7 @@ mod tests {
                 }
             }
             for initial in [false, true] {
-                let computed = entering(&rows, 0, if initial { &op } else { &[] });
+                let computed = entering(&rows, [(0, if initial { &op[..] } else { &[] })]);
                 let mut seen = BTreeSet::new();
                 let mut todo = vec![(0, false, initial)];
                 while let Some((at, hit, sent)) = todo.pop() {

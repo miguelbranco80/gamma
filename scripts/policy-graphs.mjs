@@ -49,18 +49,15 @@ function load(root, name, owner) {
   const fair = clauses.map(c => c.split(" \\/ "));
   assert(fair.flat().every(label => /^\w+$/.test(label)));
   const nodes = new Map();
-  let initial;
+  const initial = new Set();
   for (const [, id, label, start] of dot.matchAll(/^(-?\d+) \[label=("(?:[^"\\]|\\.)*")(,style = filled|,tooltip=.*)?\];?$/gm)) {
     const state = fields(JSON.parse(label));
     assert.deepEqual([...state.keys()].sort(), vars);
     assert(!nodes.has(id));
     nodes.set(id, { state, next: [] });
-    if (start === ",style = filled") {
-      assert.equal(initial, undefined);
-      initial = id;
-    }
+    if (start === ",style = filled") initial.add(id);
   }
-  assert(initial);
+  assert.equal(initial.size, report.inputCoverage.initialStates ?? 1);
   assert.equal(nodes.size, report.distinctStates);
   let edges = 0;
   for (const [, from, to, action] of dot.matchAll(/^(-?\d+) -> (-?\d+) \[label="(\w+)"/gm)) {
@@ -69,7 +66,7 @@ function load(root, name, owner) {
     edges++;
   }
   assert.equal(edges, report.inputCoverage.edges);
-  const reached = new Set([initial]);
+  const reached = new Set(initial);
   for (const id of reached) for (const { to } of nodes.get(id).next) reached.add(to);
   assert.equal(reached.size, nodes.size, "Unreachable control states");
   return { file: report.file, vars, fair, nodes, initial, edges };
@@ -98,7 +95,7 @@ function compare(name, plain, owner) {
     assert(target, name + " policy introduced state " + key(state));
     mapsTo.set(id, target);
   }
-  assert.equal(mapsTo.get(owner.initial), plain.initial, "Different initial state");
+  assert.deepEqual(new Set([...owner.initial].map(id => mapsTo.get(id))), plain.initial, "Different initial states");
   assert.equal(new Set(mapsTo.values()).size, plain.nodes.size, "Lost original states");
   for (const [id, node] of owner.nodes) {
     const base = mapsTo.get(id);
@@ -134,6 +131,7 @@ function controls(name, plain, owner) {
     change(edited);
     assert.throws(() => compare(name, plain, edited), message);
   };
+  reject(g => g.initial.clear(), /Different initial states/);
   if (name === "PayoutFlow") {
     // This exact loss also passes a fresh TLC search with all states
     // reachable. Other histories retain Expired at this projected state.

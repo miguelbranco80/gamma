@@ -245,13 +245,20 @@ test("the summary only counts outcomes with complete verified evidence", () => {
 
 test("the archived control graph accounts for every generated state", () => {
   const report = { distinctStates: 1, inputCoverage: { states: 1, edges: 2, inputs: 2 } };
-  const log = "Model checking completed. No error has been found.\n3 states generated, 1 distinct states found, 0 states left on queue.";
-  const dot = '7 [label="one"]\n7 -> 7 [label="A"]\n7 -> 7 [label="B"]\n7 -> 7 [style="dashed"]';
+  const log = "Finished computing initial states: 1 distinct state generated at 13:00.\nModel checking completed. No error has been found.\n3 states generated, 1 distinct states found, 0 states left on queue.";
+  const dot = '7 [label="one",style = filled]\n7 -> 7 [label="A"]\n7 -> 7 [label="B"]\n7 -> 7 [style="dashed"]';
   assert.equal(controlArchive(report, dot, log), true);
   assert.equal(controlArchive(report, dot.replace('label="A"', ''), log), false);
-  assert.equal(controlArchive(report, dot.replace('7 [label="one"]', ''), log), false);
+  assert.equal(controlArchive(report, dot.replace('7 [label="one",style = filled]', ''), log), false);
   assert.equal(controlArchive(report, dot, log.replace("3 states", "4 states")), false);
   assert.equal(controlArchive(report, dot, log.replace("0 states", "1 states")), false);
+  const merged = log.replace("3 states", "4 states")
+    .replace("1 distinct state generated", "2 states generated, with 1 of them distinct");
+  assert.equal(controlArchive(report, dot, merged), false);
+  report.inputCoverage.initialPaths = 2;
+  report.inputCoverage.initialStates = 1;
+  assert.equal(controlArchive(report, dot, merged), true);
+  assert.equal(controlArchive(report, dot.replace(",style = filled", ""), merged), false);
 });
 test("publish evidence includes the selected input and its corresponding visible answer", () => {
   const p = policies.Publish;

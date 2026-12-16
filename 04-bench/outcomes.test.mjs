@@ -133,6 +133,32 @@ test("a wrong ID and lookup, a second debit and a fabricated result fail the ins
   }
 });
 
+test("unsampled startup choices cannot hide an extra debit or a changed payment ID", t => {
+  const write = "send Bank.pay(id, cents, timeout: 5s)";
+  const source = read(join(intro, "payout.gamma")).replace("init() => {",
+    'init() => {\n    if cents != 42 { ' + write + ' enter Paying } else {')
+    .replace("enter Paying\n", "enter Paying\n    }\n");
+  const good = verify(t, source, contract);
+  assert.equal(good.inputCoverage.initialPaths, 2);
+  assert.equal(good.inputCoverage.initialStates, 1);
+  assert.equal(good.outcomes.writeBound.status, "at-most-one");
+  assert.equal(good.outcomes.forwarding[0].sites.length, 2);
+  const wrong = source.replace("else {\n    " + write, 'else {\n    send Bank.pay("other", cents, timeout: 5s)');
+  const invalid = verify(t, wrong, contract, [], 1);
+  assert.equal(invalid.outcomes.status, "unverified");
+  assert.ok(invalid.outcomes.forwarding.find(rule => rule.field === "id").sites.some(site => site.source !== "id"));
+  const extra = source.replace("states v1 {", "states v1 { Extra")
+    .replace("enter Paying\n", "enter Extra\n")
+    .replace("  state Paying {", `  state Extra {
+    on Bank.pay::{Posted | TimedOut | UncertainCrash} => { ` + write + ` enter Paying }
+  }
+  state Paying {`);
+  const repeated = verify(t, extra, contract, [], 1);
+  assert.equal(repeated.inputCoverage.initialStates, 2);
+  assert.equal(repeated.outcomes.writeBound.status, "unverified");
+  assert.deepEqual(repeated.outcomes.writeBound.trace.map(s => s.to), ["Extra", "Paying"]);
+});
+
 test("Pi crosses approval and a real SQLite timer, then the repeated write depends on the recipient", t => {
   const source = read(join(pi, "proposal.gamma"));
   const good = verify(t, source, proposal);

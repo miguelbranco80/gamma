@@ -14,16 +14,16 @@ structure Arc where
 def issue (op : Nat) (names : List Nat) : Nat := names.count op
 
 inductive Walk (op : Nat) : Nat → Nat → Prop where
-  | start : Walk op initial (issue op initialIssues)
+  | start {s : Nat} {calls : List Nat} (mem : (s, calls) ∈ starts) : Walk op s (issue op calls)
   | step {e : Arc} {n : Nat} (prev : Walk op e.src n) (edge : e ∈ edges) :
       Walk op e.dst (n + issue op e.issued)
 
-private def pick : List Arc → Nat → Option Arc
+private def pick {α : Type} : List α → Nat → Option α
   | [], _ => none
   | e :: _, 0 => some e
   | _ :: es, i + 1 => pick es i
 
-private theorem selected {e : Arc} {es : List Arc} (i : Nat)
+private theorem selected {α : Type} {e : α} {es : List α} (i : Nat)
     (h : pick es i = some e) : e ∈ es := by
   induction es generalizing i with
   | nil => contradiction
@@ -38,7 +38,7 @@ private theorem selected {e : Arc} {es : List Arc} (i : Nat)
 def covers (op : Nat) (rank : Nat → Nat) (e : Arc) : Bool :=
   decide (issue op e.issued + rank e.dst ≤ rank e.src)
 
-private theorem each {e : Arc} {es : List Arc} {test : Arc → Bool}
+private theorem each {α : Type} {e : α} {es : List α} {test : α → Bool}
     (h : es.all test = true) (mem : e ∈ es) : test e = true := by
   induction mem with
   | head tail =>
@@ -53,14 +53,19 @@ private theorem each {e : Arc} {es : List Arc} {test : Arc → Bool}
     · contradiction
     · exact h
 
+def coversStart (op : Nat) (rank : Nat → Nat) (cap : Nat) (s : Nat × List Nat) : Bool :=
+  decide (issue op s.2 + rank s.1 ≤ cap)
+
 -- Remaining work pays for every issue, even on paths of arbitrary length.
-private theorem budget {op s n : Nat} (rank : Nat → Nat)
+-- The budget includes startup commands on EVERY possible initial snapshot.
+private theorem budget {op s n cap : Nat} (rank : Nat → Nat)
+    (base : starts.all (coversStart op rank cap) = true)
     (ok : edges.all (covers op rank) = true) (path : Walk op s n) :
-    n + rank s ≤ issue op initialIssues + rank initial := by
+    n + rank s ≤ cap := by
   induction path with
-  | start => exact Nat.le_refl _
+  | start mem => exact of_decide_eq_true (each (test := coversStart op rank cap) base mem)
   | @step e n _ mem ih =>
-    have h : issue op e.issued + rank e.dst ≤ rank e.src := of_decide_eq_true (each ok mem)
+    have h : issue op e.issued + rank e.dst ≤ rank e.src := of_decide_eq_true (each (test := covers op rank) ok mem)
     rw [Nat.add_assoc]
     exact Nat.le_trans (Nat.add_le_add_left h n) ih
 

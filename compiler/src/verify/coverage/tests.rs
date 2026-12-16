@@ -1,4 +1,5 @@
 mod boolean_mutants;
+mod initial_mutants;
 mod input_mutants;
 mod policy_mutants;
 use super::*;
@@ -122,6 +123,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[test]
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
+    initial_mutants::audit();
     policy_mutants::check_projection();
     counted_reads();
     boolean_mutants::audit();

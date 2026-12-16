@@ -32,7 +32,9 @@ export function repeated(routes, count) {
     if (!next.has(edge.from)) next.set(edge.from, []);
     next.get(edge.from).push(edge);
   }
-  requireThat(next.get(null)?.length === 1, "Missing initial outcome route");
+  // The null source has one outgoing edge per startup decision. They are
+  // alternatives, never sequential issues. All share the same empty past.
+  requireThat(next.get(null)?.length > 0, "Missing initial outcome route");
   const queue = [{ state: null, sent: 0 }];
   const seen = [new Set(), new Set()];
   for (const current of queue) {

@@ -99,7 +99,7 @@ fn with_local<'a>(g: &Graph<'a>, selected: &Tags) -> Graph<'a> {
             }
         }
     }
-    Graph::new(g.states.clone(), steps, g.initial)
+    Graph::with_starts(g.states.clone(), steps, g.initial.clone())
 }
 
 // For each selected remote route the hypothesis is GF(loss) => GF(answer).

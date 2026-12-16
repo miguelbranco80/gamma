@@ -1,7 +1,7 @@
 //! Keep labels even when two actions have the same endpoints. Only one
 //! might answer a request, replace a timer, or consume a queued event.
 use super::{progress, Checked, Program, State, TlaOutput};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Clone, Debug)]
 pub(super) struct Step<'a> {
@@ -48,7 +48,7 @@ type Edge = (usize, usize);
 pub(super) struct Graph<'a> {
     pub states: Vec<&'a State>,
     pub steps: Vec<Vec<Step<'a>>>,
-    pub(super) initial: usize,
+    pub(super) initial: BTreeMap<usize, String>,
     order: Vec<usize>,
     parents: Vec<Option<Edge>>,
 }
@@ -71,23 +71,48 @@ impl<'a> Graph<'a> {
                 groups,
             });
         });
+        // A singleton has always been Init. With multiple roots, use
+        // the exact predicate when it is unique. For a merged snapshot,
+        // name its signed-fingerprint index without claiming which of
+        // several source branches actually supplied the input.
+        let mut cases: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for (i, (id, _)) in c.starts.iter().enumerate() {
+            cases.entry(id).or_default().push(i);
+        }
         let initial = c
             .graph
             .nodes
             .keys()
-            .position(|k| k == &c.graph.initial)
-            .unwrap();
-        Self::new(states, steps, initial)
+            .enumerate()
+            .filter_map(|(i, id)| {
+                let label = match cases.get(id)?.as_slice() {
+                    _ if cases.len() == 1 => "Init".into(),
+                    [n] => format!("InitialCase_{n}"),
+                    _ => format!("Init_{i}"),
+                };
+                Some((i, label))
+            })
+            .collect();
+        Self::with_starts(states, steps, initial)
     }
 
+    #[cfg(test)]
     pub(super) fn new(states: Vec<&'a State>, steps: Vec<Vec<Step<'a>>>, initial: usize) -> Self {
-        let mut order = vec![initial];
+        Self::with_starts(states, steps, BTreeMap::from([(initial, "Init".into())]))
+    }
+
+    pub(super) fn with_starts(
+        states: Vec<&'a State>,
+        steps: Vec<Vec<Step<'a>>>,
+        initial: BTreeMap<usize, String>,
+    ) -> Self {
+        let mut order: Vec<_> = initial.keys().copied().collect();
         let mut parents = vec![None; states.len()];
         let mut next = 0;
         while let Some(&s) = order.get(next) {
             next += 1;
             for (i, e) in steps[s].iter().enumerate() {
-                if e.to != initial && parents[e.to].is_none() {
+                if !initial.contains_key(&e.to) && parents[e.to].is_none() {
                     parents[e.to] = Some((s, i));
                     order.push(e.to);
                 }
@@ -113,16 +138,15 @@ impl<'a> Graph<'a> {
     }
 
     pub(super) fn example(&self, at: usize, last: Option<usize>) -> Example {
+        let path = Self::path(at, &self.parents);
+        let root = path.first().map_or(at, |e| e.0);
         let mut trace = vec![Point {
-            tag: self.states[self.initial].tag.clone(),
-            label: "Init".into(),
+            tag: self.states[root].tag.clone(),
+            label: self.initial[&root].clone(),
             event: "Init".into(),
             line: None,
         }];
-        for (s, i) in Self::path(at, &self.parents)
-            .into_iter()
-            .chain(last.map(|i| (at, i)))
-        {
+        for (s, i) in path.into_iter().chain(last.map(|i| (at, i))) {
             trace.push(self.point(s, i));
         }
         Example {

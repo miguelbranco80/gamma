@@ -130,8 +130,11 @@ impl Report<'_> {
             list(LIMITS.iter().map(|s| string(s))),
             self.distinct.map_or("null".into(), |n| n.to_string()),
             self.coverage.as_ref().map_or_else(|| "null".into(), |c| format!(
-                r#"{{"states":{},"edges":{},"inputs":{},"invariantChecks":{},"progressChecks":{},"witnessSteps":{},"openGuards":{}}}"#,
-                c.states, c.edges, c.inputs, c.invariant_checks, c.progress_checks, c.witness_steps,
+                r#"{{"states":{},"edges":{},"inputs":{}{},"invariantChecks":{},"progressChecks":{},"witnessSteps":{},"openGuards":{}}}"#,
+                c.states, c.edges, c.inputs,
+                if c.initial_paths > 1 { format!(r#","initialPaths":{},"initialStates":{}"#, c.initial_paths, c.initial_states) }
+                else { String::new() },
+                c.invariant_checks, c.progress_checks, c.witness_steps,
                 list(c.open_guards.iter().map(|line| format!(
                     r#"{{"line":{},"source":{}}}"#, line, optional(self.snippet(*line))
                 ))))),

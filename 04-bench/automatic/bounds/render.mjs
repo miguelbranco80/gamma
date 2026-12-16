@@ -11,8 +11,10 @@ export function render(template, g, checked) {
   const names = ops => "[" + ops.map(name => g.operations.indexOf(name)).join(", ") + "]";
   const arc = e => "⟨" + [e.src, e.dst, labels.indexOf(e.label), names(e.sends)].join(", ") + "⟩";
   const defs = [
-    "def initial : Nat := " + g.start,
-    "def initialIssues : List Nat := " + names(g.initial),
+    "def initial : Nat := " + g.starts[0].at,
+    "def initialIssues : List Nat := " + names(g.starts[0].sends),
+    "def starts : List (Nat × List Nat) := [" + g.starts.map((s, i) => i === 0 ?
+      "(initial, initialIssues)" : "(" + s.at + ", " + names(s.sends) + ")").join(", ") + "]",
     "def edges : List Arc := [\n  " + g.edges.map(arc).join(",\n  ") + "]",
   ];
   const proofs = [];
@@ -20,7 +22,10 @@ export function render(template, g, checked) {
     const op = g.operations.indexOf(operation);
     const name = "request" + op;
     const statement = (step, n) => "Walk " + op + " " + step.at + " " + n;
-    const start = "  have h0 : " + statement(steps[0], steps[0].count) + " := .start";
+    const first = g.starts.findIndex(s => s.at === steps[0].at);
+    const start = "  have h0 : " + statement(steps[0], steps[0].count) +
+      " := .start (s := " + steps[0].at + ") (calls := " + names(g.starts[first].sends) +
+      ") (selected (es := starts) " + first + " rfl)";
     const path = (lo, hi, pumping = false) => {
       for (let i = lo + 1; i <= hi; i++) {
         const step = steps[i], member = "(selected " + step.id + " rfl)";
@@ -38,8 +43,9 @@ export function render(template, g, checked) {
       const body = rankTree(remaining);
       proofs.push("def " + rank + " (" + (body.includes("s <") ? "s" : "_") + " : Nat) : Nat := " + body,
         "theorem " + proved[0] + " {s n : Nat} (path : Walk " + op + " s n) : n ≤ " + maxSends + " := by",
+        "  have base : starts.all (coversStart " + op + " " + rank + " " + maxSends + ") = true := by decide",
         "  have ok : edges.all (covers " + op + " " + rank + ") = true := by decide",
-        "  exact Nat.le_trans (Nat.le_add_right n (" + rank + " s)) (budget " + rank + " ok path)",
+        "  exact Nat.le_trans (Nat.le_add_right n (" + rank + " s)) (budget " + rank + " base ok path)",
         "theorem " + proved[1] + " : ∃ last, Walk " + op + " last " + maxSends + " := by", start);
       path(0, last);
       proofs.push("  exact ⟨_, h" + last + "⟩");

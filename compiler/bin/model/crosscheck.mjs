@@ -39,7 +39,7 @@ function follow(g, from, taken, edgeIds) {
   const matches = vertex => vertex.tag === taken.state &&
     Object.entries(vertex.bits).every(([name, b]) => taken.bits[savedName(name)] === b);
   if (taken.start) {
-    return matches(g.vertices[g.start]) && eq(taken.sends, [...g.initial].sort()) ? [g.start] : [];
+    return g.starts.filter(({ at, sends }) => matches(g.vertices[at]) && eq(taken.sends, sends)).map(s => s.at);
   }
   const now = new Set(from);
   const after = new Set();

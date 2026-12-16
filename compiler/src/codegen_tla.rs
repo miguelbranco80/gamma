@@ -71,6 +71,9 @@ pub struct TlaOutput {
 /// Used to bound sends and to cross-check the updates in the rendered relation.
 #[derive(Debug)]
 pub struct Route {
+    // Match starts before and after adding observers by actual branch
+    // decisions, even when several project to the same initial state.
+    pub initial_choice: Option<(Vec<usize>, Vec<usize>)>,
     pub from: Option<String>,
     pub events: Vec<String>,
     pub to: String,
@@ -89,6 +92,7 @@ pub struct Route {
 impl Route {
     fn new(from: Option<&str>, patterns: &[EventPattern], leaf: &LeafTransition) -> Self {
         Self {
+            initial_choice: from.is_none().then(|| (leaf.facts.decisions.clone(), leaf.facts.result.clone())),
             from: from.map(str::to_owned),
             events: patterns.iter().map(|p| p.event_key.clone()).collect(),
             to: leaf.next_state.clone(),
@@ -215,12 +219,11 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     memory.replies.inputs.extend(memory.replies.fields.iter()
         .map(|(event, field)| (event.clone(), booleans::Slot::Field(field.clone()))));
     let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
-    if init_leaves.len() != 1 {
-        errors.push(Diagnostic {
+    if init_leaves.is_empty() {
+        return Err(vec![Diagnostic {
             code: "E0803", line: machine.decl.init.line,
-            message: "unverified branching initialization would omit possible initial states".into(),
-            help: Some("Expose the choice in a handler after a single initial commit.".into()),
-        });
+            message: "initializer has no projected decision".into(), help: None,
+        }]);
     }
     let mut outbox = outbox::Outbox::default();
     for leaf in &init_leaves {
@@ -254,32 +257,28 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         groups.push((sb, handlers));
     }
     outbox.check(&mut errors);
-    if !errors.is_empty() {
-        return Err(errors);
-    }
-    let renewals = &attempts.turns;
-    memory.booleans.collect(&groups);
-    let clock = clock::Clock::analyze(cur_sv, &init_leaves[0], &mut groups);
-
-    // Size and validate the outbox from every route before declaring
-    // OutboxOps. A later handler, including replay, can be the first
-    // place that queues a batch. Keep the guards chosen by Clock.
-    let mut routes: Vec<_> = init_leaves.iter().map(|l| Route::new(None, &[], l)).collect();
-    for (state, handlers) in &groups {
+    // All alternatives contribute to the slot capacity. Analyze clocks
+    // first so the route table carries the final projection of each guard.
+    let clock = clock::Clock::analyze(cur_sv, &init_leaves, &mut groups);
+    let mut routes: Vec<_> = init_leaves.iter().map(|leaf| Route::new(None, &[], leaf)).collect();
+    for (sb, handlers) in &groups {
         for (patterns, leaves) in handlers {
-            routes.extend(leaves.iter().map(|l| Route::new(Some(&state.state_tag), patterns, l)));
+            routes.extend(leaves.iter().map(|leaf| Route::new(Some(&sb.state_tag), patterns, leaf)));
         }
     }
     memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
+    let renewals = &attempts.turns;
+    memory.booleans.collect(&groups);
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::FairCall { operation, line } = item {
             clock.check_fair(operation, *line)?;
         }
     }
-    let multi_outbox = routes.iter().any(|r| r.sends.len() > 1) || !resources.slots.is_empty();
+    let max_sends_per_leaf = routes.iter().map(|r| r.sends.len()).max().unwrap_or(0);
+    let multi_outbox = max_sends_per_leaf > 1 || !resources.slots.is_empty();
 
     // Track which states handle (`on`), defer (`defer`), or have timers
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
@@ -444,49 +443,65 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     }
     let _ = writeln!(tla);
 
-    // Init derived directly from `machine.init.body`
-    let init_leaf = init_leaves.first().expect("init block must have a transition");
-    locations.insert("Init".to_owned(), Location { choice: None, reply_flag: None, event: "init".into(), line: init_leaf.line });
-    let _ = writeln!(tla, "Init ==");
-    let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
-    resources.init(&mut tla, init_leaf);
-    if multi_outbox {
-        let _ = writeln!(tla, "  /\\ outbox = {{{}}}", memory.copies.tokens(&init_leaf.sent_ops));
-    } else {
-        let _ = writeln!(
-            tla,
-            "  /\\ outbox = \"{}\"",
-            init_leaf.sent_ops.last().map(|s| s.as_str()).unwrap_or("NONE")
-        );
+    // Init is exactly the union of projected commits. There is no
+    // synthetic step or pre-state visible to a temporal property. Inputs
+    // outside this projection admit every arm, as in a handler.
+    let branching = init_leaves.len() > 1;
+    let line = if branching { machine.decl.init.line } else { init_leaves[0].line };
+    locations.insert("Init".to_owned(), Location { choice: None, reply_flag: None, event: "init".into(), line });
+    for (i, init_leaf) in init_leaves.iter().enumerate() {
+        if branching {
+            let _ = writeln!(tla, "InitialCase_{i} ==");
+        } else {
+            let _ = writeln!(tla, "Init ==");
+        }
+        let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
+        resources.init(&mut tla, init_leaf);
+        if multi_outbox {
+            let _ = writeln!(tla, "  /\\ outbox = {{{}}}", memory.copies.tokens(&init_leaf.sent_ops));
+        } else {
+            let _ = writeln!(
+                tla,
+                "  /\\ outbox = \"{}\"",
+                init_leaf.sent_ops.last().map(|s| s.as_str()).unwrap_or("NONE")
+            );
+        }
+        let _ = writeln!(tla, "  /\\ deferred = <<>>");
+        let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
+        timers.init(&mut tla, &init_leaf.next_state);
+        memory.counts.init(&mut tla, &init_leaf.sent_ops);
+        memory.numbers.emit(&mut tla, &init_leaf.facts.fields, true);
+        memory.booleans.emit(&mut tla, init_leaf, true);
+        let _ = writeln!(tla, "  /\\ seen = {{}}");
+        if memory.active() {
+            let _ = writeln!(tla, "  /\\ recent = {{}}");
+        }
+        if !renewals.is_empty() {
+            let _ = writeln!(tla, "  /\\ retryTurns = {{}}");
+        }
+        if let Some(f) = &clock.field {
+            let initial_past = clock.states.contains(&init_leaf.next_state)
+                && init_leaf.facts.fields.get(f) == numbers::Update::After(0);
+            let _ = writeln!(tla, "  /\\ past_safe_until = {}", if initial_past { "TRUE" } else { "FALSE" });
+        }
+        if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn = FALSE"); }
+        for sf in &slot_fields {
+            let init_val = match init_leaf.enum_updates.get(sf) {
+                Some(Tag::Literal(tag)) => tag.as_str(),
+                Some(Tag::Saved(_)) => unreachable!("init has no saved state"),
+                None => "NONE",
+            };
+            let _ = writeln!(tla, "  /\\ slot_{} = \"{}\"", sf, init_val);
+        }
+        let _ = writeln!(tla);
     }
-    let _ = writeln!(tla, "  /\\ deferred = <<>>");
-    let _ = writeln!(tla, "  /\\ replay_pending = FALSE");
-    timers.init(&mut tla, &init_leaf.next_state);
-    memory.counts.init(&mut tla, &init_leaf.sent_ops);
-    memory.numbers.emit(&mut tla, &init_leaf.facts.fields, true);
-    memory.booleans.emit(&mut tla, init_leaf, true);
-    let _ = writeln!(tla, "  /\\ seen = {{}}");
-    if memory.active() {
-        let _ = writeln!(tla, "  /\\ recent = {{}}");
+    if branching {
+        let _ = writeln!(tla, "Init ==");
+        for i in 0..init_leaves.len() {
+            let _ = writeln!(tla, "  \\/ InitialCase_{i}");
+        }
+        let _ = writeln!(tla);
     }
-    if !renewals.is_empty() {
-        let _ = writeln!(tla, "  /\\ retryTurns = {{}}");
-    }
-    if let Some(f) = &clock.field {
-        let initial_past = clock.states.contains(&init_leaf.next_state)
-            && init_leaf.facts.fields.get(f) == numbers::Update::After(0);
-        let _ = writeln!(tla, "  /\\ past_safe_until = {}", if initial_past { "TRUE" } else { "FALSE" });
-    }
-    if clock.turns { let _ = writeln!(tla, "  /\\ cutoffTurn = FALSE"); }
-    for sf in &slot_fields {
-        let init_val = match init_leaf.enum_updates.get(sf) {
-            Some(Tag::Literal(tag)) => tag.as_str(),
-            Some(Tag::Saved(_)) => unreachable!("init has no saved state"),
-            None => "NONE",
-        };
-        let _ = writeln!(tla, "  /\\ slot_{} = \"{}\"", sf, init_val);
-    }
-    let _ = writeln!(tla);
 
     let mut actions = Vec::new();
     let mut fair_actions: Vec<String> = Vec::new();

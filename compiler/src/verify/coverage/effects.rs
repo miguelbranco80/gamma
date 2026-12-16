@@ -121,17 +121,12 @@ fn resources(m: &TlaOutput, before: Option<&State>, next: &State, branch: Option
     true
 }
 
-pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Problem> {
-    let mut starts = m.routes.iter().filter(|r| r.from.is_none());
-    let start = starts
-        .next()
-        .ok_or((0, "missing initial decision".into()))?;
+pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State, start: &Route) -> bool {
     let timer = m.timer_turns.then(|| u8::from(armed(p, &s.tag)));
     let initial_past = m.clock.field.as_ref().is_some_and(|f| {
         m.clock.states.contains(&start.to) && start.fields.get(f) == Update::After(0)
     });
-    if starts.next().is_some()
-        || s.tag != start.to
+    !(s.tag != start.to
         || !same_requests(start.sends.clone(), s)
         || !counted(m, None, s, &start.sends)
         || !numbers(m, None, s, Some(start))
@@ -144,14 +139,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State) -> Result<(), Probl
         || !s.queue.is_empty()
         || s.replay
         || s.past != m.clock.field.as_ref().map(|_| initial_past)
-        || s.cutoff_turn != m.clock.turns.then_some(false)
-    {
-        return Err((
-            start.line,
-            "initial control state differs from the initial decision".into(),
-        ));
-    }
-    Ok(())
+        || s.cutoff_turn != m.clock.turns.then_some(false))
 }
 
 fn branch<'m>(

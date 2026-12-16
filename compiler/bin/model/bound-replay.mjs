@@ -28,14 +28,22 @@ function targets(e) {
     const direct = natural(source) && (!natural(model) || source <= model);
     const target = { operation, kind, previousLimit: direct ? source : model,
       basis: direct ? "source" : "model", modeledLimit: maxSends };
-    changes.push({ row, target, now });
+    changes.push({ row, target, now, coverage: e.current.inputCoverage });
   }
   return changes.sort((a, b) => Number(b.row.kind === "write") - Number(a.row.kind === "write"));
 }
 
-function prefix(row, limit) {
+function prefix(row, limit, coverage) {
   const { trace, cycleStart: loop } = row.witness ?? {};
-  requireThat(trace?.[0]?.action === "Init" && trace[0].event === "Init", "Missing initial model step");
+  const roots = coverage?.initialStates ?? 1, paths = coverage?.initialPaths ?? 1;
+  const first = trace?.[0]?.action;
+  const label = /^(InitialCase|Init)_(0|[1-9]\d*)$/.exec(first);
+  const valid = roots === 1 ? first === "Init" :
+    label && natural(roots) && roots > 1 && natural(paths) && paths >= roots &&
+    (label[1] === "InitialCase" ? Number(label[2]) < paths :
+      paths > roots && natural(coverage.states) && Number(label[2]) < coverage.states);
+  requireThat(valid && trace[0].event === "Init" && !trace.slice(1).some(s => /^(?:InitialCase|Init)(?:_|$)/.test(s.action)),
+    "Missing initial model step");
   const counts = row.issueCounts;
   requireThat(counts && Object.values(counts).every(n => natural(n) && n > 0) &&
     same(Object.keys(counts).sort(), row.issueActions.toSorted()), "Missing or invalid issue counts");
@@ -53,18 +61,20 @@ function prefix(row, limit) {
     if (i === trace.length && loop !== null) i = loop + 1;
     requireThat(i < trace.length && model.length < bounds.steps, "Required model prefix exceeds replay bounds");
     const step = trace[i], count = weight(step);
-    model.push({ ...step, event: i === 0 ? "init" : step.event, count });
+    // Charge the exact startup label before normalizing to the Init
+    // phase. A merged model snapshot cannot identify an input branch.
+    model.push(i === 0 ? { ...step, action: "Init", event: "init", count } : { ...step, count });
     n += count;
   }
   return model;
 }
 
-async function trial(compiler, file, previous, current, { row, target, now }) {
+async function trial(compiler, file, previous, current, { row, target, now, coverage }) {
   const { operation, previousLimit } = target;
   const gaps = new Set();
   const result = { ...target, status: "unreplayed", explored: { tried: 0, sqlite: 0, matchedSteps: 0 } };
   try {
-    const model = prefix(row, previousLimit);
+    const model = prefix(row, previousLimit, coverage);
     result.modelSteps = model.length;
     const run = await guidedReplay(compiler, file, current, model, result, gaps, {
       bounds, allowReplayTail: true,

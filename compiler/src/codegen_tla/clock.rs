@@ -23,7 +23,7 @@ pub(crate) struct Clock {
 impl Clock {
     pub(super) fn analyze(
         schema: &StateVersionDecl,
-        init: &LeafTransition,
+        init: &[LeafTransition],
         groups: &mut [Group<'_>],
     ) -> Self {
         // A named record can move between several state tags. Equal field
@@ -63,7 +63,9 @@ impl Clock {
         // deadline can be crossed before the first input. During replay
         // the transaction time is fixed, so later writes need an origin.
         let mut detached = Vec::new();
-        clock.record(init);
+        for leaf in init {
+            clock.record(leaf);
+        }
         for (s, handlers) in groups.iter() {
             let active = clock.states.contains(&s.state_tag);
             for (events, leaves) in handlers {

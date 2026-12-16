@@ -318,3 +318,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 249. [A count of zero is still a count](2026-12-16-the-count-inside-some.md) keep the selected payload, including through nested matches and borrowed bindings.
 250. [The validator kept its name](2026-12-16-saved-validator.md) a helper change can prevent a saved event or outstanding answer from completing.
 251. [We meant to ignore the timeout](2026-12-16-remembering-an-ignore.md) which deliveries can a new release safely ignore when a read is already waiting?
+252. [Which state did we start in?](2026-12-16-every-start.md) the first choice in a program matters to both reachability and request bounds.

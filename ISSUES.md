@@ -42,7 +42,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Missing prior schema (`7e6787b`).** A machine or task above version one must include the previous schema and its migration. [Compiler regression](04-bench/exp2-payout/tests/task.test.ts) covers the missing declaration.
 - [x] **A later caller could overtake an approved request** (`d6d3c7b`). [The migration regression](runtime/tests/terminal-deferred.test.ts) checks that the destination still defers each live queued event. The store also checks the actual queue when the generated definition supplies source metadata.
 
-- [x] **Upgrading an intentionally ignored reply or timer.** A [matrix of releases](04-bench/automatic/upgrade-matrix.test.mjs) found 35 startup failures in 392 histories accepted by `compat`. The store now retains explicit ignores for the saved revision. A release cannot drop a handler by switching to `ignore`.
+- [x] **Upgrading an intentionally ignored reply or timer.** (`78a593d`) A [matrix of releases](04-bench/automatic/upgrade-matrix.test.mjs) found 35 startup failures in 392 histories accepted by `compat`. The store now retains explicit ignores for the saved revision. A release cannot drop a handler by switching to `ignore`.
 - [ ] **Legacy ignored deliveries.** A store created without evidence of an earlier ignore cannot establish it during migration. Preserve a real handler or drain the affected work under the old release before upgrading.
 
 - [x] **Upgrading a timer that already fired** (`4b79cb5`). `E0414` and the store [reject missing clocks](04-bench/deferred-timers.test.mjs) where the destination requires an active timer. A liveness check starting at the new `init` missed this path.
@@ -109,7 +109,6 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A lost bound needs a concrete example.** The [report](compiler/bin/model/induction-text.mjs) (`1c33de9`) highlights a lost proof. A [targeted SQLite replay](04-bench/automatic/bound-replay.test.mjs) (`08b1386`) reaches the sixth request after either a retry reset or a raised threshold. Some abstract paths have no corresponding execution.
 
-- [ ] **Branching initialization.** `E0803` excludes multiple start paths from ordinary TLC even when the source proof and a real execution can handle them. Projecting just one branch would omit initial states.
 
 - [x] **Read copies after creation (`12f22ce`).** [Later batches](04-bench/automatic/later-batches.test.mjs) could violate the generated `TypeOK` even though SQLite accepted them. The exporter now allocates slots and checks eligibility across all handlers, including deferred replay.
 
@@ -181,7 +180,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Direct functions bypassed declared input and output refinements (`cb8f695`).** [A JavaScript call](journal/2026-12-14-direct-function.md) supplied zero cents and a numeric payee to a pure function without opening a task service.
 - [x] **A fixed payment misses fee changes above the sample (`0a3d366`, `c1a0e2c`).** [An extra cent at 20,000](journal/2026-12-14-unsampled-fee.md) passes the composed payment model. [Calculation proofs and observed orders](04-bench/exp4-payments/README.md#prove-the-payment-calculation) now cover both releases and require audited counterexamples. Proving the translation itself remains open.
 
-- [x] **Branching initialization (`f623181`).** The model previously selected the first possible initial commit. `E0803` now blocks that projection. Modeling every alternative remains future work.
+- [x] **Branching initialization.** `f623181` stopped selecting only the first commit. [The exporter and graph checks](04-bench/automatic/initial.test.mjs) now cover every projected alternative, including multiple paths to the same snapshot. The [bounds](04-bench/automatic/bounds/README.md) include sends on every start. Unresolved inputs can still admit extra paths.
 - [x] **One checked decision for the drain regression (`3e5fee0`, `f623181`, `a1b5cc7`).** [First compiler milestone](03-designs/standalone-gamma.md#first-compiler-change). Keep the inline and extracted payout rejection paths equivalent, distinguish a real destination change and report unsupported checks against Gamma source in CI.
 
 - [x] **A local name hid the budget handle (`6923ef4`).** In `PayoutFlow`, assigning `Some(bh)` to `reserved` before initialization made `lin_budget` start false. [Regression and scope](journal/2026-12-14-named-handle.md).

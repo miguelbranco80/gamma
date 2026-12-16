@@ -76,10 +76,12 @@ test("the send bound agrees with transitive closure on all three-state graphs", 
     for (const k of states) for (const i of states) for (const j of states)
       reachable[i][j] ||= reachable[i][k] && reachable[k][j];
 
+    const roots = [];
     for (const start of states) for (const sent of [true, false]) {
       const twice = writes.some(first => reachable[start][first.from] &&
         (sent || writes.some(second => reachable[first.to][second.from])));
       const routes = [{ from: null, to: start, sends: sent ? ["O.write"] : [] }, ...edges];
+      roots.push({ edge: routes[0], twice });
       for (const recipient of ["append", "idempotent"]) {
         const result = writeBound({ recipient, write: { op: "O.write" } }, routes);
         const expected = !twice ? "at-most-one" : recipient === "append" ? "unverified" : "requires-idempotence";
@@ -88,7 +90,15 @@ test("the send bound agrees with transitive closure on all three-state graphs", 
         if (twice && recipient === "append") repeats++;
       }
     }
+    // In the union of any two startup alternatives, a repeated issue is
+    // possible exactly when one of their separate continuations allows it.
+    for (const [i, a] of roots.entries()) for (const b of roots.slice(i)) {
+      const routes = [a.edge, b.edge, ...edges];
+      const result = writeBound({ recipient: "append", write: { op: "O.write" } }, routes);
+      assert.equal(result.status, a.twice || b.twice ? "unverified" : "at-most-one");
+    }
   }
+  assert.throws(() => writeBound({ recipient: "append", write: { op: "O.write" } }, []), /Missing initial/);
   assert.equal(count, 236196);
   assert.equal(repeats, 103806);
 });

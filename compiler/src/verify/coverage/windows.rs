@@ -147,13 +147,11 @@ impl Window {
 }
 
 impl Checked<'_> {
-    pub fn fixed_window(&self, model: &TlaOutput, rule: &mut Window) -> Result<(), Problem> {
-        let init = model
-            .routes
-            .iter()
-            .find(|r| r.from.is_none())
-            .ok_or((0, "missing initial decision".into()))?;
-        let mut queue = VecDeque::from([(self.graph.initial, rule.transfer(&None, init)?)]);
+    pub fn fixed_window(&self, _model: &TlaOutput, rule: &mut Window) -> Result<(), Problem> {
+        let mut queue = VecDeque::new();
+        for &(id, route) in &self.starts {
+            queue.push_back((id, rule.transfer(&None, route)?));
+        }
         let mut fresh = BTreeSet::new();
         let mut issued: BTreeMap<i64, Copies> = BTreeMap::new();
         while let Some((id, mut history)) = queue.pop_front() {
@@ -181,7 +179,7 @@ impl Checked<'_> {
         }
         if rule.first.is_empty() {
             return Err((
-                init.line,
+                self.starts[0].1.line,
                 format!(
                     "no reachable issue of {} for the requested window",
                     rule.operation

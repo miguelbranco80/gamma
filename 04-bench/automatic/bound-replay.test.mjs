@@ -260,3 +260,33 @@ test("a queued alarm contributes its issue in the replaying transaction", async 
   assert.equal(wrong.status, "unreplayed");
   assert.match(wrong.reason, /matching timer/);
 });
+
+test("a larger batch only on an alternative start must replay its own initial count", async t => {
+  const { inspect, run } = setup(t);
+  const first = 'send Catalog.exists("one", timeout: 1s)';
+  const second = 'send Catalog.exists("two", timeout: 1s)';
+  const app = batch.replace("machine Batch uses", "machine Batch(small: Bool, spare: Bool) uses");
+  const a = inspect(app.replace(second, ""));
+  for (const merged of [false, true]) {
+    const one = first + " enter First";
+    const two = first + " " + second + " enter First";
+    const more = merged ? "if spare { " + two + " } else { " + two + " }" : two;
+    const program = app.replace(/init\(\) => \{[^}]+\}/,
+      "init() => { if small { " + one + " } else { " + more + " } }");
+    const b = inspect(program);
+    const label = b.model.automatic.requests[0].witness.trace[0].action;
+    assert.match(label, merged ? /^Init_\d+$/ : /^InitialCase_1$/);
+    const [trial] = (await run(a, b)).trials;
+    assert.equal(trial.status, "changed", trial.reason);
+    assert.equal(trial.count, 4);
+    assert.equal(trial.change.sharedInputs, 1);
+    assert.equal(trial.change.previousCount, 1);
+    assert.equal(trial.change.currentCount, 2);
+    const bad = structuredClone(b.model);
+    bad.automatic.requests[0].witness.trace[0].action = "InitialCase_999";
+    const [broken] = (await run(a, b, { current: bad })).trials;
+    assert.equal(broken.status, "unreplayed");
+    assert.match(broken.reason, /Missing initial model step/);
+    assert.equal(broken.explored.sqlite, 0);
+  }
+});

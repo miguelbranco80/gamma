@@ -131,7 +131,8 @@ fn check(g: &Graph, routes: &Routes) {
     if let Some(f) = result {
         let begin = f.example.cycle_start.unwrap();
         let path = &f.example.trace;
-        let mut at = g.initial;
+        let mut at: usize = path[0].tag.parse().unwrap();
+        assert!(g.initial.contains_key(&at));
         let start: usize = path[begin].tag.parse().unwrap();
         let mut product = Product::start(g, start);
         assert!(path.len() > begin + 1);

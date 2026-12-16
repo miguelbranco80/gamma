@@ -19,6 +19,8 @@ pub(super) use windows::Window;
 #[derive(Debug)]
 pub(super) struct Coverage {
     pub states: usize,
+    pub initial_states: usize,
+    pub initial_paths: usize,
     pub edges: usize,
     pub inputs: usize,
     pub invariant_checks: usize,
@@ -219,6 +221,7 @@ fn group<'a>(expected: &'a Expected, model: &TlaOutput, label: &str) -> Option<&
 pub(super) struct Checked<'a> {
     pub summary: Coverage,
     graph: dot::Graph<'a>,
+    starts: Vec<(i64, &'a crate::codegen_tla::Route)>,
     routes: BTreeMap<&'a str, &'a crate::codegen_tla::Route>,
     claims: claims::Claims<'a>,
 }
@@ -237,7 +240,13 @@ impl Checked<'_> {
             }
             return Ok(());
         }
-        let mut at = self.graph.initial;
+        let mut at = self
+            .graph
+            .initial
+            .iter()
+            .copied()
+            .find(|id| trace[0].snapshot.as_ref() == Some(&self.graph.nodes[id].state))
+            .ok_or_else(|| format!("witness {key} has no matching initial control graph state"))?;
         for (i, step) in trace.iter().enumerate() {
             let bad = || {
                 format!(
@@ -280,20 +289,55 @@ pub(super) fn check<'a>(
     distinct: usize,
     generated: usize,
 ) -> Result<Checked<'a>, Problem> {
-    let graph = dot::parse(raw, distinct, generated).ok_or_else(|| {
-        (
-            0,
-            "missing or inconsistent labelled control graph from TLC".to_owned(),
-        )
-    })?;
-    let first = &graph.nodes[&graph.initial].state;
-    effects::initial(p, model, first)?;
+    let alternatives = model.routes.iter().filter(|r| r.from.is_none());
+    let graph =
+        dot::parse(raw, distinct, generated, alternatives.clone().count()).ok_or_else(|| {
+            (
+                0,
+                "missing or inconsistent labelled control graph from TLC".to_owned(),
+            )
+        })?;
     let claims = claims::Claims::read(p, model)?;
-    if !claims.history(None, None, None, first) {
-        return Err((0, "initial event history differs from source".into()));
+    for id in &graph.initial {
+        if !claims.history(None, None, None, &graph.nodes[id].state) {
+            return Err((0, "initial event history differs from source".into()));
+        }
     }
     let mut inputs = 0;
     let mut open_guards = BTreeSet::new();
+    // Require every projected commit and justify every filled vertex,
+    // including a vertex also reachable through a later handler. Distinct
+    // commits may have the same projection. Keep all of them for windows.
+    let mut starts = Vec::new();
+    let mut justified = BTreeSet::new();
+    for route in alternatives {
+        let mut matching = graph
+            .initial
+            .iter()
+            .copied()
+            .filter(|id| effects::initial(p, model, &graph.nodes[id].state, route));
+        let (Some(id), None) = (matching.next(), matching.next()) else {
+            return Err((
+                route.line,
+                "initial control state differs from the initial decision".into(),
+            ));
+        };
+        for guard in &route.guards {
+            let line = match guard {
+                crate::codegen_tla::Guard::Open(line)
+                | crate::codegen_tla::Guard::Boolean(_, _, line)
+                | crate::codegen_tla::Guard::Number(_, line)
+                | crate::codegen_tla::Guard::Clock(_, _, line) => *line,
+                _ => route.line,
+            };
+            open_guards.insert(line);
+        }
+        justified.insert(id);
+        starts.push((id, route));
+    }
+    if justified != graph.initial {
+        return Err((0, "unexpected initial control state".into()));
+    }
     let mut routes = BTreeMap::new();
     for (&from, node) in &graph.nodes {
         let s = &node.state;
@@ -383,6 +427,8 @@ pub(super) fn check<'a>(
     Ok(Checked {
         summary: Coverage {
             states: distinct,
+            initial_states: graph.initial.len(),
+            initial_paths: starts.len(),
             edges: graph.edges,
             inputs,
             invariant_checks: distinct * claims.safety_count(),
@@ -391,6 +437,7 @@ pub(super) fn check<'a>(
             open_guards,
         },
         graph,
+        starts,
         routes,
         claims,
     })
