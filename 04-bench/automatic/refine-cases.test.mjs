@@ -327,3 +327,53 @@ test("neither a duplicate match arm nor an ambiguous handler reaches proof", t =
     assert.match(compare("unverified", a, path).error, new RegExp(code));
   }
 });
+
+const invoice = `module Invoice
+version 1
+type Count = Nat where self <= 100
+type Cents = Nat where self <= 10000
+type Row { number_of_units: Count, unit_price: Cents, tax_free: Bool }
+fn subtotal(row: Row) -> Nat {
+  let net = row.number_of_units * row.unit_price
+  if row.tax_free { net } else { net + 5 }
+}
+event { Scan(Row) }
+states v1 { Open terminal Billed(Nat) }
+machine Invoice {
+  init() => enter Open
+  state Open { on Scan(item) => enter Billed(subtotal(item)) }
+}`;
+const factored = invoice.replace(/let net = [^]*?\n\}/,
+  "let levy = if !row.tax_free { 5 } else { 0 }\n  levy + row.unit_price * row.number_of_units\n}");
+
+test("flat helper arguments preserve each member's domain and wire name", solver, t => {
+  const a = program(t, invoice), b = program(t, factored);
+  for (const [s, d] of [[a, b], [b, a]]) {
+    const proof = compare("proved", s, d);
+    assert.deepEqual(proof.obligations.map(o => [o.label, o.status]), [["subtotal", "proved"]]);
+  }
+  for (const changed of [
+    factored.replace("{ 5 }", "{ 6 }"),
+    factored.replace("* row.number_of_units", "* row.unit_price"),
+    factored.replace("let levy =", "let unused = 1 / row.number_of_units\n  let levy ="),
+    factored.replace("<= 10000", "< 10000"),
+    factored.replace("number_of_units: Count", "number_of_units: Cents"),
+  ]) {
+    const c = program(t, changed);
+    compare("unverified", a, c);
+    compare("unverified", c, a);
+  }
+});
+
+test("record helper proofs cannot skip overflow, result validation or an empty field domain", solver, t => {
+  for (const edit of [
+    s => s.replace("Nat where self <= 100", "Nat"),
+    s => s.replace("-> Nat", "-> Cents"),
+    s => s.replace("Nat where self <= 100", "Nat where self < 0"),
+    s => s.replace("type Row {", "type Empty = Nat where self < 0\ntype Row { absent: Empty,"),
+  ]) {
+    const a = program(t, edit(invoice)), b = program(t, edit(factored));
+    compare("unverified", a, b);
+    compare("unverified", b, a);
+  }
+});

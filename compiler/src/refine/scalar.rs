@@ -7,6 +7,7 @@ pub(super) mod migration;
 pub(crate) mod induction;
 pub(crate) mod validators;
 pub(crate) mod guards;
+mod records;
 
 use super::{ensure, Check};
 use crate::{
@@ -546,6 +547,9 @@ pub(super) fn predicate(e: &Expr) -> bool {
 
 pub(super) fn function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
     ensure(x.ret_ty.name == y.ret_ty.name, "Changed helper result type")?;
+    if x.params.iter().any(|f| kind(a, &f.ty.name).is_err()) {
+        return records::function(a, b, x, y);
+    }
     let mut q = Query::default();
     let env = q.parameters(a, b, &x.params, &y.params, false)?;
     let args = x
