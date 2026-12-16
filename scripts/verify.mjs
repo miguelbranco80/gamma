@@ -488,6 +488,7 @@ try {
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");
     gate("Retained command and reply admission", process.execPath, "--test", "04-bench/automatic/upgrade-guards/admission.test.mjs",
+      "04-bench/automatic/upgrade-guards/provenance.test.mjs", "04-bench/automatic/upgrade-guards/issued-matrix.test.mjs",
       "04-bench/automatic/upgrade-guards/history.test.mjs", "04-bench/automatic/upgrade-guards/joins.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
       "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs",

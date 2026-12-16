@@ -233,6 +233,10 @@ async function review(files, recover) {
     report.error = "A claimed write field equality disagrees with SQLite.";
     return "failed";
   }
+  if (e.guardProvenance?.status === "disagreement") {
+    report.error = e.guardProvenance.error;
+    return "failed";
+  }
   if (e.guardAdmission?.status === "disagreement") {
     report.error = "The generated exchange guard contradicts its model.";
     return "failed";
