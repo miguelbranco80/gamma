@@ -1,4 +1,4 @@
-import { wireKey } from "./load.mjs";
+import { same, wireKey } from "./load.mjs";
 
 function show(side, name) {
   const value = name.split(".").reduce((v,k) => v?.[wireKey(k)],side.write.payload);
@@ -89,6 +89,18 @@ export function exchangeMessages(report, limit = 3) {
     }
     const second = row.pairs?.find(p => p.from === "secondCaller");
     if (second) lines.push("    Changing the second ticket with identical Writer answers changed " + second.changed.join(", "));
+    for (const p of row.pairs ?? []) {
+      const {before:a,after:b} = p;
+      const start = p.alsoChanged.includes("start") ? " Starting values also differed." : "";
+      if (p.from === "repeatedCaller")
+        lines.push("    The matching " + row.event + " queued no request. A later " + row.event +
+          " differed across runs, as did " + p.changed.join(", ") + "." + start);
+      if (p.from === "inputVariation") {
+        const i = a.inputs.findIndex((s,j) => j && !same(s.event,b.inputs[j].event));
+        if (i > 0) lines.push("    The " + a.inputs[i].event.kind + " input " +
+          (i < a.anchor ? "before " : "after ") + row.event + " differed across runs, as did " + p.changed.join(", ") + "." + start);
+      }
+    }
     const pair = row.pairs?.find(p => p.from !== "secondCaller");
     if (pair) {
       const name = pair.changed[0];

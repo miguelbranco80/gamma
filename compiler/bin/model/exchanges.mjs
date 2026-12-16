@@ -10,6 +10,7 @@ import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSearch } from "./exchange-routes.mjs";
+import { variationSearch } from "./exchange-variations.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
 import { suggestions } from "./exchange-search.mjs";
@@ -59,10 +60,30 @@ function* proposals(plan, g, stats, gaps, samples) {
   yield* suggestions(plan,g,bounds,stats,gaps);
 }
 
-async function observe(p,g,stats,gaps,questions) {
+async function observe(p,g,stats,gaps,questions,variations) {
   const { row, proved } = g;
   const compareRecord = recordObservations(g);
   const varied = new Map(), disagreement = new Set();
+
+  function contradicts(k,a,b) {
+    const mode = proved.get(k), left = a.inputs[0].init, right = b.inputs[0].init;
+    return mode === "exchange" || (mode === "sameKey" && same(left[p.key],right[p.key])) ||
+      (mode === "sameStart" && same(left,right));
+  }
+  function add(a,b,q) {
+    compareRecord?.(b);
+    const match = b && compareExchange(a,b);
+    if (match) {
+      const changed = g.fields.filter(k => !same(value(a,k),value(b,k)));
+      for (const k of changed) if (contradicts(k,a,b)) disagreement.add(k);
+      if (changed.some(k => !varied.has(k) || disagreement.has(k))) {
+        row.pairs ??= [];
+        for (const k of changed) varied.set(k,row.pairs.length);
+        row.pairs.push({ ...match, changed: changed.map(k => k.slice(5)), before:a, after:b,
+          ...(q.from ? { from:q.from } : { queryDigest:q.digest }) });
+      }
+    }
+  }
   let start = stats.assignments;
   const replay = side => p.writerTrials ? side : replayExchange(p,g,side,bounds,stats,gaps);
   for (const q of questions) {
@@ -74,28 +95,23 @@ async function observe(p,g,stats,gaps,questions) {
       if (q.record) continue;
       if (q.sides.length === 1) break;
       const b = await replay(q.sides[1]);
-      compareRecord?.(b);
-      const match = b && compareExchange(a,b);
-      if (match) {
-        const changed = g.fields.filter(k => !same(value(a,k),value(b,k)));
-        const left = a.inputs[0].init, right = b.inputs[0].init;
-        for (const k of changed) {
-          const mode = proved.get(k);
-          if (mode === "exchange" || (mode === "sameKey" && same(left[p.key],right[p.key])) ||
-              (mode === "sameStart" && same(left,right))) disagreement.add(k);
-        }
-        if (changed.some(k => !varied.has(k) || disagreement.has(k))) {
-          row.pairs ??= [];
-          for (const k of changed) varied.set(k,row.pairs.length);
-          row.pairs.push({ ...match, changed: changed.map(k => k.slice(5)), before:a, after:b,
-            ...(q.from ? { from:q.from } : { queryDigest:q.digest }) });
-        }
-      }
+      add(a,b,q);
       if (disagreement.size || row.pairs?.length >= bounds.pairs ||
           g.fields.every(k => ["exchange","sameKey"].includes(proved.get(k)) || varied.has(k))) break;
     }
     if (stats.assignments - start >= bounds.attempts) { gaps.add("attempts"); break; }
     if (!p.writerTrials && (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays)) break;
+  }
+  const open = k => !varied.has(k) && !proved.has(k);
+  const stop = () => disagreement.size || row.pairs?.length >= bounds.pairs;
+  if (variations && row.example && !stop() && g.fields.some(k => open(k) || proved.has(k))) {
+    // A proof cannot suppress a replay that would contradict it.
+    const useful = (a,b) => g.fields.some(k => !same(value(a,k),value(b,k)) && (open(k) || contradicts(k,a,b)));
+    await variations.run(g,row.example,useful,(a,b,q) => {
+      compareRecord?.(a);
+      add(a,b,q);
+      return stop() || !g.fields.some(open);
+    });
   }
   if (!row.example) row.reason = "No matching write confirmed in SQLite";
   else delete row.reason;
@@ -137,6 +153,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
     if (p.writerTrials) result.limits += " Writer samples use one or two live callers. A local answer in a two-item " +
       "batch assumes a verifier accepting an exact external reply for a request carrying the queued subject. " +
       "The store checks and resumes the first caller. The actual host may require more evidence.";
+    const variations = !p.writerTrials && variationSearch(p,bounds);
     const unresolved = [];
     for (const g of groups) {
       g.row.omitted = omitted(prior.layout,g);
@@ -146,18 +163,19 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
         continue;
       }
       const questions = p.writerTrials ? p.writerTrials.get(g) : proposals(plan,g,stats,gaps,samples);
-      await observe(p,g,stats,gaps,questions);
+      await observe(p,g,stats,gaps,questions,variations);
       if (!p.writerTrials && g.row.later && !g.row.example && !g.row.pairs) unresolved.push(g);
     }
     const reach = afterInput(plan,prior.machine,groups,bounds);
     if (reach) {
       if (reach.graph) {
         const trials = routeSearch(plan,reach.graph,unresolved,bounds,gaps,stats,samples);
-        for (const {g,questions} of trials) await observe(p,g,stats,gaps,questions);
+        for (const {g,questions} of trials) await observe(p,g,stats,gaps,questions,variations);
       }
       result.afterInput = reach.summary;
       if (out && reach.script) writeFileSync(join(out,"after-input.smt2"),reach.script);
     }
+    if (variations) result.variations = variations.summary();
     result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups,reach?.retireOnly);
     const disagrees = f => f.status === "disagreement";
     result.status = result.afterInput?.status === "disagreement" || result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
