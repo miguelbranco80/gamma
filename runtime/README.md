@@ -141,7 +141,9 @@ This check establishes routing. A provider can still return the wrong receipt wi
 
 `store.upgrade(machine)` migrates all owned envelopes for a machine, including completed instances. It rejects a downgrade, a missing migration, a removed timer, operation or deferred event, and a changed outstanding local wait. An error rolls the group back before the first read or send. Call it within an outer `withTransaction` to migrate both participants together. Dispatch uses the same checks for older single-machine clients.
 
-Compiled machines carry their source locations and explicit handlers in `machine.source`. The destination must handle the pending operation's currently declared replies, its timer and any buffered event (possibly by deferring it again). Older hand-built definitions without locations only receive name checks. Neither method can reconstruct a removed reply variant or validate historical payload shapes from a channel name. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
+Compiled machines carry their source locations and explicit handlers in `machine.source`. An active destination must handle the pending operation's currently declared replies, its timer and any buffered event (possibly by deferring it again). Older hand-built definitions without locations only receive name checks. Neither method can reconstruct a removed reply variant or validate historical payload shapes from a channel name. [The rollback test](tests/transaction.test.ts) checks two envelopes with outstanding work.
+
+Terminal entry stops replay. An early caller event can therefore remain in `deferred_inbox` after completion. The store keeps those rows unchanged as history and still checks the declared caller channel and payload. While such rows exist, a migration must keep a completed instance terminal and a live instance active. A live queue must remain deliverable in FIFO order. The [restart tests](tests/terminal-deferred.test.ts) cover completion during replay, direct completion and both migration paths.
 
 ## Ticket services
 

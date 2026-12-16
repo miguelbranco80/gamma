@@ -530,7 +530,7 @@ export class SqliteGammaStore {
         .all(machine.name, machine.version, machine.protocol || this.#verifyContext ? 1 : 0);
       for (const row of rows) {
         const state = this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
-          JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)));
+          JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)), row.is_terminal === 1);
         if (row.schema_ver === machine.version && row.is_terminal !== Number(machine.terminalTags.has(state.tag))) {
           throw new Error("Saved terminal flag disagrees with state " + machine.name + "." + state.tag);
         }
@@ -539,7 +539,7 @@ export class SqliteGammaStore {
   }
 
   #upgradeRow<S extends StateTag, A, O extends StateTag, C>(
-    machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C,
+    machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C, wasTerminal: boolean,
   ): S {
     if (version > machine.version) throw new Error("Refusing to dispatch newer state through an older machine");
     machine.protocol?.context(ctx);
@@ -579,8 +579,12 @@ export class SqliteGammaStore {
       const event = JSON.parse(String(row.event_json)) as InboundEvent;
       machine.protocol?.event(event);
       const kind = event.kind;
-      if (terminal || (inputs && !inputs.events.has(kind)) ||
-          (!handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
+      // Replay stops at terminal entry. Retain any remaining caller
+      // records exactly as saved. Never turn a live queue into history
+      // during migration, or allow historical inputs to run again.
+      if (event.timerId !== undefined || event.attemptId !== undefined || event.claimGen !== undefined ||
+          wasTerminal !== terminal || (inputs && !inputs.events.has(kind)) ||
+          (!terminal && !handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
     }
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_calls'").get()) {
       const waiting = this.db.prepare("SELECT wait_tag, operation, subject_json FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
@@ -646,7 +650,7 @@ export class SqliteGammaStore {
         this.#checkContext(instanceId, ctx);
         machine.protocol?.state(machine.version, curState);
       } else {
-        curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx);
+        curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx, isTerminal);
         isTerminal = machine.terminalTags.has(curState.tag);
       }
 

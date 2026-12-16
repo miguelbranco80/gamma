@@ -52,9 +52,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Completed histories can block startup.** If a queued caller event remains after a terminal transition, a later `store.upgrade` refuses even a same-version restart. Keep inactive history distinct from active work. Test both directions across version changes.
+- [x] **Completed histories could block startup.** [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.
 
-- [x] **Terminal sends.** `E0609` rejects issuing a request on a path into a terminal state. [Different consumers used to disagree](journal/2026-12-16-sending-on-the-way-out.md) on delivery.
+- [x] **Terminal sends** (`426d664`). `E0609` rejects issuing a request on a path into a terminal state. [Different consumers used to disagree](journal/2026-12-16-sending-on-the-way-out.md) on delivery.
 
 - [x] **Learn from code without a handwritten claim** (`971c092`). [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
 
