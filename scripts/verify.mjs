@@ -549,7 +549,7 @@ try {
     gate("Committed work after nonterminal handlers", process.execPath,
       "04-bench/automatic/live-work-corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs",
-      "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
+      "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/request-limit-replay.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
       "04-bench/automatic/batch-recovery.test.mjs", "04-bench/automatic/recovery-settlements.test.mjs", "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs",
       "04-bench/automatic/retired-writes.test.mjs", "04-bench/automatic/after-loss.test.mjs", "04-bench/automatic/after-loss-audit.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");

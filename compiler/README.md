@@ -178,6 +178,8 @@ The [prerequisites](../04-bench/automatic/README.md#which-conditions-must-hold-a
 
 Numbers on requests can have [bounds and divisibility checks](../04-bench/automatic/README.md#how-much-can-we-send) in `evidence.currentInduction.requestLimits`. They can depend on earlier inputs that the program no longer stores. The last handled reading wins. The checks apply to successful decisions from validated fresh starts. Inspect `request-history.smt2` and `request-limits.smt2` under `current` in the evidence directory.
 
+[A worker audit](../04-bench/automatic/README.md#does-the-limit-still-match-after-a-restart) can compare those limits with committed decisions before and after a kill. `evidence.recoveryRequestLimits` lists observed comparisons and skipped facts. It currently covers a single machine without a local peer.
+
 With `gamma review file.gamma --recover`, [recovery samples](../04-bench/automatic/README.md#does-the-request-survive-restart) also check operation-wide equations against actual queued data, adapter arguments and attributable simulated recipient rows. See `evidence.recoveryEquations` for counts, gaps and the first disagreement. A mismatch fails review. An equation that depends on one specific handler might have no counterpart in a later snapshot.
 
 [Reply data](src/verify/forward/reply_data.rs) can also go unused. `requestSources.replyData.onlyCopies` lists a handled reply whose value reaches no condition, effect or declared view. The source check follows direct aliases and same-typed whole copies through states. An opaque use can suppress a finding. A reply tag, owner guard, stored value or migration can still matter, and the handler may never run. See [the printer examples](../04-bench/automatic/reply-data.test.mjs).

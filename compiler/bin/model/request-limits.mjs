@@ -99,7 +99,11 @@ export function requestLimits(plan, check, solve, out, inductRelations) {
     const stats = { fields:model.goals.length, possibleFields, checks, history:history.stats };
     if (!rows.length) return { status:"none", rows, stats, history:history.proof };
     const proof = certify(model, rows, history.proof, solve, out);
-    return { status:"proved", rows, stats, history:history.proof, proof,
+    // A settled adapter reply can also have been ignored. Preserve exactly
+    // which source states handle each reading used by a proved inequality.
+    const replies = new Set(rows.flatMap(r => r.facts.map(f => f.event)).filter(e => e?.includes("::")));
+    const replyHandlers = plan.handlers.filter(h => replies.has(h.event)).map(({ from,event }) => ({ from,event }));
+    return { status:"proved", rows, stats, history:history.proof, proof, replyHandlers,
       scope:"All new requests on successful decisions from validated fresh starts. Last input includes the current handled event and FIFO replay.",
       limits:"An abstract issuing step exists for each reported field. This does not establish reachability, delivery, or the accuracy of any reading." };
   } catch (error) {

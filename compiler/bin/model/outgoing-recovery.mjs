@@ -5,6 +5,14 @@ import { inspectFact, observed } from "./invariant-samples.mjs";
 import { hash, methodOf, requireThat, same } from "./load.mjs";
 import { outgoingMessages } from "./outgoing-text.mjs";
 
+export function checkOriginal(recovery,c) {
+  // Extra examples have their own independently recorded start. Even
+  // another valid start from this run cannot substitute for that one.
+  const original = c.fromReply===undefined ? recovery.arguments.some(a => same(a,c.args)) :
+    recovery.discovery?.replyPaths?.starts?.some(a => a.id===c.fromReply && same(a.args,c.args));
+  requireThat(original, "Missing the original recovery input");
+}
+
 export function recoveryRole(proof, recovery) {
   const { compiled, local, program } = recovery;
   requireThat(typeof proof.digest === "string" && proof.digest.length === 64, "Missing source build digest");
@@ -102,11 +110,7 @@ function audit(proof, recovery, rows) {
     for (const [writeIndex, row] of image.writes.entries()) check("recipient", row, { writeIndex });
   }
   for (const [caseIndex, c] of recovery.cases.entries()) {
-    // Extra examples have their own independently recorded start. Even
-    // another valid start from this run cannot substitute for that one.
-    const original = c.fromReply===undefined ? recovery.arguments.some(a => same(a,c.args)) :
-      recovery.discovery?.replyPaths?.starts?.some(a => a.id===c.fromReply && same(a.args,c.args));
-    requireThat(original, "Missing the original recovery input");
+    checkOriginal(recovery,c);
     inspect(c, c.saved, c.prefix, { caseIndex });
     for (const [outcomeIndex,o] of c.recovery.outcomes.entries()) {
       inspect(c, o, o.trace, { caseIndex, outcomeIndex });

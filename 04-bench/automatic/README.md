@@ -973,6 +973,14 @@ The [history proof](../../compiler/bin/model/limit-history.mjs) introduces varia
 
 Across 22 stripped programs, seven sent numbers. Three supplied 17 facts. Sixteen in the two payment versions overlap existing equations. The remaining one says a transfer sends at most its gross amount. Across ten additional programs, four sent numbers. The depot and radio programs supplied seven facts, including a cue duration five to eight seconds shorter than the available window. The [counter](request-limit-corpus.mjs) also accepts `--json`. These are overlapping families. A missing bound leaves that question open.
 
+### Does the limit still match after a restart?
+
+Run `node --test 04-bench/automatic/request-limit-replay.test.mjs` and `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`. [The worker comparison](../../compiler/bin/model/request-limit-recovery.mjs) starts again from each case's original arguments, then follows committed decisions and actual simulated answers. Each restart outcome gets the prefix's own readings. It must match claims, command bodies and settlement generations before counting any evidence. The depot run made 30 comparisons before a kill and 280 after restart, counting repeated paths. There were 45 comparisons in the separate generated execution.
+
+A record of an answer without its matching delivery cannot establish a violation. The [control](request-limit-replay.test.mjs) removes that agreement and then changes both copies of the stock reading together. Only the dependent branch now violates the reserve. The same test changes the claimed multiple to five. The checker reports the real six-unit request.
+
+This audit covers one machine. `skippedFacts` counts restrictions on ordinary caller values or runner-generated events unavailable to this audit. Zero observations can never establish the result.
+
 ### What did we actually send?
 
 Run this with Z3 on PATH.

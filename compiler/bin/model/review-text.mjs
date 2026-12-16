@@ -632,6 +632,12 @@ export function printReview(r, out) {
     if (both) console.log("  Recovery tests cover the candidate only.");
     recoverySummary(e.recovery, r.lossLookups?.map(l => l.write));
     printRecoveryEquations(e.recoveryEquations);
+    const limits = e.recoveryRequestLimits;
+    if (limits?.status === "sampled") console.log("  Numeric request limits matched",limits.before,
+      "checks before restart and",limits.after,"after restart, counting repeated paths.");
+    if (limits?.status === "disagreement") console.log("  A request during recovery contradicted a proved limit on",
+      limits.firstMismatch.target,limits.firstMismatch.field + ".");
+    if (limits?.status === "unverified") console.log("  Could not check numeric limits during recovery.",limits.error);
     if (e.batchRecovery) printBatch(e.batchRecovery);
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
