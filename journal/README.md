@@ -491,3 +491,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 422. [One number, two inputs](2026-12-16-one-number-two-inputs.md) a guard on the wrong field can hide a failing read from sampling.
 423. [Can Recheck ever help?](2026-12-16-can-recheck-ever-help.md) a reachable handler can have no possible way to restart work.
 424. [Two facts from the same answer](2026-12-16-two-facts-from-the-same-answer.md) the model confused a lost relationship with a possible deadlock.
+425. [A recovery check in a clean checkout](2026-12-16-a-job-without-its-predecessor.md) the first hosted split exposed a hidden dependency between two jobs.
