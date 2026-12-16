@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
+import { exchanges } from "./model/exchanges.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
@@ -77,6 +78,12 @@ async function inspect(name, file) {
     }
     report.evidence[name + "Executions"] = runs;
   }
+  if (name === "current" && facts.digest && facts.status !== "contradicted" &&
+      report.evidence.currentExecutions?.status !== "disagreement") {
+    const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
+    const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
+    if (fields) report.evidence.currentExchanges = fields;
+  }
   const expressions = await expressionReplay(compiler, file, facts);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
 }
@@ -142,6 +149,10 @@ async function review(files, recover) {
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
+    return "failed";
+  }
+  if (e.currentExchanges?.status === "disagreement") {
+    report.error = "A claimed write field equality disagrees with two SQLite executions.";
     return "failed";
   }
   const changedCount = e.boundReplay?.trials.some(t => t.status === "changed");

@@ -224,6 +224,28 @@ Run `node --test 04-bench/automatic/authority-pairs.test.mjs`. The [search](../.
 
 Only one start argument changes per pair. The search retains a first path per source, skips ambiguous reply origins and local transfers, tries up to 64 traces and returns up to eight pairs. On both original and stripped sets of 22 programs, two produced examples. A consistent swap of fields can produce zero pairs even if the wrong subject reaches a recipient.
 
+### What does one answer determine?
+
+A desk receives `price + tax` and returns a permit. The subsequent purchase sends `price * 2` and the permit. Changing either starting number changes the quote. Changing both can keep the quote at three while the purchase costs two or four. The [tests](exchanges.test.mjs) confirm two different costs under one quote and answer. Changing the purchase to `price * 2 + tax * 2` gives a proof that the cost must agree across runs.
+
+Run from the root after building with Z3, TLC and Node 24 available.
+
+```sh
+node --test 04-bench/automatic/exchanges.test.mjs
+node 04-bench/automatic/exchange-audit.mjs
+scratch=$(mktemp -d)
+node 04-bench/automatic/exchange-corpus.mjs "$scratch/comparisons"
+z3 "$scratch/comparisons/review-7/current/exchanges.smt2"
+```
+
+The [source comparison](../../compiler/bin/model/exchange-proof.mjs) considers two runs independently. Select a particular handling of an answer in one state. Keep the request body and answer fixed across runs. For a caller, keep that input fixed. For each scalar field of a write in that handler or later, ask if the two values could differ. A missing expression stays free. Stays can retain an outstanding request. Only fields unchanged through every stay can connect its saved state to the answer. Later assignments keep a link only when every incoming path copies it. The proof covers successful paths including loop repetitions and can admit impossible ones. Both writes must occur. The guard checks in the executable can exclude more paths.
+
+[Execution](../../compiler/bin/model/exchange-replay.mjs) has to confirm at least one matching write before the tool reports an equality. A difference needs two SQLite runs with scripted adapters, hypothetical answers and all executable guards. Look at `alsoChanged` to see other inputs, requests or schedules that differ. No local reply is invented. A proof about a selected answer makes no claim that this answer authorized or caused the write.
+
+The [independent audit](exchange-audit.mjs) made 2,528 starts, including 704 stale replies, in 11 variants. It observed 1,824 writes and checked 3,712 fields. All 21 reported equalities held on this domain and all nine variations recurred. The audit drives the store directly, separately from the replay search.
+
+In the [22 stripped programs](exchange-corpus.mjs), 12 programs supplied 34 potential input and write combinations. We saw 24 combinations in 11 programs. Of 73 exposed scalar comparisons, 41 were determined by the exchange alone. Two more required the same service key. Nine pairs varied 12 fields. Eighteen fields remained open. The other ten combinations had no confirmed write, including five needing a caller for a Writer. For the parallel payout, the same `Approve` can accompany different amounts, but the earlier budget and compliance requests see those amounts. For the payment task, `Approvals.check` and `Granted` determine all seven fields of `Bank.post`, even in a control that systematically pays the wrong ID.
+
 ### Did two fields trade places?
 
 Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` and `payee` in the order passed to `Bank.post`. It is still impossible to vary the payment independently of the approval request. But in one execution, the approval and the bank use the same `Payment` record type and two fields trade places.

@@ -5,7 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
 
-export async function scriptedRun({ machine }, script) {
+export async function scriptedRun({ machine, replayWriter }, script) {
   const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
   const stop = new Error("End of script");
   let now = 0, error, before;
@@ -93,6 +93,9 @@ export async function scriptedRun({ machine }, script) {
     check();
   }
   try {
+    // Real binding for prefixes that stop before local handoff. Never
+    // manufacture a local answer or attest evidence on behalf of a peer.
+    if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
     return await script({ trace, calls, emits, claim, due, state, store, step, finish, wake: () => runner.wake(id) });
   } finally {
     try { await finish(); } finally { store.close(); }

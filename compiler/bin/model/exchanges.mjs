@@ -1,0 +1,133 @@
+// Compare fresh instances of one compiled build. A counterexample is
+// information for review. Whether the relationship matters belongs to
+// the owner, never to a heuristic about operation or argument names.
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { enforcedProgram } from "./compare-rules.mjs";
+import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
+import { compareExchange, replayExchange } from "./exchange-replay.mjs";
+import { suggestions } from "./exchange-search.mjs";
+import { inductionPlan } from "./induction.mjs";
+import { requireThat, same, wireKey } from "./load.mjs";
+import { beforeHandoff } from "./scripted-peer.mjs";
+import { prefixLimits } from "./source-prefix.mjs";
+import { program } from "./upgrade-store.mjs";
+
+const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 12, fields: 24, prefixes: 4, assignments: 32,
+  attempts: 5, decisions: 384, replays: 48, pairs: 4 };
+const wire = k => k.split(".").slice(1).map(wireKey);
+const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
+const missing = (g,k) => g.targets.some(t => t.s.fields[k] === undefined);
+
+function omitted(layout, g) {
+  const covered = new Set(g.fields.map(k => wire(k).join("."))), other = new Map();
+  const projected = new Set(Object.keys(g.shape).map(k => wire(k).join(".")));
+  let visits = 0;
+  function visit(shape, path, depth) {
+    const name = path.join(".");
+    if (++visits > 256) { other.set("…","Field inventory budget"); return; }
+    if (covered.has(name)) return;
+    if (depth < 16 && typeof shape === "string" && Object.hasOwn(layout.types,shape))
+      return visit(layout.types[shape],path,depth+1);
+    if (depth < 16 && shape?.[0] === "refined") return visit(shape[1],path,depth+1);
+    if (depth < 16 && shape?.[0] === "record")
+      return Object.entries(shape[1]).forEach(([k,v]) => visit(v,[...path,k],depth+1));
+    other.set(name, projected.has(name) ? "Field budget" : depth >= 16 ? "Record depth" :
+      Array.isArray(shape) ? "No scalar projection for " + shape[0] : "Absent from the scalar plan");
+  }
+  visit(layout.operations[g.row.operation].payload, [], 0);
+  if (other.size) g.row.omissionReasons = Object.fromEntries(other);
+  return [...other.keys()];
+}
+
+// A discovered sample can cross opaque guards which are deliberately
+// absent from the scalar formulas. Reuse only the proposed inputs. Select
+// the actual answer and both requests afresh in each guarded store.
+function* proposals(plan, g, stats, gaps, samples) {
+  for (const pair of samples) if (pair.operation === g.row.operation && pair.events.some(s => s.event.kind === g.row.event)) {
+    const sides = [pair.before,pair.after].map(s => ({ attempt: pair.writeAttemptId,
+      inputs: [{ init:s.init, atMs:0 }, ...pair.events] }));
+    yield { sides, from:"authorityPairs" };
+  }
+  yield* suggestions(plan,g,bounds,stats,gaps);
+}
+
+async function observe(plan, p, g, stats, gaps, samples) {
+  const { row, proved } = g;
+  const varied = new Map(), disagreement = new Set();
+  const start = stats.assignments;
+  for (const q of proposals(plan,g,stats,gaps,samples)) {
+    const a = await replayExchange(p,g,q.sides[0],bounds,stats,gaps);
+    if (a) {
+      row.example ??= a;
+      if (q.sides.length === 1) break;
+      const b = await replayExchange(p,g,q.sides[1],bounds,stats,gaps);
+      const match = b && compareExchange(a,b);
+      if (match) {
+        const changed = g.fields.filter(k => !same(value(a,k),value(b,k)));
+        const left = a.inputs[0].init, right = b.inputs[0].init;
+        for (const k of changed) {
+          const mode = proved.get(k);
+          if (mode === "exchange" || (mode === "sameKey" && same(left[p.key],right[p.key])) ||
+              (mode === "sameStart" && same(left,right))) disagreement.add(k);
+        }
+        if (changed.some(k => !varied.has(k) || disagreement.has(k))) {
+          row.pairs ??= [];
+          for (const k of changed) varied.set(k,row.pairs.length);
+          row.pairs.push({ ...match, changed: changed.map(k => k.slice(5)), before:a, after:b,
+            ...(q.from ? { from:q.from } : { queryDigest:q.digest }) });
+        }
+      }
+      if (disagreement.size || row.pairs?.length >= bounds.pairs ||
+          g.fields.every(k => ["exchange","sameKey"].includes(proved.get(k)) || varied.has(k))) break;
+    }
+    if (stats.assignments - start >= bounds.attempts) { gaps.add("attempts"); break; }
+    if (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays) break;
+  }
+  if (!row.example) row.reason = "No matching write confirmed in SQLite";
+  for (const k of g.fields) {
+    const field = { name: k.slice(5) };
+    if (row.example && proved.has(k) && value(row.example,k) !== undefined) field.determinedBy = proved.get(k);
+    if (varied.has(k)) Object.assign(field, { status: disagreement.has(k) ? "disagreement" : "varies", pair: varied.get(k) });
+    else if (field.determinedBy) field.status = field.determinedBy === "exchange" ? "determined" : "conditional";
+    else Object.assign(field, { status:"open", reason: row.reason ??
+      (missing(g,k) ? "Unmodeled expression on a write path" : "Inconclusive source check and search") });
+    row.fields.push(field);
+  }
+  if (row.pairs) delete row.example;
+}
+
+export async function exchanges(compiler, file, digest, out, { peerFile, samples = [] } = {}) {
+  const gaps = new Set(), stats = { paths:0, queries:0, assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
+  const result = { status:"unverified", bounds, explored: stats,
+    scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare any indicated write in that decision or later, including retries. sameKey and sameStart additionally hold the service key or the entire start fixed.",
+    limits: "Only when both writes occur. Other inputs, context, schedules, and attempts may differ. Replies are hypothetical. No claim about permission, causality, delivery, other stores or upgrades." };
+  try {
+    const plan = inductionPlan(compiler,file,digest);
+    const prior = await program(compiler,file);
+    requireThat(prior.info.digest === plan.digest, "Build changed during exchange analysis");
+    const groups = exchangeGroups(plan,prior,bounds,gaps);
+    if (!groups.length) return;
+    const cert = proveExchanges(plan,groups,bounds);
+    if (cert) {
+      if (out) writeFileSync(join(out,"exchanges.smt2"), cert.script);
+      result.proof = cert.proof;
+    }
+    result.rows = groups.map(g => g.row);
+    const p = prior.machine.local?.role === "writer" ? undefined :
+      await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,prior),peerFile);
+    result.program = p?.info ?? prior.info;
+    for (const g of groups) {
+      g.row.omitted = omitted(prior.layout,g);
+      if (!p) g.row.reason ??= "A Writer needs a real caller queue";
+      if (g.row.reason) {
+        g.row.fields = g.fields.map(k => ({ name: k.slice(5), status:"open", reason:g.row.reason }));
+        continue;
+      }
+      await observe(plan,p,g,stats,gaps,samples);
+    }
+    result.status = result.rows.some(r => r.fields.some(f => f.status === "disagreement")) ? "disagreement" :
+      result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";
+  } catch (e) { result.error = e.message.slice(0,280); }
+  return { ...result, gaps: [...gaps] };
+}

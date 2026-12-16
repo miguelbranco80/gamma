@@ -1,6 +1,7 @@
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
 import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
+import { printExchanges } from "./exchange-text.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
@@ -474,6 +475,7 @@ export function printReview(r, out) {
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
+    printExchanges(e.currentExchanges);
     printInduction(e.currentInduction);
     if (e.currentInduction?.status === "proved") printRanking(e.currentInduction.ranking);
   }

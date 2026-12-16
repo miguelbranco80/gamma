@@ -32,7 +32,7 @@ function* pathsTo(goal, incoming, bounds, gaps) {
   }
 }
 
-function prefixes(plan, targets, bounds, gaps) {
+export function prefixes(plan, targets, bounds, gaps) {
   const incoming = Map.groupBy(plan.handlers.flatMap(h => h.routes.map(r => ({ h, r }))), s => s.r.to);
   const results = [];
   if (targets.length > bounds.goals) gaps.add("goals");
@@ -48,11 +48,11 @@ function prefixes(plan, targets, bounds, gaps) {
   return results;
 }
 
-const rename = (term, i) => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + i + "_" + n);
+export const rename = (term, i) => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + i + "_" + n);
 const equal = (x,y) => "(= " + x + " " + y + ")";
 const scalar = type => type === "Bool" ? "boolean" : type === "String" ? "string" : "number";
 
-function query(path, plan, bounds) {
+export function query(path, plan, bounds) {
   const clauses = [], variables = [], immediate = [];
   let entered = 0;
   for (const [i, { h, r, goal }] of path.entries()) {
@@ -89,7 +89,7 @@ function query(path, plan, bounds) {
   return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate), small: and(small) };
 }
 
-function solve(script, bounds) {
+export function solve(script, bounds) {
   requireThat(script.length <= bounds.bytes, "Source path query too large");
   const r = spawnSync("z3", ["-in", "-smt2", "-T:5"], { input: script, encoding: "utf8",
     timeout: 7000, maxBuffer: bounds.bytes });
