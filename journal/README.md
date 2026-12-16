@@ -267,3 +267,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 198. [The parcel was chosen earlier](2026-12-16-the-parcel-was-chosen-earlier.md) replays one edited field after a later test reveals a missing value.
 199. [Which permit did the program use?](2026-12-16-which-permit.md) the correct payment subject can still travel with a grant for another subject.
 200. [Freeze the checks before opening the examples](2026-12-16-freeze-the-checks.md) the first assessment separates diagnoses, facts, differences and inconclusive results.
+201. [Where the question comes from](2026-12-16-where-the-question-comes-from.md) some questions belong to the language, others to a prior release or the participants in a protocol.
