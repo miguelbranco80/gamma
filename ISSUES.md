@@ -95,7 +95,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
-- [ ] **From queue to dispatch.** [Inferred outgoing equations](04-bench/automatic/outgoing.test.mjs) apply at successful decisions. A well-typed change to net in a stored order can still break conservation on delivery. A program that consistently computes another fee can still conserve the total.
+- [x] **From queue to dispatch.** [Recovery samples](04-bench/automatic/outgoing-recovery.test.mjs) check inferred request equations against recorded work, adapter arguments and attributable simulated recipient rows. A changed payment ID on restart now stops review. This only checks sampled data. A program that consistently computes another fee can still conserve the total.
 
 - [x] **A different contract can accompany the same executable (`b229a5b`).** A [separate bounded check](04-bench/automatic/declared.test.mjs) stops a false invariant, even when decisions agree. A structural comparison flags dropped and changed requirements and assumptions. Separate owner files remain outside this review.
 
@@ -103,7 +103,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Branching initialization.** `E0803` excludes multiple start paths from ordinary TLC even when the source proof and a real execution can handle them. Projecting just one branch would omit initial states.
 
-- [x] **Read copies after creation.** [Later batches](04-bench/automatic/later-batches.test.mjs) could violate the generated `TypeOK` even though SQLite accepted them. The exporter now allocates slots and checks eligibility across all handlers, including deferred replay.
+- [x] **Read copies after creation (`12f22ce`).** [Later batches](04-bench/automatic/later-batches.test.mjs) could violate the generated `TypeOK` even though SQLite accepted them. The exporter now allocates slots and checks eligibility across all handlers, including deferred replay.
 
 - [ ] **Which unresolved expressions can actually fail?** [Expression checks](04-bench/automatic/README.md#can-this-expression-fail) (`dc23b5b`) can prove safe paths and identify clock margins. They leave three scheduler increments open and skip some record, string and helper computations. A [bounded input search](04-bench/automatic/expression-replay.test.mjs) (`dcac20b`) found a coordinated division by zero and overflow in an existing control. A possible bad value in a state overapproximation may never be stored.
 

@@ -9,6 +9,7 @@ import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { sourceFacts } from "./model/induction.mjs";
+import { recoveryEquations } from "./model/outgoing-recovery.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -130,7 +131,10 @@ async function review(files, recover) {
       e.upgrade = await upgrade(compiler, files);
     }
   }
-  if (recover) check("recovery", "recover", [candidate]);
+  if (recover) {
+    check("recovery", "recover", [candidate]);
+    e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
+  }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
@@ -145,13 +149,13 @@ async function review(files, recover) {
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
   const claimed = e.currentContract?.status === "counterexample" &&
     e.currentContract.claims.some(c => c.status === "violated");
-  if (e.recovery?.status === "failed" || failure || claimed ||
+  if (e.recovery?.status === "failed" || e.recoveryEquations?.status === "disagreement" || failure || claimed ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (changedCount || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
-      || (recover && e.recovery.status !== "sampled")) return "unverified";
+      || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   if (!both) return "analyzed";

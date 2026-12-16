@@ -422,6 +422,21 @@ The [controls](recovery.test.mjs) also run with the shipped rules enabled. After
 
 The smaller introductory payout stops after a missing lookup. Editing it to send again produces the second record. A separate database change lets a stale reply settle a newer generation of the same read. The test must fail on that change. A deliberately copied transport request is recorded separately in every case.
 
+### Does the request survive restart?
+
+Use Z3 on PATH for the corpus driver above. Run `node --test 04-bench/automatic/outgoing-recovery.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [audit](../../compiler/bin/model/outgoing-recovery.mjs) checks operation-wide equations against the original crash input. For a Writer, the independent starting point is the recorded single-subject assignment. A method name alone cannot attribute a simulated receipt to a lane or a member of a local pair. The audit skips those receipts.
+
+Fifteen of 22 entry points had applicable rules. All 23,636 comparisons agreed. Snapshot counts include repeated observations of the same work, across the full 22 runs.
+
+| Observation | Before restart | After restart |
+| --- | ---: | ---: |
+| Active SQLite requests | 120 | 464 |
+| Local calls | 34 | 1,171 |
+| Adapter arguments | 249 | 4,505 |
+| Simulated recipient rows | 90 | 1,304 |
+
+The [controls](outgoing-recovery.test.mjs) change cents during persistence, the ID delivered after reboot and cents at a simulated recipient. Each contradicts an inferred equation while the ordinary recovery run succeeds. Editing the source to add a cent changes the equation itself. All observations then agree. Compare to the previous release or check a requirement to judge the extra cent.
+
 ### A truthful missing receipt
 
 Run `node --test 04-bench/automatic/delayed-write.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [scheduler](../../compiler/bin/model/delayed-write.mjs) keeps a single interrupted command in transit through restart. It delivers that original exactly once after a read of the same service and a later stop. A new write can get there before the first. The old results before the delivery remain in `outcome.writes`.

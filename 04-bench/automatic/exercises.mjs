@@ -5,6 +5,8 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { writeFileSync } from "node:fs";
 import { corpus } from "./bare.mjs";
+import { sourceFacts } from "../../compiler/bin/model/induction.mjs";
+import { recoveryEquations } from "../../compiler/bin/model/outgoing-recovery.mjs";
 
 assert.equal(process.argv.length, 3, "usage: node exercises.mjs NEW_DIR");
 const out = resolve(process.argv[2]);
@@ -24,7 +26,12 @@ for (const { file, sha256 } of corpus(out).filter(e => e.executable)) {
   };
   const cmp = run("compare", file, file);
   const rec = run("recover", file);
-  const row = { file, sha256, compare: cmp.status, recover: rec.status, steps: cmp.explored?.steps,
+  const proof = sourceFacts(bin, join(out, file));
+  assert.equal(proof.status, "proved", proof.error);
+  assert.equal(proof.outgoing.status, "analyzed", proof.outgoing.error);
+  const audit = recoveryEquations(proof, rec);
+  if (audit) assert.ok(["sampled","unobserved"].includes(audit.status), file + " " + JSON.stringify(audit));
+  const row = { file, sha256, audit, compare: cmp.status, recover: rec.status, steps: cmp.explored?.steps,
     crashes: rec.crashes, replays: rec.redeliveries, gaps: rec.gaps, repeats: rec.programRepeats?.map(w => w.operation),
     comparisonError: cmp.error, recoveryError: rec.message };
   console.log(file, row.compare, row.recover, row.crashes ?? row.recoveryError);
@@ -41,6 +48,12 @@ for (const key of ["compare", "recover"]) {
   }
 }
 for (const field of ["crashes", "replays"]) console.log(field, rows.reduce((n, r) => n + (r[field] ?? 0), 0));
+const audits = rows.filter(r => r.audit?.status === "sampled").map(r => r.audit);
+console.log("programs with observed request equations", audits.length, "comparisons", audits.reduce((s,a) => s + a.comparisons, 0));
+for (const kind of ["outbox", "local", "adapter", "recipient"]) {
+  const n = phase => audits.reduce((s,a) => s + a.observations[kind][phase], 0);
+  console.log(kind, n("before"), "before restart,", n("after"), "after");
+}
 console.log("programs with repeated writes", rows.filter(r => r.repeats?.length).length);
 const unique = [...configurations.values()].map(c => c.row);
 console.log("distinct configurations", unique.length);

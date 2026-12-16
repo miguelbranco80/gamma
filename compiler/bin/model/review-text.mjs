@@ -1,3 +1,4 @@
+import { printRecoveryEquations } from "./outgoing-recovery.mjs";
 import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
@@ -455,6 +456,7 @@ export function printReview(r, out) {
   if (e.recovery) {
     if (both) console.log("  Recovery tests cover the candidate only.");
     recoverySummary(e.recovery, r.lossLookups?.map(l => l.write));
+    printRecoveryEquations(e.recoveryEquations);
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) printInduction(e.currentInduction);
