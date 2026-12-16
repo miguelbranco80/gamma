@@ -29,6 +29,8 @@ export function dispatchAudit(restart, caller, clock) {
       requireThat(at === clock(), "Generated decision used a different clock");
       if (!result.deferred) decisions.push({
         at, event: event?.kind ?? "Init", state: result.nextState.tag,
+        localReplies: m.local?.role === "writer" ? (result.transfers ?? []).filter(t => t.kind === "reply").length : undefined,
+        replyTo: event?.attemptId === undefined ? undefined : { attemptId:event.attemptId, claimGen:event.claimGen },
         expiry: event?.attemptId && event.kind.endsWith("::Expired") ? event : undefined,
         // Keep the data as it crosses the decision boundary. The store can
         // subsequently mutate its input. JSON is the durable value domain.
@@ -51,6 +53,8 @@ export function dispatchAudit(restart, caller, clock) {
     const d = pending.get(machine.name).shift();
     requireThat(d && d.at === at && d.event === step.event && d.state === step.state,
       "Committed trace disagrees with the generated decision");
+    if (d.replyTo) step.replyTo = d.replyTo;
+    if (d.localReplies !== undefined) step.localReplies = d.localReplies;
     if (d.expiry) {
       const cmd = issued.get(key(id, d.expiry.attemptId));
       requireThat(cmd && step.event === cmd.kind + "::Expired" && cmd.safeUntilMs !== null &&

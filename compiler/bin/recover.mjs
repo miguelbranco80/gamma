@@ -11,8 +11,9 @@ const report = {
   limits: [
     "Generated arguments, caller events and replies. No live service. Existing protocol checks stay on.",
     "One caller and recovery owner. SIGKILL tests process failure. Power loss is outside this test.",
-    "Bounded samples merge similar frames. At most two values per reply tag, one sibling varied at a time.",
-    "No new caller input after reboot. Caller redelivery uses the original event ID.",
+    "Ordinary samples merge similar frames and try two values at most per reply tag. Only one sibling varies at a time.",
+    "When a read causes a new write on the interrupted route, extra samples can echo scalar fields nested in the read.",
+    "Redelivery uses the original event ID. For a single program waiting after a lost write reply, extra samples try one new caller.",
     "The clock starts at zero and can jump to a timer. No network timing, concurrent owners or proof of progress.",
   ],
 };

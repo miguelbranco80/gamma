@@ -8,7 +8,7 @@ import { inputs, load, session } from "./recovery.mjs";
 import { checkBodies } from "./recovery-bodies.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
 
-export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8 };
+export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16 };
 
 // This is a search heuristic, never a proof of equivalent futures. In
 // particular we merge paths differing in attempt IDs or repeat counts.
@@ -98,16 +98,21 @@ function copyImage(from, to) {
 }
 
 async function recover(p, root, restart, gaps) {
-  const queue = [[]], seen = new Set(), outcomes = [];
-  let cursor = 0, checks = [], transportCopy, redelivered;
-  for (; cursor < queue.length && cursor < bounds.recoveryPrefixes; cursor++) {
-    const dir = join(root, "trial-" + cursor);
+  const queue = [[]], resumes = [], echoes = [], outcomes = [], tried = new Set();
+  let checks = [], transportCopy, redelivered;
+  async function trial(path, paths, seen, index) {
+    const dir = join(root, "trial-" + index);
     copyImage(root, dir);
     const run = session(p, { dir, restart, gaps });
     try {
       redelivered = run.start();
-      const path = queue[cursor];
-      await replay(run, path, alt => queue.push(alt));
+      await replay(run, path, alt => {
+        if (paths === echoes) return; // one changed read answer, then ordinary first answers
+        const last = alt.at(-1);
+        if (!last.echo) return paths.push(alt);
+        const key = JSON.stringify([last.echo,last.replies]);
+        if (paths === queue && !tried.has(key)) { tried.add(key); echoes.push(alt); }
+      });
       if (run.checks.length) checks = run.checks;
       // Identical saved states reached after a timeout and an ordinary
       // answer can imply different assumptions about the recipient.
@@ -115,7 +120,10 @@ async function recover(p, root, restart, gaps) {
         .filter(e => e?.endsWith("::TimedOut") || e?.endsWith("::UncertainCrash")))];
       const saved = run.saved(), key = JSON.stringify([frame(saved), uncertain]);
       const actions = run.actions();
+      const echoed = paths === echoes ? run.trace.findIndex(t => t.nestedEcho) : -1;
       const reason = p.machine.terminalTags.has(saved.state.tag) ? "terminal"
+        : echoed >= 0 && run.trace.slice(echoed+1).some(t => t.send === restart.claim.kind)
+          ? "write observed"
         : !actions.length ? "waiting"
         : run.trace.some(s => s.repeat) ? "repeat"
         : seen.has(key) ? "similar frame"
@@ -126,14 +134,34 @@ async function recover(p, root, restart, gaps) {
         const late = run.held?.finish(outcome);
         if (late) outcome.delayedOriginal = late;
         outcomes.push(outcome);
-      } else for (const a of actions) queue.push([...path, a]);
+        // Retain the waiting outcome. On separate cold copies, try one
+        // fresh caller after a lost write reply. Use a new ID outside the
+        // discovery sequence and never displace the ordinary recovery queue.
+        if (paths === echoes) outcome.echo = path.find(a => a.echo).echo;
+        else if (paths === resumes) outcome.resumed = true;
+        else if (reason === "waiting" && !p.local && restart.cut === "after-write" &&
+            path.length < bounds.recoveryDepth && uncertain.includes(restart.claim.kind + "::UncertainCrash")) {
+          for (const a of run.actions("resume", true)) if (a.event) resumes.push([...path, a]);
+        }
+      } else for (const a of actions) paths.push([...path, a]);
       if (!path.length && restart.cut === "after-write") transportCopy = run.transportCopy();
     } finally { run.close(); }
   }
-  if (cursor < queue.length) gaps.add("Recovery reached its prefix limit");
+  async function explore(paths, limit, label) {
+    const seen = new Set();
+    let cursor = 0;
+    for (; cursor < paths.length && cursor < limit; cursor++)
+      await trial(paths[cursor], paths, seen, label + cursor);
+    if (cursor < paths.length) gaps.add((paths === queue ? "Recovery" : paths === echoes ? "Nested echo" : "Fresh caller")
+      + " reached its prefix limit");
+    return cursor;
+  }
+  const prefixes = await explore(queue, bounds.recoveryPrefixes, "");
+  const resumedPrefixes = await explore(resumes, bounds.resumePrefixes, "resume-");
+  const echoPrefixes = await explore(echoes, bounds.echoPrefixes, "echo-");
   if (outcomes.some(o => o.reason === "depth limit")) gaps.add("Recovery reached its step limit");
   requireThat(!restart.redeliver.length || checks.length, "No redelivery was checked");
-  return { prefixes: cursor, checks, outcomes, transportCopy, redelivered };
+  return { prefixes, resumedPrefixes, echoPrefixes, checks, outcomes, transportCopy, redelivered };
 }
 
 export async function experiment(compiler, file, report, peerFile) {

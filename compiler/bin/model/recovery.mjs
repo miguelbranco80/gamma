@@ -33,7 +33,25 @@ export function inputs(p, limit) {
   return values;
 }
 
-export function answers(p, claim, context, gaps, queue, caller) {
+// A record inside the wire request can contain the value compared with
+// a scalar reply. These are proposals only, checked like any other input.
+function nestedValues(payload) {
+  let budget = 32;
+  const values = new Set();
+  function visit(x,depth) {
+    if (budget-- <= 0 || values.size >= 6) return;
+    if (x && typeof x === "object") {
+      for (const v of Object.values(x)) {
+        visit(v,depth+1);
+        if (budget <= 0 || values.size >= 6) return;
+      }
+    } else if (depth > 1 && x != null) values.add(x);
+  }
+  visit(payload,0);
+  return values;
+}
+
+export function answers(p, claim, context, gaps, queue, caller, extra) {
   const { kind, payload } = claim;
   const replies = [], alternatives = [];
   for (const [tag, shape] of Object.entries(p.layout.operations[kind].replies)) {
@@ -46,10 +64,10 @@ export function answers(p, claim, context, gaps, queue, caller) {
     const localTag = queue && p.machine.local.reply.split("::")[1];
     const evidence = queue && same(shape, p.layout.operations[queue.operation].replies[localTag]);
     const matches = [];
-    for (const value of evidence ? echoes(values, generated, queue.head) : values) {
-      if (matches.some(other => same(value, other.value))) continue;
+    function proposal(value) {
+      if (matches.some(other => same(value, other.value))) return;
       const result = shape === null ? { tag } : { tag, value };
-      if (!accepts(() => p.machine.protocol.reply(kind, result))) continue;
+      if (!accepts(() => p.machine.protocol.reply(kind, result))) return;
       try {
         p.machine.protocol.exchange(kind, payload, context, result, queue);
         if (evidence) {
@@ -57,9 +75,17 @@ export function answers(p, claim, context, gaps, queue, caller) {
           p.machine.protocol.exchange(queue.operation, queue.head, context, echoed);
           caller.machine.protocol.exchange(queue.operation, queue.head, caller.context, echoed);
         }
-      } catch (error) { if (error instanceof ContractError) continue; throw error; }
-      matches.push(result);
+      } catch (error) { if (error instanceof ContractError) return; throw error; }
+      return result;
+    }
+    for (const value of evidence ? echoes(values, generated, queue.head) : values) {
+      const result = proposal(value);
+      if (result) matches.push(result);
       if (matches.length === 2) break;
+    }
+    if (extra && shape !== null) for (const value of nestedValues(payload)) {
+      const result = proposal(value);
+      if (result) extra.push(result);
     }
     if (matches.length) replies.push(matches[0]);
     else gaps.add("No accepted sample for " + kind + "::" + tag);
@@ -168,19 +194,21 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         rejectStale(claimGen);
       }
       const queue = instanceId === id ? undefined : local.request(instanceId);
+      const extra = readonly && restart?.cut === "after-write" && instanceId === restart.claim.instanceId ? [] : undefined;
       const choices = answers(program(instanceId), claim, store.getContext(instanceId), gaps, queue,
-        queue && { machine, context: store.getContext(id) });
+        queue && { machine, context: store.getContext(id) }, extra);
       const reply = round.script[round.calls.length] ?? choices[0];
-      requireThat(choices.some(r => same(r, reply)), "A sampled reply changed on replay");
+      requireThat((round.echo ? extra : choices)?.some(r => same(r, reply)), "A sampled reply changed on replay");
       const event = { kind: kind + "::" + reply.tag, attemptId, claimGen,
         ...(reply.value === undefined ? {} : { payload: reply.value }) };
       const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event] };
-      round.calls.push({ choices, reply, event, claim, at });
+      round.calls.push({ choices, reply, event, claim, at, extra });
       hit?.(readonly ? "read-in-flight" : "before-write", at);
       held?.observe(claim, reply, trace.length);
       const repeat = !readonly && peer.accept(claim);
       const sent = { ...scope(instanceId), atMs: now, send: kind, payload, attemptId, claimGen, readonly,
         timeoutMs, safeUntilMs, repeat };
+      if (round.echo) sent.nestedEcho = true;
       trace.push(sent);
       if (!readonly) hit?.("after-write", at);
       sent.reply = reply;
@@ -259,7 +287,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     if (restart.cut === "before-input-commit") return machineDigest();
   }
 
-  function actions(index) {
+  function actions(index, resume = false) {
     const wake = runner.wake(id);
     const choices = [];
     const pending = local?.waiting();
@@ -271,13 +299,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       }
     }
     if (wake.kind !== "Blocked") choices.push({ atMs: wake.dueAtMs ?? now });
-    if (restart) return choices; // no new callers during recovery
+    if (restart && !resume) return choices;
     const due = store.findDueTimers(id, Number.MAX_SAFE_INTEGER)[0]?.dueAtMs;
     if (due > now && wake.kind === "RunnableNow") choices.push({ atMs: due });
     const source = machine.source.states[last.get(id)];
     if (!source || machine.terminalTags.has(last.get(id))) return choices;
     for (const kind of machine.inputs.events) {
-      if (!Object.hasOwn(source.on, kind) && !source.defer.includes(kind)) continue;
+      if (!Object.hasOwn(source.on, kind) && (resume || !source.defer.includes(kind))) continue;
       const samples = examples(p, p.layout.events[kind], 2, [store.getContext(id)]);
       if (!samples.length) gaps.add("No sample for input " + kind);
       for (const payload of samples) choices.push({ atMs: now,
@@ -322,7 +350,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     }
 
     const due = store.findDueTimers(target, now);
-    round = { script: action.replies ?? [], calls: [], instanceId: target };
+    round = { script: action.replies ?? [], calls: [], instanceId: target, echo:action.echo };
     const recovering = stale && target === restart.claim.instanceId;
     const start = trace.length;
     const stats = await driver(target).pump(target);
@@ -353,10 +381,19 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       { ...scope(target), state, kind: delivered[0].kind, redeliver: delivered });
 
     // Vary one answer in a simultaneous group at a time.
-    if (action.replies) return [];
     const replies = round.calls.map(c => c.reply);
-    return round.calls.flatMap(({ choices }, i) => choices.slice(1).map(reply =>
+    const variants = action.replies ? [] : round.calls.flatMap(({ choices }, i) => choices.slice(1).map(reply =>
       ({ ...action, replies: replies.with(i, reply) })));
+    // Only vary an actual read reply that issued the same write route.
+    // Keep the extra trials off the ordinary search queue.
+    const [call] = round.calls;
+    if (round.calls.length === 1 && call.extra?.length && !action.echo &&
+        trace.slice(start).some(t => t.event === call.event.kind && t.replyTo?.attemptId === call.event.attemptId &&
+          t.issued?.some(s => s.kind === restart.claim.kind))) {
+      for (const reply of call.extra) if (reply.tag === call.reply.tag)
+        variants.push({ ...action, echo:call.event.kind, replies:[reply] });
+    }
+    return variants;
   }
 
   function snapshot() { return { saved: saved(), machineDigest: machineDigest(), fingerprint: fingerprint(), now, trace }; }
