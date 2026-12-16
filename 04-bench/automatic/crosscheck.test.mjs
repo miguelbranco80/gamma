@@ -123,3 +123,41 @@ test("an unreadable archive cannot be reported as a successful comparison", asyn
   assert.equal(r.status, "unverified");
   assert.match(r.error, /DOT state count/);
 });
+
+const paper = stripped("04-bench/auto-holdout/fresh/conference/app.gamma");
+
+test("a second eligible reviewer reaches all three decisions, even a new route missing from the archive", async t => {
+  const { probe, input } = setup(t, paper);
+  const original = await probe();
+  assert.equal(original.status, "sampled", original.error);
+  assert.deepEqual(original.terminalCoverage, { reached: ["Declined", "Oral", "Poster", "Withdrawn"], modeledOnly: [] });
+  assert.ok(original.explored.combinations.tried > 0);
+
+  const modified = paper.replace("terminal Oral", "terminal Surprise terminal Oral")
+    .replace("enter Oral", "enter Surprise").replace('Oral => "Oral"', 'Surprise => "New" Oral => "Oral"');
+  const changed = await probe(modified);
+  assert.equal(changed.status, "disagreement", changed.error);
+  assert.equal(changed.disagreement.replayed, true);
+  assert.equal(changed.disagreement.taken.state, "Surprise");
+  const [start, a, b] = changed.disagreement.trace;
+  assert.notEqual(a.event.payload.reviewer, b.event.payload.reviewer);
+  assert.ok(a.event.payload.score + b.event.payload.score >= 9);
+  const { bindings: { submissionMachine: m } } = await compile(gamma, input);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "paper", nowMs: () => 0 });
+  try {
+    db.createInstance(m, "a", start.init);
+    db.dispatchEvent(m, "a", a.event);
+    db.dispatchEvent(m, "a", b.event);
+    assert.equal(db.getState("a").state.tag, "Surprise");
+  } finally { db.close(); }
+});
+
+test("an abstract score can reach a terminal that no sampled score reached", async t => {
+  const unlikely = paper.replace("total >= 9", "total >= 999");
+  const { probe, input } = setup(t, unlikely);
+  const r = await probe();
+  assert.equal(r.status, "sampled");
+  assert.deepEqual(r.terminalCoverage, { reached: ["Declined", "Poster", "Withdrawn"], modeledOnly: ["Oral"] });
+  const cli = invoke(process.cwd(), gamma, ["review", input]);
+  assert.match(cli.stdout, /Model includes Oral\. No execution sample finished there/);
+});

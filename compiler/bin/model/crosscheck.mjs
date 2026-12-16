@@ -3,6 +3,7 @@
 // name after each step, can miss a disagreement or manufacture one.
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { requireThat, same, wireKey } from "./load.mjs";
+import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -154,49 +155,74 @@ async function search(compiler, file, g, report, bounds, audit, exchanges) {
   report.program = p.info;
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
+  const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
+  const reached = new Set();
+  function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
+    const [frame] = frames;
+    e.tried++;
+    let step;
+    try {
+      step = execute(() => detail(p, frame, input));
+    } catch (error) {
+      if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
+      e.failed++;
+      report.firstFailure ??= { trace: prefix, error: error.name, message: error.message };
+      return { blocked: true };
+    }
+    if (!step.frame) { e.invalid++; return { blocked: true }; }
+    const result = match(g, vertices, step, matched, audit, requests, prefix, e);
+    if (result.miss) return { change: result.miss };
+    if (step.commands.length) exchanges?.observe(step, prefix);
+    e.starts += Number(!frame);
+    e.decisions += step.path.length;
+    e.depth = Math.max(e.depth, trace.length);
+    for (const i of result.vertices) visited.add(i);
+    if (step.observation.done) reached.add(step.frame.state.tag);
+    return { frames: [step.frame], vertices: result.vertices, requests: result.requests, done: step.observation.done };
+  }
+
   // Visit one representative of a new set of graph vertices before
   // exhausting all possible payload variations of a shorter prefix.
-  const preferred = [{ frame: undefined, vertices: [], requests: undefined, trace: [] }], more = [];
+  const preferred = [{ frames: [], trace: [] }], more = [];
   const groups = new Set();
   let first = 0, later = 0;
   outer: while (first < preferred.length || later < more.length) {
-    const { frame, vertices, requests, trace } = first < preferred.length ? preferred[first++] : more[later++];
-    const seeds = frame ? actions(pair, [frame], bounds, truncation) : starts(pair, bounds);
+    const row = first < preferred.length ? preferred[first++] : more[later++];
+    const { frames, trace } = row;
+    const seeds = frames.length ? actions(pair, frames, bounds, truncation) : starts(pair, bounds);
     for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
       if (e.tried >= bounds.limit) { truncation.add("limit"); break outer; }
-      e.tried++;
-      let step;
-      try {
-        step = execute(() => detail(p, frame, input));
-      } catch (error) {
-        if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
-        e.failed++;
-        report.firstFailure ??= { trace: [...trace, input], error: error.name, message: error.message };
-        continue;
-      }
-      if (!step.frame) { e.invalid++; continue; }
       const prefix = [...trace, input];
-      const result = match(g, vertices, step, matched, audit, requests, prefix, e);
-      if (result.miss) {
-        report.disagreement = await reproduce(compiler, file, p.info.digest, g, prefix, result.miss, audit);
+      const result = exercise(row, input, prefix, execute);
+      if (result.change) {
+        report.disagreement = await reproduce(compiler, file, p.info.digest, g, prefix, result.change, audit);
         break outer;
       }
-      if (step.commands.length) exchanges?.observe(step, prefix);
-      e.starts += Number(!frame);
-      e.decisions += step.path.length;
-      e.depth = Math.max(e.depth, trace.length);
-      for (const i of result.vertices) visited.add(i);
-      if (step.observation.done) continue;
-      const key = JSON.stringify([step.frame, result.vertices]);
+      if (result.blocked || result.done) continue;
+      const key = JSON.stringify([result.frames[0], result.vertices]);
       if (seen.has(key)) continue;
       seen.add(key);
       if (trace.length >= bounds.depth) { truncation.add("depth"); continue; }
       const group = result.vertices.join(",");
       const queue = groups.has(group) ? more : preferred;
       groups.add(group);
-      queue.push({ frame: step.frame, vertices: result.vertices, requests: result.requests, trace: prefix });
+      queue.push({ ...result, trace: prefix });
     }
   }
+  if (!report.disagreement && e.tried < bounds.limit) {
+    const extra = callerCombinations(pair, bounds, bounds.limit - e.tried, exercise);
+    if (extra) {
+      e.combinations = extra.summary;
+      for (const gap of extra.summary.gaps) truncation.add(gap === "limit" ? gap : "combinations." + gap);
+      if (extra.change) {
+        report.disagreement = await reproduce(compiler, file, p.info.digest, g, extra.trace, extra.change, audit);
+      }
+    }
+  }
+  report.terminalCoverage = {
+    reached: [...reached].sort(),
+    modeledOnly: [...terminals].filter(tag => !reached.has(tag)).sort(),
+  };
   e.possibleVertices = visited.size;
   e.possibleEdges = matched.size;
   report.truncated = [...truncation];

@@ -101,6 +101,8 @@ The [request checks](../../compiler/bin/model/sample-facts.mjs) evaluate stable 
 
 On the `5a59ac6` sources the [corpus job](bounds/README.md) tried 85,128 inputs and ran 89,093 decisions including immediate replay. It compared 45,213 queued commands, 103,422 stable field values and 81,884 input origins. None disagreed. These are overlapping samples. Fourteen programs reached the 6,000-input cap. No observation here establishes completeness. The path search prioritizes a new set of possible vertices, stops at 32 further inputs and samples values and clocks. It does not test a real provider, deployed queue or every timer ordering.
 
+The report separates terminal tags reached in generated executions from those seen only in the finite model. After the ordinary search, [caller combinations](../../compiler/bin/model/caller-values.mjs) use any remaining allowance. On the [conference program](../auto-holdout/fresh/conference/app.gamma), 258 ordinary inputs and 1,826 further tries together reached all four endings. Raising the oral cutoff to 999 left `Oral` in the model, with no matching execution sample. Conversely, adding an unmodeled outcome for a high score gives a replayable disagreement. The [test](crosscheck.test.mjs) checks it against the SQLite store as well.
+
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
 ### Does the saved answer still control a later decision?

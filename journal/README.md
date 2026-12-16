@@ -291,3 +291,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 222. [The second reviewer never arrived](2026-12-16-one-conference-report.md) a held-out conference process found six blind spots despite a clean result on warehouse mutations.
 223. [Working backwards from a failed comparison](2026-12-16-undo-the-calculation.md) a later calculation can suggest an earlier payment or a caller event that stalls the program.
 224. [The score that survived rejection](2026-12-16-a-third-report.md) combining caller values finds all six missed conference changes, including one after a rejected score.
+225. [Which endings did we actually see?](2026-12-16-conference-endings.md) one model kept an impossible score and another missed a real outcome.

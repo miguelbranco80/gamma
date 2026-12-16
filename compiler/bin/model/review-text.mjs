@@ -253,6 +253,8 @@ export function printReview(r, out) {
       const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
         (runs.truncated.includes("limit") ? " Input limit reached." : "");
       console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+      const only = runs.terminalCoverage?.modeledOnly ?? [];
+      if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
     } else {
       console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
       const d = disagreement ?? firstFailure;
