@@ -7,6 +7,7 @@ const key = (id, attempt) => JSON.stringify([id, attempt]);
 
 export function dispatchAudit(restart, caller, clock) {
   const issued = new Map(), pending = new Map();
+  const settled = new Map((restart?.saved.settled ?? []).map(s=>[key(s.instanceId,s.attemptId),s]));
   let failure, altered;
 
   const copy = value => JSON.parse(JSON.stringify(value ?? null));
@@ -31,6 +32,7 @@ export function dispatchAudit(restart, caller, clock) {
         at, event: event?.kind ?? "Init", state: result.nextState.tag,
         localReplies: m.local?.role === "writer" ? (result.transfers ?? []).filter(t => t.kind === "reply").length : undefined,
         replyTo: event?.attemptId === undefined ? undefined : { attemptId:event.attemptId, claimGen:event.claimGen },
+        answer: event?.attemptId && event.payload !== undefined ? copy(event.payload) : undefined,
         expiry: event?.attemptId && event.kind.endsWith("::Expired") ? event : undefined,
         // Keep the data as it crosses the decision boundary. The store can
         // subsequently mutate its input. JSON is the durable value domain.
@@ -48,12 +50,26 @@ export function dispatchAudit(restart, caller, clock) {
     } };
   }
 
-  function committed(machine, id, at, step) {
+  function committed(machine, id, at, step, db) {
     if (step.deferred) return;
     const d = pending.get(machine.name).shift();
     requireThat(d && d.at === at && d.event === step.event && d.state === step.state,
       "Committed trace disagrees with the generated decision");
-    if (d.replyTo) step.replyTo = d.replyTo;
+    if (d.replyTo) {
+      // Read the newly settled row independently of the delivered ID.
+      // One remote event retires one request. Nested local commits have
+      // distinct instances, and the pump serializes SQLite transactions.
+      const rows = db.prepare(`SELECT instance_id AS instanceId, attempt_id AS attemptId, claim_gen AS claimGen, kind
+        FROM outbox WHERE instance_id=? AND status='Settled'`).all(id)
+        .filter(r=>!settled.has(key(id,r.attemptId)));
+      const s = rows[0];
+      requireThat(rows.length===1 && s.kind===step.event.split("::")[0] &&
+        s.attemptId===d.replyTo.attemptId && s.claimGen===d.replyTo.claimGen,
+        "Delivered reply disagrees with the new SQLite settlement");
+      settled.set(key(id,s.attemptId),{...s});
+      step.replyTo = d.replyTo;
+      if (d.answer !== undefined && !d.expiry && !d.event.endsWith("::UncertainCrash")) step.answer = d.answer;
+    }
     if (d.localReplies !== undefined) step.localReplies = d.localReplies;
     if (d.expiry) {
       const cmd = issued.get(key(id, d.expiry.attemptId));
@@ -91,6 +107,9 @@ export function dispatchAudit(restart, caller, clock) {
       requireThat(row.readonly === 0 || row.readonly === 1, "Invalid stored dispatch mode");
       const cmd = issued.get(key(row.instanceId, row.attemptId));
       compare("Outbox", { ...row, readonly: row.readonly === 1 }, cmd);
+      const s = settled.get(key(row.instanceId,row.attemptId));
+      requireThat(row.status==="Settled" ? s?.claimGen===row.claimGen && s.kind===row.kind : !s,
+        "Changed or unattributed SQLite settlement");
       const payload = JSON.parse(row.body);
       if (!same(payload,cmd.payload)) altered ??= { instanceId:row.instanceId, attemptId:row.attemptId,
         kind:row.kind, status:row.status, expected:cmd.payload, actual:payload };
@@ -104,7 +123,8 @@ export function dispatchAudit(restart, caller, clock) {
     requireThat(cmd.safeUntilMs === null || clock() < cmd.safeUntilMs,
       "Adapter received " + cmd.kind + " at or after its dispatch cutoff");
   }
-  return { observe, committed, check, changedBody:() => altered, failed(error) { failure ??= error; } };
+  return { observe, committed, check, settlements:()=>[...settled.values()],
+    changedBody:() => altered, failed(error) { failure ??= error; } };
 }
 
 // Count distinct participant routes in recorded paths. The worker can

@@ -1009,6 +1009,12 @@ The [controls](recovery.test.mjs) also run with the shipped rules enabled. After
 
 The smaller introductory payout stops after a missing lookup. Editing it to send again produces the second record. A separate database change lets a stale reply settle a newer generation of the same read. The test must fail on that change. A deliberately copied transport request is recorded separately in every case.
 
+### Which reply did SQLite commit?
+
+Run `node --test 04-bench/automatic/recovery-settlements.test.mjs`. The [example](recovery-settlements.test.mjs) makes two concurrent reads of the same method. Processing one answer cancels its sibling and issues a third read. The second and third adapters both report the same number. Only the first and third attempts settle.
+
+The [observer](../../compiler/bin/model/recovery-dispatch.mjs) captures the attempt, claim generation and incoming answer before each generated step. At commit it requires exactly one matching new settled row in the same instance. A [second pass](../../compiler/bin/model/recovery-settlements.mjs) checks the serialized history against its checkpoint and its own branch of adapter calls. Expiry and uncertain crash come from the runner. Local replies use the existing participant check. A saved trace cannot replace the SQLite observation on the live run.
+
 ### Does the request survive restart?
 
 Use Z3 on PATH for the corpus driver above. Run `node --test 04-bench/automatic/outgoing-recovery.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [audit](../../compiler/bin/model/outgoing-recovery.mjs) checks operation-wide equations against the original crash input. For a Writer, the independent starting point is the recorded single-subject assignment. A method name alone cannot attribute a simulated receipt to a lane or a member of a local pair. The audit skips those receipts.

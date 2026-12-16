@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json, methodOf, requireThat } from "./load.mjs";
 import { inputs, load, session } from "./recovery.mjs";
+import { validateSettlements } from "./recovery-settlements.mjs";
 import { checkBodies } from "./recovery-bodies.mjs";
 import { retiredWrites } from "./retired-writes.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
@@ -275,5 +276,6 @@ export async function experiment(compiler, file, report, peerFile) {
     const { boundary, kind, caseIndex } = report.bodies.firstMismatch;
     throw Error("The " + boundary + " disagrees with the issued request at " + kind + " in case " + (caseIndex + 1));
   }
+  validateSettlements(report);
   report.retiredWrites = retiredWrites(report.cases);
 }

@@ -2,7 +2,7 @@
 // allocates an attempt, chooses work or delivers UncertainCrash.
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { ContractError, createRunner, sameValue, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { interruptedRow } from "./retired-writes.mjs";
 import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
 import { holdOriginal } from "./delayed-write.mjs";
@@ -159,12 +159,12 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       const source = machine.source.states[last.get(instanceId)];
       const line = phase === "Init" ? machine.source.init : source?.on[eventKind] ?? source?.line;
       const step = { ...scope(instanceId), atMs: now, event: eventKind, line, state: stateTag, deferred, phase };
-      metadata.committed(machine, instanceId, nowMs, step);
+      metadata.committed(machine, instanceId, nowMs, step, db);
       const call = round?.calls.find(c => !c.seen && c.event.kind === eventKind &&
         (!step.replyTo || (step.replyTo.attemptId===c.event.attemptId && step.replyTo.claimGen===c.event.claimGen)));
       if (call) {
         call.seen = true;
-        if (call.reply.value !== undefined) step.answer = call.reply.value;
+        requireThat(sameValue(step.answer,call.reply.value), "Generated decision received a different adapter answer");
         if (round.verified && instanceId === round.instanceId) step.localReply = p.local.reply;
       }
       if (instanceId === id && eventKind === p.local?.reply) step.answer = round?.verified?.evidence;
@@ -246,6 +246,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     const timers = [...last.keys()].flatMap(key =>
       store.findDueTimers(key, Number.MAX_SAFE_INTEGER).map(t => ({ ...scope(key), ...t })));
     return { state, version, views, local: local?.snapshot(state), work, nowMs: now, timers,
+      settled:metadata.settlements(),
       ...(metadata.changedBody() && { changedBody:metadata.changedBody() }),
       buffered: db.prepare("SELECT COUNT(*) AS n FROM deferred_inbox").get().n, writes: peer.records() };
   }
