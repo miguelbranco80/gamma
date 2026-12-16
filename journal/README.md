@@ -287,3 +287,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 218. [False is a complete answer](2026-12-16-false-is-an-answer.md) the Boolean returned by a service can decide a later replay, including the false case.
 219. [Saving an answer can hide an unused value](2026-12-16-saved-and-unused.md) a caption crossed two states while the printer received the person's name.
 220. [Which reservation did we ask for?](2026-12-16-what-did-we-ask-after-restart.md) an observed lookup can ask for a room twice and omit the original slot.
+221. [The same forty programs, after tuning](2026-12-16-return-to-the-forty.md) four real stops, fourteen preserved edits and two different ways to read an uncertain result.

@@ -123,3 +123,22 @@ After repairing the projection and the comparison, we reran all 40 pairs. Fourte
 Run `node --test 04-bench/auto-holdout/readable.test.mjs`. [These tests](readable.test.mjs) require a time and an answer for the appointment, a value for a changed receipt and a causal sequence for the repeated print. They use known cases after the first evaluation. The original scripts and results stay fixed.
 
 For example, changing `>=` to `>` in the appointment changes the answer at exactly three seconds. The text names the public field, input and source line. In the printing case the sampled process dies after the recipient writes. A second send by the program and a duplicate in transport are two separate observations. The former can occur even when no extra transport copy is supplied.
+
+## Second reading at `c476f67`
+
+The same [programs, labels and schedules](freeze.json) are now familiar. The [machine results](second.json) record this regression run. In the [reproduction steps](#reproduce-the-machine-results) substitute `c476f67` for `852961c` and `second.json` for `first.json`. No changes to the oracle, source assembly, official runner, reporting script or scorer were needed.
+
+| Command | 21 runnable faults | 15 controls | 2 intentional changes |
+| --- | --- | --- | --- |
+| One file with `--recover` | 4 failed, 1 unverified, 16 analyzed | 15 analyzed | 2 analyzed |
+| Both versions | 4 failed, 17 changed | 14 preserved, 1 changed | 2 changed |
+
+Both commands separately reject the two static errors. Of the 38 runnable programs, all got crash samples, 11 with explicit gaps. All four reported stops replayed in SQLite. The simultaneous loan returns still lack a complete model (`E0804`). A separate execution did show the wrong loan being closed. There is no generic prohibition on the six-second print or on omitting the badge code from the public view.
+
+Two fresh agents read only the corresponding anonymized text. [Both marked 18 cases as likely defects](readers-second.json), including both static errors. None was in the control or intentional group. They disagreed on which to call faults. The reader who saw both versions spotted the changed library result and the premature checklist decision. The reader with one implementation and process failures was more confident about the deadline. Several explanations depend on assumptions absent from the program, especially which ID a calendar returns. These are judgments, separate from verifier conclusions. We have no human reading-time measurement.
+
+## Next independent evaluation
+
+Freeze the compiler and runtime at `c476f67` before inspecting the next two applications. Separate authors get the public starting documentation and `check` and `build` at `5a59ac6`. Each supplies a complete baseline, at least two equivalent edits, one intentional change and at least five runnable faults. The expected failure must occur under an independent SQLite schedule. All accepted cases must satisfy all schedules. Retain compiler rejections, missing evidence and tool failures.
+
+Give the frozen compiler only the source in a fresh directory, then both releases. Capture the one-file review with process kills and the ordinary comparison without extra assumptions. Keep the two text streams separate from the labels until read. Score failures, evidence of behavioral differences, unverified programs and reader judgments separately, as in the [first protocol](../automatic/README.md#first-assessment-protocol). Preserve this result before acting on findings.
