@@ -4,7 +4,7 @@ Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counter
 
 [Release comparisons](compare.test.mjs) use the [two-program command](../compiler/README.md#finding-a-behavior-change) and replay selected differences using SQLite. One preserved example demonstrates a missed calculation even after every named handler ran.
 
-The [equivalence controls](refine.test.mjs) compare private task renames, a shared fee calculation, a changed payment ID and actual SQLite commands. They check numeric edge cases against independent generated executions. The archive retains an equivalent fee rewrite under `fee-equivalence/`. Run `z3 obligation-1.smt2` there and expect `sat` followed by `unsat`. `npm run verify` requires Z3, even when local unit tests would skip the solver cases.
+The [saved payload controls](refine-migration.test.mjs) exercise a private rename and a real payment upgrade with two strings exchanged. The [equivalence controls](refine.test.mjs) compare private task renames, a shared fee calculation, a changed payment ID and actual SQLite commands. They check numeric edge cases against independent generated executions. The archive retains an equivalent fee rewrite under `fee-equivalence/`. Run `z3 obligation-1.smt2` there and expect `sat` followed by `unsat`. `npm run verify` requires Z3, even when local unit tests would skip the solver cases.
 
 ## Tools
 

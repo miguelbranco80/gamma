@@ -156,12 +156,15 @@ From the root with Node 24 and the compiled CLI, try two versions of the same ta
 app=04-bench/exp4-payments
 compiler/bin/gamma refine "$app/payout.gamma" "$app/payout-v2.gamma" --decisions-only
 compiler/bin/gamma refine "$app/payout-v2.gamma" "$app/payout-v2.gamma" --out proof
-node --test scripts/refine.test.mjs
+compiler/bin/gamma refine "$app/payout.gamma" "$app/payout-v2.gamma" --decisions-only --require-migration
+node --test scripts/refine.test.mjs scripts/refine-migration.test.mjs
 ```
 
 The first command excludes runtime enforcement explicitly. The old release lacks five rules. Without that option Gamma refuses the comparison. The [controls](../scripts/refine.test.mjs) also reverse one guard with the same number of rules. Default mode includes executable `enforce` rules on both sides.
 
-`PROVED` (exit 0) means equal decisions, views and included guards from fresh starts under the same valid inputs, safe integer clock readings and attempt IDs. This is an equality check despite the command name. It allows private saved task fields to be renamed. Both sides may still fail identically. Use [compat](#comparing-releases) for saved schemas. Migrations, old snapshots, static claims, direct calls to helpers, external recipients and delivery remain outside the proof.
+`PROVED` (exit 0) means equal decisions, views and included guards from fresh starts under the same valid inputs, safe integer clock readings and attempt IDs. This is an equality check despite the command name. It allows private saved task fields to be renamed. Both sides may still fail identically. Use [compat](#comparing-releases) for saved schemas. The fresh proof excludes migrations, old snapshots, static claims, direct calls to helpers, external recipients and delivery.
+
+`--require-migration` adds a [second check](src/refine/migration.rs). It requires one adjacent upgrade, the actual earlier schema, the same terminal flags and a direct typed copy of every saved value into the corresponding field in every state. A private slot may be renamed. Forwarding a whole frame is insufficient if a name now refers to a different slot. This checks the syntax of the copy and trusts its compilation. It covers valid values of the declared types, including unreachable states. Computed migrations, ambiguous incoming migrations and transitive type declarations are outside this check. See `migration` in the JSON report for the separate result. Only the flag makes it a requirement for `PROVED`. The [SQLite controls](../scripts/refine-migration.test.mjs) include a swapped payment frame accepted by the store.
 
 The [compiler](src/refine.rs) normalizes private frame fields, [locations of generated match and borrow temporaries](src/refine/positions.rs), source annotations and release metadata, then checks that the generated executable code agrees. For supported changed computations it replaces bodies only after generating [scalar obligations](src/refine/scalar.rs). These cover pure helpers and straight-line initial requests with a unit destination and no entry clock. Supported values include safe integers with simple refinements, Booleans and equality of string atoms. [Z3](../scripts/README.md#tools) must find a nonempty input domain and rule out both differing results and evaluation failure. The [driver](bin/refine.mjs) trusts the compiler, this translation and Z3. No theorem about the generated code is checked in Lean.
 

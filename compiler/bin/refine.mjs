@@ -13,9 +13,11 @@ const [compiler, ...args] = process.argv.slice(2);
 const report = {
   schema: 1, status: "unverified", proven: [], obligations: [],
   scope: "Equal decisions, views and runtime enforcement from a fresh start, allowing private task fields to be renamed.",
+  migration: { status: "unverified", from: null, to: null, tags: [], reason: "No matched program pair." },
   assumptions: ["Both runs receive the same valid inputs, safe integer clock readings and attempt IDs."],
   limits: [
-    "Static claims, migrations, stored snapshots, direct helper callers, hosts and external outcomes are outside the comparison.",
+    "The separate migration check covers tags, terminal status and typed payloads of valid snapshots. It excludes live protocol compatibility, pending work and recovery.",
+    "Static claims, actual stored rows, direct helper callers, hosts and external outcomes are outside the comparison.",
     "Both versions can fail in the same way. Replaced scalar computations must succeed on every admitted input.",
   ],
 };
@@ -162,9 +164,10 @@ function replay(pair, query, assignment) {
 try {
   const { positionals, values } = parseArgs({
     args, allowPositionals: true,
-    options: { json: { type: "boolean" }, out: { type: "string" }, "decisions-only": { type: "boolean" } },
+    options: { json: { type: "boolean" }, out: { type: "string" }, "decisions-only": { type: "boolean" }, "require-migration": { type: "boolean" } },
   });
   requireThat(positionals.length === 2, "Expected gamma refine <before.gamma> <after.gamma>");
+  report.requireMigration = !!values["require-migration"];
   const includeRules = !values["decisions-only"];
   report.enforcement = includeRules ? "included" : "excluded";
   if (!includeRules) {
@@ -177,12 +180,15 @@ try {
     load(positionals[0], plan.before, includeRules), load(positionals[1], plan.after, includeRules),
   ]);
   [report.before, report.after] = pair.map(p => p.info);
-  const common = includeRules ? plan.guardedCommon : plan.common;
-  requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
-  report.commonDigest = hash(common);
   const [left, right] = plan.slots;
   requireThat(left.length === right.length, "Unequal private frame sizes");
   report.renamed = left.flatMap((before, i) => before === right[i] ? [] : [{ before, after: right[i] }]);
+  requireThat(plan.migration?.from === report.before.version && plan.migration?.to === report.after.version,
+    "Unexpected migration versions.");
+  report.migration = plan.migration;
+  const common = includeRules ? plan.guardedCommon : plan.common;
+  requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
+  report.commonDigest = hash(common);
   for (const [i, query] of plan.queries.entries()) {
     const assignment = solve(query, i);
     if (!assignment) continue;
@@ -193,8 +199,12 @@ try {
   }
   if (report.change) report.status = "changed";
   else {
-    report.status = "proved";
     report.proven.push("freshDecisionEquivalence");
+    if (report.requireMigration) {
+      requireThat(report.migration.status === "proved", "Saved payloads unverified. " + report.migration.reason);
+      report.proven.push("savedPayloadPreservation");
+    }
+    report.status = "proved";
   }
 } catch (error) { report.error = error.message; }
 
@@ -214,6 +224,10 @@ else {
     console.log(" ", report.change.path, JSON.stringify(report.change.before), "→", JSON.stringify(report.change.after));
   }
   for (const rename of report.renamed ?? []) console.log("  Private slot", rename.before, "→", rename.after);
+  const m = report.migration;
+  if (m.from !== null && (report.requireMigration || m.from !== m.to)) {
+    console.log("  Saved payloads", "v" + m.from, "→", "v" + m.to, m.status.toUpperCase(), m.reason ?? m.tags.join(", "));
+  }
   for (const o of report.obligations) console.log(" ", o.label, o.status, o.assignment ? JSON.stringify(o.assignment) : "");
   for (const line of [...report.assumptions, ...report.limits]) console.log(" ", line);
 }

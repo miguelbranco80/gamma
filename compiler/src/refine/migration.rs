@@ -1,0 +1,255 @@
+//! A separate saved-data obligation. Only identity and direct projections
+//! of the old payload are admitted. No sampling, helper execution, claims
+//! about live protocol compatibility or inference from fresh behavior.
+use super::{ensure, scalar, Check, Input};
+use crate::{ast::*, json, shape::release_type};
+
+pub(super) struct Release {
+    version: u32,
+    states: Vec<StateVersionDecl>,
+    migrations: Vec<MigrateDecl>,
+}
+
+impl Release {
+    // Capture the actual declarations before frame renaming and v1
+    // normalization. The emitted program digest still binds both versions.
+    pub(super) fn capture(p: &mut Program) -> Self {
+        Self {
+            version: p.version,
+            states: p.state_versions.clone(),
+            migrations: std::mem::take(&mut p.migrations),
+        }
+    }
+
+    fn schema(&self, v: u32) -> Check<&StateVersionDecl> {
+        self.states
+            .iter()
+            .find(|s| s.version == v)
+            .ok_or_else(|| format!("Missing states v{v}"))
+    }
+}
+
+fn state<'a>(schema: &'a StateVersionDecl, tag: &str) -> Check<&'a StateVariantDecl> {
+    schema
+        .states
+        .iter()
+        .find(|s| s.tag == tag)
+        .ok_or_else(|| format!("Missing state {tag}"))
+}
+
+fn same_fields(a: &Program, x: &[FieldDecl], b: &Program, y: &[FieldDecl]) -> bool {
+    x.len() == y.len()
+        && x.iter()
+            .zip(y)
+            .all(|(l, r)| l.name == r.name && release_type(a, &l.ty) == release_type(b, &r.ty))
+}
+
+fn same_shape(a: &Program, x: &StateVariantDecl, b: &Program, y: &StateVariantDecl) -> bool {
+    x.is_terminal == y.is_terminal
+        && match (&x.payload, &y.payload) {
+            (VariantPayload::Unit, VariantPayload::Unit) => true,
+            (VariantPayload::Single(l), VariantPayload::Single(r)) => {
+                release_type(a, l) == release_type(b, r)
+            }
+            (VariantPayload::Fields(l), VariantPayload::Fields(r)) => same_fields(a, l, b, r),
+            _ => false,
+        }
+}
+
+// release_type accounts for direct library declarations, literal
+// predicates, nested record and enum shapes and ownership qualifiers.
+// The same helper name in a validator need not mean the same computation.
+fn supported(p: &Program) -> Check<()> {
+    for module in std::iter::once(p).chain(&p.imported_modules) {
+        for decl in &module.types {
+            if let TypeDecl::Alias {
+                name,
+                refinement: Some(test),
+                ..
+            } = decl
+            {
+                ensure(
+                    scalar::predicate(test),
+                    &format!("Unsupported refinement of {name}"),
+                )?;
+            }
+        }
+    }
+    for lib in crate::codegen_ts::modules::libraries(p) {
+        ensure(
+            lib.public || lib.program.types.is_empty(),
+            "Transitive type declarations are outside the migration check",
+        )?;
+    }
+    Ok(())
+}
+
+// Declaration order gives the correspondence after canonicalization.
+// A reconstruction may write fields in any order. Compare *origins*,
+// even when several different slots currently contain the same value.
+fn fields(
+    binding: &str,
+    old: &[FieldDecl],
+    new: &[FieldDecl],
+    writes: &[(String, Expr)],
+) -> Check<()> {
+    ensure(
+        old.len() == new.len() && new.len() == writes.len(),
+        "Field count changed",
+    )?;
+    for (source, target) in old.iter().zip(new) {
+        let entry = writes.iter().find(|(key, _)| *key == target.name);
+        ensure(
+            matches!(entry,
+                Some((_, Expr::Field { base, field, .. })) if *field == source.name
+                    && matches!(&**base, Expr::Ident { name, .. } if name == binding)
+            ),
+            &format!(
+                "{} must copy {binding}.{} directly",
+                target.name, source.name
+            ),
+        )?;
+    }
+    Ok(())
+}
+
+fn copy(
+    a: &Program,
+    old: &StateVariantDecl,
+    b: &Program,
+    new: &StateVariantDecl,
+    arm: &MigrateArm,
+) -> Check<()> {
+    let Expr::Variant { tag, payload, .. } = &arm.body else {
+        return Err("Unknown migration target".into());
+    };
+    ensure(tag == &old.tag, "State tag changed")?;
+    if matches!(old.payload, VariantPayload::Unit) {
+        return ensure(
+            arm.binding.is_none() && matches!(payload, TransitionPayload::Unit),
+            "Expected a unit move",
+        );
+    }
+    let binding = arm
+        .binding
+        .as_deref()
+        .ok_or("Missing old payload binding")?;
+    match (&old.payload, &new.payload, payload) {
+        (_, _, TransitionPayload::Expr(e)) if matches!(&**e, Expr::Ident { name, .. } if name == binding) =>
+        {
+            // Whole-frame forwarding cannot implement a private rename.
+            ensure(
+                same_shape(a, old, b, new),
+                "Frame fields changed, copy each slot explicitly",
+            )
+        }
+        (
+            VariantPayload::Fields(l),
+            VariantPayload::Fields(r),
+            TransitionPayload::Fields(writes),
+        ) => fields(binding, l, r, writes),
+        (VariantPayload::Single(t), _, TransitionPayload::Expr(e)) => {
+            if let Expr::RecordLit {
+                type_name,
+                fields: writes,
+                ..
+            } = &**e
+            {
+                for decl in std::iter::once(b)
+                    .chain(&b.imported_modules)
+                    .flat_map(|m| &m.types)
+                {
+                    if let TypeDecl::Record {
+                        name, fields: fs, ..
+                    } = decl
+                    {
+                        if name == type_name && name == &t.name && t.args.is_empty() {
+                            return fields(binding, fs, fs, writes);
+                        }
+                    }
+                }
+            }
+            Err(format!("Expected {binding} or a direct record copy"))
+        }
+        _ => Err("Expected a direct copy of the old payload".into()),
+    }
+}
+
+fn prove(left: &Input, right: &Input) -> Check<Vec<String>> {
+    let (from, to) = (left.release.version, right.release.version);
+    ensure(
+        from > 0 && from.checked_add(1) == Some(to),
+        "Expected adjacent versions in ascending order",
+    )?;
+    // The emitter selects by destination. A different incoming edge must
+    // never shadow the adjacent migration checked here.
+    let mut incoming = right.release.migrations.iter().filter(|m| m.to_ver == to);
+    let edge = incoming.next().ok_or("Missing migration")?;
+    ensure(
+        edge.from_ver == from && incoming.next().is_none(),
+        "Ambiguous migration into the new version",
+    )?;
+    let (a, b) = (&left.program, &right.program);
+    supported(a)?;
+    supported(b)?;
+    let (ma, mb) = (a.machine.as_ref().unwrap(), b.machine.as_ref().unwrap());
+    // refine::plan has already required identical machine and key names.
+    ensure(
+        same_fields(a, &ma.params, b, &mb.params)
+            && same_fields(a, &ma.init.params, b, &mb.init.params),
+        "Input or context changed",
+    )?;
+    let prior = left.release.schema(from)?;
+    let claimed = right.release.schema(from)?;
+    let current = right.release.schema(to)?;
+    let n = prior.states.len();
+    ensure(
+        n > 0
+            && [claimed.states.len(), current.states.len(), edge.arms.len()]
+                .iter()
+                .all(|&m| m == n),
+        "State or migration coverage differs",
+    )?;
+    let mut tags = vec![];
+    // The checker separately rejects duplicate schemas, tags and arms.
+    for old in &prior.states {
+        let tag = &old.tag;
+        let new = state(current, tag)?;
+        ensure(
+            same_shape(a, old, b, state(claimed, tag)?),
+            &format!("{tag} differs from the released v{from} schema"),
+        )?;
+        // Only frames::canonicalize can admit a rename. Real machine fields
+        // and all public result fields retain their original names.
+        ensure(
+            same_shape(
+                a,
+                state(&a.state_versions[0], tag)?,
+                b,
+                state(&b.state_versions[0], tag)?,
+            ),
+            &format!("{tag} changed terminal status or payload type"),
+        )?;
+        let arm = edge
+            .arms
+            .iter()
+            .find(|arm| &arm.from_tag == tag)
+            .ok_or_else(|| format!("Missing migration for {tag}"))?;
+        copy(a, old, b, new, arm).map_err(|why| format!("{tag} on line {}. {why}", arm.line))?;
+        tags.push(tag.clone());
+    }
+    Ok(tags)
+}
+
+pub(super) fn report(left: &Input, right: &Input) -> String {
+    let (status, tags, reason) = match prove(left, right) {
+        Ok(tags) => ("proved", tags, "null".into()),
+        Err(why) => ("unverified", vec![], json::string(&why)),
+    };
+    format!(
+        r#"{{"status":"{status}","from":{},"to":{},"tags":[{}],"reason":{reason}}}"#,
+        left.release.version,
+        right.release.version,
+        json::strings(&tags)
+    )
+}

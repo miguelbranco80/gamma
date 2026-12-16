@@ -447,7 +447,7 @@ fn kind(p: &Program, ty: &str) -> Check<Kind> {
     })
 }
 
-fn predicate(e: &Expr) -> bool {
+pub(super) fn predicate(e: &Expr) -> bool {
     match e {
         Expr::Ident { name, .. } => name == "self",
         Expr::IntLit(..) | Expr::BoolLit(..) | Expr::StrLit(..) => true,

@@ -3,6 +3,7 @@
 //! programs after a closed set of transformations, each with a checked
 //! precondition. Scalar replacements additionally need total equality proofs.
 mod frames;
+mod migration;
 mod positions;
 mod scalar;
 
@@ -31,6 +32,7 @@ struct Input {
     program: Program,
     enforcement: Option<ContractDecl>,
     slots: Vec<String>,
+    release: migration::Release,
 }
 
 fn input(path: &str) -> Check<Input> {
@@ -56,7 +58,7 @@ fn input(path: &str) -> Check<Input> {
             }
         });
     }
-    p.migrations.clear();
+    let release = migration::Release::capture(&mut p);
     p.state_versions.retain(|s| s.version == p.version);
     ensure(p.state_versions.len() == 1, "Expected one current state schema")?;
     p.state_versions[0].version = 1;
@@ -76,6 +78,7 @@ fn input(path: &str) -> Check<Input> {
         program: p,
         enforcement,
         slots,
+        release,
     })
 }
 
@@ -150,13 +153,14 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
     };
     // Bind the independent runtime builds to the exact inputs just checked.
     Ok(format!(
-        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"queries":[{}]}}"#,
+        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"queries":[{}]}}"#,
         json::string(&left.source),
         json::string(&right.source),
         json::strings(&left.slots),
         json::strings(&right.slots),
         json::string(&baseline),
         guarded_common,
+        migration::report(&left, &right),
         queries.join(",")
     ))
 }
