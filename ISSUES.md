@@ -87,7 +87,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Eight refactors without a proof.** In [two fresh applications](04-bench/auto-holdout/field/README.md) at `fd6595e`, seven intended refactors came back unverified and one required review. All agreed with the independent examples.
 
-- [x] **When the read starts matters.** Two [podcast edits](04-bench/auto-holdout/field/subtitle/README.md) changed what happens at a cutoff. At `fd6595e` version comparison requested review for both without a concrete difference. [A delayed pump and a cutoff comparison](04-bench/automatic/source-claims.test.mjs) reproduce both now.
+- [x] **When the read starts matters.** (`39ab0d5`) Two [podcast edits](04-bench/auto-holdout/field/subtitle/README.md) changed what happens at a cutoff. At `fd6595e` version comparison requested review for both without a concrete difference. [A delayed pump and a cutoff comparison](04-bench/automatic/source-claims.test.mjs) reproduce both now.
 
 - [ ] **What a one-file review establishes.** The overall verdict alone distinguished none of the 18 known faults in [these two applications](04-bench/auto-holdout/field/README.md). Distinguish executable facts, concrete alternatives and owner judgments without requiring a prior version.
 
@@ -274,6 +274,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A cancelled command can still start in the same pump.** (`370a8c0`) An [already expired read](04-bench/automatic/recovery.test.mjs) entered `Stopped` and cancelled the write, but the runner called the write adapter next. Rechecking each dispatched claim immediately before handoff skips cancelled or replaced siblings. This cannot recall earlier calls.
 - [x] **Missing dispatch cutoff (`ed452e0`).** The [protocol](runtime/src/protocol.ts) now checks the presence of a cutoff as well as its type. Invalid rows block the entire claim group.
+- [x] **A replay that only checked the queued timeout.** A [one millisecond change at the adapter](04-bench/automatic/source-claims.test.mjs) used to leave a version comparison intact. The comparison now checks delivered commands against the issuing decision as well.
+
 - [ ] **Changed but well-typed dispatch metadata.** Extending a queued cutoff by two days permitted a second debit. [The offline comparison](04-bench/delivery-audit/README.md) catches this at the checkpoint before dispatch. The [restart tests](04-bench/automatic/recovery-dispatch.test.mjs) (`b6b318e`) now compare the decision's own settings against saved and delivered ones. A production store still needs independent, durable evidence of the intended values, including on live upgrades.
 
 - [x] **A failed ticket query can discard earlier work (`3f41b8b`).** [Mixed-error tests](runtime/tests/service.test.ts) check that a poll reports both failures, continues with other tickets and retries the failed query. A manual step waits for its started work.

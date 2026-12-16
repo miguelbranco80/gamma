@@ -21,6 +21,10 @@ async function record(p, run, step, expected, operation) {
   expected.push(...step.queued.flat().map(command));
   const rows = outbox(run);
   requireThat(same(rows.map(command), expected), "SQLite queue differs from generated requests");
+  // A correct row alone cannot establish the budget seen by a simulated adapter.
+  const issued = new Map(expected.map(c => [c.attemptId,c]));
+  requireThat(run.calls.every(c => same(command(c),issued.get(c.attemptId))),
+    "Adapter request differs from issued command");
   const requests = rows.filter(r => r.status === "Pending" || r.status === "Dispatched")
     .map(({ kind, payload, readonly, timeoutMs, safeUntilMs }) => ({ kind, payload, readonly, timeoutMs, safeUntilMs }));
   const state = run.state(), done = p.machine.terminalTags.has(state.tag);

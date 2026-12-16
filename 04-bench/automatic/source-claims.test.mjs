@@ -153,3 +153,14 @@ test("deadline and timeout can change independently of the body, or remain equiv
   assert.equal(same.explored.satisfiable,0,JSON.stringify(same));
   assert.equal(same.change,undefined);
 });
+
+test("an adapter-only timeout change cannot supply evidence even if SQLite kept the original", async t => {
+  const claim = SqliteGammaStore.prototype.claimPendingOutbox;
+  t.mock.method(SqliteGammaStore.prototype,"claimPendingOutbox",function(...args) {
+    return claim.apply(this,args).map(c => ({ ...c, timeoutMs:c.timeoutMs + 1 }));
+  });
+  const r = await search(t,parcel,tie);
+  assert.equal(r.status,"no-replay");
+  assert.match(r.firstRejection,/Adapter request/);
+  assert.equal(r.change,undefined);
+});
