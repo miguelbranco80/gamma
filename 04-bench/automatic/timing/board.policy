@@ -1,0 +1,7 @@
+contract {
+  invariant first_needs_both: always (view(v1.result) == "Lane 1" ==> (seen(TimerDesk.read.left::Clocked) && seen(TimerDesk.read.right::Clocked)))
+  invariant second_needs_both: always (view(v1.result) == "Lane 2" ==> (seen(TimerDesk.read.left::Clocked) && seen(TimerDesk.read.right::Clocked)))
+  witness can_tie: view(v1.result) == "Tie"
+  witness first_wins: view(v1.result) == "Lane 1"
+  witness second_wins: view(v1.result) == "Lane 2"
+}

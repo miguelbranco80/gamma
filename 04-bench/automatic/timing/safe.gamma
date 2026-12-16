@@ -1,0 +1,58 @@
+module Finish
+version 1
+
+type Elapsed = Int where self > 0 && self <= 86400000
+type Card { result: String, margin: Int }
+
+fn faster(a: Elapsed, b: Elapsed) -> Bool { a < b }
+fn margin(slow: Elapsed, fast: Elapsed) -> Int { slow - fast }
+
+external TimerDesk {
+  send readonly read(heat: String, lane: Int, timeout: Duration)
+    -> Clocked(Elapsed) | TimedOut lanes(left, right)
+}
+
+states v1 {
+  Timing { hasLeft: Bool, hasRight: Bool, time: Elapsed }
+  terminal First(Int)
+  terminal Second(Int)
+  terminal Tie
+  terminal Manual
+}
+
+machine Finish(heat: String) uses TimerDesk {
+  init() => {
+    send TimerDesk.read.left(heat, 1, timeout: 10s)
+    send TimerDesk.read.right(heat, 2, timeout: 10s)
+    enter Timing { hasLeft: false, hasRight: false, time: 1 }
+  }
+
+  state Timing(s) {
+    on TimerDesk.read.left::TimedOut => enter Manual
+    on TimerDesk.read.right::TimedOut => enter Manual
+    on TimerDesk.read.left::Clocked(a) => {
+      if s.hasRight {
+        let b = s.time
+        if faster(a, b) { enter First(margin(b, a)) }
+        else if faster(b, a) { enter Second(margin(a, b)) }
+        else { enter Tie }
+      } else { stay Timing { hasLeft: true, hasRight: false, time: a } }
+    }
+    on TimerDesk.read.right::Clocked(b) => {
+      if s.hasLeft {
+        let a = s.time
+        if faster(a, b) { enter First(margin(b, a)) }
+        else if faster(b, a) { enter Second(margin(a, b)) }
+        else { enter Tie }
+      } else { stay Timing { hasLeft: false, hasRight: true, time: b } }
+    }
+  }
+}
+
+view v1 -> Card {
+  Timing => Card { result: "Pending", margin: 0 }
+  First(d) => Card { result: "Lane 1", margin: d }
+  Second(d) => Card { result: "Lane 2", margin: d }
+  Tie => Card { result: "Tie", margin: 0 }
+  Manual => Card { result: "Manual", margin: 0 }
+}

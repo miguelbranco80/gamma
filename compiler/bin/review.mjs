@@ -205,8 +205,8 @@ async function review(files, recover) {
   }
   const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
   const failure = e.current.status === "counterexample" && (!e.deadlock || e.deadlock.status === "replayed");
-  const claimed = e.currentContract?.status === "counterexample" &&
-    e.currentContract.claims.some(c => c.status === "violated");
+  const claimed = e.currentContract?.witnesses?.some(w => w.sourceCheck?.status === "refuted") ||
+    (e.currentContract?.status === "counterexample" && e.currentContract.claims.some(c => c.status === "violated"));
   if (e.recovery?.status === "failed" || e.recoveryEquations?.status === "disagreement" || failure || claimed ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";

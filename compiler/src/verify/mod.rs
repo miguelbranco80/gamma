@@ -9,6 +9,7 @@ mod policy;
 mod projection;
 mod report;
 mod tlc;
+mod witness_source;
 
 use crate::ast::ContractItem;
 use crate::checker::{Checker, Diagnostic};
@@ -81,6 +82,7 @@ struct Witness {
     name: String,
     line: usize,
     status: &'static str,
+    source_check: Option<witness_source::Check>,
     trace: Vec<Trace>,
 }
 
@@ -177,7 +179,7 @@ impl Report<'_> {
                     }
                     ContractItem::Witness { name, line, .. } => {
                         self.witnesses.push(Witness {
-                            name: format!("Reach_{name}"), line: *line, status: "unverified", trace: vec![],
+                            name: format!("Reach_{name}"), line: *line, status: "unverified", source_check: None, trace: vec![],
                         })
                     }
                     ContractItem::FairCall { operation, line } => {
@@ -398,6 +400,7 @@ impl Report<'_> {
                 return Err(e);
             }
         }
+        self.check_witnesses(opts, &module, file_name, &model.views);
         Ok(())
     }
 }

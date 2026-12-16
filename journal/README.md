@@ -354,3 +354,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 285. [Paid with no receipt](2026-12-16-paid-with-no-receipt.md) check what can be known about an answer with an unknown value.
 286. [Inside the receipt](2026-12-16-inside-the-receipt.md) follow the saved identifier into a response even when TLC cannot name it.
 287. [Two receipts for one payment](2026-12-16-different-receipts.md) compare what two clients see after the same restart.
+288. [TLC found a tie](2026-12-16-tlc-found-a-tie.md) reconcile a positive model example with a source proof that rules it out.

@@ -13,6 +13,8 @@ Track restart and redelivery separately. Test the host and recipient as well as 
 
 For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. Check independent owner files in the ordinary verification job.
 
+[Which lane finished first?](timing/README.md) compares a first review of a sprint timing service with a review against its previous version. It also shows why [excluding every matching state](witness-source.test.mjs) is stronger than eliminating one bounded trace.
+
 ## Reading a review
 
 For two files, read the comparison first. A line marked `source` can signal a lost proof. A line marked `model` is about modeled paths. An example under “Within the candidate alone” varies inputs or timing in **one** version. It can appear when comparing a file to itself. Run `gamma review` on that file alone to see the example, or inspect `--json`. With `--recover` the short report prioritizes repeated writes where a missing reply can prompt a read.

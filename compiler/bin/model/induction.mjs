@@ -234,7 +234,7 @@ function certificate(model) {
     "(assert (or\n" + refutations.join("\n") + "\n))\n(check-sat)\n";
 }
 
-export function induct(plan, out) {
+export function induct(plan, out, { statesOnly = false } = {}) {
   const model = prepare(plan);
   const { states, operations, guesses, steps } = model;
   const stats = { paths: steps.length, guesses, rounds: 0, checks: model.hints.stats.objectives, thresholds: model.hints.stats };
@@ -260,21 +260,22 @@ export function induct(plan, out) {
     }
     if (stats.guesses > guesses) infer(model,check,stats,new Set([null,...states.keys()]));
   }
-  model.rules = prerequisites(model, check, stats);
+  model.rules = statesOnly ? [] : prerequisites(model, check, stats);
   const gaps = [...plan.gaps];
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
-  if (stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
+  if (!statesOnly && stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
   const script = certificate(model);
   requireThat(script.length < caps.bytes, "Inductive certificate too large");
   const reply = invoke("z3", ["-in", "-smt2", "-T:8"], script);
   requireThat(reply.replaceAll("\r", "") === "sat\nunsat", "Failed to certify the final inductive facts");
   const proof = { digest: hash(script), solver: version, expected: ["sat","unsat"] };
   if (out) {
-    proof.file = "induction.smt2";
+    proof.file = statesOnly ? "witness-states.smt2" : "induction.smt2";
     writeFileSync(join(out, proof.file), script, { flag: "wx" });
   }
   const all = [...states.values()];
+  if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };
   const requests = operations.map(({ operation, kind }) => {
     const maxima = all.filter(s => !s.excluded).map(s => s.facts.find(f => f.a === count(operation) && f.op === "<=" && Number.isSafeInteger(f.b))?.b);
     const counters = all.flatMap(s => s.facts.filter(f => f.a === count(operation) && f.op === "==")

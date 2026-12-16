@@ -103,9 +103,11 @@ impl Report<'_> {
         };
         let witnesses = list(self.witnesses.iter().map(|w| {
             let (file, line, _) = self.origin(w.line);
+            let extra = w.source_check.as_ref().map_or(String::new(), |c| format!(
+                r#","modelStatus":"reached","sourceCheck":{}"#, c.json()));
             format!(
-                r#"{{"name":{},"file":{},"line":{},"status":{},"trace":{}}}"#,
-                string(&w.name), string(file), line, string(w.status), self.trace_json(&w.trace)
+                r#"{{"name":{},"file":{},"line":{},"status":{},"trace":{}{}}}"#,
+                string(&w.name), string(file), line, string(w.status), self.trace_json(&w.trace), extra
             )
         }));
         format!(
@@ -155,7 +157,9 @@ impl Report<'_> {
         println!("{}  {}", self.status.to_uppercase(), self.file);
         if let Some(summary) = &self.outcome_summary { println!("  {summary}"); }
         if let Some(status) = self.control_status {
-            println!("  Outcome scope: one order per example, one delayed request, trusted recipient.");
+            if self.outcome_json.is_some() {
+                println!("  Outcome scope: one order per example, one delayed request, trusted recipient.");
+            }
             println!("  Control model: {status}");
         }
         for d in &self.diagnostics {
@@ -213,7 +217,14 @@ impl Report<'_> {
         }
         for w in &self.witnesses {
             let (file, line, _) = self.origin(w.line);
-            println!("  {file}:{line} {} ({})", w.name, w.status);
+            let suffix = match w.source_check.as_ref() {
+                Some(c) if c.status == "refuted" => " · model only, excluded by source induction",
+                Some(c) if c.status == "unavailable" => " · model only, source check unavailable",
+                Some(c) if !c.trace_exclusions.is_empty() => " · model only, source excludes this trace. Other matching states remain open.",
+                Some(_) => " · model only, no execution established",
+                None => "",
+            };
+            println!("  {file}:{line} {} ({}){suffix}", w.name, w.status);
             for step in &w.trace {
                 println!("    {} -> {}", step.location.as_ref().map_or(&step.action, |l| &l.event),
                     self.projection.label(step));
