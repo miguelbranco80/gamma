@@ -104,3 +104,11 @@ The [first comparison](#first-reading-at-2e4b974) was blind. After seeing its re
 A [timed decision](../../automatic/after-handoff.test.mjs) gave eight new differences. For example, put a cheaper but later offer against a more expensive, earlier one. The booking changes shops. A changed copy count, budget increase and offer exactly at the alarm also separate two versions.
 
 Four more differences took one step past handoff. Supply a different order number with the same shop and ticket. One desk says “Check”, the other “Reserved”. After a timeout another edit queues a second booking. Withdraw after selection and a third desk hides the outstanding work. A fourth changes the editor's instruction from “Check” to “Call”. These comparisons need no user-authored invariants. The requirements say which answers are acceptable.
+
+## The right shop and ticket on the wrong order
+
+A single-file review of `9b1fde4` originally reached `Reserved` with a correct receipt. A second search can now hold the shop and ticket fixed and try a different order. The code sends order `Hill`, shop `Pier` and ticket `input-3`. A receipt naming order `Pier` still reaches `Reserved`.
+
+[This test](../../automatic/answer-timer.test.mjs) uses the found history against both releases with both replies. It checks the actual adapter call on each run. The original enters `CheckWithPress` with a different order. The edited desk still reserves. Both reserve with a matching order. Another edit sends the ticket in place of the order. That one can also reach `Reserved` with two different order numbers. The example alone cannot tell which side of the exchange used the wrong value.
+
+Run `node --test 04-bench/automatic/answer-timer.test.mjs`. These are synthetic names and service replies. The search uses field names to prioritize examples. The [conditional equalities](../../automatic/README.md#does-this-reply-match-its-own-request) come from the program.

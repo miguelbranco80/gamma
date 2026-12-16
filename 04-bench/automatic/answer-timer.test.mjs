@@ -5,6 +5,9 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { answerFields } from "../../compiler/bin/model/answer-replay.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
+import { answerExamples } from "../../compiler/bin/model/answer-text.mjs";
+import { scriptedRun } from "../../compiler/bin/model/scripted-run.mjs";
+import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { invoke } from "./bare.mjs";
 
 const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
@@ -135,5 +138,39 @@ test("a booking can require both sibling answers before the same alarm",async t=
     const ordered = [a,b].map(t=>t.event.payload)
       .sort((a,b)=>a.cents-b.cents || a.ready-b.ready || (a.press==="Pier" ? -1 : 1));
     assert.deepEqual(call.payload.quote,ordered[0]);
+  }
+});
+
+test("a receipt for another order can reach the same ending after a wide initial reply",async t=>{
+  const dir = scratch(t), file = join(dir,"desk.gamma");
+  const changed = app.replace("r.order == order && ","");
+  assert.notEqual(changed,app);
+  writeFileSync(file,changed);
+  const a = await answerFields(gamma,file);
+  assert.equal(a.status,"analyzed",a.error);
+  const [{row,field,witness:w}] = answerExamples(a);
+  assert.deepEqual([row.event,row.to,field.request,field.answer],
+    ["Press.book::Reserved","Reserved","order","order"]);
+  const {order,quote} = w.call.payload;
+  assert.equal(w.answer.press,quote.press);
+  assert.equal(w.answer.ticket,quote.ticket);
+  assert.notEqual(w.answer.order,order);
+  assert.equal(w.trace.at(-1).event.attemptId,w.call.attemptId);
+  assert.equal(w.trace.at(-1).event.claimGen,w.call.claimGen);
+
+  // Hold the clock and the actual request fixed. On both releases run
+  // both the generated reply and that reply with the order corrected.
+  for (const source of [app,changed]) {
+    writeFileSync(file,source);
+    for (const correct of [false,true]) {
+      const path = structuredClone(w.trace);
+      if (correct) path.at(-1).event.payload.order = order;
+      await scriptedRun(await program(gamma,file),async run=>{
+        for (const input of path) assert.deepEqual((await run.step(input)).delivered,input.event ?
+          {event:input.event} : {init:input.init});
+        assert.deepEqual(run.calls.at(-1),w.call);
+        assert.equal(run.state().tag,correct || source===changed ? "Reserved" : "CheckWithPress");
+      },{startMs:path[0].atMs});
+    }
   }
 });

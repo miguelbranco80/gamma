@@ -177,9 +177,12 @@ async function exercise(compiler,file,plan,questions,result,gaps) {
   if (result.disagreement) return;
   // A wide early record can use up the short paths before we even ask
   // about later replies. Give the remaining outcomes a separate turn.
-  const missed = questions.filter(q=>!q.row.excluded && q.row.witness===undefined);
-  if (!missed.length) return;
-  const extra = goals(missed).filter(t=>!t.target.field);
+  // A successful path with matching data may hide an omitted comparison.
+  // Where other selected fields must agree, retry the exceptional field
+  // even if this destination already has a positive example.
+  const extra = goals(questions).filter(({target:{field,row,rank}})=>
+    field ? rank===0 && field.examples?.different===undefined : row.witness===undefined
+  );
   if (!extra.length) return;
   x = result.explored.additional = { paths:0,satisfiable:0,assignments:0,decisions:0,replays:0,confirmed:0 };
   // Spend the extra paths first on replies that change stored data.
