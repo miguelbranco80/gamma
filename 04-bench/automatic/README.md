@@ -426,7 +426,7 @@ In the same directory, replay `z3 "$out/attempts/current/evaluations.smt2"`. Exp
 
 `n == 0 || 17 / n == 1` can safely evaluate the division. The second operand only runs with a nonzero divisor. Put the division first and that argument disappears. The [compiler](../../compiler/src/refine/scalar/induction/evaluations.rs) emits a question at the expression itself. The [proof](../../compiler/bin/model/evaluations.mjs) uses previously established state facts, validated scalar inputs and earlier branches. A later choice or a successful return cannot justify an earlier calculation. Each integer intermediate must fit the runtime's exact range. A timeout must also lie between 1 and 2,147,483,647 ms.
 
-The 22 stripped programs gave 244 selected checks. The same line can occur under different events or branches. Z3 proved 212 safe, with another 14 conditional on clock headroom. For example, a 3-second timer can overflow at an otherwise valid timestamp. Three scheduler checks about adding one to a retry count stayed open. Fifteen were unsupported. No check was excluded as unreachable. These are counts of reported questions. They cannot measure all the places where a program might fail. In particular, individual record checks, string operations, imported helpers, views, upgrades and owner rules can lie outside the translation. An unresolved query alone shows no failing execution.
+The 22 stripped programs gave 244 selected checks. The same line can occur under different events or branches. After [following computed matches](pure-matches.test.mjs), Z3 proved 215 safe, with another 14 conditional on clock headroom. For example, a 3-second timer can overflow at an otherwise valid timestamp. Three scheduler checks about adding one to a retry count stayed open, as did one about adding a duration to the clock. Eleven were unsupported. No check was excluded as unreachable. These are counts of reported questions. They cannot measure all the places where a program might fail. In particular, individual record checks, string operations, imported helpers, views, upgrades and owner rules can lie outside the translation. An unresolved query alone shows no failing execution.
 
 ### Can the solver find a failing input?
 
@@ -471,6 +471,12 @@ The [compiler](../../compiler/src/refine/scalar/induction/variants.rs) represent
 The [controls](variants.test.mjs) cover a shadowed binding, an impossible payload type, nested data, one tag on every entry and a changed branch. The paired search and arithmetic tests reconstruct the selected constructors on the wire. They prefer numbers within a million of zero when possible and retain the full safe-integer range. A fault whose only input is the maximum safe integer still has to reproduce in SQLite.
 
 On 22 stripped programs these changes took the number of proved handler conditions from 22 to 66. The independent execution audit checked 11,905 individual conditions, up from 1,938 on the same sample. Some computed matches and deep or large records still lose information. Unknown match arms must remain possible.
+
+### What if the match is inside a calculation?
+
+With Z3 on PATH, run `node --test 04-bench/automatic/pure-matches.test.mjs` and `node 04-bench/automatic/pure-match-audit.mjs`. The [expression check](../../compiler/src/refine/scalar/induction/expressions.rs) follows selected `Option` and `Result` branches through local and imported helpers, nested records and updates. For `Ok(Some(record))` a computation using the record needs both tags. Eager arguments and unused lets can still fail. An unselected division or overflow cannot exclude a real path.
+
+In a [finite comparison](pure-match-audit.mjs), 24 programs each received 156 inputs. SQLite committed 3,132 and rejected 612. The symbolic calculation agreed with the result or fault in all 3,744 cases. We left unselected payloads unconstrained. This exercise does not establish total coverage of value shapes, runtime guards or time.
 
 ### What did we actually send?
 

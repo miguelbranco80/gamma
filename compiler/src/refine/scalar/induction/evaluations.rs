@@ -147,7 +147,10 @@ impl Plan<'_> {
                 args,
                 ..
             } => {
-                if let Some(f) = super::record_result(p, callee, args.len()) {
+                // A sum argument requires a conditional payload validator.
+                // Check that entire call together in the pure evaluator.
+                if let Some(f) = super::record_result(p, callee, args.len())
+                    .filter(|f| f.params.iter().all(|a| a.ty.args.is_empty())) {
                     // A pure helper gets fresh bindings. Its arguments are
                     // evaluated eagerly even if a field is discarded.
                     let mut local = Env::new();
@@ -189,7 +192,11 @@ impl Plan<'_> {
         } else {
             return;
         };
-        let safe = self.scalar(env, e).and_then(|v| {
+        let safe = self.checked(env, e).and_then(|value| {
+            if ty.is_none() && !timeout {
+                return Some(value.safe);
+            }
+            let v = value.scalar()?;
             let mut tests = vec![v.ok.clone()];
             if timeout {
                 tests.push(format!("(<= 1 {} 2147483647)", v.term));

@@ -205,7 +205,7 @@ machine Hidden(name: String, n: Int) {
   assert.equal(r.status,"sampled");
   assert.equal(r.firstFailure,undefined);
   const scheduler = await run(stripped("04-bench/exp1-scheduler/scheduler.gamma"));
-  assert.equal(scheduler.open,3);
+  assert.equal(scheduler.open,4);
   assert.ok(scheduler.explored.paths > 0);
   assert.equal(scheduler.status,"no-replay");
   assert.ok(!scheduler.firstFailure);

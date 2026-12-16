@@ -20,7 +20,7 @@ pub(super) fn slots(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth
     }
 }
 
-fn tag(arm: &str) -> Option<(&'static str, bool)> {
+pub(super) fn tag(arm: &str) -> Option<(&'static str, bool)> {
     match arm {
         "Some" => Some(("#isSome", true)),
         "None" => Some(("#isSome", false)),

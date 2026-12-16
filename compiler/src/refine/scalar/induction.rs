@@ -3,6 +3,7 @@
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
 mod evaluations;
+mod expressions;
 mod variants;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
@@ -160,7 +161,7 @@ impl Plan<'_> {
         if let Some(key) = name(expr) {
             return env.get(&key).cloned();
         }
-        self.q.expr(self.p, env, expr, 0).ok()
+        self.checked(env, expr)?.scalar()
     }
 
     fn fields(&mut self, dest: &str, result: &mut Env, env: &Env, updates: &[(String, Expr)]) {
@@ -215,10 +216,7 @@ impl Plan<'_> {
                 ..
             } => {
                 let Some(f) = record_result(self.p, callee, args.len()) else {
-                    if let Some(v) = self.scalar(env, expr) {
-                        result.insert(dest.to_string(), v);
-                    }
-                    return result;
+                    return self.checked(env, expr).map(|v| v.at(dest)).unwrap_or_default();
                 };
                 // Evaluate all arguments in the caller, then start a fresh
                 // function scope. No machine field is visible implicitly.
@@ -227,6 +225,9 @@ impl Plan<'_> {
                     local.extend(self.value(&param.name, env, arg));
                 }
                 return self.value(dest, &local, &f.body);
+            }
+            Expr::Match { .. } | Expr::Call { .. } => {
+                return self.checked(env, expr).map(|v| v.at(dest)).unwrap_or_default();
             }
             Expr::Field { base, field, .. } => {
                 let body = self.value("$record", env, base);
@@ -241,18 +242,7 @@ impl Plan<'_> {
                 let left = self.value(dest, env, then_expr);
                 let right = self.value(dest, env, else_expr);
                 let test = self.scalar(env, cond).filter(|v| v.kind == Kind::Boolean);
-                for (key, a) in left {
-                    let Some(b) = right.get(&key).filter(|b| a.kind == b.kind) else {
-                        continue;
-                    };
-                    if let Some(t) = &test {
-                        let term = format!("(ite {} {} {})", t.term, a.term, b.term);
-                        let safe = format!("(and {} (ite {} {} {}))", t.ok, t.term, a.ok, b.ok);
-                        result.insert(key, self.q.value(a.kind, term, safe));
-                    } else if a.term == b.term {
-                        result.insert(key, a);
-                    }
-                }
+                return self.join_fields(test.as_ref(), &left, &right);
             }
             Expr::Variant { tag, payload, .. } => return self.constructor(dest, env, tag, payload),
             Expr::RecordLit { fields, .. } => self.fields(dest, &mut result, env, fields),
