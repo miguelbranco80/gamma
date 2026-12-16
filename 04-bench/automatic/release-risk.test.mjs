@@ -291,11 +291,43 @@ test("another close on the same or a different line cannot stand in for the prop
       let fresh = Bin { bin_id: second + "-other" } close fresh ${keep}
     }`),
   ]) {
-    const { file, report } = inspect(t, source);
+    const { file, report, release } = inspect(t, source);
+    const [yes, no] = release.risks;
+    assert.equal(release.risks.length, 2);
+    assert.equal(yes.closeOrdinal, 1);
+    assert.equal(no.closeOrdinal, yes.closeLine === no.closeLine ? 2 : 1);
     const result = await releaseWitnesses(gamma, file, report);
     assert.equal(result.status, "uncovered");
-    assert.deepEqual(result.witnesses, []);
+    assert.equal(result.uncovered.length, 1);
+    assert.equal(result.uncovered[0].closeLine, yes.closeLine);
+    assert.equal(result.uncovered[0].closeOrdinal, yes.closeOrdinal);
+    const [w] = result.witnesses;
+    assert.equal(result.witnesses.length, 1);
+    assert.equal(w.closeLine, no.closeLine);
+    assert.equal(w.closeOrdinal, no.closeOrdinal);
+    assert.notEqual(w.trace[0].init.first, w.trace[0].init.second);
+    assert.equal(w.closed, w.trace[0].init.second + (source.includes("fresh") ? "-other" : ""));
+    await observe(file, source, w);
   }
+});
+
+test("each reachable close on one line has its own replay, even with a close on an earlier line", async t => {
+  const source = conditional("if choose { close b enter Done } else { close b enter Done }")
+    .replace("second: String)", "second: String, choose: Bool)");
+  const { file, report, release } = inspect(t, source);
+  assert.deepEqual(release.risks.map(r => r.closeOrdinal), [1, 2]);
+  const result = await releaseWitnesses(gamma, file, report);
+  assert.equal(result.status, "sampled", JSON.stringify(result));
+  assert.equal(result.witnesses.length, 2);
+  for (const w of result.witnesses) {
+    assert.equal(w.closeOrdinal, w.trace[0].init.choose ? 1 : 2);
+    assert.equal(w.closed, w.trace[0].init.second);
+  }
+  release.risks = [{ ...release.risks[0], closeOrdinal: 3 }];
+  const stale = await releaseWitnesses(gamma, file, report);
+  assert.deepEqual(stale.witnesses, []);
+  assert.equal(stale.tried, 0);
+  assert.match(stale.uncovered[0].reason, /location/);
 });
 
 test("a rejected SQLite exchange or a changed commit invalidates the observation", async t => {

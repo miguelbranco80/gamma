@@ -72,7 +72,7 @@ fn steps(out: &mut String, list: &[Step], pad: &str) {
                 (*line, format!("send {mode}{key}({})", args(values)))
             }
             Step::Cancel { attempt, line } => (*line, format!("cancel {}", subject(attempt))),
-            Step::Close { target, line } => (*line, format!("close {}", subject(target))),
+            Step::Close { target, line, .. } => (*line, format!("close {}", subject(target))),
             Step::Borrow {
                 tag,
                 scrutinee,

@@ -120,7 +120,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         protocol::emit_types(&mut out, libraries.iter().filter(|l| l.declare_types).map(|l| l.program).chain(std::iter::once(prog)));
     }
     if observe_releases {
-        let _ = writeln!(out, "export const $releases: {{ state: string, event: unknown, line: number, handle: unknown }}[] = [];");
+        let _ = writeln!(out, "export const $releases: {{ state: string, event: unknown, line: number, ordinal: number, handle: unknown }}[] = [];");
     }
 
     // Call targets live in their own private namespace. A helper named
@@ -1091,14 +1091,14 @@ fn emit_stmts(
             Step::Cancel { attempt, .. } => {
                 let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt, sealed_records));
             }
-            Step::Close { target, line } => {
+            Step::Close { target, line, ordinal } => {
                 let handle = emit_expr(target, sealed_records);
                 let _ = writeln!(out, "{pad}// {src}:{line} closed linear obligation ({handle})");
                 for (kind, field, param) in scope.keys {
                     let _ = writeln!(out, "{pad}if (event.kind === {kind:?}) $assertClose(event, $request, {handle}, {field:?}, {param:?});");
                 }
                 if scope.observe_releases {
-                    let _ = writeln!(out, "{pad}$releases.push({{ state: state.tag, event, line: {line}, handle: {handle} }});");
+                    let _ = writeln!(out, "{pad}$releases.push({{ state: state.tag, event, line: {line}, ordinal: {ordinal}, handle: {handle} }});");
                 }
             }
             Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, line } => {

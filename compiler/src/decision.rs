@@ -98,6 +98,9 @@ pub enum Step<'a> {
     Close {
         target: &'a Expr,
         line: usize,
+        // Source order among closes on this line, starting at one. Shared
+        // by the verifier and the private observed build.
+        ordinal: usize,
     },
     Borrow {
         tag: &'a str,
@@ -139,6 +142,7 @@ pub enum Exit<'a> {
 }
 
 struct Lower<'a> {
+    closes: BTreeMap<usize, usize>,
     states: BTreeMap<&'a str, &'a StateVariantDecl>,
     timers: BTreeMap<&'a str, &'a TimerDecl>,
     ops: BTreeMap<String, &'a ExternalOp>,
@@ -193,7 +197,8 @@ impl<'a> Lower<'a> {
                 ops.insert(format!("{}.{name}", ext.name), op);
             }
         }
-        let lower = Self {
+        let mut lower = Self {
+            closes: BTreeMap::new(),
             states: current.states.iter().map(|s| (s.tag.as_str(), s)).collect(),
             timers: decl
                 .handlers
@@ -235,7 +240,7 @@ impl<'a> Lower<'a> {
         })
     }
 
-    fn steps(&self, stmts: &'a [Stmt]) -> Result<Vec<Step<'a>>> {
+    fn steps(&mut self, stmts: &'a [Stmt]) -> Result<Vec<Step<'a>>> {
         stmts
             .iter()
             .map(|stmt| {
@@ -253,10 +258,15 @@ impl<'a> Lower<'a> {
                             .map(|ty| ty.name.as_str())
                             .filter(|name| self.refinements.contains(name)),
                     },
-                    Stmt::Close { target, line } => Step::Close {
-                        target,
-                        line: *line,
-                    },
+                    Stmt::Close { target, line } => {
+                        let ordinal = self.closes.entry(*line).or_default();
+                        *ordinal += 1;
+                        Step::Close {
+                            target,
+                            line: *line,
+                            ordinal: *ordinal,
+                        }
+                    }
                     Stmt::Cancel { attempt_expr, line } => Step::Cancel {
                         attempt: attempt_expr,
                         line: *line,
@@ -348,7 +358,7 @@ impl<'a> Lower<'a> {
             .collect()
     }
 
-    fn block(&self, block: &'a Block) -> Result<Decision<'a>> {
+    fn block(&mut self, block: &'a Block) -> Result<Decision<'a>> {
         let steps = self.steps(&block.stmts)?;
         let exit = match &block.tail {
             Transition::Enter {

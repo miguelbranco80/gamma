@@ -10,7 +10,7 @@ type Types<'a> = BTreeMap<&'a str, &'a TypeDecl>;
 pub(in crate::verify::forward) struct Subject {
     reply: String,
     resource: String,
-    lines: Vec<usize>,
+    sites: Vec<(String, usize, usize)>,
     // (handle field, operation argument, checked again on delivery)
     links: Vec<(String, String, bool)>,
     risks: Vec<Risk>,
@@ -110,8 +110,9 @@ impl Subject {
                                     }
                                     if let Some(risk) = Risk::read(flow, &closes, close, &rule, gap)
                                     {
+                                        // A close in one branch need not execute in
+                                        // another, even on the same source line.
                                         risks.push(risk);
-                                        break;
                                     }
                                 }
                                 if proven {
@@ -120,7 +121,10 @@ impl Subject {
                             }
                         }
                     }
-                    let lines = closes.iter().map(|c| c.line).collect();
+                    let sites = closes
+                        .iter()
+                        .map(|c| (c.state.clone(), c.line, c.ordinal))
+                        .collect();
                     // Another established match may explain this field or
                     // argument. Don't claim a discrepancy between arbitrary
                     // combinations of compatible fields.
@@ -128,7 +132,7 @@ impl Subject {
                     facts.push(Self {
                         reply,
                         resource: resource.clone(),
-                        lines,
+                        sites,
                         links,
                         risks,
                         truncated: attempts > 256,
@@ -141,6 +145,22 @@ impl Subject {
     }
 
     pub(in crate::verify::forward) fn json(&self) -> String {
+        let lines = self
+            .sites
+            .iter()
+            .map(|(_, line, _)| *line)
+            .collect::<Vec<_>>();
+        let sites = self
+            .sites
+            .iter()
+            .map(|(state, line, ordinal)| {
+                format!(
+                    r#"{{"state":{},"line":{line},"ordinal":{ordinal}}}"#,
+                    string(state)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",");
         let links = self
             .links
             .iter()
@@ -160,10 +180,9 @@ impl Subject {
             .collect::<Vec<_>>()
             .join(",");
         format!(
-            r#"{{"reply":{},"resource":{},"lines":{:?},"links":[{links}],"risks":[{risks}],"truncated":{}}}"#,
+            r#"{{"reply":{},"resource":{},"lines":{lines:?},"sites":[{sites}],"links":[{links}],"risks":[{risks}],"truncated":{}}}"#,
             string(&self.reply),
             string(&self.resource),
-            self.lines,
             self.truncated
         )
     }

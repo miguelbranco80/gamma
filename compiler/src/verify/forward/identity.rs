@@ -40,6 +40,7 @@ struct Release {
     state: String,
     value: Origin,
     line: usize,
+    ordinal: usize,
     unconditional: bool,
 }
 
@@ -89,11 +90,16 @@ impl Flow {
                         env.remove(*name);
                     }
                 }
-                Step::Close { target, line } => self.releases.push(Release {
+                Step::Close {
+                    target,
+                    line,
+                    ordinal,
+                } => self.releases.push(Release {
                     state: state.to_string(),
                     reply: reply.to_string(),
                     value: Evaluate::new(p).origin(target, env),
                     line: *line,
+                    ordinal: *ordinal,
                     unconditional: false,
                 }),
                 Step::Borrow {
@@ -200,10 +206,10 @@ impl Flow {
                     // Unkeyed closes disappear during code generation. Only
                     // a top-level close is certain given an accepted answer.
                     for close in &mut flow.releases[first..] {
-                        close.unconditional =
-                            on.body.steps.iter().any(
-                                |s| matches!(s, Step::Close { line, .. } if *line == close.line),
-                            );
+                        close.unconditional = on.body.steps.iter().any(|s| {
+                            matches!(s, Step::Close { line, ordinal, .. }
+                                    if *line == close.line && *ordinal == close.ordinal)
+                        });
                     }
                 }
             }

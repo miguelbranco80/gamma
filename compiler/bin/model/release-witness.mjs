@@ -7,17 +7,19 @@ import { compile, requireThat, same, wireKey } from "./load.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { depth: 8, limit: 1024, replays: 16, arguments: 6, payloads: 3, replay: 2, elapsedMs: 86400000 };
-const rows = report => (report?.requestSources?.releases ?? []).flatMap(({ reply, resource, lines = [], risks }) =>
-  (risks ?? []).map(r => ({ ...r, reply, resource, unique: lines.filter(n => n === r.closeLine).length === 1 })));
-const label = ({ reply, resource, state, closeLine, field, argument }) =>
-  ({ reply, resource, state, closeLine, field, argument });
+const rows = report => (report?.requestSources?.releases ?? []).flatMap(({ reply, resource, sites = [], risks }) =>
+  (risks ?? []).map(r => ({ ...r, reply, resource, unique: Number.isSafeInteger(r.closeOrdinal) && r.closeOrdinal > 0 &&
+    sites.filter(s => s.state === r.state && s.line === r.closeLine && s.ordinal === r.closeOrdinal).length === 1 })));
+const label = ({ reply, resource, state, closeLine, closeOrdinal, field, argument }) =>
+  ({ reply, resource, state, closeLine, closeOrdinal, field, argument });
 
 function comparison(r, state, event, command, closes) {
   if (event.kind !== r.reply || state.tag !== r.state || command?.kind !== r.reply.split("::")[0]) return;
   // A branch can queue the next request without releasing anything.
   // Reading a plausible field of the old state would invent a close.
   const [close] = closes;
-  if (closes.length !== 1 || close.state !== r.state || close.line !== r.closeLine || !same(close.event, event)) return;
+  if (closes.length !== 1 || close.state !== r.state || close.line !== r.closeLine ||
+      close.ordinal !== r.closeOrdinal || !same(close.event, event)) return;
   if (r.payloadKey !== wireKey(r.argument) || !Object.hasOwn(command.payload, r.payloadKey)) return;
   const issued = command.payload[r.payloadKey], key = wireKey(r.field);
   if (!close.handle || !Object.hasOwn(close.handle, key)) return;
@@ -155,7 +157,7 @@ export async function releaseWitnesses(compiler, file, report) {
     scope: "Synthetic inputs and replies. Each witness pairs the ordinary SQLite claim with the handle at an executed close in an observed build. Both builds must accept the same steps with executable guards. No recipient or business rule is checked." };
   const pending = new Set();
   for (const r of rows(report)) {
-    if (!r.unique) result.uncovered.push({ ...label(r), reason: "Cannot identify a unique close on that line" });
+    if (!r.unique) result.uncovered.push({ ...label(r), reason: "Missing or ambiguous close location" });
     else if (pending.size >= bounds.replays) result.uncovered.push({ ...label(r), reason: "Candidate limit reached" });
     else pending.add(r);
   }
@@ -178,8 +180,8 @@ export function printReleaseRisks(report, result) {
   for (const r of risks.slice(0, 4)) {
     const via = r.viaStay ? " after stay L" + r.viaStay : "";
     console.log("   ", r.sendEvent, "L" + r.sendLine, "uses", r.requestSource.slice(0, 80), "for request." + r.argument + ".",
-      r.reply, "in", r.state, "L" + r.closeLine + via, "has a close for", r.resource + "." + r.field, "from", r.handleSource.slice(0, 80));
-    const matches = w => w.reply === r.reply && w.state === r.state && w.closeLine === r.closeLine &&
+      r.reply, "in", r.state, "L" + r.closeLine + "#" + r.closeOrdinal + via, "has a close for", r.resource + "." + r.field, "from", r.handleSource.slice(0, 80));
+    const matches = w => w.reply === r.reply && w.state === r.state && w.closeLine === r.closeLine && w.closeOrdinal === r.closeOrdinal &&
       w.field === r.field && w.argument === r.argument;
     const w = result?.witnesses.find(matches);
     if (!w) {

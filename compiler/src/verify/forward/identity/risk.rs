@@ -12,6 +12,7 @@ pub(super) struct Risk {
     event: String,
     matching_send: Option<usize>,
     close: usize,
+    ordinal: usize,
     via_stay: Option<usize>,
     request: String,
     handle: String,
@@ -62,6 +63,7 @@ impl Risk {
             event: send.event.clone(),
             matching_send,
             close: close.line,
+            ordinal: close.ordinal,
             via_stay,
             request: request.describe(),
             handle: handle.describe(),
@@ -84,7 +86,7 @@ impl Risk {
         let line = |n: Option<usize>| n.map_or_else(|| "null".into(), |n| n.to_string());
         format!(
             concat!(
-                r#"{{"field":{},"argument":{},"state":{},"sendLine":{},"closeLine":{},"viaStay":{},"#,
+                r#"{{"field":{},"argument":{},"state":{},"sendLine":{},"closeLine":{},"closeOrdinal":{},"viaStay":{},"#,
                 r#""sendEvent":{},"matchingSendLine":{},"requestSource":{},"handleSource":{},"savedPath":{},"payloadKey":{}}}"#
             ),
             string(&self.field),
@@ -92,6 +94,7 @@ impl Risk {
             string(&self.state),
             self.send,
             self.close,
+            self.ordinal,
             line(self.via_stay),
             string(&self.event),
             line(self.matching_send),
@@ -107,8 +110,8 @@ impl Risk {
             .via_stay
             .map_or_else(String::new, |line| format!(" after stay L{line}"));
         println!(
-            "      Check {} L{} request.{} from {}. In {} L{}{} the source for {}.{} is {}. No key declared.",
-            self.event, self.send, self.argument, self.request, self.state, self.close, via, resource, self.field, self.handle
+            "      Check {} L{} request.{} from {}. In {} L{}#{}{} the source for {}.{} is {}. No key declared.",
+            self.event, self.send, self.argument, self.request, self.state, self.close, self.ordinal, via, resource, self.field, self.handle
         );
     }
 }
