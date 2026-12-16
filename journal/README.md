@@ -243,3 +243,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 174. [Following the order through a payment](2026-12-16-where-the-order-came-from.md) Gamma can establish equalities without an owner naming the fields.
 175. [Kill the Writer as well](2026-12-16-restart-a-local-handoff.md) the remaining five programs now participate in recovery tests.
 176. [Where a solver beat a full handler checklist](2026-12-16-two-kinds-of-release-evidence.md) equivalent fees and a changed payment ID tested the boundary.
+177. [What must have happened first?](2026-12-16-what-must-have-happened.md) a common prefix fact can disappear without a change to the send.

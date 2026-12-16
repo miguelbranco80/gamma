@@ -44,6 +44,10 @@ fn rows<T>(map: &BTreeMap<String, T>, row: impl Fn(String, &T) -> String) -> Str
 
 impl Automatic {
     pub(in crate::verify) fn json(&self) -> String {
+        let histories = self.history.iter().map(|h| format!(
+            r#"{{"kind":{},"name":{},"triggeredBy":{},"alwaysHandled":{},"alwaysQueuedEarlier":{}}}"#,
+            string(h.kind), string(&h.name), names(&h.triggers), names(&h.handled), names(&h.issued)
+        )).collect::<Vec<_>>().join(",");
         let requests = self.requests.iter().map(|b| {
             let example = |e: &graph::Example| path_json(e, &e.trace.iter().map(|p| p.tag.clone()).collect());
             let maximum = b.maximum.map_or_else(|| "null".into(), |v| v.to_string());
@@ -96,7 +100,7 @@ impl Automatic {
             concat!(
                 r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
-                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}]}}"#
+                r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
             ),
             self.omitted.0,
             self.omitted.1,
@@ -113,7 +117,11 @@ impl Automatic {
             operations,
             timers,
             deferred,
-            requests
+            requests,
+            histories,
+            names(&self.live),
+            example(&self.occupied),
+            example(&self.no_empty)
         )
     }
 
@@ -158,6 +166,36 @@ impl Automatic {
             println!("  {name}  {}", tags(&f.tags));
             explain(&f.example);
         };
+        for h in &self.history {
+            if h.handled.is_empty() && h.triggers.len() < 2 {
+                continue;
+            }
+            let verb = if h.kind == "request" {
+                "Queue"
+            } else {
+                "Finish in"
+            };
+            if !h.handled.is_empty() {
+                println!(
+                    "  {verb} {} only after handling  {}",
+                    h.name,
+                    tags(&h.handled)
+                );
+            } else {
+                println!("  {verb} {} from one of  {}", h.name, tags(&h.triggers));
+            }
+        }
+        if !self.live.is_empty() {
+            println!(
+                "  Some linear obligation can be live in  {}",
+                tags(&self.live)
+            );
+            show("No path to zero obligations", &self.no_empty);
+            show(
+                "Can keep at least one obligation live forever (identity may change)",
+                &self.occupied,
+            );
+        }
         if !self.requests.is_empty() {
             println!("  Requests queued per instance in this model, before delivery");
         }

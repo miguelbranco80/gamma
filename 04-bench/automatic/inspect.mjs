@@ -28,6 +28,11 @@ for (const { file, sha256 } of samples) {
   const top = fields.filter(f => f.name.split(".").length === 3);
   rows.push({
     file, sha256, states, edges, inputs, abstract: !!openGuards.length,
+    requestHistories: a.history.filter(h => h.kind === "request").length,
+    afterHandler: a.history.filter(h => h.kind === "request" && h.alwaysHandled.length).length,
+    liveObligations: !!a.obligations.liveIn.length,
+    alwaysOccupied: !!a.obligations.neverEmpty,
+    noRouteToEmpty: !!a.obligations.noRouteToEmpty,
     requestFields: top.length,
     stableFields: top.filter(f => f.stable).length,
     copiedFromInputs: top.filter(f => !f.stable && f.copyFrom.length &&

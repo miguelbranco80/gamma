@@ -2,6 +2,7 @@
 //! claims. These are observations, not universal business requirements.
 //! A server may be intended to wait forever or never enter a terminal.
 mod graph;
+mod history;
 mod report;
 mod requests;
 use super::{progress, Checked, Program, State, TlaOutput};
@@ -44,6 +45,10 @@ pub(in crate::verify) struct Automatic {
     unreached: Tags,
     active: usize,
     requests: Vec<requests::Bound>,
+    history: Vec<history::History>,
+    live: Tags,
+    occupied: Evidence,
+    no_empty: Evidence,
     waits: Tags,
     ignored: BTreeMap<String, Tags>,
     closed: Evidence,
@@ -219,8 +224,15 @@ impl Checked<'_> {
                 },
             );
         }
+        let holds = |i: usize| states[i].required == Some(true)
+            || states[i].handles.values().any(|present| *present);
+        let can_empty = g.backward(|i| !holds(i));
         Automatic {
             omitted,
+            history: history::analyze(&g, self, m, &terminals),
+            live: tags(&holds),
+            occupied: g.forever(holds, |_| true),
+            no_empty: g.nodes(|i| holds(i) && !can_empty[i]),
             open: !self.summary.open_guards.is_empty(),
             unreached,
             requests: requests::analyze(&g, self, p, m),

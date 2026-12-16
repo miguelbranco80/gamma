@@ -54,6 +54,14 @@ The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output 
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
 
+## What has to happen first?
+
+Run `node --test 04-bench/automatic/history.test.mjs`. The [history pass](../../compiler/src/verify/coverage/automatic/history.rs) keeps the intersection of events handled on every path into a snapshot. It treats the current handler as a prerequisite for its own sends. A deferred arrival counts only when handled. The [controls](history.test.mjs) include a submission that bypasses an earlier unlock while leaving the write itself alone.
+
+Of 51 reached operations, 25 have at least one required handler. Every modeled request to pay in [full payout](../exp2-payout/payout.gamma) requires approval and passes from both checks, including retries. Every path into `Paid` comes from a bank answer or a positive lookup. A positive answer for an earlier round would satisfy an unqualified “seen before” test. The result does not establish freshness or validate an external answer.
+
+All three models with live linear obligations have a way to reach zero from every snapshot, yet each admits a fair path that never empties them. For example a caller can stop submitting work, or the environment can keep returning timeouts. The diagnostic concerns the count being nonzero. It cannot identify which individual job is still owed.
+
 ## Which values agree?
 
 Run `node --test 04-bench/automatic/lineage.test.mjs` after the setup above. On the 22 programs, 63 of 78 top-level arguments to operations are [fixed expressions](../../compiler/src/verify/forward/lineage.rs) over instance inputs and constants. Four more copy one or more incoming event kinds. Eleven have other sources, including composite records that mix the two. Nested fields are reported separately. Timeouts and cutoffs are outside this count.
