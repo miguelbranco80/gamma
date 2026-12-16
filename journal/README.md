@@ -310,3 +310,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 241. [What goes to the bank?](2026-12-16-what-goes-to-the-bank.md) prove field equalities across all sends and replay the changed amounts.
 242. [The two numbers that got through](2026-12-16-the-two-numbers.md) solve for a sequence of inputs and replay a failed decision through SQLite.
 243. [The sixth payment request](2026-12-16-sixth-payment.md) turn a weaker limit into an observable change across two SQLite runs.
+244. [One read can lead to three](2026-12-16-count-every-batch.md) count later batches, including a deferred timer, before declaring the model's slots.

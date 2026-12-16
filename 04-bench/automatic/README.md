@@ -158,6 +158,8 @@ An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/s
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. Interchangeable [reads in batches](bounds/bounds.test.mjs) can share the same handler when issued on entry. A new handler that clears a checklist after only one answer can still have exactly the same names as the old one. The [count of prerequisites](#what-has-to-happen-first) distinguishes them. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
 
+Run `node --test 04-bench/automatic/later-batches.test.mjs`. Start with one read. On its reply queue three more, then settle them out of order. The [SQLite test](later-batches.test.mjs) sees three pending at once and four in total. TLC accepts the limit of four and rejects three. Another test first issues two reads from a deferred timer. The exporter checks eligibility even if the first batch only appears after startup.
+
 ## Which approval was used?
 
 In [permits.gamma](permits.gamma), the desk approves A, approves B, then pays A. In `choose`, replacing `first.grant_id` by `second.grant_id` changes one thing. The payment uses B's grant. Both variants pass a rule that the subject must equal the original. SQLite sent `A/1` and `B/2` respectively. From the repository root try the change without writing a rule.

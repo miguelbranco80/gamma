@@ -223,9 +223,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         });
     }
     let mut outbox = outbox::Outbox::default();
-    let mut routes = Vec::new();
     for leaf in &init_leaves {
-        routes.push(Route::new(None, &[], leaf));
         outbox.record(leaf, &[], &mut errors);
     }
     let mut groups = vec![];
@@ -233,7 +231,6 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     // it and start a fresh attempt forever. Only require *some* answer for
     // a remote operation, never a particular outcome by default.
     let mut attempts = attempts::Attempts::default();
-    let mut max_sends_per_leaf = init_leaves.iter().map(|l| l.sent_ops.len()).max().unwrap_or(0);
     for state in &machine.states {
         let sb = state.source;
         let mut handlers = vec![];
@@ -251,28 +248,38 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
                 resources.check_moves(&sb.state_tag, l, &mut errors);
                 timers.record(&sb.state_tag, patterns, l);
                 attempts.record(sb, patterns, l, &remote_ops);
-                if l.sent_ops.len() > max_sends_per_leaf {
-                    max_sends_per_leaf = l.sent_ops.len();
-                }
             }
             handlers.push((patterns, ls));
         }
         groups.push((sb, handlers));
     }
     outbox.check(&mut errors);
-    memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
     let renewals = &attempts.turns;
     memory.booleans.collect(&groups);
     let clock = clock::Clock::analyze(cur_sv, &init_leaves[0], &mut groups);
+
+    // Size and validate the outbox from every route before declaring
+    // OutboxOps. A later handler, including replay, can be the first
+    // place that queues a batch. Keep the guards chosen by Clock.
+    let mut routes: Vec<_> = init_leaves.iter().map(|l| Route::new(None, &[], l)).collect();
+    for (state, handlers) in &groups {
+        for (patterns, leaves) in handlers {
+            routes.extend(leaves.iter().map(|l| Route::new(Some(&state.state_tag), patterns, l)));
+        }
+    }
+    memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
+    if !errors.is_empty() {
+        return Err(errors);
+    }
     for item in prog.contract.iter().flat_map(|c| &c.items) {
         if let ContractItem::FairCall { operation, line } = item {
             clock.check_fair(operation, *line)?;
         }
     }
-    let multi_outbox = max_sends_per_leaf > 1 || !resources.slots.is_empty();
+    let multi_outbox = routes.iter().any(|r| r.sends.len() > 1) || !resources.slots.is_empty();
 
     // Track which states handle (`on`), defer (`defer`), or have timers
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
@@ -583,7 +590,6 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
         // 2. `on` handler actions (flattened over `if` / `match` branches)
         for (patterns, leaves) in handlers {
-            routes.extend(leaves.iter().map(|leaf| Route::new(Some(s_tag), patterns, leaf)));
             for pat in patterns {
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);

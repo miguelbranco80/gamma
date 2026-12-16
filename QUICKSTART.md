@@ -110,7 +110,7 @@ Use `send Api.read.left("first", timeout: 10s)` and `send Api.read.right("second
 
 The [complete example](04-bench/automatic/lanes/race.gamma) uses one adapter method, `Api.read`. Gamma saves the lane with each request. Use the full name in `pending`, `sent` and `enforce`. Simultaneous attempts on one lane still share a handler.
 
-If it does not matter which read answers first, you can omit the lanes and issue the same `readonly` operation more than once before `enter`. The model counts outstanding reads on that route. A reply followed by `stay` leaves its siblings pending. An `enter` cancels them. This requires a remote read without `closes` or `safe_until` and no sends on that route during `stay`.
+If it does not matter which read answers first, you can omit the lanes and issue the same `readonly` operation more than once before `enter`. The model counts outstanding reads even if the first batch starts in a later handler or during deferred replay. A reply followed by `stay` leaves its siblings pending. An `enter` cancels them. This requires a remote read without `closes` or `safe_until` and no sends on that route during `stay`.
 
 ### Calling a local Writer
 
