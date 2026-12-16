@@ -237,6 +237,22 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### Which offer gets chosen?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --brief --out "$out/desk"
+z3 "$out/desk/current/choice-0.smt2"
+node --test 04-bench/automatic/choice-law.test.mjs 04-bench/automatic/empty-slots.test.mjs
+node --test 04-bench/automatic/choice-matrix.test.mjs
+```
+
+> Select · If pier and hill would each win alone, Press.book.quote takes lower cents, then earlier ready, then pier.
+
+[Three copies of the decision](../../compiler/bin/model/choice-proof.mjs) see the same time, input and other saved data. Give one both offers and each of the others just one. Each offer has to be selected unchanged on its own. The first five answers are `sat`. Each side can win on each priority and different records can tie. The last answer is `unsat`. Within this condition there is no exception to the whole rule. Check `evidence.choices` for proof inputs, assumptions and [SQLite examples](../../compiler/bin/model/choice-replay.mjs). Those include a cheaper offer that would be ready later.
+
+A handler can have that rule even if it can never see two offers. [An independent check](../../compiler/bin/model/empty-slots.mjs) uses inductive facts from a fresh start. When both replies fill `pier`, `hill` stays empty and the report says so first. The [radio matrix](choice-matrix.test.mjs) varies three priorities, their directions and the final tie across 96 programs. It checks 2,016 histories with its own comparator. None of this determines the right business preference.
+
 ### Which reply wins at the alarm?
 
 ```sh

@@ -2,6 +2,8 @@
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
+import { choiceShort } from "./choice-law.mjs";
+import { emptyShort } from "./empty-slots.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { same,wireKey } from "./load.mjs";
@@ -228,6 +230,8 @@ function notable(e,r,add) {
       e.ownership.sites.every(s=>s.continuity.status==="carried" && s.sample)) {
     add("On fresh starts, each closed handle was already held when its request was queued. SQLite exercised every close site.");
   }
+  for (const line of emptyShort(e.emptySlots)) add(line);
+  for (const line of choiceShort(e.choices)) add(line);
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of shortRequestDates(e.requestDates)) add(line);

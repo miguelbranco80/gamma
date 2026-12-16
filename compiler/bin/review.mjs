@@ -8,6 +8,8 @@ import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
+import { choiceLaws } from "./model/choice-law.mjs";
+import { emptySlots } from "./model/empty-slots.mjs";
 import { requestDates } from "./model/request-dates.mjs";
 import { cutoffChanges } from "./model/issue-text.mjs";
 import { timeoutLoops } from "./model/timeout-loops.mjs";
@@ -131,6 +133,12 @@ async function inspect(name, file, observeWrite) {
     }
   }
   if (name === "current" && consistent) {
+    if (report.files.length===1) {
+      const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
+      if (choices) report.evidence.choices = choices;
+      const empty = emptySlots(facts,report.evidence.replyWindows,choices);
+      if (empty) report.evidence.emptySlots = empty;
+    }
     const retries = await timeoutLoops(compiler,file,facts.digest);
     if (retries) report.evidence.timeoutLoops = retries;
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
@@ -262,6 +270,10 @@ async function review(files, recover) {
   }
   if ([e.currentCutoffs,e.previousCutoffs].some(x => x?.status === "disagreement")) {
     report.error = "A request in SQLite disagrees with the dispatch cutoff analysis.";
+    return "failed";
+  }
+  if (e.choices?.status==="disagreement" || e.emptySlots?.status==="disagreement") {
+    report.error = "A decision in SQLite contradicted the selection or empty slot check.";
     return "failed";
   }
   if (e.requestDates?.status === "disagreement") {
