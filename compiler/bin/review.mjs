@@ -38,6 +38,7 @@ import { parseArgs } from "node:util";
 import { requireThat, same } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
+import { afterRead } from "./model/after-read.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { writeBatches } from "./model/write-batches.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
@@ -272,6 +273,14 @@ async function review(files, recover) {
       return "failed";
     }
   }
+  if (!both && e.currentExecutions?.status==="sampled") {
+    const follow = await afterRead(compiler,candidate,e);
+    if (follow) e.afterRead = follow;
+    if (follow?.status==="disagreement") {
+      report.error = follow.error;
+      return "failed";
+    }
+  }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
@@ -361,7 +370,7 @@ async function review(files, recover) {
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.recoveryRequestLimits?.status === "unverified"
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
-      || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
+      || e.afterRead?.status === "unverified" || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";

@@ -103,6 +103,18 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### Can the caller still check again?
+
+Suppose a save times out. A lookup says `Missing`. Does that end the request? [Compare the two answers](../auto-holdout/pocket/README.md#when-a-record-is-missing). Single-file review tries the data-free answers to a lookup after both timeout and worker replacement. It reports the resulting state, whether it is final and what happens on a further caller action, timer or immediate request. If the worker sends another write instead, look for a second handoff. That shows what reached the adapter. Only the recipient can say what it committed.
+
+The [SQLite experiment](after-read.test.mjs) starts with a history that reached a receipt. It checks the actual inputs, clock, state, context, claims and request data. It tries up to three starting histories, eight answers per read, four next actions and 40 runs. If the next lookup has identical operation and data, the experiment may offer the earlier receipt as a possible later answer. An actual service might exclude that schedule. Check `evidence.afterRead` for individual runs, public views and skipped cases.
+
+```sh
+node --test 04-bench/automatic/after-read.test.mjs
+# After generating Pocket Copy reports
+node 04-bench/automatic/receipt-equations.mjs --alternatives "$out/reviews"
+```
+
 ### When do the two answers always agree?
 
 ```sh

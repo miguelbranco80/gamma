@@ -45,7 +45,7 @@ function row(store,c) {
 const live = store => store.db.prepare("SELECT attempt_id FROM outbox WHERE instance_id='sample' " +
   "AND status IN ('Pending','Dispatched') ORDER BY attempt_id").all().map(r => r.attempt_id);
 
-async function handoff(run,c,atMs,boot) {
+export async function handoff(run,c,atMs,boot) {
   const { store } = run;
   requireThat(same(live(store),[c.attemptId]),"Need one live request");
   const before = row(store,c);
@@ -63,7 +63,7 @@ async function handoff(run,c,atMs,boot) {
   return { claimed,call:observed[0] };
 }
 
-function retired(run,c,before,status) {
+export function retired(run,c,before,status) {
   const actual = row(run.store,c);
   requireThat(same(actual,{ ...before.claimed,status }) && !run.store.ownsClaim(before.call),
     "The matching attempt was not retired");

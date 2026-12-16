@@ -77,3 +77,15 @@ node 04-bench/automatic/refine-intervals.mjs
 [The independent matrix](../../automatic/refine-intervals.mjs) classified all 968 ordered comparisons across 22 predicates and two primitive types. It includes strict, reversed and negative bounds, empty intervals and both ends of the safe integer range. The separate [regressions](../../automatic/refine-bounds.test.mjs) also cover reopened SQLite state, dependency changes and a timeout exceeding its own declared limit.
 
 [The release gate](refine.mjs) now proves all four refactors in both directions. It checks the hashes and reruns the eight solver scripts. It also requires that neither direction for any of the eleven behavior changes is accepted as equivalent. An open comparison alone cannot tell a maintainer what changed. These are post-disclosure checks.
+
+## When a record is missing
+
+```sh
+compiler/bin/gamma review "$app/pocket-copy.gamma" --brief
+compiler/bin/gamma review "$out/reviews/single"/8495ff*/app.gamma --brief
+node 04-bench/automatic/receipt-equations.mjs --alternatives "$out/reviews"
+```
+
+In the original, `Missing` and `TimedOut` both lead to `Unconfirmed`. The owner can still tap `CheckAgain`. If the album then reports `Found`, the owner sees `Ready`. In `8495ff`, `Missing` goes straight to `Failed`, a final answer. Both original readers missed this. A separate edit sends `Album.save` again when the worker restarts. A repeated request might be safe under an album guarantee. The goal here is to let the owner see the request.
+
+[Replaying the alternatives](../../automatic/after-read.test.mjs) after disclosure reached all 16 versions in 102 histories. Fifty replaced the worker and 60 tried a later answer to the same lookup. The runtime opens SQLite again and recovers the existing claim. This particular test uses a simulated service and a new worker in one process. The independent oracle also tests process death.

@@ -25,9 +25,8 @@ export function change(a,b,single = false,path = []) {
   return { path,before:a,after:b };
 }
 
-async function run(p,prefix,plan,stats) {
-  const observed = [], m = p.machine;
-  const machine = { ...m,
+export function observingInputs(m,observed) {
+  return { ...m,
     init(init,alloc,atMs,...rest) {
       observed.push(structuredClone({ init,atMs }));
       return m.init(init,alloc,atMs,...rest);
@@ -39,6 +38,10 @@ async function run(p,prefix,plan,stats) {
       return m.step(state,event,alloc,atMs,...rest);
     },
   };
+}
+
+async function run(p,prefix,plan,stats) {
+  const observed = [], machine = observingInputs(p.machine,observed);
   const expected = [...prefix,plan.lost,plan.last].filter(Boolean).map(s => s.input);
   stats.replays++;
   const result = await writeHistory({ ...p,machine },structuredClone(prefix),structuredClone(plan),true);
