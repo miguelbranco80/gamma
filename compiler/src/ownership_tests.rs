@@ -255,3 +255,39 @@ fn a_reply_can_release_one_handle_on_each_path() {
     // Ignoring the evidence is safe if both obligations are preserved.
     check(&pair("stay Draining(s)"), None);
 }
+
+#[test]
+fn do_not_finish_while_issuing_a_command() {
+    let application = |init: &str, start: &str| {
+        format!(r#"
+          external API {{
+            send readonly read(timeout: Duration) -> Ok | TimedOut
+            send write(id: String, timeout: Duration) -> Ok | TimedOut | UncertainCrash
+            emit notify(id: String)
+          }}
+          event {{ Start }}
+          states v1 {{ Ready Waiting terminal Done }}
+          machine Work(id: String) uses API {{
+            init() => {{ {init} }}
+            state Ready {{ on Start => {{ {start} }} }}
+            state Waiting {{
+              ignore Start
+              on API.write::{{Ok | TimedOut | UncertainCrash}} => enter Done
+              on API.read::{{Ok | TimedOut}} => enter Done
+            }}
+          }}"#)
+    };
+    let read = "send API.read(timeout: 1s)";
+    let write = "send API.write(id, timeout: 1s)";
+    check(&application(&format!("{read} enter Done"), "enter Done"), Some("E0609"));
+    for start in [
+        format!("{write} enter Done"),
+        format!("{write} if id == \"x\" {{ enter Done }} else {{ enter Waiting }}"),
+        format!("match Some(id) {{ Some(x) => {{ {read} enter Done }} None => enter Waiting }}"),
+        format!("if let Some(x) = Some(id) {{ {write} }} enter Done"),
+    ] {
+        check(&application("enter Ready", &start), Some("E0609"));
+    }
+    check(&application("enter Ready", "emit API.notify(id) enter Done"), None);
+    check(&application("enter Ready", &format!("if id == \"x\" {{ enter Done }} else {{ {write} enter Waiting }}")), None);
+}

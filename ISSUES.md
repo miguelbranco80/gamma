@@ -52,9 +52,11 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Terminal sends.** A transition issuing a request can currently enter a terminal state where no reply handler can run. SQLite can still dispatch the request after restart. The control model stays at the terminal. Reject this construction and keep optional notifications distinct.
+- [ ] **Completed histories can block startup.** If a queued caller event remains after a terminal transition, a later `store.upgrade` refuses even a same-version restart. Keep inactive history distinct from active work. Test both directions across version changes.
 
-- [x] **Learn from code without a handwritten claim.** [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
+- [x] **Terminal sends.** `E0609` rejects issuing a request on a path into a terminal state. [Different consumers used to disagree](journal/2026-12-16-sending-on-the-way-out.md) on delivery.
+
+- [x] **Learn from code without a handwritten claim** (`971c092`). [Baseline](04-bench/automatic/README.md) at `5a59ac6`. All 22 executable examples without assertions stop at E0805. [Automatic inspection](compiler/README.md#inspecting-an-implementation) derives paths with explicit coverage. Missing claims still fail regular verification.
 
 - [ ] **Does adding an owner policy preserve behavior on a new program?** The [five shipped policies](scripts/policy-graphs.mjs) have explicit maps back to the ordinary graphs. CI checks every history and outgoing choice in those models. The general CLI needs a mapping when an observation splits one action, changes which data is kept, or intentionally makes an open decision precise. A mistake shared by both translations can still pass.
 

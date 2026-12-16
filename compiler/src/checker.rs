@@ -1127,10 +1127,10 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn collect_inflight_sends(&self) -> BTreeMap<String, BTreeSet<String>> {
-        let mut inflight: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    fn collect_inflight_sends(&self) -> BTreeMap<String, SendSites> {
+        let mut inflight = BTreeMap::new();
         let Some(m) = &self.prog.machine else { return inflight; };
-        let empty = BTreeSet::new();
+        let empty = SendSites::new();
         collect_sends_in_block(&m.init.body, &empty, &mut inflight);
         for sb in &m.handlers {
             for on in &sb.ons {
@@ -1184,7 +1184,15 @@ impl<'a> Checker<'a> {
             .map(|s| (s.tag.clone(), s.is_terminal, s.line))
             .collect();
         for (tag, is_term, line) in cur_states_snapshot {
-            if !is_term && !handler_tags.contains(&tag) {
+            if is_term {
+                for (op, &site) in inflight_sends.get(&tag).into_iter().flatten() {
+                    self.err(
+                        "E0609", site,
+                        format!("`send {op}` can enter terminal `{tag}`, which cannot receive its reply"),
+                        Some("enter a waiting state, handle the answer, then finish. Use `emit` only for optional notifications".into()),
+                    );
+                }
+            } else if !handler_tags.contains(&tag) {
                 self.err("E0601", line, format!("non-terminal state `{}` has no handler block in machine", tag), None);
             }
         }
@@ -1231,7 +1239,7 @@ impl<'a> Checker<'a> {
                 required.insert(t.event_name.clone());
             }
             if let Some(ops) = inflight_sends.get(&sb.state_tag) {
-                for op_key in ops {
+                for op_key in ops.keys() {
                     if let Some(rkeys) = self.op_reply_keys.get(op_key) {
                         for rk in rkeys {
                             required.insert(rk.clone());
@@ -2679,11 +2687,15 @@ fn eval_const_bool_with_self(expr: &Expr, self_val: i64) -> Option<bool> {
     }
 }
 
-fn collect_sends_in_stmts(stmts: &[Stmt], sends: &mut BTreeSet<String>) {
+// One source location per operation suffices to explain why an answer
+// must be handled in this particular destination state.
+type SendSites = BTreeMap<String, usize>;
+
+fn collect_sends_in_stmts(stmts: &[Stmt], sends: &mut SendSites) {
     for stmt in stmts {
         match stmt {
-            Stmt::Send { external, op, .. } => {
-                sends.insert(format!("{}.{}", external, op));
+            Stmt::Send { external, op, line, .. } => {
+                sends.insert(format!("{}.{}", external, op), *line);
             }
             Stmt::IfLet { then_stmts, else_stmts, .. } => {
                 collect_sends_in_stmts(then_stmts, sends);
@@ -2696,8 +2708,8 @@ fn collect_sends_in_stmts(stmts: &[Stmt], sends: &mut BTreeSet<String>) {
 
 fn collect_sends_in_block(
     block: &Block,
-    inherited: &BTreeSet<String>,
-    inflight: &mut BTreeMap<String, BTreeSet<String>>,
+    inherited: &SendSites,
+    inflight: &mut BTreeMap<String, SendSites>,
 ) {
     let mut sends = inherited.clone();
     collect_sends_in_stmts(&block.stmts, &mut sends);
@@ -2706,12 +2718,12 @@ fn collect_sends_in_block(
 
 fn collect_sends_in_transition(
     tr: &Transition,
-    sends: &BTreeSet<String>,
-    inflight: &mut BTreeMap<String, BTreeSet<String>>,
+    sends: &SendSites,
+    inflight: &mut BTreeMap<String, SendSites>,
 ) {
     match tr {
         Transition::Enter { state_tag, .. } | Transition::Stay { state_tag, .. } => {
-            inflight.entry(state_tag.clone()).or_default().extend(sends.iter().cloned());
+            inflight.entry(state_tag.clone()).or_default().extend(sends.clone());
         }
         Transition::If { then_block, else_block, .. } => {
             collect_sends_in_block(then_block, sends, inflight);

@@ -85,7 +85,8 @@ external Bank {
   send readonly lookup(key: String, timeout: Duration) -> Found | NotFound | TimedOut
 }
 ```
-- **`emit`** — one-way fire-and-forget (no reply).
+- **`emit`** is an optional one-way notification. It has no reply and can be lost on a crash.
+- A transition issuing a `send` must finish in a nonterminal state that accounts for the answer (`E0609`). For example, queue a write and enter `Saving`, then enter `Done` when the answer arrives.
 - **`send`** queues a request. Supply an explicit `timeout:` in milliseconds (`E0311`). A constant must be in `1..2147483647` (`E0321`). The runtime checks computed values too.
 - Every remote operation declares `TimedOut`. Writes also declare `UncertainCrash`. With `safe_until: Instant` add `Expired` for a send skipped at or after the cutoff. These automatic replies take no application payload (`E0320`). Compiled protocols require a cutoff on each command of an operation that declares `Expired`. A timer event with the same name is a separate input.
 - **`send readonly`** — same as `send`, and tells the runtime it is safe to retry automatically after a crash.
