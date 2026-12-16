@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { ArithmeticError, ProtocolError, RefinementError } from "../../runtime/src/index.ts";
 import { compile, hash, requireThat } from "./model/load.mjs";
 import { describe, sameValue } from "./model/compare-runtime.mjs";
 import { examples, hints } from "./model/sample-values.mjs";
@@ -61,9 +62,11 @@ async function load(file, expected, includeRules) {
 function solve(query, index) {
   const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
   if (query.kind === "reaction") Object.assign(item, { kind: query.kind, reference: query.reference });
-  report.obligations.push(item);
+  const saved = query.kind === "migration";
+  if (saved) Object.assign(item, { variables: query.variables, strings: query.strings });
+  (saved ? report.migration : report).obligations.push(item);
   if (out) {
-    item.file = "obligation-" + (index + 1) + ".smt2";
+    item.file = (saved ? "migration-" : "obligation-") + (index + 1) + ".smt2";
     writeFileSync(join(out, item.file), query.smt, { flag: "wx" });
   }
   if (!report.solver) {
@@ -106,6 +109,64 @@ function difference(a, b, path = "") {
     }
   }
   return { path, before: a === undefined ? { absent: true } : a, after: b === undefined ? { absent: true } : b };
+}
+
+// A model denotes a typed old record. Validate it against both actual
+// readers before invoking the generated migration. There is no history
+// here, so this evidence never constitutes a changed fresh decision.
+function savedExample([before, after], item) {
+  const { assignment: data, label: tag } = item;
+  const fields = prefix => Object.fromEntries(Object.entries(data)
+    .filter(([key]) => key.startsWith(prefix)).map(([key, x]) => [key.slice(prefix.length), x]));
+  const context = fields("context.");
+  const state = { tag, value: Object.hasOwn(data, "value") ? data.value : fields("value.") };
+  const from = before.machine.version, to = after.machine.version;
+  for (const { machine } of [before, after]) {
+    machine.protocol.context(context);
+    machine.protocol.state(from, state);
+  }
+  const example = { input: { from, state, context }, replayed: true, reachability: "unknown" };
+  let result, phase = "migrate";
+  try {
+    result = after.machine.migrate(from, state, context);
+    phase = "validate";
+    after.machine.protocol.state(to, result);
+  } catch (error) {
+    if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
+    requireThat(!item.bothDefined, "Generated migration failed on a defined solver result");
+    return { ...example, phase, error: { name: error.name, message: error.message } };
+  }
+  const change = difference(state, result);
+  requireThat(item.bothDefined && change, "Generated migration did not reproduce the scalar model");
+  return { ...example, change };
+}
+
+function checkMigration(pair, plan) {
+  const { pending, ...migration } = plan;
+  report.migration = migration;
+  if (!pending) return;
+  migration.obligations = [];
+  migration.scope = "Valid old snapshots and contexts. Reachability is unknown.";
+  const failures = [];
+  for (const [i, { query, reason }] of pending.checks.entries()) {
+    try {
+      if (!solve(query, i)) continue;
+      const item = migration.obligations[i];
+      const example = savedExample(pair, item);
+      item.example = example;
+      const what = example.change ? "Changed " + example.change.path : example.error.message;
+      failures.push(reason + ". Typed snapshot replay. " + what);
+    } catch (error) {
+      // Unsupported or missing solver evidence cannot establish a saved
+      // payload claim, and must not suppress a separate fresh proof.
+      migration.obligations[i].error = error.message;
+      failures.push(reason + ". " + error.message);
+    }
+  }
+  if (failures.length) migration.reason = failures.join(" ");
+  else if (migration.obligations.length && migration.obligations.every(x => x.status === "proved")) {
+    Object.assign(migration, { status: "proved", tags: pending.tags, reason: null });
+  }
 }
 
 function replay(pair, query, assignment) {
@@ -158,7 +219,7 @@ try {
   report.renamed = left.flatMap((before, i) => before === right[i] ? [] : [{ before, after: right[i] }]);
   requireThat(plan.migration?.from === report.before.version && plan.migration?.to === report.after.version,
     "Unexpected migration versions.");
-  report.migration = plan.migration;
+  checkMigration(pair, plan.migration);
   report.incomingMigration = plan.incomingMigration;
   const common = includeRules ? plan.guardedCommon : plan.common;
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
@@ -212,6 +273,10 @@ else {
   const m = report.migration;
   if (m.from !== null && (report.requireMigration || m.from !== m.to)) {
     console.log("  Saved payloads", "v" + m.from, "→", "v" + m.to, m.status.toUpperCase(), m.reason ?? m.tags.join(", "));
+  }
+  for (const item of m.obligations ?? []) {
+    console.log("  Migration for", item.label, item.status);
+    if (item.example) console.log("  Typed snapshot, reachability unknown", JSON.stringify(item.example));
   }
   for (const o of report.obligations) console.log(" ", o.label, o.status, o.assignment ? JSON.stringify(o.assignment) : "");
   for (const line of [...report.assumptions, ...report.limits]) console.log(" ", line);

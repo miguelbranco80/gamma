@@ -1,6 +1,6 @@
-//! A separate saved-data obligation. Only identity and direct projections
-//! of the old payload are admitted. No sampling, helper execution, claims
-//! about live protocol compatibility or inference from fresh behavior.
+//! A separate saved-data obligation. Accept direct copies or generate
+//! scalar queries for the driver. Never infer a safe upgrade from fresh
+//! behavior or from successful sample histories.
 use super::{ensure, scalar, Check, Input};
 use crate::{ast::*, json, shape::release_type};
 
@@ -180,7 +180,7 @@ fn copy(
     }
 }
 
-fn prove(left: &Input, right: &Input) -> Check<Vec<String>> {
+fn plan(left: &Input, right: &Input) -> Check<(Vec<String>, Vec<String>)> {
     let (from, to) = (left.release.version, right.release.version);
     ensure(
         from > 0 && from.checked_add(1) == Some(to),
@@ -216,6 +216,7 @@ fn prove(left: &Input, right: &Input) -> Check<Vec<String>> {
         "State or migration coverage differs",
     )?;
     let mut tags = vec![];
+    let mut checks = vec![];
     // The checker separately rejects duplicate schemas, tags and arms.
     for old in &prior.states {
         let tag = &old.tag;
@@ -240,22 +241,40 @@ fn prove(left: &Input, right: &Input) -> Check<Vec<String>> {
             .iter()
             .find(|arm| &arm.from_tag == tag)
             .ok_or_else(|| format!("Missing migration for {tag}"))?;
-        copy(a, old, b, new, arm).map_err(|why| format!("{tag} on line {}. {why}", arm.line))?;
+        if let Err(why) = copy(a, old, b, new, arm) {
+            let reason = format!("{tag} on line {}. {why}", arm.line);
+            let query = scalar::migration::query(a, b, old, arm)
+                .map_err(|detail| format!("{reason}. {detail}"))?;
+            checks.push(format!(
+                r#"{{"reason":{},"query":{query}}}"#,
+                json::string(&reason)
+            ));
+        }
         tags.push(tag.clone());
     }
-    Ok(tags)
+    Ok((tags, checks))
 }
 
 pub(super) fn report(left: &Input, right: &Input) -> String {
-    let (status, tags, reason) = match prove(left, right) {
-        Ok(tags) => ("proved", tags, "null".into()),
-        Err(why) => ("unverified", vec![], json::string(&why)),
+    let result = match plan(left, right) {
+        Ok((tags, checks)) if checks.is_empty() => format!(
+            r#""status":"proved","tags":[{}],"reason":null"#,
+            json::strings(&tags)
+        ),
+        // Until the driver proves every obligation, no tag is certified.
+        Ok((tags, checks)) => format!(
+            r#""status":"unverified","tags":[],"reason":"Pending scalar checks","pending":{{"tags":[{}],"checks":[{}]}}"#,
+            json::strings(&tags),
+            checks.join(",")
+        ),
+        Err(why) => format!(
+            r#""status":"unverified","tags":[],"reason":{}"#,
+            json::string(&why)
+        ),
     };
     format!(
-        r#"{{"status":"{status}","from":{},"to":{},"tags":[{}],"reason":{reason}}}"#,
-        left.release.version,
-        right.release.version,
-        json::strings(&tags)
+        r#"{{"from":{},"to":{},{result}}}"#,
+        left.release.version, right.release.version
     )
 }
 

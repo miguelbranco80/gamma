@@ -3,6 +3,7 @@
 //! Z3 integers range over the mathematical integers. At each arithmetic
 //! operation we separately require the exact safe-integer domain of Gamma.
 pub(super) mod reactions;
+pub(super) mod migration;
 pub(crate) mod induction;
 pub(crate) mod validators;
 
@@ -28,6 +29,7 @@ fn fresh(env: &Env, name: &str) -> bool {
 enum Subject<'a> {
     Initial,
     Helper(&'a str),
+    Migration(&'a str),
     Reaction { label: &'a str, reverse: bool },
 }
 
@@ -98,6 +100,8 @@ struct Query {
     next: usize,
     visits: usize,
     numbers: std::collections::BTreeSet<i64>,
+    // Saved-state proofs admit neither helper execution nor context reads.
+    saved_payload: bool,
 }
 
 impl Query {
@@ -226,13 +230,14 @@ impl Query {
     fn expr(&mut self, p: &Program, env: &Env, e: &Expr, depth: usize) -> Check<Value> {
         self.visits += 1;
         ensure(depth < 48 && self.visits < 4096, "Scalar expression budget exhausted")?;
+        ensure(!self.saved_payload || !matches!(e, Expr::Call { .. }), "Helper call in computed migration")?;
         let d = depth + 1;
         match e {
             Expr::Ident { name, .. } => env
                 .get(name)
                 .cloned()
                 .ok_or_else(|| format!("Unsupported free variable {name}")),
-            // Only reaction inputs have such keys. Source-level identifiers
+            // Only projected inputs have such keys. Source-level identifiers
             // cannot contain a dot, and computed records have no entry.
             Expr::Field { base, field, .. } => {
                 let Expr::Ident { name, .. } = &**base else {
@@ -441,6 +446,7 @@ impl Query {
         let (kind, label) = match subject {
             Subject::Initial => (r#""kind":"initial""#, "init"),
             Subject::Helper(name) => (r#""kind":"helper""#, name),
+            Subject::Migration(tag) => (r#""kind":"migration""#, tag),
             Subject::Reaction { label, reverse: false } => (r#""kind":"reaction","reference":"before""#, label),
             Subject::Reaction { label, reverse: true } => (r#""kind":"reaction","reference":"after""#, label),
         };

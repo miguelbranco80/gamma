@@ -548,6 +548,12 @@ The [controls](upgrade.test.mjs) change a stored payment key without changing fr
 
 On the 22 public programs from the corpus, comparing each with itself exercised 178 distinct checkpoints and 739 continuation paths across 17 programs. Thirty checkpoints had a claimed batch and 49 had already completed. The remaining five programs require a local peer and returned `unverified`. The default study uses two starting values, at most twelve checkpoints of up to four steps after creation, and six paths of at most two steps per checkpoint. Abandoned claims are whole batches interrupted before transport. The runner gets synthetic replies. Concurrent workers, partial reply orders and arbitrary persisted data remain outside this sample. A clean run establishes no general upgrade guarantee.
 
+### Can an upgrade calculate the same saved value?
+
+With Z3 installed, `node --test scripts/refine-migration.test.mjs` also checks [computed migrations](../../compiler/src/refine/scalar/migration.rs). A bounded count can be replaced with `(count + 1) - 1`. Removing its upper bound can invalidate the first addition. We require a nonempty starting domain and check every evaluated intermediate operation. The proof trusts the checked scalar translation, the generated reader and Z3.
+
+For a different edit the public view still says pending immediately after migration, but on settlement the filing ID can change. A second edit can divide by zero. The ordinary sample missed both. Each failed the saved field obligation at 12,345. A generated snapshot satisfying the old type need not be reachable. The [experiment](../../scripts/refine-migration.test.mjs) also starts an actual ticket at that number and independently checks the changed filing and rollback.
+
 ### Which values would the next version reject?
 
 With Node 24, TLC, Z3 and a built compiler, run these from the repository root.

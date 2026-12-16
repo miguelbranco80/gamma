@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { compile } from "../compiler/bin/model/load.mjs";
+import { compile, hash } from "../compiler/bin/model/load.mjs";
 import { SqliteGammaStore } from "../runtime/src/index.ts";
 
 const root = resolve(import.meta.dirname, "..");
@@ -317,4 +317,155 @@ test("removing support for an older format is visible even after an unchanged fr
   const report = inspect(1, "review", prior, file(t, gone));
   assert.equal(report.status, "invalid");
   assert.ok(report.evidence.compatibility.diagnostics.some(d => d.code === "E0401"));
+});
+
+const solver = { skip: spawnSync("z3", ["--version"]).status !== 0 && "Z3 required for computed migrations" };
+const claims = `module Claims
+version 1
+type Count = Int where self >= 0 && self <= 100000
+type Entry { counter: Count, filing_id: String, active: Bool }
+event { Settle }
+states v1 { Saved(Entry) terminal Done(String) }
+machine Claims(counter: Count, filing_id: String, active: Bool) {
+  init() => enter Saved(Entry { counter: counter, filing_id: filing_id, active: active })
+  state Saved(s) { on Settle => enter Done(s.filing_id) }
+}
+view v1 -> String { Saved(s) => "Pending" Done(id) => id }`;
+
+function upgrade(t, program, arms) {
+  const schema = program.match(/^states v1 .+$/m)[0];
+  return file(t, program.replace("version 1", "version 2").replace(schema,
+    [schema, schema.replace("v1", "v2"), "migrate v1 -> v2 {", arms, "}"].join("\n")));
+}
+const keep = "counter: (s.counter + 1) - 1";
+const hidden = 'filing_id: if s.counter * 2 == 24690 { "other" } else { s.filing_id }';
+const trap = "counter: s.counter + 0 / (s.counter - 12345)";
+const move = update => "Saved(s) => Saved(s with { " + update + " }) Done(id) => Done(id)";
+
+test("a stored ID change and an arithmetic trap survive sampling but fail the saved proof", solver, async t => {
+  const previous = file(t, claims);
+  const { bindings: old } = await compile(gamma, previous);
+  for (const edit of [keep, hidden, trap]) {
+    const candidate = upgrade(t, claims, move(edit));
+    const pass = edit === keep;
+    const report = inspect(pass ? 0 : 2, "review", previous, candidate);
+    assert.equal(report.status, pass ? "preserved" : "unverified", report.error);
+    const { proof } = report.evidence;
+    assert.equal(report.evidence.upgrade.status, "sampled");
+    assert.deepEqual(proof.proven, [fresh]);
+    assert.equal(proof.migration.status, pass ? "proved" : "unverified");
+    const [item] = proof.migration.obligations;
+    assert.equal(item.status, pass ? "proved" : "model");
+    if (!pass) {
+      assert.equal(item.example.replayed, true);
+      assert.equal(item.example.reachability, "unknown");
+      assert.equal(item.example.input.state.value.counter, 12345);
+      if (edit === hidden) {
+        assert.equal(item.example.change.path, "value.filingId");
+        assert.equal(item.example.change.after, "other");
+      } else {
+        assert.equal(item.example.phase, "migrate");
+        assert.match(item.example.error.message, /division by zero/);
+      }
+    }
+
+    // An independent reachable history. The solver's context and state
+    // need not be related, so never seed this store from its assignment.
+    const { bindings: next } = await compile(gamma, candidate);
+    const dbPath = join(scratch(t), "claims.sqlite");
+    const first = new SqliteGammaStore({ dbPath, bootId: "old" });
+    const input = { counter: 12345, filingId: "claim-7", active: true };
+    try { first.createInstance(old.claimsMachine, "ticket", input); }
+    finally { first.close(); }
+    const db = new SqliteGammaStore({ dbPath, bootId: "new" });
+    try {
+      if (edit === trap) {
+        assert.throws(() => db.upgrade(next.claimsMachine), /division by zero/);
+        assert.equal(db.getState("ticket").schemaVer, 1);
+        assert.deepEqual(db.getState("ticket").state.value, input);
+      } else {
+        db.upgrade(next.claimsMachine);
+        assert.equal(next.claimsViews.v1(db.getState("ticket").state), "Pending");
+        const settled = db.dispatchEvent(next.claimsMachine, "ticket", { kind: "Settle" });
+        assert.equal(next.claimsViews.v1(settled.state), pass ? "claim-7" : "other");
+      }
+    } finally { db.close(); }
+  }
+});
+
+const marks = `module Marks
+version 1
+type Level = Nat where self <= 3
+event { Finish }
+states v1 { Watching { score: Level, valid: Bool } terminal Done(Int) }
+machine Marks() {
+  init() => enter Watching { score: 0, valid: false }
+  state Watching(s) { on Finish => enter Done(0) }
+}`;
+const guarded = "!!s.valid && (s.score == 0 || s.score / s.score == 1)";
+const safe = "if i == 9007199254740991 { i } else { (i + 1) - 1 }";
+const arms = (valid, score, result) =>
+  `Watching(s) => Watching { valid: ${valid}, score: ${score} } Done(i) => Done(${result})`;
+
+test("both saved obligations are archived and hold on a complete small record domain and integer edges", solver, async t => {
+  const next = upgrade(t, marks, arms(guarded, "s.score", safe));
+  const out = join(scratch(t), "proof");
+  const report = inspect(0, "refine", file(t, marks), next, required, "--out", out);
+  assert.deepEqual(report.proven, [fresh, saved]);
+  assert.deepEqual(report.obligations, []);
+  assert.deepEqual(report.migration.obligations.map(x => x.label), ["Watching", "Done"]);
+  for (const query of report.migration.obligations) {
+    const path = join(out, query.file);
+    assert.equal(hash(readFileSync(path)), query.digest);
+    assert.equal(spawnSync("z3", [path], { encoding: "utf8" }).stdout.trim(), "sat\nunsat");
+  }
+  const { bindings: { marksMachine: machine } } = await compile(gamma, next);
+  const cases = [Number.MIN_SAFE_INTEGER, -1, 0, 1, Number.MAX_SAFE_INTEGER].map(value => ({ tag: "Done", value }));
+  for (const score of [0, 1, 2, 3]) for (const valid of [true, false]) {
+    cases.push({ tag: "Watching", value: { score, valid } });
+  }
+  for (const state of cases) {
+    machine.protocol.state(1, state);
+    const result = machine.migrate(1, state, {});
+    machine.protocol.state(2, result);
+    assert.deepEqual(result, state);
+  }
+});
+
+test("a discarded division, an invalid result or an intermediate overflow blocks even unreachable payloads", solver, t => {
+  const previous = file(t, marks);
+  for (const [edit, phase, message] of [
+    [arms("if s.valid { let unused = s.score / s.score s.valid } else { false }", "s.score", safe), "migrate", /division by zero/],
+    [arms(guarded, "if s.score == 3 { s.score + 1 } else { s.score }", safe), "validate", /Level/],
+    [arms(guarded, "s.score", "(i + 1) - 1"), "migrate", /safe integer range/],
+  ]) {
+    const r = inspect(2, "refine", previous, upgrade(t, marks, edit), required);
+    assert.deepEqual(r.proven, [fresh]);
+    assert.deepEqual(r.migration.tags, []);
+    const item = r.migration.obligations.find(x => x.status === "model");
+    assert.equal(item.bothDefined, false);
+    assert.equal(item.example.phase, phase);
+    assert.match(item.example.error.message, message);
+  }
+});
+
+test("no scalar proof for an empty old domain or a missing solver", t => {
+  const empty = marks.replace("self <= 3", "self > 3 && self <= 3").replace("enter Watching { score: 0, valid: false }", "enter Done(0)");
+  const r = inspect(2, "refine", file(t, empty), upgrade(t, empty, arms(guarded, "s.score", "i")), required);
+  assert.equal(r.migration.status, "unverified");
+  assert.deepEqual(r.proven, [fresh]);
+  if (!solver.skip) assert.match(r.migration.reason, /nonempty domain/);
+
+  const dir = scratch(t);
+  symlinkSync(process.execPath, join(dir, "node"));
+  const pair = [file(t, claims), upgrade(t, claims, move(keep))];
+  for (const args of [[], [required]]) {
+    const result = spawnSync(gamma, ["refine", ...pair, "--json", ...args],
+      { env: { ...process.env, PATH: dir }, encoding: "utf8" });
+    assert.equal(result.status, args.length ? 2 : 0, result.stderr);
+    const proof = JSON.parse(result.stdout);
+    assert.equal(proof.migration.status, "unverified");
+    assert.match(proof.migration.reason, /z3/);
+    assert.deepEqual(proof.proven, [fresh]);
+  }
 });
