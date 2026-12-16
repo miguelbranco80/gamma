@@ -1,6 +1,7 @@
 //! Per-request value facts. Join *all* constructors including those a
 //! bounded control search may never exercise. Only an expression entirely
 //! over immutable arguments and constants implies equality across sends.
+use super::identity::inferred::Subject;
 use super::{collect, Machine, Origin, Program};
 use crate::ast::{ExternalOp, TypeDecl, TypeRef};
 use crate::codegen_ts::to_camel;
@@ -17,10 +18,11 @@ struct Field {
 pub(in crate::verify) struct Lineage {
     fields: Vec<Field>,
     shared: Vec<Vec<String>>,
+    releases: Vec<Subject>,
     truncated: bool,
 }
 
-fn types(p: &Program) -> BTreeMap<&str, &TypeDecl> {
+pub(super) fn types(p: &Program) -> BTreeMap<&str, &TypeDecl> {
     let mut all = BTreeMap::new();
     let libraries = crate::codegen_ts::modules::libraries(p);
     for t in p
@@ -40,13 +42,14 @@ fn types(p: &Program) -> BTreeMap<&str, &TypeDecl> {
 
 impl Lineage {
     pub(in crate::verify) fn read(machine: &Machine, p: &Program) -> Self {
+        let types = types(p);
         let mut result = Self {
+            releases: Subject::read(p, machine, &types),
             fields: Vec::new(),
             shared: Vec::new(),
             truncated: false,
         };
         let sites = collect(machine, p);
-        let types = types(p);
         for ext in &p.externals {
             for op in &ext.ops {
                 let ExternalOp::Send {
@@ -159,13 +162,25 @@ impl Lineage {
             .map(|g| format!("[{}]", strings(g)))
             .collect::<Vec<_>>()
             .join(",");
+        let releases = self
+            .releases
+            .iter()
+            .map(Subject::json)
+            .collect::<Vec<_>>()
+            .join(",");
         format!(
-            r#"{{"fields":[{fields}],"equal":[{shared}],"truncated":{}}}"#,
+            r#"{{"fields":[{fields}],"equal":[{shared}],"releases":[{releases}],"truncated":{}}}"#,
             self.truncated
         )
     }
 
     pub(in crate::verify) fn print(&self) {
+        if !self.releases.is_empty() {
+            println!("  When a handler closes a job");
+            for subject in &self.releases {
+                subject.print();
+            }
+        }
         if self.fields.is_empty() && !self.truncated {
             return;
         }

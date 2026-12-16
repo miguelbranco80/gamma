@@ -58,9 +58,19 @@ Only three programs could hold on to the very same attempt forever. Both payment
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. A second live request within a route still blocks verification. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.
 
+## Which value reached the command?
+
+[Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.
+
 ## Which job can an answer close?
 
 [Identity checks](keyed-close.test.mjs) use the scheduler and payout without contracts, two jobs with the same type, a repeated event and a worker that restarts. [One declaration](../../compiler/README.md#which-job-finished) relates the saved field to the request. A retry with another ID and an intervening swap fail during compilation. Editing the saved subject or the handle in SQLite rolls the reply back. From the root after building, run `node --test 04-bench/automatic/keyed-close.test.mjs`.
+
+With the original declarations, `--automatic` tries every matching pair of direct scalar fields up to a limit of 256 per reply. Seven of eleven reply kinds that can release a job in the baseline have a direct match. The other four send a payment ID and store derived check IDs. No direct match is expected. The [96-program experiment](keyed-matrix.test.mjs) varies the request, job, later swap, retry, entry and close. Across 752 SQLite releases, 72 programs closed the wrong job at least once. Adding the key rejected all 72 and accepted the other 24. [Imported types](keyed-import.test.mjs) and aliases keep the same check.
+
+```sh
+node --test 04-bench/automatic/keyed-matrix.test.mjs 04-bench/automatic/keyed-import.test.mjs 04-bench/automatic/lineage.test.mjs
+```
 
 ## What has to happen first?
 

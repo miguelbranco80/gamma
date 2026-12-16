@@ -36,7 +36,7 @@ function study(t, source, failure) {
       assert.deepEqual(field(key).term, field(names[0]).term);
     }
   }
-  return { dir, file, field, fields, same: (...names) => equal.some(g => names.every(n => g.includes(n))) };
+  return { dir, file, field, fields, releases: report.requestSources.releases, same: (...names) => equal.some(g => names.every(n => g.includes(n))) };
 }
 
 function changed(old, next, path) {
@@ -87,12 +87,16 @@ test("changing only the retry key invalidates a fact across sends", t => {
 });
 
 test("matching field names and matching input kinds are insufficient for equality", t => {
-  const s = stripped("04-bench/exp1-scheduler/scheduler.gamma");
+  const s = stripped("04-bench/exp1-scheduler/scheduler.gamma").replaceAll("closes ChildHandle(child_id)", "closes ChildHandle");
   const a = study(t, s);
   const cancel = "ChildRuntime.cancel_child.childId";
   assert.ok(a.same(cancel, "ChildRuntime.run_child.childId"));
   const b = study(t, s.replace("cancel_child(task_id, r.child.child_id", "cancel_child(task_id, task_id"));
   assert.ok(!b.same(cancel, "ChildRuntime.run_child.childId"));
+  const link = { field: "child_id", argument: "child_id", guarded: false };
+  assert.equal(a.releases.length, 4);
+  for (const r of a.releases) assert.deepEqual(r.links, [link]);
+  assert.deepEqual(b.releases.filter(r => !r.links.length).map(r => r.reply), ["ChildRuntime.cancel_child::Drained"]);
   assert.deepEqual(b.field(cancel).copyFrom, [["arg","childId"],["arg","taskId"]]);
   const c = study(t, `module Repeat
 version 1
@@ -134,4 +138,20 @@ machine Trial(id: String) uses Sink {
   const text = invoke(example.dir, gamma, ["verify", example.file, "--automatic"]);
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /Sink\.save\.order\.id = Sink\.save\.reference = arg\.id/);
+});
+
+test("equality found from the code and an explicit delivery guard are separate facts", t => {
+  const plain = stripped(checks + "tests/fixtures/drain.gamma").replace("closes Check(id)", "closes Check");
+  const renamed = plain.replace("cancel(id: String", "cancel(subject: String");
+  const a = study(t, renamed);
+  const b = study(t, renamed.replace("closes Check", "closes Check(id: subject)"));
+  for (const [job, guarded] of [[a, false], [b, true]]) {
+    assert.equal(job.releases.length, 1);
+    const [r] = job.releases;
+    assert.equal(r.resource, "Check");
+    assert.equal(r.reply, "Compliance.cancel::Drained");
+    assert.deepEqual(r.links, [{ field: "id", argument: "subject", guarded }]);
+  }
+  const drift = study(t, renamed.replace("cancel(d.job.id,", 'cancel("other",'));
+  assert.deepEqual(drift.releases[0].links, []);
 });

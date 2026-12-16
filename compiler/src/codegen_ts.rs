@@ -471,7 +471,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
     let _ = writeln!(out, "    const cancelledAttempts: AttemptId[] = [];");
-    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records, local.is_some(), &[]);
+    let context: BTreeSet<_> = machine.params.iter().map(|p| p.name.clone()).collect();
+    let mut names = context.clone();
+    names.extend(machine.init.params.iter().map(|p| p.name.clone()));
+    emit_block(&mut out, &plan.initial, 4, source_filename, &sealed_records,
+        Scope { names, local: local.is_some(), keys: &[] });
     let _ = writeln!(out, "  }},\n");
 
     // migrate()
@@ -531,7 +535,11 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
                 let (field, param) = keyed_replies.get(&p.event_key)?;
                 Some((p.event_key.as_str(), field.as_str(), param.as_str()))
             }).collect();
-            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records, local.is_some(), &keys);
+            let mut names = context.clone();
+            names.extend(sb.binding.iter().cloned());
+            names.extend(on.patterns.first().and_then(|p| p.binding.clone()));
+            emit_block(&mut out, &on.body, 12, source_filename, &sealed_records,
+                Scope { names, local: local.is_some(), keys: &keys });
             let _ = writeln!(out, "          }}");
         }
 
@@ -814,23 +822,26 @@ fn emit_checked_fn(out: &mut String, f: &FnDecl, indent: usize, sealed_records: 
         let _ = writeln!(out, "{pad}{name} = $values.value({}, {name}, \"{}.{field}\");",
             protocol::shape(&param.ty), f.name);
     }
-    emit_fn_body(out, f, &f.body, indent, sealed_records, scope);
+    let names = f.params.iter().map(|p| p.name.clone()).collect();
+    emit_fn_body(out, f, &f.body, indent, sealed_records, scope, names);
 }
 
-fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>, scope: Option<&str>) {
+fn emit_fn_body(out: &mut String, f: &FnDecl, expr: &Expr, indent: usize, sealed_records: &BTreeSet<String>, scope: Option<&str>, mut names: BTreeSet<String>) {
     let pad = " ".repeat(indent);
     match expr {
         Expr::Block { lets, tail, .. } => {
+            let mut depth = indent;
             for l in lets {
-                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(&l.name), scoped_expr(&l.value, sealed_records, scope));
+                emit_let(out, &mut depth, &mut names, &l.name, &scoped_expr(&l.value, sealed_records, scope));
             }
-            emit_fn_body(out, f, tail, indent, sealed_records, scope);
+            emit_fn_body(out, f, tail, depth, sealed_records, scope, names);
+            close_scopes(out, indent, depth);
         }
         Expr::If { cond, then_expr, else_expr, .. } => {
             let _ = writeln!(out, "{}if ({}) {{", pad, scoped_expr(cond, sealed_records, scope));
-            emit_fn_body(out, f, then_expr, indent + 2, sealed_records, scope);
+            emit_fn_body(out, f, then_expr, indent + 2, sealed_records, scope, names.clone());
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_fn_body(out, f, else_expr, indent + 2, sealed_records, scope);
+            emit_fn_body(out, f, else_expr, indent + 2, sealed_records, scope, names);
             let _ = writeln!(out, "{}}}", pad);
         }
         other => {
@@ -934,16 +945,61 @@ fn emit_argument(arg: &Argument, sealed_records: &BTreeSet<String>) -> String {
 
 type CloseKey<'a> = (&'a str, &'a str, &'a str);
 
+#[derive(Clone)]
+struct Scope<'a> {
+    names: BTreeSet<String>,
+    local: bool,
+    keys: &'a [CloseKey<'a>],
+}
+
+impl Scope<'_> {
+    fn nested(&self, binding: Option<&str>) -> Self {
+        let mut inner = self.clone();
+        inner.names.extend(binding.map(str::to_string));
+        inner
+    }
+
+    // Two nested matches may start on the same source line. A repeated
+    // compiler name must not capture the enclosing case's payload read.
+    fn temporary(&mut self, name: String, indent: usize) -> String {
+        if self.names.insert(format!("${name}")) { name } else { format!("{name}_{indent}") }
+    }
+}
+
+// Gamma evaluates a let in the previous scope. A JavaScript const shadows
+// the entire block, including its own initializer. When reusing a name, first
+// evaluate into a private temporary and scope only the continuation.
+fn open_scope(out: &mut String, indent: &mut usize, name: &str, temp: &str) {
+    let pad = " ".repeat(*indent);
+    let _ = writeln!(out, "{pad}{{\n{pad}  const {} = {temp};", local_ident(name));
+    *indent += 2;
+}
+
+fn close_scopes(out: &mut String, start: usize, end: usize) {
+    for depth in (start..end).step_by(2).rev() {
+        let _ = writeln!(out, "{}}}", " ".repeat(depth));
+    }
+}
+
+fn emit_let(out: &mut String, indent: &mut usize, names: &mut BTreeSet<String>, name: &str, value: &str) {
+    let shadow = !names.insert(name.to_string());
+    let binding = if shadow { format!("$let{indent}") } else { local_ident(name) };
+    let _ = writeln!(out, "{}const {binding} = {value};", " ".repeat(*indent));
+    if shadow { open_scope(out, indent, name, &binding); }
+}
+
 fn emit_stmts(
     out: &mut String,
     stmts: &[Step],
-    indent: usize,
+    start: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
-    keys: &[CloseKey],
+    mut scope: Scope,
+    tail: Option<&Exit>,
 ) {
-    let pad = " ".repeat(indent);
+    let mut indent = start;
     for (idx, stmt) in stmts.iter().enumerate() {
+        let pad = " ".repeat(indent);
         match stmt {
             Step::Let { name, value, refinement } => {
                 let expr = emit_expr(value, sealed_records);
@@ -951,7 +1007,7 @@ fn emit_stmts(
                     Some(ty) => format!("assert{ty}({expr})"),
                     None => expr,
                 };
-                let _ = writeln!(out, "{}const {} = {};", pad, local_ident(name), checked);
+                emit_let(out, &mut indent, &mut scope.names, name, &checked);
             }
             Step::Emit { key, args, .. } => {
                 let fields: Vec<_> = args.iter().map(|a| {
@@ -980,9 +1036,17 @@ fn emit_stmts(
                     }
                 }
                 let timeout_expr = timeout_expr.expect("checked send requires timeout");
+                // All request arguments, including timeout and cutoff, still
+                // name the old binding when the attempt shadows it.
+                let mut shadow = None;
                 let id_expr = match bind {
                     Some(b) => {
-                        let v = local_ident(b);
+                        let v = if scope.names.insert((*b).to_string()) {
+                            local_ident(b)
+                        } else {
+                            shadow = Some(*b);
+                            format!("$attempt{indent}")
+                        };
                         let _ = writeln!(out, "{}const {} = allocAttemptId();", pad, v);
                         v
                     }
@@ -1003,6 +1067,7 @@ fn emit_stmts(
                     timeout_expr,
                     safe_part
                 );
+                if let Some(b) = shadow { open_scope(out, &mut indent, b, &id_expr); }
             }
             Step::Cancel { attempt, .. } => {
                 let _ = writeln!(out, "{}cancelledAttempts.push({});", pad, emit_expr(attempt, sealed_records));
@@ -1010,26 +1075,30 @@ fn emit_stmts(
             Step::Close { target, line } => {
                 let handle = emit_expr(target, sealed_records);
                 let _ = writeln!(out, "{pad}// {src}:{line} closed linear obligation ({handle})");
-                for (kind, field, param) in keys {
+                for (kind, field, param) in scope.keys {
                     let _ = writeln!(out, "{pad}if (event.kind === {kind:?}) $assertClose(event, $request, {handle}, {field:?}, {param:?});");
                 }
             }
             Step::Borrow { tag, binding, scrutinee, yes: then_stmts, no: else_stmts, line } => {
-                let ivar = format!("_if{}_{}", line, idx);
+                let ivar = scope.temporary(format!("_if{}_{}", line, idx), indent);
                 let _ = writeln!(out, "{}const {} = {};", pad, ivar, emit_expr(scrutinee, sealed_records));
                 let _ = writeln!(out, "{}if ({}.tag === \"{}\") {{", pad, ivar, tag);
                 if let Some(b) = binding {
                     let _ = writeln!(out, "{}  const {} = {}.value;", pad, local_ident(b), ivar);
                 }
-                emit_stmts(out, then_stmts, indent + 2, src, sealed_records, keys);
+                emit_stmts(out, then_stmts, indent + 2, src, sealed_records, scope.nested(*binding), None);
                 if !else_stmts.is_empty() {
                     let _ = writeln!(out, "{}}} else {{", pad);
-                    emit_stmts(out, else_stmts, indent + 2, src, sealed_records, keys);
+                    emit_stmts(out, else_stmts, indent + 2, src, sealed_records, scope.clone(), None);
                 }
                 let _ = writeln!(out, "{}}}", pad);
             }
         }
     }
+    if let Some(exit) = tail {
+        emit_transition(out, exit, indent, src, sealed_records, scope);
+    }
+    close_scopes(out, start, indent);
 }
 
 fn emit_block(
@@ -1038,11 +1107,9 @@ fn emit_block(
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
-    local: bool,
-    keys: &[CloseKey],
+    scope: Scope,
 ) {
-    emit_stmts(out, &block.steps, indent, src, sealed_records, keys);
-    emit_transition(out, &block.exit, indent, src, sealed_records, local, keys);
+    emit_stmts(out, &block.steps, indent, src, sealed_records, scope, Some(&block.exit));
 }
 
 fn emit_transition(
@@ -1051,8 +1118,7 @@ fn emit_transition(
     indent: usize,
     src: &str,
     sealed_records: &BTreeSet<String>,
-    local: bool,
-    keys: &[CloseKey],
+    mut scope: Scope,
 ) {
     let pad = " ".repeat(indent);
     match tr {
@@ -1067,18 +1133,18 @@ fn emit_transition(
             let _ = writeln!(
                 out,
                 "{}return {{ nextState: {}, entered: {}, emits, outboxCmds, cancelledAttempts, {}timers: {} }};",
-                pad, next_expr, entered, if local { "transfers, " } else { "" }, timers
+                pad, next_expr, entered, if scope.local { "transfers, " } else { "" }, timers
             );
         }
         Exit::Branch { cond, yes: then_block, no: else_block } => {
             let _ = writeln!(out, "{}if ({}) {{", pad, emit_expr(cond, sealed_records));
-            emit_block(out, then_block, indent + 2, src, sealed_records, local, keys);
+            emit_block(out, then_block, indent + 2, src, sealed_records, scope.clone());
             let _ = writeln!(out, "{}}} else {{", pad);
-            emit_block(out, else_block, indent + 2, src, sealed_records, local, keys);
+            emit_block(out, else_block, indent + 2, src, sealed_records, scope);
             let _ = writeln!(out, "{}}}", pad);
         }
         Exit::Case { scrutinee, arms, line } => {
-            let mvar = format!("_m{}", line);
+            let mvar = scope.temporary(format!("_m{}", line), indent);
             let _ = writeln!(out, "{}const {} = {};", pad, mvar, emit_expr(scrutinee, sealed_records));
             let _ = writeln!(out, "{}switch ({}.tag) {{", pad, mvar);
             for arm in arms {
@@ -1086,7 +1152,7 @@ fn emit_transition(
                 if let Some(b) = &arm.binding {
                     let _ = writeln!(out, "{}    const {} = {}.value;", pad, local_ident(b), mvar);
                 }
-                emit_block(out, &arm.body, indent + 4, src, sealed_records, local, keys);
+                emit_block(out, &arm.body, indent + 4, src, sealed_records, scope.nested(arm.binding));
                 let _ = writeln!(out, "{}  }}", pad);
             }
             let _ = writeln!(out, "{}}}", pad);
@@ -1151,10 +1217,11 @@ fn scoped_expr(expr: &Expr, sealed_records: &BTreeSet<String>, scope: Option<&st
         }
         Expr::Block { lets, tail, .. } => {
             let mut body = String::new();
-            for l in lets {
-                let _ = write!(body, "const {} = {}; ", local_ident(&l.name), emit(&l.value));
+            // Inline conditional blocks have no statement scope to inherit.
+            for (i, l) in lets.iter().enumerate() {
+                let _ = write!(body, "const $let{i} = {}; {{ const {} = $let{i}; ", emit(&l.value), local_ident(&l.name));
             }
-            let _ = write!(body, "return {};", emit(tail));
+            let _ = write!(body, "return {};{}", emit(tail), " }".repeat(lets.len()));
             format!("(() => {{ {} }})()", body)
         }
         Expr::UnaryOp { op, expr, .. } => {

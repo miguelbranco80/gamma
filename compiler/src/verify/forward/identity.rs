@@ -2,10 +2,11 @@
 //! Work backwards from the close. An entry cancels older attempts, so only
 //! sends *into this state* and decisions that stay here matter. A stay may
 //! preserve other attempts, even another attempt of the very same method.
+pub(super) mod inferred;
 use super::{
     arguments, Decision, Env, Evaluate, Exit, Machine, Origin, Program, Step, TransitionPayload,
 };
-use crate::ast::{ExternalOp, TypeDecl, VariantPayload};
+use crate::ast::{ExternalOp, FieldDecl, TypeDecl, VariantPayload};
 use crate::checker::Diagnostic;
 use crate::codegen_ts::to_camel;
 use std::collections::BTreeMap;
@@ -171,11 +172,12 @@ impl Flow {
             init.insert(f.name.clone(), Origin::arg(to_camel(&f.name)));
         }
         flow.visit(p, "", "", &m.initial, init, vec![]);
+        let types = super::lineage::types(p);
         for state in &m.states {
             let tag = &state.source.state_tag;
             let mut env = args.clone();
             if let Some(name) = &state.source.binding {
-                env.insert(name.clone(), snapshot(p, tag));
+                env.insert(name.clone(), snapshot(p, tag, &types));
             }
             for on in &state.reactions {
                 for pat in on.patterns {
@@ -192,9 +194,23 @@ impl Flow {
     }
 }
 
+// A nominal state can name an imported record or an alias to one. Stop
+// after at most one visit per declaration even if aliases form a cycle.
+fn record_fields<'a>(types: &BTreeMap<&str, &'a TypeDecl>, name: &str) -> Option<&'a [FieldDecl]> {
+    let mut current = name;
+    for _ in 0..types.len() {
+        match *types.get(current)? {
+            TypeDecl::Record { fields, .. } => return Some(fields),
+            TypeDecl::Alias { base, .. } if base.args.is_empty() => current = &base.name,
+            _ => return None,
+        }
+    }
+    None
+}
+
 // Expand the outer record so that "stay Running(r with { retries: ... })"
 // still gives an exact expression for an untouched child.
-fn snapshot(p: &Program, tag: &str) -> Origin {
+fn snapshot(p: &Program, tag: &str, types: &BTreeMap<&str, &TypeDecl>) -> Origin {
     let base = Origin::Path(vec!["saved".into()]);
     let payload = p
         .state_versions
@@ -203,11 +219,8 @@ fn snapshot(p: &Program, tag: &str) -> Origin {
         .and_then(|v| v.states.iter().find(|s| s.tag == tag))
         .map(|s| &s.payload);
     let fields = match payload {
-        Some(VariantPayload::Fields(fields)) => Some(fields),
-        Some(VariantPayload::Single(ty)) => p.types.iter().find_map(|t| match t {
-            TypeDecl::Record { name, fields, .. } if name == &ty.name => Some(fields),
-            _ => None,
-        }),
+        Some(VariantPayload::Fields(fields)) => Some(fields.as_slice()),
+        Some(VariantPayload::Single(ty)) if ty.args.is_empty() => record_fields(types, &ty.name),
         _ => None,
     };
     let Some(fields) = fields else { return base };

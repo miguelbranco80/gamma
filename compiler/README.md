@@ -378,6 +378,8 @@ Save the job and send `Jobs.check(job.job_id, timeout: 5s)`. In `on Jobs.check::
 
 [The compiler](src/verify/forward/identity.rs) follows the ID back from each close through aliases, matched variants, every issuing path into the state and intervening `stay` decisions. `enter` cancels older requests. The analysis treats data branches as possible, even when guards would exclude one. It can refuse correct code (`E0211`) if proving equality requires arithmetic reasoning, tracking which other attempts were cancelled or more than 512 different saved expressions per close.
 
+Without a declared key, `gamma verify file.gamma --automatic` tries direct scalar pairs and reports any provable matches at `requestSources.releases`. A `guarded` link also has the delivery check. A missing link can mean a derived field, a different value, or an unsupported expression. The search considers up to 256 pairs per reply. Each reported pair must agree at **every** close using that reply. Inferred matches describe the current implementation and do not choose the correct business key.
+
 The [runtime](../runtime/README.md#checking-a-request-and-its-answer) reads the matching outbox row again in the delivery transaction. A mismatch rolls back the entire reaction. The source check covers fresh decisions. The runtime comparison also applies after upgrade. It cannot authenticate two consistently altered records, establish global uniqueness of a key, prevent a corrupt stored command reaching the service or verify that service's answer. Use `gamma compat` before changing the mapping.
 
 ## Enforcing an exchange
