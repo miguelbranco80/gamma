@@ -134,6 +134,8 @@ When you bump `version 1` → `version 2`, you map every `v1` state to a `v2` st
 
 Use `gamma compat previous.gamma candidate.gamma` to check the declared history against a real prior release. This additionally compares public shapes, deferred events, timers, outstanding operations and explicit handlers at each destination (`E0410`–`E0416`). It accepts the same version or a single upgrade. Migration does not trigger replay, so a state with `defer Approve` must map to a state that still defers `Approve`. If the old state can consume its alarm without rearming it, the new state cannot depend on that clock always being active. Check the [limits](compiler/README.md#comparing-releases) before relying on it.
 
+[`gamma refine previous.gamma candidate.gamma`](compiler/README.md#checking-equivalent-decisions) checks fresh decisions including runtime enforcement. It can prove a private task binding rename or an equivalent fee rewrite. `--decisions-only` explicitly excludes enforcement. No result transfers to live snapshots.
+
 Use [`gamma compare previous.gamma candidate.gamma`](compiler/README.md#finding-a-behavior-change) to look for changed commands or public results on fresh runs. `SAMPLED` covers only the generated inputs. Owner enforcement is omitted.
 
 ### 8. `machine` (the transition rules)

@@ -9,6 +9,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **`gamma new <new-directory>`** creates a [parcel desk](starter/README.md) with a task, SQLite adapter, executable tests, outcome rule and separate policy. Use `gamma new --machine <new-directory>` for a [pickup counter](starter/machine/README.md) with event payloads and a generated client. Both refuse existing directories.
 
 - **`gamma check <file.gamma>`** — Parses (including recursive relative `use "./lib.gamma"` imports and optional-`machine` pure library modules) and statically checks expression types (`E0110`), `where` refinements (`E0109`), `sealed type` capability firewalls (`E0503`), `linear type` flow, `Option<linear>`/`Result<linear, E>` destructuring, & read-only borrowing `if let` (`E0204`–`E0209`), closed purity (`E0101`/`E0102`), no `null` (`E0107`), `send` timeouts, arguments and automatic replies (`E0311`/`E0312`/`E0318`/`E0320`/`E0321`), total linear-preserving `migrate v1 -> v2` (`E0401`/`E0402`), state-scoped & enum-match exhaustiveness (`E0602`–`E0607`), and `contract` formulas (`E0701`, `E0704`).
+- **[`gamma refine <previous.gamma> <candidate.gamma>`](#checking-equivalent-decisions)** checks identical fresh decisions, private task renames and selected scalar rewrites.
 - **[`gamma compare <previous.gamma> <candidate.gamma>`](#finding-a-behavior-change)** looks for a public difference under the same generated inputs.
 - **[`gamma compat <previous.gamma> <candidate.gamma> [--json]`](#comparing-releases)** — Compares the saved protocol and public declarations of two versions.
 - **[`gamma lean <file.gamma> <function>`](#exporting-a-pure-function)** — Prints a pure Lean definition and safety conditions for a checked function.
@@ -142,6 +143,25 @@ A migration changes the saved state without triggering entry replay. If `Hold` d
 A fresh state whose alarm handler always enters a state must have an active timer. A prior `stay` or `ignore` on that alarm could have retired it. `E0414` reports this even if one of the old branches is impossible for your data. The [upgrade test](../04-bench/deferred-timers.test.mjs) leaves the live deadline alone and rejects the already consumed case.
 
 The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different helper body, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
+
+## Checking equivalent decisions
+
+From the root with Node 24 and the compiled CLI, try two versions of the same task.
+
+```sh
+app=04-bench/exp4-payments
+compiler/bin/gamma refine "$app/payout.gamma" "$app/payout-v2.gamma" --decisions-only
+compiler/bin/gamma refine "$app/payout-v2.gamma" "$app/payout-v2.gamma" --out proof
+node --test scripts/refine.test.mjs
+```
+
+The first command excludes runtime enforcement explicitly. The old release lacks five rules. Without that option Gamma refuses the comparison. The [controls](../scripts/refine.test.mjs) also reverse one guard with the same number of rules. Default mode includes executable `enforce` rules on both sides.
+
+`PROVED` (exit 0) means equal decisions, views and included guards from fresh starts under the same valid inputs, safe integer clock readings and attempt IDs. This is an equality check despite the command name. It allows private saved task fields to be renamed. Both sides may still fail identically. Use [compat](#comparing-releases) for saved schemas. Migrations, old snapshots, static claims, direct calls to helpers, external recipients and delivery remain outside the proof.
+
+The [compiler](src/refine.rs) normalizes private frame fields, source annotations and release metadata, then checks that the generated executable code agrees. For supported changed computations it replaces bodies only after generating [scalar obligations](src/refine/scalar.rs). These cover pure helpers and straight-line initial requests with a unit destination and no entry clock. Supported values include safe integers with simple refinements, Booleans and equality of string atoms. [Z3](../scripts/README.md#tools) must find a nonempty input domain and rule out both differing results and evaluation failure. The [driver](bin/refine.mjs) trusts the compiler, this translation and Z3. No theorem about the generated code is checked in Lean.
+
+`CHANGED` (exit 1) requires two different results reproduced by running the generated programs. A model for an internal helper alone is insufficient. Other code changes, unsupported operations, missing tools, timeouts and inconclusive queries yield `UNVERIFIED` (exit 2). Use `--json` or `--out NEW_DIR` to inspect counts, assumptions, hashes and any SMT queries. For broader changes look for a [sampled difference](#finding-a-behavior-change).
 
 ## Finding a behavior change
 

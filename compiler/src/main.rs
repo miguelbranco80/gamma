@@ -13,6 +13,7 @@ mod parser;
 mod shape;
 mod starter;
 mod projection;
+mod refine;
 mod usage;
 mod verify;
 
@@ -91,10 +92,17 @@ fn main() {
         println!("Created {dir}. Open main.gamma and run npm start or npm test inside the project.");
         return;
     }
+    if cmd == "__refine-plan" && args.len() == 4 {
+        match refine::plan(input_path, &args[3]) {
+            Ok(text) => println!("{text}"),
+            Err(reason) => { eprintln!("{reason}"); process::exit(2); }
+        }
+        return;
+    }
     if cmd == "compat" {
         process::exit(compat::run(input_path, &args[3..]));
     }
-    if matches!(cmd, "run" | "observe" | "compose" | "audit" | "compare" | "recover") {
+    if matches!(cmd, "run" | "observe" | "compose" | "audit" | "compare" | "recover" | "refine") {
         let runner = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin").join(format!("{cmd}.mjs"));
         let mut node = process::Command::new("node");
         node.arg(runner).arg(env::current_exe().expect("compiler path")).args(&args[2..]);

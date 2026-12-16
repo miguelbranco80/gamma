@@ -4,17 +4,21 @@ Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counter
 
 [Release comparisons](compare.test.mjs) use the [two-program command](../compiler/README.md#finding-a-behavior-change) and replay selected differences using SQLite. One preserved example demonstrates a missed calculation even after every named handler ran.
 
+The [equivalence controls](refine.test.mjs) compare private task renames, a shared fee calculation, a changed payment ID and actual SQLite commands. They check numeric edge cases against independent generated executions. The archive retains an equivalent fee rewrite under `fee-equivalence/`. Run `z3 obligation-1.smt2` there and expect `sat` followed by `unsat`. `npm run verify` requires Z3, even when local unit tests would skip the solver cases.
+
 ## Tools
 
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
 
 - [TLC](prepare-tlc.mjs) accepts two checksummed builds of [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), from 15 and 16 December 2026. A local file in `TLC_ARCHIVE` also works. The [upstream job](https://github.com/tlaplus/tlaplus/blob/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e/.github/workflows/main.yml#L271-L297) moves that tag. **CI uses `npm run tools:tlc -- --source`** with Git, Apache Ant 1.10 and JDK 21 to compile [revision 7c00e6c](https://github.com/tlaplus/tlaplus/commit/7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e) directly. Use this once in a fresh checkout if the release bytes change. Both methods create `tools/tla2tools.jar`. The installer refuses to replace a different `tools/tla2tools.jar`. To use an existing jar, set `TLC_JAR` to its absolute path and skip the install step. Java needs permission to open a local listener. The [two-state controls](../04-bench/exp7-pi/driver/model/README.md#a-toolchain-control) must pass with the selected jar. See `temporal-controls.json` in the verification archive. The older v1.7.4 release fails four cases.
+- [Z3 4.16.0](https://github.com/Z3Prover/z3/releases/tag/z3-4.16.0) must provide `z3` on PATH for the full suite. Unpack the release for your platform and add its `bin` directory to PATH. CI checks the published Linux archive hash before extraction. No solver is required to build, run or inspect a single machine.
 - [Lean](prepare-lean.sh) uses Bash, curl, shasum, zstd and tar on Apple silicon or Linux x86-64. It verifies a roughly 380 MB archive and installs under the ignored `tools/` directory. Use `LEAN_ARCHIVE` for an offline archive. To skip installation, provide Lean 4.22.0 on PATH or set `LEAN` to its absolute executable path.
 
 ```sh
 npm ci
 npm run tools:tlc
 npm run tools:lean
+z3 --version
 npm run verify
 ```
 

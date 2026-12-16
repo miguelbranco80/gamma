@@ -72,6 +72,12 @@ On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 re
 
 The [independent reader and Lean proofs](bounds/README.md) recompute which actions add work from the raw graph and generated model. Lean checks a path attaining each finite maximum and proves that every path respects it. For an unbounded operation, Lean proves there is a path exceeding any given count. The model can admit impossible input values, so a repeatable loop here still needs a concrete explanation.
 
+## Where sampling missed a changed payment
+
+The [comparison](../../scripts/compare.test.mjs) can visit every named handler and still miss a special case. We changed a payment ID only when twice the amount equals 24,690. The search sampled other values. The [refinement check](../../compiler/README.md#checking-equivalent-decisions) instead asked whether two admitted starts can disagree for the same input. Z3 returned 12,345. The generated code queued the wrong ID in SQLite. Run `node --test scripts/compare.test.mjs scripts/refine.test.mjs` with [Z3 on PATH](../../scripts/README.md#tools).
+
+The opposite control replaces division by 100 in the fee function with division by 10 twice. The checker proved equality over the admitted domain. Removing guards or switching an executable predicate to its opposite blocked equivalence. A private task result rename was checked with no solver. These comparisons trust compilation. A [name capture bug](../../journal/2026-12-16-two-cents.md) made that dependency concrete.
+
 ## Restarting the program
 
 From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.

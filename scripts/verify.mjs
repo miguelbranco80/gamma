@@ -468,6 +468,10 @@ try {
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Applications built from the guides", process.execPath, "04-bench/exp6-first-use/verify.mjs", path.join(out, "first-use"));
+    gate("Z3 for scalar equivalence", "z3", "--version");
+    process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
+    gate("Fresh decisions and scalar rewrites", process.execPath, "--test", "scripts/refine.test.mjs");
+    delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));

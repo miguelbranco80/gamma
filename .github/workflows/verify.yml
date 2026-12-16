@@ -26,6 +26,16 @@ jobs:
           npm ci
           rustc --version
           npm run tools:tlc -- --source
+      - name: Check and unpack Z3 for scalar equivalence
+        run: |
+          cd "$RUNNER_TEMP"
+          archive="z3-4.16.0-x64-glibc-2.39"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            "https://github.com/Z3Prover/z3/releases/download/z3-4.16.0/$archive.zip" -o "$archive.zip"
+          echo "7288c49a5bd6dbafd7b0b0d1f65956b91672da24b08f09242919af159be3418e  $archive.zip" | sha256sum --check
+          unzip -q "$archive.zip"
+          "$RUNNER_TEMP/$archive/bin/z3" --version
+          echo "$RUNNER_TEMP/$archive/bin" >> "$GITHUB_PATH"
       - name: Check the Lean 4.22.0 archive and install it locally
         run: npm run tools:lean
       - name: Check Gamma programs and independently replay their behavior

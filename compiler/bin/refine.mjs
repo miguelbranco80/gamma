@@ -1,0 +1,220 @@
+// Compare a checked common program, discharge scalar cut points, and insist
+// on a second, concrete execution before reporting an observable difference.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { compile, hash, requireThat } from "./model/load.mjs";
+import { describe, sameValue } from "./model/compare-runtime.mjs";
+import { examples, hints } from "./model/sample-values.mjs";
+import { advance } from "./model/decision-model.mjs";
+
+const [compiler, ...args] = process.argv.slice(2);
+const report = {
+  schema: 1, status: "unverified", proven: [], obligations: [],
+  scope: "Equal decisions, views and runtime enforcement from a fresh start, allowing private task fields to be renamed.",
+  assumptions: ["Both runs receive the same valid inputs, safe integer clock readings and attempt IDs."],
+  limits: [
+    "Static claims, migrations, stored snapshots, direct helper callers, hosts and external outcomes are outside the comparison.",
+    "Both versions can fail in the same way. Replaced scalar computations must succeed on every admitted input.",
+  ],
+};
+let out;
+
+function invoke(command, args, input) {
+  const result = spawnSync(command, args, { input, encoding: "utf8", timeout: 10000, maxBuffer: 16 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  requireThat(result.status === 0 && !result.stderr.trim(), result.stderr.trim() || "Unexpected " + command + " failure");
+  return result.stdout.trim();
+}
+
+async function load(file, expected, includeRules) {
+  const runtime = new URL("./model/compare-runtime.mjs", import.meta.url).href;
+  const probe = await compile(compiler, file, runtime);
+  const { digest } = probe;
+  requireThat(hash(expected) === digest, "Program changed between checking and compilation");
+  const entries = Object.entries(probe.bindings).filter(([name, value]) => name.endsWith("Machine") && describe(value?.protocol));
+  requireThat(entries.length === 1, "Expected one compiled executable");
+  const [[name, entry]] = entries;
+  const { layout, ignored: count } = describe(entry.protocol);
+  // The probe exposes input shapes but strips owner rules. Replay with the
+  // ordinary runtime unless the caller explicitly asked to exclude them.
+  const executable = includeRules ? await compile(compiler, file) : probe;
+  requireThat(executable.digest === digest, "Program changed before replay");
+  const { bindings } = executable;
+  const machine = bindings[name];
+  requireThat(machine.protocol.guarded === (includeRules && count > 0), "Unexpected enforcement mode");
+  const info = {
+    file, digest, name: machine.name, version: machine.version,
+    enforcements: count, ignoredEnforcements: includeRules ? 0 : count,
+  };
+  return {
+    machine, info, layout, key: bindings.gammaEntry?.model?.key, hints: hints(bindings, machine),
+    views: bindings[name.slice(0, -"Machine".length) + "Views"] ?? {},
+  };
+}
+
+function model(query, text) {
+  // The compiler declares only Booleans and integers. String equality
+  // classes get distinct, deterministic representatives for concrete replay.
+  function decode(type, token) {
+    if (type === "boolean") {
+      requireThat(token === "true" || token === "false", "Invalid Boolean model");
+      return token === "true";
+    }
+    const i = BigInt(token.replace(/^\(-\s+(\d+)\)$/, "-$1"));
+    if (type === "number") {
+      requireThat(Number.isSafeInteger(Number(i)), "Unsafe model integer");
+      return Number(i);
+    }
+    requireThat(type === "string", "Unknown model type");
+    if (i >= 0 && i < query.strings.length) return query.strings[Number(i)];
+    let s = "input-" + i;
+    while (query.strings.includes(s)) s = "_" + s;
+    return s;
+  }
+  requireThat(text.startsWith("(") && text.endsWith(")"), "Malformed solver assignment");
+  let rest = text.slice(1, -1).trim();
+  const pairs = query.variables.map(({ id, type, field }) => {
+    const m = /^\((x\d+)\s+(true|false|\d+|\(-\s+\d+\))\)/.exec(rest);
+    requireThat(m && m[1] === id, "Missing model entry " + id);
+    rest = rest.slice(m[0].length).trim();
+    return [field, decode(type, m[2])];
+  });
+  requireThat(!rest && Object.keys(Object.fromEntries(pairs)).length === pairs.length, "Ambiguous model");
+  return Object.fromEntries(pairs);
+}
+
+function solve(query, index) {
+  const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
+  report.obligations.push(item);
+  if (out) {
+    item.file = "obligation-" + (index + 1) + ".smt2";
+    writeFileSync(join(out, item.file), query.smt, { flag: "wx" });
+  }
+  if (!report.solver) {
+    report.solver = invoke("z3", ["--version"]);
+    report.limits.push("Scalar proofs trust Z3 and the compiler's translation to integer and Boolean formulas.");
+  }
+  const z3 = script => invoke("z3", ["-in", "-smt2", "-T:6"], script);
+  const response = z3(query.smt);
+  // First check non-vacuity. Then ask whether either side can fail or
+  // their results can disagree under the same admissible inputs.
+  if (response === "sat\nunsat") {
+    item.status = "proved";
+    return;
+  }
+  requireThat(response === "sat\nsat", "No definitive result on a nonempty domain for " + query.label);
+  // A computation can both overflow on one input and silently change a
+  // different one. Prefer a replayable result over an unrelated trap.
+  const narrower = query.smt + "(assert bothDefined)\n(check-sat)\n";
+  const focused = z3(narrower);
+  requireThat(["sat\nsat\nsat", "sat\nsat\nunsat"].includes(focused), "Inconclusive model selection");
+  const defined = focused === "sat\nsat\nsat";
+  item.status = "model";
+  item.bothDefined = defined;
+  const names = query.variables.map(v => v.id);
+  if (!names.length) return (item.assignment = {});
+  const prefix = (defined ? focused : response) + "\n";
+  const values = z3((defined ? narrower : query.smt) + "(get-value (" + names.join(" ") + "))\n");
+  requireThat(values.startsWith(prefix), "Solver did not repeat the model");
+  return (item.assignment = model(query, values.slice(prefix.length)));
+}
+
+function difference(a, b, path = "") {
+  if (sameValue(a, b)) return;
+  if (a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b)) {
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      const suffix = Array.isArray(a) ? "[" + k + "]" : (path ? "." : "") + k;
+      const change = difference(Object.hasOwn(a, k) ? a[k] : undefined, Object.hasOwn(b, k) ? b[k] : undefined, path + suffix);
+      if (change) return change;
+    }
+  }
+  return { path, before: a === undefined ? { absent: true } : a, after: b === undefined ? { absent: true } : b };
+}
+
+function replay(pair, query, assignment) {
+  const [first] = pair;
+  const atMs = query.kind === "initial" ? assignment.now : 0;
+  const fields = Object.keys(first.layout.args);
+  const seeds = query.kind === "initial" ? [{}] : examples(first, ["record", first.layout.args], 12);
+  let failure;
+  for (const seed of seeds) {
+    const init = Object.fromEntries(fields.map(k => [k, Object.hasOwn(assignment, k) ? assignment[k] : seed[k]]));
+    if (first.key) init[first.key] = JSON.stringify(["scope", "request"]);
+    const input = { atMs, init };
+    let a, b;
+    try {
+      [a, b] = pair.map(p => advance(p, undefined, input).observation);
+    } catch (error) {
+      failure ??= error.name + " " + error.message;
+      // A possible trap is an unproved obligation. It is not reported as
+      // a changed outcome or silently treated as successful equivalence.
+      continue;
+    }
+    if (!a.accepted || !b.accepted) continue;
+    const delta = difference(a, b);
+    if (delta) return { ...delta, input, replayed: true };
+  }
+  if (failure) throw new Error("Replay failed on a scalar model. " + failure);
+}
+
+try {
+  const { positionals, values } = parseArgs({
+    args, allowPositionals: true,
+    options: { json: { type: "boolean" }, out: { type: "string" }, "decisions-only": { type: "boolean" } },
+  });
+  requireThat(positionals.length === 2, "Expected gamma refine <before.gamma> <after.gamma>");
+  const includeRules = !values["decisions-only"];
+  report.enforcement = includeRules ? "included" : "excluded";
+  if (!includeRules) {
+    report.scope = "Equal decisions and views from a fresh start without runtime enforcement, allowing private task fields to be renamed.";
+    report.limits.unshift("Owner rules are excluded. The deployed programs may accept different requests or replies.");
+  }
+  if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
+  const plan = JSON.parse(invoke(compiler, ["__refine-plan", ...positionals]));
+  const pair = await Promise.all([
+    load(positionals[0], plan.before, includeRules), load(positionals[1], plan.after, includeRules),
+  ]);
+  [report.before, report.after] = pair.map(p => p.info);
+  const common = includeRules ? plan.guardedCommon : plan.common;
+  requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
+  report.commonDigest = hash(common);
+  const [left, right] = plan.slots;
+  requireThat(left.length === right.length, "Unequal private frame sizes");
+  report.renamed = left.flatMap((before, i) => before === right[i] ? [] : [{ before, after: right[i] }]);
+  for (const [i, query] of plan.queries.entries()) {
+    const assignment = solve(query, i);
+    if (!assignment) continue;
+    const change = replay(pair, query, assignment);
+    requireThat(change, query.label + " may differ or fail. No different successful start was reproduced.");
+    report.change = change;
+    break;
+  }
+  if (report.change) report.status = "changed";
+  else {
+    report.status = "proved";
+    report.proven.push("freshDecisionEquivalence");
+  }
+} catch (error) { report.error = error.message; }
+
+if (out) {
+  try { writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" }); }
+  catch (error) { report.error = error.message; report.status = "unverified"; report.proven = []; }
+}
+if (args.includes("--json")) console.log(JSON.stringify(report, null, 2));
+else {
+  console.log(report.status.toUpperCase(), report.error ?? (report.change ? "Different fresh decisions." : report.scope));
+  if (report.before && report.after) {
+    const action = report.enforcement === "included" ? "Included" : "Excluded";
+    console.log(`  ${action} enforcement rules (${report.before.enforcements} before, ${report.after.enforcements} after).`);
+  }
+  if (report.change) {
+    console.log("  Start", JSON.stringify(report.change.input));
+    console.log(" ", report.change.path, JSON.stringify(report.change.before), "→", JSON.stringify(report.change.after));
+  }
+  for (const rename of report.renamed ?? []) console.log("  Private slot", rename.before, "→", rename.after);
+  for (const o of report.obligations) console.log(" ", o.label, o.status, o.assignment ? JSON.stringify(o.assignment) : "");
+  for (const line of [...report.assumptions, ...report.limits]) console.log(" ", line);
+}
+process.exitCode = { proved: 0, changed: 1, unverified: 2 }[report.status];
