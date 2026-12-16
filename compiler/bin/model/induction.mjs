@@ -26,8 +26,9 @@ function invoke(command, args, input) {
   return r.stdout.trim();
 }
 
-export function inductionPlan(compiler, file, digest) {
-  const plan = JSON.parse(invoke(compiler, ["__induction-plan", file]));
+export function inductionPlan(compiler, file, digest, { exchange = false } = {}) {
+  const input = JSON.parse(invoke(compiler, [exchange ? "__exchange-plan" : "__induction-plan", file]));
+  const plan = exchange ? { ...input.plan, exchangeTerms: input.terms } : input;
   plan.digest = hash(plan.source);
   requireThat(digest === undefined || plan.digest === digest, "Program changed during inductive analysis");
   delete plan.source;

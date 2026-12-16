@@ -10,6 +10,7 @@ import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSearch } from "./exchange-routes.mjs";
+import { proveTerms } from "./exchange-terms.mjs";
 import { variationSearch } from "./exchange-variations.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
@@ -119,6 +120,7 @@ async function observe(p,g,stats,gaps,questions,variations) {
   for (const k of g.fields) {
     const field = { name: k.slice(5) };
     if (row.example && proved.has(k) && value(row.example,k) !== undefined) field.determinedBy = proved.get(k);
+    if (field.determinedBy && g.terms?.has(k)) field.derivation = g.terms.get(k);
     if (varied.has(k)) Object.assign(field, { status: disagreement.has(k) ? "disagreement" : "varies", pair: varied.get(k) });
     else if (field.determinedBy) field.status = field.determinedBy === "exchange" ? "determined" : "conditional";
     else Object.assign(field, { status:"open", reason: row.reason ??
@@ -135,7 +137,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
     scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare requests newly queued by that decision or later decisions, including retries. Earlier pending writes may reach the adapter afterward. A same-decision row restricts writes to that exact decision. sameKey and sameStart additionally hold the service key or the entire start fixed.",
     limits: "Only when both writes occur. Other inputs, context, schedules, and attempts may differ. Replies are hypothetical. No claim about permission, causality, delivery, other stores or upgrades." };
   try {
-    const plan = inductionPlan(compiler,file,digest);
+    const plan = inductionPlan(compiler,file,digest,{exchange:true});
     const prior = await program(compiler,file);
     requireThat(prior.info.digest === plan.digest, "Build changed during exchange analysis");
     const groups = withDecisionScopes(exchangeGroups(plan,prior,bounds,gaps),bounds,gaps);
@@ -145,6 +147,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       if (out) writeFileSync(join(out,"exchanges.smt2"), cert.script);
       result.proof = cert.proof;
     }
+    proveTerms(plan,groups);
     result.rows = groups.map(g => g.row);
     const p = prior.machine.local?.role === "writer" ?
       await writerExchanges(compiler,file,prior,peerFile,groups,bounds,stats,gaps) :

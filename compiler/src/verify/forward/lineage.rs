@@ -18,6 +18,7 @@ struct Field {
     joined: Option<String>,
 }
 
+#[derive(Default)]
 pub(in crate::verify) struct Lineage {
     // Keep the complete per-site values before projecting public fields.
     pub(super) sites: Vec<super::Site>,
@@ -60,6 +61,32 @@ impl Lineage {
             truncated: false,
         };
         let sites = collect(machine, p);
+        result.requests(p, &types, &sites);
+        let reply = |path: &[String]| path[0] == "input" && path[1].contains("::");
+        let targets = result
+            .fields
+            .iter()
+            .filter(|f| match &f.value {
+                Origin::Path(p) => reply(p),
+                Origin::Choices(ps) => ps.iter().all(|p| reply(p)),
+                _ => false,
+            })
+            .map(|f| f.name.clone())
+            .collect::<Vec<_>>();
+        result.answers = Answers::read(machine, p, &targets);
+        result.sites = sites;
+        result.fields.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut groups = BTreeMap::<&str, Vec<String>>::new();
+        for f in &result.fields {
+            if let Some(e) = &f.term {
+                groups.entry(e).or_default().push(f.name.clone());
+            }
+        }
+        result.shared = groups.into_values().filter(|g| g.len() > 1).collect();
+        result
+    }
+
+    fn requests(&mut self, p: &Program, types: &BTreeMap<&str, &TypeDecl>, sites: &[super::Site]) {
         for ext in &p.externals {
             for op in &ext.ops {
                 let ExternalOp::Send {
@@ -96,32 +123,10 @@ impl Lineage {
                         })
                         .unwrap_or_default();
                     let name = format!("{key}.{}", to_camel(&param.name));
-                    result.expand(&types, name, &param.ty, common, &at, 0);
+                    self.expand(types, name, &param.ty, common, &at, 0);
                 }
             }
         }
-        let reply = |path: &[String]| path[0] == "input" && path[1].contains("::");
-        let targets = result
-            .fields
-            .iter()
-            .filter(|f| match &f.value {
-                Origin::Path(p) => reply(p),
-                Origin::Choices(ps) => ps.iter().all(|p| reply(p)),
-                _ => false,
-            })
-            .map(|f| f.name.clone())
-            .collect::<Vec<_>>();
-        result.answers = Answers::read(machine, p, &targets);
-        result.sites = sites;
-        result.fields.sort_by(|a, b| a.name.cmp(&b.name));
-        let mut groups = BTreeMap::<&str, Vec<String>>::new();
-        for f in &result.fields {
-            if let Some(e) = &f.term {
-                groups.entry(e).or_default().push(f.name.clone());
-            }
-        }
-        result.shared = groups.into_values().filter(|g| g.len() > 1).collect();
-        result
     }
 
     fn expand(
@@ -159,7 +164,8 @@ impl Lineage {
         }
         // Only String + is concatenation. Keep the term when it uses
         // an input reply too, without assuming every response agrees.
-        let joined = if ty.name == "String" && ty.args.is_empty()
+        let joined = if ty.name == "String"
+            && ty.args.is_empty()
             && matches!(&value, Origin::Binary(op, _, _) if op == "+")
         {
             Some(value.term_json()).filter(|term| term != "null")
@@ -259,4 +265,66 @@ impl Lineage {
             println!("    Nested field expansion stopped at the size limit.");
         }
     }
+}
+
+// Use the very same checked module as the two-run comparison. The first
+// table joins every syntactic send including retries. In the second, a
+// read from the old state is unknown, even when its origin has the same
+// event name. This keeps yesterday's approval distinct from today's.
+pub(crate) fn exchange_terms(machine: &Machine, p: &Program) -> String {
+    use super::{arguments, Env, Pass};
+    let types = types(p);
+    let fields = |sites: &[super::Site]| {
+        let mut scan = Lineage::default();
+        scan.requests(p, &types, sites);
+        let entries =
+            scan.fields
+                .iter()
+                .filter_map(|f| {
+                    let term = f.joined.clone().or_else(|| f.term.clone()).or_else(|| {
+                        matches!(&f.value, Origin::Path(_)).then(|| f.value.term_json())
+                    })?;
+                    Some(format!(
+                        r#"{{"name":{},"lines":{:?},"term":{},"joined":{}}}"#,
+                        string(&f.name),
+                        f.at,
+                        term,
+                        f.joined.is_some()
+                    ))
+                })
+                .collect::<Vec<_>>();
+        format!("[{}]", entries.join(","))
+    };
+    let all = fields(&collect(machine, p));
+    let mut direct = Vec::new();
+    for state in &machine.states {
+        for r in &state.reactions {
+            let [pat] = r.patterns else { continue };
+            let Some(binding) = &pat.binding else {
+                continue;
+            };
+            let mut env = arguments(machine);
+            if let Some(b) = &state.source.binding {
+                env.remove(b);
+            }
+            env.insert(binding.clone(), Origin::input(&pat.event_key));
+            let mut pass = Pass {
+                program: p,
+                entries: Env::new(),
+                sends: vec![],
+                collecting: true,
+                trace_answers: false,
+            };
+            pass.decision(&r.body, env);
+            if !pass.sends.is_empty() {
+                direct.push(format!(
+                    r#"{{"state":{},"event":{},"fields":{}}}"#,
+                    string(&state.source.state_tag),
+                    string(&pat.event_key),
+                    fields(&pass.sends)
+                ));
+            }
+        }
+    }
+    format!(r#"{{"all":{all},"direct":[{}]}}"#, direct.join(","))
 }

@@ -4,6 +4,7 @@ mod answers;
 mod identity;
 pub(crate) use identity::check_release_keys;
 mod lineage;
+pub(crate) use lineage::exchange_terms;
 mod origin;
 mod payloads;
 mod reply_data;

@@ -10,6 +10,14 @@ import { program } from "./upgrade-store.mjs";
 const caps = { fields:32, parts:64, examples:3, runs:24, units:4096 };
 const read = (obj, path) => path.reduce((v,k) => Object.hasOwn(v ?? {},k) ? v[k] : undefined,obj);
 
+// With exactly one distinct immutable path, equal lengths force equal
+// widths at each of its occurrences. See TextAssembly.oneInput.
+export function singleArgument(parts) {
+  const inputs = parts.filter(t => t[0] !== "lit");
+  const [first] = inputs;
+  if (first?.[0] === "arg" && inputs.every(t => same(t, first))) return first;
+}
+
 function describe(f,operations) {
   if (!f.joined) return;
   const operation = operations.find(op => f.name.startsWith(op + "."));
@@ -26,8 +34,8 @@ function describe(f,operations) {
   // Equal outputs imply equal lengths of the one varying argument,
   // then equality of the substring in its first position. Multiple reads
   // of one event kind may denote distinct answers, so require immutability.
-  const [first] = variables;
-  if (f.stable === true && first[0] === "arg" && variables.every(t => same(t, first))) {
+  const first = singleArgument(parts);
+  if (f.stable === true && first) {
     return { row:{ ...row, status:"identifies", argument:first.slice(1), copies:variables.length } };
   }
   const unique = v => variables.filter(t => same(t,v)).length === 1;

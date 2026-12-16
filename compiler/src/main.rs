@@ -215,9 +215,14 @@ fn main() {
                 }
             }
         }
-        "__induction-plan" => {
+        "__induction-plan" | "__exchange-plan" => {
             let label = Path::new(input_path).file_name().and_then(|s| s.to_str()).unwrap_or(input_path);
             match refine::induction_plan(&module, label) {
+                Ok(text) if cmd == "__exchange-plan" => {
+                    let machine = module.machine.as_ref().expect("plan needs a machine");
+                    let terms = verify::exchange_terms(machine, module.program);
+                    println!(r#"{{"plan":{text},"terms":{terms}}}"#);
+                }
                 Ok(text) => println!("{text}"),
                 Err(reason) => { eprintln!("{reason}"); process::exit(2); }
             }
