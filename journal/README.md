@@ -296,3 +296,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 227. [What happened to the seven?](2026-12-16-a-third-score.md) an apparently rejected score changed the final decision in one of eighteen reproduced edits.
 228. [Two reviews from whom?](2026-12-16-same-review.md) fresh event identifiers and equal payloads distinguish a second submission from redelivery.
 229. [The bank was telling the truth](2026-12-16-still-in-transit.md) a single delayed message reached the bank after an honest lookup and a retry.
+230. [One field, two spellings](2026-12-16-one-field-two-spellings.md) an inline update could change the wrong value or replace a live job.

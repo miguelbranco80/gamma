@@ -97,3 +97,27 @@ machine Trial(initial: Option<Int>) uses Trace {
     assert.equal(kind === "Choose" ? result.state.value : result.emits[0].payload.value, 42);
   }
 });
+
+test("record updates follow the Gamma type of the argument even when its wire key matches the state", async t => {
+  const source = `module Trial
+version 1
+event { Tick { fee_bps: Int } }
+states v1 { Ready { feeBps: Int } terminal Done(Int) }
+machine Trial {
+  init() => enter Ready { feeBps: 0 }
+  state Ready(st) {
+    on Tick(input) => {
+      if input.fee_bps == 1 {
+        let b = input with { fee_bps: 3 }
+        enter Done(b.fee_bps)
+      } else { stay Ready(st) }
+    }
+  }
+}`;
+  const { store, machine } = await build(t, source);
+  store.createInstance(machine, "test", {});
+  const { state } = store.dispatchEvent(machine, "test", { kind: "Tick", payload: { feeBps: 1 } });
+  assert.deepEqual(state, { tag: "Done", value: 3 });
+  await assert.rejects(build(t, source.replace("fee_bps: 3", "feeBps: 3")), /E0106.*feeBps/);
+  await assert.rejects(build(t, source.replace("input with", "input.fee_bps with")), /E0106.*requires a record/);
+});

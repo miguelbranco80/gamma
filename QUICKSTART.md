@@ -31,7 +31,7 @@ A helper inside a library calls siblings in that library. Use the module name fo
   ```gamma
   type Payment { key: String, attempts: Nat }
   ```
-  Construct with `Payment { key: "a", attempts: 1 }`; copy-with-update via `p with { attempts: 2 }`.
+  Construct with `Payment { key: "a", attempts: 1 }`. Copy and update a record with `p with { attempts: 2 }`. Use fields of the record being copied, including the exact Gamma spelling. For an event declaring `fee_bps`, write `input with { fee_bps: 3 }`. Using `feeBps` or applying `with` to a number gives `E0106`.
   `a == b` compares plain records by their fields, even after a round trip through storage. `!=` is its negation. Wire sequences compare in order. Compare individual plain fields of a linear resource.
 - **Enum (OR type):**
   ```gamma

@@ -479,3 +479,76 @@ fn a_runner_delivery_cannot_certify_external_release() {
         );
     }
 }
+
+#[test]
+fn a_record_update_uses_its_own_payload_and_declared_refinements() {
+    let base = r#"
+        type Rate = Int where self > 0
+        event { Tick { fee_bps: Rate } }
+        states v1 { Open { feeBps: Int } terminal Done(Int) }
+        machine M {
+          init() => enter Open { feeBps: 0 }
+          state Open(st) {
+            on Tick(input) => {
+              let alias = input
+              let b = alias with { fee_bps: 3 }
+              enter Done(b.fee_bps)
+            }
+          }
+        }"#;
+    check(base, None);
+    check(&base.replace("fee_bps: 3", "feeBps: 3"), Some("E0106"));
+    check(&base.replace("fee_bps: 3", "fee_bps: true"), Some("E0110"));
+    check(&base.replace("fee_bps: 3", "fee_bps: 0"), Some("E0109"));
+    let unit = base.replace("Open { feeBps: Int }", "Open")
+        .replace("Open { feeBps: 0 }", "Open").replace("Open(st)", "Open");
+    check(&unit, None);
+    check(&unit.replace("fee_bps: 3", "bogus: 3"), Some("E0106"));
+    check(&unit.replace("fee_bps: 3", "fee_bps: false"), Some("E0110"));
+}
+
+#[test]
+fn updates_cannot_hide_a_linear_field_or_turn_a_scalar_into_an_object() {
+    for ty in ["Int", "String", "Bool", "Option<Int>", "Result<Int, String>", "List<Int>", "Map<String, Int>"] {
+        let body = format!("fn mutate(n: {ty}) -> {ty} {{ n with {{ other: 3 }} }}");
+        check(&body, Some("E0106"));
+    }
+    check("type Color = Red | Blue fn mutate(c: Color) -> Color { c with { other: 3 } }", Some("E0106"));
+    let event = r#"
+        event { Start }
+        external Jobs { send readonly make(timeout: Duration) -> New { task: Handle } | TimedOut }
+        states v1 { Open Holding(Handle) }
+        machine M uses Jobs {
+          init() => { send Jobs.make(timeout: 5s) enter Open }
+          state Open {
+            ignore Start
+            on Jobs.make::TimedOut => stay Open
+            on Jobs.make::New(input) => {
+              let b = input with { task: Handle { id: "new" } }
+              enter Holding(b.task)
+            }
+          }
+          state Holding(h) { on Start => stay Holding(h) }
+        }"#;
+    check(event, Some("E0204"));
+    check(&event.replace(r#"input with { task: Handle { id: "new" } }"#, "input"), None);
+}
+
+#[test]
+fn a_variant_update_cannot_substitute_a_fresh_job() {
+    let source = r#"
+        type Request = Run { job: Handle }
+        event { Tick }
+        states v1 { Waiting(Handle) }
+        machine M {
+          init(req: Request) => match req {
+            Run(input) => {
+              let b = input with { job: Handle { id: "other" } }
+              enter Waiting(b.job)
+            }
+          }
+          state Waiting(h) { on Tick => stay Waiting(h) }
+        }"#;
+    check(source, Some("E0204"));
+    check(&source.replace(r#"input with { job: Handle { id: "other" } }"#, "input"), None);
+}

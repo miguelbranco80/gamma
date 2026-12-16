@@ -30,8 +30,17 @@ enum Ty {
     Set(Box<Ty>),
     Map(Box<Ty>, Box<Ty>),
     Named(String),
-    InlineStruct(Vec<(String, Ty)>),
+    InlineStruct(Vec<CheckedField>),
     Any,
+}
+
+// Inline payloads have no name to look up later. Keep the declared
+// alias for checking constant updates, as well as the resolved type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CheckedField {
+    name: String,
+    declared: String,
+    resolved: Ty,
 }
 
 // Paths refer to resolved types, even for aliases and computed pattern inputs.
@@ -92,9 +101,8 @@ fn types_compatible(expected: &Ty, actual: &Ty) -> bool {
             if fs1.len() != fs2.len() {
                 return false;
             }
-            let m2: BTreeMap<&str, &Ty> = fs2.iter().map(|(k, v)| (k.as_str(), v)).collect();
-            fs1.iter()
-                .all(|(k, v1)| m2.get(k.as_str()).map(|v2| types_compatible(v1, v2)).unwrap_or(false))
+            let m2: BTreeMap<_, _> = fs2.iter().map(|f| (&f.name, &f.resolved)).collect();
+            fs1.iter().all(|f| m2.get(&f.name).is_some_and(|other| types_compatible(&f.resolved, other)))
         }
         _ => false,
     }
@@ -319,13 +327,19 @@ impl<'a> Checker<'a> {
         }
     }
 
+    fn checked_fields(&self, fields: &[FieldDecl]) -> Vec<CheckedField> {
+        fields.iter().map(|f| CheckedField {
+            name: f.name.clone(),
+            declared: f.ty.name.clone(),
+            resolved: self.resolve_type_ref(&f.ty),
+        }).collect()
+    }
+
     fn resolve_variant_payload_ty(&self, vp: &VariantPayload) -> Ty {
         match vp {
             VariantPayload::Unit => Ty::Any,
             VariantPayload::Single(tr) => self.resolve_type_ref(tr),
-            VariantPayload::Fields(fs) => Ty::InlineStruct(
-                fs.iter().map(|f| (f.name.clone(), self.resolve_type_ref(&f.ty))).collect(),
-            ),
+            VariantPayload::Fields(fs) => Ty::InlineStruct(self.checked_fields(fs)),
         }
     }
 
@@ -570,7 +584,11 @@ impl<'a> Checker<'a> {
     }
 
     fn check_refinement_const(&mut self, expected_tr: &TypeRef, expr: &Expr, line: usize) {
-        let Some((_, Some(pred))) = self.aliases.get(&expected_tr.name).cloned() else {
+        self.check_declared_const(&expected_tr.name, expr, line);
+    }
+
+    fn check_declared_const(&mut self, declared: &str, expr: &Expr, line: usize) {
+        let Some((_, Some(pred))) = self.aliases.get(declared).cloned() else {
             return;
         };
         if let Some(val) = eval_const_int(expr) {
@@ -578,7 +596,7 @@ impl<'a> Checker<'a> {
                 self.err(
                     "E0109",
                     line,
-                    format!("constant value `{}` violates refinement predicate on `{}`", val, expected_tr.name),
+                    format!("constant value `{}` violates refinement predicate on `{}`", val, declared),
                     None,
                 );
             }
@@ -641,8 +659,8 @@ impl<'a> Checker<'a> {
             Ty::Named(n) if matches!(self.records.get(n), Some((false, ..))) =>
                 self.linear_fields_of_record(n).into_iter().all(|(key, field)|
                     self.track_fields(&format!("{name}.{key}"), &self.resolve_type_ref(&field), live, depth + 1, budget)),
-            Ty::InlineStruct(fields) => fields.iter().all(|(key, field)|
-                self.track_fields(&format!("{name}.{key}"), field, live, depth + 1, budget)),
+            Ty::InlineStruct(fields) => fields.iter().all(|f|
+                self.track_fields(&format!("{name}.{}", f.name), &f.resolved, live, depth + 1, budget)),
             // Explicit handles and unmatched variants are indivisible.
             _ => {
                 live.insert(name.into(), ty.clone());
@@ -1424,7 +1442,7 @@ impl<'a> Checker<'a> {
             Ty::Option(inner) | Ty::List(inner) | Ty::Set(inner) => self.is_ty_linear(inner),
             Ty::Result(ok, err) => self.is_ty_linear(ok) || self.is_ty_linear(err),
             Ty::Map(k, v) => self.is_ty_linear(k) || self.is_ty_linear(v),
-            Ty::InlineStruct(fs) => fs.iter().any(|(_, t)| self.is_ty_linear(t)),
+            Ty::InlineStruct(fs) => fs.iter().any(|f| self.is_ty_linear(&f.resolved)),
             _ => false,
         }
     }
@@ -2027,8 +2045,8 @@ impl<'a> Checker<'a> {
                         }
                     }
                     Ty::InlineStruct(fs) => {
-                        if let Some((_, fty)) = fs.iter().find(|(k, _)| k == field) {
-                            fty.clone()
+                        if let Some(f) = fs.iter().find(|f| &f.name == field) {
+                            f.resolved.clone()
                         } else {
                             self.err("E0106", *line, format!("unknown field `{}` on state binding", field), None);
                             Ty::Any
@@ -2118,20 +2136,25 @@ impl<'a> Checker<'a> {
                     }
                 }
 
-                let known_fields: Option<Vec<FieldDecl>> = match &base_ty {
-                    Ty::Named(tn) => self.records.get(tn).map(|(_, _, _, fs)| fs.clone()),
-                    Ty::InlineStruct(_) => state_fields.map(|s| s.to_vec()),
+                // Resolve the actual operand, which can be a caller input,
+                // reply, pattern binding or local alias unrelated to the state.
+                let known_fields = match &base_ty {
+                    Ty::Named(tn) => self.records.get(tn).map(|(_, _, _, fs)| self.checked_fields(fs)),
+                    Ty::InlineStruct(fields) => Some(fields.clone()),
                     _ => None,
                 };
+                if known_fields.is_none() {
+                    self.err("E0106", *line, format!("`with` requires a record, found `{}`", base_ty.display()), None);
+                }
                 for (k, v) in updates {
                     let vty = self.check_expr(v, env, live, consumed, state_binding, state_fields, v.line());
                     if let Some(ref kfs) = known_fields {
                         if let Some(ef) = kfs.iter().find(|f| f.name == *k) {
-                            let exp_ty = self.resolve_type_ref(&ef.ty);
-                            if !updating_state && self.is_ty_linear(&exp_ty) {
+                            let exp_ty = &ef.resolved;
+                            if !updating_state && self.is_ty_linear(exp_ty) {
                                 self.err("E0204", *line, format!("record update would overwrite linear field `{}`", k), None);
                             }
-                            if !types_compatible(&exp_ty, &vty) {
+                            if !types_compatible(exp_ty, &vty) {
                                 self.err(
                                     "E0110",
                                     v.line(),
@@ -2139,7 +2162,7 @@ impl<'a> Checker<'a> {
                                     None,
                                 );
                             }
-                            self.check_refinement_const(&ef.ty, v, v.line());
+                            self.check_declared_const(&ef.declared, v, v.line());
                         } else {
                             self.err("E0106", *line, format!("unknown field `{}` in `with {{ ... }}`", k), None);
                         }
