@@ -9,7 +9,7 @@ let report;
 try {
   const string = { type: "string" };
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
-    json: { type: "boolean" }, out: string, depth: string, limit: string, "elapsed-ms": string, replay: string,
+    json: { type: "boolean" }, enforced: { type: "boolean" }, out: string, depth: string, limit: string, "elapsed-ms": string, replay: string,
     require: { ...string, multiple: true },
   } });
   requireThat(positionals.length === 2, "Expected gamma compare <before.gamma> <after.gamma>");
@@ -25,7 +25,7 @@ try {
   }
   const required = (values.require ?? []).flatMap(r => r.split(","));
   requireThat(required.every(c => c === "all" || classes.includes(c)), "Expected --require all or " + classes.join(","));
-  report = await compare(compiler, positionals, bounds, required);
+  report = await compare(compiler, positionals, bounds, required, { enforced: values.enforced });
   if (values.out !== undefined) {
     mkdirSync(values.out);
     writeFileSync(join(values.out, "report.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
@@ -46,6 +46,10 @@ else {
   }
   if (explored) {
     console.log(" ", explored.steps, "paired decisions,", explored.starts, "starts, up to", explored.depth, "inputs after start");
+    if (report.guardCoverage) {
+      console.log(" ", report.before.enforcements, "→", report.after.enforcements, "runtime rules,", explored.bothRejected,
+        "sampled decisions rejected by both builds");
+    }
     if (uncovered.bounds.length) console.log("  Bounds reached", uncovered.bounds.join(", "));
     const missing = [...new Set([...Object.values(uncovered.before).flat(), ...Object.values(uncovered.after).flat()])];
     if (!change && missing.length) console.log("  Unvisited", missing.slice(0, 6).join(", "), missing.length > 6 ? "…" : "");

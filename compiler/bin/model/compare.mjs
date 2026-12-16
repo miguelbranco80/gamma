@@ -2,6 +2,7 @@
 // No temporal abstraction or language equivalence claim is made here.
 import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
 import { candidates } from "./compare-probe.mjs";
+import { decision, enforcedProgram, supported } from "./compare-rules.mjs";
 import { describe } from "./compare-runtime.mjs";
 import { compile, requireThat } from "./load.mjs";
 import { hints } from "./sample-values.mjs";
@@ -46,7 +47,7 @@ export function delta(a, b, path = "") {
   return { path, before: a === undefined ? missing : a, after: b === undefined ? missing : b };
 }
 
-function coverage({ machine, layout, views }) {
+function coverage({ machine, layout, views, checks }) {
   const missing = Object.fromEntries(classes.map(c => [c, new Set()]));
   const seen = new Set();
   function hit(c, label) { seen.add(c); missing[c].delete(label); }
@@ -68,6 +69,7 @@ function coverage({ machine, layout, views }) {
   if (machine.local) missing.local.add(machine.local.operation);
 
   function cover(state, input, step) {
+    checks?.accepted(input, step);
     if (!input) hit("init", machine.name);
     else if (step.deferred) hit("defer", state + "." + input.kind);
     else if (Object.hasOwn(machine.source.states[state].on, input.kind)) hit(kindOf(input.kind), state + "." + input.kind);
@@ -84,10 +86,16 @@ function coverage({ machine, layout, views }) {
 
 function step(program, frame, input, tracker) {
   try {
-    const result = advance(program, frame, input, tracker?.cover);
+    // A rejected deferred replay rolls back the whole transaction.
+    // Count only steps of a successfully completed decision.
+    const staged = program.checks && tracker ? [] : undefined;
+    const result = advance(program, frame, input, staged ? (...args) => staged.push(args) : tracker?.cover);
+    if (staged) for (const args of staged) tracker.cover(...args);
     tracker?.observed(result.observation);
     return result;
   } catch (error) {
+    const guard = program.checks?.failure(error);
+    if (guard) return { guard };
     // A decision which now fails on a shared input is an observable change.
     // Model errors themselves always stop the search as unverified.
     if (!(error instanceof ProtocolError || error instanceof RefinementError || error instanceof ArithmeticError)) throw error;
@@ -98,6 +106,7 @@ function step(program, frame, input, tracker) {
 function run(pair, frames, input, trackers) {
   const results = pair.map((p, i) => step(p, frames[i], input, trackers?.[i]));
   const [a, b] = results;
+  if (a.guard || b.guard) return decision(a, b);
   const change = delta(a.observation, b.observation);
   if (change) {
     const [_, area, index] = /^(pending|emits|transfers)\[(\d+)\]/.exec(change.path) ?? [];
@@ -115,6 +124,7 @@ function replay(pair, trace) {
   let frames = [];
   for (const input of trace) {
     const next = run(pair, frames, input);
+    requireThat(!next.blocked, "Both builds rejected a replayed decision");
     if (next.change) return next.change;
     frames = next.frames;
   }
@@ -143,6 +153,7 @@ function search(pair, bounds, trackers, explored, truncated) {
       if (next.change) {
         return { ...next.change, trace: [...trace, input], kind: "decision" };
       }
+      if (next.blocked) { explored.bothRejected++; continue; }
       if (next.done) continue;
       const state = JSON.stringify(next.frames);
       if (seen.has(state)) continue;
@@ -158,16 +169,23 @@ function gaps(tracker) {
   return Object.fromEntries(classes.filter(c => tracker.missing[c].size).map(c => [c, [...tracker.missing[c]]]));
 }
 
-export async function compare(compiler, files, bounds = defaults, required = []) {
-  const pair = await Promise.all(files.map(f => program(compiler, f)));
+export async function compare(compiler, files, bounds = defaults, required = [], options = {}) {
+  requireThat(options && typeof options === "object" && Object.keys(options).every(k => k === "enforced") &&
+    (options.enforced === undefined || typeof options.enforced === "boolean"), "Invalid comparison options");
+  const { enforced = false } = options;
+  const pairOf = prior => Promise.all(files.map((file, i) => enforced
+    ? enforcedProgram(compiler, file, prior?.[i]) : program(compiler, file, !prior)));
+  const pair = await pairOf();
   const trackers = pair.map(coverage);
   const explored = { starts: 0, steps: 0, depth: 0, elapsedMs: 0, probes: 0 };
+  if (enforced) explored.bothRejected = 0;
   const truncated = new Set();
   let change, error;
   try {
+    if (enforced) supported(pair);
     const found = search(pair, bounds, trackers, explored, truncated);
     if (found?.kind === "decision") {
-      const plain = await Promise.all(files.map(f => program(compiler, f, false)));
+      const plain = await pairOf(pair);
       requireThat(pair.every((p, i) => p.info.digest === plain[i].info.digest), "Program changed during replay");
       const { trace, kind, ...expected } = found;
       const repeated = replay(plain, JSON.parse(JSON.stringify(trace)));
@@ -178,6 +196,15 @@ export async function compare(compiler, files, bounds = defaults, required = [])
   } catch (e) { error = e.message; }
   const sampled = classes.filter(c => trackers.every(t => t.seen.has(c)));
   const [before, after] = trackers.map(gaps);
+  if (enforced) {
+    for (const [i, gaps] of [before, after].entries()) {
+      const unvisited = pair[i].checks.rows.filter(rule => !rule.accepted).map(rule => rule.name);
+      if (unvisited.length) gaps.enforcements = unvisited;
+    }
+    if (!change && !error && (before.enforcements || after.enforcements)) {
+      error = "No accepted exchange for one or more runtime rules. See uncovered enforcements.";
+    }
+  }
   const missing = required.filter(c => c === "all"
     ? Object.keys(before).length || Object.keys(after).length || truncated.size
     : !sampled.includes(c) || before[c] || after[c]);
@@ -188,7 +215,10 @@ export async function compare(compiler, files, bounds = defaults, required = [])
   return {
     schema: 1, status: change ? "changed" : error ? "unverified" : "sampled",
     before: pair[0].info, after: pair[1].info,
-    scope: "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
+    ...(enforced && { enforcement: "included", guardCoverage: { before: pair[0].checks.rows, after: pair[1].checks.rows } }),
+    scope: enforced
+      ? "Fresh generated decisions with runtime guards. Synthetic replies, including local caller answers. No worker queue, verifier, storage or upgrades."
+      : "Fresh decisions with synthetic inputs. Owner rules omitted. No hosts, storage, upgrades or recovery worker.",
     limits: ["Sampled values, event orders and clock boundaries. No branch completeness or equivalence.",
       "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
     bounds, explored, proven: [], sampled,

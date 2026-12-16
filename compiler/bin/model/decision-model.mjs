@@ -91,6 +91,8 @@ export function advance(program, previous, input, cover = () => {}) {
   const context = previous?.context ?? machine.extractContext(init);
   protocol.context(context);
   let { state, next = 1, pending = [], timers = [], waiting = null, deferred = [] } = previous ?? {};
+  // A checked answer must see the original subject before retirement.
+  program.checks?.incoming(event, pending, waiting, context);
   const allocate = () => next++;
   const emits = [], transfers = [];
   // Replies in this model always use generation 1. Supply the model's own

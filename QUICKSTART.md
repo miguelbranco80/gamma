@@ -151,7 +151,7 @@ Use `gamma compat previous.gamma candidate.gamma` to check the declared history 
 
 [`gamma refine previous.gamma candidate.gamma`](compiler/README.md#checking-equivalent-decisions) checks fresh decisions including runtime enforcement. It can prove a private task binding rename or an equivalent fee rewrite. `--decisions-only` explicitly excludes enforcement. For an adjacent release, add `--require-migration` to check that every arm copies the old payload into the corresponding fields. This leaves pending work and recovery to separate checks.
 
-Use [`gamma compare previous.gamma candidate.gamma`](compiler/README.md#finding-a-behavior-change) to look for changed commands or public results on fresh runs. `SAMPLED` covers only the generated inputs. Owner enforcement is omitted.
+Use [`gamma compare previous.gamma candidate.gamma`](compiler/README.md#finding-a-behavior-change) to look for changed commands or public results on fresh runs. Add `--enforced` to include each side’s runtime rules and catch a new refusal. The default comparison leaves those rules out. `SAMPLED` covers only the generated inputs.
 
 ### 8. `machine` (the transition rules)
 ```gamma

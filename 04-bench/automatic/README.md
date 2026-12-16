@@ -141,6 +141,12 @@ The [comparison](../../scripts/compare.test.mjs) can visit every named handler a
 
 The opposite control replaces division by 100 in the fee function with division by 10 twice. The checker proved equality over the admitted domain. Removing guards or switching an executable predicate to its opposite blocked equivalence. A private task result rename was checked with no solver. These comparisons trust compilation. A [name capture bug](../../journal/2026-12-16-two-cents.md) made that dependency concrete.
 
+## Which answers will the program accept?
+
+Run `node --test 04-bench/automatic/enforced.test.mjs`. The [controls](enforced.test.mjs) invert a print request guard and a remote answer guard without changing the number of rules. In [`gamma compare --enforced`](../../compiler/README.md#finding-a-behavior-change), one release accepts a sample that the other refuses. Separate SQLite executions check the resulting rows. Editing an operation ID also stops the print before it can enter the queue. A disposable store with the answer check removed accepts another request's response.
+
+Self-comparison on the 22 public programs with their shipped rules gave 19 sampled results, two local workers needing queue state and one scheduler that hit the step budget. The payment task and publisher rejected some synthetic local receipts on both sides. Counting those cases separately keeps a refusal from masquerading as a successful exchange. The comparison omits the worker, its verifier and the actual recipient.
+
 ## Upgrading a saved instance
 
 Run `node --test scripts/refine-migration.test.mjs`. The [direct copy check](../../compiler/README.md#checking-equivalent-decisions) covered the private rename between the two payment tasks. To isolate the migration we explicitly excluded the five newer executable rules. Swapping a posting and its permit in one arm left the fresh proof and declaration comparison intact. An old SQLite instance upgraded successfully and showed the permit where the caller expected the posting. `--require-migration` blocked it. Of four ways to fill two fields from two strings only the correct one passed, even though all four agree on equal sample values.

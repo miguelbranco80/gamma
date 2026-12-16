@@ -175,14 +175,21 @@ The [compiler](src/refine.rs) normalizes private frame fields, [locations of gen
 ```sh
 app=04-bench/exp4-payments
 compiler/bin/gamma compare "$app/payout.gamma" "$app/payout-v2.gamma" --require views,replies
-node --test scripts/compare.test.mjs
+compiler/bin/gamma compare "$app/payout-v2.gamma" "$app/payout-v2.gamma" --enforced --json
+node --test scripts/compare.test.mjs 04-bench/automatic/enforced.test.mjs
 ```
 
 The [comparison](bin/model/compare.mjs) explores two fresh starts in parallel using the same generated arguments, events, answers and clock. It compares API names, pending commands including their payloads, timers, emits, local transfers, caller deferral, public views and results. It keeps private state separate. It generates small examples from the declared types, tries timer boundaries, and uses failed scalar equalities to propose other inputs. A decision difference must reproduce on fresh builds without the equality probe.
 
 - `CHANGED` (exit 1) means a public declaration changed or a decision differs on the printed inputs. The author judges whether the change was intended.
-- `SAMPLED` (exit 0) means these samples did not differ. Inspect `uncovered` in `--json`. Both implementations retain type and refinement checks. **Owner enforcement is omitted on both sides**, so changing a runtime guard alone can be invisible. `ignoredEnforcements` counts those rules for each program.
+- `SAMPLED` (exit 0) means these samples did not differ. Inspect `uncovered` in `--json`. Both implementations retain type and refinement checks. **By default both sides omit owner enforcement**, so changing a runtime guard alone can be invisible. `ignoredEnforcements` counts those rules for each program.
 - `UNVERIFIED` (exit 2) includes failed builds, exhausting the decision budget and missing required observations. Repeat `--require` for `init`, `events`, `replies`, `recovery`, `timers`, `defer`, `sends`, `emits`, `local`, `views` or `terminal`. Each named class must occur on both sides with its listed entries exercised. `--require all` requires all listed entries and rejects detected truncation by depth, time or queue. Visiting all handlers can still miss values and branches.
+
+Use [`--enforced`](bin/model/compare-rules.mjs) to run both programs with their generated `enforce` rules. For example, change `key == operation` to `key != operation` in the [parcel starter](starter/main.gamma). The default comparison sees identical print requests from both builds. With the rules active, `Desk.check::Ready` leads to a queued print on one side and a refusal on the other. The report names the rejecting rule. Reproduction uses ordinary generated code.
+
+Each remote answer is checked against its own pending request. A local caller's synthetic answer is checked against the value it handed off. Neither answer establishes what the recipient can actually return. Workers that depend on the local queue return `UNVERIFIED`. Use the [pair tests](../04-bench/automatic/enforced.test.mjs) for those.
+
+In `--json`, `guardCoverage` counts accepted exchanges in completed decisions and the first rule that rejected each failed decision. A shared refusal ends that path and increments `explored.bothRejected`. The search continues with other inputs. It compares acceptance, ignoring differences between two refusal messages. Without a difference, a rule with zero accepted samples yields `UNVERIFIED`. Sampling a rule successfully still leaves untested values.
 
 Defaults are `--depth 6` inputs after creation, `--limit 100000` paired decisions, `--elapsed-ms 2592000000` and `--replay 2` queued caller events. A search starts at time zero. Per side it considers up to twelve starting values, four payload samples per shape and at most two extra equality probes per seed. `--out NEW_DIR` saves `report.json`. Comparisons exercise generated decisions under hypothetical replies. They omit real workers, deliveries and saved-version migrations. Run [compat](#comparing-releases) as well.
 
