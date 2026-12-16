@@ -147,10 +147,33 @@ test("empty domains and equal but unclassified failures stay unverified", async 
   const report = compare(empty.files);
   assert.equal(report.status, "unverified");
   assert.match(report.error, /nonempty domain/);
-  const nested = "Int { checked(p) / p }";
+  const nested = "Int { if p == 0 { checked(p) } else { p } }";
   const { files } = pair(t, nested, nested);
   for (const file of files) await check(file, 0, 0, rejected(0));
   assert.equal(compare(files).status, "unverified");
+});
+
+test("an earlier checked call or ignored argument can determine the first error across the whole Nat domain", async t => {
+  for (const [left, right, error] of [
+    ["Int { checked(p) / p }", positive, rejected(0)],
+    ["Int { let ignored = checked(p) 12 / p }", positive, rejected(0)],
+    [divide, "Int { choose(12 / p, p) }", arithmetic("/")],
+    [`Int { (${max} + p) * p }`, `Int { ${max} + p }`, arithmetic("+")],
+  ]) {
+    const { files } = pair(t, left, right, source => source.replace("Nat where self <= 2", "Nat")
+      .replace("fn checked", "fn choose(ignored: Int, n: Int) -> Int { n }\nfn checked"));
+    const n = error.operator === "+" ? Number.MAX_SAFE_INTEGER : 0;
+    for (const file of files) await check(file, n, n, error);
+    assert.equal(compare(files).status, "proved");
+    assert.equal(compare(files.toReversed()).status, "proved");
+  }
+});
+
+test("a bare Nat failure identifies the same helper path only", async t => {
+  const body = "Nat { p - 1 }";
+  const { files } = pair(t, body, body, source => source.replace("right(bound)", "left(bound)"));
+  for (const file of files) await check(file, 0, 0, invalid("left.result"));
+  assert.equal(compare(files).status, "proved");
 });
 
 test("a changed predicate string remains observable on the same rejected integer", async t => {

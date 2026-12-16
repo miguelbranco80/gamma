@@ -1,48 +1,113 @@
-//! The calls are unchanged and pure. Reversing them can change the first
-//! public error only when both fail. Admit just two cases in which we know
-//! exactly what failed. An unknown earlier failure never matches.
+//! Reversing two unchanged pure calls matters only when both fail.
+//! Each cause below is sufficient on its own to identify the first
+//! public error. Unclassified paths still need the other call to succeed.
 use super::super::{alias, and, Check, Env, Kind, Query, Subject, Value};
 use super::{checked, fields};
 use crate::ast::{Expr, FnDecl, Program};
 use std::fmt::Write;
 
+#[derive(PartialEq)]
+enum Error<'a> {
+    Arithmetic(&'a str),
+    Refinement(&'a str),
+    Return(&'a str, &'a str),
+}
+
+struct Cause<'a> {
+    error: Error<'a>,
+    when: String,
+    value: Option<String>,
+}
+
 struct Outcome<'a> {
     success: String,
-    arithmetic: Option<(&'a str, String)>,
-    refinement: Option<(&'a str, Value)>,
+    raw: Value,
+    causes: Vec<Cause<'a>>,
+}
+
+fn refined(p: &Program, name: &str) -> bool {
+    // The scalar domain accepts only simple, non-throwing predicates.
+    matches!(alias(p, name), Ok((base, Some(_))) if matches!(base.name.as_str(), "Int" | "Nat"))
 }
 
 fn outcome<'a>(q: &mut Query, p: &Program, f: &'a FnDecl, env: &Env) -> Check<Outcome<'a>> {
-    let mut arithmetic = None;
-    let raw = match &f.body {
-        Expr::BinOp { op, lhs, rhs, .. } if matches!(op.as_str(), "+" | "-" | "*" | "/") => {
-            let a = q.expr(p, env, lhs, 1)?;
-            let b = q.expr(p, env, rhs, 1)?;
-            let prior = and(&[a.ok.clone(), b.ok.clone()]);
-            let result = q.binary(op, a, b)?;
-            // Both operands must already be safe integers. Division can
-            // then fail only at zero, the other operations only at overflow.
-            if result.kind == Kind::Number {
-                arithmetic = Some((op.as_str(), format!("(and {prior} (not {}))", result.ok)));
-            }
-            result
-        }
-        _ => q.expr(p, env, &f.body, 0)?,
-    };
+    let raw = q.expr(p, env, &f.body, 0)?;
     let success = checked(q, p, f, raw.clone())?.ok;
-    let name = f.ret_ty.name.as_str();
-    // The scalar domain accepts only simple, non-throwing predicates.
-    // Direct Int and Nat refinements throw RefinementError. A bare Nat
-    // can instead throw ProtocolError with the callee's public path.
-    let refinement = match alias(p, name) {
-        Ok((base, Some(_))) if matches!(base.name.as_str(), "Int" | "Nat") => Some((name, raw)),
+    let ty = f.ret_ty.name.as_str();
+    let mut causes = vec![];
+    let error = match ty {
+        // ProtocolError identifies both the callee's result path and type.
+        "Nat" | "Duration" | "AttemptId" => Some(Error::Return(&f.name, ty)),
+        _ if refined(p, ty) => Some(Error::Refinement(ty)),
         _ => None,
     };
-    Ok(Outcome {
-        success,
-        arithmetic,
-        refinement,
-    })
+    if let Some(error) = error {
+        causes.push(Cause {
+            error,
+            when: format!("(and {} (not {success}))", raw.ok),
+            value: Some(raw.term.clone()),
+        });
+    }
+    Ok(Outcome { success, raw, causes })
+}
+
+// Follow only the first subexpression. It runs unconditionally with the
+// same bindings. Do not walk into later lets, a conditional branch or a
+// callee's body. Use the same scalar evaluator for all success conditions.
+fn prefix<'a>(q: &mut Query, p: &'a Program, env: &Env, mut e: &'a Expr, result: &mut Outcome<'a>) -> Check<()> {
+    let mut value = result.raw.clone();
+    for depth in 1..=8 {
+        let first = match e {
+            Expr::BinOp { op, lhs, rhs, .. } => {
+                let left = q.expr(p, env, lhs, depth)?;
+                if value.kind == Kind::Number && matches!(op.as_str(), "+" | "-" | "*" | "/") {
+                    let right = q.expr(p, env, rhs, depth)?;
+                    // With successful operands division can fail only at zero,
+                    // the other operators only on overflow.
+                    result.causes.push(Cause {
+                        error: Error::Arithmetic(op),
+                        when: format!("(and {} {} (not {}))", left.ok, right.ok, value.ok),
+                        value: None,
+                    });
+                }
+                value = left;
+                e = lhs;
+                continue;
+            }
+            Expr::Call {
+                module: None,
+                callee,
+                args,
+                ..
+            } if !args.is_empty() => {
+                let f = p.functions.iter().find(|f| f.name == *callee).ok_or("Missing helper")?;
+                let ty = &f.params.first().ok_or("Missing parameter")?.ty.name;
+                value = q.expr(p, env, &args[0], depth)?;
+                if refined(p, ty) {
+                    // JS evaluates ALL arguments before checking parameter one.
+                    let mut prior = vec![value.ok.clone()];
+                    for arg in &args[1..] {
+                        prior.push(q.expr(p, env, arg, depth)?.ok);
+                    }
+                    let valid = q.domain(p, ty, &value)?;
+                    result.causes.push(Cause {
+                        error: Error::Refinement(ty),
+                        when: format!("(and {} (not {valid}))", and(&prior)),
+                        value: Some(value.term.clone()),
+                    });
+                }
+                e = &args[0];
+                continue;
+            }
+            Expr::Block { lets, .. } if !lets.is_empty() => &lets[0].value,
+            Expr::UnaryOp { expr, .. } => expr,
+            Expr::If { cond, .. } => cond,
+            _ => break,
+        };
+        value = q.expr(p, env, first, depth)?;
+        e = first;
+    }
+    Ok(())
 }
 
 // Independent arguments even for the same helper or parameter names.
@@ -62,26 +127,31 @@ pub(in crate::refine) fn call_order(p: &Program, x: &FnDecl, y: &FnDecl) -> Chec
             .filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value.clone())))
             .collect::<Env>()
     };
-    let a = outcome(&mut q, p, x, &side("first."))?;
-    let b = outcome(&mut q, p, y, &side("second."))?;
-    let mut alternatives = vec![a.success.clone(), b.success.clone()];
-    if let (Some((op, left)), Some((other, right))) = (a.arithmetic, b.arithmetic) {
-        if op == other {
-            writeln!(q.lines, "(define-fun sameArithmeticError () Bool (and {left} {right}))").unwrap();
-            alternatives.push("sameArithmeticError".into());
-        }
-    }
-    if let (Some((ty, left)), Some((other, right))) = (a.refinement, b.refinement) {
-        if ty == other {
-            // Same local declaration fixes the predicate and diagnostic.
-            // Runtime snapshots and arithmetic give integers a single zero.
-            writeln!(
-                q.lines,
-                "(define-fun sameRefinementError () Bool (and {} {} (not {}) (not {}) (= {} {})))",
-                left.ok, right.ok, a.success, b.success, left.term, right.term
-            )
-            .unwrap();
-            alternatives.push("sameRefinementError".into());
+    let (left, right) = (side("first."), side("second."));
+    let mut a = outcome(&mut q, p, x, &left)?;
+    let mut b = outcome(&mut q, p, y, &right)?;
+    // Optional evidence. If the expression budget runs out the success
+    // conditions above remain valid and no new cause is inferred.
+    let _ = prefix(&mut q, p, &left, &x.body, &mut a);
+    let _ = prefix(&mut q, p, &right, &y.body, &mut b);
+    let mut alternatives = vec![a.success, b.success];
+    for l in &a.causes {
+        for r in b.causes.iter().filter(|r| r.error == l.error) {
+            let class = match l.error {
+                Error::Arithmetic(_) => "Arithmetic",
+                Error::Refinement(_) => "Refinement",
+                Error::Return(..) => "Protocol",
+            };
+            // Same declaration fixes the predicate and message. Preserve
+            // rejected integers, including the single canonical zero.
+            let same = match (&l.value, &r.value) {
+                (Some(x), Some(y)) => format!("(= {x} {y})"),
+                (None, None) => "true".into(),
+                _ => continue,
+            };
+            let key = format!("same{class}Error{}", alternatives.len());
+            writeln!(q.lines, "(define-fun {key} () Bool (and {} {} {same}))", l.when, r.when).unwrap();
+            alternatives.push(key);
         }
     }
     let compares_errors = alternatives.len() > 2;

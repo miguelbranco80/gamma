@@ -111,7 +111,7 @@ try {
     counts.inputPairs += before.length;
     counts.pairs++;
   }
-  assert.equal(counts.changed, 192);
-  assert.ok(counts.proved >= 38 && counts.bothPartialProved >= 16);
+  assert.deepEqual(counts,
+    { pairs: 253, inputPairs: 4048, proved: 61, bothPartialProved: 39, changed: 192, unresolved: 0 });
   console.log(JSON.stringify(counts));
 } finally { rmSync(dir, { recursive: true, force: true }); }
