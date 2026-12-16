@@ -6,7 +6,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
-- [x] **Nested moves and aliases.** [The projection controls](compiler/src/ownership_tests.rs) move a child then try to reuse its parent. The checker tracks both paths through ordinary groups. Tags of explicitly linear enums cannot be used to consume the obligation. Type aliases cannot silently drop `linear` or `sealed` declarations.
+- [x] **Nested moves and aliases** (`64d5666`). [The projection controls](compiler/src/ownership_tests.rs) move a child then try to reuse its parent. The checker tracks both paths through ordinary groups. Tags of explicitly linear enums cannot be used to consume the obligation. Type aliases cannot silently drop `linear` or `sealed` declarations.
 - [x] **Ownership across events and delivery** (`4d1ff0f`). [Checker controls](compiler/src/ownership_tests.rs) prevent an incoming binding from erasing a saved job, a terminal queue from owning a deferred handle, and a notification or cancellable request from consuming it.
 
 - [x] **An undeclared runner reply leaves a request outstanding (`ee3e55f`).** With `safe_until` and no `Expired`, the old checker promised exhaustive replies. The [runner](runtime/src/runner.ts) delivered the missing event after the cutoff. [Interface checks](04-bench/deadlines.test.mjs) now cover the automatic reply shapes and constant transport timeout range.

@@ -5,7 +5,7 @@ use super::{collect, Machine, Origin, Program};
 use crate::ast::{ExternalOp, TypeDecl, TypeRef};
 use crate::codegen_ts::to_camel;
 use crate::json::{string, strings};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 struct Field {
     name: String,
@@ -171,6 +171,7 @@ impl Lineage {
         }
         println!("  Request values at all source sites, on fresh starts when evaluated");
         let mut unclear = 0;
+        let mut printed = BTreeSet::new();
         for f in &self.fields {
             // Keep detailed record decompositions in JSON. A top-level
             // stable shared value subsumes the fields below it.
@@ -184,7 +185,9 @@ impl Lineage {
             }
             if f.term.is_some() {
                 let group = self.shared.iter().find(|g| g.contains(&f.name));
-                if group.is_some_and(|g| g[0] != f.name) {
+                // The first alphabetical member may be a field hidden
+                // under a stable record. Print at the first visible member.
+                if group.is_some_and(|g| !printed.insert(&g[0])) {
                     continue;
                 }
                 let fields = group

@@ -119,3 +119,19 @@ test("a refusal to collapse two attempts never implies a control proof", t => {
   assert.ok(a.same("Bank.lookup.id", "Bank.pay.id"));
   assert.equal(a.field("Bank.pay.id").lines.length, 2);
 });
+
+test("a nested field sorted first cannot hide an equal top-level request argument", t => {
+  const example = study(t, `module Hidden
+version 1
+type Order { id: String }
+external Sink { send readonly save(order: Order, reference: String, timeout: Duration) -> Saved | TimedOut }
+states v1 { Sending terminal Done }
+machine Trial(id: String) uses Sink {
+  init() => { send Sink.save(Order { id: id }, id, timeout: 5s) enter Sending }
+  state Sending { on Sink.save::{Saved | TimedOut} => enter Done }
+}`);
+  assert.ok(example.same("Sink.save.order.id", "Sink.save.reference"));
+  const text = invoke(example.dir, gamma, ["verify", example.file, "--automatic"]);
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /Sink\.save\.order\.id = Sink\.save\.reference = arg\.id/);
+});

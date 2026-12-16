@@ -68,6 +68,8 @@ Run `node --test 04-bench/automatic/lineage.test.mjs` after the setup above. On 
 
 In [Payout](../exp4-payments/payout-v2.gamma), the approval service, post, lookup and ledger entry all get the same computed order. The post also takes the permit from a granted reply. The ledger posting ID comes from either a successful post or a successful lookup. Swapping payee and operation in the post loses the order equality while preserving gross. Replacing the permit with the payee changes its source. [The controls](lineage.test.mjs) also check actual changes in generated commands.
 
+The [SQLite cross-check](origin-execution.test.mjs) runs four input combinations on each of 22 small programs. On 86 commands it checked 240 stable values, 272 copy sources and 36 equalities against the actual queued data. The other two cases queued nothing. Run `node --test 04-bench/automatic/origin-execution.test.mjs`.
+
 Changing all four calls to agree on the wrong order would preserve the equality. A constant ID is also stable. A stable field can still be a poor key. These facts permit a review of the implemented relationships without having to predict them first. They give no authority to the component that supplied the permit.
 
 ## How many times can this happen?
