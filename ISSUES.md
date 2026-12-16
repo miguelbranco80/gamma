@@ -91,6 +91,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **When the read starts matters.** (`39ab0d5`) Two [podcast edits](04-bench/auto-holdout/field/subtitle/README.md) changed what happens at a cutoff. At `fd6595e` version comparison requested review for both without a concrete difference. [A delayed pump and a cutoff comparison](04-bench/automatic/source-claims.test.mjs) reproduce both now.
 
+- [ ] **Two calls can fail the same way.** The [first error study](04-bench/automatic/refine-error-matrix.mjs) separated 192 visible changes from 61 pairs with equal results. Proofs cover 38 pairs including 16 with two partial helpers. Nested failures, path-dependent arguments and 23 unresolved equal outcomes merit further study.
+
 - [x] **Observable choices after scoring records.** (`aa489f6`, `4b64804`, `c4f7ab7`) The [radio study](04-bench/auto-holdout/radio/README.md) at `0fbda9f` missed two changes to selection and left three equivalent changes unresolved. [Replaying the displayed result](04-bench/automatic/source-views.test.mjs) finds both deliberate changes. Validated helper inputs and checking the order of possible failures suffice to prove the other three edits.
 
 - [ ] **What a one-file review establishes.** The overall verdict alone distinguished none of the 18 known faults in [these two applications](04-bench/auto-holdout/field/README.md). Distinguish executable facts, concrete alternatives and owner judgments without requiring a prior version.

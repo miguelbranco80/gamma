@@ -62,6 +62,8 @@ async function load(file, expected, includeRules) {
 function solve(query, index) {
   const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
   if (query.kind === "reaction") Object.assign(item, { kind: query.kind, reference: query.reference });
+  const order = query.kind === "order";
+  if (order) item.kind = "order";
   const saved = query.kind === "migration";
   if (saved) Object.assign(item, { variables: query.variables, strings: query.strings });
   (saved ? report.migration : report).obligations.push(item);
@@ -75,8 +77,8 @@ function solve(query, index) {
   }
   const z3 = script => invoke("z3", ["-in", "-smt2", "-T:6"], script);
   const response = z3(query.smt);
-  // First check non-vacuity. Then ask whether either side can fail or
-  // their results can disagree under the same admissible inputs.
+  // First check non-vacuity. Ask whether the order could change the
+  // first error, or a replaced computation can fail or disagree.
   if (response === "sat\nunsat") {
     item.status = "proved";
     return;
@@ -85,11 +87,12 @@ function solve(query, index) {
   // A computation can both overflow on one input and silently change a
   // different one. Prefer a replayable result over an unrelated trap.
   const narrower = query.smt + "(assert bothDefined)\n(check-sat)\n";
-  const focused = z3(narrower);
-  requireThat(["sat\nsat\nsat", "sat\nsat\nunsat"].includes(focused), "Inconclusive model selection");
+  const focused = order ? null : z3(narrower);
+  if (!order) requireThat(["sat\nsat\nsat", "sat\nsat\nunsat"].includes(focused), "Inconclusive model selection");
   const defined = focused === "sat\nsat\nsat";
   item.status = "model";
-  item.bothDefined = defined;
+  if (order) item.modelScope = "Independent valid arguments to the two unchanged calls.";
+  else item.bothDefined = defined;
   if (query.kind === "reaction") item.modelScope = "Replaced expressions on the " + query.reference + " path.";
   const names = query.variables.map(v => v.id);
   if (!names.length) return (item.assignment = {});
@@ -225,6 +228,9 @@ try {
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
   report.commonDigest = hash(common);
   report.normalizations = plan.normalizations ?? [];
+  if (plan.queries.some(query => query.kind === "order")) {
+    report.limits.push("Reordering unchanged calls must preserve the first public error. A matching error does not establish success.");
+  }
   if (plan.queries.some(query => query.kind === "reaction")) {
     report.limits.push(
       "Handler proofs consider every validated input state. A model need not be reachable from a fresh start.",
@@ -234,6 +240,7 @@ try {
   for (const [i, query] of plan.queries.entries()) {
     const assignment = solve(query, i);
     if (!assignment) continue;
+    requireThat(query.kind !== "order", "The first error may depend on call order. No path from a fresh start was established.");
     requireThat(query.kind !== "reaction", query.label + " may differ or fail. No path from a fresh start was established.");
     const change = replay(pair, query, assignment);
     requireThat(change, query.label + " may differ or fail. No different successful start was reproduced.");

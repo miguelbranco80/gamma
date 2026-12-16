@@ -3,6 +3,7 @@
 //! Do not assume that a record built at another expression is valid.
 use super::{and, ensure, kind, Check, Env, Query, Subject, Value};
 use crate::ast::*;
+pub(in crate::refine) mod order;
 
 fn fields(p: &Program, f: &FnDecl) -> Check<Vec<FieldDecl>> {
     ensure(p.imported_modules.is_empty(), "Record helper imports are unsupported")?;
@@ -40,39 +41,14 @@ fn fields(p: &Program, f: &FnDecl) -> Check<Vec<FieldDecl>> {
 }
 
 fn body(q: &mut Query, p: &Program, f: &FnDecl, env: &Env) -> Check<Value> {
-    ensure(f.ret_ty.args.is_empty(), "Generic helper result")?;
     let value = q.expr(p, env, &f.body, 0)?;
-    let valid = q.domain(p, &f.ret_ty.name, &value)?;
-    Ok(q.value(value.kind, value.term, and(&[value.ok, valid])))
+    checked(q, p, f, value)
 }
 
-// Both calls receive independently quantified arguments, even if their
-// parameter names or types coincide. If each could fail, the product
-// contains a pair on which both fail. The domain itself must be nonempty.
-pub(in crate::refine) fn one_total(p: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {
-    let mut q = Query::default();
-    let mut args = vec![];
-    for (prefix, f) in [("first.", x), ("second.", y)] {
-        for mut field in fields(p, f)? {
-            field.name.insert_str(0, prefix);
-            args.push(field);
-        }
-    }
-    let env = q.parameters(p, p, &args, &args, false)?;
-    let side = |prefix: &str| {
-        env.iter()
-            .filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value.clone())))
-            .collect::<Env>()
-    };
-    let a = body(&mut q, p, x, &side("first."))?;
-    let b = body(&mut q, p, y, &side("second."))?;
-    let label = format!("{} or {}", x.name, y.name);
-    q.finish(
-        Subject::Helper(&label),
-        vec![format!("(or {} {})", a.ok, b.ok)],
-        &[],
-        &[],
-    )
+fn checked(q: &mut Query, p: &Program, f: &FnDecl, value: Value) -> Check<Value> {
+    ensure(f.ret_ty.args.is_empty(), "Generic helper result")?;
+    let valid = q.domain(p, &f.ret_ty.name, &value)?;
+    Ok(q.value(value.kind, value.term, and(&[value.ok, valid])))
 }
 
 pub(super) fn function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Check<String> {

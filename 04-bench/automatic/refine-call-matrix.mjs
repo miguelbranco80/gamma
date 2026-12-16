@@ -91,7 +91,9 @@ try {
       }
       const partial = min === 0 && left !== "identity" && right !== "identity";
       assert.equal(changed, partial && left !== right);
-      assert.equal(status, partial ? "unverified" : "proved");
+      // Identical division failures, or identical Positive failures
+      // carrying the one canonical zero, preserve the first public error.
+      assert.equal(status, partial && left !== right ? "unverified" : "proved");
       stats[changed ? "changed" : status === "proved" ? "proved" : "inconclusive"]++;
       stats.pairs++;
     }

@@ -1103,12 +1103,16 @@ After `npm run build:compiler` with Node 24 and Z3 on the path, run from the roo
 
 ```sh
 node --test 04-bench/automatic/zero-values.test.mjs
+node --test 04-bench/automatic/refine-first-errors.test.mjs
 node 04-bench/automatic/refine-call-matrix.mjs
+node 04-bench/automatic/refine-error-matrix.mjs
 ```
 
 The [five probes](zero-values.test.mjs) pass JavaScript `-0` to generated functions, decisions, a keyed task, events and a clock. Compare the live result, emitted value or exception directly. Serializing first would hide the difference.
 
-The [comparison](refine-call-matrix.mjs) gives a local name to one of two calls in a comparison. This can reverse evaluation. It covers 54 pairs of tiny programs, both proof directions and 540 input pairs, including both JavaScript zeros. With one integer zero the checker proves 42 pairs equal. Six change the first error and six remain unproved despite equal observations. The finite inputs are a check on the proofs. They do not justify extending them to other programs.
+The [comparison](refine-call-matrix.mjs) gives a local name to one of two calls. This can reverse evaluation. It covers 54 pairs of tiny programs, both proof directions and 540 input pairs, including both JavaScript zeros. Checking the [first public error](../../compiler/README.md#can-naming-a-calculation-change-the-result) raises the number proved equal from 42 to 48. All six remaining edits change that error. The [controls](refine-first-errors.test.mjs) include an invalid first argument followed by a division by zero. The division runs before the first parameter check.
+
+The [larger experiment](refine-error-matrix.mjs) pairs 22 helpers, including each helper with itself. Each pair runs through both generated clients on all 16 combinations of `-0`, `0`, `1` and `2`. Across 253 pairs and 4,048 paired executions, Gamma proved 38 equivalent, including 16 with two helpers that can fail. The runner distinguished 192 pairs and none received a proof. Another 23 had identical outcomes and remained unresolved. For example, this rule leaves a failure inside an earlier nested call open. The finite checks test the implementation independently of the solver.
 
 ### Which caller got the second answer?
 

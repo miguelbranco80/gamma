@@ -8,7 +8,7 @@ pub(crate) mod induction;
 pub(crate) mod validators;
 pub(crate) mod guards;
 mod records;
-pub(super) use records::one_total;
+pub(super) use records::order::call_order;
 
 use super::{ensure, Check};
 use crate::{
@@ -32,6 +32,7 @@ fn fresh(env: &Env, name: &str) -> bool {
 enum Subject<'a> {
     Initial,
     Helper(&'a str),
+    Order(&'a str),
     Migration(&'a str),
     Reaction { label: &'a str, reverse: bool },
 }
@@ -444,19 +445,34 @@ impl Query {
             safe.push(y.ok.clone());
             equal.push(format!("(= {} {})", x.term, y.term));
         }
-        let text = format!(
-            concat!(
-                "(set-option :produce-models true)\n{}",
-                "(define-fun bothDefined () Bool {})\n",
-                "(define-fun equalOutputs () Bool {})\n",
-                "(assert {})\n(check-sat)\n",
-                "(assert (not (and bothDefined equalOutputs)))\n(check-sat)\n"
-            ),
-            self.lines,
-            and(&safe),
-            and(&equal),
-            and(&self.inputs)
-        );
+        let text = if matches!(subject, Subject::Order(_)) {
+            ensure(a.is_empty(), "A call order compares unchanged computations")?;
+            format!(
+                concat!(
+                    "(set-option :produce-models true)\n{}",
+                    "(define-fun orderPreserved () Bool {})\n",
+                    "(assert {})\n(check-sat)\n",
+                    "(assert (not orderPreserved))\n(check-sat)\n"
+                ),
+                self.lines,
+                and(&safe),
+                and(&self.inputs)
+            )
+        } else {
+            format!(
+                concat!(
+                    "(set-option :produce-models true)\n{}",
+                    "(define-fun bothDefined () Bool {})\n",
+                    "(define-fun equalOutputs () Bool {})\n",
+                    "(assert {})\n(check-sat)\n",
+                    "(assert (not (and bothDefined equalOutputs)))\n(check-sat)\n"
+                ),
+                self.lines,
+                and(&safe),
+                and(&equal),
+                and(&self.inputs)
+            )
+        };
         // Search can ask the same question about the values an earlier
         // decision actually saves. Keep structured terms separate from the
         // proof script. Only an independently replayed history is evidence.
@@ -476,6 +492,7 @@ impl Query {
         let (kind, label) = match subject {
             Subject::Initial => (r#""kind":"initial""#, "init"),
             Subject::Helper(name) => (r#""kind":"helper""#, name),
+            Subject::Order(name) => (r#""kind":"order""#, name),
             Subject::Migration(tag) => (r#""kind":"migration""#, tag),
             Subject::Reaction { label, reverse: false } => (r#""kind":"reaction","reference":"before""#, label),
             Subject::Reaction { label, reverse: true } => (r#""kind":"reaction","reference":"after""#, label),

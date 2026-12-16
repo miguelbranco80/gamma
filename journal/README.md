@@ -415,3 +415,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 346. [Keep delivery IDs opaque](2026-12-16-keep-delivery-ids-opaque.md) copying the whole event broke nine checks of repeating decisions.
 347. [Two tickets, one interruption](2026-12-16-two-tickets-one-interruption.md) the right final answers can hide a lookup for the previous caller.
 348. [A different song, the same state](2026-12-16-a-different-song.md) a second reading settled five open comparisons at the radio desk.
+349. [Would both orders fail the same way?](2026-12-16-same-first-error.md) two calculations can each fail and still be safely reordered.

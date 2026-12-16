@@ -1,7 +1,7 @@
 //! An adjacent eager let on the right of a strict comparison reverses
-//! two evaluations. One must be a *total* pure helper on values already
-//! validated at this exact parameter type. Otherwise two different traps
-//! can become observable in a different order.
+//! two evaluations. Either a pure helper must be total or the calls must
+//! preserve the first public error. Quantify only values already validated
+//! at each exact parameter type.
 use super::{emitted, Common};
 use crate::{ast::*, refine::scalar};
 use std::collections::BTreeMap;
@@ -18,6 +18,7 @@ type Scope<'a> = BTreeMap<String, Option<Input<'a>>>;
 struct Pass<'a> {
     p: &'a Program,
     obligations: BTreeMap<String, String>,
+    compares_errors: bool,
 }
 
 impl<'a> Pass<'a> {
@@ -69,19 +70,18 @@ impl<'a> Pass<'a> {
         Some(f)
     }
 
-    fn total(&mut self, scope: &Scope<'a>, left: &Expr, right: &Expr) -> Option<()> {
+    fn order(&mut self, scope: &Scope<'a>, left: &Expr, right: &Expr) -> Option<()> {
         let a = self.validated(scope, left);
         let b = self.validated(scope, right);
         if let (Some(x), Some(y)) = (a, b) {
-            if x.name != y.name {
-                let key = format!("{} or {}", x.name, y.name);
-                if self.obligations.contains_key(&key) {
-                    return Some(());
-                }
-                if let Ok(query) = scalar::one_total(self.p, x, y) {
-                    self.obligations.insert(key, query);
-                    return Some(());
-                }
+            let key = format!("{} or {}", x.name, y.name);
+            if self.obligations.contains_key(&key) {
+                return Some(());
+            }
+            if let Ok((query, compares_errors)) = scalar::call_order(self.p, x, y) {
+                self.compares_errors |= compares_errors;
+                self.obligations.insert(key, query);
+                return Some(());
             }
         }
         // An unsupported second computation does not preclude proving
@@ -123,7 +123,7 @@ impl<'a> Pass<'a> {
         {
             return None;
         }
-        self.total(scope, lhs, value)?;
+        self.order(scope, lhs, value)?;
         **rhs = value.clone();
         Some(())
     }
@@ -216,10 +216,12 @@ pub(in crate::refine) fn common(a: &Program, b: &Program) -> Option<(Common, Vec
     let mut old = Pass {
         p: a,
         obligations: BTreeMap::new(),
+        compares_errors: false,
     };
     let mut new = Pass {
         p: b,
         obligations: BTreeMap::new(),
+        compares_errors: false,
     };
     let left = old.run()?;
     let right = new.run()?;
@@ -235,7 +237,11 @@ pub(in crate::refine) fn common(a: &Program, b: &Program) -> Option<(Common, Vec
     if emitted(&right).ok()? != source {
         return None;
     }
-    let rules = vec!["a strict comparison across a total helper call".into()];
+    let rules = vec![if old.compares_errors || new.compares_errors {
+        "a strict comparison preserving the first public error".into()
+    } else {
+        "a strict comparison across a total helper call".into()
+    }];
     Some((
         Common {
             left,

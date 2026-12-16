@@ -308,7 +308,11 @@ A [generated client](../04-bench/automatic/zero-values.test.mjs) sees the same i
 
 A comparison such as `cost(next, window) < cost(old, window)` evaluates the left call first. Writing `let incumbent = cost(old, window)` above it makes the right call run first. Two errors could now appear in the opposite order.
 
-For [adjacent calls](src/refine/normalize/order.rs) in a caller handler, the comparison can cross a pure helper known to succeed on every admitted input. One such helper is enough. The checker needs exact validated argument types on the call it relies on. If both calls are eligible, Z3 tries to make both fail on independently chosen arguments. Ruling that out on a nonempty domain means at least one always succeeds. Both rewritten programs must still check and emit the same code. [The tests](../04-bench/automatic/refine-cases.test.mjs) also exercise rebinding, eager failure and short-circuit evaluation. No rewrite runs in the application.
+For [adjacent calls](src/refine/normalize/order.rs) in a caller handler, one pure helper known to succeed on every admitted input is enough. The checker requires exact validated argument types on each call it relies on. Both rewritten programs must still check and emit the same code. [The tests](../04-bench/automatic/refine-cases.test.mjs) cover rebinding, eager failure and short-circuit evaluation. No rewrite runs in the application.
+
+If both calls can fail, will the caller still get the [same first error](src/refine/scalar/records/order.rs)? Consider `12 / count` and `15 / bound`. When both divisors are zero, either order reports division by zero. Gamma checks that all earlier operands succeed and the failing outer operators agree. It can also match a rejected return value when both bodies succeed and the same `Int` or `Nat` refinement rejects the same integer. A plain `Nat` rejection can name the failing helper, so it remains outside this rule.
+
+An `order` obligation considers independent valid inputs to the two calls. Z3 must find at least one input pair and rule out every pair with an unmatched failure. A model can be unreachable in the actual handler. The check covers the public error name, message and applicable operator, refinement name, predicate and rejected value. It excludes JavaScript stack traces. Even two calls that always fail can preserve the first error. Check [evaluation safety](../04-bench/automatic/README.md#can-this-expression-fail) separately.
 
 ### Why can a helper overflow while a refactor still passes?
 
