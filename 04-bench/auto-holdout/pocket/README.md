@@ -15,6 +15,7 @@ app=04-bench/auto-holdout/pocket
 out=$(mktemp -d)
 node "$app/trial.mjs" --freeze "$out/release"
 (cd "$out/release" && shasum -a 256 -c answers.sha256)
+node "$app/refine.mjs" "$out/release"
 mkdir "$out/reviews"
 for mode in single recover pair
 do
@@ -63,3 +64,16 @@ Each caller of the extracted helper constructs either `Some(file)` or `None` at 
 ## What is the size rule?
 
 [Review the original alone](../../automatic/README.md#how-much-does-each-number-shrink) and compare the short report with the versions starting `6e0ead` and `746af9`. One rounds to the nearest pixel with ties up. The other raises the standard limit to 2,048. Neither was flagged by the first full reader. After opening the key, the scaling check proved a rule on 15 of the 16 programs and replayed 240 SQLite histories. Removing the one-pixel minimum prevented the proof. The original calculation failure still surfaces. These are regression results on disclosed edits.
+
+## Which pixel counts are valid?
+
+The fourth refactor writes `self > 0 && self < 100001` for `self >= 1 && self <= 100000` and changes a zero test inside `fit`. Both declarations accept the same integers. [The interval comparison](../../../compiler/src/shape/bounds.rs) is restricted to direct integer aliases in standalone v1 programs. For a fresh proof we must also exclude observable changes in errors. A calculation on a valid input that can still fail a validator leaves this check open. A caller who directly submits an invalid image dimension can still see different predicate text.
+
+```sh
+node --test 04-bench/automatic/refine-bounds.test.mjs
+node 04-bench/automatic/refine-intervals.mjs
+```
+
+[The independent matrix](../../automatic/refine-intervals.mjs) classified all 968 ordered comparisons across 22 predicates and two primitive types. It includes strict, reversed and negative bounds, empty intervals and both ends of the safe integer range. The separate [regressions](../../automatic/refine-bounds.test.mjs) also cover reopened SQLite state, dependency changes and a timeout exceeding its own declared limit.
+
+[The release gate](refine.mjs) now proves all four refactors in both directions. It checks the hashes and reruns the eight solver scripts. It also requires that neither direction for any of the eleven behavior changes is accepted as equivalent. An open comparison alone cannot tell a maintainer what changed. These are post-disclosure checks.

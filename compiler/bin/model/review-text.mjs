@@ -467,6 +467,7 @@ function compare(r, e) {
   }
   if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
     console.log("  Matched using", list(e.proof.normalizations));
+    if (e.proof.equalBounds?.length) console.log("  Rejected inputs and direct validator calls may show different predicate text.");
   }
   if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change) &&
       e.guardHistories?.status !== "changed" && e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {

@@ -468,3 +468,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 399. [The same budget can buy another second](2026-12-16-same-budget.md) new numeric update checks distinguish the change in value from the fate of the timer and calls.
 400. [The file was already optional at the call](2026-12-16-same-file.md) the third photo refactor now has a proof in both directions.
 401. [When one pixel makes the difference](2026-12-16-how-to-round.md) a complete rule for two scaled numbers includes the cap, swapped axes, rounding and the lower bound.
+402. [Equal pixel ranges can print different errors](2026-12-16-closed-pixel-range.md) proof of the fourth refactor exposed a missing check on a refined timeout.

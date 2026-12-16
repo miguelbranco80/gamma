@@ -1,5 +1,6 @@
 use crate::ast::*;
 use std::collections::BTreeSet;
+pub(crate) mod bounds;
 
 // A stable structural description of the values crossing the local interface.
 // Locations and comments deliberately do not participate in compatibility.

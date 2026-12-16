@@ -304,6 +304,11 @@ impl Plan<'_> {
                     let timeout = matches!(step, Step::Send { local: false, .. })
                         && a.param.name == "timeout";
                     let label = format!("{key}.{}", a.param.name);
+                    // A refined timeout runs its generated assertion before
+                    // the transport checks the independent millisecond range.
+                    if timeout && a.refined {
+                        at(&label, a.value, Refined(&a.param.ty.name));
+                    }
                     at(
                         &label,
                         a.value,

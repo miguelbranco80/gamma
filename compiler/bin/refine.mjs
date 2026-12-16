@@ -11,6 +11,8 @@ import { examples, hints } from "./model/sample-values.mjs";
 import { advance } from "./model/decision-model.mjs";
 import { model } from "./model/solver-values.mjs";
 import { replayOrder } from "./model/order-replay.mjs";
+import { inductionPlan } from "./model/induction.mjs";
+import { and, or } from "./model/induction-logic.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
 const report = {
@@ -60,9 +62,40 @@ async function load(file, expected, includeRules) {
   };
 }
 
+// RefinementError exposes the predicate spelling. Equality of accepted
+// integers alone does not justify replacing an assertion inside a decision.
+// Check the original candidate on each validated handler domain, including
+// unreachable handlers, with no assumptions about previous successful steps.
+function checkBounds(aliases, info, index) {
+  const p = inductionPlan(compiler, info.file, info.digest);
+  function check(plan, source) {
+    requireThat(!plan.error && !plan.gaps.length && plan.handlers.length,
+      "Incomplete evaluation for changed integer bounds");
+    const domains = [], failures = [];
+    for (const h of plan.handlers) {
+      const domain = and([h.domain, h.valid ?? "true"]);
+      domains.push(domain);
+      for (const site of h.sites) {
+        requireThat(site.safe && !site.text, "Unsupported evaluation at " + site.label);
+        failures.push(and([domain, site.when, "(not " + site.safe + ")"]));
+      }
+    }
+    if (!failures.length) return;
+    const smt = plan.smt + "(push 1)\n(assert " + and(domains) + ")\n(check-sat)\n(pop 1)\n" +
+      "(assert " + or(failures) + ")\n(check-sat)\n";
+    solve({ label: source + " checks for " + aliases.join(", "), kind: "bounds", smt }, index++);
+  }
+  check(p, "candidate decision");
+  if (p.snapshots) check(p.snapshots, "candidate view");
+  report.equalBounds = aliases;
+  report.normalizations.push("equal integer bounds on " + aliases.join(", "));
+  report.limits.push("Rejected inputs and direct validator calls may display different refinement predicates.");
+}
+
 function solve(query, index) {
   const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
   if (query.kind === "reaction") Object.assign(item, { kind: query.kind, reference: query.reference });
+  if (query.kind === "bounds") item.kind = "bounds";
   const order = query.kind === "order";
   if (order) item.kind = "order";
   const saved = query.kind === "migration";
@@ -85,6 +118,10 @@ function solve(query, index) {
     return;
   }
   requireThat(response === "sat\nsat", "No definitive result on a nonempty domain for " + query.label);
+  if (query.kind === "bounds") {
+    item.status = "model";
+    throw Error("Could not exclude an observable refinement error in " + query.label);
+  }
   // A computation can both overflow on one input and silently change a
   // different one. Prefer a replayable result over an unrelated trap.
   const narrower = query.smt + "(assert bothDefined)\n(check-sat)\n";
@@ -256,6 +293,7 @@ try {
   }
   if (report.change) report.status = "changed";
   else {
+    if (plan.equalBounds.length) checkBounds(plan.equalBounds, report.after, plan.queries.length);
     report.proven.push("freshDecisionEquivalence");
     if (report.requireMigration) {
       requireThat(report.migration.status === "proved", "Saved payloads unverified. " + report.migration.reason);

@@ -36,6 +36,7 @@ fn checked(p: &Program) -> Check<Module<'_>> {
 struct Input {
     source: String,
     program: Program,
+    standalone: bool,
     enforcement: Option<ContractDecl>,
     slots: Vec<String>,
     release: migration::Release,
@@ -47,6 +48,7 @@ fn input(path: &str) -> Check<Input> {
     let module = checked(&p)?;
     let label = file.file_name().and_then(|s| s.to_str()).ok_or("Invalid file name")?;
     let source = codegen_ts::emit_typescript(&module, label, "@gamma/runtime");
+    let standalone = crate::shape::bounds::standalone(&p);
     ensure(
         !source.contains("gammaProofSlot"),
         "A generated private name would collide",
@@ -82,6 +84,7 @@ fn input(path: &str) -> Check<Input> {
     Ok(Input {
         source,
         program: p,
+        standalone,
         enforcement,
         slots,
         release,
@@ -115,7 +118,19 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
     let left = input(before)?;
     let right = input(after)?;
     let a = &left.program;
-    let b = &right.program;
+    let (aligned, aliases) = crate::shape::bounds::aligned(a, &right.program);
+    let b = aligned.as_ref();
+    if !aliases.is_empty() {
+        // Check original versions, before normalization to v1. The driver
+        // also checks every modeled decision and view on the real candidate.
+        ensure(left.standalone && right.standalone, "Changed bounds across a release")?;
+        ensure(
+            right.enforcement.as_ref().is_none_or(|c| c.items.is_empty())
+                && b.types.iter().all(|t| !matches!(t,
+                    TypeDecl::Alias { refinement: Some(e), .. } if !scalar::predicate(e))),
+            "Executable guards or complex predicates may expose a changed refinement error",
+        )?;
+    }
     let ma = a.machine.as_ref().unwrap();
     let mb = b.machine.as_ref().unwrap();
     ensure(
@@ -179,7 +194,7 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
     };
     // Bind the independent runtime builds to the exact inputs just checked.
     Ok(format!(
-        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"incomingMigration":{},"normalizations":[{}],"queries":[{}]}}"#,
+        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"incomingMigration":{},"normalizations":[{}],"queries":[{}],"equalBounds":[{}]}}"#,
         json::string(&left.source),
         json::string(&right.source),
         json::strings(&left.slots),
@@ -189,6 +204,7 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
         migration::report(&left, &right),
         migration::incoming(&left, &right),
         json::strings(normalizations),
-        queries.join(",")
+        queries.join(","),
+        json::strings(&aliases)
     ))
 }

@@ -141,7 +141,10 @@ pub(crate) fn build(previous: &str, candidate: &str) -> Result<String, String> {
         return Err("Expected only unresolved validator dependencies".into());
     }
     let mut plan = Plan::default();
-    let issues = scan(&a, &b, Some(&mut plan));
+    // Use the same retained roots as compat, while binding the evidence
+    // below to the original, executable candidate.
+    let (aligned, _) = crate::shape::bounds::aligned(&a, &b);
+    let issues = scan(&a, &aligned, Some(&mut plan));
     let diagnostics = issues
         .iter()
         .map(|d| {

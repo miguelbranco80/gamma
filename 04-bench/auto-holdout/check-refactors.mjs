@@ -46,3 +46,18 @@ export function checkRefactors(binary,results,pairs) {
   console.log({proofs,checks,other});
   return {proofs,checks,other};
 }
+
+// A pinned independent key fixes the intents and the exact inputs to score.
+// Only the two source files are supplied to each compiler process.
+export function checkRelease(binary,root,expectedKey) {
+  const file = id=>join(root,"blind",id+".gamma");
+  const key = readFileSync(join(root,"answers.json"));
+  assert.equal(hash(key),expectedKey);
+  const {original,candidates} = JSON.parse(key);
+  assert.equal(hash(readFileSync(file("original"))),original);
+  const pairs = candidates.map(({sha256:digest,intent})=>{
+    assert.equal(hash(readFileSync(file(digest))),digest);
+    return {before:file("original"),after:file(digest),id:digest.slice(0,8),digest,equivalent:intent==="refactor"};
+  });
+  return checkRefactors(binary,join(root,"refine"),pairs);
+}

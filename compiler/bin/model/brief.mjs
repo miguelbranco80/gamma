@@ -67,6 +67,7 @@ function comparison(r,e,add) {
   }
   if (r.status==="preserved") {
     add("Proved equal decisions, public views and executable guards on fresh starts.");
+    if (e.proof.equalBounds?.length) add("The integer ranges agree. Rejected inputs can show different predicate text.");
     add(e.proof.migration?.status==="proved" ? "Proved the checked migration of saved values." :
       "Fresh starts leave older checkpoints and external services outside the proof.");
   } else if (!d && !guard && !saved && r.status!=="incompatible") {

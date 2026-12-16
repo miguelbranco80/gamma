@@ -92,6 +92,8 @@ fn issue(code: &'static str, line: usize, message: impl Into<String>) -> Diagnos
 }
 
 fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
+    let (candidate, _) = crate::shape::bounds::aligned(a, b);
+    let b = candidate.as_ref();
     let (Some(old), Some(new)) = (&a.machine, &b.machine) else {
         return vec![issue(
             "E0410",
