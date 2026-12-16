@@ -82,3 +82,17 @@ node "$app/refine.mjs" "$out"
 The [driver](refine.mjs) checks the original and each edited source against the frozen key and passes just programs to the compiler. It checks both directions with enforcement on and runs Z3 again on every successful solver obligation. Use a fresh directory for a new run.
 
 One edit separated two grouped loss handlers. Three edits changed a pure helper, including how a quote is compared and how ties are decided. Two rewrote decisions in a handler. All six preserved fresh decisions in both directions. Ten archived queries each returned `sat` then `unsat`. None of the 32 directions for the other edits produced a proof. Failure to prove something leaves the question of a reachable difference open. Replay the independent examples with `exercise.mjs` as well.
+
+## The alarm and the handoff
+
+After generating the release directory, run `node "$app/clock-oracle.mjs" "$out"`. [This test](clock-oracle.mjs) reads the pinned answers, compiles the three sources separately and runs actual generated clients on SQLite. Its expected outcomes come from explicit comparisons in the test. It imports neither a verifier nor a search procedure.
+
+The shop can answer just before, exactly at or just after the ten second alarm. At and after the boundary, try both orders. The database clock can then advance when the worker has claimed the booking but has yet to call the adapter. Across seven handoff instants, both date orderings and two prices, the results are
+
+| Source | Reserved | Expired | Never queued |
+| --- | ---: | ---: | ---: |
+| Original | 8 | 20 | 112 |
+| `65e2f` accepts Hill at the alarm | 16 | 40 | 84 |
+| `99ed7` checks expiry only | 14 | 14 | 112 |
+
+With pickup at twelve seconds and expiry at fifteen, the last edit books at pickup where the original emits Expired. [Clock comparisons](../../automatic/README.md#which-reply-wins-at-the-alarm) and [cutoff checks](../../automatic/README.md#which-date-stops-dispatch) find those two edits without the grid. These tests supply replies from a simulated shop.

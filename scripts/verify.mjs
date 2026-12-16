@@ -510,6 +510,7 @@ try {
     const desk = path.join(out,"print-desk");
     if (gate("Generate print desk releases", process.execPath, "04-bench/auto-holdout/dispatch/releases.mjs", desk)) {
       gate("Independent print desk histories", process.execPath, "04-bench/auto-holdout/dispatch/exercise.mjs", desk);
+      gate("Print desk clocks on the SQLite runner", process.execPath, "04-bench/auto-holdout/dispatch/clock-oracle.mjs", desk);
       gate("Print desk refactor equivalence", process.execPath, "04-bench/auto-holdout/dispatch/refine.mjs", desk);
     }
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");
