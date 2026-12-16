@@ -771,6 +771,21 @@ For eight record handlers in the 22 stripped machines, one had a partial read. A
 
 ## Which job can an answer close?
 
+### Did we hold this handle when we sent the request?
+
+A first reply closes a lease. The program builds a replacement with the same key and stays in the same state. A second reply arrives from an earlier request. The declared key still matches. The [two-lane example](ownership-cases.mjs) shows the second reply closing the replacement. Changing `stay` to `enter` and asking again retires the outstanding attempt. Only the new reply can finish the job.
+
+```sh
+node --test 04-bench/automatic/ownership-source.test.mjs 04-bench/automatic/ownership.test.mjs 04-bench/automatic/ownership-review.test.mjs
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --brief
+```
+
+The [source check](../../compiler/src/verify/forward/identity/continuity.rs) follows the whole handle backwards from a close, through saved slots and intervening stays. It stops at possible issuing decisions. On fresh starts, `carried` means that if this reply closes a handle, the committed state at issue already held it. A proof can cover multiple original slots. A key comparison still matters. Either of two original leases could be closed.
+
+The [observer](../../compiler/bin/model/ownership-store.mjs) follows moves and validator copies within one generated decision. Across serialization it needs a unique location and checks the committed state, command, attempt and claim on a reopened store. The observer and plain executable must agree. The search tries up to 1,024 decisions through eight events after startup and 16 replays. It skips deferred deliveries, bound local workers and system crash or expiry answers. A missing sample is inconclusive. The stripped scheduler, payout and drain task had 4, 6 and 1 release sites respectively. All 11 had a source argument and a matching replay.
+
+### Which request fields match?
+
 A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.
 
 [Identity checks](keyed-close.test.mjs) use the scheduler and payout without contracts, two jobs with the same type, a repeated event and a worker that restarts. [One declaration](../../compiler/README.md#which-job-finished) relates the saved field to the request. A retry with another ID and an intervening swap fail during compilation. Editing the saved subject or the handle in SQLite rolls the reply back. From the root after building, run `node --test 04-bench/automatic/keyed-close.test.mjs`.

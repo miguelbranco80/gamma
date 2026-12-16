@@ -1,0 +1,137 @@
+// Follow whole handles on ordinary, independently committed attempts.
+// A field match and custody of the whole handle are separate questions.
+import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { actions, advance, starts } from "./decision-model.mjs";
+import { compile, requireThat, same } from "./load.mjs";
+import { confirm, follow } from "./ownership-store.mjs";
+import { observe } from "./ownership-probe.mjs";
+import { program } from "./upgrade-store.mjs";
+
+const bounds = { depth: 8, decisions: 1024, replays: 16, arguments: 4, payloads: 3, replay: 0, elapsedMs: 86400000 };
+const key = (reply, s) => JSON.stringify([reply, s.state, s.line, s.ordinal]);
+const wire = slot => slot.split(".").map((k, i) => i && !k.startsWith("@") ? k : "value");
+
+function consistent({ sends, stays }, { slots, introduced }) {
+  if (introduced || !sends.some(s => same(slots[0], wire(s.slot)))) return false;
+  return slots.slice(1).every((to, i) => stays.some(s => same(slots[i], wire(s.from)) && same(to, wire(s.to))));
+}
+
+function message(site, sample) {
+  const { introduced, trace, command } = sample;
+  const verb = introduced.received ? "received" : "built";
+  const when = introduced.index === trace.length - 1 ? "inside the reply handler" :
+    "during " + introduced.event + ", after the request was queued";
+  const earlier = introduced.alsoClosed;
+  const extra = earlier?.resource === site.resource && same(earlier.handle, sample.handle)
+    ? " Attempt #" + earlier.attemptId + " had already closed an equal " + site.resource + "." : "";
+  return site.reply + " for #" + command.attemptId + " closed a " + site.resource + " " + verb + " " + when + "." +
+    extra + (site.guarded ? " The declared key matched." : "");
+}
+
+async function search(compiler, file, digest, targets, report, gaps) {
+  const p = await program(compiler, file);
+  requireThat(!p.machine.local, "A local transfer requires a peer");
+  const runtime = new URL("./ownership-probe.mjs", import.meta.url).href;
+  const build = await compile(compiler, file, runtime, { observeReleases: true });
+  requireThat(p.info.digest === build.digest && (!digest || digest === build.digest), "Build changed during ownership review");
+  const name = Object.keys(build.bindings).find(k => k.endsWith("Machine") && build.bindings[k]?.name === p.machine.name);
+  const plain = await program(compiler, file, p);
+  const pair = { plain: plain.machine, observed: build.observed[name], closes: build.observed.$releases };
+  requireThat(pair.plain && pair.observed && Array.isArray(pair.closes), "Missing handle observer");
+  report.digest = build.digest;
+  const steps = [];
+  const observed = { ...p, machine: observe(pair, steps) };
+  const todo = [{ path: [] }];
+  for (const { frame, path } of todo) {
+    const choices = frame ? actions([observed], [frame], bounds, gaps) : starts([observed], bounds);
+    for (const input of choices) {
+      if (report.decisions >= bounds.decisions || report.replays >= bounds.replays) {
+        gaps.add("Ownership search budget");
+        return;
+      }
+      report.decisions++;
+      const { event } = input;
+      if (/::(Expired|UncertainCrash)$/.test(event?.kind)) continue;
+      if (event?.kind.endsWith("::TimedOut")) {
+        const cmd = frame.pending.find(c => c.attemptId === event.attemptId);
+        if (input.atMs < frame.now + cmd.timeoutMs) continue;
+      }
+      try {
+        pair.closes.length = 0;
+        steps.length = 0;
+        const next = advance(observed, frame, input);
+        if (!next.frame || steps.length !== 1 || next.frame.deferred.length || steps[0].step.deferred) continue;
+        const { closes } = steps[0];
+        const history = [...path, { input, ...steps[0] }];
+        if (closes.length === 1 && event?.attemptId !== undefined) {
+          const id = key(event.kind, closes[0]);
+          const row = targets.get(id);
+          if (row) {
+            const proposal = follow(history);
+            // An equal-looking history can differ only in its ownership
+            // path. Keep looking after the first successful direct move.
+            if (!row.sample || proposal.introduced) {
+              report.replays++;
+              const sample = confirm(pair, history, proposal);
+              // Two nominal types can have the same representation.
+              const earlier = sample.introduced?.alsoClosed;
+              if (earlier) {
+                const id = key(earlier.reply, earlier);
+                earlier.resource = report.sites.find(s => key(s.reply, s) === id)?.resource;
+              }
+              if (row.continuity.status === "carried" && !consistent(row.continuity, sample)) {
+                report.status = "disagreement";
+                report.error = "The committed handle path contradicts the source proof for " + row.reply;
+                row.sample = sample;
+                return;
+              }
+              row.sample = sample;
+              if (sample.introduced) row.message = message(row, sample);
+              if (row.message || row.continuity.status === "carried") targets.delete(id);
+              if (!targets.size) return;
+            }
+          }
+        }
+        if (!next.observation.done && history.length <= bounds.depth) todo.push({ frame: next.frame, path: history });
+      } catch (e) {
+        if (!(e instanceof ArithmeticError || e instanceof ContractError ||
+              e instanceof ProtocolError || e instanceof RefinementError)) throw e;
+        report.rejected++;
+      }
+    }
+  }
+}
+
+export async function ownership(compiler, file, source, digest) {
+  const sites = [], targets = new Map(), gaps = new Set();
+  const report = { status: "unverified", sites, bounds, decisions: 0, replays: 0, rejected: 0,
+    scope: "Fresh starts, ordinary simulated replies and intact SQLite state. The proof concerns the complete handle saved with the attempt, conditional on a close. Rebuilding a record may be intentional. Neither custody nor key equality authenticates the job or the reply." };
+  try {
+    for (const r of source?.requestSources?.releases ?? []) for (const s of r.sites) {
+      if (!s.continuity) continue;
+      const row = { reply: r.reply, resource: r.resource, guarded: r.links.some(l => l.guarded), ...s };
+      const id = key(r.reply, s);
+      requireThat(!targets.has(id), "Ambiguous release site");
+      sites.push(row);
+      targets.set(id, row);
+    }
+    if (!targets.size) return;
+    await search(compiler, file, digest, targets, report, gaps);
+    if (!report.error) report.status = sites.some(s => s.sample) ? "sampled" : "unverified";
+  } catch (error) { report.error = error.message; }
+  report.gaps = [...gaps];
+  return report;
+}
+
+export function printOwnership(report, log = console.log) {
+  if (!report) return;
+  if (report.error) { log("  Could not confirm handle continuity. " + report.error); return; }
+  const carried = report.sites.filter(s => s.continuity.status === "carried" && s.sample);
+  const changes = report.sites.filter(s => s.message);
+  if (carried.length) log("  At " + carried.length + " sampled close " + (carried.length === 1 ? "site" : "sites") +
+    ", the code always carries the whole handle from the issuing decision on fresh starts.");
+  for (const s of changes.slice(0, 3)) log("  SQLite · " + s.message);
+  if (changes.length) log("    Replies were simulated. Rebuilding a handle can be intentional.");
+  const open = report.sites.length - carried.length - changes.length;
+  if (open) log("  No confirmed ownership result at " + open + " other close " + (open === 1 ? "site." : "sites."));
+}

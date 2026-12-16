@@ -202,6 +202,15 @@ function notable(e,r,add) {
   }
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
+  const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);
+  if (late) {
+    const verb = late.sample.introduced.received ? "received" : "built";
+    add(late.reply+" #"+late.sample.command.attemptId+" closed a "+late.resource+" "+verb+" after the request was queued."+
+      (late.guarded ? " The declared key matched." : ""));
+  } else if (e.ownership?.status==="sampled" &&
+      e.ownership.sites.every(s=>s.continuity.status==="carried" && s.sample)) {
+    add("On fresh starts, each closed handle was already held when its request was queued. SQLite exercised every close site.");
+  }
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));

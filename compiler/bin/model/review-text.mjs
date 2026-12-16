@@ -24,6 +24,7 @@ import { printWriteOutcomes } from "./write-outcomes.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
+import { printOwnership } from "./ownership.mjs";
 import { jobEquation } from "./regressions.mjs";
 
 const list = names => names.join(", ");
@@ -654,6 +655,7 @@ export function printReview(r, out) {
     if (e.currentExecutions?.status === "sampled") printLiveWork(e.currentExecutions.liveWork,e.currentInduction?.ranking);
   }
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
+  printOwnership(e.ownership);
   if (agreed) printLossLookups(r.lossLookups ?? [], both);
   if (agreed) printAfterLoss(e.afterLoss,e.recovery,both);
   candidateExamples(e, both);

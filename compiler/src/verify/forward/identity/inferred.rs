@@ -1,6 +1,9 @@
 //! Ask the very same question for legacy declarations. A discovered
 //! equality describes a program. Only a declared key also guards recovery.
-use super::{affix::Affix, risk::Risk, ExternalOp, Flow, Machine, Program, Rule, TypeDecl};
+use super::{
+    affix::Affix, continuity::Site, risk::Risk, ExternalOp, Flow, Machine, Program, Rule, Tracking,
+    TypeDecl,
+};
 use crate::ast::TypeRef;
 use crate::json::string;
 use std::collections::BTreeMap;
@@ -10,7 +13,7 @@ type Types<'a> = BTreeMap<&'a str, &'a TypeDecl>;
 pub(in crate::verify::forward) struct Subject {
     reply: String,
     resource: String,
-    sites: Vec<(String, usize, usize)>,
+    sites: Vec<Site>,
     // (handle field, operation argument, checked again on delivery)
     links: Vec<(String, String, bool)>,
     derived: Vec<(String, String, Affix)>,
@@ -36,6 +39,7 @@ fn scalar(t: &TypeRef, types: &Types, depth: usize) -> Option<&'static str> {
 impl Subject {
     pub(in crate::verify::forward) fn read(p: &Program, m: &Machine, types: &Types) -> Vec<Self> {
         let mut flow = None;
+        let mut handles = None;
         let mut facts = vec![];
         for ext in &p.externals {
             for op in &ext.ops {
@@ -54,7 +58,8 @@ impl Subject {
                         continue;
                     };
                     let reply = format!("{op}::{}", r.tag);
-                    let flow = flow.get_or_insert_with(|| Flow::read(p, m, true));
+                    let flow =
+                        flow.get_or_insert_with(|| Flow::read(p, m, Tracking::InferredFields));
                     let closes = flow
                         .releases
                         .iter()
@@ -138,9 +143,13 @@ impl Subject {
                             }
                         }
                     }
-                    let sites = closes
+                    let handles =
+                        handles.get_or_insert_with(|| Flow::read(p, m, Tracking::WholeHandle));
+                    let sites = handles
+                        .releases
                         .iter()
-                        .map(|c| (c.state.clone(), c.line, c.ordinal))
+                        .filter(|c| c.reply == reply)
+                        .map(|c| Site::read(handles, m, c, &op))
                         .collect();
                     // Another established match may explain this field or
                     // argument. Don't claim a discrepancy between arbitrary
@@ -163,20 +172,11 @@ impl Subject {
     }
 
     pub(in crate::verify::forward) fn json(&self) -> String {
-        let lines = self
-            .sites
-            .iter()
-            .map(|(_, line, _)| *line)
-            .collect::<Vec<_>>();
+        let lines = self.sites.iter().map(|s| s.line).collect::<Vec<_>>();
         let sites = self
             .sites
             .iter()
-            .map(|(state, line, ordinal)| {
-                format!(
-                    r#"{{"state":{},"line":{line},"ordinal":{ordinal}}}"#,
-                    string(state)
-                )
-            })
+            .map(Site::json)
             .collect::<Vec<_>>()
             .join(",");
         let links = self
@@ -236,6 +236,18 @@ impl Subject {
         }
         for risk in self.risks.iter().take(4) {
             risk.print(&self.resource);
+        }
+        for site in self.sites.iter().take(4) {
+            match &site.proof {
+                Ok(_) => println!(
+                    "    If {head} at L{}, the handle was saved when the request was queued.",
+                    site.line
+                ),
+                Err((line, why)) => println!(
+                    "    {head} at L{} · cannot trace the whole handle through L{line}. {why}",
+                    site.line
+                ),
+            }
         }
         if self.truncated {
             println!("    Stopped after 256 candidate field pairs.");

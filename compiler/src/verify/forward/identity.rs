@@ -3,6 +3,7 @@
 //! sends *into this state* and decisions that stay here matter. A stay may
 //! preserve other attempts, even another attempt of the very same method.
 mod affix;
+mod continuity;
 mod earlier;
 pub(super) mod inferred;
 mod risk;
@@ -32,6 +33,7 @@ struct Issued {
 
 struct Commit {
     from: String,
+    trigger: String,
     stay: bool,
     saved: Origin,
     sent: Vec<Issued>,
@@ -52,6 +54,12 @@ struct Flow {
     infer_guards: bool,
     incoming: BTreeMap<String, Vec<Commit>>,
     releases: Vec<Release>,
+}
+
+enum Tracking {
+    DeclaredKey,
+    InferredFields,
+    WholeHandle,
 }
 
 impl Flow {
@@ -159,6 +167,7 @@ impl Flow {
                     .or_default()
                     .push(Commit {
                         from: state.to_owned(),
+                        trigger: reply.to_owned(),
                         stay: !entered,
                         saved,
                         sent,
@@ -188,9 +197,9 @@ impl Flow {
         }
     }
 
-    fn read(p: &Program, m: &Machine, infer_guards: bool) -> Self {
+    fn read(p: &Program, m: &Machine, tracking: Tracking) -> Self {
         let mut flow = Self {
-            infer_guards,
+            infer_guards: matches!(tracking, Tracking::InferredFields),
             ..Self::default()
         };
         let args = arguments(m);
@@ -204,7 +213,8 @@ impl Flow {
             let tag = &state.source.state_tag;
             let mut env = args.clone();
             if let Some(name) = &state.source.binding {
-                env.insert(name.clone(), snapshot(p, tag, &types));
+                let whole = matches!(tracking, Tracking::WholeHandle);
+                env.insert(name.clone(), snapshot(p, tag, &types, whole));
             }
             for on in &state.reactions {
                 for pat in on.patterns {
@@ -249,7 +259,7 @@ pub(super) fn record_fields<'a>(
 
 // Expand the outer record so that "stay Running(r with { retries: ... })"
 // still gives an exact expression for an untouched child.
-fn snapshot(p: &Program, tag: &str, types: &BTreeMap<&str, &TypeDecl>) -> Origin {
+fn snapshot(p: &Program, tag: &str, types: &BTreeMap<&str, &TypeDecl>, whole: bool) -> Origin {
     let base = Origin::Path(vec!["saved".into()]);
     let payload = p
         .state_versions
@@ -259,7 +269,11 @@ fn snapshot(p: &Program, tag: &str, types: &BTreeMap<&str, &TypeDecl>) -> Origin
         .map(|s| &s.payload);
     let fields = match payload {
         Some(VariantPayload::Fields(fields)) => Some(fields.as_slice()),
-        Some(VariantPayload::Single(ty)) if ty.args.is_empty() => record_fields(types, &ty.name),
+        // For a direct slot, expanding a saved Lease to its fields would
+        // make a constructor with identical fields look like a move.
+        Some(VariantPayload::Single(ty)) if !whole && ty.args.is_empty() => {
+            record_fields(types, &ty.name)
+        }
         _ => None,
     };
     let Some(fields) = fields else { return base };
@@ -455,7 +469,7 @@ pub(crate) fn check_release_keys(p: &Program, m: &Machine) -> Result<(), Diagnos
         }
     }
     if !rules.is_empty() {
-        let flow = Flow::read(p, m, false);
+        let flow = Flow::read(p, m, Tracking::DeclaredKey);
         for close in &flow.releases {
             if let Some(rule) = rules.get(&close.reply) {
                 flow.prove(close, rule)

@@ -40,6 +40,7 @@ import { writeSeeds, writeOutcomes } from "./model/write-outcomes.mjs";
 import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { needsReleaseReplay, releaseWitnesses } from "./model/release-witness.mjs";
+import { ownership } from "./model/ownership.mjs";
 import { upgrade } from "./model/upgrade.mjs";
 import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
@@ -172,6 +173,14 @@ async function review(files, recover) {
   // simultaneous writes or some other path has failed.
   if (e.current.requestSources?.releases?.some(needsReleaseReplay)) {
     e.releaseWitnesses = await releaseWitnesses(compiler, candidate, e.current);
+  }
+  if (e.current.requestSources?.releases?.length) {
+    const digest = e.currentExecutions?.program?.digest ?? e.currentInduction?.digest;
+    e.ownership = await ownership(compiler, candidate, e.current, digest);
+    if (e.ownership?.status === "disagreement") {
+      report.error = e.ownership.error;
+      return "failed";
+    }
   }
   if (both) {
     await inspect("previous", files[0]);
