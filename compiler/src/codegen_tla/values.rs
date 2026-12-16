@@ -1,6 +1,7 @@
 //! Which values can be read back from the control projection? A field
 //! spelling alone is never enough. Follow the lexical binding of its base.
 use super::booleans::{self, Slot, Term};
+use super::helpers::{Expansion, Helpers};
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,6 +27,7 @@ pub(super) enum Value {
 
 #[derive(Clone, Debug, Default)]
 pub(super) struct Bindings {
+    helpers: Helpers,
     names: BTreeMap<String, Value>,
     enums: BTreeSet<String>,
     booleans: BTreeSet<Slot>,
@@ -50,7 +52,15 @@ impl Transfers {
 }
 
 impl Bindings {
+    pub fn initial(program: &Program) -> Self {
+        Self {
+            helpers: Helpers::new(program),
+            ..Self::default()
+        }
+    }
+
     pub fn reaction(
+        &self,
         program: &Program,
         state: &StateBlock,
         patterns: &[EventPattern],
@@ -58,7 +68,7 @@ impl Bindings {
         enums: &BTreeMap<String, Vec<String>>,
         linear: &BTreeSet<String>,
     ) -> Self {
-        let mut vars = Self::default();
+        let mut vars = self.clone();
         if let Some(name) = &state.binding {
             vars.bind(name, Value::Saved);
         }
@@ -192,19 +202,74 @@ impl Bindings {
     }
 
     pub fn eval(&self, expr: &Expr) -> Value {
+        self.eval_in(expr, &self.names, &mut Expansion::default(), 0)
+    }
+
+    fn eval_in(
+        &self,
+        expr: &Expr,
+        names: &BTreeMap<String, Value>,
+        calls: &mut Expansion,
+        depth: usize,
+    ) -> Value {
         use Value::*;
-        match expr {
+        let local = calls.inside();
+        if local && !calls.visit(depth) {
+            return Unknown;
+        }
+        let mut eval = |e: &Expr| self.eval_in(e, names, calls, depth + 1);
+        let value = match expr {
             Expr::BoolLit(b, _) => Flag(*b),
             Expr::IntLit(n, _) if *n >= 0 => Literal(*n as u64),
             Expr::RecordLit { fields, .. } => {
-                Record(super::numbers::Fields::default().set(self, fields))
+                Record(super::numbers::Fields::default().set(fields, eval))
             }
             Expr::RecordWith { base, updates, .. } => {
-                Record(super::numbers::Fields::from(self.eval(base)).set(self, updates))
+                Record(super::numbers::Fields::from(eval(base)).set(updates, eval))
             }
+            Expr::Call {
+                module: None,
+                callee,
+                args,
+                ..
+            } => {
+                let Some(f) = self.helpers.get(callee, args.len()) else {
+                    return Unknown;
+                };
+                // Evaluate all arguments in the caller. A callee receives
+                // only these values, never names from an enclosing frame.
+                let parameters = f
+                    .params
+                    .iter()
+                    .zip(args)
+                    .map(|(p, a)| (p.name.clone(), eval(a)))
+                    .collect();
+                calls.call(callee, |calls| {
+                    self.eval_in(
+                        &f.body,
+                        &parameters,
+                        calls,
+                        if local { depth + 1 } else { 0 },
+                    )
+                })
+            }
+            Expr::Block { lets, tail, .. } => {
+                let mut scope = names.clone();
+                for binding in lets {
+                    let value = self.eval_in(&binding.value, &scope, calls, depth + 1);
+                    scope.insert(binding.name.clone(), value);
+                }
+                self.eval_in(tail, &scope, calls, depth + 1)
+            }
+            Expr::If {
+                cond,
+                then_expr,
+                else_expr,
+                ..
+            } => booleans::conditional(eval(cond), eval(then_expr), eval(else_expr)),
             Expr::Ident { name, .. } if name == "now" => Now,
-            Expr::Ident { name, .. } => self.names.get(name).cloned().unwrap_or(Unknown),
-            Expr::Field { base, field, .. } => match self.eval(base) {
+            Expr::Ident { name, .. } => names.get(name).cloned().unwrap_or(Unknown),
+            Expr::Field { base, field, .. } => match eval(base) {
                 Saved if self.booleans.contains(&Slot::Field(field.clone())) => {
                     Bit(Term::Read(Slot::Field(field.clone())))
                 }
@@ -217,7 +282,7 @@ impl Bindings {
                 },
                 _ => Unknown,
             },
-            Expr::UnaryOp { op, expr, .. } if op == "!" => match self.eval(expr) {
+            Expr::UnaryOp { op, expr, .. } if op == "!" => match eval(expr) {
                 Flag(b) => Flag(!b),
                 Bit(Term::Not(t)) => Bit(*t),
                 Bit(t) => Bit(Term::Not(Box::new(t))),
@@ -232,7 +297,7 @@ impl Bindings {
                 if let Some(b) = booleans::reflexive(lhs, op, rhs) {
                     return Flag(b);
                 }
-                match (self.eval(lhs), op.as_str(), self.eval(rhs)) {
+                match (eval(lhs), op.as_str(), eval(rhs)) {
                     (Flag(a), "==", Flag(b)) => Flag(a == b),
                     (Flag(a), "!=", Flag(b)) => Flag(a != b),
                     (Flag(a), "&&", Flag(b)) => Flag(a && b),
@@ -251,6 +316,13 @@ impl Bindings {
                 }
             }
             _ => Unknown,
+        };
+        // Record values can supply a Boolean field, including a saved
+        // read. Do not infer a number, deadline or resource through a call.
+        match value {
+            Flag(_) | Bit(_) | Saved | Record(_) => value,
+            _ if local => Unknown,
+            _ => value,
         }
     }
 }

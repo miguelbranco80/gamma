@@ -145,9 +145,15 @@ test("source field names, a conflicting slot name and SQLite claims agree for bo
   assert.deepEqual(bad.disagreement.possible, [true]);
 });
 
+// Going through text is outside the Boolean fragment, even when the
+// generated program happens to implement the identity.
+const opaque = `fn word(flag: Bool) -> String { if flag { "yes" } else { "no" } }
+fn opaque(flag: Bool) -> Bool { word(flag) == "yes" }
+`;
+
 test("two matching fields on different constructors cannot satisfy one committed reading", async t => {
   const source = sample.replace("if b", "if opaque(b)")
-    .replace("type Verdict", "fn opaque(flag: Bool) -> Bool { flag }\ntype Verdict");
+    .replace("type Verdict", opaque + "type Verdict");
   const { probe, projection } = setup(t, source);
   assert.deepEqual(projection.replyInputs, {});
   const changed = await probe(source.replace('title: "kept"', 'title: "returned"'));
@@ -226,8 +232,8 @@ test("a constructor named NONE and the inactive result slot remain distinct by s
 
 test("a model answer can go unobserved even when every terminal tag is reached", async t => {
   const source = sample
-    .replace("type Verdict", "fn impossible(value: Bool) -> Bool { value && !value }\ntype Verdict")
-    .replace("if b", "if impossible(b)");
+    .replace("type Verdict", opaque + "type Verdict")
+    .replace("if b", "if opaque(b) && !opaque(b)");
   const { probe } = setup(t, source);
   const good = await probe();
   assert.equal(good.status, "sampled", good.error);
@@ -236,6 +242,20 @@ test("a model answer can go unobserved even when every terminal tag is reached",
     { state: "End", path: "v1.final_answer", value: true },
     { state: "End", path: "v1.title", value: "kept" },
   ]);
+});
+
+test("extracting a repeated reply test into a helper cannot introduce an impossible public answer", async t => {
+  const source = sample
+    .replace("type Verdict", "fn impossible(value: Bool) -> Bool { value && !value }\ntype Verdict")
+    .replace("if b", "if impossible(b)");
+  const { projection, probe } = setup(t, source);
+  assert.deepEqual(projection.replyInputs, { "Desk.check::Found": "<payload>" });
+  const good = await probe();
+  assert.equal(good.status, "sampled", good.error);
+  assert.deepEqual(good.publicCoverage.modeledOnly, []);
+  const changed = await probe(source.replace("value && !value", "value || !value"));
+  assert.equal(changed.status, "disagreement", changed.error);
+  assert.equal(changed.disagreement.replayed, true);
 });
 
 test("the Paid status can survive removal of the receipt or entry", async t => {

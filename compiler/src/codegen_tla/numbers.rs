@@ -113,9 +113,13 @@ impl Fields {
         }
     }
 
-    pub(super) fn set(mut self, env: &Bindings, items: &[(String, Expr)]) -> Self {
+    pub(super) fn set(
+        mut self,
+        items: &[(String, Expr)],
+        mut eval: impl FnMut(&Expr) -> Value,
+    ) -> Self {
         for (key, value) in items {
-            self.changes.insert(key.clone(), env.eval(value).into());
+            self.changes.insert(key.clone(), eval(value).into());
         }
         self
     }
@@ -124,7 +128,7 @@ impl Fields {
         match data {
             TransitionPayload::Unit => Self::default(),
             TransitionPayload::Expr(expr) => Self::from(env.eval(expr)),
-            TransitionPayload::Fields(items) => Self::default().set(env, items),
+            TransitionPayload::Fields(items) => Self::default().set(items, |e| env.eval(e)),
         }
     }
 

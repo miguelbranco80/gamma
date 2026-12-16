@@ -55,6 +55,26 @@ const extra = (text, key, term) => text.replace("has_key: Bool", "has_key: Bool,
 const three = extra(source, "backup", "!r.backup");
 const four = extra(three, "audit", "!r.audit");
 
+// The first formal has the same name as the second actual. Swapping the
+// order of evaluation or letting shadowed bindings leak changes the answer.
+const extracted = four.replace("external Office", `type Flag = Bool
+fn both(keyed: Bool, permitted: Bool) -> Flag {
+  let received = keyed
+  let keyed = permitted
+  received && keyed
+}
+fn approve(value: Verdict) -> Bool {
+  let r = value
+  let keyed = r.may_open
+  !r.audit && !r.backup && both(r.has_key, keyed)
+}
+fn invert(b: Bool) -> Bool { !b }
+fn keep(b: Bool) -> Bool { invert(invert(b)) }
+external Office`)
+  .replace("!r.audit && !r.backup && r.may_open && r.has_key", "approve(r)")
+  .replace("keyed: r.has_key", "keyed: keep(r.has_key)")
+  .replace("if s.open", "if keep(s.open)").replace("if !s.keyed", "if invert(s.keyed)");
+
 function automatic(t, text) {
   const { dir, verify } = project(t);
   const file = join(dir, "sample.gamma"), out = join(dir, "model");
@@ -159,6 +179,82 @@ test("the ordinary and policy graphs exclude an impossible stop, but a real stop
   assert.deepEqual(payload, { mayOpen: true, hasKey: false, audit: false, backup: false });
 });
 
+test("nested helpers preserve the inline decision, its history and a real failing example", async t => {
+  const { archive, edges, g, report, file, verify, probe } = automatic(t, extracted);
+  const inline = automatic(t, four).archive;
+  const conditional = automatic(t, extracted.replace("!r.audit && !r.backup && both(r.has_key, keyed)",
+    "if !r.audit && !r.backup { let allow = both(r.has_key, keyed) allow } else { false }"));
+  assert.equal(archive.tla, inline.tla);
+  assert.equal(conditional.archive.tla, inline.tla);
+  assert.equal(archive.cfg, inline.cfg);
+  assert.deepEqual(report.inputCoverage.openGuards, []);
+  assert.deepEqual(report.projection.replyFlags, {});
+  assert.equal(edges.length, 16);
+  const { archiveMachine: machine } = (await compile(gamma, file)).bindings;
+  const { archiveMachine: branched } = (await compile(gamma, conditional.file)).bindings;
+  for (let mask = 0; mask < 16; mask++) {
+    const mayOpen = !!(mask & 1), hasKey = !!(mask & 2), backup = !!(mask & 4), audit = !!(mask & 8);
+    const payload = { mayOpen, hasKey, backup, audit };
+    const expected = mask === 3 ? "Granted" : "Refused";
+    const inputs = { may_open: mayOpen, has_key: hasKey, backup, audit };
+    const selected = edges.filter(e => e.replyInputs.every(r => inputs[r.field] === r.value));
+    assert.equal(selected.length, 1);
+    assert.deepEqual(results(g, selected[0]), [expected]);
+    for (const m of [machine, branched]) {
+      assert.deepEqual(decide(m, payload), {
+        saved: { tag: "Review", value: { open: mask === 3, keyed: hasKey } }, final: expected,
+      });
+    }
+    if (mask === 3) assert.equal(decide(machine, payload, true).final, "Lost");
+  }
+  const policy = `contract {
+    invariant safe: always (view(v1) != "lost")
+    invariant checked: always (view(v1) == "granted" ==> seen(Office.check::Answer where may_open == true))
+    witness granted: view(v1) == "granted"
+  }`;
+  const owner = verify(extracted, policy, "bounded").report;
+  assert.equal(owner.policyPreservation.status, "preserved");
+  assert.equal(owner.policyPreservation.splitActions, 0);
+  assert.equal(owner.policyPreservation.fairnessGroups, 1);
+  assert.deepEqual(owner.witnesses[0].trace[1].seenFlags, [answer + ".may_open=true"]);
+  assert.equal(owner.witnesses[0].execution.status, "replayed");
+  const broken = extracted.replace("received && keyed", "!received && keyed");
+  const changed = await probe(broken);
+  assert.equal(changed.status, "disagreement", changed.error);
+  assert.equal(changed.disagreement.replayed, true);
+  const unsafe = verify(broken, policy, "counterexample").report;
+  assert.equal(unsafe.diagnostics[0].code, "E0807");
+  assert.equal(unsafe.trace.at(-1).state, "Lost");
+  assert.equal(unsafe.claims[0].execution.status, "replayed");
+});
+
+test("a helper can read the reply record after the next event has arrived", async t => {
+  const saved = source.replace("Review { open: Bool, keyed: Bool }", "Review(Verdict)")
+    .replace(/let allowed = .*\n\s*enter Review \{.*\}/, "enter Review(r)")
+    .replace("if s.open", "if s.has_key && s.may_open").replace("if !s.keyed", "if !s.has_key");
+  const helper = saved.replace("external Office", `fn valid(data: Verdict) -> Bool {
+  let row = data with { may_open: data.has_key && data.may_open }
+  row.may_open
+}
+external Office`).replace("if s.has_key && s.may_open", "if valid(s)");
+  const { archive, edges, g, file, report, probe } = automatic(t, helper);
+  assert.equal(archive.tla, automatic(t, saved).archive.tla);
+  assert.deepEqual(report.projection.savedBooleans, { field_has_key: ["Review"], field_may_open: ["Review"] });
+  assert.deepEqual(report.inputCoverage.openGuards, []);
+  assert.equal(edges.length, 4);
+  const { archiveMachine: machine } = (await compile(gamma, file)).bindings;
+  for (const e of edges) {
+    const [{ value: hasKey }, { value: mayOpen }] = e.replyInputs;
+    const expected = hasKey && mayOpen ? "Granted" : "Refused";
+    assert.deepEqual(g.vertices[e.dst].bits, { field_has_key: hasKey, field_may_open: mayOpen });
+    assert.deepEqual(results(g, e), [expected]);
+    assert.equal(decide(machine, { hasKey, mayOpen }).final, expected);
+  }
+  const wrong = await probe(helper.replace("data.has_key &&", "!data.has_key &&"));
+  assert.equal(wrong.status, "disagreement", wrong.error);
+  assert.equal(wrong.disagreement.replayed, true);
+});
+
 test("repeating a field in a guard and a public result cannot change its value", async t => {
   const text = `module Receipt
 version 1
@@ -194,9 +290,9 @@ view v1 -> String {
   assert.equal(changed.disagreement.replayed, true);
 });
 
-test("a field behind a helper stays open exactly where the known operands permit it", async t => {
-  const both = extra(source, "hidden", "opaque(r)").replace("external Office",
-    "fn opaque(v: Verdict) -> Bool { v.hidden }\nexternal Office");
+test("a text comparison stays open exactly where the known operands permit it", async t => {
+  const both = extra(source, "hidden", "opaque(r)").replace("hidden: Bool", "hidden: String")
+    .replace("external Office", 'fn opaque(v: Verdict) -> Bool { v.hidden == "yes" }\nexternal Office');
   const either = both.replace("opaque(r) && r.may_open && r.has_key", "!(!r.has_key || opaque(r) || !r.may_open)");
   for (const text of [both, either]) {
     const { report, g, file, edges, probe } = automatic(t, text);
@@ -208,7 +304,7 @@ test("a field behind a helper stays open exactly where the known operands permit
       const [{ value: hasKey }, { value: mayOpen }] = e.replyInputs;
       const possible = hasKey && mayOpen ? ["Granted", "Refused"] : ["Refused"];
       assert.deepEqual(results(g, e), possible);
-      const actual = [false, true].map(hidden => decide(m, { mayOpen, hasKey, hidden }).final);
+      const actual = ["no", "yes"].map(hidden => decide(m, { mayOpen, hasKey, hidden }).final);
       assert.deepEqual([...new Set(actual)].sort(), possible);
     }
     assert.equal((await probe()).status, "sampled");
@@ -259,19 +355,22 @@ test("all Boolean operator pairs, including repeated and hidden operands",t=>{
   const {dir} = project(t);
   const file = join(dir,"chain.gamma");
   const operators = {"&&":(a,b)=>a&&b, "||":(a,b)=>a||b, "==":(a,b)=>a===b, "!=":(a,b)=>a!==b};
-  function model(body) {
+  function model(body, extracted = false) {
+    const aliases = "let row = r let a = row.a let b = row.b let c = row.c";
     writeFileSync(file,`module Chain
 version 1
 type R { a: Bool, b: Bool, c: Bool }
-fn opaque(data: Bool) -> Bool { data }
+fn word(data: Bool) -> String { if data { "yes" } else { "no" } }
+fn opaque(data: Bool) -> Bool { word(data) == "yes" }
+${extracted ? "fn decide(r: R) -> Bool { "+aliases+" "+body+" }" : ""}
 external Office { send readonly check(timeout: Duration) -> Answer(R) | TimedOut }
 states v1 { Waiting terminal Yes terminal No }
 machine Chain uses Office {
  init() => { send Office.check(timeout: 1s) enter Waiting }
  state Waiting {
   on Office.check::Answer(r) => {
-    let row = r let a = row.a let b = row.b let c = row.c
-    if ${body} { enter Yes } else { enter No }
+    ${extracted ? "" : aliases}
+    if ${extracted ? "decide(r)" : body} { enter Yes } else { enter No }
   }
   on Office.check::TimedOut => enter No
  }
@@ -296,6 +395,7 @@ machine Chain uses Office {
       if (hidden) terms[mask]="opaque("+terms[mask]+")";
       const body = "("+terms[0]+" "+op+" "+terms[1]+") "+next+" "+terms[2];
       const possible = model(body);
+      const throughHelper = model(body,true);
       for (const a of bit) for (const b of bit) for (const c of bit) {
         if (((mask==="repeat" || mask===2) && c) || (mask===1 && b) || (mask===0 && a)) continue;
         const values = [a,b,mask==="repeat" ? a : c];
@@ -305,10 +405,31 @@ machine Chain uses Office {
           expected.add(g(f(values[0],values[1]),values[2]));
         }
         assert.deepEqual(possible({a,b,c}),expected,body+" for "+JSON.stringify({a,b,c}));
+        assert.deepEqual(throughHelper({a,b,c}),expected,"helper "+body+" for "+JSON.stringify({a,b,c}));
         if (hidden) opaque++;
         else direct++;
       }
     }
   }
   assert.deepEqual({direct,opaque},{direct:192,opaque:192});
+
+  // The condition and either answer may themselves be unknown. Compare
+  // with both actual values of the hidden operand, even for equal arms.
+  const arms = [["b","c"],["b","false"],["b","true"],["true","c"],["false","c"],
+    ["true","false"],["false","true"],["b","b"]];
+  for (const [yes,no] of arms) for (const hidden of ["a","b","c",null]) {
+    const term = name => hidden === name ? "opaque(" + name + ")" : name;
+    const body = "(if " + term("a") + " { let x = " + term(yes) + " x } else { " + term(no) + " })";
+    const inline = model(body), helper = model(body, true);
+    for (const a of bit) for (const b of bit) for (const c of bit) {
+      const expected = new Set(bit.map(unseen => {
+        const row = { a, b, c, true: true, false: false };
+        if (hidden) row[hidden] = unseen;
+        return row[row.a ? yes : no];
+      }));
+      const detail = body + " for " + JSON.stringify({ a, b, c });
+      assert.deepEqual(inline({ a, b, c }), expected, detail);
+      assert.deepEqual(helper({ a, b, c }), expected, detail);
+    }
+  }
 });

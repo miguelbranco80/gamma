@@ -149,13 +149,16 @@ test("whole-record copy, named aliases, with updates and grouped replies carry e
   assert.equal(checked.status, "sampled", checked.error);
 });
 
-test("both known fields remain visible, a helper stays opaque and only one field enters history", t => {
+test("a local projection keeps its source field and only one field enters history", t => {
   const both = source.replace("ok = row.may_open", "ok = row.may_open && row.logged");
-  const opaque = source.replace("external Office", "fn allowed(v: Verdict) -> Bool { v.may_open }\nexternal Office")
+  const helper = source.replace("external Office", "fn allowed(v: Verdict) -> Bool { v.may_open }\nexternal Office")
     .replace("ok = row.may_open", "ok = allowed(row)");
-  for (const text of [both, opaque]) {
+  const opaque = helper.replace("fn allowed", 'fn label(v: Verdict) -> String { if v.may_open { "yes" } else { "no" } }\nfn allowed')
+    .replace("{ v.may_open }", '{ label(v) == "yes" }');
+  for (const text of [both, helper, opaque]) {
     const { report, verify } = automatic(t, text);
-    assert.deepEqual(report.projection.replyInputs, text === both ? { [event]: ["logged", "may_open"] } : {});
+    const expected = text === both ? ["logged", "may_open"] : "may_open";
+    assert.deepEqual(report.projection.replyInputs, text === opaque ? {} : { [event]: expected });
     assert.equal(report.inputCoverage.openGuards.length > 0, text === opaque);
     verify(text + "\ncontract { witness granted: in Granted\n witness denied: in Declined }", null, "bounded");
   }

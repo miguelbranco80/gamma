@@ -2,6 +2,7 @@ mod attempts;
 pub(crate) mod booleans;
 mod clock;
 mod counts;
+mod helpers;
 mod history;
 pub(crate) mod numbers;
 mod outbox;
@@ -221,8 +222,9 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
         memory.views = views::automatic(prog);
     }
     let views = views::read(prog, &memory.views, &user_enums, &mut enum_slots, automatic.then_some(machine))?;
+    let initial = Bindings::initial(prog);
     let reaction = |state: &StateBlock, patterns: &[EventPattern]| PathFacts {
-        vars: Bindings::reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
+        vars: initial.reaction(prog, state, patterns, cur_sv, &user_enums, &linear_types),
         ..PathFacts::default()
     };
     memory.replies.inputs = reply_inputs::infer(prog, machine, reaction, &views::Views::default())?;
@@ -231,7 +233,7 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
         memory.replies.add_views(reply_inputs::infer(prog, machine, reaction, &views)?);
     }
     memory.replies.add_history();
-    let init_leaves = paths::collect(&machine.initial, PathFacts::default(), &views)?;
+    let init_leaves = paths::collect(&machine.initial, PathFacts { vars: initial.clone(), ..PathFacts::default() }, &views)?;
     if init_leaves.is_empty() {
         return Err(vec![Diagnostic {
             code: "E0803", line: machine.decl.init.line,

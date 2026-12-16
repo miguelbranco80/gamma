@@ -37,6 +37,42 @@ pub(super) fn reflexive(left: &Expr, op: &str, right: &Expr) -> Option<bool> {
     same_read(left, right).then_some(answer)
 }
 
+// A Boolean conditional uses the same terms as a guard. Keep the common
+// one-sided cases small. In particular, an opaque test cannot make
+// `if unknown { saved } else { false }` true when saved is false.
+pub(super) fn conditional(test: Value, yes: Value, no: Value) -> Value {
+    use Value::{Bit, Flag, Unknown};
+    let boolean = |v| match v {
+        Bit(_) | Flag(_) => v,
+        _ => Unknown,
+    };
+    let (test, yes, no) = (boolean(test), boolean(yes), boolean(no));
+    if let Flag(b) = test {
+        return if b { yes } else { no };
+    }
+    if yes == no {
+        return yes;
+    }
+    let inverse = match &test {
+        Bit(Term::Not(t)) => Bit(*t.clone()),
+        Bit(t) => Bit(Term::Not(Box::new(t.clone()))),
+        _ => Unknown,
+    };
+    match (yes, no) {
+        (Flag(true), Flag(false)) => test,
+        (Flag(false), Flag(true)) => inverse,
+        (a, Flag(false)) => Term::combine(test, "&&", a),
+        (Flag(true), b) => Term::combine(test, "||", b),
+        (a, Flag(true)) => Term::combine(inverse, "||", a),
+        (Flag(false), b) => Term::combine(inverse, "&&", b),
+        (a, b) => Term::combine(
+            Term::combine(test, "&&", a),
+            "||",
+            Term::combine(inverse, "&&", b),
+        ),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Slot {
     Scalar,
