@@ -54,7 +54,7 @@ impl Subject {
                         continue;
                     };
                     let reply = format!("{op}::{}", r.tag);
-                    let flow = flow.get_or_insert_with(|| Flow::read(p, m));
+                    let flow = flow.get_or_insert_with(|| Flow::read(p, m, true));
                     let closes = flow
                         .releases
                         .iter()

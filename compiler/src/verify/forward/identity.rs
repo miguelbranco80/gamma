@@ -49,6 +49,7 @@ struct Release {
 
 #[derive(Default)]
 struct Flow {
+    infer_guards: bool,
     incoming: BTreeMap<String, Vec<Commit>>,
     releases: Vec<Release>,
 }
@@ -164,8 +165,12 @@ impl Flow {
                         line: *line,
                     });
             }
-            Exit::Branch { yes, no, .. } => {
-                self.visit(p, state, reply, yes, env.clone(), sent.clone());
+            Exit::Branch { cond, yes, no } => {
+                let mut when_true = env.clone();
+                if self.infer_guards {
+                    earlier::refine(p, cond, &mut when_true, &mut env);
+                }
+                self.visit(p, state, reply, yes, when_true, sent.clone());
                 self.visit(p, state, reply, no, env, sent);
             }
             Exit::Case {
@@ -183,8 +188,11 @@ impl Flow {
         }
     }
 
-    fn read(p: &Program, m: &Machine) -> Self {
-        let mut flow = Self::default();
+    fn read(p: &Program, m: &Machine, infer_guards: bool) -> Self {
+        let mut flow = Self {
+            infer_guards,
+            ..Self::default()
+        };
         let args = arguments(m);
         let mut init = args.clone();
         for f in &m.decl.init.params {
@@ -447,7 +455,7 @@ pub(crate) fn check_release_keys(p: &Program, m: &Machine) -> Result<(), Diagnos
         }
     }
     if !rules.is_empty() {
-        let flow = Flow::read(p, m);
+        let flow = Flow::read(p, m, false);
         for close in &flow.releases {
             if let Some(rule) = rules.get(&close.reply) {
                 flow.prove(close, rule)

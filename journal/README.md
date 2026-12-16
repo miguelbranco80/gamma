@@ -373,3 +373,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 304. [When should two answers be equal?](2026-12-16-two-equal-answers.md) show the actual requests or public results a reviewer might expect to differ.
 305. [Which reading wins?](2026-12-16-which-reading-wins.md) recover the three decisions from a two-answer launch and keep an exception that changes neither winner nor order.
 306. [The label on the job](2026-12-16-the-label-on-the-job.md) follow a payment ID into its budget and compliance checks and compare the actual release in SQLite.
+307. [When the field name is no help](2026-12-16-when-the-field-name-is-no-help.md) use the equal branch of a real test and compare entire requests at one close when no field pairing is apparent.

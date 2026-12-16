@@ -1,7 +1,35 @@
 //! A retry may use a fixed argument while the job comes from storage.
 //! Check their relation before the retry by substituting both expressions
 //! through every predecessor. Unresolved arrivals cannot travel backwards.
-use super::{precise, substitute, Flow, Gap, Origin, Release, Rule};
+use super::{precise, substitute, Env, Evaluate, Flow, Gap, Origin, Program, Release, Rule};
+use crate::ast::Expr;
+
+// Restrict substitution to the branch where executable equality holds.
+// Only refine the actual local binding tested here. Shadowing it inside
+// the branch installs a new value, even if the spelling is unchanged.
+pub(super) fn refine(p: &Program, cond: &Expr, yes: &mut Env, no: &mut Env) {
+    let Expr::BinOp { op, lhs, rhs, .. } = cond else {
+        return;
+    };
+    let branch = match op.as_str() {
+        "==" => yes,
+        "!=" => no,
+        _ => return,
+    };
+    for (local, value) in [(&**lhs, &**rhs), (&**rhs, &**lhs)] {
+        let Expr::Ident { name, .. } = local else {
+            continue;
+        };
+        if !matches!(branch.get(name), Some(Origin::Path(path)) if path[0] == "arrival") {
+            continue;
+        }
+        let target = Evaluate::new(p).origin(value, branch);
+        if matches!(&target, Origin::Path(path) if matches!(path[0].as_str(), "saved" | "arg")) {
+            branch.insert(name.clone(), target);
+            return;
+        }
+    }
+}
 
 fn saved(value: &Origin) -> bool {
     match value {

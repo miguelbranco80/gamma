@@ -530,7 +530,12 @@ The [96-program experiment](keyed-matrix.test.mjs) varies the request, job, late
 
 Run `node --test 04-bench/automatic/release-risk.test.mjs 04-bench/automatic/release-matrix.test.mjs`. The [replay](../../compiler/bin/model/release-witness.mjs) compares the job at the actual `close` in a temporary build with an accepted request in an ordinary build. The two stores must commit the same state, outbox, deferred queue and timers. Invert a branch, shadow an input or compute a handle locally. The observed job changes accordingly. A false branch, a rejecting guard or a changed attempt counter in only one database cannot give a confirmed mismatch. Two branches with `close` on the same line now have distinct locations. The tests require the exact branch to execute even when both close the same variable.
 
+The [144-program matrix](release-guards.test.mjs) tries a second request after a local input or a lookup reply changes the saved address. It varies when the change occurs, whether a local hides an earlier binding, and which branch establishes equality. The compiler recovers 20 direct and 20 fixed-prefix relations. Across 720 SQLite releases, 104 programs have at least one disagreement. Review shows 52 direct field mismatches. For the other 52, two histories close the same handle value with different request bodies. A separate test emit confirms both histories in SQLite. Some variants deliberately issue overlapping requests. Their source checks and examples remain separate from the control model's refusal.
+
+Run the matrix after building the compiler. Optionally set `GAMMA_RELEASE_BASELINE` to the path of a second compiler binary that supports `verify --automatic --json`. The same fixtures yielded zero relations with `24fa7ea`. Only the current build executes the SQLite oracle. The paired search caches at most 16 candidate histories per close and tries 16 paired database replays in total. A single observed close gives no general identity rule.
+
 ```sh
+node --test 04-bench/automatic/release-guards.test.mjs
 node --test 04-bench/automatic/keyed-matrix.test.mjs 04-bench/automatic/keyed-import.test.mjs 04-bench/automatic/lineage.test.mjs
 node --test 04-bench/automatic/release-risk.test.mjs 04-bench/automatic/release-matrix.test.mjs
 node --test 04-bench/automatic/release-identity.test.mjs

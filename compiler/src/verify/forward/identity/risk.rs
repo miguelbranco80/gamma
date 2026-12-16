@@ -1,5 +1,5 @@
-//! A failed proof is not a counterexample. Keep one source comparison per
-//! plausible field pair. Branches, aliases and cancelled attempts may still
+//! A failed proof is not a counterexample. Keep one comparison for each
+//! plausible pair and close. Branches, aliases and cancelled attempts may still
 //! make this pair equal on every execution.
 use super::{precise, substitute, to_camel, Flow, Gap, Origin, Release, Rule};
 use crate::json::{string, strings};
@@ -72,10 +72,14 @@ impl Risk {
     }
 
     pub(super) fn plausible(&self, attempts: usize, links: &[(String, String, bool)]) -> bool {
-        (attempts == 1 || self.field == self.argument || self.matching_send.is_some())
-            && !links
-                .iter()
-                .any(|(f, p, _)| f == &self.field || p == &self.argument)
+        let field = links.iter().any(|(f, _, _)| f == &self.field);
+        let argument = links.iter().any(|(_, p, _)| p == &self.argument);
+        // An alternate name on one side often explains the difference.
+        // If *both* names map elsewhere, keep the possible swap visible.
+        if field || argument {
+            return field && argument && self.field == self.argument;
+        }
+        attempts == 1 || self.field == self.argument || self.matching_send.is_some()
     }
 
     pub(super) fn json(&self) -> String {

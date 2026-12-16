@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compile } from "../../compiler/bin/model/load.mjs";
+import { releaseWitnesses } from "../../compiler/bin/model/release-witness.mjs";
 import { regressions } from "../../compiler/bin/model/regressions.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { stripped, invoke } from "./bare.mjs";
@@ -142,4 +143,123 @@ test("all six payout releases preserve the payment ID, and changing the suffix c
   assert.deepEqual(alerts.map(a => a.subject), ["Checks.cancel_budget::Drained", "Checks.run_budget::Fail", "Checks.run_budget::Pass"]);
   for (const a of alerts) assert.match(a.text, /request\.req .*:budget.*request\.req .*:compliance/);
   assert.ok(!regressions(report, report).some(x => x.kind === "job-id"));
+});
+
+async function confirm(file, source, examples) {
+  const owner = source.includes("owner: Ref");
+  writeFileSync(file, source.replace("external Jobs {", "external Jobs { emit seen(label: String" + (owner ? ", owner: String)" : ")"))
+    .replace("close h", (owner ? "emit Jobs.seen(h.label, h.owner)" : "emit Jobs.seen(h.label)") + " close h"));
+  const { bindings: { archiveMachine: machine } } = await compile(gamma, file);
+  for (const w of examples) {
+    const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "oracle", nowMs: () => 0 });
+    try {
+      db.createInstance(machine, "x", w.trace[0].init);
+      let request, handle;
+      for (const { event } of w.trace.slice(1)) {
+        const [claim] = db.claimPendingOutbox("x", 0, machine.protocol.command);
+        assert.equal(event.attemptId, claim.attemptId);
+        const step = db.dispatchEvent(machine, "x", event);
+        assert.ok(step.accepted && !step.duplicate);
+        request = claim.payload;
+        handle = step.emits[0]?.payload;
+      }
+      assert.ok(handle);
+      if (w.field) {
+        assert.equal(w.issued, request[w.argument]);
+        assert.equal(w.closed, handle[w.field]);
+      } else {
+        assert.deepEqual(w.request, request);
+        assert.deepEqual(w.handle, handle);
+      }
+    } finally { db.close(); }
+  }
+}
+
+test("two crossed direct links cannot hide a same-name swap", async t => {
+  const source = archive.replace("Job { label: Ref }", "Job { label: Ref, owner: Ref }")
+    .replace("clear(subject: Ref,", "clear(label: Ref, owner: Ref,")
+    .replace("label: encode(id)", "label: id, owner: other")
+    .replaceAll("clear(id,", "clear(other, id,");
+  const { file, report, release } = study(t, source);
+  assert.deepEqual(release.links.map(l => [l.field, l.argument]), [["label", "owner"], ["owner", "label"]]);
+  const result = await releaseWitnesses(gamma, file, report);
+  assert.deepEqual(result.observations, []);
+  assert.deepEqual(result.witnesses.map(w => [w.field, w.argument]), [["label", "label"], ["owner", "owner"]]);
+  for (const w of result.witnesses) assert.notEqual(w.issued, w.closed);
+  await confirm(file, source, result.witnesses);
+});
+
+const fieldless = archive.replace("clear(subject: Ref,", "clear(").replaceAll("clear(id,", "clear(");
+const opaque = archive.replace("label: encode(id)", "label: if choose { id } else { other }");
+const changedRetry = archive.replace("clear(id, timeout: 1s)\n      stay", "clear(other, timeout: 1s)\n      stay");
+
+test("whole values can vary independently even without a credible field comparison", async t => {
+  const ambiguous = archive.replace("clear(subject: Ref,", "clear(subject: Ref, group: String,")
+    .replaceAll("clear(id,", 'clear(id, "team",').replace("label: encode(id)", "label: encode(other)");
+  for (const [source, held] of [[fieldless, "request"], [opaque, "request"], [changedRetry, "handle"], [ambiguous, "handle"]]) {
+    const { file, report, release } = study(t, source);
+    assert.deepEqual([release.links, release.derived, release.risks], [[], [], []]);
+    const result = await releaseWitnesses(gamma, file, report);
+    assert.equal(result.status, "sampled", JSON.stringify(result));
+    assert.deepEqual(result.witnesses, []);
+    const [one] = result.observations;
+    assert.equal(one.contrast?.fixed, held, JSON.stringify(result));
+    const two = one.contrast.other;
+    const changed = held === "handle" ? "request" : "handle";
+    assert.deepEqual(one[held], two[held]);
+    assert.notDeepEqual(one[changed], two[changed]);
+    assert.equal(one.closeLine, two.closeLine);
+    assert.equal(one.closeOrdinal, two.closeOrdinal);
+    if (source === changedRetry) assert.deepEqual([one.attemptId, two.attemptId], [1, 2]);
+    if (source === fieldless) assert.deepEqual(one.request, {});
+    await confirm(file, source, [one, two]);
+  }
+});
+
+test("a lone observation is no equation, and a rejected delivery gives no observation", async t => {
+  const stable = study(t, archive.replace("label: encode(id)", "label: encode(id) + id"));
+  const result = await releaseWitnesses(gamma, stable.file, stable.report);
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.observations[0].contrast, undefined);
+  assert.deepEqual([stable.release.links, stable.release.derived, result.witnesses], [[], [], []]);
+  const blocked = study(t, opaque + "\ncontract { enforce deny on Jobs.clear::Drained(n) => n != n }");
+  const rejected = await releaseWitnesses(gamma, blocked.file, blocked.report);
+  assert.deepEqual(rejected.observations, []);
+  assert.equal(rejected.status, "uncovered");
+  assert.match(rejected.uncovered[0].reason, /guard rejected/);
+});
+
+test("ordinary review reports both sides of the observed contrast", t => {
+  const { file } = study(t, fieldless);
+  const review = invoke(process.cwd(), gamma, ["review", file]);
+  assert.match(review.stdout, /has no established field pairing[\s\S]*SQLite attempt 1 sent \{\}[\s\S]*Same request body, different closed value/);
+});
+
+test("the observer must leave the second SQLite history unchanged too", async t => {
+  const { file, report } = study(t, fieldless);
+  const dispatch = SqliteGammaStore.prototype.dispatchEvent;
+  let count = 0;
+  t.mock.method(SqliteGammaStore.prototype, "dispatchEvent", function(machine, ...args) {
+    const result = dispatch.call(this, machine, ...args);
+    if (machine.step.toString().includes("$releases.push") && ++count === 2) {
+      this.db.exec("UPDATE envelopes SET next_attempt_id = next_attempt_id + 1");
+    }
+    return result;
+  });
+  const result = await releaseWitnesses(gamma, file, report);
+  assert.equal(result.status, "uncovered");
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.observations[0].contrast, undefined);
+  assert.match(result.uncovered[0].reason, /observer changed/);
+});
+
+test("an unobserved branch cannot borrow another unpaired close on the same line", async t => {
+  const source = fieldless.replace("close h enter Done", "if choose != choose { close h enter Done } else { close h enter Done }");
+  const { file, report } = study(t, source);
+  const result = await releaseWitnesses(gamma, file, report);
+  assert.equal(result.status, "uncovered");
+  assert.equal(result.observations.length, 1);
+  assert.equal(result.uncovered[0].closeOrdinal, 1);
+  assert.equal(result.observations[0].closeOrdinal, 2);
+  assert.equal(result.observations[0].contrast.other.closeOrdinal, 2);
 });

@@ -520,6 +520,8 @@ If an undeclared pair has distinct, precise sources, the verifier may list it un
 
 The search tries at most 1,024 steps across paths of up to eight input events after creation. It attempts up to 16 paired SQLite replays. An observed `L42#2` identifies the second `close` on source line 42. Both the source comparison and the observed build use this location, the state and the reply. Ambiguous field pairs, unsampled paths and peer calls can remain uncovered. A skipped or inconclusive search does not count as a match. The review status remains separate from this evidence.
 
+For inferred links the analysis can use a caller or reply value tested equal to a stored field. This applies only in the branch establishing equality, up to a new binding. [Release comparisons](../04-bench/automatic/release-guards.test.mjs) also work without a field name. Where the checker has no link or suggested comparison, look under `evidence.releaseWitnesses.observations` for the whole request and job. A `contrast` records a second accepted history at the same close with only one of those two values fixed. Other inputs may change. An isolated example cannot establish a rule.
+
 The [runtime](../runtime/README.md#checking-a-request-and-its-answer) reads the matching outbox row again in the delivery transaction. A mismatch rolls back the entire reaction. The source check covers fresh decisions. The runtime comparison also applies after upgrade. It cannot authenticate two consistently altered records, establish global uniqueness of a key, prevent a corrupt stored command reaching the service or verify that service's answer. Use `gamma compat` before changing the mapping.
 
 ## Enforcing an exchange

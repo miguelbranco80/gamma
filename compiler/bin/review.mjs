@@ -26,7 +26,7 @@ import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
 import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
-import { releaseWitnesses } from "./model/release-witness.mjs";
+import { needsReleaseReplay, releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
 import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
@@ -139,7 +139,7 @@ async function review(files, recover) {
   report.replyOrigins = originRows(e.current);
   // This source question can still be answered when TLC cannot model
   // simultaneous writes or some other path has failed.
-  if (e.current.requestSources?.releases?.some(r => r.risks?.length)) {
+  if (e.current.requestSources?.releases?.some(needsReleaseReplay)) {
     e.releaseWitnesses = await releaseWitnesses(compiler, candidate, e.current);
   }
   if (both) {
