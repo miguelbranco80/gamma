@@ -26,6 +26,22 @@ for (const name of names) {
   const orderCheck = single.evidence.orders?.orderCheck?.checks?.[0]?.status ?? "-";
   if (["rareorder","hiddenorder"].includes(name)) assert.equal(orderCheck,"different");
   if (["safe","same"].includes(name)) assert.equal(orderCheck,"proved");
+  const cases = single.evidence.orders?.orderCheck?.outcomes?.cases;
+  if (["safe","same","duplicated","early","reversed","tie","label","rare"].includes(name)) {
+    const expected = name==="reversed" ? ["Second","Tie","First"] : ["First",name==="tie"?"First":"Tie","Second"];
+    assert.deepEqual(cases.map(x=>x.tag),expected,name);
+    assert.ok(cases.every(c=>c.status==="proved"));
+    if (name==="rare") {
+      for (const c of [cases[0],cases[2]]) {
+        assert.equal(c.value,undefined);
+        assert.equal(c.exception.example.state.value,0);
+        const [a,b] = c.exception.example.inputs;
+        assert.equal(Math.abs(a-b),60000);
+      }
+    } else for (const i of [0,2]) {
+      assert.equal(cases[i].value,expected[i]==="First"?"B - A":"A - B");
+    }
+  } else assert.equal(cases,undefined);
   results.push({ edit:name, single:single.status, pair:pair?.status ?? "-",
     incorrect:played.bad, orderChanges:played.races, sampled:orders?.compared ?? "-", sampleDiff:orders?.different ?? "-", orderCheck });
 }

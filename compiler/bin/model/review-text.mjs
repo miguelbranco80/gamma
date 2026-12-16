@@ -12,6 +12,7 @@ import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printRecurrence } from "./recurrence.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
+import { printReplyOutcomes } from "./reply-outcomes.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
 const list = names => names.join(", ");
@@ -39,6 +40,7 @@ function printOrders(orders) {
   if (fixed) {
     console.log("  Proved the same terminal state and fields in either order for",fixed.events.join(" and "));
     console.log("    Same start, both replies commit at one instant, no intervening inputs. Excludes timeouts and intermediate views.");
+    printReplyOutcomes(orders.orderCheck.outcomes,value);
   }
   const label = step => step.event.kind + (step.event.attemptId ? " #" + step.event.attemptId : "");
   const rank = d => d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0

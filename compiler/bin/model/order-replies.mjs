@@ -7,6 +7,7 @@ import { advance } from "./decision-model.mjs";
 import { delta } from "./compare.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, same } from "./load.mjs";
+import { replyOutcomes } from "./reply-outcomes.mjs";
 import { orderFormula } from "./order-formula.mjs";
 import { inputsFor, valid, fault } from "./source-inputs.mjs";
 import { rename, solve } from "./source-prefix.mjs";
@@ -44,7 +45,7 @@ function seeds(plan,p,scripts,gaps) {
 
 function assignment(head,q,goal) {
   const base = head+"(assert "+goal+")\n(assert "+q.clock+")\n";
-  const tests = [q.instant,"true"];
+  const tests = q.prefer ? [q.prefer,q.instant,"true"] : [q.instant,"true"];
   const sat = solve(base+tests.map(test).join(""),bounds).split("\n");
   const pref = tests.find((_,i)=>sat[i]==="sat");
   if (!pref) return;
@@ -127,7 +128,7 @@ async function attempt(p,seed,q,choice,replay,stats,gaps,proof) {
       const change = delta(left.outcome,right.outcome);
       if (proof) check(!change && same(ends[0].state,ends[1].state) && results.every(r=>r.outcome.done &&
         r.common.calls.length===2 && !r.common.timers.length && !r.calls.length && !r.outcome.emits.length));
-      if (change || proof) return {candidate,left,right,change};
+      if (change || proof) return {candidate,left,right,change,state:ends[0].state};
       if (!same(ends[0].state,ends[1].state)) return {hidden:true};
     }
   }
@@ -195,6 +196,18 @@ export async function orderReplies(compiler,file,p,scripts,replay,report,record,
         row.change = hit.change;
         record(hit.candidate,hit.left,hit.right,hit.change);
       } else row.status = "proved";
+    }
+    // Independent budget. Only attempt value rules after the two-order
+    // theorem already holds and both original attempts were replayed.
+    const job = jobs.find(({row,q})=>row.status==="proved" && q.readings);
+    if (job) {
+      const {row,seed,q} = job;
+      result.outcomes = await replyOutcomes({q,head,bounds,row,out,parent:result.proof.digest,
+        tryGoal:async (goal,stats,extra,prefer)=>{
+          const values = assignment(head,{...q,prefer},goal);
+          if (values) return attempt(p,seed,q,values,replay,stats,extra,true);
+        },
+        contradiction:e=>e instanceof Mismatch});
     }
     result.status = "checked";
   } catch (e) {

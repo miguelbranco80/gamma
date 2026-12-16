@@ -1,7 +1,7 @@
 // Five copies of one source plan. Copy 0 starts the instance. Copies
 // 1,2 receive A,B. Copies 3,4 receive B,A. An answer is identified by
 // its original attempt, including when both operations have the same name.
-import { and, or } from "./induction-logic.mjs";
+import { and, or, numeric } from "./induction-logic.mjs";
 import { requireThat, wireKey } from "./load.mjs";
 import { rename } from "./source-prefix.mjs";
 
@@ -115,6 +115,11 @@ export function orderFormula(plan,p,seed,bounds) {
   requireThat(variables.length<=bounds.variables,"Too many input fields.");
   const instant = launch ? and([eq(root.vars.now,0),eq(x.vars.now,0)]) : "true";
   const clock = launch ? "(<= 0 "+root.vars.now+" "+x.vars.now+" "+bounds.elapsedMs+")" : "true";
-  return {launch,restricted:!!restricted,variables,strings:plan.strings,instant,clock,possible,different,
+  const readings = [x,u].every(t=>numeric(t.h.shape.input) && t.vars.input) ? {
+    a:x.vars.input,b:u.vars.input,results:[...y.routes,...v.routes].map(r=>({
+      when:r.when,tag:r.to,value:numeric(states.get(r.to)?.shape.saved) ? r.updates.saved : undefined
+    }))
+  } : undefined;
+  return {launch,restricted:!!restricted,variables,strings:plan.strings,instant,clock,possible,different,readings,
     questions:[base,unsafe,possible,unfinished,different]};
 }

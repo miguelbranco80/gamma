@@ -55,3 +55,15 @@ A 60,000 ms error on just one arrival order went unnoticed in 32 sampled order c
 For the original and equivalent rewrite the same two `Clocked` replies lead to identical terminal state and fields in either order. This [proof](../README.md#do-simultaneous-events-give-different-answers) assumes both replies commit at the same instant after launch with no intervening input. A consistently reversed winner also satisfies it. The re-entry and overflow edits leave the proof open. See `orderCheck` in the summary for this separate question.
 
 The public policy requires both replies before naming either winner and witnesses for both winners and a tie. It catches the premature winner and missing public label. It deliberately says nothing about arithmetic or which lane wins. Initially TLC reported a tie for `a <= b` because both directions of a data test were left open. Source induction already excluded the Tie state. [These tests](../witness-source.test.mjs) exercise the check that reconciles those two results, including cases where a different state can satisfy the same requirement. On the repeat run `verify --policy board.policy --require Reach_can_tie` rejected the tie edit with `E0827`, and the inline witness failed review too. Both traces remain in the report.
+
+## What does the comparison choose?
+
+Run `compiler/bin/gamma review 04-bench/automatic/timing/safe.gamma` with the prerequisites above. A is the reply for lane 1, B for lane 2. The rows below are [derived](../../../compiler/bin/model/reply-outcomes.mjs) from the code. The check holds under the same conditions as the order proof above. The paired public scorecards in the review are examples.
+
+| Replies | Original | Reversed comparison | Equality wins |
+|---|---|---|---|
+| A < B | First(B − A) | Second(A − B) | First(B − A) |
+| A = B | Tie | Tie | First(0) |
+| A > B | Second(A − B) | First(B − A) | Second(A − B) |
+
+The comparison remains useful when the answer looks right. The `rare` edit gets all three tags right. For 1 and 2 the margin is 1. Yet both orders return zero when the readings differ by exactly 60,000. Gamma reports a replayed exception to each subtraction and withholds the field proof. [Tests](../reply-outcomes.test.mjs) narrow the exception to one pair, sum two stock counts, and change a stored claim after the parent proof ran. A consistent winner still needs a human to say whether the faster runner wins.
