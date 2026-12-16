@@ -178,10 +178,9 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   // A reply can be checked separately even if the ordinary handler never
   // reads its payload. Keep the owner declarations out of the model.
   report.separateReplyRules = describe(p.machine.protocol).replyRules;
-  if (induction?.status === "proved") {
+  if (induction?.digest || induction?.status === "proved")
     requireThat(induction.digest === p.info.digest, "Program changed since source induction");
-    report.liveWork = liveWork(compiler,p,out);
-  }
+  if (induction?.status === "proved") report.liveWork = liveWork(compiler,p,out);
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));

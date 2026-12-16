@@ -166,6 +166,7 @@ export function printInduction(r, log = console.log) {
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
   printSafety(r.evaluation, log);
   printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs");
+  if (r.stats?.unresolved) log("  Some state conjectures were unresolved and discarded. See --json.");
   const t = r.stats?.thresholds;
   if (t?.skipped || t?.unknown || t?.truncated) log("  Some numeric probes were omitted. Bounds may be loose.");
   if (r.stats?.prerequisites?.skipped) log("  Some prerequisites reached the search limit. See --json.");

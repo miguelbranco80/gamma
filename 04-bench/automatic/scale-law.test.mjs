@@ -175,3 +175,57 @@ for (const place of ["SQLite","adapter"]) test("corrupting the "+place+" request
   assert.equal(report.rows[0].status,"open");
   assert.match(scaleShort(report)[0],/disagree/);
 });
+
+test("request fields have independent proofs when the state search exceeds its budget",t=>{
+  // Unused terminal states exceed the induction budget without affecting
+  // this allocation. The unconditional ratio also covers small orders.
+  const extra = Array.from({length:96},(_,i)=>"terminal Spare"+i).join(" ");
+  const code = source.replace("terminal Ended","terminal Ended "+extra)
+    .replace(/  if top <= cap[^]*?\n}/,`  let target = if top < cap { top } else { cap }
+  let result = q * target / top
+  if result == 0 { 1 } else { result }
+}`)
+    .replace("second_bin: Units }","second_bin: Units, lane: String }")
+    .replace("second_bin: if", 'lane: if o.flip_order { "express" } else { "regular" }, second_bin: if');
+  function inspect(source,status) {
+    const {file,dir} = fixture(t,source);
+    const run = spawnSync(gamma,["review",file,"--brief","--out","proof"],{cwd:dir,encoding:"utf8",timeout:90000});
+    assert.ifError(run.error);
+    assert.equal(run.status,status==="failed" ? 1 : 0,run.stdout+run.stderr);
+    const report = JSON.parse(readFileSync(join(dir,"proof/report.json")));
+    assert.equal(report.status,status);
+    const {currentInduction:induction,currentExecutions:runs,scaling,textChoices} = report.evidence;
+    assert.equal(induction.status,"unverified");
+    assert.match(induction.error,/budget exceeded/);
+    assert.equal(induction.proof,undefined);
+    assert.equal(runs.explored.induction,undefined);
+    assert.equal(induction.digest,runs.program.digest);
+    for (const result of [scaling,textChoices]) {
+      assert.equal(result.digest,induction.digest);
+      assert.equal(result.status,"analyzed",result.error);
+      const [row] = result.rows;
+      if (row.status!=="proved") continue;
+      const script = readFileSync(join(dir,"proof/current",row.proof.file),"utf8");
+      assert.equal(hash(script),row.proof.digest);
+      assert.deepEqual(solve(script),row.proof.expected);
+    }
+    return {size:scaling.rows[0],label:textChoices.rows[0],text:run.stdout};
+  }
+  const good = inspect(code,"analyzed");
+  assert.equal(good.size.status,"proved",good.size.reason);
+  assert.equal(good.size.examples.length,16);
+  assert.equal(good.label.status,"proved",good.label.reason);
+  assert.equal(good.label.histories.length,2);
+  assert.match(good.text,/17 if start.low_rate, otherwise 23/);
+  assert.match(good.text,/"express" if flip_order, else "regular"/);
+  assert.doesNotMatch(good.text,/Proved queue limits/);
+
+  const guard = inspect(code+'\ncontract { enforce regular on Broker.allocate(x) => x.lane == "regular" }\n',"analyzed");
+  assert.equal(guard.size.status,"open");
+  assert.equal(guard.label.status,"open");
+  assert.match(guard.label.reason,/SQLite/);
+
+  const broken = inspect(code.replace("if result == 0 { 1 } else { result }","result"),"failed");
+  assert.equal(broken.size.status,"open");
+  assert.equal(broken.label.status,"proved",broken.label.reason);
+});

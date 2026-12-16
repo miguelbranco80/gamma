@@ -39,14 +39,21 @@ export function inductionPlan(compiler, file, digest, { exchange = false, views 
 }
 
 function solver(counters) {
-  return function check(prefix, questions) {
+  return function check(prefix, questions, { candidates = false } = {}) {
     requireThat((counters.checks += questions.length) <= caps.checks, "Too many inductive checks");
     const body = prefix + questions.map(x => "(push 1)\n(assert " + x + ")\n(check-sat)\n(pop 1)\n").join("");
     requireThat(body.length < caps.bytes, "Inductive query too large");
     const answers = invoke("z3", ["-in", "-smt2", "-T:8"], body).split(/\r?\n/);
-    requireThat(answers.length === questions.length && answers.every(x => x === "sat" || x === "unsat"),
+    // Candidate pruning only. Discard an unresolved guess, including
+    // unasked questions after a timeout. Certification still requires
+    // exact answers for the final conjunction over every incoming step.
+    const partial = candidates && answers.at(-1) === "timeout" && answers.length <= questions.length;
+    if (partial) answers.pop();
+    const decided = x => x === "sat" || x === "unsat";
+    requireThat((partial || answers.length === questions.length) && answers.some(decided) &&
+      answers.every(x => decided(x) || (candidates && x === "unknown")),
       "Inductive solver returned an incomplete answer");
-    return answers.map(x => x === "sat");
+    return questions.map((_,i) => decided(answers[i]) ? answers[i] === "sat" : null);
   };
 }
 
@@ -215,7 +222,10 @@ function infer(model, check, stats, work = new Set([null])) {
         discard.push(() => { state.facts = state.facts.filter(g => g !== f); work.add(to); });
       }
     }
-    if (questions.length) check(prefix, questions).forEach((sat,i) => { if (sat) discard[i](); });
+    if (questions.length) check(prefix, questions, { candidates:true }).forEach((sat,i) => {
+      if (sat === null) stats.unresolved = (stats.unresolved ?? 0) + 1;
+      if (sat !== false) discard[i]();
+    });
   }
   for (const s of states.values()) s.facts = s.excluded ? [] : compact(s.facts);
 }
@@ -296,6 +306,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
   }
   model.rules = statesOnly ? [] : prerequisites(model, check, stats);
   const gaps = [...plan.gaps];
+  if (stats.unresolved) gaps.push("Some state conjectures were unresolved and discarded.");
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
   if (!statesOnly && stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
@@ -342,10 +353,14 @@ export function induct(plan, out, { statesOnly = false } = {}) {
 // Optional for interactive inspection. Absence of a solver cannot
 // confer a proof. CI requires and tests these certificates separately.
 export function sourceFacts(compiler, file, out) {
+  let plan;
   try {
-    return induct(inductionPlan(compiler, file), out);
+    plan = inductionPlan(compiler, file);
+    return induct(plan, out);
   } catch (error) {
-    return { status: "unverified", error: error.message.slice(0, 300) };
+    // Keep the build identity for independent analyses. Only a certified
+    // result supplies invariants, request bounds or other induction facts.
+    return { status: "unverified", digest: plan?.digest, error: error.message.slice(0, 300) };
   }
 }
 

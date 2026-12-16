@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import { test } from "node:test";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
@@ -81,6 +81,9 @@ test("a false postcondition fails in Z3 and a false reported bound fails on actu
   const stale = await check({ ...proof, digest: "other" });
   assert.equal(stale.status, "unverified");
   assert.match(stale.error, /changed since source induction/);
+  const partial = await check({ status: "unverified", digest: "other" });
+  assert.equal(partial.status, "unverified");
+  assert.match(partial.error, /changed since source induction/);
   const wrong = structuredClone(proof);
   request(wrong, "Bank.pay").upperBound = 0;
   const bad = await check(wrong);
@@ -303,4 +306,54 @@ test("terms for nested outgoing records distinguish text, numeric fields and omi
   const entry = sends.find(s => s.operation === "Ledger.record");
   assert.ok(entry.fields["sent.item.payment.fee"]);
   assert.equal(entry.shape["sent.item.payment.fee"], "Int");
+});
+
+test("an interrupted search drops unresolved guesses and rechecks every retained fact", t => {
+  const { file, dir } = setup(t);
+  writeFileSync(file, `module Count
+version 1
+states v1 { terminal Done(Nat) }
+machine Count { init() => enter Done(1) }`);
+  const path = process.env.PATH;
+  function attempt(answers, out) {
+    // Interrupt only the first search batch. Use the real solver on the
+    // optimizer, final certificate and all subsequent checks.
+    writeFileSync(join(dir, "z3"), `#!/bin/sh
+PATH=\${PATH#*:}
+if [ "$1" != "-in" ]; then exec z3 "$@"; fi
+query=$(cat)
+case "$query" in
+  *"(assert (or s0))"*) printf '%s\\n' '${answers}' ;;
+  *) printf '%s\\n' "$query" | z3 "$@" ;;
+esac
+`, { mode: 0o755 });
+    try {
+      process.env.PATH = dir + delimiter + path;
+      return sourceFacts(gamma, file, out);
+    } finally { process.env.PATH = path; }
+  }
+
+  // The first checks are exclusion, at most zero, at least one and
+  // at most one. Losing the lower bound leaves the upper bound intact.
+  const partial = attempt("sat\nsat\nunknown\nunsat\ntimeout", dir);
+  assert.equal(partial.status, "proved", partial.error);
+  assert.ok(partial.stats.unresolved >= 2);
+  assert.match(partial.gaps.join(" "), /unresolved/);
+  assert.deepEqual(state(partial, "Done").facts, [{ a: "saved", op: "<=", b: 1 }]);
+  const script = join(dir, partial.proof.file);
+  assert.equal(hash(readFileSync(script)), partial.proof.digest);
+  assert.deepEqual(invoke(dir, "z3", [script]).stdout.trim().split(/\s+/), ["sat", "unsat"]);
+
+  // A bogus discovery of "at most zero" must fail the final check.
+  const falseClaim = attempt("sat\nunsat\ntimeout");
+  assert.equal(falseClaim.status, "unverified");
+  assert.match(falseClaim.error, /certify/);
+  assert.equal(falseClaim.digest, partial.digest);
+  assert.equal(falseClaim.proof, undefined);
+  assert.equal(falseClaim.states, undefined);
+  for (const answer of ["timeout", "unknown\ntimeout", "sat\nsat", "sat\nerror\ntimeout"]) {
+    const malformed = attempt(answer);
+    assert.equal(malformed.status, "unverified");
+    assert.match(malformed.error, /incomplete answer/);
+  }
 });

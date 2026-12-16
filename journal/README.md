@@ -476,3 +476,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 407. [When does the same write reach the adapter again?](2026-12-16-a-second-call-before-the-cutoff.md) separates worker replacement, a retry that expires in the queue and one that reaches the adapter.
 408. [A line number can be just a search hint](2026-12-16-a-line-is-a-search-hint.md) fixes attribution in brief reports and introduces release comparison during the first exercise.
 409. [Can the program reach the reported violation?](2026-12-16-replaying-a-failed-invariant.md) checks the failed predicate in SQLite and distinguishes a different execution from a matching path.
+410. [What to do when one guess takes too long](2026-12-16-drop-an-unsettled-guess.md) keeps mandatory certification strict and lets independent checks continue for the same build.

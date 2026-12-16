@@ -1031,6 +1031,8 @@ The [independent reader and Lean proofs](bounds/README.md) recompute which actio
 
 ## What stays true across any number of steps?
 
+A conjecture is a candidate fact about a state. During the search, an inconclusive answer or a solver timeout after some decisions can [drop unresolved candidates](../auto-holdout/pocket/README.md#one-unresolved-guess). Every surviving fact must pass the same final induction proof. See `stats.unresolved`. A missing or incomplete certificate leaves the proof open. If only the program digest is available, independent checks can still test a request calculation against that build. The [quota example](scale-law.test.mjs) exceeds the state budget while retaining independently checked field equations.
+
 Run the following commands with [Z3 on PATH](../../scripts/README.md#tools). No expected number appears on the command line.
 
 ```sh

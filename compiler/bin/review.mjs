@@ -109,11 +109,12 @@ async function inspect(name, file, observeWrite) {
     const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
-    if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
+    report.evidence[name + "Executions"] = runs;
+    if (facts.digest && runs.program?.digest && facts.digest !== runs.program.digest) {
       facts.status = "unverified";
       facts.error = "Program changed since source induction";
+      return;
     }
-    report.evidence[name + "Executions"] = runs;
   }
   const consistent = facts.digest && facts.status !== "contradicted" &&
     report.evidence[name + "Executions"]?.status !== "disagreement";

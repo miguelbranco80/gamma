@@ -127,3 +127,15 @@ node "$app/../dispatch/score.mjs" "$out/release" "$app/second.json" "$app/reread
 ```
 
 [These results](second.json) have SHA-256 `ea134050abba1a81c37b94214386bef96ee6127dcacc07b6ac1fcac9b1eb9190`. The short report bundle had `bb7e5d3757c494949f5272f3c2fc282c527cdef0bfcc0e4cfe6d9def5ee244e0` and the full bundle had `ae0e903bb0be9732086ac6bcaa8ecb4c5cded65fd86c6fc032d348f10a726bfe`.
+
+## One unresolved guess
+
+The readers left `020c420` unclear in the second study. A question about whether the saved width was at least the saved height ran past the solver limit. Discarding that candidate and rechecking the full set of remaining facts recovered the scaling and format rules. The new [state check](../../automatic/induction.test.mjs) injects a false answer during discovery. The separate certificate rejects it.
+
+```sh
+compiler/bin/gamma review "$out/reviews/single"/020c420*/app.gamma --out "$out/ratio" --brief
+z3 "$out/ratio/current/induction.smt2"
+node --test 04-bench/automatic/induction.test.mjs 04-bench/automatic/scale-law.test.mjs
+```
+
+Across the 16 versions after this change the experiment checked all 16 format rules and 15 size rules. The remaining edit still failed on a zero dimension. All 176 saved solver queries replayed with the expected 687 answers. Solver timing can affect which candidates survive discovery. Neither set of reader predictions was rerun for this change.
