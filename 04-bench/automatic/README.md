@@ -64,6 +64,8 @@ Run `GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/review-corpus.mjs "$sc
 
 A second author prepared six applications with 40 inputs and 134 executed schedules, five with changes in the adapter. Of 38 runnable sources, 17 are controls or intentional changes and 21 have an independently observed failure. Two more cases exercise the type checker. These counts and hashes were frozen before evaluating new checks. [The first results](../auto-holdout/README.md#first-run-at-852961c) preserve the original compiler's answers, including a false deadlock and ten stopped controls. In the [second run on the same programs](../auto-holdout/README.md#second-reading-at-c476f67) all four reported deadlocks replayed in SQLite and only one control still differed.
 
+[Two more applications](../auto-holdout/fresh/README.md) exposed six missed behavior changes in a second set of 25. [The rerun](../auto-holdout/fresh/README.md#second-reading-at-620c6b0) proved five rewrites and found all eighteen differences after adding handler proofs and trying combinations of caller fields.
+
 - Corpus SHA-256 `c727ed0cb84b6d0d8fb1b3778d61bdb393b3738de983a28989e1fc83c5c5004f`
 - Oracle SHA-256 `bda54d20a8810bd3def65e6761915aa6b65fef76e3f5ba0b2bab5c8d86a20c15`
 - Execution traces SHA-256 `b0d1b23a0f9e6b2fe515a238410fb9e431a42577e8ffce108ce4f441ba42f730`

@@ -293,3 +293,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 224. [The score that survived rejection](2026-12-16-a-third-report.md) combining caller values finds all six missed conference changes, including one after a rejected score.
 225. [Which endings did we actually see?](2026-12-16-conference-endings.md) one model kept an impossible score and another missed a real outcome.
 226. [Does it matter which count we post?](2026-12-16-reading-two.md) a preceding test can make two normally different inputs interchangeable.
+227. [What happened to the seven?](2026-12-16-a-third-score.md) an apparently rejected score changed the final decision in one of eighteen reproduced edits.
