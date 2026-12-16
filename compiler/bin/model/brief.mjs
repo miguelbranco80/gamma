@@ -44,8 +44,14 @@ function comparison(r,e,add) {
   if (d) {
     const old = d===e.migrationHistory?.change || d===e.upgrade?.change;
     const events = d.inputs ?? d.trace ?? d.suffix;
-    const steps = events?.map(x => x.event?.kind ?? (x.init ? "start" : x.claimAtMs!=null ? "dispatch" : "pump"));
+    const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
+    const steps = events?.map(x => old && x.replies?.length ? x.replies.map(answer).join(" + ") :
+      x.event?.kind ?? (x.init ? "start" : x.claimAtMs!=null ? "dispatch" : "pump"));
     add((old?"On reopening saved work, ":"")+difference(d.publicChange ?? d));
+    if (old && last(d.prefix)?.partial) {
+      const { settled, reply, outstanding } = last(d.prefix).partial;
+      add("Before upgrade, "+settled.kind+" returned "+answer(reply)+" while "+outstanding.kind+" was outstanding.");
+    }
     if (steps?.length) add("Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
       (last(events).atMs!=null ? " at "+when(last(events).atMs) : ""));
     if (d.publicChange) add(difference(d));

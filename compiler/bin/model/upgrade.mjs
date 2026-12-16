@@ -9,20 +9,20 @@ import { ArithmeticError, ContractError, ProtocolError, RefinementError, sameVal
 import { delta } from "./compare.mjs";
 import { starts } from "./decision-model.mjs";
 import { requireThat } from "./load.mjs";
-import { ExtraCall, program, session } from "./upgrade-store.mjs";
+import { ExtraCall, NoPartial, program, session } from "./upgrade-store.mjs";
 
 export const defaults = {
-  arguments: 2, payloads: 2, prefixes: 12, depth: 4, continuations: 6, suffixDepth: 2,
+  arguments: 2, payloads: 2, prefixes: 12, interruptions: 6, depth: 4, continuations: 6, suffixDepth: 2,
   replay: 2, elapsedMs: 30 * 86400000,
 };
 const maximum = {
-  arguments: 8, payloads: 4, prefixes: 64, depth: 12, continuations: 24, suffixDepth: 6,
+  arguments: 8, payloads: 4, prefixes: 64, interruptions: 24, depth: 12, continuations: 24, suffixDepth: 6,
   replay: 8, elapsedMs: Number.MAX_SAFE_INTEGER,
 };
 
 function options(settings) {
   for (const [name, n] of Object.entries(settings)) {
-    const min = ["elapsedMs", "replay", "depth"].includes(name) ? 0 : 1;
+    const min = ["elapsedMs", "replay", "depth", "interruptions"].includes(name) ? 0 : 1;
     requireThat(Object.hasOwn(maximum, name) && Number.isSafeInteger(n) && n >= min && n <= maximum[name],
       "Invalid upgrade sample bound " + name);
   }
@@ -116,23 +116,51 @@ export function continueAfter(paths,j,branch,bounds,gaps) {
   } else if (actions.length) gaps.add("suffixDepth");
 }
 
+// Reuse answers from one ordinary round. Give each claim a turn to
+// finish first. Only an ordinary reply can arrive at handoff time.
+function* interruptions(branch) {
+  const { calls } = branch.before;
+  if (calls.length !== 2) return;
+  const [{ atMs, replies }] = branch.suffix;
+  const choices = [replies, ...branch.variants.map(v => v.replies)];
+  const options = calls.map((_, i) => choices.map(pair => pair[i]).filter((reply, n) =>
+    reply.tag !== "TimedOut" && (!n || !sameValue(reply, replies[i]))));
+  for (let n = 0; n < Math.max(...options.map(xs => xs.length)); n++) {
+    for (const [i, values] of options.entries()) {
+      if (values[n]) yield { atMs, partial: {
+        settled: calls[i], reply: values[n], outstanding: calls[1-i],
+      } };
+    }
+  }
+}
+
 async function search(dir, pair, bounds, explored, gaps, states) {
   const [old] = pair;
   const initial = [...starts([old], bounds)];
   const todo = initial.map(init => [init]);
+  // Preserve the original prefix budget and order. Interrupted rounds
+  // draw from a separate small allowance after the ordinary search.
+  const extra = [];
   const seen = new Set();
   let priority = Math.floor(bounds.prefixes / 4);
   const deadline = performance.now() + 20_000;
   function budget() {
     requireThat(performance.now() < deadline, "Upgrade sampling exceeded 20 seconds");
   }
-  for (let i = 0; i < todo.length; i++) {
+  for (let i = 0; i < todo.length || extra.length; i++) {
     budget();
-    if (explored.checkpoints === bounds.prefixes) { gaps.add("prefixes"); break; }
-    const prefix = todo[i];
+    const full = explored.checkpoints >= bounds.prefixes;
+    if (full && i < todo.length) gaps.add("prefixes");
+    const prefix = !full && i < todo.length ? todo[i] : extra.shift();
+    if (!prefix) break;
     const at = prefix.at(-1).atMs;
     const seed = join(dir, "saved-" + i + ".sqlite");
-    await writeCheckpoint(old, seed, prefix, gaps);
+    try { await writeCheckpoint(old, seed, prefix, gaps); }
+    catch (e) {
+      if (!(e instanceof NoPartial)) throw e;
+      gaps.add(e.message);
+      continue;
+    }
     const inspect = suffix => compareCopies(dir, seed, pair, at, suffix, bounds, gaps);
     const checkpoint = await inspect([]);
     const { before, state: saved } = checkpoint;
@@ -147,13 +175,18 @@ async function search(dir, pair, bounds, explored, gaps, states) {
     explored.timers += Number(before.timers.length > 0);
     explored.deferred += Number(before.deferred.length > 0);
     const claimed = !!prefix.at(-1).claim;
+    const partial = !!prefix.at(-1).partial;
     explored.claimed += Number(claimed);
+    explored.interrupted += Number(partial);
     if (checkpoint.change) return { ...checkpoint.change, prefix };
     const extend = step => {
-      if (claimed) return; // claim is immediately followed by a reboot
+      if (claimed || partial) return; // interruption is immediately followed by a reboot
       if (prefix.length - 1 >= bounds.depth) { gaps.add("depth"); return; }
       const next = [...prefix, step];
-      if (step.probe && priority > 0) {
+      if (step.partial) {
+        if (extra.length < bounds.interruptions) extra.push(next);
+        else gaps.add("interruptions");
+      } else if (step.probe && priority > 0) {
         priority--;
         todo.splice(i + 1, 0, next);
       } else todo.push(next);
@@ -168,19 +201,25 @@ async function search(dir, pair, bounds, explored, gaps, states) {
       explored.handled += Number(branch.handled);
       if (paths[j].at(-1).probe) explored.probes++;
       if (branch.change) return { ...branch.change, prefix };
-      if (branch.suffix.length === 1) extend(branch.suffix[0]);
+      if (branch.suffix.length === 1) {
+        extend(branch.suffix[0]);
+        if (!claimed && !partial && before.pending.length === 2 && paths[j][0].pump &&
+            !paths[j][0].replies && paths[j][0].atMs === at && !before.timers.some(t => t.dueAtMs <= at)) {
+          for (const step of interruptions(branch)) extend(step);
+        }
+      }
       continueAfter(paths,j,branch,bounds,gaps);
     }
   }
 }
 
 export async function upgrade(compiler, files, settings = {}) {
-  const explored = { starts: 0, checkpoints: 0, terminal: 0, pending: 0, claimed: 0, timers: 0, deferred: 0, continuations: 0, handled: 0, probes: 0 };
+  const explored = { starts: 0, checkpoints: 0, terminal: 0, pending: 0, claimed: 0, interrupted: 0, timers: 0, deferred: 0, continuations: 0, handled: 0, probes: 0 };
   const report = {
     schema: 1, status: "unverified", proven: [], explored,
     scope: "Old SQLite checkpoints, old public views, active work and sampled continuations. Runtime guards retained.",
     limits: ["One fresh old instance per trace, generated values, bounded paths and synchronous synthetic replies.",
-      "Samples ordinary pump boundaries and whole batches claimed before reboot, without partial delivery orders.",
+      "Samples ordinary pump boundaries, whole batches claimed before reboot and one ordinary reply among two simultaneous calls.",
       "No external adapters, local peers, real outages, parallel workers or general equivalence."],
   };
   const gaps = new Set(), states = new Set();

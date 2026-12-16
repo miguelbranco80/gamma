@@ -512,3 +512,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 443. [What if the balances keep moving?](2026-12-16-changing-the-split.md) proves a payment shortfall survives every call and tests six ways out.
 444. [Does the next attempt ID make sense?](2026-12-16-reopening-a-delivery.md) tests nine changes to saved payout counters before handing off any commands.
 445. [Twenty-five lines for one view](2026-12-16-twenty-five-lines.md) keeps each proof while making the scope of a fresh read visible.
+446. [Would a restart turn a rejection into payment?](2026-12-16-stopped-or-paying.md) samples an upgrade after one of two checks settles and replays the changed decision.

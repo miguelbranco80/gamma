@@ -441,7 +441,13 @@ function compare(r, e) {
     const { status, explored, change } = e.upgrade;
     console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
     if (change) {
-      const events = xs => xs.flatMap(x => x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")]);
+      const events = xs => xs.flatMap(x => {
+        if (x.partial) {
+          const { settled, reply, outstanding } = x.partial;
+          return [settled.kind + "::" + reply.tag + " with " + outstanding.kind + " outstanding"];
+        }
+        return x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")];
+      });
       console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
       console.log(" ", change.operation ?? "", change.path, value(change.before), "→", value(change.after));
     }

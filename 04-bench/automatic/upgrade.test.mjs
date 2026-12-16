@@ -9,6 +9,7 @@ import { createRunner, SqliteGammaStore } from "@gamma/runtime";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { stripped } from "./bare.mjs";
 import { upgrade } from "../../compiler/bin/model/upgrade.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const compiler = join(root, "compiler/bin/gamma");
@@ -129,6 +130,120 @@ test("an existing runtime rule can reject the migrated request", async t => {
   assert.equal(change.path, "execution");
   assert.equal(change.after.error, "ContractError");
   assert.match(change.after.message, /key/);
+});
+
+const screening = `module Screening
+version 1
+external Bank {
+  send readonly funds(timeout: Duration) -> Good | TimedOut
+  send readonly risk(timeout: Duration) -> Clear | Blocked | TimedOut
+  send pay(timeout: Duration) -> Posted | TimedOut | UncertainCrash
+}
+states v1 { Checking { seen:Bool, pass:Bool } Paying terminal Paid terminal Stopped }
+machine Screening uses Bank {
+  init() => {
+    send Bank.funds(timeout: 10s)
+    send Bank.risk(timeout: 10s)
+    enter Checking { seen:false, pass:false }
+  }
+  state Checking(s) {
+    on Bank.funds::Good | Bank.risk::Clear => {
+      if s.seen {
+        if s.pass { send Bank.pay(timeout: 10s) enter Paying } else { enter Stopped }
+      } else { stay Checking { seen:true, pass:true } }
+    }
+    on Bank.risk::Blocked => {
+      if s.seen { enter Stopped } else { stay Checking { seen:true, pass:false } }
+    }
+    on Bank.funds::TimedOut | Bank.risk::TimedOut => enter Stopped
+  }
+  state Paying {
+    on Bank.pay::Posted => enter Paid
+    on Bank.pay::{TimedOut | UncertainCrash} => enter Stopped
+  }
+}
+view v1 -> String {
+  Checking => "checking"
+  Paying => "paying"
+  Paid => "paid"
+  Stopped => "stopped"
+}`;
+const carry = "Checking(s) => Checking(s) Paying => Paying Paid => Paid Stopped => Stopped";
+const forget = carry.replace("Checking(s) Paying", "Checking { seen:s.seen, pass:s.pass || s.seen } Paying");
+
+test("a failed check is still decisive when its sibling is reclaimed after upgrade", async t => {
+  const pair = files(t, screening, forget);
+  fresh(pair);
+  const whole = await upgrade(compiler, pair, { interruptions: 0 });
+  assert.equal(whole.status, "sampled");
+  assert.deepEqual(whole.unvisitedStates, []);
+  const change = await difference(pair);
+  const { settled, reply, outstanding } = change.prefix.at(-1).partial;
+  assert.deepEqual([settled.kind, settled.attemptId, settled.claimGen, reply.tag],
+    ["Bank.risk", 2, 1, "Blocked"]);
+  assert.deepEqual([outstanding.kind, outstanding.attemptId, outstanding.claimGen], ["Bank.funds", 1, 1]);
+  assert.deepEqual(change.suffix, [{ atMs: 0, pump: true, replies: [{ tag: "Good" }] }]);
+  assert.deepEqual([change.path, change.before, change.after], ["views.v1", "stopped", "paying"]);
+
+  const text = brief({status:"changed", files:pair, evidence:{ upgrade:{ change } }});
+  assert.match(text,/Bank\.risk returned Blocked while Bank\.funds was outstanding/);
+  assert.match(text,/Replay · Good at 0ms/);
+
+  // Build the old checkpoint independently. Deliver the second claim
+  // first, then recover the remaining read on two copies of that row.
+  const [old, next] = await Promise.all(pair.map(async file => (await compile(compiler, file)).bindings.screeningMachine));
+  const dir = scratch(t), dbPath = join(dir, "old.sqlite");
+  const first = new SqliteGammaStore({ dbPath, bootId: "before", nowMs: () => 0 });
+  try {
+    first.createInstance(old, "ticket", {});
+    const [funds, risk] = first.claimPendingOutbox("ticket", 0, old.protocol.command);
+    const result = first.dispatchEvent(old, "ticket", {
+      kind: "Bank.risk::Blocked", attemptId: risk.attemptId, claimGen: risk.claimGen,
+    });
+    assert.deepEqual(result.state, { tag: "Checking", value: { seen: true, pass: false } });
+    assert.ok(first.ownsClaim(funds));
+  } finally { first.close(); }
+  for (const machine of [old, next]) {
+    const path = join(dir, machine.version + ".sqlite");
+    cpSync(dbPath, path);
+    const db = new SqliteGammaStore({ dbPath: path, bootId: "after", nowMs: () => 1 });
+    try {
+      db.upgrade(machine);
+      const calls = [];
+      const runner = createRunner(machine, db, {
+        execEmit() { assert.fail("unexpected emit"); },
+        execSend(c) {
+          calls.push([c.kind, c.attemptId, c.claimGen]);
+          return { tag: c.kind === "Bank.funds" ? "Good" : "Posted" };
+        },
+      });
+      await runner.pumpUntilQuiescent("ticket");
+      const expected = [["Bank.funds", 1, 2]];
+      if (machine === next) expected.push(["Bank.pay", 3, 1]);
+      assert.deepEqual(calls, expected);
+      assert.equal(runner.getState("ticket").state.tag, machine === old ? "Stopped" : "Paid");
+    } finally { db.close(); }
+  }
+});
+
+test("restart samples retain old guards and require a live sibling", async t => {
+  const identityPair = files(t, screening, carry);
+  const unchanged = await upgrade(compiler, identityPair);
+  assert.equal(unchanged.status, "sampled", unchanged.error);
+  assert.equal(unchanged.explored.interrupted, 3);
+  const shallow = await upgrade(compiler, files(t, screening, forget), { depth: 0 });
+  assert.equal(shallow.explored.interrupted, 0);
+  const rule = "contract { enforce forbid on Bank.risk::Blocked() => false }";
+  const guarded = await upgrade(compiler, files(t, screening + "\n" + rule, forget));
+  assert.equal(guarded.status, "sampled", guarded.error);
+  assert.equal(guarded.explored.interrupted, 2);
+  const changed = await difference(files(t, screening, carry, rule));
+  assert.equal(changed.path, "execution");
+  assert.equal(changed.after.error, "ContractError");
+  const cancel = screening.replace("stay Checking { seen:true, pass:false }", "enter Stopped");
+  const cancelled = await upgrade(compiler, files(t, cancel, forget));
+  assert.equal(cancelled.status, "sampled", cancelled.error);
+  assert.equal(cancelled.explored.interrupted, 2);
 });
 
 const interrupted = `module Interrupt

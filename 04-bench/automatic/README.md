@@ -1493,7 +1493,15 @@ Run `node --test 04-bench/automatic/upgrade.test.mjs` with the compiler built an
 
 The [controls](upgrade.test.mjs) change a stored payment key without changing fresh decisions, swap two fields, lose a claimed write's recovery value, alter a completed ticket and change a deadline by a millisecond. A delayed caller can beat a due timer. A separate mutation of a disposable SQLite implementation loses pending requests on migration. The tests label differences. Whether a change is desirable belongs to the release owner.
 
-On the 22 public programs from the corpus, comparing each with itself exercised 178 distinct checkpoints and 739 continuation paths across 17 programs. Thirty checkpoints had a claimed batch and 49 had already completed. The remaining five programs require a local peer and returned `unverified`. The default study uses two starting values, at most twelve checkpoints of up to four steps after creation, and six paths of at most two steps per checkpoint. Abandoned claims are whole batches interrupted before transport. The runner gets synthetic replies. Concurrent workers, partial reply orders and arbitrary persisted data remain outside this sample. A clean run establishes no general upgrade guarantee.
+On the 22 public programs, comparing each with itself exercised 182 distinct checkpoints and 758 continuations across 17 programs. Thirty checkpoints had a claimed batch, four had one reply and an outstanding sibling, and 49 had already completed. The remaining five programs require a local peer and returned `unverified`. The default uses two starting values, at most twelve ordinary checkpoints of up to four steps after creation, up to six extra interruptions and six paths of at most two steps per checkpoint. The runner gets synthetic replies. A clean run establishes no general upgrade guarantee.
+
+### Can we upgrade between two replies?
+
+A bank reports `Blocked` while a funds check is still running. The [new migration](upgrade.test.mjs) remembers that one check replied and accidentally treats that as approval. After the restart, the same `Good` reply to the funds check now queues a payment. The previous version stops. Both versions agree on fresh starts. The older comparison visited every state and missed this change.
+
+The [sampler](../../compiler/bin/model/upgrade.mjs) tries one ordinary answer at a time in a two-request dispatch. The [store check](../../compiler/bin/model/upgrade-store.mjs) requires that exact claim to have settled and the other to remain dispatched. A guard refusal or cancellation cannot stand in for that checkpoint. Each difference must replay from a second build. See `upgrade.explored.interrupted` and `upgrade.change.prefix`. Timer races, larger groups and arbitrary reply values remain outside this sample.
+
+Run `node --test 04-bench/automatic/upgrade.test.mjs`. On the 22 programs, switching interruptions off left 178 checkpoints and 739 continuations. Parallel payout and the parallel Pi driver supplied the four additional checkpoints.
 
 ### Which old requests and replies will the new rules admit?
 

@@ -1,7 +1,7 @@
 // A single generated machine in a disposable database. No application
 // service, transport or production store is loaded. Retain runtime guards.
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
-import { compile, requireThat } from "./load.mjs";
+import { compile, requireThat, same } from "./load.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { answers } from "./recovery.mjs";
 import { accepts, examples, hints } from "./sample-values.mjs";
@@ -42,12 +42,17 @@ export function session(p, dbPath, start, gaps) {
   });
   try { linkCaller(p, store); }
   catch (e) { store.close(); throw e; }
-  let effects, choices, replies;
+  let effects, choices, replies, partial;
+  const interrupted = new Error("No answer before restart");
   const runner = createRunner(machine, store, {
     execEmit(cmd) { effects.emits.push(cmd); },
     execSend(claim) {
       const i = effects.calls.length;
       effects.calls.push(claim);
+      if (partial) {
+        if (same(claim, partial.settled)) return partial.reply;
+        throw interrupted;
+      }
       if (replies) {
         // A candidate with an extra request cannot be assigned its own
         // convenient answer. Stop and compare the calls already observed.
@@ -85,8 +90,27 @@ export function session(p, dbPath, start, gaps) {
     now = action.atMs;
     choices = [];
     replies = action.replies;
+    partial = action.partial;
     effects = { calls: [], emits: [] };
     if (action.init) runner.create(id, action.init);
+    else if (partial) {
+      // Pump the real batch. One adapter declines to answer. The runner
+      // waits for every handoff, so no callback can race the checkpoint.
+      try { await runner.pump(id); }
+      catch (e) { if (e !== interrupted) throw e; }
+      const { settled, outstanding } = partial;
+      requireThat(effects.calls.length === 2 && [settled, outstanding].every(c =>
+        effects.calls.some(actual => same(c, actual))), "Different calls before interruption");
+      // A failed handler may be hidden by the other adapter's failure.
+      // Check both durable rows, including the exact generations. Entering
+      // another state can legitimately cancel the sibling.
+      const row = store.db.prepare(`SELECT status FROM outbox WHERE instance_id = ?
+        AND kind = ? AND attempt_id = ? AND claim_gen = ?`)
+        .get(id, settled.kind, settled.attemptId, settled.claimGen);
+      if (row?.status !== "Settled" || !store.ownsClaim(outstanding)) {
+        throw new NoPartial("No committed reply with a live sibling");
+      }
+    }
     else if (action.claim) {
       // Stop after the durable claim and before the recipient is called.
       const batch = store.claimPendingOutbox(id, now, machine.protocol.command);
@@ -178,3 +202,4 @@ export function session(p, dbPath, start, gaps) {
   };
 }
 export class ExtraCall extends Error {}
+export class NoPartial extends Error {}
