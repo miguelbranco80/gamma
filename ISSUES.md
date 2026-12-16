@@ -85,7 +85,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [ ] **Eight refactors without a proof.** In [two fresh applications](04-bench/auto-holdout/field/README.md) at `fd6595e`, seven intended refactors came back unverified and one required review. All agreed with the independent examples.
+- [x] **Eight refactors without a proof.** In [two fresh applications](04-bench/auto-holdout/field/README.md) at `fd6595e`, seven intended refactors came back unverified and one required review. All agreed with the independent examples. [Disjoint handlers and records](journal/2026-12-16-split-the-handlers.md) (`699a031`), [predicate checks](journal/2026-12-16-when-field-tests-agree.md) (`46e2792`) and [handler calculations](04-bench/auto-holdout/field/refine.mjs) now cover all eight in both directions.
 
 - [x] **When the read starts matters.** (`39ab0d5`) Two [podcast edits](04-bench/auto-holdout/field/subtitle/README.md) changed what happens at a cutoff. At `fd6595e` version comparison requested review for both without a concrete difference. [A delayed pump and a cutoff comparison](04-bench/automatic/source-claims.test.mjs) reproduce both now.
 

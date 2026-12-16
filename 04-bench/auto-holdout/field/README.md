@@ -33,3 +33,9 @@ The driver checks source hashes and gives the CLI only the source or the two sou
 A difference is evidence someone needs to interpret. The same verdict covered all four desired changes. `ANALYZED` means the individual checks completed. All eighteen faults had a failing history in the independent drivers. The one-file verdict alone distinguished none of them.
 
 The comparison missed a concrete execution for two podcast changes. One shifted an update's cutoff to the answer time plus twelve seconds (`s10`). The other lost a guard when a read completes at expiry (`s12`). The intended pickup rewrite `p06` received a request for review despite agreeing with all 35 examples. Agreement on examples by itself cannot establish equivalence. Repeat runs on these same sources count as regression tests.
+
+## Can the decisions be identical?
+
+Run `node "$bench/refine.mjs" "$out"` once after `prepare`. [The comparison](refine.mjs) checks both directions, requires a fresh decision proof with enforcement for every intended refactor, rejects any such proof on a known difference, and reruns every saved positive solver obligation. CI retains the queries. The 16 positive comparisons gave eight `sat` then `unsat` results from Z3. None of the other 44 comparisons got a proof. Failing to prove a faulty pair leaves its concrete difference to be established separately.
+
+An important example is [squaring the difference](../../../compiler/README.md#why-can-a-helper-overflow-while-a-refactor-still-passes) between two audio cues. The helper would overflow for some integer inputs. Both branches that actually call it give a small enough argument. A new use on unchecked inputs must reopen the question.

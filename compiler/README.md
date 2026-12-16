@@ -282,11 +282,29 @@ The [compiler](src/refine.rs) normalizes private frame fields, [locations of gen
 
 Gamma rechecks the rewritten copies and compares the complete programs, including executable guards in default mode. The original programs still run unchanged. `normalizations` lists the rewrites. Structural equality alone establishes neither a reachable path nor a nonempty input type. See the [SQLite tests](../scripts/refine-normalization.test.mjs) for counterexamples involving shadowing, early evaluation and timer eligibility.
 
-For supported changed computations it replaces bodies only after generating [scalar obligations](src/refine/scalar.rs). These cover pure helpers, straight-line initial requests with a unit destination and no entry clock, and [selected caller handlers](src/refine/scalar/reactions.rs). Supported values include safe integers with simple refinements, Booleans and equality of string atoms. [Z3](../scripts/README.md#tools) must find a nonempty input domain and rule out both differing results and evaluation failure. The [driver](bin/refine.mjs) trusts the compiler, this translation and Z3. No theorem about the generated code is checked in Lean.
+For supported changed computations it replaces bodies only after generating [scalar obligations](src/refine/scalar.rs). These cover pure helpers, straight-line initial requests with a unit destination and no entry clock, and [selected caller and reply handlers](src/refine/scalar/reactions.rs). Supported values include safe integers with simple refinements, Booleans and equality of string atoms. [Z3](../scripts/README.md#tools) must find a nonempty input domain and rule out both differing results and evaluation failure. The [driver](bin/refine.mjs) trusts the compiler, this translation and Z3. No theorem about the generated code is checked in Lean.
 
 For one caller event, earlier tests can justify a changed argument, payload or later test. For example, after refusing a disputed count, posting the first count is equivalent to posting the second. A changed guard must agree wherever it is evaluated. Both sides must define each changed expression there, even if a later operation could fail. An unchanged earlier exception keeps later code out of the obligation. The common program is checked again, including any remaining uses of a removed helper.
 
-This [handler check](../scripts/refine-reactions.test.mjs) accepts scalar inputs and flat records for state and event payloads. It excludes tasks, imports, local ports and grouped cases. A branch reversal needs two direct payload-free destinations. The solver can consider saved values unreachable from a fresh start. For a model, `reference` identifies which version supplied the path. `bothDefined` covers the replaced expressions on that path. If the other program branches differently it may still fail before committing.
+This [handler check](../scripts/refine-reactions.test.mjs) accepts scalars, flat records and scalar payloads selected by matching a validated `Option` or `Result`. It can check a changed eager `let`. Where an unchanged guard falls outside the solver, both arms must pass on the full incoming domain. This solver pass excludes tasks, imports, local ports and grouped cases. A branch reversal proved by this solver needs two direct payload-free destinations. The solver can consider saved values unreachable from a fresh start. For a model, `reference` identifies which version supplied the path. `bothDefined` covers the replaced expressions on that path. If the other program branches differently it may still fail before committing.
+
+### Why can a helper overflow while a refactor still passes?
+
+The [subtitle service](../04-bench/auto-holdout/field/subtitle/app.gamma) accepts two cues when `shift >= -120 && shift <= 120`. Someone rewrites this as `shift * shift <= 14400`. Directly calling that helper with 100,000,000 fails because its square exceeds Gamma's safe integer range. Can this program ever do that?
+
+Both cue positions lie between zero and 86,400,000. The program computes their signed difference in either arrival order. Even the largest possible magnitude squares to 7,464,960,000,000,000, below the limit of 9,007,199,254,740,991. Gamma checks both calculations and their answers at each call. Only the checked calls are redirected to a private helper in the proof copies. Any remaining reference to the old name blocks that argument, including a call from a view or an executable guard.
+
+Run from the root after building the CLI, with Node 24 and Z3 available.
+
+```sh
+out="$(mktemp -d)"
+node 04-bench/auto-holdout/field/subtitle/prepare.mjs "$out/cases"
+compiler/bin/gamma refine "$out/cases/base.gamma" "$out/cases/s09.gamma" --out "$out/proof"
+for file in "$out/proof"/obligation-*.smt2; do z3 "$file"; done
+node --test 04-bench/automatic/refine-cases.test.mjs
+```
+
+Each lane gives `sat` then `unsat`. The first answer checks that inputs exist. The second rules out a different result or failed arithmetic. The [independent sensor controls](../04-bench/automatic/refine-cases.test.mjs) widen a bound and reproduce an overflow in the generated machine. They also try a second unbounded call and exclude the equality case at the threshold.
 
 `CHANGED` (exit 1) requires two different results reproduced by running the generated programs. A model for an internal helper alone is insufficient. Other code changes, unsupported operations, missing tools, timeouts and inconclusive queries yield `UNVERIFIED` (exit 2). Use `--json` or `--out NEW_DIR` to inspect counts, assumptions, hashes and any SMT queries. For broader changes look for a [sampled difference](#finding-a-behavior-change).
 

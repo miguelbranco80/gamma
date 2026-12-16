@@ -9,6 +9,7 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/target/release/gamma");
+const solver = { skip: spawnSync("z3", ["--version"]).status === 0 ? false : "Z3 required" };
 
 function program(t, source) {
   const dir = mkdtempSync(join(tmpdir(), "gamma-cases-"));
@@ -166,5 +167,110 @@ test("extracting a record predicate preserves argument order and all validators"
       .replace("wrong(p.item, book)", "wrong(p.item, book, " + arg + ")"));
     compare("unverified", before, after);
     await assert.rejects(lend(after), { name: error });
+  }
+});
+
+const gauge = `module Sample
+version 1
+type Height = Nat where self <= 1000000
+type Reading { level: Height, accepted: Bool }
+fn selected(r: Reading) -> Bool { r.accepted }
+fn near(change: Int) -> Bool { change >= -2 && change <= 2 }
+event { Cancel }
+external Sensor {
+  send readonly measure(timeout: Duration) -> Ready(Reading) | TimedOut lanes(red, blue)
+}
+states v1 { Active(Option<Height>) terminal Fine(Int) terminal Stop }
+machine Sample() uses Sensor {
+  init(start: Height) => {
+    send Sensor.measure.red(timeout: 2s)
+    enter Active(Some(start))
+  }
+  state Active(saved) {
+    on Cancel => enter Stop
+    on Sensor.measure.red::TimedOut => enter Stop
+    on Sensor.measure.red::Ready(r) => {
+      if selected(r) {
+        match saved {
+          None => enter Stop
+          Some(previous) => {
+            let change = r.level - previous
+            if near(change) { enter Fine(change) } else { enter Stop }
+          }
+        }
+      } else { enter Stop }
+    }
+  }
+}`;
+
+test("reply calculations use the selected match payload and check every eager argument", solver, t => {
+  const a = program(t, gauge);
+  const extracted = gauge.replace("event {", "fn delta(a: Height, b: Height) -> Int { a - b }\nevent {")
+    .replace("r.level - previous", "delta(r.level, previous)");
+  const b = program(t, extracted);
+  const proof = compare("proved", a, b);
+  assert.equal(proof.commonDigest, compare("proved", b, a).commonDigest);
+  assert.deepEqual(proof.obligations.map(o => o.label), ["Active on Sensor.measure.red::Ready"]);
+  const wrong = program(t, extracted.replace("a - b", "b - a"));
+  assert.equal(compare("unverified", a, wrong).obligations[0].bothDefined, true);
+  const trap = program(t, extracted.replace("b: Height)", "b: Height, discard: Int)")
+    .replace("delta(r.level, previous)", "delta(r.level, previous, 1 / previous)"));
+  assert.equal(compare("unverified", a, trap).obligations[0].bothDefined, false);
+});
+
+const squared = gauge.replace("change >= -2 && change <= 2", "change * change <= 4");
+
+async function readGauge(file) {
+  const { bindings: { sampleMachine: m, near } } = await compile(gamma, file);
+  return { near, read(start, level) {
+    const args = { start };
+    m.protocol.arguments(args);
+    const initial = m.init(args, () => 1, 0, {});
+    m.protocol.decision(1, initial);
+    const event = { kind: "Sensor.measure.red::Ready", payload: { level, accepted: true }, attemptId: 1 };
+    m.protocol.event(event);
+    const result = m.step(initial.nextState, event, assert.fail, 0, {});
+    m.protocol.decision(1, result);
+    return result.nextState;
+  } };
+}
+
+test("checked call sites can prove more than the full helper domain", solver, async t => {
+  const a = program(t, gauge), b = program(t, squared);
+  const proof = compare("proved", a, b);
+  assert.ok(proof.normalizations.includes("every use of near in its handler context"));
+  assert.deepEqual(proof.obligations.map(o => o.status), ["proved"]);
+  compare("proved", b, a);
+  const old = await readGauge(a), next = await readGauge(b);
+  assert.equal(old.near(100_000_000), false);
+  assert.throws(() => next.near(100_000_000), { name: "ArithmeticError" });
+  for (const start of [0, 2, 1_000_000]) {
+    for (const level of [0, 1, 2, 3, 4, 5, 999_998, 1_000_000]) {
+      assert.deepEqual(old.read(start, level), next.read(start, level));
+    }
+  }
+  const wrong = program(t, squared.replace("<= 4", "< 4"));
+  assert.equal(compare("unverified", a, wrong).obligations[0].bothDefined, true);
+  assert.notDeepEqual(old.read(0, 2), (await readGauge(wrong)).read(0, 2));
+  const wider = source => program(t, source.replace("1000000", "100000000"));
+  const x = wider(gauge), y = wider(squared);
+  const overflow = compare("unverified", x, y);
+  assert.equal(overflow.obligations[0].bothDefined, false);
+  assert.equal((await readGauge(x)).read(0, 100_000_000).tag, "Stop");
+  const wide = await readGauge(y);
+  assert.throws(() => wide.read(0, 100_000_000), { name: "ArithmeticError" });
+});
+
+test("a proof for one handler cannot erase a second use elsewhere", solver, t => {
+  for (const extra of [
+    source => source.replace("event { Cancel", "event { Manual(Int) Cancel")
+      .replace("on Cancel", "on Manual(n) => { if near(n) { enter Fine(n) } else { enter Stop } }\n    on Cancel"),
+    source => source.replace("send Sensor", "let unused = near(100000000) send Sensor"),
+    source => source + "\nview v1 -> Bool { Active => near(100000000) Fine | Stop => false }",
+    source => source + "\ncontract { enforce audit on Sensor.measure.red::Ready(r) => near(100000000) }",
+  ]) {
+    const a = program(t, extra(gauge)), b = program(t, extra(squared));
+    compare("unverified", a, b);
+    compare("unverified", b, a);
   }
 });

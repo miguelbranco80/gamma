@@ -385,3 +385,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 316. [Two cancellations in progress](2026-12-16-two-cancellations.md) pair each accepted write with its own missing reply, including both Payout cleanup operations.
 317. [When the field tests agree](2026-12-16-when-field-tests-agree.md) keep short circuits significant unless every reordered comparison is total.
 318. [Which clock timed out?](2026-12-16-clock-for-each-read.md) compare actual dispatch and two reply times with all permitted schedules in a small experiment.
+319. [Squaring a time difference](2026-12-16-squaring-a-time-difference.md) check each actual use of a changed helper and require separate arithmetic obligations for both reply orders.

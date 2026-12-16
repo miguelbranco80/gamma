@@ -1,6 +1,6 @@
-//! Replace scalar expressions inside corresponding caller handlers. For
+//! Replace scalar expressions inside corresponding event handlers. For
 //! each replacement require both sides to be defined and equal whenever
-//! its enclosing tests and unchanged eager lets reach it. Everything else,
+//! its enclosing tests and eager lets reach it. Everything else,
 //! including validators and effects, must still compile to the same code.
 use super::{fresh, Env, Kind, Query, Subject, Value};
 use crate::{
@@ -11,9 +11,9 @@ use crate::{
 use std::collections::BTreeSet;
 
 pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Common, Vec<String>)> {
-    // An extraction may add a helper on either side. Never overwrite a
-    // shared helper body. Rechecking must reject any remaining use of an
-    // extra helper, including from a view or a reattached enforcement rule.
+    // An extraction may add a helper on either side. Rechecking must
+    // reject any remaining use of a removed helper, including from a view
+    // or a reattached enforcement rule.
     let reverse = left.functions.len() > right.functions.len();
     let (a, b) = if reverse { (right, left) } else { (left, right) };
     for p in [a, b] {
@@ -24,23 +24,29 @@ pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Comm
             return None;
         }
     }
+    let mut reference = a.clone();
     let mut candidate = b.clone();
     let mut queries = vec![];
+    let mut specialized = BTreeSet::new();
     let states = &mut candidate.machine.as_mut()?.handlers;
-    for (s, t) in a.machine.as_ref()?.handlers.iter().zip(states) {
+    let copies = &mut reference.machine.as_mut()?.handlers;
+    for ((s, t), copy) in a.machine.as_ref()?.handlers.iter().zip(states).zip(copies) {
         if s.state_tag != t.state_tag || s.binding != t.binding {
             continue;
         }
-        for (old, new) in s.ons.iter().zip(&mut t.ons) {
+        for ((old, new), target) in s.ons.iter().zip(&mut t.ons).zip(&mut copy.ons) {
             let ([x], [y]) = (&old.patterns[..], &new.patterns[..]) else {
                 continue;
             };
             if x.event_key != y.event_key || x.binding != y.binding {
                 continue;
             }
-            let mut copy = new.body.clone();
-            if let Ok(query) = compare(a, b, s, x, &old.body, &mut copy, reverse) {
-                new.body = copy;
+            let mut before = old.body.clone();
+            let mut after = new.body.clone();
+            if let Ok((query, used)) = compare(a, b, s, x, &mut before, &mut after, reverse) {
+                target.body = before;
+                new.body = after;
+                specialized.extend(used);
                 queries.push(query);
             }
         }
@@ -51,34 +57,65 @@ pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Comm
     candidate
         .functions
         .retain(|f| a.functions.iter().any(|g| f.name == g.name));
-    let source = emitted(a).ok()?;
+    let mut rules = vec![];
+    // A context proof says nothing about the rest of a helper's declared
+    // domain. Keep the reference body under a fresh name. We redirected
+    // only calls included in the queries. An unvisited use of the original
+    // name must now fail rechecking, even outside these handlers.
+    for name in specialized {
+        let f = reference.functions.iter_mut().find(|f| f.name == name)?;
+        let g = candidate.functions.iter_mut().find(|f| f.name == name)?;
+        f.name = private(&name);
+        g.name = f.name.clone();
+        g.body = f.body.clone();
+        rules.push(format!("every use of {name} in its handler context"));
+    }
+    let source = emitted(&reference).ok()?;
     if emitted(&candidate).ok()? != source {
         return None;
     }
     let (left, right) = if reverse {
-        (candidate, a.clone())
+        (candidate, reference)
     } else {
-        (a.clone(), candidate)
+        (reference, candidate)
     };
     Some((
         Common {
             left,
             right,
             source,
-            rules: vec![],
+            rules,
         },
         queries,
     ))
 }
 
+// refine::input excludes this prefix from both generated programs. Task
+// frames and imported modules are outside this comparison.
+fn private(name: &str) -> String {
+    format!("gammaProofSlotCall{name}")
+}
+
 // Each projection is an independent input, even if two fields have the
 // same name or type. Only flatten validated, one-level record payloads.
 fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern) -> Check<Vec<FieldDecl>> {
-    let event = p
-        .events
-        .iter()
-        .find(|e| e.tag == pat.event_key)
-        .ok_or("Not a caller event")?;
+    let caller = p.events.iter().find(|e| e.tag == pat.event_key).map(|e| &e.payload);
+    let payload = caller
+        .or_else(|| {
+            for ext in &p.externals {
+                for op in &ext.ops {
+                    if let ExternalOp::Send { name, replies, .. } = op {
+                        for r in replies {
+                            if pat.event_key == format!("{}.{name}::{}", ext.name, r.tag) {
+                                return Some(&r.payload);
+                            }
+                        }
+                    }
+                }
+            }
+            None
+        })
+        .ok_or("Unsupported event")?;
     let source = p.state_versions[0]
         .states
         .iter()
@@ -87,12 +124,12 @@ fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern) -> Check<Vec<Fiel
     let mut fields = p.machine.as_ref().unwrap().params.clone();
     let mut names: BTreeSet<_> = fields.iter().map(|f| to_camel(&f.name)).collect();
     ensure(names.insert("now".into()), "Ambiguous handler clock")?;
-    for (binding, payload) in [(&state.binding, &source.payload), (&pat.binding, &event.payload)] {
+    for (binding, payload) in [(&state.binding, &source.payload), (&pat.binding, payload)] {
         let Some(name) = binding else { continue };
         ensure(names.insert(to_camel(name)), "Shadowed handler input")?;
         let members = match payload {
             VariantPayload::Fields(fs) => fs,
-            VariantPayload::Single(ty) if ty.args.is_empty() => {
+            VariantPayload::Single(ty) => {
                 let Some(fs) = p.types.iter().find_map(|t| match t {
                     TypeDecl::Record { name, fields, .. } if *name == ty.name => Some(fields),
                     _ => None,
@@ -123,34 +160,44 @@ fn compare(
     b: &Program,
     state: &StateBlock,
     event: &EventPattern,
-    old: &Block,
+    old: &mut Block,
     new: &mut Block,
     reverse: bool,
-) -> Check<String> {
+) -> Check<(String, BTreeSet<String>)> {
     let mut q = Query::default();
-    let env = q.parameters(a, b, &inputs(a, state, event)?, &inputs(b, state, event)?, true)?;
+    // A variant itself is never a scalar. Introduce a fresh input for
+    // its validated payload only inside the selected match arm.
+    let split = |fields: Vec<FieldDecl>| fields.into_iter().partition::<Vec<_>, _>(|f| f.ty.args.is_empty());
+    let (xs, variants) = split(inputs(a, state, event)?);
+    let (ys, _) = split(inputs(b, state, event)?);
+    let env = q.parameters(a, b, &xs, &ys, true)?;
     let mut proof = Proof {
         a,
         b,
         q,
+        variants,
+        specialized: BTreeSet::new(),
         left: vec![],
         right: vec![],
     };
     proof.block(env, "true".into(), old, new)?;
     ensure(!proof.left.is_empty(), "No replaced handler expressions")?;
     let label = format!("{} on {}", state.state_tag, event.event_key);
-    proof.q.finish(
+    let query = proof.q.finish(
         Subject::Reaction { label: &label, reverse },
         vec![],
         &proof.left,
         &proof.right,
-    )
+    )?;
+    Ok((query, proof.specialized))
 }
 
 struct Proof<'a> {
     a: &'a Program,
     b: &'a Program,
     q: Query,
+    variants: Vec<FieldDecl>,
+    specialized: BTreeSet<String>,
     left: Vec<Value>,
     right: Vec<Value>,
 }
@@ -180,7 +227,42 @@ fn destination(block: &Block) -> Option<(&str, bool)> {
     }
 }
 
-impl Proof<'_> {
+impl<'a> Proof<'a> {
+    fn fresh(&self, env: &Env, name: &str) -> Check<()> {
+        ensure(
+            fresh(env, name) && !self.variants.iter().any(|f| f.name.split('.').next() == Some(name)),
+            "Shadowed handler binding",
+        )
+    }
+
+    fn payload(&mut self, env: &mut Env, expr: &Expr, tag: &str, name: &str) -> Check<()> {
+        self.fresh(env, name)?;
+        let path = match expr {
+            Expr::Ident { name, .. } => name.clone(),
+            Expr::Field { base, field, .. } => {
+                let Expr::Ident { name, .. } = &**base else {
+                    return Err("Computed variant".into());
+                };
+                format!("{name}.{field}")
+            }
+            _ => return Err("Computed variant".into()),
+        };
+        let f = self.variants.iter().find(|v| v.name == path).ok_or("Unknown variant")?;
+        let ty = match (f.ty.name.as_str(), f.ty.args.as_slice(), tag) {
+            ("Option", [some], "Some") => some,
+            ("Result", [ok, _], "Ok") => ok,
+            ("Result", [_, err], "Err") => err,
+            _ => return Err("Unsupported payload".into()),
+        };
+        let input = [FieldDecl {
+            name: name.to_owned(),
+            ty: ty.clone(),
+            line: f.line,
+        }];
+        env.extend(self.q.parameters(self.a, self.b, &input, &input, false)?);
+        Ok(())
+    }
+
     fn require(&mut self, path: &str, x: Value, y: Value) {
         // Equal dummy outputs off the path, with no definedness obligations.
         let on_path = |v: Value| {
@@ -195,19 +277,43 @@ impl Proof<'_> {
         self.right.push(on_path(y));
     }
 
-    fn value(&mut self, env: &Env, path: &str, x: &Expr, y: &mut Expr) -> Check<()> {
-        if !same(x, y) {
+    // Equal call syntax need not mean equal computation. For a changed
+    // direct callee evaluate both original bodies, including argument
+    // validation, eager lets, every intermediate and the result check.
+    fn changed_call(&self, x: &Expr) -> bool {
+        let Expr::Call {
+            module: None, callee, ..
+        } = x
+        else {
+            return false;
+        };
+        let find = |p: &'a Program| p.functions.iter().find(|f| f.name == *callee);
+        matches!((find(self.a), find(self.b)), (Some(f), Some(g)) if !same(&f.body, &g.body))
+    }
+
+    fn replace(&mut self, x: &mut Expr, y: &mut Expr) {
+        if self.changed_call(x) {
+            if let Expr::Call { callee, .. } = x {
+                self.specialized.insert(callee.clone());
+                *callee = private(callee);
+            }
+        }
+        *y = x.clone();
+    }
+
+    fn value(&mut self, env: &Env, path: &str, x: &mut Expr, y: &mut Expr) -> Check<()> {
+        if !same(x, y) || self.changed_call(x) {
             let old = self.q.expr(self.a, env, x, 0)?;
             let new = self.q.expr(self.b, env, y, 0)?;
             self.require(path, old, new);
-            *y = x.clone();
+            self.replace(x, y);
         }
         Ok(())
     }
 
-    fn block(&mut self, mut env: Env, mut path: String, a: &Block, b: &mut Block) -> Check<()> {
+    fn block(&mut self, mut env: Env, mut path: String, a: &mut Block, b: &mut Block) -> Check<()> {
         ensure(a.stmts.len() == b.stmts.len(), "Changed instruction count")?;
-        for (x, y) in a.stmts.iter().zip(&mut b.stmts) {
+        for (x, y) in a.stmts.iter_mut().zip(&mut b.stmts) {
             match (x, y) {
                 (
                     Stmt::Let {
@@ -223,9 +329,10 @@ impl Proof<'_> {
                         ..
                     },
                 ) => {
-                    ensure(name == other && same(value, rhs), "Changed eager binding")?;
-                    ensure(fresh(&env, name), "Shadowed handler binding")?;
+                    ensure(name == other, "Changed binding name")?;
+                    self.fresh(&env, name)?;
                     let v = self.q.expr(self.a, &env, value, 0)?;
+                    self.value(&env, &path, value, rhs)?;
                     path = self.q.bind(Kind::Boolean, format!("(and {path} {})", v.ok));
                     env.insert(name.clone(), v);
                 }
@@ -239,7 +346,7 @@ impl Proof<'_> {
                 )
                 | (Stmt::Emit { args: xs, .. }, Stmt::Emit { args: ys, .. }) => {
                     ensure(xs.len() == ys.len(), "Changed command arity")?;
-                    for ((label, x), (other, y)) in xs.iter().zip(ys) {
+                    for ((label, x), (other, y)) in xs.iter_mut().zip(ys) {
                         ensure(label == other, "Changed command label")?;
                         self.value(&env, &path, x, y)?;
                     }
@@ -247,7 +354,7 @@ impl Proof<'_> {
                 _ => return Err("Unsupported handler instruction".into()),
             }
         }
-        match (&a.tail, &mut b.tail) {
+        match (&mut a.tail, &mut b.tail) {
             (
                 Transition::If {
                     cond: x,
@@ -262,11 +369,20 @@ impl Proof<'_> {
                     ..
                 },
             ) => {
-                let test = self.q.expr(self.a, &env, x, 0)?;
-                ensure(test.kind == Kind::Boolean, "Non-Boolean handler test")?;
                 let swapped = matches!((destination(yes), destination(no)), (Some(i), Some(j))
                     if i != j && destination(first) == Some(j) && destination(second) == Some(i));
-                if swapped || !same(x, y) {
+                let test = match self.q.expr(self.a, &env, x, 0) {
+                    Ok(v) => v,
+                    Err(_) if !swapped && same(x, y) => {
+                        // An unchanged non-scalar guard gives no assumption.
+                        // Check each arm on the entire incoming domain.
+                        self.block(env.clone(), path.clone(), yes, first)?;
+                        return self.block(env, path, no, second);
+                    }
+                    Err(e) => return Err(e),
+                };
+                ensure(test.kind == Kind::Boolean, "Non-Boolean handler test")?;
+                if swapped || !same(x, y) || self.changed_call(x) {
                     let mut next = self.q.expr(self.b, &env, y, 0)?;
                     ensure(next.kind == Kind::Boolean, "Non-Boolean handler test")?;
                     if swapped {
@@ -274,7 +390,7 @@ impl Proof<'_> {
                         next.term = format!("(not {})", next.term);
                     }
                     self.require(&path, test.clone(), next);
-                    *y = x.clone();
+                    self.replace(x, y);
                 }
                 // Once the tests agree, both continuations use the same facts.
                 let taken = self
@@ -285,6 +401,25 @@ impl Proof<'_> {
                     .bind(Kind::Boolean, format!("(and {path} {} (not {}))", test.ok, test.term));
                 self.block(env.clone(), taken, yes, first)?;
                 self.block(env, skipped, no, second)
+            }
+            (
+                Transition::Match {
+                    scrutinee: x, arms: xs, ..
+                },
+                Transition::Match {
+                    scrutinee: y, arms: ys, ..
+                },
+            ) => {
+                ensure(same(x, y) && xs.len() == ys.len(), "Changed match")?;
+                for (u, v) in xs.iter_mut().zip(ys) {
+                    ensure(u.tag == v.tag && u.binding == v.binding, "Changed match arm")?;
+                    let mut inner = env.clone();
+                    if let Some(name) = &u.binding {
+                        self.payload(&mut inner, x, &u.tag, name)?;
+                    }
+                    self.block(inner, path.clone(), &mut u.block, &mut v.block)?;
+                }
+                Ok(())
             }
             (Transition::Enter { payload: x, .. }, Transition::Enter { payload: y, .. })
             | (Transition::Stay { payload: x, .. }, Transition::Stay { payload: y, .. }) => {
