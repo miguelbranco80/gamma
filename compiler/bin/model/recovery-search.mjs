@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json, methodOf, requireThat } from "./load.mjs";
 import { inputs, load, session } from "./recovery.mjs";
+import { dispatchSummary } from "./recovery-dispatch.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8 };
 
@@ -12,7 +13,7 @@ export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recov
 // particular we merge paths differing in attempt IDs or repeat counts.
 function frame({ state, local, work, timers, buffered, writes, nowMs }) {
   return JSON.stringify([state, local?.map(c => [c.subject, c.writer?.state, c.answer]),
-    work.map(w => [w.instanceId, w.status, w.kind, w.payload, w.safeUntilMs]),
+    work.map(w => [w.instanceId, w.status, w.kind, w.payload, w.readonly, w.timeoutMs, w.safeUntilMs]),
     timers.map(t => [t.instanceId, t.name, t.dueAtMs]), buffered, writes.map(w => [w.kind, w.payload]), nowMs]);
 }
 
@@ -218,4 +219,5 @@ export async function experiment(compiler, file, report, peerFile) {
     }
   }
   report.programRepeats = [...examples.values()];
+  report.dispatchMetadata = dispatchSummary(report.cases);
 }

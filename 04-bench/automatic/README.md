@@ -543,6 +543,16 @@ Fifteen of 22 entry points had applicable rules. All 23,636 comparisons agreed. 
 
 The [controls](outgoing-recovery.test.mjs) change cents during persistence, the ID delivered after reboot and cents at a simulated recipient. Each contradicts an inferred equation while the ordinary recovery run succeeds. Editing the source to add a cent changes the equation itself. All observations then agree. Compare to the previous release or check a requirement to judge the extra cent.
 
+### Which deadline survived the crash?
+
+Run `node --test 04-bench/automatic/recovery-dispatch.test.mjs`. A request with a one-second timeout and an absolute cutoff at 5,000 ms is reclaimed under a new generation with those exact settings. A later decision after backoff issues a new request with a two-second timeout and a cutoff at 10,010 ms.
+
+The [probe](../../compiler/bin/model/recovery-dispatch.mjs) copies the generated decision's values before handing them to the store. It joins each command to a committed step, then checks every outbox row, including cancelled and settled attempts, and each simulated adapter call. The child records this evidence before it dies. Reopening the same wrong value would pass a database fingerprint comparison alone. A caller and its worker can both use attempt number one. Their instance IDs keep them apart.
+
+In the [corpus run](exercises.mjs), 18 of 22 entries exercised this check. Two used dispatch cutoffs. They covered 59 routes when summed across entries, including shared participants more than once. The 256 kills become 221 after counting identical task and worker configurations once.
+
+[The controls](recovery-dispatch.test.mjs) include a two-day extension in SQLite, changing only a reclaimed read at the adapter, changing the checkpoint evidence alone and making an expiry decision one millisecond too late at the boundary. Each failed. Changing the timeout in the Gamma program itself works when the whole path agrees. This measures agreement with the initial decision. It says nothing about the right value, real time at the recipient or a production upgrade.
+
 ### A truthful missing receipt
 
 Run `node --test 04-bench/automatic/delayed-write.test.mjs` or `compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover`. The [scheduler](../../compiler/bin/model/delayed-write.mjs) keeps a single interrupted command in transit through restart. It delivers that original exactly once after a read of the same service and a later stop. A new write can get there before the first. The old results before the delivery remain in `outcome.writes`.

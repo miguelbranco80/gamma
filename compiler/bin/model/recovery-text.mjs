@@ -48,10 +48,18 @@ function printRepeated(report, limit = Infinity) {
   if (more > 0) console.log("   ", more, more === 1 ? "more method in --json" : "more methods in --json");
 }
 
+function printDispatch(r) {
+  if (r?.status !== "sampled") return;
+  const routes = n => n + (n === 1 ? " route" : " routes");
+  console.log("  Timeout and cutoff settings matched generated commands in SQLite on", routes(r.outbox.length),
+    "and at simulated adapters on", routes(r.adapter.length) + ".");
+}
+
 export function describeRecovery(report) {
   const { cases, crashes, redeliveries, programRepeats } = report;
   console.log(" ", crashes, "process kills. Durable rows matched after every restart.",
     redeliveries, "duplicate or stale deliveries ignored.");
+  printDispatch(report.dispatchMetadata);
   const cuts = name => cases.filter(c => c.cut === name);
   if (report.local) {
     const { task, writer, operation, selection } = report.local;
@@ -115,6 +123,7 @@ export function recoverySummary(p, followedByRead = []) {
   }
   const clip = s => s.length > 135 ? s.slice(0, 134) + "…" : s;
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
+  printDispatch(p.dispatchMetadata);
   if (p.programRepeats.length) {
     const where = p.programRepeats.length > 2 ? " in --json" : "";
     console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") +

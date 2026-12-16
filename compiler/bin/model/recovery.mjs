@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
 import { holdOriginal } from "./delayed-write.mjs";
+import { dispatchAudit } from "./recovery-dispatch.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { alternatives, inspect } from "./value-probe.mjs";
 import { accepts, distinct, examples, hints } from "./sample-values.mjs";
@@ -103,6 +104,9 @@ const tables = ["envelopes", "machine_owners", "consumed_events", "outbox", "tim
 const id = "sample";
 
 export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
+  let now = restart?.now ?? 0;
+  const metadata = dispatchAudit(restart, id, () => now);
+  p = { ...metadata.observe(p), writer: p.writer && metadata.observe(p.writer) };
   const { machine } = p;
   const program = instanceId => instanceId === id ? p : p.writer;
   const scope = instanceId => p.writer ? { instanceId, machine: program(instanceId).machine.name } : {};
@@ -113,16 +117,17 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   const trace = [], checks = [];
   const last = new Map([[id, restart?.saved.state.tag]]);
   for (const row of restart?.saved.local ?? []) if (row.batch) last.set(row.batch, row.writer.state.tag);
-  let now = restart?.now ?? 0;
   let stale = restart?.claim && restart.redeliver[0];
   let round;
   const store = new SqliteGammaStore({
     dbPath: dbPath("gamma"), bootId: restart ? "second" : "first", nowMs: () => now,
-    onTrace({ eventKind, phase, stateTag, deferred, instanceId }) {
+    onTraceError: metadata.failed,
+    onTrace({ eventKind, phase, stateTag, deferred, instanceId, nowMs }) {
       const { machine } = program(instanceId);
       const source = machine.source.states[last.get(instanceId)];
       const line = phase === "Init" ? machine.source.init : source?.on[eventKind] ?? source?.line;
       const step = { ...scope(instanceId), atMs: now, event: eventKind, line, state: stateTag, deferred, phase };
+      metadata.committed(machine, instanceId, nowMs, step);
       const call = round?.calls.find(c => !c.seen && c.event.kind === eventKind);
       if (call) {
         call.seen = true;
@@ -148,7 +153,8 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   const effects = {
     execEmit(cmd) { trace.push({ emit: cmd.kind, payload: cmd.payload }); },
     async execSend(claim) {
-      const { instanceId, kind, payload, attemptId, claimGen, readonly } = claim;
+      metadata.check(db, claim);
+      const { instanceId, kind, payload, attemptId, claimGen, readonly, timeoutMs, safeUntilMs } = claim;
       // Between reclaim and the new reply, an old read still has the
       // correct attempt ID. Only its generation is stale.
       if (stale && instanceId === restart.claim.instanceId && attemptId === stale.attemptId) {
@@ -168,7 +174,8 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       hit?.(readonly ? "read-in-flight" : "before-write", at);
       held?.observe(claim, reply, trace.length);
       const repeat = !readonly && peer.accept(claim);
-      const sent = { ...scope(instanceId), atMs: now, send: kind, payload, attemptId, claimGen, readonly, repeat };
+      const sent = { ...scope(instanceId), atMs: now, send: kind, payload, attemptId, claimGen, readonly,
+        timeoutMs, safeUntilMs, repeat };
       trace.push(sent);
       if (!readonly) hit?.("after-write", at);
       sent.reply = reply;
@@ -189,12 +196,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     return hash(JSON.stringify([machineDigest(), peer.records()]));
   }
   function saved() {
+    metadata.check(db);
     const { state, version } = runner.getState(id);
     const views = Object.fromEntries(Object.entries(p.views).map(([k, fn]) => [k, fn(state)]));
     const work = db.prepare(`SELECT instance_id, kind, attempt_id AS attemptId, claim_gen AS claimGen, status,
-      safe_until_ms AS safeUntilMs, payload_json AS payload FROM outbox
+      readonly, timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs, payload_json AS payload FROM outbox
       WHERE status IN ('Pending','Dispatched') ORDER BY instance_id, attempt_id`)
-      .all().map(({ instance_id, ...r }) => ({ ...scope(instance_id), ...r, payload: JSON.parse(r.payload) }));
+      .all().map(({ instance_id, ...r }) => ({ ...scope(instance_id), ...r, readonly: !!r.readonly, payload: JSON.parse(r.payload) }));
     const timers = [...last.keys()].flatMap(key =>
       store.findDueTimers(key, Number.MAX_SAFE_INTEGER).map(t => ({ ...scope(key), ...t })));
     return { state, version, views, local: local?.snapshot(state), work, nowMs: now, timers,
@@ -221,6 +229,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       return;
     }
     requireThat(restart.fingerprint === fingerprint(), "Binding changed the saved local calls");
+    metadata.check(db, restart.claim);
     if (restart.cut === "before-assignment") {
       assign();
       return machineDigest();
@@ -346,7 +355,9 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
 
   function snapshot() { return { saved: saved(), machineDigest: machineDigest(), fingerprint: fingerprint(), now, trace }; }
   return {
-    start, actions, apply, snapshot, saved, checks, trace, held,
+    start(args) { const digest = start(args); metadata.check(db); return digest; },
+    async apply(action) { const variants = await apply(action); metadata.check(db); return variants; },
+    actions, snapshot, saved, checks, trace, held,
     // Independent control on a disposable branch. Never give the program
     // credit or blame for a copy made by the transport.
     transportCopy() {

@@ -223,9 +223,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Host Integration & Runtime (`runtime/`)
 
-- [x] **A cancelled command can still start in the same pump.** An [already expired read](04-bench/automatic/recovery.test.mjs) entered `Stopped` and cancelled the write, but the runner called the write adapter next. Rechecking each dispatched claim immediately before handoff skips cancelled or replaced siblings. This cannot recall earlier calls.
+- [x] **A cancelled command can still start in the same pump.** (`370a8c0`) An [already expired read](04-bench/automatic/recovery.test.mjs) entered `Stopped` and cancelled the write, but the runner called the write adapter next. Rechecking each dispatched claim immediately before handoff skips cancelled or replaced siblings. This cannot recall earlier calls.
 - [x] **Missing dispatch cutoff (`ed452e0`).** The [protocol](runtime/src/protocol.ts) now checks the presence of a cutoff as well as its type. Invalid rows block the entire claim group.
-- [ ] **Changed but well-typed dispatch metadata.** Extending a queued cutoff by two days permitted a second debit. [The offline comparison](04-bench/delivery-audit/README.md) catches this at the checkpoint before dispatch. A general production solution needs an independent, durable source of the intended values, including on live upgrades.
+- [ ] **Changed but well-typed dispatch metadata.** Extending a queued cutoff by two days permitted a second debit. [The offline comparison](04-bench/delivery-audit/README.md) catches this at the checkpoint before dispatch. The [restart tests](04-bench/automatic/recovery-dispatch.test.mjs) now compare the decision's own settings against saved and delivered ones. A production store still needs independent, durable evidence of the intended values, including on live upgrades.
 
 - [x] **A failed ticket query can discard earlier work (`3f41b8b`).** [Mixed-error tests](runtime/tests/service.test.ts) check that a poll reports both failures, continues with other tickets and retries the failed query. A manual step waits for its started work.
 - [x] **The managed client can leave work unscheduled (`3f3992b`).** [Three live-worker cases](04-bench/exp7-pi/driver/README.md#current-results) now progress after a claim, a thrown adapter and a single reply in a parallel round.

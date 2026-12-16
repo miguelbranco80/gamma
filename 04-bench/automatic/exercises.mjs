@@ -31,7 +31,11 @@ for (const { file, sha256 } of corpus(out).filter(e => e.executable)) {
   assert.equal(proof.outgoing.status, "analyzed", proof.outgoing.error);
   const audit = recoveryEquations(proof, rec);
   if (audit) assert.ok(["sampled","unobserved"].includes(audit.status), file + " " + JSON.stringify(audit));
-  const row = { file, sha256, audit, compare: cmp.status, recover: rec.status, steps: cmp.explored?.steps,
+  if (rec.status === "sampled") {
+    assert.ok(["sampled","unobserved"].includes(rec.dispatchMetadata?.status), file);
+    assert.ok(rec.dispatchMetadata.adapter.every(name => rec.dispatchMetadata.outbox.includes(name)), file);
+  }
+  const row = { file, sha256, audit, dispatch:rec.dispatchMetadata, compare: cmp.status, recover: rec.status, steps: cmp.explored?.steps,
     crashes: rec.crashes, replays: rec.redeliveries, gaps: rec.gaps, repeats: rec.programRepeats?.map(w => w.operation),
     comparisonError: cmp.error, recoveryError: rec.message };
   console.log(file, row.compare, row.recover, row.crashes ?? row.recoveryError);
@@ -54,6 +58,10 @@ for (const kind of ["outbox", "local", "adapter", "recipient"]) {
   const n = phase => audits.reduce((s,a) => s + a.observations[kind][phase], 0);
   console.log(kind, n("before"), "before restart,", n("after"), "after");
 }
+const observed = rows.filter(r => r.dispatch?.status === "sampled");
+console.log("programs with dispatch observations", observed.length,
+  "including cutoffs", observed.filter(r => r.dispatch.withCutoff.length).length,
+  "routes summed across entries", observed.reduce((n,r) => n + r.dispatch.outbox.length,0));
 console.log("programs with repeated writes", rows.filter(r => r.repeats?.length).length);
 const unique = [...configurations.values()].map(c => c.row);
 console.log("distinct configurations", unique.length);
