@@ -695,8 +695,9 @@ impl Parser {
             } else { None };
             self.expect(TokKind::FatArrow)?;
             let value = self.parse_expr()?;
+            let grouped = tags.len() > 1;
             for (tag, line) in tags {
-                arms.push(ViewArm { tag, binding: binding.clone(), value: value.clone(), line });
+                arms.push(ViewArm { grouped, tag, binding: binding.clone(), value: value.clone(), line });
             }
             self.eat(TokKind::Comma);
         }

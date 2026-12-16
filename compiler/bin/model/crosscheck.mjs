@@ -10,6 +10,7 @@ import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
 import { ticketAnswers } from "./ticket-answers.mjs";
+import { matchingExamples } from "./matching-examples.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
@@ -199,7 +200,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     if (!step.frame) { e.invalid++; return { blocked: true }; }
     const result = match(g, vertices, step, matched, audit, requests, prefix, e);
     if (result.miss) return { change: result.miss };
-    if (step.commands.length) exchanges?.observe(step, prefix);
+    if (step.commands.length || step.observation.done || step.received) exchanges?.observe(step, prefix);
     e.starts += Number(!frame);
     e.decisions += step.path.length;
     e.depth = Math.max(e.depth, trace.length);
@@ -294,11 +295,16 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       result.requests.counts = check.counts;
       return result;
     };
+    const matches = matchingExamples(input.report);
     const collect = { observe(step, prefix) {
-      exchanges?.observe(step, prefix);
-      joins?.observe(step, prefix);
+      if (step.commands.length) {
+        exchanges?.observe(step, prefix);
+        joins?.observe(step, prefix);
+      }
+      matches?.observe(step, prefix);
     } };
     report.status = await search(compiler, file, g, report, bounds, audit, collect, induction);
+    if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
     if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);
     if (report.status === "sampled" && exchanges) {
       report.authorityPairs = await exchanges.replay(compiler, file, report.program.digest, bounds);

@@ -128,7 +128,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Can CI insist on a real example?** (`800a4c1`) [One named witness](04-bench/automatic/witness-replay/required.test.mjs) can require committed observations. A contradiction with a source exclusion blocks even an ordinary check.
 - [x] **An example listed a proposed timer ID.** (`08f0850`) [Stored deliveries](scripts/witness-evidence.test.mjs) now have to match the example script. Six old deliveries referred to position one instead of the timer that actually fired.
 - [ ] **Is every model example executable?** A joined string [selects an answer](04-bench/automatic/witness-replay/probe.test.mjs) the sampler misses. More than one local answer and explicit model clock steps remain outside this driver.
-- [x] **Order differences hiding behind a data test.** The [two 60,000 ms cases](04-bench/automatic/timing/README.md) now have two orders reproduced with the same answers.
+- [x] **Order differences hiding behind a data test.** (`ace9756`) The [two 60,000 ms cases](04-bench/automatic/timing/README.md) now have two orders reproduced with the same answers.
+- [x] **Two identical readings or answers.** [Matched examples](04-bench/automatic/matching-examples.test.mjs) show identical concurrent request bodies or two separately authored outcomes that look the same. They prompt review without asserting intent.
 - [ ] **Order differences after later inputs.** [Source-guided reply checks](04-bench/automatic/order-replies.test.mjs) reproduce both [timing edits](04-bench/automatic/timing/README.md) missed by 32 sampled pairs. The equality proof covers selected launch replies only. Later states, timeouts, intervening work and differences hidden until another input remain open.
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 

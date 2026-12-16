@@ -1,4 +1,5 @@
 import { printTicketQuestions } from "./ticket-answers.mjs";
+import { printMatchingExamples } from "./matching-examples.mjs";
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
 import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
@@ -466,6 +467,7 @@ function printSamples(r, e, failures) {
 
 function candidateExamples(e, both) {
   printTicketQuestions(e.currentExecutions, e.ticketRecovery);
+  printMatchingExamples(e.currentExecutions,value);
   const pairs = e.currentExecutions?.authorityPairs;
   if (both) {
     const counts = [

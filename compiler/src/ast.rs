@@ -249,6 +249,8 @@ pub struct ViewDecl {
 
 #[derive(Debug, Clone)]
 pub struct ViewArm {
+    /// Several state tags can share one authored answer.
+    pub grouped: bool,
     pub tag: String,
     pub binding: Option<String>,
     pub value: Expr,

@@ -57,6 +57,8 @@ We reversed the order. The write was already in the adapter before the expiry. B
 
 ### Do simultaneous events give different answers?
 
+See also [two ways to lose a distinction](timing/README.md#two-questions-now-visible-in-ordinary-review). A lane can ask for the same reading as its sibling. Two different endings can give the caller the same card. Review prints these as questions with committed examples.
+
 Run `node --test 04-bench/automatic/orders.test.mjs` and `compiler/bin/gamma review 04-bench/exp7-pi/driver/deadline.gamma`. The 30 ms alarm competes with an in-flight reply. One order gives `Received`, the other `Expired`. In [the checklist](../auto-holdout/checklist.gamma), one positive and one negative answer give `Blocked` in either order. Accepting the first positive answer changes that.
 
 The [sampler](../../compiler/bin/model/order-samples.mjs) proposes a prefix and a pair of replies, or a timer and a caller or reply. A [real runner](../../compiler/bin/model/scripted-run.mjs) holds simultaneous claims until the chosen answers arrive. Two fresh runs use identical inputs and simulated clocks. A cancelled timer cannot stand in for its replacement. A late answer to a retired claim cannot finish the new attempt. The comparison covers the immediate public views, results, outstanding requests and emissions. It may expose a temporary difference, such as a cancellation still pending in payout.
@@ -674,7 +676,7 @@ The [compiler](../../compiler/src/refine/scalar/induction/variants.rs) represent
 
 The [controls](variants.test.mjs) cover a shadowed binding, an impossible payload type, nested data, one tag on every entry and a changed branch. The paired search and arithmetic tests reconstruct the selected constructors on the wire. They prefer numbers within a million of zero when possible and retain the full safe-integer range. A fault whose only input is the maximum safe integer still has to reproduce in SQLite.
 
-On 22 stripped programs these changes took the number of proved handler conditions from 22 to 66. Following [deeper records](evaluation-records.test.mjs) gave 68. The independent execution audit checked 14,529 individual conditions, up from 1,938 on the same sample. Some computed matches and deep or large records still lose information. Unknown match arms must remain possible.
+On 22 stripped programs these changes took the number of proved handler conditions from 22 to 66. Following [deeper records](evaluation-records.test.mjs) gave 68. Following a [successful helper result](evaluation-projections.test.mjs) added two more. The independent execution audit checked 14,637 individual conditions, up from 1,938 on the same sample. Some computed matches and deep or large records still lose information. Unknown match arms must remain possible.
 
 ### What if the match is inside a calculation?
 
@@ -698,7 +700,7 @@ Expect `sat`, `unsat` and `unsat`. In [payout v2](../exp4-payments/payout-v2.gam
 
 The [inference pass](../../compiler/bin/model/outgoing-facts.mjs) checks every occurrence of an operation, including simultaneous sends and sends inside conditional borrows. It can prove a relation restricted to one state and event. An operation-wide claim must hold wherever the operation is queued. Untranslated fields stay unknown. The results apply to successful decisions, and mathematical sums need not fit in a machine integer. Check `currentInduction.outgoing.contexts` for missing field expressions and `stats.truncated` for search limits.
 
-Across 22 stripped programs we found 232 equations in 16 programs, counting separately by scope. Of 130 handler and operation combinations, four had at least one missing scalar term. An [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 156,784 actual field values or equations without a mismatch. In a separate test an altered SQLite row produced a different net at dispatch. The request proof covers what the program queued. An authorization service and a bank could still interpret that order differently.
+Across 22 stripped programs we found 235 equations in 16 programs, counting separately by scope. Of 130 handler and operation combinations, four had at least one missing scalar term. An [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 156,962 actual field values or equations without a mismatch. In a separate test an altered SQLite row produced a different net at dispatch. The request proof covers what the program queued. An authorization service and a bank could still interpret that order differently.
 
 Run `node --test 04-bench/automatic/evaluation-records.test.mjs`. In the [payment Writer](../exp4-payments/writer.gamma), reaching `Complete` from `Storage.watch::Confirmed` requires the saved head's payment operation and posting in the answer, with no tail. A test substitutes the payee for the operation and compares 12 compiled decisions independently. The proof follows plain records and optional payloads up to depth four, with a limit of 64 scalar coordinates. A deeper arithmetic check can remain unsupported. A helper constructing a known named variant also checks the active argument and its refinement. It can still lose the chosen tag on a later match.
 

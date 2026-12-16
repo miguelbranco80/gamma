@@ -37,6 +37,15 @@ In the first trial all eleven versions typechecked. The original and an equivale
 
 Only the first two failed the single-review command. The other findings varied in how much knowledge of the intended behavior a human reader needed.
 
+## Two questions now visible in ordinary review
+
+Run `node --test 04-bench/automatic/matching-examples.test.mjs` from the Gamma checkout. Two edits that previously produced identical review text now give [concrete examples](../../../compiler/bin/model/matching-examples.mjs). Both still pass the command.
+
+* **Should both lanes send the same input?** In one SQLite run both TimerDesk reads were in flight with `{"heat":"heat-1","lane":1}`. Both simulated replies reached handlers. A conventional first-success-wins race stays quiet. The check needs distinct named lanes issued together with a nonempty body. A sample with differing bodies on that pair suppresses the question.
+* **Should callers distinguish First and Second?** Keeping the order and swapping the two readings, 100 and 1, gave different saved results with identical cards. Both showed Lane 2 by 99 ms. The same handler also produced a Tie card. This question requires a different literal text on a third outcome, equal complete answers across all public views on the first two, and separately authored arms. Grouping states as `A | B => ...` already expresses an intentional shared answer.
+
+Look under `evidence.currentExecutions.matchingExamples` in `review --json`. These are bounded examples from generated inputs, fresh SQLite and executable guards. The first sample of each kind is printed. Neither question determines intent. Seeing neither is inconclusive.
+
 ## Two follow-ups
 
 A 60,000 ms error on just one arrival order went unnoticed in 32 sampled order comparisons. Requiring a particular sum of both readings hid a second instance. Two-file review found both. Playback reproduced each with 100 ms and 60,100 ms. These examples show a limit of sample selection.

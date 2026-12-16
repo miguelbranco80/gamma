@@ -158,7 +158,14 @@ impl Projection {
             .collect();
         let observed = if m.views.automatic {
             let slot = m.views.slot.as_ref().map_or_else(|| "null".to_owned(), |name| string(name));
-            format!(r#","viewSlot":{slot},"viewCopies":{}"#, view_copies::read(p))
+            // A grouped arm already explicitly chooses a shared answer.
+            // Keep separate arms distinct even when printed on one line.
+            let arms = map(p.views.iter().map(|v| {
+                let rows = map(v.arms.iter().filter(|a| !a.grouped)
+                    .map(|a| format!("{}:{}", string(&a.tag), a.line)));
+                format!("{}:{rows}", string(&v.name))
+            }));
+            format!(r#","viewSlot":{slot},"viewCopies":{},"separateArms":{arms}"#, view_copies::read(p))
         } else { String::new() };
         let data = format!(
             r#"{{"views":{table}{observed},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
