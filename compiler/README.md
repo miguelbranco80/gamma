@@ -813,7 +813,7 @@ The [tests](../04-bench/reply-flags.test.mjs) compare the public answer with a r
 
 ### Recognizing a finished ticket
 
-[Automatic review](../04-bench/automatic/README.md#can-the-reader-tell-when-it-is-finished) compares the answers each view version gives while a task is unfinished with its terminal answers. The report can identify a single field or a combination. The check covers successful reads and includes every declared state. For payment `v2.status`, `"Posted"` still means unfinished.
+[Automatic review](../04-bench/automatic/README.md#can-the-reader-tell-when-it-is-finished) compares the answers each view version gives while a task is unfinished with its terminal answers. The report can identify a single field or a combination. The check covers successful reads and includes every declared state. For payment `v2.status`, `"Posted"` still means unfinished. If a view returns stored text or a Boolean, a [second check](../04-bench/automatic/README.md#can-the-program-actually-store-that-answer) can separate answers for fresh jobs using all assignments to that value.
 
 ### Checking public results
 

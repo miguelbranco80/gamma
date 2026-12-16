@@ -493,3 +493,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 424. [Two facts from the same answer](2026-12-16-two-facts-from-the-same-answer.md) the model confused a lost relationship with a possible deadlock.
 425. [A recovery check in a clean checkout](2026-12-16-a-job-without-its-predecessor.md) the first hosted split exposed a hidden dependency between two jobs.
 426. [Can a reader recognize completion?](2026-12-16-recognizing-a-finished-ticket.md) ten public versions distinguish completion using the code already in the view.
+427. [Which labels can a print job return?](2026-12-16-reading-a-computed-label.md) all 14 ways to store a fresh answer distinguish completion, including the outcomes of a helper.

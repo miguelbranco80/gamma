@@ -1,6 +1,7 @@
 // Can one successful read distinguish unfinished work from every
 // terminal state? Use all declared arms, including the unreachable ones.
 // Only literal answers from the checked view can separate a pair.
+import { checkFresh, describeFresh } from "./view-completion-fresh.mjs";
 import { same, wireKey } from "./load.mjs";
 
 const limits = { rows:1024, comparisons:500000 };
@@ -84,7 +85,11 @@ export function checkCompletion(completion,step) {
   if (!completion) return;
   const {tag,value} = step.frame.state, {views,done} = step.observation;
   for (const r of completion.versions) {
-    if (r.status!=="separated") continue;
+    if (r.status!=="separated") {
+      const miss = checkFresh(r,views,done);
+      if (miss) return miss;
+      continue;
+    }
     const matches = r.patterns.filter(p=>Object.entries(p.match).every(([k,expected])=>{
       const [version,...keys] = k.split(".");
       return keys.reduce((v,key)=>v?.[wireKey(key)],views[version])===expected;
@@ -97,7 +102,11 @@ export function checkCompletion(completion,step) {
 export function printCompletion(runs,value,log=console.log) {
   if (runs?.status!=="sampled") return;
   for (const v of runs.viewCompletion?.versions ?? []) {
-    if (v.status!=="separated") continue;
+    if (v.status!=="separated") {
+      const line = describeFresh(v,value);
+      if (line) log(line);
+      continue;
+    }
     if (v.paths.length===1) {
       const [k] = v.paths;
       const labels = [...new Set(v.patterns.filter(p=>!p.done).map(p=>p.match[k]))];

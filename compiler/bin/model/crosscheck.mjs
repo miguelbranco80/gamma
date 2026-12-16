@@ -9,6 +9,7 @@ import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
+import { freshCompletion } from "./view-completion-fresh.mjs";
 import { viewCompletion, checkCompletion } from "./view-completion.mjs";
 import { ticketAnswers } from "./ticket-answers.mjs";
 import { matchingExamples } from "./matching-examples.mjs";
@@ -189,6 +190,8 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const reached = new Set();
   const tickets = ticketAnswers(g.answers.names);
   report.viewCompletion = viewCompletion(p,source);
+  if (report.viewCompletion)
+    report.viewCompletion.fresh = freshCompletion(compiler,file,p,source.projection,report.viewCompletion,out);
   function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
     const [frame] = frames;
     e.tried++;

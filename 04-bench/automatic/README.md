@@ -1176,6 +1176,14 @@ With and without owner contracts, eleven of the 22 programs had views and both k
 
 Run `node --test 04-bench/automatic/view-completion.test.mjs`. The [independent comparison](view-completion.test.mjs) enumerates the concrete Boolean answers for 6,561 tables with missing fields. In one executable program two fields together distinguish completion even though each field alone looks the same on both sides.
 
+### Can the program actually store that answer?
+
+The [print desk](../exp6-first-use/print/main.gamma) computes its last answer from the spool's reply. View literals alone leave its completion ambiguous. The [second check](../../compiler/bin/model/view-completion-fresh.mjs) uses each assignment that could store the text returned by the view. It can now separate a fresh print job's three unfinished labels from `"Queued"`, `"Conflict"` and `"Cancelled"`. It makes no claim for older stored tickets.
+
+The compiler identifies direct copies into a Boolean or text answer, including a record field. Z3 tests each label and all remaining strings, once for unfinished writes and once for terminal writes. Both groups must have a possible answer. A possible overlap, missing assignment or missing solver answer leaves the question open. Overlap alone cannot establish an executable collision. A `writes` result under the relevant `viewCompletion.versions` entry includes both sets and a replayable `proof` with `--out`.
+
+Run `node --test 04-bench/automatic/view-completion-fresh.test.mjs`. The [checks](view-completion-fresh.test.mjs) compare 81 label tables with 324 executions. An arbitrary shelf name can overlap with `"Collected"`. A decision excluding that name makes the proof go through, even with infinitely many other possible shelf names.
+
 ### Can a customer read a completed ticket?
 
 A task accepts a quantity between 0 and 1,000. Its only public view computes `100 / (amount * 3 - 1233)`. A service response can commit a result of 411. The next status read divides by zero. A job with no remaining work can still be unreadable.
