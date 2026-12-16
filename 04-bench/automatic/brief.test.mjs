@@ -80,3 +80,32 @@ test("the first diagnostic or confirmed stop survives without a successful model
   assert.match(refusal.stdout,/UNVERIFIED/);
   assert.doesNotMatch(refusal.stdout,/PRESERVED/);
 });
+
+test("the report shows the actual cutoff result and the old field used for a different lookup key",async t=>{
+  const { cases } = await import("../auto-holdout/radio/prepare.mjs");
+  const root=mkdtempSync(join(tmpdir(),"gamma-radio-lookup-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  writeFileSync(join(root,"app.gamma"),cases.find(c=>c.test==="restart").source);
+  const result=spawnSync(gamma,["review","app.gamma","--brief"],{cwd:root,encoding:"utf8",timeout:95000});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/Take queued Playout.queue at its cutoff. Immediate dispatch returned Expired/);
+  assert.match(result.stdout,/Playout.lookup.slot equals Playout.queue.cue.track. Check cue.slot too/);
+});
+
+test("equal answers with different records and simultaneous replies have distinct explanations",()=>{
+  // Check the formatter independently of the much larger execution tests.
+  const input = kind=>({event:{kind}});
+  const sample = { evidence:{
+    current:{},currentExecutions:{status:"sampled"},
+    orders:{differences:[{atMs:20,kind:"reply-reply",replayed:true,
+      before:[input("ReadLeft"),input("ReadRight")],change:{path:"views.caption.offset",before:-2,after:2}}]},
+    writeOutcomes:{status:"sampled",callers:[
+      {recorded:{inputs:[input("Stop")]},ending:{tag:"Stopped"},write:{kind:"Device.start"}},
+    ],answers:[]},
+  }, files:["app.gamma"],status:"analyzed" };
+  assert.match(brief(sample),/Stop ended in Stopped with either zero or one Device.start record/);
+  assert.match(brief(sample),/20ms · Reversing ReadLeft \/ ReadRight · caption.offset changed from -2 to 2/);
+  sample.evidence.orders.differences[0].replayed=false;
+  sample.evidence.writeOutcomes.status="unverified";
+  assert.doesNotMatch(brief(sample),/ReadLeft|Stopped/);
+});

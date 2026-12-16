@@ -163,7 +163,7 @@ Give the frozen compiler only the source in a fresh directory, then both release
 
 ## What did the short report leave out?
 
-We took 49 one-file inspections from the [locker and podcast](field/README.md) and [radio](radio/README.md) experiments. These familiar programs include 26 faulty changes, three originals, thirteen refactors and seven policy changes. Each reader received the same neutral instructions, hashed IDs in the same order, no answer key, source or owner requirements. Each could compare their own reports. One agent saw only the first version of `--brief`. Another saw only the full text.
+The first formatter is at `49f119f`. We took 49 one-file inspections from the [locker and podcast](field/README.md) and [radio](radio/README.md) experiments. These familiar programs include 26 faulty changes, three originals, thirteen refactors and seven policy changes. Each reader received the same neutral instructions, hashed IDs in the same order, no answer key, source or owner requirements. Each could compare their own reports. One agent saw only the first version of `--brief`. Another saw only the full text.
 
 Choose `inspect` for a specific likely implementation mistake and identify the discrepancy. Choose `question` for a concrete unusual policy choice for the owner. Use `open` for everything else. The same difference can be welcome in one program and unwanted in another. There was no quota.
 
@@ -184,5 +184,16 @@ node "$lab/field/run.mjs" single "$work/field"
 node "$lab/radio/prepare.mjs" "$work/radio/sealed"
 node "$lab/radio/review.mjs" single "$work/radio"
 node "$lab/reader.mjs" "$work/field" "$work/radio" "$work/reading"
-node "$lab/score-readers.mjs"
+node "$lab/score-readers.mjs" "$lab/brief-readers.json" "$lab/brief-second.json"
 ```
+
+## A second short reading
+
+After seeing the answers we changed [the selection](../../compiler/bin/model/brief.mjs). For example, instead of just the field name the reader can now see that switching the order of two replies changed the subtitle offset from −1 to 1. We kept the 49 saved reports and the instructions unchanged. Two fresh agents separately read only the revised short text, 362 lines. [Their judgments](brief-second.json) concern the same known cases.
+
+| Reader | Inspect among 26 faulty cases | Inspect among 23 others | Questions on all cases |
+| --- | ---: | ---: | ---: |
+| First | 14 | 0 | 5 |
+| Second | 15 | 0 | 4 |
+
+Both found that the radio lookup used the track in the slot field. Neither called out the changed subtitle offset as an obvious mistake without a statement of what the offset should mean. Both flagged the arithmetic problem in the late cue. A reader can interpret the evidence differently even when they have the exact same examples. The score records which cases got attention. It cannot tell us how much time a person needs to decide whether to ship.

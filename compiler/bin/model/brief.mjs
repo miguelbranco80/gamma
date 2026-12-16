@@ -1,7 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { answerExamples } from "./answer-text.mjs";
-import { same } from "./load.mjs";
+import { same,wireKey } from "./load.mjs";
 
 const short = (s,n=126) => {
   const t = String(s).replace(/\s+/g," ").trim();
@@ -30,14 +30,28 @@ function comparison(r,e,add) {
     if (steps?.length) add("Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
       (last(events).atMs!=null ? " at "+when(last(events).atMs) : ""));
     if (d.publicChange) add(difference(d));
+    if (d.event && d.rolledBack) {
+      add(d.event.kind+" · both transactions rolled back. The caller got different errors.");
+      add("Before · "+d.before.message);
+      add("After · "+d.after.message);
+    }
   }
-  const guard = e.guardHistories?.witnesses?.[0] ?? e.validatorHistories?.witnesses?.[0];
-  if (guard) add("A saved history changed. "+(guard.message ?? guard.reason ?? "Inspect the old checkpoint."));
+  const guard = e.guardHistories?.witnesses?.[0], saved = e.validatorHistories?.witnesses?.[0];
+  if (guard) {
+    const item = guard.operation+" #"+guard.command.attemptId;
+    add(guard.phase==="reopen" ? "The new code rejects saved "+item+" on startup." :
+      "The new code rejected "+guard.event.kind+" and left "+item+" "+guard.after.status+".");
+  }
+  if (saved) add("The new code rejects "+(saved.path ?? saved.event)+" = "+value(saved.value)+" from "+saved.state+".");
+  if (e.guardAdmission?.status==="loss" && !guard) {
+    const loss = e.guardAdmission.checks.find(x=>x.status==="loss");
+    if (loss) add("A "+loss.operation+" rule rejects a previously allowed value. The old program might never issue it.");
+  }
   if (r.status==="preserved") {
     add("Proved equal decisions, public views and executable guards on fresh starts.");
     add(e.proof.migration?.status==="proved" ? "Proved the checked migration of saved values." :
       "Fresh starts leave older checkpoints and external services outside the proof.");
-  } else if (!d && !guard && r.status!=="incompatible") {
+  } else if (!d && !guard && !saved && r.status!=="incompatible") {
     const c = r.changes?.find(c=>c.basis==="declaration") ?? r.changes?.[0];
     if (c) add((c.basis ?? "source")+" · "+c.subject+" "+c.text);
     if (e.proof?.error) add(e.proof.error);
@@ -55,6 +69,111 @@ function reply({row,field:f,matches,witness}) {
   const sent = to+" · sent "+f.request+" "+asked;
   return asked===received ? to+" · the values for "+f.request+" differed." :
     sent+", got "+(sameField?"":(f.answer||"reply")+" ")+received+".";
+}
+
+function timerChange(e,add) {
+  for (const group of [e.currentRenewals,e.currentTimerPaths]) {
+    if (group?.status!=="analyzed") continue;
+    const t = group.timers.find(x=>x.sample);
+    if (!t) continue;
+    const s = t.sample, moved = s.replacement ?? last(s.moves);
+    const via = s.event?.kind ?? first(s.steps.map(x=>x.event),2);
+    const cause = s.moves?.length>1 ? "Repeating "+via : via;
+    add(cause+" moved "+t.event+" from "+when(s.start.dueAtMs)+" to "+when(moved.dueAtMs)+".");
+    if (s.cancelled?.length) {
+      const c = s.cancelled[0];
+      add("The same run retired "+c.kind+(c.handedOff?" after handoff":"")+". At the original time the state was "+s.atOriginal.state+".");
+    } else if (Number.isSafeInteger(s.cutoffMs) && s.noCaller) {
+      const cutoff = t.cutoff.field;
+      const fixed = cutoff.startsWith("start.") || s.moves.every(m=>
+        cutoff.split(".").slice(1).reduce((v,k)=>v?.[wireKey(k)],m.state.value)===s.cutoffMs);
+      const at = fixed ? "The cutoff stayed at " : "The initial cutoff was ";
+      add(at+when(s.cutoffMs)+". At the original time the state was "+s.atOriginal.state+" instead of "+s.noCaller.state+".");
+    }
+    break;
+  }
+}
+
+function cutoff(e,add) {
+  if (e.currentCutoffs?.status!=="analyzed") return;
+  const rows = e.currentCutoffs.sends;
+  const issued = s => s.relations.find(k=>k.left==="now" && k.right==="safe_until");
+  const event = s => s.event ?? "start";
+  for (const s of rows) {
+    const drift = s.relations.find(k=>k.left==="safe_until" && (k.examples?.after || k.examples?.before));
+    if (!drift) continue;
+    const d = drift.examples.after ?? drift.examples.before;
+    add(event(s)+" · "+s.operation+" cutoff "+when(d.leftMs)+", "+drift.right+" "+when(d.rightMs)+".");
+    break;
+  }
+  for (const s of rows) {
+    const examples = issued(s)?.examples;
+    const d = examples?.at ?? examples?.after;
+    if (!d) continue;
+    const position = d.atMs===d.safeUntilMs ? "at" : "after";
+    const expired = d.pump?.status==="expired" ? " Immediate dispatch returned Expired." : "";
+    add(event(s)+" queued "+s.operation+" "+position+" its cutoff."+expired);
+    const earlier = rows.find(t=>{
+      const f = issued(t);
+      return t.operation===s.operation && event(s)!==event(t) && t.state===s.state &&
+        f?.status==="proved" && same(f.possible,["before"]);
+    });
+    if (earlier) add("For "+event(earlier)+" in "+s.state+", the same operation can only queue before its cutoff.");
+    break;
+  }
+}
+
+function terminal(e,add) {
+  const w = e.writeOutcomes;
+  if (w?.status!=="sampled") return;
+  const a = w.callers[0], b = w.answers[0];
+  if (a) {
+    const events = a.recorded.inputs.map(i=>i.event.kind).join(" → ");
+    add("After handoff · "+events+" ended in "+a.ending.tag+" with either zero or one "+a.write.kind+" record.");
+  }
+  if (b) {
+    const first = t=>t.inputs[0].event.kind;
+    add(first(b.noRecord)+" with zero records and "+first(b.recorded)+" with one both ended in "+b.ending.tag+".");
+  }
+}
+
+function lossFields(e,add) {
+  if (e.afterLoss?.status!=="analyzed") return;
+  const leaf = path=>last(path.split("."));
+  for (const row of e.afterLoss.rows) {
+    if (row.kind!=="read") continue;
+    for (const f of row.fields) {
+      // Similar names only help us choose what to show. The equality
+      // comes from source checking and is conditional on both requests.
+      if (!f.equal.length || f.equal.some(m=>leaf(m.from)===leaf(f.name))) continue;
+      const peer = row.original.find(x=>x.type===f.type && leaf(x.name)===leaf(f.name));
+      if (!peer) continue;
+      add("After loss, if queued, "+row.operation+"."+f.name+" equals "+row.write+"."+f.equal[0].from+". Check "+peer.name+" too.");
+      return;
+    }
+  }
+}
+
+function unused(e,add) {
+  const r = e.current.requestSources?.replyData?.unusedFields?.[0];
+  if (!r) return;
+  const rules = e.currentExecutions.separateReplyRules?.some(x=>x.target===r.reply);
+  const read = r.read.length ? "read "+first(r.read)+" and " : "";
+  add(r.reply+" · decisions and views "+read+"skip "+first(r.unused,4)+"."+(rules?" Separate reply rules apply.":""));
+}
+
+function ordering(e,add) {
+  const orders = e.orders?.differences?.filter(x=>x.replayed && x.change) ?? [];
+  const order = orders.find(x=>x.kind==="reply-reply") ?? orders[0];
+  if (!order) return;
+  const names = order.before.map(x=>x.event.kind);
+  const head = when(order.atMs)+" · ";
+  const what = difference(order.change);
+  const who = names.join(" / ");
+  if (head.length+who.length+what.length>112) {
+    add(head+"Swap "+who+".");
+    add(what);
+  } else add(head+"Reversing "+who+" · "+what);
 }
 
 function notable(e,r,add) {
@@ -75,35 +194,16 @@ function notable(e,r,add) {
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
-  for (const group of [e.currentRenewals,e.currentTimerPaths]) {
-    const t = group?.timers?.find(x=>x.sample);
-    if (!t) continue;
-    const s = t.sample, moved = s.replacement ?? last(s.moves);
-    add(t.event+" was due at "+when(s.start.dueAtMs)+". "+(s.event?.kind ?? "Intervening work")+" moved it to "+when(moved.dueAtMs)+".");
-    break;
-  }
-  for (const s of e.currentCutoffs?.sends ?? []) {
-    const reach = s.relations.find(k=>k.left==="now" && k.right==="safe_until" && (k.examples?.at || k.examples?.after));
-    const drift = s.relations.find(k=>k.left==="safe_until" && (k.examples?.after || k.examples?.before));
-    if (reach) {
-      const d = reach.examples.after ?? reach.examples.at;
-      add(s.operation+" queued at "+when(d.atMs)+" with a dispatch cutoff of "+when(d.safeUntilMs)+".");
-    } else if (drift) {
-      const d = drift.examples.after ?? drift.examples.before;
-      add(s.operation+" had a cutoff of "+when(d.leftMs)+" while "+drift.right+" was "+when(d.rightMs)+".");
-    } else continue;
-    break;
-  }
+  terminal(e,add);
+  lossFields(e,add);
+  unused(e,add);
+  timerChange(e,add);
+  ordering(e,add);
+  cutoff(e,add);
   const watch = e.timeoutLoops?.rows?.find(x=>x.status==="proved");
-  if (watch) {
+  if (watch && e.timeoutLoops.status==="analyzed") {
     const [a,b] = watch.sample.boundaries;
     add("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
-  }
-  const orders = e.orders?.differences?.filter(x=>x.replayed && x.change) ?? [];
-  const order = orders.find(x=>x.kind==="reply-reply") ?? orders[0];
-  if (order) {
-    const names = order.before.map(x=>x.event?.kind).join(" / ");
-    add(when(order.atMs)+" · swapping "+names+" in "+order.state+" changed "+field(order.change.path)+".");
   }
   if (answer?.rank===2) add(reply(answer));
 }
@@ -197,7 +297,7 @@ export function brief(r,out) {
   const limit = 8;
   const body = lines.slice(0,limit);
   if (r.status!=="invalid" && r.status!=="preserved" && e.current)
-    body.push("Examples use simulated clocks and services. Intent needs an owner.");
+    body.push("Examples use simulated clocks and services. Check the results against your requirements.");
   body.push((lines.length>limit ? (lines.length-limit)+" more highlights. " : "")+
     (out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions."));
   return [heading,...body.map(line=>"  "+line)].join("\n");
