@@ -4,12 +4,12 @@
 use super::graph::{Example, Graph};
 use super::{progress, Checked, TlaOutput};
 use crate::ast::{ExternalOp, Program};
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 pub(super) struct Bound {
     pub operation: String,
     pub kind: &'static str,
-    pub labels: BTreeSet<String>,
+    pub issues: BTreeMap<String, usize>,
     pub maximum: Option<usize>,
     // Remaining requests at each state, in ascending signed TLC fingerprint
     // order. A certificate can be checked against the saved Control.dot.
@@ -89,7 +89,7 @@ impl Components {
 // A timeout or an abandoned write can leave the recipient's state unknown.
 // Ask whether the operation can be issued again, even through intervening
 // lookups, timers, cancellations or a fresh round of caller input.
-fn reissue(g: &Graph, op: &str, sends: &BTreeSet<String>) -> Option<Example> {
+fn reissue(g: &Graph, op: &str, sends: &BTreeMap<String, usize>) -> Option<Example> {
     let n = g.steps.len();
     let mut todo = VecDeque::from([g.initial]);
     let mut parents = vec![None; 2 * n];
@@ -99,7 +99,7 @@ fn reissue(g: &Graph, op: &str, sends: &BTreeSet<String>) -> Option<Example> {
             let lost = u >= n
                 || matches!(e.event.split_once("::"),
                 Some((name, "TimedOut" | "UncertainCrash")) if name == op);
-            if lost && sends.contains(e.label) {
+            if lost && sends.contains_key(e.label) {
                 let mut path = g.example(g.initial, None);
                 for (a, b) in Graph::path(u, &parents) {
                     path.trace.push(g.point(a % n, b));
@@ -139,17 +139,17 @@ pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) 
             // Use the full multiplicity of the operation on each
             // pre-render branch. Entry may retire all previous calls.
             let count = |sends: &[String]| sends.iter().filter(|op| **op == operation).count();
-            let mut labels: BTreeSet<String> = checked
+            let mut issues: BTreeMap<String, usize> = checked
                 .routes
                 .iter()
-                .filter(|(_, r)| r.sends.contains(&operation))
-                .map(|(label, _)| label.to_string())
+                .map(|(label, r)| (label.to_string(), count(&r.sends)))
+                .filter(|(_, n)| *n > 0)
                 .collect();
             if init.contains(&operation) {
-                labels.insert("Init".into());
+                issues.insert("Init".into(), count(init));
             }
             let (remaining, witness) = components.bound(g, |label| {
-                checked.routes.get(label).map_or(0, |r| count(&r.sends))
+                issues.get(label).copied().unwrap_or(0)
             });
             let maximum = remaining.as_ref().map(|v| v[g.initial] + count(init));
             let kind = if *local {
@@ -160,14 +160,14 @@ pub(super) fn analyze(g: &Graph, checked: &Checked, p: &Program, m: &TlaOutput) 
                 "write"
             };
             let after_loss = if kind == "write" && maximum.is_none_or(|v| v > 1) {
-                reissue(g, &operation, &labels)
+                reissue(g, &operation, &issues)
             } else {
                 None
             };
             results.push(Bound {
                 operation,
                 kind,
-                labels,
+                issues,
                 maximum,
                 remaining,
                 witness,
@@ -195,7 +195,7 @@ mod tests {
                 ..Default::default()
             })
             .collect();
-        let labels = BTreeSet::from(["issue".to_string()]);
+        let labels = std::collections::BTreeSet::from(["issue".to_string()]);
         let mut tested = 0;
         for mut code in 0..3usize.pow(9) {
             let mut steps = vec![vec![], vec![], vec![]];

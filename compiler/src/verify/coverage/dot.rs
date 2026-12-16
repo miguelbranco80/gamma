@@ -59,6 +59,20 @@ impl State {
             v if v.starts_with('{') => items(v, "{", "}")?,
             v => vec![quoted(v)?],
         };
+        // A slot suffixed #n must have every predecessor. Decoding a
+        // sparse set as a smaller count would hide a broken retirement.
+        let raw: BTreeSet<_> = pending.iter().cloned().collect();
+        if raw.len() != pending.len() { return None; }
+        for token in &mut pending {
+            if let Some((op, index)) = token.split_once('#') {
+                let n: usize = index.parse().ok()?;
+                if n < 2 || index != n.to_string() || !raw.contains(op)
+                    || (n > 2 && !raw.contains(&format!("{op}#{}", n - 1))) {
+                    return None;
+                }
+                *token = op.to_owned();
+            }
+        }
         pending.sort();
         let set = |v: &str| -> Option<BTreeSet<String>> {
             let keys = items(v, "{", "}")?;

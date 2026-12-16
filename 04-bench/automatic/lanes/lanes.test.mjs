@@ -42,12 +42,19 @@ const verify = (path, args, ok) => JSON.parse(cli(["verify", path, ...args, "--j
 const rows = client => client.store.db.prepare(
   "SELECT attempt_id, claim_gen, kind, status FROM outbox ORDER BY attempt_id").all().map(r => ({ ...r }));
 
-test("unlabelled attempts are distinct rows but have one answer handler. The set model must refuse them", async t => {
+test("the counted model keeps both anonymous reads, but cannot select a right winner", async t => {
   const path = file(t, old);
-  const report = verify(path, ["--automatic"], false);
-  assert.equal(report.status, "unverified");
-  assert.equal(report.diagnostics[0].code, "E0804");
-  assert.match(report.diagnostics[0].help, /distinct declared lanes/);
+  const report = verify(path, ["--automatic"]);
+  assert.equal(report.status, "analyzed");
+  assert.equal(report.automatic.requests[0].maxSends, 2);
+  assert.equal(report.automatic.operations[0].maxPending, 2);
+  assert.deepEqual(report.automatic.unreached, ["Right"]);
+  const both = old.replace("on Api.read::Ready => enter Left",
+    'on Api.read::Ready => { send Api.read("next", timeout: 1s) stay Waiting }');
+  const collision = verify(file(t, both), ["--automatic"], false);
+  assert.equal(collision.status, "unverified");
+  assert.equal(collision.diagnostics[0].code, "E0804");
+  assert.match(collision.diagnostics[0].help, /distinct declared lanes/);
   const { bindings: { createRace, raceMachine } } = await compile(bin, path);
   for (const winner of [1, 2]) {
     const client = createRace({ db: ":memory:", externals: {} });

@@ -75,7 +75,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Harmless edits stop ordinary review.** In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lack a proof for a small rewrite. The simple two-read checklist cannot even be compared with itself under the existing model. Reversing the queue is a real external difference.
 
-- [ ] **An anonymous pair of answers.** [Two catalog queries](04-bench/auto-holdout/checklist.gamma) can count either order of the same answer. The old graph merges attempts. It cannot distinguish retaining the second request from accidentally cancelling it.
+- [ ] **An anonymous pair of answers.** [Two catalog queries](04-bench/auto-holdout/checklist.gamma) need a counted outbox and a saved “one answer received” flag. [Read batches](04-bench/automatic/bounds/bounds.test.mjs) now keep the full set of pending requests. The flag still needs a projection. Overlapping writes and refilling the same batch on `stay` remain unverified.
 
 - [ ] **Unexplained loss of a handle match.** In [the two-loan example](04-bench/auto-holdout/returns.gamma) a release field and the submitted loan code can disagree. If the author omitted an explicit identity, a failed attempt to infer it needs an explanation and an example.
 

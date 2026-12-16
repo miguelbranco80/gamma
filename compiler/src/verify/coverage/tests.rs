@@ -120,6 +120,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
     policy_mutants::check_projection();
+    counted_reads();
     deferred_timers();
     branch_loss();
     reply_bits();
@@ -672,4 +673,27 @@ machine Offers {
     let (graph, states, count) = run(&model);
     let (_, reason) = check(&p, &model, &graph, states, count).unwrap_err();
     assert!(reason.contains("no room for deferred timer"), "{reason}");
+}
+
+fn counted_reads() {
+    let src = OFFERS
+        .replace("send API.a(timeout: 1s)", "send API.a(timeout: 1s) send API.a(timeout: 1s)")
+        .replace("on API.a::{Ok | TimedOut} => enter Review",
+            "on API.a::Ok => enter Review\n    on API.a::TimedOut => stay Open");
+    let (p, mut m) = compile(&src);
+    let (raw, n, count) = run(&m);
+    check(&p, &m, &raw, n, count).unwrap();
+    let original = m.tla.clone();
+    // Ordinary TLC can pass its only invariant with one request missing.
+    // Both the initial count and staying reply are checked separately.
+    for (before, after) in [
+        (r#"outbox = {"API.a", "API.a#2"}"#, r#"outbox = {"API.a"}"#),
+        (r#"outbox' = outbox \ {IF "API.a#2" \in outbox THEN "API.a#2" ELSE "API.a"}"#,
+         r#"outbox' = {}"#),
+    ] {
+        assert_eq!(original.matches(before).count(), 1);
+        m.tla = original.replace(before, after);
+        let (raw, n, count) = run(&m);
+        assert!(check(&p, &m, &raw, n, count).is_err());
+    }
 }

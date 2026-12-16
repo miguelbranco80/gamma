@@ -177,3 +177,80 @@ test("an empty operation set never advertises proof success", t => {
   assert.deepEqual(result.requests, []);
   assert.ok(!existsSync(join(proof, "Bounds.lean")));
 });
+
+// Both batches have the same reply handler per operation. The third
+// initial read may be cancelled by the first success, or fail by itself.
+const batches = `module Batches
+version 1
+external Catalog {
+  send readonly exists(ref: String, timeout: Duration) -> Found | TimedOut
+}
+event { Stop }
+states v1 { First Second terminal Done }
+machine Batches uses Catalog {
+  init() => {
+    send Catalog.exists("one", timeout: 1s)
+    send Catalog.exists("two", timeout: 1s)
+    send Catalog.exists("three", timeout: 1s)
+    enter First
+  }
+  state First {
+    on Stop => enter Done
+    on Catalog.exists::TimedOut => stay First
+    on Catalog.exists::Found => {
+      send Catalog.exists("four", timeout: 1s)
+      send Catalog.exists("five", timeout: 1s)
+      enter Second
+    }
+  }
+  state Second {
+    on Stop => enter Done
+    ignore Catalog.exists::TimedOut
+    on Catalog.exists::Found => enter Done
+  }
+}`;
+
+test("a read batch can drain one at a time, or be replaced in full on entry", async t => {
+  const { input, result, reject, kernel, dir, archive } = fixture(t, batches);
+  const [op] = input.report.automatic.operations;
+  assert.equal(op.maxPending, 3);
+  assert.equal(op.sameAttemptForever, null);
+  assert.equal(op.replaceBeforeReply.trace.at(-1).event, "Catalog.exists::Found");
+  assert.equal(result.requests[0].maxSends, 5);
+  assert.deepEqual(result.axioms, []);
+  const [row] = input.report.automatic.requests;
+  assert.equal(row.issueCounts.Init, 3);
+  assert.deepEqual(Object.values(row.issueCounts).sort(), [2, 3]);
+  const g = graph(input);
+  for (const [tag, sizes] of [["First", [0,1,2,3]], ["Second", [0,1,2]]]) {
+    assert.deepEqual(g.vertices.filter(v => v.tag === tag).map(v => v.pending.length).sort(), sizes);
+  }
+  assert.ok(g.edges.some(e => e.label.startsWith("IgnoreReply_") && g.vertices[e.src].pending.length === 2 &&
+    g.vertices[e.dst].pending.length === 1));
+  const { crosscheck } = await import("../../../compiler/bin/model/crosscheck.mjs");
+  const observations = await crosscheck(gamma, join(dir, "input.gamma"), archive);
+  assert.equal(observations.status, "sampled", JSON.stringify(observations.disagreement));
+  assert.ok(observations.explored.decisions >= 10);
+  reject((_, rows) => rows[0].issueCounts.Init = 1, /wrong issue counts/);
+  reject(a => a.report.automatic.operations[0].maxPending = 2, /peak occupancy/);
+  reject(a => a.tla = a.tla.replace('THEN "Catalog.exists#3"', 'THEN "Catalog.exists#2"'), /wrong slot retirement/);
+  reject(a => a.tla = a.tla.replace('outbox = {"Catalog.exists", "Catalog.exists#2", "Catalog.exists#3"}',
+    'outbox = {"Catalog.exists", "Catalog.exists#3"}'), /sparse slots/);
+  kernel(s => s.replace("names.count op", "if names.contains op then 1 else 0"), /type mismatch/i);
+
+  const file = join(dir, "claims.gamma");
+  const policy = `
+contract {
+  invariant bound: always (sent(Catalog.exists) <= 5)
+  witness pending_sibling: pending(Catalog.exists) && seen(Catalog.exists::TimedOut)
+  witness second_batch: sent(Catalog.exists) == 5 && in Second
+}`;
+  writeFileSync(file, batches + policy);
+  const good = JSON.parse(run(gamma, ["verify", file, "--json"]));
+  assert.equal(good.status, "bounded");
+  assert.deepEqual(good.witnesses.map(w => w.status), ["reached", "reached"]);
+  writeFileSync(file, batches + policy.replace("<= 5", "<= 4"));
+  const bad = JSON.parse(run(gamma, ["verify", file, "--json"], 1));
+  assert.equal(bad.status, "counterexample");
+  assert.equal(bad.claims.find(r => r.status === "violated").name, "Inv_bound");
+});

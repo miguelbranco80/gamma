@@ -220,7 +220,9 @@ pub(super) fn step<'m>(
     if entered {
         requests.clear();
     } else if let Some((op, _)) = event.split_once("::") {
-        requests.retain(|other| other != op);
+        let at = requests.iter().position(|other| other == op)
+            .ok_or_else(|| error("missing pending attempt"))?;
+        requests.swap_remove(at);
     }
     if let Some(r) = action {
         requests.extend(r.sends.iter().cloned());

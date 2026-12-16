@@ -19,7 +19,7 @@ The [tests](lanes.test.mjs) run the generated adapter with reversed replies afte
 ## Limits
 
 - The compiler expands a finite list of remote routes. Local calls and arbitrary sets of outstanding identities are outside this feature.
-- Overlapping requests on one route still produce `E0804` in verification. The executable can have multiple attempts with the same handler.
+- [Counted reads](../../../QUICKSTART.md#two-requests-to-the-same-method) can share one handler. Taking away the lanes in Race still lets the model count two reads. Now `Right` is unreachable, even if the second request answers first. Overlapping writes and ambiguous retries still produce `E0804`.
 - Request counts and retry paths refer to one named route. For remote writes, [the recipient analysis](../README.md#how-many-different-requests-can-reach-one-recipient) also groups the routes by host method. Its conditional bounds cannot identify a business key or establish recipient deduplication.
 - The single-request outcome, fixed-window, task argument and example composition tools cannot make lane-specific claims. A legacy two-part name cannot select one of these routes. `gamma audit` only sees the supplied external history.
 - The [Lean certificate reader](../bounds/README.md) checks bounds for the archived graph. Named lanes retain distinct operations there.

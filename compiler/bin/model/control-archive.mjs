@@ -67,21 +67,57 @@ function quotedSet(text) {
   return distinct([...text.matchAll(/"([\w.]+)"/g)].map(m => m[1]), "set entry");
 }
 
+// Check the dense tokens in the archive before forgetting their ordinals.
+// An ordinal names one count, never a particular SQLite attempt.
+function slots(text, domain) {
+  assert.match(text, /^\{(?:"[\w.#]+"(?:, "[\w.#]+")*)?\}$/);
+  const tokens = distinct([...text.matchAll(/"([\w.#]+)"/g)].map(m => m[1]), "outbox slot");
+  const names = new Set(tokens);
+  const decoded = tokens.map(t => {
+    if (domain) assert.ok(domain.has(t), "unknown operation " + t);
+    const parts = /^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,2})(?:#([1-9]\d*))?$/.exec(t);
+    assert.ok(parts, "invalid operation " + t);
+    const [, op, index] = parts;
+    if (index) {
+      const i = Number(index);
+      assert.ok(i >= 2 && i <= names.size && names.has(i === 2 ? op : op + "#" + (i - 1)), "sparse slots for " + op);
+    }
+    return op;
+  });
+  return { names, decoded };
+}
+
+function removal(expr, domain) {
+  const op = /"([\w.]+)"$/.exec(expr)?.[1];
+  assert.ok(op && domain.has(op), "invalid retirement");
+  // Derive the required highest-first removal from the declared capacity.
+  let want = JSON.stringify(op);
+  for (let i = 2; domain.has(op + "#" + i); i++) {
+    const next = JSON.stringify(op + "#" + i);
+    want = "IF " + next + " \\in outbox THEN " + next + " ELSE " + want;
+  }
+  assert.equal(expr, want, "wrong slot retirement");
+  return op;
+}
+
 function assignment(text, multi, allowed) {
   let keep = false, remove, sends = [];
   if (text === undefined) keep = true;
   else if (!multi) {
     assert.match(text, /^"[\w.]+"$/);
     if (text !== '"NONE"') sends = [text.slice(1, -1)];
-  } else if (text.startsWith("{")) sends = quotedSet(text);
+  } else if (text.startsWith("{")) sends = slots(text, allowed).decoded;
   else {
     keep = true;
-    const subtract = /^outbox \\ \{"([\w.]+)"\}$/.exec(text);
+    const subtract = /^outbox \\ \{([^{}]+)\}$/.exec(text);
     const add = /^outbox \\cup (\{.*\})$/.exec(text);
-    const replace = /^\(outbox \\ \{"([\w.]+)"\}\) \\cup (\{.*\})$/.exec(text);
+    const replace = /^\(outbox \\ \{([^{}]+)\}\) \\cup (\{.*\})$/.exec(text);
     assert.ok(subtract || add || replace, "unsupported outbox update " + text);
-    remove = subtract?.[1] ?? replace?.[1];
-    if (add || replace) sends = quotedSet(add?.[1] ?? replace[2]);
+    if (subtract || replace) remove = removal((subtract ?? replace)[1], allowed);
+    if (add || replace) {
+      sends = slots(add?.[1] ?? replace[2], allowed).decoded;
+      assert.ok(sends.every(op => !allowed.has(op + "#2")), "cannot add to a counted route on stay");
+    }
   }
   for (const op of [...sends, ...(remove ? [remove] : [])]) assert.ok(allowed.has(op), "unknown operation " + op);
   return { keep, remove, sends };
@@ -93,10 +129,13 @@ function model({ tla, module }) {
   assert.equal(get(/^Spec == (.+)$/gm), "Init /\\ [][Next]_vars /\\ Fairness");
   const vars = distinct(get(/^vars == <<([\w, ]+)>>$/gm).split(", "), "variable");
   assert.ok(vars.includes("outbox") && vars.includes("state"));
-  const domain = new Set(quotedSet(get(/^OutboxOps == (.+)$/gm)));
+  const declared = get(/^OutboxOps == (.+)$/gm);
   const multi = get(/^  \/\\ outbox \\(in|subseteq) OutboxOps$/gm) === "subseteq";
-  assert.equal(domain.delete("NONE"), !multi);
-  for (const name of domain) assert.match(name, /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,2}$/);
+  const domain = multi ? slots(declared).names : new Set(quotedSet(declared));
+  if (!multi) {
+    assert.ok(domain.delete("NONE"));
+    for (const name of domain) assert.match(name, /^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,2}$/);
+  }
   const tags = quotedSet(get(/^States == (.+)$/gm));
   const terminal = quotedSet(get(/^TerminalStates == (.+)$/gm));
   const sections = new Map();
@@ -218,8 +257,10 @@ export function graph(input, limits) {
     if (label === "TerminalStutter") assert.ok(src === dst && terminal.includes(before.tag));
     assert.equal(step.next ?? before.tag, after.tag, label);
     if (step.reply) assert.ok(before.pending.includes(step.reply), "reply without pending operation " + label);
-    const kept = step.keep ? before.pending.filter(name => name !== step.remove) : [];
-    assert.deepEqual(distinct([...kept, ...step.sends], "pending request").sort(), after.pending, "outbox at " + label);
+    const kept = step.keep ? before.pending.slice() : [];
+    if (step.remove) kept.splice(kept.indexOf(step.remove), 1);
+    if (step.keep) assert.ok(step.sends.every(op => !kept.includes(op)), "repeated pending request");
+    assert.deepEqual([...kept, ...step.sends].sort(), after.pending, "outbox at " + label);
     assert.ok(!outgoing[src].has(label), "duplicate edge " + label);
     outgoing[src].set(label, id);
     return { src, dst, label, event: step.event, sends: step.sends };

@@ -72,12 +72,20 @@ export function certificates(g, { automatic }) {
     assert.equal(row.lane, lane, "lane for " + op);
     assert.equal(row.method, lane ? service + "." + method : undefined, "adapter method for " + op);
     assert.ok(["local", "read", "write"].includes(kind));
-    const named = new Set(g.edges.filter(e => cost(e, op)).map(e => e.label));
-    if (g.initial.includes(op)) named.add("Init");
+    const weights = new Map(g.edges.filter(e => cost(e, op)).map(e => [e.label, cost(e, op)]));
+    if (g.initial.includes(op)) weights.set("Init", occurrences(g.initial, op));
+    const named = new Set(weights.keys());
     assert.deepEqual(issueActions, [...named].sort(), "TLA+ issue actions for " + op);
+    // Older archives had unit weights and no concurrent copies.
+    const prior = Object.fromEntries(issueActions.map(a => [a, 1]));
+    assert.deepEqual(row.issueCounts ?? prior, Object.fromEntries(weights), "wrong issue counts for " + op);
     const meta = automatic.operations.filter(m => m.operation === op);
     assert.equal(meta.length, Number(named.size > 0), "pending operation metadata for " + op);
-    if (meta.length) assert.equal(meta[0].local, kind === "local", "local request kind for " + op);
+    if (meta.length) {
+      assert.equal(meta[0].local, kind === "local", "local request kind for " + op);
+      assert.equal(meta[0].maxPending ?? 1, g.vertices.reduce(
+        (peak, v) => Math.max(peak, occurrences(v.pending, op)), 0), "wrong peak occupancy for " + op);
+    }
     if (kind !== "local") {
       assert.ok(g.replies.includes(op + "::TimedOut"), "no timeout reply for " + op);
       // A read could use this name for an ordinary adapter answer. The

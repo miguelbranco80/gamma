@@ -251,6 +251,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         groups.push((sb, handlers));
     }
     outbox.check(&mut errors);
+    memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -339,7 +340,7 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
     if multi_outbox {
-        let _ = writeln!(tla, "OutboxOps == {{{}}}", quote_set(&send_ops));
+        let _ = writeln!(tla, "OutboxOps == {{{}}}", quote_set(&memory.copies.domain(&send_ops)));
     } else {
         let mut outbox_domain = vec!["NONE".to_string()];
         outbox_domain.extend(send_ops.iter().cloned());
@@ -430,7 +431,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
     resources.init(&mut tla, init_leaf);
     if multi_outbox {
-        let _ = writeln!(tla, "  /\\ outbox = {{{}}}", quote_set(&init_leaf.sent_ops));
+        let _ = writeln!(tla, "  /\\ outbox = {{{}}}", memory.copies.tokens(&init_leaf.sent_ops));
     } else {
         let _ = writeln!(
             tla,
@@ -795,16 +796,16 @@ fn emit_action(
     resources.step(out,from_state,leaf);
 
     if multi_outbox {
-        let sent_set = format!("{{{}}}", quote_set(&leaf.sent_ops));
+        let sent_set = format!("{{{}}}", memory.copies.tokens(&leaf.sent_ops));
         if leaf.entered {
             let _ = writeln!(out, "  /\\ outbox' = {}", sent_set);
         } else {
             match (reply_op, leaf.sent_ops.is_empty()) {
                 (Some(op), true) => {
-                    let _ = writeln!(out, "  /\\ outbox' = outbox \\ {{\"{}\"}}", op);
+                    let _ = writeln!(out, "  /\\ outbox' = outbox \\ {{{}}}", memory.copies.retired(op));
                 }
                 (Some(op), false) => {
-                    let _ = writeln!(out, "  /\\ outbox' = (outbox \\ {{\"{}\"}}) \\cup {}", op, sent_set);
+                    let _ = writeln!(out, "  /\\ outbox' = (outbox \\ {{{}}}) \\cup {}", memory.copies.retired(op), sent_set);
                 }
                 (None, true) => {
                     let _ = writeln!(out, "  /\\ UNCHANGED outbox");

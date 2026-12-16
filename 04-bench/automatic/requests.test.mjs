@@ -18,8 +18,8 @@ function inspect(t, text) {
   const r = JSON.parse(v.stdout);
   assert.equal(r.status, "analyzed");
   assert.equal(r.automatic.omittedContractItems, 0);
-  for (const { issueActions, maxSends, remaining, witness, reissueAfterLoss } of r.automatic.requests) {
-    const count = path => path.filter(p => issueActions.includes(p.action)).length;
+  for (const { issueActions, issueCounts, maxSends, remaining, witness, reissueAfterLoss } of r.automatic.requests) {
+    const count = path => path.reduce((n, p) => n + (issueCounts[p.action] ?? 0), 0);
     assert.equal(witness.trace[0].action, "Init");
     if (maxSends === null) {
       assert.equal(remaining, null);

@@ -51,6 +51,8 @@ impl Automatic {
         let requests = self.requests.iter().map(|b| {
             let example = |e: &graph::Example| path_json(e, &e.trace.iter().map(|p| p.tag.clone()).collect());
             let maximum = b.maximum.map_or_else(|| "null".into(), |v| v.to_string());
+            let labels = b.issues.keys().cloned().collect();
+            let weights = b.issues.iter().map(|(k, n)| format!("{}:{n}", string(k))).collect::<Vec<_>>().join(",");
             let rank = b.remaining.as_ref().map_or_else(|| "null".into(), |v| format!("{v:?}"));
             let lost = b.after_loss.as_ref().map_or_else(|| "null".into(), example);
             let route = match b.operation.rsplit_once('.') {
@@ -59,8 +61,8 @@ impl Automatic {
                 _ => String::new(),
             };
             format!(
-                r#"{{"operation":{}{route},"kind":{},"issueActions":{},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
-                string(&b.operation), string(b.kind), names(&b.labels), example(&b.witness)
+                r#"{{"operation":{}{route},"kind":{},"issueActions":{},"issueCounts":{{{weights}}},"maxSends":{maximum},"remaining":{rank},"witness":{},"reissueAfterLoss":{lost}}}"#,
+                string(&b.operation), string(b.kind), names(&labels), example(&b.witness)
             )
         }).collect::<Vec<_>>().join(",");
         let ignored = rows(&self.ignored, |state, events| {
@@ -69,11 +71,12 @@ impl Automatic {
         let operations = rows(&self.attempts, |op, a| {
             format!(
                 concat!(
-                    r#"{{"operation":{},"local":{},"handledReplies":{},"ignoredReplies":{},"#,
+                    r#"{{"operation":{},"local":{},"maxPending":{},"handledReplies":{},"ignoredReplies":{},"#,
                     r#""ignore":{},"cancelBeforeReply":{},"replaceBeforeReply":{},"sameAttemptForever":{}}}"#
                 ),
                 op,
                 a.local,
+                a.peak,
                 names(&a.handled),
                 names(&a.ignored),
                 example(&a.ignore),
@@ -248,6 +251,9 @@ impl Automatic {
             show("Can stay active even without new callers", &self.quiet);
         }
         for (op, a) in &self.attempts {
+            if a.peak > 1 {
+                println!("  Up to {} {op} calls share the same reply handlers.", a.peak);
+            }
             show(&format!("{op} reply ignored"), &a.ignore);
             show(&format!("{op} cancelled before reply"), &a.cancelled);
             show(&format!("{op} replaced before reply"), &a.replaced);

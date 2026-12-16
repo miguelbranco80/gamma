@@ -18,6 +18,7 @@ type Evidence = Option<Finding>;
 
 struct Attempt {
     local: bool,
+    peak: usize,
     handled: Tags,
     ignored: Tags,
     ignore: Evidence,
@@ -174,29 +175,30 @@ impl Checked<'_> {
                         handled.insert(e.event.to_owned());
                     }
                 }
-                // E0804 rejects overlapping names before export. Over a
-                // checked edge the *same attempt* survives exactly when
-                // neither its own reply nor an enter retires it.
+                // A reply consumes one request. Entry also cancels all
+                // of its siblings. When several reads share the route
+                // they can only be replenished by entry, so a suffix
+                // preserving an attempt eventually has no route replies.
+                let count = |s: &State| s.pending.iter().filter(|n| **n == op).count();
+                let peak = states.iter().map(|s| count(s)).max().unwrap_or(0);
+                let cancels = |s: &State, e: &graph::Step| {
+                    e.entered && count(s) > usize::from(e.reply() == Some(&op))
+                };
                 attempts.insert(
                     op.clone(),
                     Attempt {
                         local: *local,
+                        peak,
                         handled,
                         ignored,
                         ignore: g.edges(|_, e| {
                             e.reply() == Some(&op) && e.label.starts_with("IgnoreReply_")
                         }),
                         cancelled: g.edges(|s, e| {
-                            pending(s)
-                                && e.entered
-                                && e.reply() != Some(&op)
-                                && !pending(states[e.to])
+                            cancels(s, e) && !pending(states[e.to])
                         }),
                         replaced: g.edges(|s, e| {
-                            pending(s)
-                                && e.entered
-                                && e.reply() != Some(&op)
-                                && pending(states[e.to])
+                            cancels(s, e) && pending(states[e.to])
                         }),
                         retained: g.forever(
                             |i| pending(states[i]),

@@ -12,6 +12,7 @@ pub(super) struct History {
     pub(super) replies: super::replies::Flags,
     pub(super) views: std::collections::BTreeMap<crate::ast::ViewPath, usize>,
     pub(super) counts: super::counts::Counts,
+    pub(super) copies: super::outbox::Copies,
     pub(super) numbers: super::numbers::Numbers,
 }
 
