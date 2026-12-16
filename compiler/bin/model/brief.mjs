@@ -164,7 +164,14 @@ function lossFields(e,add) {
       if (!f.equal.length || f.equal.some(m=>leaf(m.from)===leaf(f.name))) continue;
       const peer = row.original.find(x=>x.type===f.type && leaf(x.name)===leaf(f.name));
       if (!peer) continue;
-      add("After loss, if queued, "+row.operation+"."+f.name+" equals "+row.write+"."+f.equal[0].from+". Check "+peer.name+" too.");
+      const other = e.afterLoss.rows.find(q=>q.write===row.write && q.operation===row.operation &&
+        q.kind==="read" && q.direct!==row.direct);
+      const match = other?.fields.find(q=>q.name===f.name)?.equal.find(m=>m.from===peer.name);
+      const show = (direct,from,note="")=>add((direct?"At loss":"Later after loss")+", if queued, "+
+        row.operation+"."+f.name+" equals "+row.write+"."+from+"."+note);
+      if (match && !row.direct) show(true,match.from);
+      show(row.direct,f.equal[0].from," Check "+peer.name+" too.");
+      if (match && row.direct) show(false,match.from);
       return;
     }
   }

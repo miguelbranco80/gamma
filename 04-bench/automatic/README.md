@@ -778,6 +778,12 @@ Across 22 stripped programs, 14 pairs of operations gave 21 field comparisons, c
 
 ### What survives an intervening decision?
 
+Try `node --test 04-bench/automatic/receipt-key-groups.test.mjs`. One [crate dispatcher](../auto-holdout/supply/README.md) asks for transfer `X-286` on the initial lookup, then depot `Rigi` on each of the next two. The row is already committed. The caller still sees a waiting transfer. A proof about the first answer leaves the later polls open.
+
+[The check](../../compiler/bin/model/loss-proof.mjs) can recognize one immutable machine argument across every read in a group, even when reads in another group take a different argument. Both loss handlers count in the first group. All write sites still count. A changed branch or missing argument projection prevents that shortcut. The SMT file covers the induction and the exact argument check also uses the source projection.
+
+A fresh run of all 28 crate versions supplied 28 timeout pairs (27 proofs, one observed difference) and 27 restart pairs (26 proofs, the same difference). The [restart without a lookup](receipt-actions.test.mjs) remains separate. This adds one comparison on each route to the earlier crate run. The survey reuses each saved report's request facts. Generate fresh reviews before comparing coverage.
+
 From the repository root, after the compiler build and with Z3, TLC and process interruption support, try the [observatory](observatory.gamma) or run the full measurement in a new directory.
 
 ```sh

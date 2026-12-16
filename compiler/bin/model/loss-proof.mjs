@@ -35,6 +35,16 @@ function expressions(plan) {
   };
 }
 
+// A later poll can use a different key from the immediate lookup. All
+// sends in the group under comparison must copy the exact same immutable
+// argument. Both loss handlers and alternative routes count too.
+function readArgument(plan,sites,field) {
+  if (sites[0].kind !== "read") return;
+  const name = Object.keys(plan.context).find(k => sites.every(s =>
+    typeof s.vars[k] === "string" && s.fields[field] === s.vars[k]));
+  if (name) return ["arg",...name.split(".").slice(1).map(wireKey)];
+}
+
 function analyze(model, plan, write, sites, moves, index, boundedByReply = false) {
   const label = write + (boundedByReply ? "/untilLocalReply" : "");
   const source = primitive(sites[0].shape);
@@ -69,7 +79,7 @@ function analyze(model, plan, write, sites, moves, index, boundedByReply = false
     for (const s of r.sends) if (relevant(write,s)) {
       const tag = label + (direct ? "/during/" : "/later/") + s.operation;
       if (!targets.has(tag)) targets.set(tag,{direct,sends:[]});
-      targets.get(tag).sends.push(s);
+      targets.get(tag).sends.push({...s,vars:h.vars});
       step(move, from, tag, s, true);
     }
   }
@@ -108,11 +118,15 @@ function analyze(model, plan, write, sites, moves, index, boundedByReply = false
       writeLines:distinct(sites.map(i => i.line)),lines:distinct(target.sends.map(i => i.line))};
     rows.push(() => {
       row.fields = coordinates.map(([b,type]) => {
-        const term = model.expression(target.sends,b), equal = [];
+        const all = model.expression(target.sends,b), equal = [];
+        const term = all ?? readArgument(plan,target.sends,b);
         for (const [k,t] of source) {
           if (type !== t || (s.kind === "write" && k !== b)) continue;
           if (state.facts.some(f => f.a === first(k) && f.b === b)) equal.push({from:wire(k),via:"induction"});
-          else if (term && same(term,terms.get(k))) equal.push({from:wire(k),via:"stable-expression",term});
+          else if (term && same(term,terms.get(k))) {
+            equal.push({from:wire(k),via:"stable-expression",term});
+            if (!all) model.groupedReads = true;
+          }
         }
         return {name:wire(b),type,equal};
       });
@@ -146,12 +160,14 @@ export function proveLoss(plan,out) {
   });
   if (!results.length) return;
   const cert = inductRelations(model,out,"after-loss.smt2");
-  return {status:"analyzed",digest:plan.digest,...cert,rows:results.map(make => make()),
+  const rows = results.map(make => make());
+  const scope = model.groupedReads ? "all write sites and all read sites in the indicated group (loss handler or later)" : "all send sites";
+  return {status:"analyzed",digest:plan.digest,...cert,rows,
     scope:"Remember any one write in a fresh instance until its TimedOut or UncertainCrash handler. Compare new requests there and after any number of further successful decisions.",
     limits:[
       "Assumes SQLite attempt retirement, no upgrade and no deferred remote replies. Compares the same write route or reads on the same declared service.",
       ...(hasReplies ? ["beforeReply stops before the first subsequent decision issuing a local reply. Includes no sends by that decision."] : []),
-      "The SMT certificate covers induction. Stable expressions use all send sites and exclude repeated input origins separately.",
+      "The SMT certificate covers induction. Stable expressions use " + scope + " and exclude repeated input origins separately.",
       "Only listed scalar projections. No claim that an occurrence is reachable, delivered, or a retry. Equal values need not be the recipient's key.",
     ]};
 }
