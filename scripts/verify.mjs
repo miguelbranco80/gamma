@@ -514,6 +514,7 @@ try {
     }
     gate("Independent depot handoffs", process.execPath, "04-bench/auto-holdout/supply/score.mjs");
     gate("Depot refactor equivalence", process.execPath, "04-bench/auto-holdout/supply/refine.mjs", path.join(out, "depot"));
+    gate("All inputs of a nested optional result", process.execPath, "04-bench/automatic/refine-structured-matrix.mjs");
     gate("Order and equality in total guards", process.execPath, "04-bench/automatic/refine-guard-matrix.mjs");
     gate("Print desk observations", process.execPath, "04-bench/auto-holdout/measure/oracle.mjs");
     gate("Warehouse and conference observations", process.execPath, "04-bench/auto-holdout/fresh/run.mjs", "check");

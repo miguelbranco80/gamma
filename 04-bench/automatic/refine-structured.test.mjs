@@ -154,6 +154,24 @@ test("nested tags, shadowing, selected data and impossible inactive slots", solv
   compare(empty("item"), empty("Bare { slot: item.slot + 0 }"), "unverified", { gap: /nonempty domain/ });
 });
 
+test("None hides the inner tag, but two present results still distinguish Ok and Err", solver, async t => {
+  const route = body => app(t, "Option<Result<Parcel, Bool>>", `match item {
+    None => None
+    Some(raw) => match raw { Err(e) => None Ok(x) => ${body} }
+  }`);
+  const a = route("if x.tracked { Some(Ok(x)) } else { None }");
+  const b = route("if !x.tracked { None } else { Some(Ok(x)) }");
+  const bad = route("if x.tracked { Some(Err(false)) } else { None }");
+  compare(a, b, "proved");
+  compare(a, bad, "unverified", { model: true });
+  const input = some({ tag: "Ok", value: parcel });
+  for (const file of [a, b, bad]) {
+    const dispatch = await open(t, file);
+    assert.deepEqual(dispatch(input), file === bad ? some({ tag: "Err", value: false }) : input);
+    assert.deepEqual(dispatch(some({ tag: "Ok", value: { ...parcel, tracked: false } })), none);
+  }
+});
+
 test("discarded arguments and nested validations must still succeed", solver, async t => {
   const route = expr => app(t, "Option<Parcel>", `match item {
     None => None

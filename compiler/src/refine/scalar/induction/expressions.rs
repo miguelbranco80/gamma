@@ -149,20 +149,28 @@ impl Plan<'_> {
     // None path when evaluating its never-selected Some would overflow.
     pub(super) fn join_fields(&mut self, test: Option<&Value>, yes: &Env, no: &Env) -> Env {
         let mut fields = Env::new();
-        let neutral = |kind| {
+        let keep = self.q.keep_known_tags;
+        let known_tag = |key: &str, kind, term: &str| {
+            keep && kind == Kind::Boolean && matches!(term, "true" | "false")
+                && (key.ends_with(".#isOk") || key.ends_with(".#isSome"))
+        };
+        let neutral = |key: &str, other: &Value| {
+            // Under an absent parent either bit is a valid filler. For
+            // Some(Ok(x)) versus None, retaining true means we won't ask
+            // for an Err payload that neither branch constructs.
+            if known_tag(key, other.kind, &other.term) {
+                return super::super::atom(other.kind, other.term.clone());
+            }
             super::super::atom(
-                kind,
-                if kind == Kind::Boolean { "false" } else { "0" }.into(),
+                other.kind,
+                if other.kind == Kind::Boolean { "false" } else { "0" }.into(),
             )
         };
         let mut add = |key: &String, a: &Value, b: &Value| {
             if let Some(t) = test {
                 let term = ite(&t.term, &a.term, &b.term);
                 let safe = and(&[t.ok.clone(), ite(&t.term, &a.ok, &b.ok)]);
-                if self.q.keep_known_tags && a.kind == Kind::Boolean
-                    && matches!(term.as_str(), "true" | "false")
-                    && (key.ends_with(".#isOk") || key.ends_with(".#isSome"))
-                {
+                if known_tag(key, a.kind, &term) {
                     let ok = self.q.bind(Kind::Boolean, safe);
                     fields.insert(key.clone(), Value { kind: a.kind, term, ok });
                     return;
@@ -182,12 +190,12 @@ impl Plan<'_> {
             if let Some(b) = no.get(key).filter(|v| v.kind == a.kind) {
                 add(key, a, b);
             } else if test.is_some() && absent(no, key) {
-                add(key, a, &neutral(a.kind));
+                add(key, a, &neutral(key, a));
             }
         }
         for (key, b) in no {
             if test.is_some() && !yes.contains_key(key) && absent(yes, key) {
-                add(key, &neutral(b.kind), b);
+                add(key, &neutral(key, b), b);
             }
         }
         fields
