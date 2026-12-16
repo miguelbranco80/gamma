@@ -118,6 +118,7 @@ fn run(m: &TlaOutput) -> (String, usize, usize) {
 #[test]
 #[ignore = "uses TLC in npm run verify"]
 fn mutate_exported_relation() {
+    deferred_timers();
     branch_loss();
     reply_bits();
     changed_claims();
@@ -608,4 +609,65 @@ contract { liveness answer: always (in Open ~> is_terminal) }"#;
         "{reason}"
     );
     println!("missing analysis: {n} states, {reason}");
+}
+
+// These exports pass TLC's ordinary safety checks. The separate source
+// traversal must still reject the altered queue, timer or enabledness.
+fn deferred_timers() {
+    let source = r#"
+module Offers
+version 1
+event { Next Save }
+states v1 { Hold Open terminal Done }
+machine Offers {
+  init() => enter Hold
+  state Hold after 10ms => Alarm {
+    defer Alarm, Save
+    on Next => enter Open
+  }
+  state Open after 20ms => Alarm {
+    on Alarm => stay Open
+    on Save => stay Open
+    on Next => enter Done
+  }
+}"#;
+    let (p, mut model) = compile(source);
+    let (dump, states, count) = run(&model);
+    check(&p, &model, &dump, states, count).unwrap();
+    let original = model.tla.clone();
+    for (start, old, new, expected) in [
+        (
+            "Replay_Open_Alarm ==",
+            "UNCHANGED timerTurn",
+            "timerTurn' = 0",
+            "timer generation",
+        ),
+        (
+            "ReplayableIn_Open ==",
+            r#"{"Alarm", "Save"}"#,
+            r#"{"Save"}"#,
+            "replay status",
+        ),
+        (
+            "Defer_Hold_Save ==",
+            "QueuedCallers(deferred)",
+            "Len(deferred)",
+            "no Defer_Hold_Save successor",
+        ),
+    ] {
+        let (prefix, rest) = original.split_once(start).unwrap();
+        assert!(rest.split_once("\n\n").unwrap().0.contains(old));
+        model.tla = format!("{prefix}{start}{}", rest.replacen(old, new, 1));
+        let (graph, states, count) = run(&model);
+        let (_, reason) = check(&p, &model, &graph, states, count).unwrap_err();
+        assert!(reason.contains(expected), "{reason}");
+    }
+
+    // Removing the capacity invariant must not buy a pass when a fully
+    // occupied timer budget hides the only autonomous action.
+    let (p, mut model) = compile(&source.replace("Next => enter Open", "Next => enter Hold"));
+    model.cfg = model.cfg.replace("INVARIANT DeferredTimerCapacity\n", "");
+    let (graph, states, count) = run(&model);
+    let (_, reason) = check(&p, &model, &graph, states, count).unwrap_err();
+    assert!(reason.contains("no room for deferred timer"), "{reason}");
 }

@@ -265,9 +265,11 @@ pub(super) fn step<'m>(
             } else {
                 1
             }
-        } else if p.machine.iter().flat_map(|m| &m.handlers).any(|b| {
-            b.state_tag == s.tag && b.timer.as_ref().is_some_and(|t| &t.event_name == event)
-        }) {
+        } else if !s.replay
+            && p.machine.iter().flat_map(|m| &m.handlers).any(|b| {
+                b.state_tag == s.tag && b.timer.as_ref().is_some_and(|t| &t.event_name == event)
+            })
+        {
             0
         } else {
             old

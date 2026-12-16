@@ -115,6 +115,8 @@ export interface MachineDefinition<
     readonly states: Readonly<Record<string, {
       readonly line: number;
       readonly timer?: string;
+      /** An explicit ignore of this state's own firing. */
+      readonly ignoreTimer?: true;
       readonly on: Readonly<Record<string, number>>;
       readonly defer: readonly string[];
     }>>;

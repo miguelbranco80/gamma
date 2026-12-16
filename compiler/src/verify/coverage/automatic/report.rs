@@ -75,9 +75,10 @@ impl Automatic {
         });
         let timers = rows(&self.timers, |tag, t| {
             format!(
-                r#"{{"state":{tag},"event":{},"consumedInPlace":{},"resetBeforeFiring":{},"postponedForever":{}}}"#,
+                r#"{{"state":{tag},"event":{},"consumedInPlace":{},"cancelBeforeFiring":{},"resetBeforeFiring":{},"postponedForever":{}}}"#,
                 string(&t.event),
                 example(&t.consumed),
+                example(&t.cancelled),
                 example(&t.reset),
                 example(&t.postponed)
             )
@@ -203,6 +204,10 @@ impl Automatic {
             show(
                 &format!("{} consumed without rearming", t.event),
                 &t.consumed,
+            );
+            show(
+                &format!("{} cancelled on exit before firing", t.event),
+                &t.cancelled,
             );
             show(&format!("{} reset before firing", t.event), &t.reset);
             show(

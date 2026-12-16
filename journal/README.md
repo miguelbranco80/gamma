@@ -236,3 +236,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 167. [A previous release supplies evidence](2026-12-16-previous-release-as-evidence.md) uses identical inputs to expose a fee change and a wrong recovery ID, then misses an arithmetic guard.
 168. [The same Gamma rows, two different recipients](2026-12-16-recovery-from-the-implementation.md) uses real process failures and generated examples to separate two sources of repeated writes.
 169. [Checking a maximum without guessing the number](2026-12-16-how-many-times.md) Lean checked 76 statements about queued requests.
+170. [An old alarm and a new alarm](2026-12-16-same-name-different-firing.md) an earlier firing must never discharge a newer clock.

@@ -80,7 +80,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 - [x] **Timer renewal, retirement and cancellation (`9f7ea94`).** [Four small programs](journal/2026-12-15-the-next-timer.md) expose an unjustified progress claim, a witness after cancellation and an indefinitely reusable one-shot timer.
 - [x] **Manual retries after the scheduler cutoff (`9f7ea94`).** Replacing the pending attempt also replaces the timer, even after expiry. [The old program](journal/2026-12-15-retrying-after-expiry.md) admits an abstract execution that violates its progress promise.
 - [x] **Losing the instant on a transition to another state (`e8cc64c`).** The SQLite trace records the cutoff comparison on the destination payload. A transition that leaves the payload behind can therefore lose the clock crossing needed to validate the step.
-- [ ] **Replaying a deferred timer.** SQLite consumes the timer and queues its event. The bounded FIFO covers caller events. [The verifier](compiler/src/codegen_tla/timers.rs) refuses to export this combination with `E0817`.
+- [x] **Replaying a deferred timer.** [Tests with SQLite and TLC](04-bench/deferred-timers.test.mjs) cover two fired timers interleaved with two callers. `E0817` reports a possible third queued firing with a trace. Older queues missing the original firing ID need manual reconciliation.
 
 - [x] **The same reachable states can hide a lost ordering (`dbc9821`).** [Removing a late arrival](journal/2026-12-15-same-states.md) after a negative lookup retains all 42 states. Counting states misses the two missing transitions.
 

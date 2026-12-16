@@ -384,7 +384,10 @@ pub fn emit_typescript(module: &Module, source_filename: &str, runtime_import: &
     let _ = writeln!(out, "  source: {{ file: {source_filename:?}, init: {}, states: {{", machine.init.line);
     for state in &plan.states {
         let sb = state.source;
-        let timer = sb.timer.as_ref().map(|t| format!("timer: {:?}, ", t.event_name)).unwrap_or_default();
+        let timer = sb.timer.as_ref().map(|t| {
+            let ignored = if sb.ignores.iter().any(|(e, _)| e == &t.event_name) { "ignoreTimer: true, " } else { "" };
+            format!("timer: {:?}, {ignored}", t.event_name)
+        }).unwrap_or_default();
         let defers: Vec<_> = sb.defers.iter().map(|(e, _)| format!("{e:?}")).collect();
         let _ = writeln!(out, "    {}: {{ line: {}, {timer}defer: [{}], on: {{", sb.state_tag, sb.line, defers.join(", "));
         for reaction in &state.reactions {

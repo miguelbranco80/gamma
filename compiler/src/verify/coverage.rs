@@ -7,7 +7,7 @@ mod dot;
 mod effects;
 mod progress;
 mod windows;
-use super::codegen_tla::{TlaOutput, MAX_DEFERRED};
+use super::codegen_tla::{TlaOutput, MAX_DEFERRED, MAX_DEFERRED_TIMERS};
 use crate::ast::{ExternalOp, Program};
 pub(super) use automatic::Automatic;
 pub(super) use dot::State;
@@ -86,16 +86,35 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
     };
 
     // The store scans in FIFO order, skipping items still deferred here.
+    let mut callers = 0;
+    for event in &s.queue {
+        if p.events.iter().any(|e| e.tag == *event) {
+            callers += 1;
+        } else if !machine.handlers.iter().any(|h| {
+            h.timer.as_ref().is_some_and(|t| t.event_name == *event)
+                && h.defers.iter().any(|(e, _)| e == event)
+        }) {
+            return Err((block.line, format!("no deferring owner for queued {event}")));
+        }
+    }
+    let queued_timers = s.queue.len() - callers;
     let first = s.queue.iter().find(|e| !deferred(e));
-    if first.is_some() != s.replay || s.queue.len() > MAX_DEFERRED {
+    if first.is_some() != s.replay || callers > MAX_DEFERRED || queued_timers > MAX_DEFERRED_TIMERS
+    {
         return Err((
             block.line,
             format!("inconsistent replay status in {} for {:?}", s.tag, s.queue),
         ));
     }
     if let Some(event) = first {
+        // An unmentioned scoped timer has a silent generated fallback.
+        let handled = block
+            .ons
+            .iter()
+            .flat_map(|h| &h.patterns)
+            .any(|p| p.event_key == *event);
         add(
-            if ignored(event) {
+            if ignored(event) || !handled {
                 "ReplayIgnore"
             } else {
                 "Replay"
@@ -106,7 +125,7 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
     }
     for e in &p.events {
         if deferred(&e.tag) {
-            if s.queue.len() < MAX_DEFERRED {
+            if callers < MAX_DEFERRED {
                 add("Defer", &e.tag);
             }
         } else if !ignored(&e.tag) {
@@ -117,7 +136,12 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
         let event = &timer.event_name;
         if s.timer != Some(0) {
             add(
-                if ignored(event) {
+                if deferred(event) {
+                    if queued_timers == MAX_DEFERRED_TIMERS {
+                        return Err((timer.line, format!("no room for deferred timer {event}")));
+                    }
+                    "Defer"
+                } else if ignored(event) {
                     "IgnoreTimer"
                 } else {
                     "Step"

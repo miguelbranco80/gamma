@@ -217,3 +217,29 @@ test("automatic inspection never counts as an owner check", t => {
     assert.equal(run("--automatic", ...args).status, 2);
   }
 });
+
+test("replaying an older timer can reset a fresh clock with the very same name", t => {
+  const source = `module Deferred
+version 1
+event { Next }
+states v1 { Hold Open terminal Done }
+machine Deferred {
+  init() => enter Hold
+  state Hold after 10ms => Alarm {
+    defer Alarm
+    on Next => enter Open
+  }
+  state Open after 20ms => Alarm {
+    on Alarm => enter Open
+    on Next => enter Done
+  }
+}`;
+  const report = inspect(t, source);
+  const fresh = report.timers.find(r => r.state === "Open");
+  assert.deepEqual(report.deferred[0].handledIn, ["Open"]);
+  assert.deepEqual(events(fresh.cancelBeforeFiring), ["Next", "Next"]);
+  assert.deepEqual(events(fresh.resetBeforeFiring), ["Alarm", "Next", "Alarm"]);
+  assert.match(fresh.resetBeforeFiring.trace.at(-1).action, /^Replay_/);
+  assert.equal(fresh.postponedForever, null);
+  assert.equal(fresh.consumedInPlace, null);
+});

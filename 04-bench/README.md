@@ -52,7 +52,7 @@ node --test 04-bench/authority.test.mjs 04-bench/restore.test.mjs
 
 [Outcome checks](outcomes.test.mjs) exercise the ordinary CLI, SQLite restart evidence and the guarded [payment](exp2-payout/intro/README.md#stop-a-bad-request-before-it-reaches-the-bank) and [Pi](exp7-pi/README.md#stop-a-second-tool-call-on-restart) clients. [Small exhaustive controls](outcome-controls.test.mjs) independently check the auditor, write bound and normalization of string expressions. The outcome tests require Lean 4.22.0 and reject a changed argument in the emitted proof. [Graph controls](outcome-graph.test.mjs) remove transitions and weaken a model predicate with TLC still running. After [tool setup](../scripts/README.md#tools) and `npm run build:compiler`, run `node --test 04-bench/outcomes.test.mjs 04-bench/outcome-controls.test.mjs 04-bench/outcome-graph.test.mjs` from the root.
 
-[Timer checks](timers.test.mjs) compare TLC with real SQLite resets, cancellation and consumption under a controlled clock. After the same build, run `node --test 04-bench/timers.test.mjs`.
+[Timer checks](timers.test.mjs) compare TLC with real SQLite resets, cancellation and consumption under a controlled clock. The [deferred firing controls](deferred-timers.test.mjs) check queue order and the identity of a replayed timer through state changes and upgrades. After the same build, run `node --test 04-bench/timers.test.mjs 04-bench/deferred-timers.test.mjs`.
 
 ## Controlled experiments
 

@@ -1,7 +1,7 @@
 //! A continuously armed timer is eventually delivered under the model's
 //! scheduling assumption. Replacing one timer with another restarts that
 //! obligation. Two alternating generations suffice to break continuity.
-use super::{Diagnostic, EventPattern, LeafTransition};
+use super::{EventPattern, LeafTransition, StateBlock};
 use crate::decision::Machine;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -12,10 +12,12 @@ pub(super) struct Timers {
     names: BTreeSet<String>,
     renew: BTreeSet<String>,
     consumed_in_place: bool,
+    pub deferring_states: BTreeSet<String>,
+    deferred_names: BTreeSet<String>,
 }
 
 impl Timers {
-    pub fn collect(machine: &Machine, errors: &mut Vec<Diagnostic>) -> Self {
+    pub fn collect(machine: &Machine) -> Self {
         let mut timers = Self::default();
         for state in &machine.states {
             let s = state.source;
@@ -25,21 +27,40 @@ impl Timers {
                     .insert(s.state_tag.clone(), t.event_name.clone());
                 timers.names.insert(t.event_name.clone());
                 timers.consumed_in_place |= s.ignores.iter().any(|(k, _)| k == &t.event_name);
-            }
-        }
-        for state in &machine.states {
-            for (key, line) in &state.source.defers {
-                if timers.named(key) {
-                    errors.push(Diagnostic {
-                        code: "E0817",
-                        line: *line,
-                        message: format!("unverified deferral of timer `{key}`"),
-                        help: Some("Handle the firing in the state that arms it. The deferred input model covers caller events.".into()),
-                    });
+                if s.defers.iter().any(|(k, _)| k == &t.event_name) {
+                    timers.deferring_states.insert(s.state_tag.clone());
+                    timers.deferred_names.insert(t.event_name.clone());
+                    timers.consumed_in_place = true;
                 }
             }
         }
         timers
+    }
+
+    // A deferred firing can outlive its owner. Generated machines silently
+    // ignore scoped events not mentioned in the destination state.
+    pub fn ignored(&self, state: &StateBlock) -> Vec<(String, usize)> {
+        let mut ignored = state.ignores.clone();
+        for name in &self.deferred_names {
+            if !state
+                .ignores
+                .iter()
+                .chain(&state.defers)
+                .any(|(e, _)| e == name)
+                && !state
+                    .ons
+                    .iter()
+                    .flat_map(|h| &h.patterns)
+                    .any(|p| &p.event_key == name)
+            {
+                ignored.push((name.clone(), state.line));
+            }
+        }
+        ignored
+    }
+
+    pub fn deferrable(&self, name: &str) -> bool {
+        self.deferred_names.contains(name)
     }
 
     pub fn named(&self, event: &str) -> bool {
@@ -74,11 +95,20 @@ impl Timers {
         }
     }
 
-    pub fn step(&self, out: &mut String, from: &str, event: &str, leaf: &LeafTransition) {
+    pub fn step(
+        &self,
+        out: &mut String,
+        from: &str,
+        event: &str,
+        replay: bool,
+        leaf: &LeafTransition,
+    ) {
         if !self.tracked() {
             return;
         }
-        let fires = self.owns(from, event);
+        // A replay of Alarm is an old, already retired firing. Even when
+        // this state owns a fresh Alarm, replay must not consume it.
+        let fires = !replay && self.owns(from, event);
         if fires {
             let _ = writeln!(out, "  /\\ timerTurn # 0");
         }

@@ -87,8 +87,13 @@ impl Projection {
             .flat_map(|machine| &machine.handlers)
             .filter_map(|s| {
                 s.timer.as_ref().map(|t| {
+                    let extra = if s.defers.iter().any(|(key, _)| key == &t.event_name) {
+                        r#","deferred":true"#
+                    } else {
+                        ""
+                    };
                     format!(
-                        r#"{{"state":{},"event":{},"afterMs":{},"line":{}}}"#,
+                        r#"{{"state":{},"event":{},"afterMs":{},"line":{}{extra}}}"#,
                         string(&s.state_tag),
                         string(&t.event_name),
                         t.duration_ms,

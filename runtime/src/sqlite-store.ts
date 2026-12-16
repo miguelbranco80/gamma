@@ -1,6 +1,7 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
+import { sameValue } from "./protocol.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
@@ -449,9 +450,42 @@ export class SqliteGammaStore {
     return Number(info.changes) === 1;
   }
 
+  // A deferred firing has already consumed its timer. Keep the exact
+  // generation so a later timer with the same name cannot stand in for it.
+  #fired(instanceId: string, kind: string, timerId: number): InboundEvent | undefined {
+    if (!Number.isSafeInteger(timerId)) return;
+    const timer = this.db.prepare(`SELECT due_at_ms FROM timers
+      WHERE instance_id = ? AND name = ? AND timer_id = ? AND status = 'Fired'`)
+      .get(instanceId, kind, timerId);
+    return timer ? { kind, timerId, payload: { at: timer.due_at_ms } } : undefined;
+  }
+
+  #validDeferred(
+    machine: Pick<MachineDefinition<StateTag, unknown>, "inputs" | "protocol">,
+    id: string, event: InboundEvent, checked: Set<number>,
+  ): boolean {
+    const { kind, timerId } = event;
+    if (event.attemptId !== undefined || event.claimGen !== undefined || kind.includes("::")) return false;
+    const inputs = machine.inputs;
+    if (timerId === undefined) {
+      // Older queued firings omitted identity. Never guess a timer from
+      // a name or shape, or admit it through the ordinary caller path.
+      if (inputs && (!inputs.events.has(kind) || inputs.timers.has(kind))) return false;
+      machine.protocol?.event(event);
+      return true;
+    }
+    if (!inputs?.timers.has(kind) || inputs.events.has(kind) || checked.has(timerId)) return false;
+    checked.add(timerId);
+    const fired = this.#fired(id, kind, timerId);
+    return !!fired && sameValue(event, fired);
+  }
+
   protected enqueueDeferredInTx(instanceId: string, event: InboundEvent): void {
-    // Strip already-deduplicated eventId before storing so replay doesn't re-check consumed_events.
-    const stored: InboundEvent = { kind: event.kind, payload: event.payload };
+    // Drop already-deduplicated caller IDs. The saved firing time is
+    // authoritative even if a low-level driver omitted the timer payload.
+    const stored = event.timerId === undefined ? { kind: event.kind, payload: event.payload }
+      : this.#fired(instanceId, event.kind, event.timerId);
+    if (!stored) throw new Error("Cannot queue a timer without a matching firing");
     this.db
       .prepare(`INSERT INTO deferred_inbox (instance_id, event_json) VALUES (?, ?)`)
       .run(instanceId, JSON.stringify(stored));
@@ -572,19 +606,26 @@ export class SqliteGammaStore {
     }
     for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
       const timer = String(row.name);
+      // An intentional ignore is valid on a same-version reopen. A
+      // migration may not silently replace a pending handler with ignore.
+      const ignored = version === machine.version && target?.ignoreTimer;
       if (terminal || (inputs && !inputs.timers.has(timer)) ||
-          (machine.source && (target?.timer !== timer || !handles(timer)))) unavailable(timer);
+          (machine.source && (target?.timer !== timer ||
+            (!handles(timer) && !target.defer.includes(timer) && !ignored)))) unavailable(timer);
     }
+    const checked = new Set<number>();
     for (const row of this.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id = ?").all(id)) {
       const event = JSON.parse(String(row.event_json)) as InboundEvent;
-      machine.protocol?.event(event);
       const kind = event.kind;
-      // Replay stops at terminal entry. Retain any remaining caller
+      // Replay stops at terminal entry. Retain any remaining queued
       // records exactly as saved. Never turn a live queue into history
       // during migration, or allow historical inputs to run again.
-      if (event.timerId !== undefined || event.attemptId !== undefined || event.claimGen !== undefined ||
-          wasTerminal !== terminal || (inputs && !inputs.events.has(kind)) ||
-          (!terminal && !handles(kind) && !target?.defer.includes(kind))) unavailable(kind);
+      // An upgrade does not enter the new state. A handler alone would
+      // never wake a queued firing whose timer was already retired.
+      if (!this.#validDeferred(machine, id, event, checked) || wasTerminal !== terminal ||
+          (!terminal && !target?.defer.includes(kind) && (event.timerId !== undefined || !handles(kind)))) {
+        unavailable(kind);
+      }
     }
     if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'local_calls'").get()) {
       const waiting = this.db.prepare("SELECT wait_tag, operation, subject_json FROM local_calls WHERE caller = ? AND answer_json IS NULL").get(id);
@@ -789,11 +830,16 @@ export class SqliteGammaStore {
       while (shouldReplay && !isTerminal) {
         shouldReplay = false;
         const pending = this.takeDeferredInTx(instanceId);
+        const checked = new Set<number>();
+        for (const queued of pending) {
+          if (!this.#validDeferred(machine, instanceId, queued, checked)) {
+            throw new Error("Invalid deferred input " + queued.kind);
+          }
+        }
         const stillDeferred: InboundEvent[] = [];
         for (let i = 0; i < pending.length; i++) {
           const dEv = pending[i]!;
           const dPrevTag = curState.tag;
-          machine.protocol?.event(dEv);
           const dRes = machine.step(curState, dEv, alloc, now, ctx);
           machine.protocol?.decision(machine.version, dRes, ctx, this.#prefix(machine, instanceId, dRes));
           if (dRes.deferred) {

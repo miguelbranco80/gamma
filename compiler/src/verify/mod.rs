@@ -96,6 +96,7 @@ struct Report<'a> {
     assumptions: Vec<(String, String, usize)>,
     fairness: Vec<String>,
     distinct: Option<usize>,
+    deferred_timers: bool,
     coverage: Option<coverage::Coverage>,
     automatic: Option<coverage::Automatic>,
     windows: Vec<coverage::Window>,
@@ -230,6 +231,7 @@ impl Report<'_> {
                 return Ok(());
             }
         };
+        self.deferred_timers = model.deferred_timers;
         self.projection = projection::Projection::read(&program, &model);
         for required in &opts.required {
             if outcomes::requirement(required) && opts.outcomes.is_some() { continue; }
@@ -336,8 +338,17 @@ impl Report<'_> {
                 self.status = if opts.automatic { "analyzed" } else { "bounded" };
             }
         } else if let Some(message) = &outcome.failure {
-            self.status = "counterexample";
             self.trace = outcome.trace(&model);
+            if model.deferred_timers && message.starts_with("Invariant DeferredTimerCapacity is violated") {
+                let line = self.trace.last().and_then(|s| s.location.as_ref()).map_or(0, |l| l.line);
+                let max = codegen_tla::MAX_DEFERRED_TIMERS;
+                self.status = "unverified";
+                self.issue("E0817", line, format!(
+                    "a firing could exceed the model bound of {max} queued timers. SQLite retains the full FIFO."
+                ));
+                return Ok(());
+            }
+            self.status = "counterexample";
             let claim = self.claims.iter().find(|(key, _)| {
                 message
                     .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
@@ -404,6 +415,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         assumptions: vec![],
         fairness: vec![],
         distinct: None,
+        deferred_timers: false,
         coverage: None,
         automatic: None,
         windows: opts.windows.clone(),

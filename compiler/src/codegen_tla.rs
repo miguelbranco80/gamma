@@ -24,6 +24,7 @@ use crate::decision::Module;
 use crate::checker::Diagnostic;
 
 pub const MAX_DEFERRED: usize = 2;
+pub const MAX_DEFERRED_TIMERS: usize = 2;
 
 #[derive(Debug, Clone)]
 pub struct Location {
@@ -41,6 +42,7 @@ pub struct TlaOutput {
     pub routes: Vec<Route>,
     pub clock: clock::Clock,
     pub timer_turns: bool,
+    pub deferred_timers: bool,
     pub counts: counts::Counts,
     pub numbers: numbers::Numbers,
     pub resources: resources::Resources,
@@ -151,7 +153,8 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
         }
     }
 
-    let mut timers = timers::Timers::collect(machine, &mut errors);
+    let mut timers = timers::Timers::collect(machine);
+    let deferred_timers = !timers.deferring_states.is_empty();
     // Keep lifetime facts only for reply and timer tags named by a property.
     let mut memory = history::History::default();
     for item in prog.contract.iter().flat_map(|c| &c.items) {
@@ -250,21 +253,21 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
 
     // Track which states handle (`on`), defer (`defer`), or have timers
     let mut deferrable_events: BTreeSet<String> = BTreeSet::new();
-    let mut state_handled_global: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut replayable_inputs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for state in &machine.states {
         let sb = state.source;
         for (d, _) in &sb.defers {
             deferrable_events.insert(d.clone());
         }
-        let mut handled: BTreeSet<String> = sb.ignores.iter().map(|(ev, _)| ev.clone()).collect();
+        let mut handled: BTreeSet<String> = timers.ignored(sb).iter().map(|(ev, _)| ev.clone()).collect();
         for on in &state.reactions {
             for p in on.patterns {
-                if global_event_set.contains(&p.event_key) {
+                if global_event_set.contains(&p.event_key) || timers.deferrable(&p.event_key) {
                     handled.insert(p.event_key.clone());
                 }
             }
         }
-        state_handled_global.insert(sb.state_tag.clone(), handled);
+        replayable_inputs.insert(sb.state_tag.clone(), handled);
     }
 
     // Build TLA+ variable list
@@ -333,7 +336,21 @@ pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec
     let defer_vec: Vec<String> = deferrable_events.iter().cloned().collect();
     let _ = writeln!(tla, "DeferrableEvents == {{{}}}", quote_set(&defer_vec));
     let _ = writeln!(tla, "\\* Bound event count for TLC only. The SQLite inbox is unbounded.");
-    let _ = writeln!(tla, "MaxDeferred == {MAX_DEFERRED}");
+    if deferred_timers {
+        // One FIFO, with independent budgets. A caller filling its two
+        // slots must not make an autonomous timer disappear from Next.
+        let _ = writeln!(tla, "MaxDeferredCallers == {MAX_DEFERRED}");
+        let _ = writeln!(tla, "MaxDeferredTimers == {MAX_DEFERRED_TIMERS}");
+        let _ = writeln!(tla, "MaxDeferred == MaxDeferredCallers + MaxDeferredTimers");
+        let _ = writeln!(tla, "QueuedTimers(q) == Cardinality({{i \\in DOMAIN q : q[i] \\notin GlobalEvents}})");
+        let _ = writeln!(tla, "QueuedCallers(q) == Len(q) - QueuedTimers(q)");
+        let owners: Vec<_> = timers.deferring_states.iter().cloned().collect();
+        let _ = writeln!(tla, "DeferredTimerCapacity ==");
+        let _ = writeln!(tla, "  (state \\in {{{}}} /\\ timerTurn # 0 /\\ ~replay_pending)", quote_set(&owners));
+        let _ = writeln!(tla, "    => QueuedTimers(deferred) < MaxDeferredTimers");
+    } else {
+        let _ = writeln!(tla, "MaxDeferred == {MAX_DEFERRED}");
+    }
     tla.push_str(r#"Eligible(q, events) == {i \in DOMAIN q : q[i] \in events}
 FirstReady(q, events) ==
   LET ready == Eligible(q, events)
@@ -348,7 +365,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla);
 
     for st in &all_states {
-        let active: Vec<String> = state_handled_global
+        let active: Vec<String> = replayable_inputs
             .get(st)
             .map(|h| h.intersection(&deferrable_events).cloned().collect())
             .unwrap_or_default();
@@ -368,6 +385,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(tla, "  /\\ outbox \\in OutboxOps");
     }
     let _ = writeln!(tla, "  /\\ deferred \\in Seq(DeferrableEvents) /\\ Len(deferred) <= MaxDeferred");
+    if deferred_timers {
+        let _ = writeln!(tla, "  /\\ QueuedTimers(deferred) <= MaxDeferredTimers");
+        let _ = writeln!(tla, "  /\\ QueuedCallers(deferred) <= MaxDeferredCallers");
+    }
     let _ = writeln!(tla, "  /\\ replay_pending \\in BOOLEAN");
     if timers.tracked() {
         let _ = writeln!(tla, "  /\\ timerTurn \\in 0..2");
@@ -461,19 +482,31 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
 
         // 1. `defer` actions
         for (def_ev, line) in &sb.defers {
+            let firing = timers.owns(s_tag, def_ev);
+            // Redefer in another state keeps the old item in place.
+            if timers.named(def_ev) && !firing { continue; }
             let act = format!("Defer_{}_{}", s_tag, sanitize(def_ev));
             actions.push((act.clone(), Location { reply_flag: None, event: def_ev.clone(), line: *line }));
             let _ = writeln!(tla, "{} ==", act);
             let _ = writeln!(tla, "  /\\ state = \"{}\"", s_tag);
             let _ = writeln!(tla, "  /\\ ~replay_pending");
-            let _ = writeln!(tla, "  /\\ Len(deferred) < MaxDeferred");
+            if firing {
+                let _ = writeln!(tla, "  /\\ timerTurn # 0 /\\ timerTurn' = 0");
+                let _ = writeln!(tla, "  /\\ QueuedTimers(deferred) < MaxDeferredTimers");
+                timers.fairness(s_tag, act, &mut fair_actions);
+            } else if deferred_timers {
+                let _ = writeln!(tla, "  /\\ QueuedCallers(deferred) < MaxDeferredCallers");
+            } else {
+                let _ = writeln!(tla, "  /\\ Len(deferred) < MaxDeferred");
+            }
             let _ = writeln!(tla, "  /\\ deferred' = Append(deferred, \"{}\")", def_ev);
-            let unch: Vec<&str> = var_names.iter().map(|s| s.as_str()).filter(|v| *v != "deferred").collect();
+            let unch: Vec<_> = var_names.iter().map(String::as_str)
+                .filter(|v| *v != "deferred" && (!firing || *v != "timerTurn")).collect();
             let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
         }
 
         let mut deliveries: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (ev, line) in &sb.ignores {
+        for (ev, line) in &timers.ignored(sb) {
             // A valid reply retires its attempt before the handler runs.
             // Even ignore has an effect, but it does not set history bits.
             if let Some((op, _)) = ev.split_once("::") {
@@ -505,8 +538,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 let _ = writeln!(tla, "  /\\ ~replay_pending /\\ timerTurn # 0 /\\ timerTurn' = 0");
                 let unch: Vec<_> = var_names.iter().map(String::as_str).filter(|v| *v != "timerTurn").collect();
                 let _ = writeln!(tla, "  /\\ UNCHANGED <<{}>>\n", unch.join(", "));
-                timers.fairness(s_tag, act.clone(), &mut fair_actions);
-                continue;
+                timers.fairness(s_tag, act, &mut fair_actions);
             }
             if !deferrable_events.contains(ev) {
                 continue;
@@ -529,9 +561,11 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 let ev_key = &pat.event_key;
                 let is_global = global_event_set.contains(ev_key);
                 let is_timer = timers.owns(s_tag, ev_key);
-                // Entry cancels the previous state's timer. A foreign handler
-                // cannot receive that delivery. Deferred timers block export.
-                if timers.named(ev_key) && !is_timer { continue; }
+                // An imported firing can replay here, but only the current
+                // owner can take a fresh step on the state timer.
+                let direct = !timers.named(ev_key) || is_timer;
+                let replay = (is_global || timers.deferrable(ev_key)) && deferrable_events.contains(ev_key);
+                if !direct && !replay { continue; }
                 let is_reply = all_reply_keys.contains(ev_key);
                 let reply_op = if is_reply {
                     ev_key.split("::").next().map(|s| s.to_string())
@@ -549,27 +583,18 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                         event: ev_key.clone(), line: leaf.line,
                         reply_flag: leaf.facts.flag.map(|b| (memory.replies.fields[ev_key].clone(), b)),
                     };
-                    actions.push((act.clone(), location.clone()));
-                    emit_action(
-                        &mut tla,
-                        &act,
-                        s_tag,
-                        ev_key,
-                        Delivery::Input { remember: is_global || observed.contains(ev_key) },
-                        &memory,
-                        &timers,
-                        &attempts,
-                        reply_op.as_deref(),
-                        &clock,
-                        multi_outbox,
-                        &resources,
-                        leaf,
-                        &slot_fields,
-                    );
+                    let remember = is_global || observed.contains(ev_key);
+                    if direct {
+                        actions.push((act.clone(), location.clone()));
+                        emit_action(
+                            &mut tla, &act, s_tag, ev_key, Delivery::Input { remember },
+                            &memory, &timers, &attempts, reply_op.as_deref(), &clock,
+                            multi_outbox, &resources, leaf, &slot_fields,
+                        );
+                        steps.push(act);
+                    }
 
-                    steps.push(act);
-
-                    if is_global && deferrable_events.contains(ev_key) {
+                    if replay {
                         let ract = format!("Replay_{}_{}{}", s_tag, sanitize(ev_key), suffix);
                         actions.push((ract.clone(), location));
                         emit_action(
@@ -577,7 +602,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             &ract,
                             s_tag,
                             ev_key,
-                            Delivery::Replay,
+                            Delivery::Replay { remember },
                             &memory,
                             &timers,
                             &attempts,
@@ -633,6 +658,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     let _ = writeln!(tla, "Spec == Init /\\ [][Next]_vars /\\ Fairness\n");
 
     let mut cfg_invariants: Vec<String> = vec!["TypeOK".into()];
+    if deferred_timers { cfg_invariants.push("DeferredTimerCapacity".into()); }
     let mut cfg_properties: Vec<String> = Vec::new();
     let mut witnesses = BTreeMap::new();
     if let Some(contract) = &prog.contract {
@@ -647,7 +673,8 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 ContractItem::Witness { name, formula, .. } => {
                     let key = format!("Reach_{name}");
                     let _ = writeln!(tla, "Never_{key} == ~({})\n", emit_formula(formula, multi_outbox, &views));
-                    let cfg = format!("SPECIFICATION Spec\nCHECK_DEADLOCK TRUE\nINVARIANT Never_{key}\n");
+                    let capacity = if deferred_timers { "INVARIANT DeferredTimerCapacity\n" } else { "" };
+                    let cfg = format!("SPECIFICATION Spec\nCHECK_DEADLOCK TRUE\n{capacity}INVARIANT Never_{key}\n");
                     witnesses.insert(key, cfg);
                 }
                 ContractItem::Liveness { name, formula, .. } => {
@@ -689,7 +716,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns,
+    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns, deferred_timers,
         views, flags: memory.replies.fields, counts: memory.counts, numbers: memory.numbers, resources, slots:slot_fields, renewals: attempts.turns })
 }
 
@@ -706,7 +733,7 @@ fn emit_dequeue(out: &mut String, from: &str, to: &str) {
 
 enum Delivery {
     Input { remember: bool },
-    Replay,
+    Replay { remember: bool },
     Ignored,
 }
 
@@ -729,7 +756,7 @@ fn emit_action(
 ) {
     let _ = writeln!(out, "{} ==", act_name);
     let _ = writeln!(out, "  /\\ state = \"{}\"", from_state);
-    if matches!(delivery, Delivery::Replay) {
+    if matches!(delivery, Delivery::Replay { .. }) {
         emit_replay_guard(out, from_state, ev_key);
     } else {
         let _ = writeln!(out, "  /\\ ~replay_pending");
@@ -779,7 +806,7 @@ fn emit_action(
         let _ = writeln!(out, "  /\\ UNCHANGED outbox");
     }
 
-    if matches!(delivery, Delivery::Replay) {
+    if matches!(delivery, Delivery::Replay { .. }) {
         emit_dequeue(out, from_state, &leaf.next_state);
     } else {
         let _ = writeln!(out, "  /\\ UNCHANGED deferred");
@@ -795,7 +822,7 @@ fn emit_action(
     }
 
     attempts.step(out, from_state, reply_op, leaf);
-    timers.step(out, from_state, ev_key, leaf);
+    timers.step(out, from_state, ev_key, matches!(delivery, Delivery::Replay { .. }), leaf);
     memory.counts.step(out, &leaf.sent_ops);
     if matches!(delivery, Delivery::Ignored) {
         for field in memory.numbers.caps.keys() {
@@ -811,7 +838,7 @@ fn emit_action(
     } else {
         memory.update(out, ev_key);
     }
-    if matches!(delivery, Delivery::Replay | Delivery::Input { remember: true }) {
+    if matches!(delivery, Delivery::Replay { remember: true } | Delivery::Input { remember: true }) {
         let mut add = vec![ev_key.to_owned()];
         if let Some(b) = leaf.facts.flag {
             add.push(replies::label(ev_key, &memory.replies.fields[ev_key], b));

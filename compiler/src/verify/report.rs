@@ -1,6 +1,6 @@
 use super::*;
 use crate::json::string;
-use crate::codegen_tla::MAX_DEFERRED;
+use crate::codegen_tla::{MAX_DEFERRED, MAX_DEFERRED_TIMERS};
 
 const LIMITS: &[&str] = &[
     "One machine instance. Outbox entries use operation names. Selected Boolean reply fields are tracked. Other payloads and request identity are abstracted.",
@@ -95,6 +95,12 @@ impl Report<'_> {
             )
         }));
         let trace = self.trace_json(&self.trace);
+        let bounds = if self.deferred_timers {
+            format!(r#"{{"instances":1,"maxDeferred":{},"maxDeferredCallers":{MAX_DEFERRED},"maxDeferredTimers":{MAX_DEFERRED_TIMERS}}}"#,
+                MAX_DEFERRED + MAX_DEFERRED_TIMERS)
+        } else {
+            format!(r#"{{"instances":1,"maxDeferred":{MAX_DEFERRED}}}"#)
+        };
         let witnesses = list(self.witnesses.iter().map(|w| {
             let (file, line, _) = self.origin(w.line);
             format!(
@@ -105,7 +111,7 @@ impl Report<'_> {
         format!(
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
-                r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{{"instances":1,"maxDeferred":{}}},"#,
+                r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{},"#,
                 r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}}}"#
             ),
             string(self.file),
@@ -120,7 +126,7 @@ impl Report<'_> {
             list(self.agreements.iter().map(|a| a.json())),
             assumptions,
             list(self.fairness.iter().map(|s| string(s))),
-            MAX_DEFERRED,
+            bounds,
             list(LIMITS.iter().map(|s| string(s))),
             self.distinct.map_or("null".into(), |n| n.to_string()),
             self.coverage.as_ref().map_or_else(|| "null".into(), |c| format!(
@@ -213,7 +219,9 @@ impl Report<'_> {
         for (name, text, _) in &self.assumptions {
             println!("  Assumes {name}  {text}");
         }
-        if !self.fairness.is_empty() {
+        if self.deferred_timers {
+            println!("  {} weak fairness clauses (see --json). One FIFO with up to {MAX_DEFERRED} caller inputs and {MAX_DEFERRED_TIMERS} fired timers.", self.fairness.len());
+        } else if !self.fairness.is_empty() {
             println!(
                 "  {} weak fairness clauses (see --json). Up to {MAX_DEFERRED} deferred events.",
                 self.fairness.len()

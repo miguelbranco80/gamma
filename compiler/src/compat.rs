@@ -239,7 +239,13 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
                 .any(|p| p.event_key == key)
         };
         for (event, _) in &from.defers {
-            if !handles(event) && !to.defers.iter().any(|(e, _)| e == event) {
+            // Migration itself does not trigger replay. A direct timer
+            // handler cannot wake a previously fired, buffered event.
+            let firing = old.handlers.iter().any(|h| {
+                h.timer.as_ref().is_some_and(|t| &t.event_name == event)
+                    && h.defers.iter().any(|(e, _)| e == event)
+            });
+            if (firing || !handles(event)) && !to.defers.iter().any(|(e, _)| e == event) {
                 errors.push(issue(
                     "E0413",
                     line,
@@ -375,6 +381,16 @@ view v1 -> Answer { Paying | Done => Answer { amount: 1 } }
         assert!(Checker::check(&p).is_empty(), "{:?}", Checker::check(&p));
         crate::decision::Module::lower(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn a_fired_timer_needs_continued_deferral_in_the_mapped_state() {
+        let old = parse(&OLD.replace("on Alarm => enter Done", "defer Alarm"));
+        assert!(compare(&old, &old).is_empty());
+        let lost = compare(&old, &parse(OLD));
+        assert!(lost
+            .iter()
+            .any(|e| e.code == "E0413" && e.message.contains("Alarm")));
     }
 
     #[test]

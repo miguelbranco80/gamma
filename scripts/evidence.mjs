@@ -17,9 +17,13 @@ export function controlArchive(report, dot, log) {
 
 export function modelCoverage({ name, file, required, rules = {}, fair = [] }, report) {
   const sends = sendCoverage(name, report);
+  const timers = report?.projection?.timerDeclarations;
+  const bounds = Array.isArray(timers) && timers.some(t => t?.deferred === true)
+    ? { instances: 1, maxDeferred: 4, maxDeferredCallers: 2, maxDeferredTimers: 2 }
+    : { instances: 1, maxDeferred: 2 };
   const ok = sends !== null && report?.schema === 1 && report.status === "bounded" && report.file === file &&
     Number.isSafeInteger(report.distinctStates) && report.distinctStates > 0 &&
-    report.bounds?.instances === 1 && report.bounds.maxDeferred === 2 &&
+    isDeepStrictEqual(report.bounds, bounds) &&
     report.inputCoverage?.states === report.distinctStates &&
     Number.isSafeInteger(report.inputCoverage.edges) && report.inputCoverage.edges >= report.distinctStates &&
     Number.isSafeInteger(report.inputCoverage.inputs) && report.inputCoverage.inputs >= 0 &&
@@ -52,7 +56,7 @@ export function renderSummary(results) {
   const summary = ["## Gamma verification", "",
     failed.length ? "**Failed** · " + failed.map(r => r.name).join(", ") : "**Passed** · " + results.length + " checks",
     "", "### Single-machine TLC checks", "",
-    "Each row covers one instance and at most two deferred event tags. Each eligible input needs a labelled successor in its state. An input can have several branches. The edge count also includes clock and terminal steps. Runtime rules are checked during execution and excluded from the TLC property count. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
+    "Each row covers one instance with at most two queued caller inputs. Programs that defer timer firings have two additional timer slots in the same FIFO. Each eligible input needs a labelled successor in its state. An input can have several branches. The edge count also includes clock and terminal steps. Runtime rules are checked during execution and excluded from the TLC property count. Open the named directory’s `report.json` for assumptions, fairness conditions and replay.",
     "", "| Program | States | Properties | Assumptions | Fairness clauses | Runtime rules | Eligible inputs | Edges |", "|---|---:|---:|---:|---:|---:|---:|---:|"];
   for (const r of results.filter(r => r.program && r.ok)) {
     summary.push(`| ${r.program} | ${r.states} | ${r.claims} | ${r.assumptions} | ${r.fairness} | ${r.rules} | ${r.inputs} | ${r.edges} |`);

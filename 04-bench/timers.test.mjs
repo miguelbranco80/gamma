@@ -121,14 +121,21 @@ test("a one-shot timer is consumed by stay and ignore, but reentry can arm the n
   }
 });
 
-test("a deferred timer needs its own replay semantics", async t => {
+test("a third deferred firing stops verification while SQLite keeps every firing", async t => {
   const app = await fixture(t, source.replace("on Elapsed => { enter Done }", "defer Elapsed"));
   assert.equal(app.report.status, "unverified");
   assert.equal(app.report.diagnostics[0].code, "E0817");
-  app.advance(30);
-  await app.runner.pump("a");
-  assert.deepEqual(app.timers(), []);
-  assert.equal(app.store.db.prepare("SELECT count(*) AS n FROM deferred_inbox").get().n, 1);
+  assert.match(app.report.diagnostics[0].message, /bound of 2 queued timers/);
+  assert.deepEqual(app.report.trace.slice(1).map(s => s.event), ["Elapsed", "Reset", "Elapsed", "Reset"]);
+  for (let i = 0; i < 3; i++) {
+    if (i) app.runner.dispatch("a", { kind: "Reset" });
+    app.advance(30);
+    assert.equal((await app.runner.pump("a")).timersFired, 1);
+    assert.deepEqual(app.timers(), []);
+  }
+  const rows = app.store.db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all();
+  assert.deepEqual(rows.map(row => JSON.parse(row.event_json).payload.at), [730, 760, 790]);
+  assert.equal(new Set(rows.map(row => JSON.parse(row.event_json).timerId)).size, 3);
 });
 
 test("timer history counts a handled firing, skips ignore, and adds no delivery guarantee", async t => {

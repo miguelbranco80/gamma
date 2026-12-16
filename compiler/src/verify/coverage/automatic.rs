@@ -25,6 +25,7 @@ struct Attempt {
 struct Timer {
     event: String,
     consumed: Evidence,
+    cancelled: Evidence,
     reset: Evidence,
     postponed: Evidence,
 }
@@ -114,15 +115,21 @@ impl Checked<'_> {
             if !states.iter().any(|s| armed(s)) {
                 continue;
             }
+            // Replaying a past firing is an ordinary input to this state.
+            // It cannot discharge the timer that was armed on entry.
+            let fires = |e: &graph::Step| e.event == event && !e.label.starts_with("Replay");
             timers.insert(
                 name.clone(),
                 Timer {
                     event: event.clone(),
-                    consumed: g.edges(|s, e| armed(s) && e.event == event && !e.entered),
-                    reset: g.edges(|s, e| {
-                        armed(s) && e.event != event && e.entered && states[e.to].tag == *name
+                    consumed: g.edges(|s, e| armed(s) && fires(e) && !e.entered),
+                    cancelled: g.edges(|s, e| {
+                        armed(s) && !fires(e) && e.entered && states[e.to].tag != *name
                     }),
-                    postponed: g.forever(|i| armed(states[i]), |e| e.event != event),
+                    reset: g.edges(|s, e| {
+                        armed(s) && !fires(e) && e.entered && states[e.to].tag == *name
+                    }),
+                    postponed: g.forever(|i| armed(states[i]), |e| !fires(e)),
                 },
             );
         }

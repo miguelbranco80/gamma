@@ -17,6 +17,12 @@ test("CI requires the named claims in the evidence it publishes", () => {
     assumptions: [], weakFairness: ["timer"], limitations: ["single"], bounds: { instances: 1, maxDeferred: 2 } };
   const good = modelCoverage(program, report);
   assert.equal(good.ok, true);
+  const timers = { timerDeclarations: [{ state: "Idle", event: "Alarm", afterMs: 2, line: 6, deferred: true }] };
+  const bounds = { instances: 1, maxDeferred: 4, maxDeferredCallers: 2, maxDeferredTimers: 2 };
+  assert.equal(modelCoverage(program, { ...report, bounds, projection: timers }).ok, true);
+  assert.equal(modelCoverage(program, { ...report, bounds }).ok, false);
+  assert.equal(modelCoverage(program, { ...report, projection: timers }).ok, false);
+  assert.equal(modelCoverage(program, { ...report, projection: timers, bounds: { ...bounds, maxDeferredTimers: 1 } }).ok, false);
   const promised = { ...program, fair: ["Store.save::Done"] };
   const assumes = { ...report, assumptions: [{ name: "fair Store.save::Done" }] };
   assert.equal(modelCoverage(promised, assumes).ok, true);
