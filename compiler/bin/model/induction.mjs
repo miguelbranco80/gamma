@@ -348,3 +348,18 @@ export function sourceFacts(compiler, file, out) {
     return { status: "unverified", error: error.message.slice(0, 300) };
   }
 }
+
+// Replay old targets, never old assumptions. Keep both certificates
+// distinct from what the current source alone suggested checking.
+export function recheckRequestLimits(compiler, file, digest, changes, out) {
+  const retry = changes.filter(c => c.kind === "request-limit");
+  if (!retry.length) return;
+  try {
+    const plan = inductionPlan(compiler,file,digest);
+    const solve = script => invoke("z3",["-in","-smt2","-T:8"],script);
+    return { digest, requested:retry.length,
+      ...requestLimits(plan,solver({ checks:0 }),solve,out,inductRelations,retry) };
+  } catch (error) {
+    return { status:"unverified", rows:[], error:error.message.slice(0,300) };
+  }
+}

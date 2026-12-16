@@ -2,7 +2,7 @@
 // In particular, losing a proof need not mean that the property is false.
 import { rankingChanges } from "./ranking-text.mjs";
 import { outgoingMessages, outgoingChanges } from "./outgoing-text.mjs";
-import { requestLimitMessages } from "./request-limit-text.mjs";
+import { requestLimitMessages, requestLimitChanges } from "./request-limit-text.mjs";
 
 const stateField = k => k === "saved" || k.startsWith("saved.");
 const label = k => typeof k === "string" ? k.replace(/^saved\./, "").replace(/^queued\((.+)\)$/, "the number of $1 requests queued") : k;
@@ -242,7 +242,8 @@ export function inductionChanges(old, next) {
         text: "No longer proved that " + describe(f) });
     }
   }
-  return [...changes, ...compareRules(old, next, false), ...outgoingChanges(old.outgoing, next.outgoing)];
+  return [...requestLimitChanges(old, next), ...changes, ...compareRules(old, next, false),
+    ...outgoingChanges(old.outgoing, next.outgoing)];
 }
 
 // A stricter threshold can also be a regression. Keep new proofs separate

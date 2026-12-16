@@ -21,14 +21,14 @@ import { expressionReplay } from "./model/expression-replay.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
-import { sourceFacts } from "./model/induction.mjs";
+import { sourceFacts, recheckRequestLimits } from "./model/induction.mjs";
 import { ticketRecovery } from "./model/ticket-answers.mjs";
 import { recoveryEquations } from "./model/outgoing-recovery.mjs";
 import { recoveryRequestLimits } from "./model/request-limit-recovery.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { requireThat } from "./model/load.mjs";
+import { requireThat, same } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
@@ -176,13 +176,17 @@ async function review(files, recover) {
   if (both) {
     await inspect("previous", files[0]);
     if (e.previous.status === "invalid" || e.previousContract?.status === "invalid") return "invalid";
+    const changes = inductionChanges(e.previousInduction,e.currentInduction);
+    const retry = recheckRequestLimits(compiler,candidate,e.currentInduction.digest,changes,out && join(out,"current"));
+    if (retry) e.recheckedRequestLimits = retry;
     report.changes = [
       ...declarationChanges(e.previousContract, e.currentContract),
       ...cutoffChanges(e.previousCutoffs, e.currentCutoffs),
       ...alignmentChanges(e.previousTimers, e.currentTimers),
       ...boundaryChanges(e.previousBoundaries, e.currentBoundaries),
       ...regressions(e.previous, e.current),
-      ...inductionChanges(e.previousInduction, e.currentInduction),
+      ...changes.filter(c => c.kind !== "request-limit" || retry?.status !== "proved" ||
+        !retry.rows.some(r => r.operation === c.subject && r.field === c.field && r.facts.some(f => same(f,c.fact)))),
       ...newPrerequisites(e.previousInduction, e.currentInduction),
     ];
     check("proof", "refine", files);

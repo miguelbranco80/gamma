@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and, or, invariant, holds } from "./induction-logic.mjs";
 import { available, historyModel, hypotheses, relation, residues } from "./limit-history.mjs";
-import { hash, requireThat } from "./load.mjs";
+import { hash, requireThat, same } from "./load.mjs";
 
 function instances(model, { sites, field }) {
   return sites.map(({ step,send }) => {
@@ -34,12 +34,15 @@ function strongest(facts, canBeNonzero) {
   });
 }
 
-function infer(model, check) {
+function infer(model, check, retry) {
   const rows = [];
   let possibleFields = 0, checks = 0;
   for (const goal of model.goals) {
     const { operation, kind, field, refs } = goal;
-    const candidates = hypotheses(refs, model.hints);
+    const proposed = hypotheses(refs, model.hints);
+    const candidates = retry ? proposed.filter(f => retry.some(c =>
+      c.subject === operation && c.field === field && same(f,c.fact))) : proposed;
+    if (retry && !candidates.length) continue;
     checks += 2 + candidates.length;
     const sites = instances(model, goal);
     let prefix = model.header;
@@ -53,14 +56,15 @@ function infer(model, check) {
     ]);
     if (!possible) continue;
     possibleFields++;
-    const facts = strongest(candidates.filter((_,i) => !failures[i]),canBeNonzero);
+    const proved = candidates.filter((_,i) => !failures[i]);
+    const facts = retry ? proved.filter(f => f.op !== "multipleOf" || canBeNonzero) : strongest(proved,canBeNonzero);
     const lines = [...new Set(goal.sites.map(s => s.send.line))].sort((a,b) => a-b);
     if (facts.length) rows.push({ operation, kind, field, lines, facts });
   }
   return { rows, possibleFields, checks };
 }
 
-function certify(model, rows, history, solve, out) {
+function certify(model, rows, history, solve, out, prefix) {
   let script = "; Uses request history induction SHA256 " + history.digest + "\n" + model.header;
   const failures = [], expected = [];
   for (const { operation, field, facts } of rows) {
@@ -84,21 +88,22 @@ function certify(model, rows, history, solve, out) {
     "Could not recertify outgoing numeric limits");
   const proof = { digest:hash(script), requires:history.digest, solver:history.solver, expected };
   if (out) {
-    proof.file = "request-limits.smt2";
+    proof.file = prefix + "request-limits.smt2";
     writeFileSync(join(out, proof.file), script, { flag:"wx" });
   }
   return proof;
 }
 
-export function requestLimits(plan, check, solve, out, inductRelations) {
+export function requestLimits(plan, check, solve, out, inductRelations, retry) {
   try {
-    const model = historyModel(plan);
+    const model = historyModel(plan,retry);
     if (!model) return { status:"none",rows:[] };
-    const history = inductRelations(model, out, "request-history.smt2");
-    const { rows, possibleFields, checks } = infer(model, check);
+    const prefix = retry ? "rechecked-" : "";
+    const history = inductRelations(model, out, prefix + "request-history.smt2");
+    const { rows, possibleFields, checks } = infer(model, check, retry);
     const stats = { fields:model.goals.length, possibleFields, checks, history:history.stats };
     if (!rows.length) return { status:"none", rows, stats, history:history.proof };
-    const proof = certify(model, rows, history.proof, solve, out);
+    const proof = certify(model, rows, history.proof, solve, out, prefix);
     // A settled adapter reply can also have been ignored. Preserve exactly
     // which source states handle each reading used by a proved inequality.
     const replies = new Set(rows.flatMap(r => r.facts.map(f => f.event)).filter(e => e?.includes("::")));

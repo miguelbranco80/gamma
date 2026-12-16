@@ -973,6 +973,14 @@ The [history proof](../../compiler/bin/model/limit-history.mjs) introduces varia
 
 Across 22 stripped programs, seven sent numbers. Three supplied 17 facts. Sixteen in the two payment versions overlap existing equations. The remaining one says a transfer sends at most its gross amount. Across ten additional programs, four sent numbers. The depot and radio programs supplied seven facts, including a cue duration five to eight seconds shorter than the available window. The [counter](request-limit-corpus.mjs) also accepts `--json`. These are overlapping families. A missing bound leaves that question open.
 
+### Did we lose a limit in the edit?
+
+Run `node --test 04-bench/automatic/request-limit-comparison.test.mjs 04-bench/automatic/request-limits.test.mjs`. [The comparison](../../compiler/bin/model/request-limit-text.mjs) looks for a corresponding result at least as strong, including a stronger multiple or exact equation. A missing literal may only mean that the new source suggests a different set of questions. Gamma can try the earlier margin or factor again on the new code. Check `rechecked-request-history.smt2` and `rechecked-request-limits.smt2` under `current` when the retry succeeds. Only the question transfers. The current code has to justify the answer.
+
+In Crates, writing eight as `3 + 5` and six as `3 + 3` preserved the earlier conclusions. With five in reserve the old limit no longer followed. The behavior check separately found offers of 78 and 84 on the same inputs. A confirmed difference and a missing proof have different meanings.
+
+The controls queue a real request for each altered limit on its own. Stock of three also showed why the positive order minimum matters. Accepting a zero minimum permits moving zero, which leaves fewer than eight. Separate `Option` and `Result` tests check that an active value can require a measurement even though the enclosing state also exists before any measurement.
+
 ### Does the limit still match after a restart?
 
 Run `node --test 04-bench/automatic/request-limit-replay.test.mjs` and `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover`. [The worker comparison](../../compiler/bin/model/request-limit-recovery.mjs) starts again from each case's original arguments, then follows committed decisions and actual simulated answers. Each restart outcome gets the prefix's own readings. It must match claims, command bodies and settlement generations before counting any evidence. The depot run made 30 comparisons before a kill and 280 after restart, counting repeated paths. There were 45 comparisons in the separate generated execution.

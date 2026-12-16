@@ -131,7 +131,67 @@ test("a fitted cue stays within the interval only while selection enforces the t
   assert.deepEqual(facts(transfer),[{ op:"<=", source:"start.gross", shift:0 }]);
 });
 
-test("all four move limits can be tight on the actual SQLite outbox", async t => {
+test("a selected payload may require a prior input even though the state does not", t => {
+  const { check } = setup(t);
+  for (const [type,selected,empty,other] of [
+    ["Option<Nat>","Some","None","None"],
+    ["Result<Nat,Nat>","Ok","Err(777)","Err(q)"],
+    ["Result<Nat,Nat>","Err","Ok(777)","Ok(q)"],
+  ]) {
+    const update = "stay Panel(" + selected + "((n / 5) * 5))";
+    const program = `module ProofSheet
+version 1
+event { Measure { width: Nat } Print }
+external Printer { send readonly quote(width: Nat, timeout: Duration) -> Estimate | TimedOut }
+states v1 { Panel(${type}) Waiting terminal Done }
+machine ProofSheet(maximum: Nat) uses Printer {
+  init() => enter Panel(${empty})
+  state Panel(chosen) {
+    on Measure(m) => {
+      let n = if m.width < maximum { m.width } else { maximum }
+      ${update}
+    }
+    on Print => {
+      match chosen {
+        ${other} => stay Panel(chosen)
+        ${selected}(n) => { send Printer.quote(n, timeout: 4s) enter Waiting }
+      }
+    }
+  }
+  state Waiting {
+    ignore Measure, Print
+    on Printer.quote::{Estimate | TimedOut} => enter Done
+  }
+}`;
+    assert.equal(during(check(program),"Measure").shift,0);
+    for (const bad of [
+      program.replace("Panel(" + empty + ")","Panel(" + selected + "(0))"),
+      program.replace(update,"if n == 0 { stay Panel(chosen) } else { " + update + " }"),
+      program.replace("stay Panel(chosen)","{ send Printer.quote(5, timeout: 4s) enter Waiting }"),
+    ]) assert.equal(during(check(bad),"Measure"),undefined);
+  }
+});
+
+// Keep the read replies and caller action identical across the two
+// compiled builds. Inspect the next actual claim, if any, after the scan.
+function queued(m,[minimum,maximum,stock,space,units]) {
+  const db = new SqliteGammaStore({ dbPath:":memory:",bootId:"trial",nowMs:()=>0 });
+  try {
+    const id = "C";
+    db.createInstance(m,id,{ transfer:id,order:{ origin:"R",destination:"A",minimum,maximum } });
+    const claim = () => db.claimPendingOutbox(id,0,m.protocol.command)[0];
+    for (const [tag,depot,crates] of [["Counted","R",stock],["Measured","A",space]]) {
+      const { kind,attemptId,claimGen } = claim();
+      db.dispatchEvent(m,id,{ kind:kind+"::"+tag,attemptId,claimGen,payload:{ depot,crates,revision:depot } });
+    }
+    db.dispatchEvent(m,id,{ kind:"Scan",payload:{ destination:"A",units } });
+    const next = claim();
+    if (next) assert.equal(next.kind,"Pool.move");
+    return next?.payload.load.units;
+  } finally { db.close(); }
+}
+
+test("all four limits can be tight and each of the five facts has a separate SQLite control", async t => {
   const { file,check } = setup(t);
   const code = sample("supply"), p = check(code);
   const limits = facts(p);
@@ -142,26 +202,31 @@ test("all four move limits can be tight on the actual SQLite outbox", async t =>
   const [text] = requestLimitMessages(p.requestLimits,p.outgoing);
   assert.match(text,/start.order.minimum ≤ sent.load.units ≤ start.order.maximum/);
   assert.match(text,/last handled Pool.stock::Counted.crates − 8/);
-  const { bindings:{ relocateMachine:m } } = await compile(gamma,file);
-  const db = new SqliteGammaStore({ dbPath:":memory:",bootId:"trial",nowMs:()=>0 });
-  t.after(() => db.close());
-  const id = "C";
-  db.createInstance(m,id,{ transfer:id, order:{ origin:"R",destination:"A",minimum:12,maximum:12 } });
-  const claim = () => db.claimPendingOutbox(id,0,m.protocol.command)[0];
-  for (const [tag,depot,crates] of [["Counted","R",20],["Measured","A",12]]) {
-    const { kind,attemptId,claimGen } = claim();
-    db.dispatchEvent(m,id,{ kind:kind+"::"+tag,attemptId,claimGen,payload:{ depot,crates,revision:depot } });
+  const build = async () => (await compile(gamma,file)).bindings.relocateMachine;
+  const original = await build();
+  assert.equal(queued(original,[12,12,20,12,12]),12);
+  for (const [mutant,inputs,missing] of [
+    [code.replace("stock > 8","stock > 5").replace("stock - 8","stock - 5"),
+      [1,101,90,100,84], q => assert.equal(during(q,"Pool.stock::Counted").shift,-5)],
+    [code.replace("smaller(spare, space)","smaller(spare, spare + space)"),
+      [6,18,29,6,18], q => assert.equal(during(q,"Pool.space::Measured"),undefined)],
+    [code.replace("smaller(limit, smaller","smaller(limit + 6, smaller"),
+      [6,12,29,18,18], q => assert.ok(!facts(q).some(f => f.source === "start.order.maximum"))],
+    [code.replace("units < order.minimum","units + 1 < order.minimum"),
+      [13,40,20,20,12], q => assert.ok(!facts(q).some(f => f.source === "start.order.minimum"))],
+    [code.replace("/ 6) * 6","/ 4) * 4"),
+      [6,8,20,8,8], q => assert.equal(factor(q),4)],
+  ]) {
+    const q = check(mutant);
+    missing(q);
+    assert.equal(queued(original,inputs),undefined);
+    assert.equal(queued(await build(),inputs),inputs.at(-1));
   }
-  db.dispatchEvent(m,id,{ kind:"Scan",payload:{ destination:"A",units:12 } });
-  const next = claim();
-  assert.equal(next.kind,"Pool.move");
-  assert.equal(next.payload.load.units,12);
-  const weaker = check(code.replace("stock > 8","stock > 5").replace("stock - 8","stock - 5"));
-  assert.equal(during(weaker,"Pool.stock::Counted").shift,-5);
+  // Removing the positive lower refinement admits a previously invalid
+  // start. The unchanged calculation can then request zero out of three.
   const zero = check(code.replace("self > 0","self >= 0"));
   assert.equal(during(zero,"Pool.stock::Counted").shift,0);
-  assert.equal(factor(check(code.replace("/ 6) * 6","/ 4) * 4"))),4);
-  const missing = check(code.replace("smaller(spare, space)","smaller(spare, spare + space)"));
-  assert.equal(during(missing,"Pool.space::Measured"),undefined);
-  assert.equal(factor(missing),6);
+  const inputs = [0,100,3,20,0];
+  assert.throws(() => queued(original,inputs),{ name:"RefinementError" });
+  assert.equal(queued(await build(),inputs),0);
 });

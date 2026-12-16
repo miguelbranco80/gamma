@@ -112,11 +112,18 @@ function decorate(state, vars, hints, before) {
   }
 }
 
-export function historyModel(plan) {
+export function historyModel(plan, retry = []) {
   const steps = plan.handlers.flatMap(h => h.routes.map(r => ({ h, r })));
   const { goals, needed, sources } = vocabulary(plan, steps);
   if (!goals.length) return;
   const hints = arithmetic(plan);
+  // A prior version can suggest a number missing from this version's
+  // arithmetic. Every term and type still comes from the new program.
+  requireThat(retry.length <= 64, "Too many request limits to recheck");
+  for (const { fact:{ shift,factor } } of retry) {
+    if (Number.isSafeInteger(shift) && !hints.shifts.includes(shift)) hints.shifts.push(shift);
+    if (Number.isSafeInteger(factor) && factor > 1 && !hints.factors.includes(factor)) hints.factors.push(factor);
+  }
   if (!(sources.size || hints.factors.length)) return;
   const refs = [...sources.values()], history = refs.filter(ref => ref.event !== undefined);
   const candidates = hypotheses(refs, hints);
@@ -125,13 +132,22 @@ export function historyModel(plan) {
   for (const [tag,fields] of needed) {
     guesses += fields.size * candidates.length + history.length;
     requireThat(guesses <= 8000, "Too many request history candidates");
-    const facts = history.map(ref => ({ a:seen(ref), op:"==", b:true }));
-    const conditions = [];
+    const flags = history.map(ref => ({ a:seen(ref), op:"==", b:true }));
+    const facts = [...flags], conditions = [], arms = new Set();
     for (const field of fields) {
       const [,root,variant] = field.match(payload) ?? [];
-      for (const f of candidates) {
-        const fact = relation(field,f);
-        if (!root) { facts.push(fact); continue; }
+      const tests = candidates.map(f => relation(field,f));
+      if (!root) { facts.push(...tests); continue; }
+      // The state may predate the first reading, but the selected
+      // constructor may require one. Prove its presence separately.
+      const arm = root + ".#" + variant;
+      if (!arms.has(arm)) {
+        arms.add(arm);
+        guesses += flags.length;
+        requireThat(guesses <= 8000, "Too many request history candidates");
+        tests.push(...flags);
+      }
+      for (const fact of tests) {
         const id = "selected:" + conditions.length;
         conditions.push({ id, tag:root + (variant === "Some" ? ".#isSome" : ".#isOk"), test:variant !== "Err", fact });
         facts.push({ a:id, op:"==", b:true });
