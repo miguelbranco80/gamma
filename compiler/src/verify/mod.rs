@@ -117,6 +117,7 @@ struct Report<'a> {
     replay: String,
     failed: Option<String>,
     violation: Option<(String, witness_replay::Sample)>,
+    violation_source: Option<witness_source::Check>,
     tlc: Option<String>,
     control_status: Option<&'static str>,
     outcome_json: Option<String>,
@@ -403,7 +404,7 @@ impl Report<'_> {
             });
             self.failed = claim.map(|(key, _)| key.clone());
             self.issue("E0807", claim.map_or(0, |(_, n)| *n), message.clone());
-            self.violation = self.sample_violation(&module, file_name);
+            self.violation = self.sample_violation(opts, &module, file_name, &model.views);
         } else {
             return Err(outcome.error());
         }
@@ -508,6 +509,7 @@ fn run_with(file: &str, args: &[String], mode: Mode) -> i32 {
         replay,
         failed: None,
         violation: None,
+        violation_source: None,
         tlc: None,
         control_status: None,
         outcome_json: None,

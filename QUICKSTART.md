@@ -345,7 +345,7 @@ contract {
   assumes timer_works: "Host timers eventually fire."
 }
 ```
-- **`invariant`** — must hold in every reachable state.
+- **`invariant`** must hold in every reachable state. After a model failure, [check the evidence](04-bench/automatic/README.md#can-the-running-program-violate-the-invariant) for an actual violation in SQLite or a proof that fresh runs cannot reach the reported result. The model failure stays visible.
 - **`witness`** asks for a reachable state. `gamma verify` must find a finite trace to that state. A missing trace blocks verification (`E0814` for an unreachable goal). The model may permit data choices that code rules out. With Node and Z3, `E0827` rejects a model witness when the source rules out every matching state or named terminal result. For instance, reaching `Done(Accept)` alone cannot establish that `Done(Reject)` is possible. A model path on its own gives no example of real inputs. [Execution evidence](04-bench/automatic/witness-replay/README.md) shows when Gamma could reproduce a witness with actual stored values. Use `--require Reach_can_finish` to require the witness in the model. Use `--require Example_can_finish` to require a committed example too (`E0828` if unconfirmed). Witnesses accept state predicates, including `seen` and `pending`. Repeating a property name of the same kind is an error (`E0707`).
 - **`liveness` (`A ~> B`)** — whenever the machine reaches `A`, `B` must hold then or later. The outer `always` applies to the whole formula, including conditions outside `~>`. Use `invariant` for an ordinary state rule.
 - **`assumes`** documents an expectation in prose. It adds no constraint to TLC.

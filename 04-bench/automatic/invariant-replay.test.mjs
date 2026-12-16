@@ -2,12 +2,14 @@
 // histories. No model path supplies the expected result or the inputs below.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { ContractError, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile } from "../../compiler/bin/model/load.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { checkViolation } from "../../compiler/bin/model/invariant-replay.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
@@ -82,6 +84,17 @@ contract {
   assert.deepEqual(x.inputs.slice(1).map(i => i.event.kind), ["Bank.pay::Posted"]);
   assert.deepEqual(x.rows.map(row => row.status), ["Settled"]);
   checkViolation(c, digest);
+  assert.equal(c.claims[0].sourceCheck.status, "not-excluded");
+  for (const change of [
+    s => { s.digest = "0".repeat(64); },
+    s => { s.status = "all-excluded"; },
+    s => { s.excludedStates.push("Paid"); },
+    s => { s.proofExclusions.push("Paying"); },
+  ]) {
+    const edited = structuredClone(c);
+    change(edited.claims[0].sourceCheck);
+    assert.throws(() => checkViolation(edited, digest));
+  }
   for (const change of [
     y => { y.proof.holds = true; },
     y => { y.summary = "a different claim"; },
@@ -107,13 +120,22 @@ test("an impossible model branch and a different violation of a public policy st
   const miss = failed(c);
   assert.equal(miss.status, "unreplayed");
   assert.equal(miss.proof, undefined);
+  assert.equal(c.claims[0].sourceCheck.status, "all-excluded");
+  assert.deepEqual(c.claims[0].sourceCheck.excludedStates, ["Impossible"]);
+  assert.match(miss.summary, /cannot reach Impossible.*model check still failed/);
+  assert.match(brief(r),/cannot reach Impossible.*model check still failed/);
   save("test.gamma", choice);
   save("owner.policy", 'contract { invariant waiting: always (view(v1) == "pending") }');
   const policy = run("verify", ["--policy","owner.policy"]);
   const x = failed(policy);
   assert.equal(policy.claims[0].file, "owner.policy");
   assert.equal(policy.trace[0].state, "Impossible");
+  assert.equal(policy.claims[0].sourceCheck.status, "endpoint-excluded");
+  assert.deepEqual(policy.claims[0].sourceCheck.candidateStates, ["Impossible","Done"]);
+  assert.deepEqual(policy.claims[0].sourceCheck.excludedStates, ["Impossible"]);
   assert.equal(x.status, "other-execution");
+  assert.match(x.summary, /cannot reach Impossible.*SQLite violated.*Done.*another path/);
+  checkViolation(policy, x.digest);
   assert.deepEqual(x.observed.trace.map(s=>s.event), ["init","Finish"]);
   assert.deepEqual(x.proof.atoms.map(a=>a.observed), ["done"]);
   const { bindings:{ choiceMachine:m, choiceViews:v } } = await build();
@@ -153,7 +175,9 @@ states v1 { terminal Done(Decision) }
 machine Label(x: String) { init() => enter Done(if rare(x) { Reject } else { Accept }) }
 view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }
 contract { invariant accepted: always (view(v1) == "yes") }`);
-  const x = failed(run("verify"));
+  const c = run("verify");
+  const x = failed(c);
+  assert.equal(c.claims[0].sourceCheck.status, "not-excluded");
   assert.equal(x.status, "unreplayed");
   assert.equal(x.proof, undefined);
   assert.equal(x.explored.matched, 1);
@@ -195,4 +219,143 @@ test("a missing worker leaves the invariant blocking and liveness is never confi
   const live = run("verify");
   assert.equal(failed(live), undefined);
   assert.equal(live.claims[0].name, "Live_must_finish");
+});
+
+test("exclusions cover every violating result of the same public answer, including under negation", async t => {
+  const desk = `module Desk
+version 1
+fn never(x: Int) -> Bool { x < 5 && x > 7 }
+type Decision = Accept | Reject | Retry
+states v1 { terminal Done(Decision) }
+machine Desk(x: Int) {
+  init() => enter Done(if never(x) { Reject } else { if x == 17 { Retry } else { Accept } })
+}
+type Reply { label: String, final: Bool }
+view v1 -> Reply {
+  Done(d) => match d {
+    Reject => Reply { label:"no", final:true }
+    Retry => Reply { label:"no", final:false }
+    Accept => Reply { label:"yes", final:true }
+  }
+}
+`;
+  const { dir, save, run, build, db } = setup(t, desk +
+    'contract { invariant strict: always (view(v1.label) == "yes" || !(view(v1.final) == true)) }');
+  const c = run("verify", ["--out","proof"]);
+  const miss = failed(c);
+  assert.equal(miss.status, "unreplayed");
+  const source = c.claims[0].sourceCheck;
+  assert.equal(source.status, "all-excluded");
+  assert.deepEqual(source.candidateStates, ["Done"]);
+  assert.deepEqual(source.excludedStates, []);
+  assert.deepEqual(source.candidateResults, ["Done.Reject"]);
+  assert.deepEqual(source.excludedResults, ["Done.Reject"]);
+  assert.match(miss.summary, /cannot reach Done\.Reject/);
+  assert.deepEqual(source.traceExclusions, ["Done.Reject"]);
+  const read = name => readFileSync(join(dir,"proof",name),"utf8");
+  const table = JSON.parse(read("witness-states.json"));
+  assert.equal(table.digest, miss.digest);
+  const input = read(table.proof.file);
+  assert.equal(createHash("sha256").update(input).digest("hex"), source.certificate);
+  const z3 = spawnSync("z3",["-in","-smt2"],{ encoding:"utf8",input });
+  assert.equal(z3.status, 0, z3.stderr);
+  assert.deepEqual(z3.stdout.trim().split(/\r?\n/), ["sat","unsat"]);
+  checkViolation(c, miss.digest);
+  for (const change of [
+    s => { s.excludedResults = []; },
+    s => { s.traceExclusions = []; },
+    s => { s.candidateResults.push("Done.Retry"); },
+    s => { s.digest = "0".repeat(64); },
+  ]) {
+    const edited = structuredClone(c);
+    change(edited.claims[0].sourceCheck);
+    assert.throws(() => checkViolation(edited, miss.digest));
+  }
+  save("test.gamma", desk + 'contract { invariant either: always (view(v1.label) == "yes") }');
+  const either = run("verify");
+  const x = failed(either);
+  const open = either.claims[0].sourceCheck;
+  assert.deepEqual(open.candidateResults, ["Done.Reject","Done.Retry"]);
+  assert.deepEqual(open.excludedResults, ["Done.Reject"]);
+  const first = either.trace[0].viewVariant === "Reject";
+  assert.equal(open.status, first ? "endpoint-excluded" : "not-excluded");
+  assert.equal(x.status, first ? "other-execution" : "replayed");
+  assert.equal(x.observed.result, "Done.Retry");
+  assert.deepEqual(x.inputs[0].init, { x:17 });
+  checkViolation(either, x.digest);
+  const { bindings:{ deskMachine:m, deskViews:v } } = await build();
+  db.createInstance(m, "order", { x:17 });
+  const { state } = db.getState("order");
+  assert.equal(state.value.tag, "Retry");
+  assert.deepEqual(v.v1(state), { label:"no", final:false });
+});
+
+test("a missing solver preserves a concrete counterexample and cannot justify a search miss", t => {
+  const { dir, save, run } = setup(t, choice + "\ncontract { invariant never_done: always (!in Done) }");
+  save("z3", "#!/bin/sh\nexit 127\n", 0o755);
+  const verify = () => run("verify", [], { ...process.env, PATH:dir+":"+process.env.PATH });
+  const real = verify();
+  assert.equal(failed(real).status, "replayed");
+  assert.equal(real.claims[0].sourceCheck.status, "unavailable");
+  save("test.gamma", choice + "\ncontract { invariant private_state: always (!in Impossible) }");
+  const miss = verify();
+  assert.equal(failed(miss).status, "unreplayed");
+  assert.equal(miss.claims[0].sourceCheck.status, "unavailable");
+  assert.match(failed(miss).summary, /remains open/);
+});
+
+test("an excluded intermediate state does not exclude a reachable endpoint", t => {
+  const { run } = setup(t, `module Bypass
+version 1
+fn never(n: Int) -> Bool { n < 5 && n > 7 }
+event { Go }
+states v1 { Shortcut Start More terminal Done }
+machine Bypass(n: Int) {
+  init() => { if never(n) { enter Shortcut } else { enter Start } }
+  state Shortcut { on Go => enter Done }
+  state Start { on Go => enter More }
+  state More { on Go => enter Done }
+}
+contract { invariant incomplete: always (!is_terminal) }`);
+  const c = run("verify");
+  const x = failed(c);
+  assert.equal(x.status, "other-execution");
+  assert.deepEqual(c.trace.map(s=>s.state), ["Shortcut","Done"]);
+  assert.deepEqual(x.observed.trace.map(s=>s.state), ["Start","More","Done"]);
+  assert.equal(c.claims[0].sourceCheck.status, "path-excluded");
+  assert.deepEqual(c.claims[0].sourceCheck.traceExclusions, ["Shortcut"]);
+  assert.match(x.summary,/cannot reach Shortcut.*SQLite violated.*Done.*another path/);
+  checkViolation(c, x.digest);
+  c.claims[0].sourceCheck.proofExclusions.push("More");
+  assert.throws(() => checkViolation(c, x.digest), /contradicts/);
+});
+
+test("a conflicting source exclusion preserves the evidence and adds a diagnostic", t => {
+  const { dir, save, run } = setup(t, choice + '\ncontract { invariant waiting: always (view(v1) == "pending") }');
+  // Leave all source, proof inputs and SQLite history untouched. Corrupt
+  // one proof-table entry for the separate path's intermediate state.
+  save("node", "#!"+process.execPath+`
+const { spawnSync } = require("node:child_process");
+const args = process.argv.slice(2);
+const proof = args[0].endsWith("/witness-exclusions.mjs");
+const r = spawnSync(process.execPath,args,{ stdio:["inherit",proof?"pipe":"inherit","inherit"],encoding:"utf8" });
+if (proof) process.stdout.write(process.env.CHANGE_BUILD ?
+  r.stdout.replace(/^[a-f0-9]{64}/,"0".repeat(64)) : r.stdout.replace("Waiting open","Waiting excluded"));
+process.exit(r.status ?? 1);
+`, 0o755);
+  const env = { ...process.env, PATH:dir+":"+process.env.PATH };
+  const c = run("verify", [], env);
+  assert.equal(c.status, "counterexample");
+  assert.deepEqual(c.diagnostics.map(d=>d.code), ["E0807","E0829"]);
+  const x = c.claims[0].execution;
+  assert.equal(x.status, "disagreement");
+  assert.equal(x.conflict, "Waiting");
+  assert.equal(x.observed.state, "Done");
+  assert.equal(x.proof.holds, false);
+  assert.throws(() => checkViolation(c, x.digest), /contradicts/);
+  const wrong = run("verify", [], { ...env, CHANGE_BUILD:"1" });
+  assert.equal(wrong.status, "counterexample");
+  assert.deepEqual(wrong.diagnostics.map(d=>d.code), ["E0807","E0829"]);
+  assert.equal(wrong.claims[0].sourceCheck, undefined);
+  assert.equal(wrong.claims[0].execution.status, "unavailable");
 });

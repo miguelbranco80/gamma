@@ -479,3 +479,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 410. [What to do when one guess takes too long](2026-12-16-drop-an-unsettled-guess.md) keeps mandatory certification strict and lets independent checks continue for the same build.
 411. [Can a reader see what the customer sees?](2026-12-16-call-or-check.md) scores the print desk again and keeps the missed wording change in the record.
 412. [The same impossible payment](2026-12-16-the-same-impossible-payment.md) two releases can be equal and neither can start.
+413. [A different way to fail](2026-12-16-a-different-way-to-fail.md) excluding a model path can leave a real violation.

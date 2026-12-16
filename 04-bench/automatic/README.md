@@ -455,13 +455,24 @@ For a failed state invariant in the program or a policy, Gamma attempts to reach
 | `unreplayed` | The bounded search found no committed violation. |
 | `unsupported` or `unavailable` | This check could not run or attest the result. |
 
+Compare this with `sourceCheck.status` on the same claim. [Source induction](../../compiler/src/verify/witness_source.rs) enumerates every state and named terminal result where the invariant might be false, including multiple ways to give the same public answer. It leaves history, unknown data and counts unconstrained. The proof concerns successful steps from fresh starts.
+
+| `sourceCheck.status` | What is ruled out? |
+| --- | --- |
+| `all-excluded` | Every possible violating state or named result. TLC still failed. Inspect the abstraction. |
+| `endpoint-excluded` | The final state or result on TLC's path. A different ending could fail the same check. |
+| `path-excluded` | An intermediate step. A different path can still reach this ending. |
+| `not-excluded` or `unavailable` | No such conclusion. A solver miss and a replay miss together still leave the issue open. |
+
+A [contradiction](../../compiler/bin/model/invariant-replay.mjs) between a committed example and an exclusion or a mismatched build adds `E0829`. Run with `--out` to keep the proof table in `witness-states.json` and its solver query. Inspect `traceExclusions` and `candidateResults` beside the actual states and results.
+
 Read `execution.inputs`, `observed.trace`, `rows` and `proof` together. A replay checks step order, state and available model projections. The clock and external replies are simulated. The model may leave data unspecified. A fresh search can miss a real counterexample. A finite run never certifies a liveness violation.
 
 ```sh
-node --test 04-bench/automatic/invariant-replay.test.mjs
+node --test 04-bench/automatic/invariant-replay.test.mjs 04-bench/automatic/witness-results.test.mjs
 ```
 
-In the [controls](invariant-replay.test.mjs), an abstract branch takes `x < 5 && x > 7`. No number satisfies it. A different transition reaches the same public answer. Another case reopens a worker with a dispatched payment and finds a new payment pending. The rare string case shows why the report leaves a missed example open.
+In the [controls](invariant-replay.test.mjs), an abstract branch takes `x < 5 && x > 7`. No number satisfies it. A different transition reaches the same public answer. The [truth table](witness-results.test.mjs) excludes both unreachable results from a failing assertion. Moving one clause to a reachable result yields a committed violation. Another case reopens a worker with a dispatched payment and finds a new payment pending. The rare string case shows why the report leaves a missed example open.
 
 ### Which model witnesses have a real execution?
 

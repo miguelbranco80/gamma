@@ -57,10 +57,14 @@ impl Report<'_> {
             };
             let (file, line, _) = self.origin(*line);
             let extra = if status == "violated" && name.starts_with("Inv_") {
-                match &self.violation {
+                let mut extra = match &self.violation {
                     Some((predicate, sample)) => format!(r#","term":{predicate},"execution":{}"#, sample.json),
                     None => r#","execution":{"status":"unavailable","summary":"SQLite sampling unavailable"}"#.into(),
+                };
+                if let Some(source) = &self.violation_source {
+                    extra.push_str(&format!(r#","sourceCheck":{}"#, source.json()));
                 }
+                extra
             } else { String::new() };
             format!(
                 r#"{{"name":{},"file":{},"line":{line},"status":"{status}"{extra}}}"#,

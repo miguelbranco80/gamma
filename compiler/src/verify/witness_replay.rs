@@ -55,6 +55,7 @@ pub(super) fn term(f: &Formula) -> String {
 pub(super) struct Sample {
     pub json: String,
     pub summary: String,
+    digest: String,
     pub observed: bool,
     disagrees: bool,
 }
@@ -96,6 +97,7 @@ impl Sample {
         Some(Self {
             json: data.into(),
             summary: summary.into(),
+            digest: digest.into(),
             observed,
             disagrees: status == "disagreement",
         })
@@ -105,25 +107,47 @@ impl Sample {
 impl Report<'_> {
     // A finite run can violate a state invariant. It cannot establish
     // failure of liveness. Keep this evidence separate from witnesses.
-    pub(super) fn sample_violation(&self, module: &Module, label: &str) -> Option<(String, Sample)> {
+    pub(super) fn sample_violation(
+        &mut self,
+        opts: &super::Options,
+        module: &Module,
+        label: &str,
+        views: &crate::codegen_tla::views::Views,
+    ) -> Option<(String, Sample)> {
         let key = self.failed.as_deref()?;
         let id = key.strip_prefix("Inv_")?;
         let items = &module.program.contract.as_ref()?.items;
-        let formula = items.iter().find_map(|item| match item {
-            ContractItem::Invariant { name, formula, .. } if name == id => Some(formula),
+        let (formula, line) = items.iter().find_map(|item| match item {
+            ContractItem::Invariant { name, formula, line } if name == id => Some((formula, *line)),
             _ => None,
         })?;
+        let endpoints = super::witness_source::Check::for_module(opts, module, label, views);
+        let (source, _) = endpoints(formula, false, &self.trace);
         let predicate = term(formula);
         let query = format!(
-            r#"{{"name":{},"status":"violated","term":{},"trace":{}}}"#,
+            r#"{{"name":{},"status":"violated","term":{},"trace":{},"sourceCheck":{}}}"#,
             string(key),
             predicate,
-            self.trace_json(&self.trace)
+            self.trace_json(&self.trace),
+            source.json()
         );
+        self.violation_source = Some(source);
         let result = self.sample(module, label, &query)?;
         let mut lines = result.lines();
         let sample = Sample::read(key, lines.next()?)?;
-        lines.next().is_none().then_some((predicate, sample))
+        if lines.next().is_some() {
+            return None;
+        }
+        let check = self.violation_source.as_ref()?;
+        if check.digest().is_some_and(|digest| digest != sample.digest) {
+            self.violation_source = None;
+            self.issue("E0829", line, format!("Source proof and replay have different builds for {key}."));
+            return None;
+        }
+        if sample.disagrees {
+            self.issue("E0829", line, format!("Committed example contradicts the source exclusion for {key}."));
+        }
+        Some((predicate, sample))
     }
 
     // An explicitly required example is an additional, existential

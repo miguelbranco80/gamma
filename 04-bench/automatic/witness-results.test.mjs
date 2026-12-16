@@ -72,4 +72,29 @@ contract {
     checked.add(key);
   }
   assert.equal(checked.size,32);
+
+  // Switch from existential witnesses to a universal rule in the
+  // same finite application. Exclude two different negative cases.
+  const source=readFileSync(file,"utf8").split("contract {")[0];
+  const invariant=last=>"contract { invariant results: always (!((in Done0 && view(v1) == \"yes\") || "+
+    "(in Done"+last+" && view(v1) == \"no\"))) }";
+  for (const last of [15,14]) {
+    writeFileSync(file,source+invariant(last));
+    const run=invoke(dir,gamma,["verify",file,"--json"]);
+    assert.equal(run.status,1,run.stdout.slice(0,280));
+    const {claims,diagnostics}=JSON.parse(run.stdout);
+    assert.deepEqual(diagnostics.map(d=>d.code),["E0807"]);
+    const [{sourceCheck:s,execution:x}]=claims;
+    const targets=["Done0.Accept","Done"+last+".Reject"];
+    assert.deepEqual(s.candidateResults,targets);
+    assert.deepEqual(s.excludedResults,targets.filter(tag=>!real.has(tag)));
+    if (last===15) {
+      assert.equal(s.status,"all-excluded");
+      assert.equal(x.status,"unreplayed");
+    } else {
+      assert.notEqual(s.status,"all-excluded");
+      assert.equal(x.observed.result,"Done14.Reject");
+      assert.equal(x.proof.holds,false);
+    }
+  }
 });

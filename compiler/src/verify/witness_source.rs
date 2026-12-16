@@ -73,6 +73,13 @@ fn read(text: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
             _ => return None,
         }
     }
+    // Excluding a terminal also excludes every result within it.
+    if seen.iter().any(|tag| {
+        tag.split_once('.')
+            .is_some_and(|(state, _)| excluded.contains(state) && !excluded.contains(*tag))
+    }) {
+        return None;
+    }
     (&seen == tags).then_some(Proof {
         digest,
         certificate,
@@ -121,12 +128,17 @@ pub(super) struct Check {
     candidate_results: Vec<String>,
     excluded_results: Vec<String>,
     pub trace_exclusions: Vec<String>,
+    proof_exclusions: Option<Vec<String>>,
     proof: Option<(String, String)>,
 }
 
 impl Check {
+    pub fn digest(&self) -> Option<&str> {
+        self.proof.as_ref().map(|(digest, _)| digest.as_str())
+    }
+
     pub fn json(&self) -> String {
-        let proof = self
+        let mut proof = self
             .proof
             .as_ref()
             .map_or(String::new(), |(digest, certificate)| {
@@ -136,6 +148,9 @@ impl Check {
                     string(certificate)
                 )
             });
+        if let Some(labels) = &self.proof_exclusions {
+            proof.push_str(&format!(r#","proofExclusions":[{}]"#, strings(labels)));
+        }
         format!(
             r#"{{"status":{},"candidateStates":[{}],"excludedStates":[{}],"candidateResults":[{}],"excludedResults":[{}],"traceExclusions":[{}]{},"scope":"State and named terminal result exclusions on successful steps from fresh starts. A model trace alone cannot establish an execution."}}"#,
             string(self.status),
@@ -147,19 +162,15 @@ impl Check {
             proof,
         )
     }
-}
 
-impl Report<'_> {
-    pub(super) fn check_witnesses(
-        &mut self,
+    // Compute one proof table per model. A witness seeks a true
+    // predicate. A violated invariant seeks a false one.
+    pub fn for_module<'a>(
         opts: &Options,
-        module: &Module,
+        module: &Module<'a>,
         label: &str,
-        views: &Views,
-    ) {
-        if !self.witnesses.iter().any(|w| w.status == "reached") {
-            return;
-        }
+        views: &'a Views,
+    ) -> impl Fn(&Formula, bool, &[super::Trace]) -> (Self, Vec<String>) + 'a {
         let p = module.program;
         let states = &p
             .state_versions
@@ -188,23 +199,7 @@ impl Report<'_> {
             })
             .collect();
         let proof = prove(opts, module, label, states, &results);
-        let mut failed = vec![];
-        for w in self.witnesses.iter_mut().filter(|w| w.status == "reached") {
-            let formula = p
-                .contract
-                .as_ref()
-                .unwrap()
-                .items
-                .iter()
-                .find_map(|i| match i {
-                    ContractItem::Witness { name, formula, .. }
-                        if w.name.strip_prefix("Reach_") == Some(name) =>
-                    {
-                        Some(formula)
-                    }
-                    _ => None,
-                })
-                .unwrap();
+        move |formula, want, trace| {
             let absent = |key: &String| proof.as_ref().is_some_and(|p| p.excluded.contains(key));
             let mut candidates = vec![];
             let mut candidate_results = vec![];
@@ -213,7 +208,7 @@ impl Report<'_> {
                 if let Some(names) = results.get(&state.tag) {
                     let before = candidate_results.len();
                     for name in names {
-                        if possible(formula, true, state, views, Some(name)) {
+                        if possible(formula, want, state, views, Some(name)) {
                             let key = format!("{}.{name}", state.tag);
                             targets.push(key.clone());
                             candidate_results.push(key);
@@ -222,7 +217,7 @@ impl Report<'_> {
                     if candidate_results.len() > before {
                         candidates.push(state.tag.clone());
                     }
-                } else if possible(formula, true, state, views, None) {
+                } else if possible(formula, want, state, views, None) {
                     candidates.push(state.tag.clone());
                     targets.push(state.tag.clone());
                 }
@@ -241,8 +236,7 @@ impl Report<'_> {
                 let name = t.snapshot.as_ref()?.slots.get(views.slot.as_ref()?)?;
                 Some(format!("{tag}.{name}"))
             };
-            let trace_exclusions = w
-                .trace
+            let trace_exclusions: Vec<_> = trace
                 .iter()
                 .filter_map(|t| {
                     let tag = t.state.as_ref()?;
@@ -253,29 +247,83 @@ impl Report<'_> {
                     }
                 })
                 .collect();
-            let endpoint = w.trace.last().and_then(target);
-            let status = if proof.is_none() || !endpoint.is_some_and(|s| targets.contains(&s)) {
-                "unavailable"
-            } else if targets.iter().all(absent) {
-                failed.push((w.line, format!(
-                    "TLC reached {} only in the model. No fresh execution can reach a matching state or result ({}).",
-                    w.name, targets.join(", "))));
-                w.status = "refuted";
-                "refuted"
-            } else {
-                "not-excluded"
-            };
-            w.source_check = Some(Check {
+            let endpoint = trace.last().and_then(target);
+            let status =
+                if proof.is_none() || !endpoint.as_ref().is_some_and(|s| targets.contains(s)) {
+                    "unavailable"
+                } else if targets.iter().all(absent) {
+                    if want {
+                        "refuted"
+                    } else {
+                        "all-excluded"
+                    }
+                } else if !want && endpoint.as_ref().is_some_and(absent) {
+                    "endpoint-excluded"
+                } else if !want && !trace_exclusions.is_empty() {
+                    "path-excluded"
+                } else {
+                    "not-excluded"
+                };
+            let check = Check {
                 status,
                 candidates,
                 excluded,
                 candidate_results,
                 excluded_results,
                 trace_exclusions,
+                // A different violating path can also visit a state outside
+                // the candidate endpoints and the original model trace.
+                proof_exclusions: proof
+                    .as_ref()
+                    .filter(|_| !want)
+                    .map(|p| p.excluded.iter().cloned().collect()),
                 proof: proof
                     .as_ref()
                     .map(|p| (p.digest.clone(), p.certificate.clone())),
-            });
+            };
+            (check, targets)
+        }
+    }
+}
+
+impl Report<'_> {
+    pub(super) fn check_witnesses(
+        &mut self,
+        opts: &Options,
+        module: &Module,
+        label: &str,
+        views: &Views,
+    ) {
+        if !self.witnesses.iter().any(|w| w.status == "reached") {
+            return;
+        }
+        let p = module.program;
+        let endpoints = Check::for_module(opts, module, label, views);
+        let mut failed = vec![];
+        for w in self.witnesses.iter_mut().filter(|w| w.status == "reached") {
+            let formula = p
+                .contract
+                .as_ref()
+                .unwrap()
+                .items
+                .iter()
+                .find_map(|i| match i {
+                    ContractItem::Witness { name, formula, .. }
+                        if w.name.strip_prefix("Reach_") == Some(name) =>
+                    {
+                        Some(formula)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            let (check, targets) = endpoints(formula, true, &w.trace);
+            if check.status == "refuted" {
+                failed.push((w.line, format!(
+                    "TLC reached {} only in the model. No fresh execution can reach a matching state or result ({}).",
+                    w.name, targets.join(", "))));
+                w.status = "refuted";
+            }
+            w.source_check = Some(check);
         }
         for (line, message) in failed {
             if self.status == "bounded" {
@@ -297,6 +345,11 @@ mod tests {
         let result = |body| read(&format!("{h}\n{h}\n{body}"), &tags);
         assert!(result("A excluded\nB open").is_some());
         let projected = BTreeSet::from(["A", "A.Yes", "A.No"]);
+        assert!(read(
+            &format!("{h}\n{h}\nA excluded\nA.No excluded\nA.Yes open"),
+            &projected
+        )
+        .is_none());
         assert!(read(&format!("{h}\n{h}\nA open\nA.No excluded"), &projected).is_none());
         assert!(read(
             &format!("{h}\n{h}\nA open\nA.No excluded\nA.Yes open"),

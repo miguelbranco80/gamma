@@ -5,7 +5,7 @@ import { enforcedProgram } from "./compare-rules.mjs";
 import { hash, requireThat } from "./load.mjs";
 import { conflict } from "./witness-store.mjs";
 import { bounds, search } from "./witness-search.mjs";
-import { violation, violationSummary } from "./invariant-replay.mjs";
+import { violation, violationConflict, violationSummary } from "./invariant-replay.mjs";
 
 const scope = [
   "One generated execution with simulated time and hypothetical external replies. This does not establish any recipient commit.",
@@ -50,13 +50,13 @@ for (const [i,w] of witnesses.entries()) {
     if (row.status === "replayed" || row.status === "other-execution") {
       requireThat(row.proof.holds === !failed && row.proof.atoms.length && row.observed.trace.length,
         "Missing committed execution evidence");
-      const impossible = conflict(row.observed,w.sourceCheck);
+      const impossible = (failed ? violationConflict : conflict)(row.observed,w.sourceCheck);
       if (impossible) row = { ...row, status:"disagreement", conflict:impossible };
     }
   } catch (e) {
     row = { status:"unavailable", term:w.term, reason:e.message };
   }
-  const summary = failed ? violationSummary(row) : describe(row);
+  const summary = failed ? violationSummary(row,w.sourceCheck) : describe(row);
   const { status, ...details } = row;
   const data = JSON.stringify({ status, summary, digest, bounds, scope, ...details });
   process.stdout.write([w.name,status,summary,data].join("\t")+"\n");
