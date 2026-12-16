@@ -510,6 +510,7 @@ try {
     gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/numeric-thresholds.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
       "04-bench/automatic/variants.test.mjs", "04-bench/automatic/pure-matches.test.mjs",
       "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
+      "04-bench/automatic/timer-boundaries.test.mjs",
       "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-pair.test.mjs");
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
       "04-bench/automatic/initial.test.mjs");

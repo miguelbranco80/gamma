@@ -126,7 +126,7 @@ function* followups(p, a, b, gaps) {
   }
 }
 
-function replay(p, { path, state, pair }, reverse, followup) {
+export function replay(p, { path, state, pair }, reverse, followup) {
   return scriptedRun(p, async run => {
     for (const input of path) {
       const { steps } = await run.step(input);
@@ -137,7 +137,7 @@ function replay(p, { path, state, pair }, reverse, followup) {
     const ready = pair.map(t => t.event.timerId ? { ...t, event: { ...t.event, timerId: run.due(t) } } : t);
     const common = {
       state: run.state(), trace: run.trace.slice(), calls: run.calls.slice(), inputs: ready,
-      observation: observe(p, run),
+      observation: observe(p, run), timers: run.store.findDueTimers("sample", Number.MAX_SAFE_INTEGER),
     };
     const steps = [];
     for (const input of reverse ? ready.toReversed() : ready) {
@@ -187,7 +187,7 @@ function replay(p, { path, state, pair }, reverse, followup) {
         same(request.payload, JSON.parse(row.payload_json)), "Different follow-up claims");
     }
     return { common, steps, outcome: observe(p, run), calls: run.calls.slice(common.calls.length), committed, request };
-  });
+  }, { startMs: path[0]?.atMs ?? 0 });
 }
 
 export async function orderSamples(compiler, file) {

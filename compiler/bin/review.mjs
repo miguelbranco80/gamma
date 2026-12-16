@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { timerAlignment } from "./model/timer-alignment.mjs";
-import { alignmentChanges } from "./model/timer-text.mjs";
+import { timerBoundaries } from "./model/timer-boundaries.mjs";
+import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
@@ -87,7 +88,11 @@ async function inspect(name, file) {
     report.evidence[name + "Executions"]?.status !== "disagreement";
   if (consistent) {
     const timers = await timerAlignment(compiler,file,facts.digest,out && dir);
-    if (timers) report.evidence[name + "Timers"] = timers;
+    if (timers) {
+      report.evidence[name + "Timers"] = timers;
+      const boundaries = await timerBoundaries(compiler,file,timers,out && dir);
+      if (boundaries) report.evidence[name + "Boundaries"] = boundaries;
+    }
   }
   if (name === "current" && consistent) {
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
@@ -140,6 +145,7 @@ async function review(files, recover) {
     report.changes = [
       ...declarationChanges(e.previousContract, e.currentContract),
       ...alignmentChanges(e.previousTimers, e.currentTimers),
+      ...boundaryChanges(e.previousBoundaries, e.currentBoundaries),
       ...regressions(e.previous, e.current),
       ...inductionChanges(e.previousInduction, e.currentInduction),
       ...newPrerequisites(e.previousInduction, e.currentInduction),
@@ -169,6 +175,10 @@ async function review(files, recover) {
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
+    return "failed";
+  }
+  if ([e.currentBoundaries,e.previousBoundaries].some(x => x?.status === "disagreement")) {
+    report.error = "The SQLite handler selected a state excluded by the clock comparison.";
     return "failed";
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {

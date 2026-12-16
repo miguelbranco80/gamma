@@ -76,6 +76,14 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### Who wins after the deadline?
+
+Run `node --test 04-bench/automatic/timer-boundaries.test.mjs`. In the appointment review above, also run `z3 "$out/visit/current/timer-boundaries.smt2"`. Each answer tests whether one handler target is possible in one time interval. Only `unsat` excludes a target. If all but one are excluded, the remaining tag is conditional on the handler committing. A matching caller step in SQLite changes the label from `conditional` to `forced`. This refers to the decision before immediate deferred replay. It says nothing about whether every input is accepted, or even whether a later public view distinguishes the outcomes.
+
+For `CheckIn` the result before the saved instant is `Present`. At that time and later it is `NoShow`. This also describes the timer deadline while the proved alignment holds and that timer is active. In the scheduler, use the saved cutoff for `RetryChild`. The child timer can have a different date.
+
+[Try both orders](../../compiler/bin/model/timer-boundaries.mjs) on identical SQLite histories. The caller and the overdue timer compete for the same generation. In seven edits to the guard, three showed a public difference at the deadline and five showed one including late deliveries. A solver-selected caller 17 ms late gets `checked-in` only if the timer hasn't been delivered. The earlier program returns `no-show` at that time either way. Another edit cuts admission short by one millisecond without exposing any race. The search uses up to 96 runs per program, two caller payloads per prefix and eight extra time queries over 30 simulated days. It covers selected caller handlers and active alarms.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.

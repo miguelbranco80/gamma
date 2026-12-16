@@ -48,3 +48,56 @@ export function printTimers(report) {
   }
   if (pairs.length > 4) console.log("   ",pairs.length - 4,"more in --json");
 }
+
+const parts = ["before","at","after"];
+const name = h => h.event + " in " + h.state;
+const lines = h => h.samples.flatMap(s => s.times.filter(t => t.order?.change));
+
+export function boundaryChanges(old,next) {
+  if (old?.status !== "analyzed" || next?.status !== "analyzed") return [];
+  const changes = [];
+  for (const h of old.handlers) {
+    const current = next.handlers.find(n => h.state === n.state && h.event === n.event &&
+      h.timer === n.timer && h.field === n.field);
+    if (!current) continue;
+    for (const zone of parts) {
+      const a = h.zones[zone], b = current.zones[zone];
+      if (a.status !== "forced" || b.possible.length === 1 && b.possible[0] === a.possible[0]) continue;
+      changes.push({ kind:"timer-boundary", basis:"source", subject:name(h), zone, field:h.field,
+        from:a.possible, to:b.possible, text:"No longer proved to choose " + a.possible[0] + " " +
+          zone + " " + saved(h.field) + " when it commits." });
+    }
+  }
+  return changes;
+}
+
+// The state immediately chosen by a handler is distinct from a view
+// after replay. Only a pair of actual orders can show that difference.
+export function printBoundaries(report,value) {
+  if (!report || report.status === "disagreement") return;
+  if (report.status !== "analyzed") {
+    console.log("  Timer boundary check unavailable.",report.error ?? "");
+    return;
+  }
+  const interesting = report.handlers.filter(h => h.tags.length > 1 || lines(h).length);
+  if (!interesting.length) return;
+  console.log("  If the caller step commits, before any queued events replay");
+  const rows = interesting.toSorted((a,b) => b.tags.length - a.tags.length);
+  for (const h of rows.slice(0,3)) {
+    const choices = parts.map(key => {
+      const z = h.zones[key];
+      const tag = z.status === "forced" ? z.possible[0] :
+        z.status === "conditional" ? z.possible[0] + " (unseen)" : "open";
+      return key + " → " + tag;
+    });
+    console.log("   ",name(h),"relative to",saved(h.field),"·",choices.join(", "));
+    const times = lines(h);
+    const p = times.find(t => t.due === "after") ?? times[0];
+    if (p) {
+      const d = p.order.change;
+      console.log("    SQLite at " + p.atMs + " ms · " + d.path + " · " + h.timer + " first " +
+        value(d.before) + ", " + h.event + " first " + value(d.after));
+    }
+  }
+  if (rows.length > 3) console.log("   ",rows.length-3,"more in --json");
+}
