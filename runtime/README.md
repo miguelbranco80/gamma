@@ -68,6 +68,8 @@ Run `node --test runtime/tests/driver.test.ts` from the repo root on Node 24. Th
 
 ### Choosing the next action
 
+The store's `nowMs` callback must return a safe integer in milliseconds. Fractional values, infinities and values outside the JavaScript safe integer range raise `ProtocolError` before a decision uses them. Generated `init` and `step` functions enforce the same rule when called directly. Choose the clock and conversion in the host. Gamma does not round, establish monotonicity or synchronize clocks.
+
 `wake(id)` reports the first eligible phase of `pump(id)`. Recovery of abandoned attempts comes first, then due timers, then pending commands. Previously the reason string preferred pending commands even if a timer would cancel them. Use `kind` to decide whether to pump. A reason describes a snapshot and grants no right to execute a particular request.
 
 The [store](src/sqlite-store.ts) shares the row conditions for wake advice and execution. Each phase selects again and checks the appropriate row identity when taking work. At equal future deadlines a timer name wins the display tie. At actual expiry the pump checks recovery first. Run `node --test runtime/tests/eligibility.test.ts` for the 72 combinations and a timer that cancels a pending write.

@@ -121,3 +121,49 @@ machine Trial {
   await assert.rejects(build(t, source.replace("fee_bps: 3", "feeBps: 3")), /E0106.*feeBps/);
   await assert.rejects(build(t, source.replace("input with", "input.fee_bps with")), /E0106.*requires a record/);
 });
+
+test("a fractional clock cannot open a path excluded by the integer model", async t => {
+  const { machine } = await build(t, `module Trial
+version 1
+external Repo { send readonly lookup(value: Int, timeout: Duration) -> Hit | TimedOut }
+event { Tick }
+states v1 { Open Waiting terminal Done }
+machine Trial uses Repo {
+  init() => enter Open
+  state Open {
+    on Tick => {
+      if now > 0 && now < 1 {
+        send Repo.lookup(1, timeout: 1s)
+        enter Waiting
+      } else { stay Open }
+    }
+  }
+  state Waiting {
+    ignore Tick
+    on Repo.lookup::{Hit | TimedOut} => enter Done
+  }
+}`);
+  let now = 0;
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "test", nowMs: () => now });
+  t.after(() => db.close());
+  const before = db.createInstance(machine, "one", {});
+  const tick = { kind: "Tick", eventId: "first" };
+  const failure = { name: "ProtocolError", path: "now" };
+  for (now of [0.5, NaN, -Infinity, Infinity, Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1]) {
+    assert.throws(() => machine.init({}, assert.fail, now, {}), failure);
+    assert.throws(() => machine.step(before.state, tick, assert.fail, now, {}), failure);
+    assert.throws(() => db.createInstance(machine, "next", {}), failure);
+    assert.throws(() => db.dispatchEvent(machine, "one", tick), failure);
+    assert.throws(() => db.deriveWake("one"), failure);
+    assert.equal(db.getState("one").version, before.version);
+    assert.equal(db.db.prepare("SELECT count(*) AS n FROM outbox").get().n, 0);
+    assert.equal(db.db.prepare("SELECT count(*) AS n FROM consumed_events").get().n, 0);
+  }
+  now = Number.MIN_SAFE_INTEGER;
+  db.createInstance(machine, "next", {});
+  now = Number.MAX_SAFE_INTEGER;
+  const admitted = db.dispatchEvent(machine, "one", tick);
+  assert.equal(admitted.accepted, true);
+  assert.equal(admitted.state.tag, "Open");
+  assert.equal(db.db.prepare("SELECT count(*) AS n FROM outbox").get().n, 0);
+});

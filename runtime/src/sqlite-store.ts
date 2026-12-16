@@ -1,7 +1,7 @@
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { changed, executing } from "./execution.ts";
 import { arithmetic } from "./arithmetic.ts";
-import { sameValue } from "./protocol.ts";
+import { ProtocolError, sameValue } from "./protocol.ts";
 import { LocalQueue, type WriterInput, type LocalPort, type QueuePrefix } from "./local.ts";
 import {
   InstanceAlreadyExistsError,
@@ -45,7 +45,7 @@ export interface SqliteStoreOptions {
   readonly dbPath: string;
   /** Unique ID for the current worker process boot (changes on restart). */
   readonly bootId: string;
-  /** Monotonic/wall clock function in milliseconds (injectable for deterministic tests). */
+  /** Clock in safe integer milliseconds, injectable for deterministic tests. */
   readonly nowMs?: () => number;
   /** Default lease duration in ms for claimed Dispatched outbox rows. */
   readonly leaseDurationMs?: number;
@@ -89,7 +89,12 @@ export class SqliteGammaStore {
 
   constructor(opts: SqliteStoreOptions) {
     this.bootId = opts.bootId;
-    this.nowMs = opts.nowMs ?? (() => Date.now());
+    const clock = opts.nowMs ?? (() => Date.now());
+    this.nowMs = () => {
+      const value = clock.call(this);
+      if (!Number.isSafeInteger(value)) throw new ProtocolError("now", "Instant");
+      return value;
+    };
     this.leaseDurationMs = opts.leaseDurationMs ?? 30_000;
     this.onTrace = opts.onTrace;
     this.onTraceError = opts.onTraceError;

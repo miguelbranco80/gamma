@@ -457,7 +457,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     const g$amount = ctx.amount;
     void g$amount;
     void args;
-    void nowMs;
+    $values.check("Instant", nowMs, "now");
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
@@ -480,7 +480,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
     void g$req;
     const g$amount = ctx.amount;
     void g$amount;
-    void nowMs;
+    $values.check("Instant", nowMs, "now");
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];

@@ -6,8 +6,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Compiler & Type System (`compiler/`)
 
-- [x] **Updating a value under another record's schema.** [An inline update](04-bench/automatic/bindings.test.mjs) accepted a host field spelling and changed an unrelated value. [Ownership tests](compiler/src/ownership_tests.rs) caught a replaced linear job. Check every update against the actual operand and reject non-records.
-- [ ] **Decision clock domain.** A fractional store clock can reach a branch between 0 and 1 even though an `Instant` must be an integer. This also breaks the clock assumption of scalar proofs.
+- [x] **Updating a value under another record's schema.** (`58d6690`) [An inline update](04-bench/automatic/bindings.test.mjs) accepted a host field spelling and changed an unrelated value. [Ownership tests](compiler/src/ownership_tests.rs) caught a replaced linear job. Check every update against the actual operand and reject non-records.
+- [x] **Decision clock domain.** A fractional store clock reached a branch between 0 and 1 even though an `Instant` must be an integer. The [clock check](04-bench/automatic/bindings.test.mjs) covers both generated decisions and a SQLite store with an injected clock.
 - [x] **A primitive took its size from an alias** (`11fefcf`). A declaration of `type String = Bool` reduced the inferred request limit to two. SQLite accepted three distinct strings. [Reproduction](04-bench/automatic/recipient.test.mjs).
 - [x] **A new attempt could change its own request** (`4d6be0b`). The old emitter bound its attempt ID before evaluating the payload. [The shadowing probe](04-bench/automatic/bindings.test.mjs) observed 1 on the wire for job 37.
 - [x] **Routing two fixed calls** (`0e38db8`). [Two reads](04-bench/automatic/lanes/README.md) share one adapter and keep distinct routes on recovery. Variable numbers of outstanding calls remain open.

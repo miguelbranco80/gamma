@@ -479,7 +479,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         let _ = writeln!(out, "    void {};", local_ident(&p.name));
     }
     let _ = writeln!(out, "    void args;");
-    let _ = writeln!(out, "    void nowMs;");
+    let _ = writeln!(out, "    $values.check(\"Instant\", nowMs, \"now\");");
     if local.is_some() { let _ = writeln!(out, "    const transfers: LocalTransfer[] = [];"); }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");
@@ -507,7 +507,7 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
         let _ = writeln!(out, "    const {} = ctx.{};", local_ident(&p.name), camel);
         let _ = writeln!(out, "    void {};", local_ident(&p.name));
     }
-    let _ = writeln!(out, "    void nowMs;");
+    let _ = writeln!(out, "    $values.check(\"Instant\", nowMs, \"now\");");
     if local.is_some() { let _ = writeln!(out, "    const transfers: LocalTransfer[] = [];"); }
     let _ = writeln!(out, "    const emits: EmitCmd[] = [];");
     let _ = writeln!(out, "    const outboxCmds: OutboxIntent[] = [];");

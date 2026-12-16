@@ -215,7 +215,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
     const g$safe_window_ms = args.safeWindowMs;
     void g$safe_window_ms;
     void args;
-    void nowMs;
+    $values.check("Instant", nowMs, "now");
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
@@ -236,7 +236,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   step(state, event, allocAttemptId, nowMs, ctx): StepResult<TaskSchedulerStateV2> {
     const g$task_id = ctx.taskId;
     void g$task_id;
-    void nowMs;
+    $values.check("Instant", nowMs, "now");
     const emits: EmitCmd[] = [];
     const outboxCmds: OutboxIntent[] = [];
     const cancelledAttempts: AttemptId[] = [];
