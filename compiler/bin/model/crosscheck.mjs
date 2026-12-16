@@ -9,6 +9,7 @@ import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
 import { slotStep } from "./saved-slots.mjs";
+import { ticketAnswers } from "./ticket-answers.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -181,6 +182,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
   const terminals = new Set(g.vertices.map(v => v.tag).filter(v => p.machine.terminalTags.has(v)));
   const reached = new Set();
+  const tickets = ticketAnswers(g.answers.names);
   function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
     const [frame] = frames;
     e.tried++;
@@ -201,7 +203,10 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     e.decisions += step.path.length;
     e.depth = Math.max(e.depth, trace.length);
     for (const i of result.vertices) visited.add(i);
-    if (step.observation.done) reached.add(step.frame.state.tag);
+    if (step.observation.done) {
+      reached.add(step.frame.state.tag);
+      tickets?.observe(step.observation.views, prefix);
+    }
     return { frames: [step.frame], vertices: result.vertices, requests: result.requests, done: step.observation.done };
   }
 
@@ -257,6 +262,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     return "failed";
   }
   requireThat(e.starts, "No accepted start");
+  if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
   return "sampled";
 }
 

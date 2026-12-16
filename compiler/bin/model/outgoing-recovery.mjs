@@ -5,7 +5,7 @@ import { inspectFact, observed } from "./invariant-samples.mjs";
 import { hash, methodOf, requireThat, same } from "./load.mjs";
 import { outgoingMessages } from "./outgoing-text.mjs";
 
-function source(proof, recovery) {
+export function recoveryRole(proof, recovery) {
   const { compiled, local, program } = recovery;
   requireThat(typeof proof.digest === "string" && proof.digest.length === 64, "Missing source build digest");
   if (!local) {
@@ -25,7 +25,7 @@ const independent = k => k === undefined || k.startsWith("start.") || k.startsWi
 // No paths across reports or cases are joined. After a kill, there can
 // be many different outcomes, each starting from the same cold image.
 function audit(proof, recovery, rows) {
-  const role = source(proof, recovery);
+  const role = recoveryRole(proof, recovery);
   const { local, program } = recovery;
   const primary = recovery.cases.find(c => c.cut === "created")?.instanceId;
   if (local) requireThat(typeof primary === "string", "Missing original caller identity");

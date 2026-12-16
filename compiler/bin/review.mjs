@@ -14,6 +14,7 @@ import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
 import { inductionChanges, newPrerequisites } from "./model/induction-text.mjs";
 import { sourceFacts } from "./model/induction.mjs";
+import { ticketRecovery } from "./model/ticket-answers.mjs";
 import { recoveryEquations } from "./model/outgoing-recovery.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
@@ -174,6 +175,7 @@ async function review(files, recover) {
   if (recover) {
     check("recovery", "recover", [candidate]);
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
+    e.ticketRecovery = ticketRecovery(e.currentExecutions, e.recovery);
   }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {

@@ -179,6 +179,12 @@ When a view copies a saved value, the compiler also [records the two paths](../.
 
 Across the same programs, 11 had at least one direct copy. We exercised all 31 copy rules in 40,324 comparisons. Substituting a different saved field on the same branch gave eight replayed disagreements out of eight. Calculated labels remain outside this check. The source and the executable can still both copy the wrong field.
 
+### Do both clients get the same receipt?
+
+[This comparison](../../compiler/bin/model/ticket-answers.mjs) checks shared top-level fields of record views on **one completed instance**. It compares adjacent versions declaring the field. A difference is a question because two versions can intentionally use different meanings. Intermediate states are excluded. A payment in progress can legitimately say `Posted` to one client and `Pending` to another.
+
+Run `node --test 04-bench/automatic/ticket-answers.test.mjs` with the prerequisites above. Regenerating from a source edit to `v1.receipt` made 127 of 133 terminal SQLite outcomes say `Paid`. Every paid outcome gave the older client a different identifier. Replacing both versions together removed the question. Comparing against the previous source still reproduced the change. The simulations use invented external replies. They cannot establish which number the bank assigned.
+
 ### Do the counters actually match?
 
 In the payout example, replacing `attempts + 1` with `attempts + 2` can leave the same state, request and public result on the first retry. The [counter comparison](../../compiler/bin/model/saved-counters.mjs) checks the saved value on each decision, including replay within one transaction. On the first `RetryNow` it now sees three attempts where the graph expects two.
