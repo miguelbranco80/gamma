@@ -32,7 +32,7 @@ export function readArchive(dir, limits) {
     log: read("tlc.log"), tla: read(module + ".tla"), cfg: read(module + ".cfg") };
 }
 
-function summary({ report: r, log, module, cfg }, limits) {
+function summary({ report: r, log, module }, limits) {
   assert.equal(r.schema, 1);
   assert.equal(r.status, "analyzed", "expected gamma verify --automatic");
   assert.ok(typeof r.file === "string" && r.file.length > 0 && Array.isArray(r.inputCoverage.openGuards));
@@ -40,9 +40,6 @@ function summary({ report: r, log, module, cfg }, limits) {
   assert.equal(r.automatic.ownerEnforcementAssumed, false);
   assert.deepEqual(r.claims, []);
   assert.deepEqual(r.diagnostics, []);
-  assert.equal(r.bounds.instances, 1);
-  assert.deepEqual(cfg.trim().split("\n").filter(line => !line.startsWith("\\*")),
-    ["SPECIFICATION Spec", "CHECK_DEADLOCK TRUE", "INVARIANT TypeOK"]);
   const lines = log.split("\n");
   assert.equal(r.tlc, lines[0]);
   assert.match(r.tlc, /^TLC2 Version /);
@@ -123,7 +120,46 @@ function assignment(text, multi, allowed) {
   return { keep, remove, sends };
 }
 
-function model({ tla, module, report }) {
+// A firing can share the FIFO with two callers. Require the extra
+// invariant precisely when a Defer action consumes a timer, even if the
+// state is unreachable. Check the saved graph against the same limits.
+function inbox({ report, cfg, tla }, callers, sections, steps) {
+  const defers = [...steps.values()].filter(s => s.label.startsWith("Defer_"));
+  const names = new Set(defers.map(s => s.event));
+  const alarms = defers.filter(s => !callers.has(s.event));
+  const declared = report.projection.timerDeclarations.filter(t => t.deferred === true);
+  assert.deepEqual(sorted(declared.map(t => t.state + "." + t.event)),
+    sorted(alarms.map(s => s.from + "." + s.event)), "deferred timer declarations");
+  const owners = new Set(alarms.map(s => s.from));
+  const config = ["SPECIFICATION Spec", "CHECK_DEADLOCK TRUE", "INVARIANT TypeOK"];
+  if (owners.size) config.push("INVARIANT DeferredTimerCapacity");
+  assert.deepEqual(cfg.trim().split("\n").filter(line => !line.startsWith("\\*")), config, "unexpected TLC configuration");
+  assert.deepEqual(report.bounds, owners.size
+    ? { instances: 1, maxDeferred: 4, maxDeferredCallers: 2, maxDeferredTimers: 2 }
+    : { instances: 1, maxDeferred: 2 }, "deferred queue bounds");
+  const limits = [...tla.matchAll(/^(?:MaxDeferred\w*|Queued(?:Timers|Callers)\(q\)) == .+$/gm)].map(m => m[0]);
+  assert.deepEqual(limits, owners.size ? [
+    "MaxDeferredCallers == 2", "MaxDeferredTimers == 2", "MaxDeferred == MaxDeferredCallers + MaxDeferredTimers",
+    "QueuedTimers(q) == Cardinality({i \\in DOMAIN q : q[i] \\notin GlobalEvents})",
+    "QueuedCallers(q) == Len(q) - QueuedTimers(q)",
+  ] : ["MaxDeferred == 2"], "deferred queue definitions");
+  const states = sorted(owners).map(name => JSON.stringify(name)).join(", ");
+  assert.deepEqual(sections.get("DeferredTimerCapacity"), owners.size ? [
+    "  (state \\in {" + states + "} /\\ timerTurn # 0 /\\ ~replay_pending)",
+    "    => QueuedTimers(deferred) < MaxDeferredTimers",
+  ] : undefined, "deferred timer capacity");
+  return (tag, queue, replay, timer) => {
+    assert.ok(queue.every(e => names.has(e)), "unknown queued event");
+    const count = queue.filter(e => !callers.has(e)).length;
+    assert.ok(count <= 2 && queue.length - count <= 2, "deferred queue exceeds its bound");
+    if (!owners.size) return;
+    assert.match(timer, /^[012]$/, "missing timer generation");
+    if (owners.has(tag) && timer !== "0" && !replay) assert.ok(count < 2, "no room for a deferred timer");
+  };
+}
+
+function model(input) {
+  const { tla, module, report } = input;
   const inputs = new Map(Object.entries(report.projection?.replyInputs ?? {}));
   assert.ok(tla.startsWith("---- MODULE " + module + " ----\n") && tla.trimEnd().endsWith("===="));
   const get = re => one([...tla.matchAll(re)], re.source)[1];
@@ -208,14 +244,15 @@ function model({ tla, module, report }) {
     steps.set(label, { label, event, from, next: next?.slice(1, -1), reply, replyInput, ...update });
   }
   assert.equal(selected.size, inputs.size, "unused reply input");
-  return { vars, tags, terminal, steps, multi, domain };
+  const callers = new Set(quotedSet(get(/^GlobalEvents == (.+)$/gm)));
+  return { vars, tags, terminal, steps, multi, domain, checkQueue: inbox(input, callers, sections, steps) };
 }
 
 // Fingerprints are signed 64-bit integers. Number would silently merge some.
 // Read the raw DOT lines, preserving parallel labels on the same endpoints.
 export function graph(input, limits) {
   const counts = summary(input, limits);
-  const { vars, tags, terminal, steps, multi, domain } = model(input);
+  const { vars, tags, terminal, steps, multi, domain, checkQueue } = model(input);
   const nodes = new Map(), arcs = [], initial = [], stutters = [];
   assert.ok(input.dot.startsWith("strict digraph DiskGraph {\n") && input.dot.trimEnd().endsWith("}"));
   for (const line of input.dot.trim().split("\n")) {
@@ -249,6 +286,7 @@ export function graph(input, limits) {
     const queue = fields.get("deferred");
     assert.match(queue, /^<<(?:"[\w.]+"(?:,\s*"[\w.]+")*)?>>$/, "unknown deferred queue");
     const deferred = JSON.parse("[" + queue.slice(2, -2) + "]");
+    checkQueue(tag, deferred, replay === "TRUE", fields.get("timerTurn"));
     // Read the concrete bits from TLC. Unknown and inactive slots (2)
     // cannot be used to rule out an execution.
     const bits = {};

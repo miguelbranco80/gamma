@@ -105,6 +105,8 @@ On the `5a59ac6` sources the [corpus job](bounds/README.md) tried 85,128 inputs 
 
 The report separates terminal tags reached in generated executions from those seen only in the finite model. After the ordinary search, [caller combinations](../../compiler/bin/model/caller-values.mjs) use any remaining allowance. On the [conference program](../auto-holdout/fresh/conference/app.gamma), 258 ordinary inputs and 1,826 further tries together reached all four endings. Raising the oral cutoff to 999 left `Oral` in the model, with no matching execution sample. Conversely, adding an unmodeled outcome for a high score gives a replayable disagreement. The [test](crosscheck.test.mjs) checks it against the SQLite store as well.
 
+A timer firing can occupy the same FIFO as a caller. Run `node --test 04-bench/automatic/deferred-review.test.mjs`. The [reader](../../compiler/bin/model/control-archive.mjs) requires two timer places and two caller places only for the matching configuration. It checks the capacity invariant, timer declarations and stored snapshots. It rejects changed bounds and a missing invariant. A third possible queued firing still blocks verification.
+
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
 ### Does the saved answer still control a later decision?

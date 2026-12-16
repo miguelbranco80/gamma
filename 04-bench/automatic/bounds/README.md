@@ -24,6 +24,8 @@ node 04-bench/automatic/bounds/corpus.mjs "$out/corpus"
 
 Use fresh output directories. The checker reads an existing archive without invoking Gamma or rerunning TLC. It writes the translated `graph.json`, generated `Bounds.lean`, Lean's `lean.log` and finally `report.json` with operation names, theorem names and SHA-256 hashes. A model with no request sites gets `no-requests`, a graph and a report only. A failed check exits nonzero without publishing a success report.
 
+When a timer can be deferred the archive must include the corresponding [timer capacity check](../deferred-review.test.mjs). The reader checks both parts of that shared queue.
+
 The [corpus driver](corpus.mjs) uses [the stripped programs](../bare.mjs). A local run on 22 machines covered 425 snapshots and 1,445 labelled edges. Four machines had no request sites. Of 51 program and operation pairs, 25 had finite maxima and 26 allowed arbitrarily large finite counts. Lean checked 76 theorems without axioms.
 
 The corpus driver compares each finite answer against [an independent induction over source decisions](../README.md#what-stays-true-across-any-number-of-steps). See `model-*/induction.json` and replay `z3 model-1/induction.smt2` from the resulting corpus directory. The original payout is number 1. Expect `sat` and `unsat`. That proof infers an upper bound. The separate Lean job checks tightness on the graph.

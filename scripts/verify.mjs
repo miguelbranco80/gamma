@@ -503,7 +503,7 @@ try {
       "04-bench/automatic/release-risk.test.mjs", "04-bench/automatic/release-matrix.test.mjs");
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");
     gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/prerequisites.test.mjs");
-    gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs");
+    gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs",
