@@ -2,6 +2,8 @@
 //! including eager lets and call arguments, and produce the same value.
 //! Z3 integers range over the mathematical integers. At each arithmetic
 //! operation we separately require the exact safe-integer domain of Gamma.
+pub(super) mod reactions;
+
 use super::{ensure, Check};
 use crate::{
     ast::*,
@@ -14,6 +16,18 @@ use std::fmt::Write;
 
 const MAX: i64 = 9_007_199_254_740_991;
 type Env = BTreeMap<String, Value>;
+
+// The environment can contain either a scalar name or the separate
+// projections of a record. Neither may be captured by a nested let.
+fn fresh(env: &Env, name: &str) -> bool {
+    !env.keys().any(|k| k.split('.').next() == Some(name))
+}
+
+enum Subject<'a> {
+    Initial,
+    Helper(&'a str),
+    Reaction { label: &'a str, reverse: bool },
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -206,6 +220,16 @@ impl Query {
                 .get(name)
                 .cloned()
                 .ok_or_else(|| format!("Unsupported free variable {name}")),
+            // Only reaction inputs have such keys. Source-level identifiers
+            // cannot contain a dot, and computed records have no entry.
+            Expr::Field { base, field, .. } => {
+                let Expr::Ident { name, .. } = &**base else {
+                    return Err("Unsupported scalar projection".into());
+                };
+                env.get(&format!("{name}.{field}"))
+                    .cloned()
+                    .ok_or_else(|| format!("Unsupported scalar field {name}.{field}"))
+            }
             Expr::BoolLit(b, _) => Ok(atom(Kind::Boolean, b.to_string())),
             Expr::IntLit(n, _) if (0..=MAX).contains(n) => Ok(atom(Kind::Number, n.to_string())),
             Expr::StrLit(s, _) => Ok(self.text(s)),
@@ -247,10 +271,8 @@ impl Query {
                 for binding in lets {
                     let value = self.expr(p, &local, &binding.value, d)?;
                     safe.push(value.ok.clone());
-                    ensure(
-                        local.insert(binding.name.clone(), value).is_none(),
-                        "Shadowed scalar binding",
-                    )?;
+                    ensure(fresh(&local, &binding.name), "Shadowed scalar binding")?;
+                    local.insert(binding.name.clone(), value);
                 }
                 let result = self.expr(p, &local, tail, d)?;
                 safe.push(result.ok);
@@ -376,7 +398,7 @@ impl Query {
         Ok(output)
     }
 
-    fn finish(self, kind: &str, label: &str, mut safe: Vec<String>, a: &[Value], b: &[Value]) -> Check<String> {
+    fn finish(self, subject: Subject, mut safe: Vec<String>, a: &[Value], b: &[Value]) -> Check<String> {
         ensure(a.len() == b.len(), "Output arity mismatch")?;
         safe.extend(self.domains);
         let mut equal = vec![];
@@ -399,8 +421,14 @@ impl Query {
             and(&equal),
             and(&self.inputs)
         );
+        let (kind, label) = match subject {
+            Subject::Initial => (r#""kind":"initial""#, "init"),
+            Subject::Helper(name) => (r#""kind":"helper""#, name),
+            Subject::Reaction { label, reverse: false } => (r#""kind":"reaction","reference":"before""#, label),
+            Subject::Reaction { label, reverse: true } => (r#""kind":"reaction","reference":"after""#, label),
+        };
         Ok(format!(
-            r#"{{"kind":"{kind}","label":{},"variables":[{}],"strings":[{}],"smt":{}}}"#,
+            r#"{{{kind},"label":{},"variables":[{}],"strings":[{}],"smt":{}}}"#,
             json::string(label),
             self.variables.join(","),
             json::strings(&self.strings),
@@ -472,7 +500,7 @@ pub(super) fn function(a: &Program, b: &Program, x: &FnDecl, y: &FnDecl) -> Chec
         .collect::<Vec<_>>();
     let left = q.call(a, x, args.clone(), 0)?;
     let right = q.call(b, y, args, 0)?;
-    q.finish("helper", &x.name, vec![], &[left], &[right])
+    q.finish(Subject::Helper(&x.name), vec![], &[left], &[right])
 }
 
 pub(super) fn initial(a: &Program, b: &Program) -> Check<String> {
@@ -489,5 +517,5 @@ pub(super) fn initial(a: &Program, b: &Program) -> Check<String> {
         "Initial destination or effect signature changed",
     )?;
     let safe = x.safe.into_iter().chain(y.safe).collect();
-    q.finish("initial", "init", safe, &x.values, &y.values)
+    q.finish(Subject::Initial, safe, &x.values, &y.values)
 }

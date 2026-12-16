@@ -18,7 +18,7 @@ const report = {
   limits: [
     "The separate migration check covers tags, terminal status and typed payloads of valid snapshots. It excludes live protocol compatibility, pending work and recovery.",
     "Static claims, actual stored rows, direct helper callers, hosts and external outcomes are outside the comparison.",
-    "Both versions can fail in the same way. Replaced scalar computations must succeed on every admitted input.",
+    "Both versions can fail in the same way. Replaced scalar computations must succeed whenever reached.",
     "A structural match establishes neither a reachable decision nor the existence of a valid input. Scalar solver obligations check the domain separately.",
   ],
 };
@@ -90,6 +90,7 @@ function model(query, text) {
 
 function solve(query, index) {
   const item = { label: query.label, digest: hash(query.smt), status: "unknown" };
+  if (query.kind === "reaction") Object.assign(item, { kind: query.kind, reference: query.reference });
   report.obligations.push(item);
   if (out) {
     item.file = "obligation-" + (index + 1) + ".smt2";
@@ -116,6 +117,7 @@ function solve(query, index) {
   const defined = focused === "sat\nsat\nsat";
   item.status = "model";
   item.bothDefined = defined;
+  if (query.kind === "reaction") item.modelScope = "Replaced expressions on the " + query.reference + " path.";
   const names = query.variables.map(v => v.id);
   if (!names.length) return (item.assignment = {});
   const prefix = (defined ? focused : response) + "\n";
@@ -192,9 +194,16 @@ try {
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
   report.commonDigest = hash(common);
   report.normalizations = plan.normalizations ?? [];
+  if (plan.queries.some(query => query.kind === "reaction")) {
+    report.limits.push(
+      "Handler proofs consider every validated input state. A model need not be reachable from a fresh start.",
+      "For handler models, bothDefined covers only replaced expressions on the reference path. A different branch may fail before committing.",
+    );
+  }
   for (const [i, query] of plan.queries.entries()) {
     const assignment = solve(query, i);
     if (!assignment) continue;
+    requireThat(query.kind !== "reaction", query.label + " may differ or fail. No path from a fresh start was established.");
     const change = replay(pair, query, assignment);
     requireThat(change, query.label + " may differ or fail. No different successful start was reproduced.");
     report.change = change;

@@ -119,14 +119,22 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
     )?;
     let baseline = emitted(a)?;
     let same = baseline == emitted(b)?;
-    // Keep this proof path separate from Z3. A failed normalization must
-    // never alter the inputs or preconditions of a scalar obligation.
-    let normalized = if same { None } else { normalize::common(a, b) };
+    // Every proof attempt starts from the original checked pair. A failed
+    // normalization must never alter the inputs of a scalar obligation.
+    let mut queries = vec![];
+    let normalized = if same {
+        None
+    } else {
+        normalize::common(a, b).or_else(|| {
+            let (pair, obligations) = scalar::reactions::common(a, b)?;
+            queries = obligations;
+            Some(pair)
+        })
+    };
     let (common, next, source, normalizations) = match &normalized {
         Some(pair) => (&pair.left, &pair.right, &pair.source, pair.rules.as_slice()),
         None => (a, b, &baseline, &[][..]),
     };
-    let mut queries = vec![];
     let mut candidate = next.clone();
     if !same && normalized.is_none() {
         // Replace only the body, never an interface or its validators. The

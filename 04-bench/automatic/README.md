@@ -256,6 +256,12 @@ The [comparison](../../scripts/compare.test.mjs) can visit every named handler a
 
 The opposite control replaces division by 100 in the fee function with division by 10 twice. The checker proved equality over the admitted domain. Removing guards or switching an executable predicate to its opposite blocked equivalence. A private task result rename was checked with no solver. These comparisons trust compilation. A [name capture bug](../../journal/2026-12-16-two-cents.md) made that dependency concrete.
 
+### When can a handler safely use the second reading?
+
+Run `node --test scripts/refine-reactions.test.mjs` with Z3 installed. In the [warehouse](../auto-holdout/fresh/warehouse/app.gamma), the second count can differ from the first. Only equal quantities for the same bin reach the post. [Checking expressions under earlier tests](../../compiler/src/refine/scalar/reactions.rs) permits changing the source of both the command and the saved quantity to the second reading. Removing the equality changes which inputs can get that far.
+
+The [controls](../../scripts/refine-reactions.test.mjs) compare compiled results with a separate table for all 32 combinations of two small numbers and a flag, across six rewrites. A short-circuit test keeps a division by zero out of one computation. Evaluating the division before the test loses the proof. When the first test itself changes, the solver can find a disagreement for inputs that never occur. A changed result still requires a real execution from a fresh start.
+
 ## Which answers will the program accept?
 
 Run `node --test 04-bench/automatic/enforced.test.mjs`. The [controls](enforced.test.mjs) invert a print request guard and a remote answer guard without changing the number of rules. In [`gamma compare --enforced`](../../compiler/README.md#finding-a-behavior-change), one release accepts a sample that the other refuses. Separate SQLite executions check the resulting rows. Editing an operation ID also stops the print before it can enter the queue. A disposable store with the answer check removed accepts another request's response.
