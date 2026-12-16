@@ -75,7 +75,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Feasible paths.** Arithmetic can still take an infeasible branch in the model. A failed [replay](compiler/bin/model/deadlock-replay.mjs) cannot distinguish a real stop outside the search budget from an impossible condition.
 
-- [ ] **Answers and external context.** The [paired search](04-bench/automatic/authority-pairs.test.mjs) holds a request and its answer constant across two runs. It cannot say what a real issuer knows from earlier calls. A missed search or a deterministic substitution can also leave it with no example.
+- [ ] **Answers and external context.** The [paired search](04-bench/automatic/authority-pairs.test.mjs) holds a request and its answer constant across two runs. It cannot say what a real issuer knows from earlier calls. A [separate check](04-bench/automatic/crossed-fields.test.mjs) shows directly crossed inputs in corresponding records. Computed transformations, ambiguous record parameters and unsampled paths can still leave no example.
 
 - [x] **Harmless edits stop ordinary review** (`132f221`, `319a267`). In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lacked a proof for a small rewrite. [The structural rules](scripts/refine-normalization.test.mjs) now recognize those pairs (`132f221`). The gate passes fourteen controls after modeling the checklist flag. Reversing the queue is a real external difference.
 
@@ -83,7 +83,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Conditional releases and unknown values.** [Comparing an unkeyed close](04-bench/automatic/release-risk.test.mjs) can reveal a real difference between an issued request and a job. A field that is only closed on one branch, or hidden by a computation, can still lack any observed close.
 
-- [ ] **Unknown Boolean from a reply.** A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can now be selected without an owner policy. Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
+- [x] **Saved Boolean from a reply** (`2b7a3d1`). A [single direct field](04-bench/automatic/saved-replies.test.mjs) saved for a later guard can be selected without an owner policy.
+
+- [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).
 
 - [ ] **Which orders matter?** [Simultaneous event samples](04-bench/automatic/orders.test.mjs) compare two deliveries and the resulting observations. An unfinished difference can resolve itself later. Two equivalent immediate views can diverge on the next input. The search excludes concurrent owners, local peers and crashes.
 

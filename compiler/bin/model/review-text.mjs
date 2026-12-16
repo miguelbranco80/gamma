@@ -44,6 +44,16 @@ function printOrders(orders) {
 function printPairs(sample) {
   if (!sample) return;
   if (sample.error) console.log("  Could not compare uses of the same answer.", sample.error);
+  for (const exchange of sample.crossedFields?.slice(0, 3) ?? []) {
+    const { request, write, requestLines, writeLines } = exchange;
+    console.log("  In one replay,", write.kind, "at L" + writeLines.join(","), "used", exchange.event,
+      "from " + request.kind, "at L" + requestLines.join(","));
+    for (const subject of exchange.subjects.slice(0, 3)) {
+      const moves = subject.changes.slice(0, 5).map(c => c.field + " ← " + c.from);
+      console.log("   ", subject.type, request.kind + "." + subject.earlier, "→",
+        write.kind + "." + subject.later, "·", list(moves));
+    }
+  }
   for (const p of sample.pairs.slice(0, 3)) {
     const first = p.request
       ? "same " + p.request.kind + " request and " + p.event.split("::")[1] + " reply"

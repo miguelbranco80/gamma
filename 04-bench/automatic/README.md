@@ -155,6 +155,12 @@ Run `node --test 04-bench/automatic/authority-pairs.test.mjs`. The [search](../.
 
 Only one start argument changes per pair. The search retains a first path per source, skips ambiguous reply origins and local transfers, tries up to 64 traces and returns up to eight pairs. On both original and stripped sets of 22 programs, two produced examples. A consistent swap of fields can produce zero pairs even if the wrong subject reaches a recipient.
 
+### Did two fields trade places?
+
+Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` and `payee` in the order passed to `Bank.post`. It is still impossible to vary the payment independently of the approval request. But in one execution, the approval and the bank use the same `Payment` record type and two fields trade places.
+
+The [comparison](../../compiler/bin/model/crossed-fields.mjs) requires one matching record parameter on each side, an identified answer that supplies part of the write, distinct scalar values and direct copies from the same input or adjacent starting arguments. [The tests](crossed-fields.test.mjs) check posted orders in SQLite, reuse a field twice, add an ambiguous parameter, vary the issuing quote and reverse a train journey on purpose. A reversal is a fact about the inputs. It does not tell us the intended direction of travel.
+
 ## Which value reached the command?
 
 [Generated client checks](bindings.test.mjs) queue a request through SQLite with a local name reused for its attempt. The old build issued job 1 instead of job 37. Nested matches on one source line and repeated helper bindings test the same scope rule. Run `node --test 04-bench/automatic/bindings.test.mjs`.

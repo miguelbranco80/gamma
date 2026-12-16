@@ -2,6 +2,7 @@
 // its answer. The input kinds and fields come from executable source.
 // A copy says nothing about the purpose of an answer or a caller's knowledge.
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { crossedFields } from "./crossed-fields.mjs";
 import { enforcedProgram, supported } from "./compare-rules.mjs";
 import { revisit } from "./compare-revisit.mjs";
 import { advance, starts } from "./decision-model.mjs";
@@ -9,7 +10,7 @@ import { requireThat, same } from "./load.mjs";
 import { distinct } from "./sample-values.mjs";
 
 const at = (value, path) => path.reduce((v, key) => v?.[key], value);
-const limits = { traces: 64, pairs: 8, pathsPerSource: 1 };
+const limits = { traces: 64, pairs: 8, pathsPerSource: 1, crossedFields: 8 };
 
 function links({ automatic, requestSources }) {
   const writes = automatic.requests.filter(r => r.kind === "write").map(r => r.operation);
@@ -107,18 +108,23 @@ function witness(row, varied, init, a, b) {
   };
 }
 
-async function search(compiler, file, digest, bounds, rows, result) {
+async function search(compiler, file, digest, bounds, rows, result, sources) {
   const p = await enforcedProgram(compiler, file);
   requireThat(p.info.digest === digest, "Program changed before the paired executions");
   supported([p]);
   const inputs = [...starts([p], bounds)].map(t => t.init);
-  const found = [];
+  const found = [], crossed = new Map();
   function attempt(row, init) {
     result.tried++;
     try {
       const sample = run(p, bounds, row, init);
-      if (sample) result.accepted++;
-      else result.unavailable++;
+      if (sample) {
+        result.accepted++;
+        if (row.source && !crossed.has(row) && crossed.size < limits.crossedFields) {
+          const crossing = crossedFields(sources, p.layout, row, init, sample);
+          if (crossing) crossed.set(row, { row, crossing });
+        }
+      } else result.unavailable++;
       return sample;
     } catch (error) {
       if (![ArithmeticError, ContractError, ProtocolError, RefinementError].some(e => error instanceof e)) throw error;
@@ -147,9 +153,15 @@ async function search(compiler, file, digest, bounds, rows, result) {
       }
     }
   }
-  if (!found.length) return;
+  if (!found.length && !crossed.size) return;
   // Rebuild with the ordinary runtime. Replay the serialized examples from creation.
   const plain = await enforcedProgram(compiler, file, p);
+  for (const { row, crossing } of JSON.parse(JSON.stringify([...crossed.values()]))) {
+    const init = crossing.trace[0].init;
+    const sample = run(plain, bounds, row, init);
+    requireThat(sample && same(crossing, crossedFields(sources, plain.layout, row, init, sample)), "A field change failed to replay");
+    result.crossedFields.push({ ...crossing, replayed: true });
+  }
   for (const { row, pair } of JSON.parse(JSON.stringify(found))) {
     const a = run(plain, bounds, row, pair.before.init);
     const b = run(plain, bounds, row, pair.after.init);
@@ -173,14 +185,15 @@ export function authorityPairs(model) {
     async replay(compiler, file, digest, bounds) {
       const result = {
         status: "unverified", eligible: rows.length, seeded: rows.filter(r => r.seed).length,
-        tried: 0, accepted: 0, rejected: 0, unavailable: 0, matched: 0, pairs: [], limits,
-        scope: "Two fresh decision runs with runtime guards. Change one start argument and keep any declared service key, synthetic events and times fixed. " +
+        tried: 0, accepted: 0, rejected: 0, unavailable: 0, matched: 0, pairs: [], crossedFields: [], limits,
+        scope: "A field change compares two records within one guarded execution. A pair compares two separate starts. " +
+          "Pairs change one argument and keep any declared service key, synthetic events and times fixed. " +
           "Match the selected request and reply, or the caller input alone. Other requests may differ. " +
           "No claim about delivery, intent or what a recipient knew. Missing pairs are inconclusive.",
       };
       if (!result.seeded) return { ...result, status: "unreached" };
       try {
-        await search(compiler, file, digest, bounds, rows, result);
+        await search(compiler, file, digest, bounds, rows, result, model.requestSources);
         result.status = result.accepted ? "sampled" : "unreached";
       } catch (error) { result.error = error.message; }
       return result;
