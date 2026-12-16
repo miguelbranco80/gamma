@@ -8,6 +8,7 @@ import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
+import { requestDates } from "./model/request-dates.mjs";
 import { cutoffChanges } from "./model/issue-text.mjs";
 import { timeoutLoops } from "./model/timeout-loops.mjs";
 import { timerAlignment } from "./model/timer-alignment.mjs";
@@ -110,6 +111,10 @@ async function inspect(name, file, observeWrite) {
   if (consistent) {
     const cutoffs = await issueCutoffs(compiler,file,facts.digest,out && dir);
     if (cutoffs) report.evidence[name + "Cutoffs"] = cutoffs;
+    if (name === "current" && report.files.length === 1 && cutoffs?.sends?.length) {
+      const dates = await requestDates(compiler,file,facts.digest,out && dir);
+      if (dates) report.evidence.requestDates = dates;
+    }
     const timers = await timerAlignment(compiler,file,facts.digest,out && dir);
     if (timers) {
       report.evidence[name + "Timers"] = timers;
@@ -257,6 +262,10 @@ async function review(files, recover) {
   }
   if ([e.currentCutoffs,e.previousCutoffs].some(x => x?.status === "disagreement")) {
     report.error = "A request in SQLite disagrees with the dispatch cutoff analysis.";
+    return "failed";
+  }
+  if (e.requestDates?.status === "disagreement") {
+    report.error = "The paused SQLite handoff contradicted the request date analysis.";
     return "failed";
   }
   if ([e.currentBoundaries,e.previousBoundaries].some(x => x?.status === "disagreement")) {

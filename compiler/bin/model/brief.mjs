@@ -2,6 +2,7 @@
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
+import { shortRequestDates } from "./request-date-text.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { same,wireKey } from "./load.mjs";
 
@@ -114,7 +115,8 @@ function cutoff(e,add) {
     const drift = s.relations.find(k=>k.left==="safe_until" && (k.examples?.after || k.examples?.before));
     if (!drift) continue;
     const d = drift.examples.after ?? drift.examples.before;
-    add(event(s)+" · "+s.operation+" cutoff "+when(d.leftMs)+", "+drift.right+" "+when(d.rightMs)+".");
+    const separate = e.requestDates?.rows?.some(r => r.operation===s.operation && r.samples.length);
+    add((separate ? "Separate run · " : "")+event(s)+" · "+s.operation+" cutoff "+when(d.leftMs)+", "+drift.right+" "+when(d.rightMs)+".");
     break;
   }
   for (const s of rows) {
@@ -228,6 +230,7 @@ function notable(e,r,add) {
   }
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
+  for (const line of shortRequestDates(e.requestDates)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
   terminal(e,add);

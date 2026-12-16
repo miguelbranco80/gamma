@@ -453,3 +453,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 384. [The other read is still out](2026-12-16-the-other-read-is-still-out.md) five more interruptions at a booking, including a late withdrawal and a changed order.
 385. [The last eligible offer](2026-12-16-the-last-eligible-offer.md) a one-character edit admits Hill at the alarm while Pier remains too late.
 386. [Same data, different work](2026-12-16-same-data-different-work.md) all six print desk refactors pass both ways including the two that rewrote entire branches.
+387. [Between claim and handoff](2026-12-16-between-claim-and-handoff.md) a one millisecond pause lets a booking through at pickup in one of 23 versions.

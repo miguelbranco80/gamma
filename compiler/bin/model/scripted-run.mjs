@@ -5,7 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
 
-export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness } = {}) {
+export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness, pause } = {}) {
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
   const id = "sample", trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
   // The runner can retire a claimed sibling before handing it off.
@@ -14,6 +14,14 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     claimPendingOutbox(...args) {
       const group = super.claimPendingOutbox(...args);
       claims.push(...structuredClone(group));
+      // The generation and lease are already durable. A worker can be
+      // descheduled before executeClaim samples its dispatch clock.
+      if (pause && group.some(c => c.attemptId === pause.attemptId)) {
+        requireThat(group.length === 1 && pause.claimedAtMs === undefined &&
+          Number.isSafeInteger(pause.untilMs) && pause.untilMs >= now, "Invalid pause after claim");
+        pause.claimedAtMs = now;
+        now = pause.untilMs;
+      }
       return group;
     }
   }

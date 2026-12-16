@@ -205,6 +205,19 @@ For each handler and operation with `safe_until`, the [source check](../../compi
 
 For an already expired request, [try a pump](../../compiler/bin/model/issue-pump.mjs) immediately. For a later cutoff, try a pump at the saved date. This extra trial requires one live request and no competing timer due. It checks the persisted lease, attempt, claim generation and data against the test adapter, or confirms the worker settled the request with `Expired` and skipped the adapter. A real service may run on a different schedule. The recipient's behavior stays open.
 
+### Which date stops dispatch?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --out "$out/desk"
+z3 "$out/desk/current/request-dates.smt2"
+node --test 04-bench/automatic/request-dates.test.mjs 04-bench/automatic/request-date-review.test.mjs
+```
+
+The [print desk](../auto-holdout/dispatch/dispatch.gamma) sets a cutoff for booking. Is it always the earlier of pickup and quote expiry? [The comparison](../../compiler/bin/model/request-dates.mjs) groups successful writes by source state, input and operation. For two to eight projected `Instant` fields, it tries equality with each field, the minimum and the maximum. See `evidence.requestDates` in the report. The first check of each group must admit a request and the negation of a reported equality must be impossible. Compare the answers with `proof.expected`.
+
+A [worker](../../compiler/bin/model/request-date-replay.mjs) must also reach a single write with guards active. It can pause just after the claim becomes durable. The check uses a simulated clock and a test adapter. It asks for examples where each field comes first, including a real dispatch or an expiry at that instant. Seeing an adapter call at the earlier date is evidence about that run. Whether that date is supposed to govern dispatch and how long the shop takes remain independent questions.
+
 ### When is the timer due?
 
 ```sh
