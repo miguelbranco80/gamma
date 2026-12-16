@@ -35,6 +35,7 @@ import { sourceFacts, recheckRequestLimits } from "./model/induction.mjs";
 import { ticketRecovery } from "./model/ticket-answers.mjs";
 import { recoveryEquations } from "./model/outgoing-recovery.mjs";
 import { recoveryRequestLimits } from "./model/request-limit-recovery.mjs";
+import { allRefused } from "./model/failure-guards.mjs";
 import { crosscheck } from "./model/crosscheck.mjs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -397,12 +398,15 @@ async function review(files, recover) {
       failure || claimed ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||
-      runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
+      runs.some(r => r?.status === "disagreement" || (r?.status === "failed" && !allRefused(r)))) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   // The equivalence proof still belongs in the report. Even equal
   // releases can have no possible successful fresh launch.
   if (e.guardDomain?.status==="analyzed" && e.guardDomain.blockedStart) return "failed";
+  // A program can depend on a rule to reject the input that failed
+  // in exploration. Keep the nonzero CI exit and name the refusal.
+  if (runs.some(allRefused)) return "review";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
       || e.recoveryRequestLimits?.status === "unverified"

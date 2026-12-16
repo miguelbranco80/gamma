@@ -2,6 +2,7 @@ import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
+import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { printCompletion } from "./view-completion.mjs";
 import { printTicketQuestions } from "./ticket-answers.mjs";
 import { printMatchingExamples } from "./matching-examples.mjs";
@@ -575,8 +576,13 @@ function printSamples(r, e, failures) {
       if (more?.length) console.log("    Replaying guarded reply examples in the model also reached", list(more)+".");
       const only = runs.terminalCoverage?.modeledOnly ?? [];
       if (only.length) console.log("    Model includes", list(only.slice(0, 6)) + ". No execution sample finished there.");
+    } else if (allRefused(runs)) {
+      for (const line of refusalLines(runs,value)) console.log(" ",r.files.length===2 ? name+" · "+line : line);
     } else {
-      console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
+      console.log(" ", prefix+(firstFailure && runs.program?.ignoredEnforcements?" without executable guards":""), runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
+      if (runs.withGuards?.status==="repeated")
+        console.log("    With rules enabled, the generated decision also failed.",runs.withGuards.failure.message);
+      if (runs.withGuards?.reason) console.log("    Replay with rules incomplete.",runs.withGuards.reason);
       const d = disagreement ?? firstFailure;
       if (d?.trace) console.log("  Replay without owner guards", d.trace.map(t => t.event?.kind ?? value(t.init)).join(" → "));
       if (d?.taken) console.log("  Missing step", value(d.taken));

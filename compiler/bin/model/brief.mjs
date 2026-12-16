@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { callerWaitLines } from "./caller-exits.mjs";
+import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
@@ -385,6 +386,10 @@ function issues(r,e,add) {
       add("Search started at line "+checked.target.line+" · "+checked.target.label+".");
     }
     const sampled = e[name+"Executions"], f = sampled?.firstFailure;
+    if (allRefused(sampled)) {
+      for (const line of refusalLines(sampled,value)) add(prefix+line);
+      continue;
+    }
     if (!f || !f.replayed || checked && checked.message===f.message) continue;
     const event = last(f.trace)?.event?.kind??"init";
     const guard = sampled.program?.ignoredEnforcements ? " without executable guards" : "";

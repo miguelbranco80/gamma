@@ -3,6 +3,7 @@
 // name after each step, can miss a disagreement or manufacture one.
 import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 import { requireThat, same, wireKey } from "./load.mjs";
+import { checkFailures,limits as failureLimits } from "./failure-guards.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { publicCoverage, publicStep } from "./public-answers.mjs";
@@ -194,6 +195,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   if (report.viewCompletion)
     report.viewCompletion.fresh = freshCompletion(compiler,file,p,source.projection,report.viewCompletion,out);
   const ambiguity = ambiguitySearch(p,report.viewCompletion);
+  const failures=[];
   function exercise({ frames, vertices = [], requests, trace }, input, prefix, execute = f => f()) {
     const [frame] = frames;
     e.tried++;
@@ -203,7 +205,9 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     } catch (error) {
       if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
       e.failed++;
-      report.firstFailure ??= { trace: prefix, error: error.name, message: error.message };
+      const failure={ trace:prefix,error:error.name,message:error.message };
+      report.firstFailure??=failure;
+      if (p.info.ignoredEnforcements && failures.length<failureLimits.histories) failures.push(failure);
       return { blocked: true };
     }
     if (!step.frame) { e.invalid++; return { blocked: true }; }
@@ -316,6 +320,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   if (report.disagreement) return "disagreement";
   if (report.firstFailure) {
     await confirmFailure(compiler, file, p.info.digest, report.firstFailure);
+    report.withGuards=await checkFailures(compiler,file,p.info,failures,e.failed);
     return "failed";
   }
   requireThat(e.starts, "No accepted start");

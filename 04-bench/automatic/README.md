@@ -35,6 +35,14 @@ In the first report, the approval and the bank receive the same order, the permi
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
 
+### Was the failing input accepted?
+
+The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.
+
+The [recheck](../../compiler/bin/model/failure-guards.mjs) keeps the original execution failure in `currentExecutions.firstFailure`. To distinguish it from an admitted error, `withGuards` must account for **every** failing sample. Each different prefix up to refusal must hit the same rule in an ordinary generated decision and SQLite. Histories agreeing up to the refusal share that evidence. The store must keep the old state. For a refused reply, the matching call must remain dispatched. A later admitted failure keeps `FAILED`, as do incomplete rechecks and a proven inability to launch.
+
+Run `node --test 04-bench/automatic/failure-guards.test.mjs`. The controls check both one- and two-file reports, an accepted failure after a refusal, repeated inputs, a different build and the budget. Limits are 96 failing histories, 512 steps and 24 distinct SQLite refusals. Local queues require separate evidence.
+
 ### What if the code stays the same and the contract changes?
 
 Run `node --test 04-bench/automatic/declared.test.mjs`. One control adds the false claim `always (in Paid ==> in Paying)` to [intro payout](../exp2-payout/intro/payout.gamma). The executable proof still passes. TLC reports a counterexample after `Bank.pay::Posted`. The overall review fails.
