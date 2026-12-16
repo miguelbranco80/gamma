@@ -351,3 +351,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 282. [Same ending, opposite answer](2026-12-16-same-ending-opposite-answer.md) keep the actual response on the same path as the reply.
 283. [The first wrong count](2026-12-16-first-wrong-count.md) inspect the retry counter before it changes an observable choice.
 284. [One job in the wrong place](2026-12-16-one-job-wrong-place.md) check which optional field holds the surviving obligation.
+285. [Paid with no receipt](2026-12-16-paid-with-no-receipt.md) check what can be known about an answer with an unknown value.

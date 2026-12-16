@@ -171,7 +171,9 @@ node 04-bench/automatic/bounds/corpus.mjs "$out/programs"
 node 04-bench/automatic/public-audit.mjs "$out/programs"
 ```
 
-Across 12 programs with public answers the check compared 57,648 values on 40,940 snapshots. Of 29 public paths there were 73 mapped state and path combinations and 56 left open. [Changing each reachable answer](public-audit.mjs), including individual cases of one returned result, produced 84 disagreements in 84 attempts. Four publisher edits also failed against the unchanged model, including swapping a conflict for a success. Regenerating both sides from the same wrong rule can still make them agree.
+In payments a ticket can still say `Paid` with no receipt. The automatic graph tracks `v1.receipt.tag` separately, so `None` disagrees with `Some` even when `v1.receipt` is an open value. For a view returning an option directly this is `v1.tag`. A record field called `tag` has its own path, such as `v2.tag.tag`.
+
+Across 12 programs with public answers the check compared 99,648 values on 40,940 snapshots. Of 36 public paths there were 106 mapped state and path combinations and 56 left open. [Changing each reachable answer](public-audit.mjs), including individual cases of one returned result, produced 132 disagreements in 132 attempts. Four publisher edits also failed against the unchanged model, including swapping a conflict for a success. Regenerating both sides from the same wrong rule can still make them agree.
 
 ### Do the counters actually match?
 

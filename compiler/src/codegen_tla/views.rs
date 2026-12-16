@@ -22,12 +22,18 @@ pub(crate) enum Answer {
     Cases(BTreeMap<String, ViewValue>),
 }
 
-fn literal(expr: &Expr, field: Option<&str>) -> Option<ViewValue> {
+fn literal(expr: &Expr, field: Option<&str>, constructor: bool) -> Option<ViewValue> {
     let e = match (expr, field) {
         (value, None) => value,
         (Expr::RecordLit { fields, .. }, Some(f)) => &fields.iter().find(|(k, _)| k == f)?.1,
         _ => return None,
     };
+    if constructor {
+        return match e {
+            Expr::Variant { tag, .. } => Some(ViewValue::Text(tag.clone())),
+            _ => None,
+        };
+    }
     match e {
         Expr::StrLit(s, _) => Some(ViewValue::Text(s.clone())),
         Expr::BoolLit(b, _) => Some(ViewValue::Flag(*b)),
@@ -39,9 +45,10 @@ fn project(
     p: &Program,
     arm: &ViewArm,
     field: Option<&str>,
+    constructor: bool,
     enums: &BTreeMap<String, Vec<String>>,
 ) -> Option<Answer> {
-    if let Some(v) = literal(&arm.value, field) {
+    if let Some(v) = literal(&arm.value, field, constructor) {
         return Some(Answer::Literal(v));
     }
     let Expr::Match {
@@ -68,7 +75,7 @@ fn project(
     let cases = enums.get(&ty.name)?;
     let mut answers = BTreeMap::new();
     for a in arms {
-        answers.insert(a.tag.clone(), literal(&a.body, field)?);
+        answers.insert(a.tag.clone(), literal(&a.body, field, constructor)?);
     }
     if answers.len() != cases.len() || cases.iter().any(|key| !answers.contains_key(key)) {
         return None;
@@ -166,6 +173,14 @@ pub(super) fn automatic(p: &Program) -> BTreeMap<ViewPath, usize> {
     paths
 }
 
+fn unsupported(path: &ViewPath, arm: &ViewArm, line: usize) -> Diagnostic {
+    Diagnostic {
+        code: "E0823", line,
+        message: format!("cannot project view({}) for `{}` (program line {})", path.label(), arm.tag, arm.line),
+        help: Some("select a literal String or Bool in each arm, optionally matching a terminal enum directly".into()),
+    }
+}
+
 pub(super) fn read(
     program: &Program,
     requested: &BTreeMap<ViewPath, usize>,
@@ -188,32 +203,45 @@ pub(super) fn read(
             .iter()
             .find(|v| v.name == path.version)
             .expect("checked view name");
-        let values = table.answers.entry(path.clone()).or_default();
-        for arm in &decl.arms {
-            let Some(answer) = project(program, arm, path.field.as_deref(), enums) else {
-                if table.automatic {
-                    continue;
-                }
-                return Err(vec![Diagnostic {
-                    code: "E0823",
-                    line: *line,
-                    message: format!(
-                        "cannot project view({}) for `{}` (program line {})",
-                        path.label(), arm.tag, arm.line
-                    ),
-                    help: Some("select a literal String or Bool in each arm, optionally matching a terminal enum directly".into()),
-                }]);
-            };
-            if let Answer::Cases(cases) = &answer {
-                if omitted.contains(&arm.tag) {
-                    continue;
-                }
-                union.extend(cases.keys().cloned());
-                table
-                    .domains
-                    .insert(arm.tag.clone(), cases.keys().cloned().collect());
+        // A visible constructor is independent of the value inside it.
+        // Keep the whole field open, and report a separate wire path
+        // such as v1.receipt.tag only for automatic sampling.
+        for constructor in [false, true] {
+            if constructor && !table.automatic {
+                continue;
             }
-            values.insert(arm.tag.clone(), answer);
+            let mut values = BTreeMap::new();
+            for arm in &decl.arms {
+                let Some(answer) = project(program, arm, path.field.as_deref(), constructor, enums)
+                else {
+                    if table.automatic {
+                        continue;
+                    }
+                    return Err(vec![unsupported(path, arm, *line)]);
+                };
+                if let Answer::Cases(cases) = &answer {
+                    if omitted.contains(&arm.tag) {
+                        continue;
+                    }
+                    union.extend(cases.keys().cloned());
+                    table
+                        .domains
+                        .insert(arm.tag.clone(), cases.keys().cloned().collect());
+                }
+                values.insert(arm.tag.clone(), answer);
+            }
+            if constructor && values.is_empty() {
+                continue;
+            }
+            let mut output = path.clone();
+            if constructor {
+                output.field = Some(
+                    path.field
+                        .as_ref()
+                        .map_or_else(|| "tag".into(), |k| format!("{k}.tag")),
+                );
+            }
+            table.answers.insert(output, values);
         }
     }
     if !union.is_empty() {

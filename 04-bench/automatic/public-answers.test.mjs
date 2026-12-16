@@ -18,7 +18,8 @@ function setup(t, source) {
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const file = join(dir, "input.gamma"), out = join(dir, "archive");
   if (source.includes('use "./protocol.gamma"')) {
-    writeFileSync(join(dir, "protocol.gamma"), stripped("04-bench/exp5-publish/protocol.gamma"));
+    const app = source.includes("module Payout") ? "exp4-payments" : "exp5-publish";
+    writeFileSync(join(dir, "protocol.gamma"), stripped("04-bench/" + app + "/protocol.gamma"));
   }
   writeFileSync(file, source);
   const run = invoke(dir, gamma, ["verify", file, "--automatic", "--out", out]);
@@ -66,6 +67,11 @@ test("the same Returned state can mean the opposite public answer on the very sa
     } else assert.deepEqual(d.possible, ["Pending"]);
     assert.ok(!d.possible.includes(d.actual));
   }
+  const absent = await probe(publisher.replace("Some(rev)", "None"));
+  assert.equal(absent.status, "disagreement", absent.error);
+  assert.equal(absent.disagreement.field, "views.v1.revision.tag");
+  assert.deepEqual(absent.disagreement.possible, ["Some"]);
+  assert.equal(absent.disagreement.actual, "None");
   // Changing only the body of Some is beyond this finite projection.
   assert.equal((await probe(publisher.replace("Some(rev)", 'Some("X")'))).status, "sampled");
   const reject = (edit, reason) => {
@@ -75,7 +81,11 @@ test("the same Returned state can mean the opposite public answer on the very sa
   };
   reject(a => delete a.report.projection.views["v1.status"], /public paths/);
   reject(a => delete a.report.projection.views["v1.status"].Returned, /projected states/);
-  reject(a => delete a.report.projection.views["v1.status"].Returned.Published, /result domain/);
+  reject(a => delete a.report.projection.views["v1.status"].Returned.Published, /result constructors/);
+  reject(a => {
+    delete a.report.projection.views["v1.status"].Returned.Published;
+    delete a.report.projection.views["v1.revision.tag"].Returned.Published;
+  }, /result domain/);
   reject(a => a.report.projection.viewSlot = "bogus", /result slot/);
   reject(a => a.tla = a.tla.replace(`slot_viewResult' = "Conflict"`,
     `slot_viewResult' = "Published"`), /result constructor/);
@@ -220,4 +230,54 @@ test("a model answer can go unobserved even when every terminal tag is reached",
     { state: "End", path: "v1.final_answer", value: true },
     { state: "End", path: "v1.title", value: "kept" },
   ]);
+});
+
+test("the Paid status can survive removal of the receipt or entry", async t => {
+  const payout = stripped("04-bench/exp4-payments/payout.gamma");
+  const { projection, probe } = setup(t, payout);
+  assert.deepEqual(projection.views["v1.receipt"], {});
+  assert.deepEqual(projection.views["v1.receipt.tag"].Returned,
+    { Cancelled: "None", Declined: "None", Paid: "Some" });
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.deepEqual(ok.publicCoverage.open.map(p => p.path), ["v1.receipt", "v2.entry", "v2.receipt"]);
+  for (const [target, field, state] of [
+    ["Some(r.posting)", "v1.receipt.tag", "Returned"],
+    ["Some(s.posting)", "v2.receipt.tag", "Recording"],
+    ["Some(r.entry)", "v2.entry.tag", "Returned"],
+  ]) {
+    const changed = await probe(payout.replace(target, "None"));
+    assert.equal(changed.status, "disagreement", changed.error);
+    const d = changed.disagreement;
+    assert.deepEqual([d.state, d.field, d.actual, d.possible],
+      [state, "views." + field, "None", ["Some"]]);
+    assert.ok(d.replayed);
+  }
+  // A wrong posting ID can keep the very same constructor.
+  const wrong = await probe(payout.replace("Some(r.posting)", "Some(r.entry)"));
+  assert.equal(wrong.status, "sampled", wrong.error);
+});
+
+test("a scalar constructor and a field called tag have different public paths", async t => {
+  const source = `module Tags version 1
+type Receipt { tag: Option<String>, status_flag: Result<Int, String> }
+states v1 { terminal End }
+machine Tags { init() => enter End }
+view v1 -> Option<Int> { End => Some(3) }
+view v2 -> Receipt { End => Receipt { tag: None, status_flag: Ok(4) } }`;
+  const { projection, probe } = setup(t, source);
+  const ok = await probe();
+  assert.equal(ok.status, "sampled", ok.error);
+  assert.equal(projection.views["v1.tag"].End, "Some");
+  assert.equal(projection.views["v2.tag.tag"].End, "None");
+  assert.equal(projection.views["v2.status_flag.tag"].End, "Ok");
+  for (const [from, to, path] of [
+    ["Some(3)", "None", "v1.tag"],
+    ["tag: None", 'tag: Some("v")', "v2.tag.tag"],
+    ["Ok(4)", 'Err("missing")', "v2.status_flag.tag"],
+  ]) {
+    const changed = await probe(source.replace(from, to));
+    assert.equal(changed.status, "disagreement", changed.error);
+    assert.equal(changed.disagreement.field, "views." + path);
+  }
 });

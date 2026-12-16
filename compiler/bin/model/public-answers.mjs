@@ -14,7 +14,7 @@ export function answers(input, tags, terminal, vars, quotedSet) {
   const names = keys(views);
   const markers = new Map();
   for (const row of input.tla.split("\n").filter(s => s.startsWith("\\* Public path "))) {
-    const m = /^\\\* Public path (\w+(?:\.\w+)?) in (.+)$/.exec(row);
+    const m = /^\\\* Public path (\w+(?:\.\w+)?(?:\.tag)?) in (.+)$/.exec(row);
     assert.ok(m && !markers.has(m[1]), "invalid public path marker");
     markers.set(m[1], quotedSet(m[2]).sort());
   }
@@ -64,9 +64,8 @@ export function publicStep(graph, candidates, result, stats) {
   const predicted = graph.vertices[vertices[0]].visible;
   let checks = 0;
   for (const path of Object.keys(predicted)) {
-    const [version, field] = path.split(".");
-    const view = result.observation.views[version];
-    const actual = field ? view?.[wireKey(field)] : view;
+    const [version, ...fields] = path.split(".");
+    const actual = fields.reduce((v, k) => v?.[wireKey(k)], result.observation.views[version]);
     const matched = vertices.filter(i => graph.vertices[i].visible[path] === actual);
     if (!matched.length) return { miss: {
       check: "view", reason: "No matching public answer", state: tag,
