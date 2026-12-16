@@ -87,6 +87,7 @@ struct Witness {
     source_check: Option<witness_source::Check>,
     term: String,
     sample: Option<witness_replay::Sample>,
+    require_example: bool,
     trace: Vec<Trace>,
 }
 
@@ -184,6 +185,7 @@ impl Report<'_> {
                     ContractItem::Witness { name, line, formula } => {
                         self.witnesses.push(Witness {
                             term: witness_replay::term(formula), sample: None,
+                            require_example: opts.required.iter().any(|r| r.strip_prefix("Example_") == Some(name.as_str())),
                             name: format!("Reach_{name}"), line: *line, status: "unverified", source_check: None, trace: vec![],
                         })
                     }
@@ -261,6 +263,11 @@ impl Report<'_> {
         self.deferred_timers = model.deferred_timers;
         self.projection = projection::Projection::read(&program, &model);
         for required in &opts.required {
+            if let Some(name) = required.strip_prefix("Example_") {
+                if self.witnesses.iter().any(|w| w.name.strip_prefix("Reach_") == Some(name)) {
+                    continue;
+                }
+            }
             if outcomes::requirement(required) && opts.outcomes.is_some() { continue; }
             if self.agreements.iter().any(|a| &a.name == required) { continue; }
             if !self.claims.iter().any(|(key, _)| key == required)
@@ -407,6 +414,7 @@ impl Report<'_> {
         }
         self.check_witnesses(opts, &module, file_name, &model.views);
         self.sample_witnesses(&module, file_name);
+        self.check_examples();
         Ok(())
     }
 }

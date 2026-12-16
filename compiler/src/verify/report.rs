@@ -105,6 +105,7 @@ impl Report<'_> {
             let (file, line, _) = self.origin(w.line);
             let mut extra = w.source_check.as_ref().map_or(String::new(), |c| format!(
                 r#","modelStatus":"reached","sourceCheck":{}"#, c.json()));
+            if w.require_example { extra.push_str(r#","exampleRequired":true"#); }
             if w.status == "reached" {
                 let execution = w.sample.as_ref().map_or(r#"{"status":"unavailable","summary":"SQLite sampling unavailable"}"#, |s| s.json.as_str());
                 extra.push_str(&format!(r#","execution":{execution}"#));

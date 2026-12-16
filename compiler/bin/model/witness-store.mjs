@@ -8,9 +8,20 @@ import { requireThat, same } from "./load.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { endpoints, evaluate, modelAnswer, modelStep } from "./witness-condition.mjs";
 
+// The source and the committed answer are different evidence. If
+// either the actual path or its named endpoint was proved impossible,
+// keep both records and block verification, even for an optional example.
+export function conflict(observed,source) {
+  const excluded = new Set([...(source?.traceExclusions ?? []),...(source?.excludedStates ?? []),
+    ...(source?.excludedResults ?? [])]);
+  if (excluded.has(observed.result)) return observed.result;
+  return observed.trace.find(s=>excluded.has(s.state))?.state;
+}
+
 export function evidence(p, term, { state, trace, states, rows }, model) {
   const pending = rows.filter(r => ["Dispatched","Pending"].includes(r.status)).map(r => r.kind);
   const observed = { ...endpoints(p,state), pending, sent:rows.map(r => r.kind), trace };
+  if (typeof state.value?.tag === "string") observed.result = state.tag+"."+state.value.tag;
   const proof = evaluate(term,observed);
   requireThat(proof.holds,"The witness formula was false at the committed endpoint");
   requireThat(states.length === trace.length && trace.length && same(state,states.at(-1)),

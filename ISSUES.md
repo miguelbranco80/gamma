@@ -124,7 +124,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **A model tie that the source forbids.** (`dad71b6`) [An elapsed-time comparison](04-bench/automatic/timing/README.md) admitted a tie in TLC while source induction excluded Tie. `E0827` blocks a witness if every matching state is unreachable on fresh starts. One excluded path is insufficient.
 - [x] **Reachable terminal with an impossible result.** (`993fb42`) [All named alternatives](04-bench/automatic/witness-source.test.mjs) are considered before `E0827` can reject a witness. A shared public answer may have another route.
-- [x] **Examples in the shipped policies.** [SQLite confirmed 35 witnesses](04-bench/automatic/witness-replay/README.md) in 13 applications, including reopens and a caller resumed by a local worker.
+- [x] **Examples in the shipped policies.** (`bf748e2`) [SQLite confirmed 35 witnesses](04-bench/automatic/witness-replay/README.md) in 13 applications, including reopens and a caller resumed by a local worker.
+- [x] **Can CI insist on a real example?** [One named witness](04-bench/automatic/witness-replay/required.test.mjs) can require committed observations. A contradiction with a source exclusion blocks even an ordinary check.
 - [ ] **Is every model example executable?** A joined string [selects an answer](04-bench/automatic/witness-replay/probe.test.mjs) the sampler misses. More than one local answer and explicit model clock steps remain outside this driver.
 - [ ] **Order differences hiding behind a data test.** Two [timing edits](04-bench/automatic/timing/README.md) changed the answer at a 60,000 ms gap. Sampling both orders 32 times found neither.
 - [ ] **Several Boolean fields.** Two fields and opaque computations can still force unknowns. A policy cannot drop ordinary alternatives (`E0826`).

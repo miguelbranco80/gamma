@@ -23,6 +23,16 @@ The ordinary `review` command does this for embedded witnesses. `verify` also in
 
 `execution.inputs` contains the actual script. `observed` records the committed steps, saved public answers and requests. `proof.atoms` reports each observation that made the formula true or false. Both operands of a disjunction are checked. A queued or ignored event contributes no handled occurrence. The endpoint follows all immediate replays.
 
+## Require the example in CI
+
+```sh
+compiler/bin/gamma verify 04-bench/exp2-payout/payout.gamma \
+  --policy 04-bench/exp2-payout/payout.policy --require Example_retry_after_crash
+node --test 04-bench/automatic/witness-replay/required.test.mjs
+```
+
+The named witness has to exist and hold in both the model and an actual committed example. Another path satisfying the full formula is sufficient. Check `exampleRequired` in the JSON. `E0828` means an example was required and none was supplied. A source proof ruling out every candidate gives `E0827`. If execution contradicts a recorded exclusion, `E0829` blocks the ordinary check too. These [controls](required.test.mjs) include a missing worker, a rejected send, a renamed promise and a changed exclusion.
+
 ## Does this state still own a handle?
 
 For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.
@@ -31,7 +41,7 @@ A `Some(None)` slot can be occupied. Its outer tag contains a linear handle whos
 
 ## What the run establishes
 
-The [compiler](../../../compiler/src/verify/witness_replay.rs) passes the formula from the checked AST and the generated client to the [worker](../../../compiler/bin/model/witness-replay.mjs). A different generated program cannot supply evidence. The [search](../../../compiler/bin/model/witness-search.mjs) uses at most 4,096 guided candidates, 1,024 alternatives, 32 model steps and 16 SQLite runs per witness. It samples the first 64 positive witnesses. Absence of an example has no effect on the verifier verdict.
+The [compiler](../../../compiler/src/verify/witness_replay.rs) passes the formula from the checked AST and the generated client to the [worker](../../../compiler/bin/model/witness-replay.mjs). A different generated program cannot supply evidence. The [search](../../../compiler/bin/model/witness-search.mjs) uses at most 4,096 guided candidates, 1,024 alternatives, 32 model steps and 16 SQLite runs per witness. It samples the first 64 positive witnesses. By default, an absent example leaves the verifier verdict unchanged.
 
 The [committed run](../../../compiler/bin/model/witness-store.mjs) uses hypothetical external replies and simulated time. A timeout consumes the full interval from adapter handoff. A normal reply must arrive strictly before that deadline. The [two-lane example](../lanes/README.md) needs a second generation. One read rejects, its 1 ms lease expires, the runner reclaims it while the sibling remains live, and success arrives 9,999 ms into that 10,000 ms attempt. The sibling really did time out. The two sends generated three adapter calls.
 

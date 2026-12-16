@@ -56,6 +56,7 @@ pub(super) struct Sample {
     pub json: String,
     pub summary: String,
     pub observed: bool,
+    disagrees: bool,
 }
 
 impl Sample {
@@ -67,7 +68,7 @@ impl Sample {
         let status = parts.next()?;
         let observed = match status {
             "replayed" | "other-execution" => true,
-            "unreplayed" | "unsupported" | "unavailable" => false,
+            "unreplayed" | "unsupported" | "unavailable" | "disagreement" => false,
             _ => return None,
         };
         let summary = parts.next()?;
@@ -77,7 +78,10 @@ impl Sample {
             string(status),
             string(summary)
         );
-        if !data.starts_with(&prefix)
+        let (digest, tail) = data.strip_prefix(&prefix)?.split_once('"')?;
+        if digest.len() != 64
+            || !digest.bytes().all(|c| c.is_ascii_hexdigit())
+            || !tail.starts_with(',')
             || !data.ends_with('}')
             || summary.chars().any(char::is_control)
             || observed && !data.contains(r#""proof":{"holds":true,"atoms":["#)
@@ -88,11 +92,32 @@ impl Sample {
             json: data.into(),
             summary: summary.into(),
             observed,
+            disagrees: status == "disagreement",
         })
     }
 }
 
 impl Report<'_> {
+    // An explicitly required example is an additional, existential
+    // check on the existing predicate. No model verdict can replace it.
+    pub(super) fn check_examples(&mut self) {
+        for w in self.witnesses.iter().filter(|w| w.status == "reached") {
+            let (code, message) = if w.sample.as_ref().is_some_and(|s| s.disagrees) {
+                ("E0829", format!("Committed example contradicts the source exclusion for {}.", w.name))
+            } else if w.require_example && !w.sample.as_ref().is_some_and(|s| s.observed) {
+                let name = w.name.strip_prefix("Reach_").unwrap();
+                ("E0828", format!("Example_{name} requires a committed SQLite execution. The model reached {} but execution is unconfirmed.", w.name))
+            } else {
+                continue;
+            };
+            if self.status == "bounded" {
+                self.control_status = Some("bounded");
+                self.status = "unverified";
+            }
+            self.diagnostics.push(crate::checker::Diagnostic { code, line: w.line, message, help: None });
+        }
+    }
+
     pub(super) fn sample_witnesses(&mut self, module: &Module, label: &str) {
         let reached: Vec<_> = self
             .witnesses

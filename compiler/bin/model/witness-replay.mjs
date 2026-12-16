@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { hash, requireThat } from "./load.mjs";
+import { conflict } from "./witness-store.mjs";
 import { bounds, search } from "./witness-search.mjs";
 
 const scope = [
@@ -13,6 +14,7 @@ const scope = [
 ];
 
 function describe(row) {
+  if (row.status === "disagreement") return "SQLite reached " + row.conflict + " despite a source exclusion.";
   if (row.status === "unsupported") return "SQLite cannot sample this path. See --json for the limitation.";
   if (row.status === "unavailable") return "SQLite sampling unavailable. See --json for details.";
   if (row.status === "unreplayed") return "No SQLite example in the bounded search. Reachability remains open.";
@@ -45,9 +47,8 @@ for (const [i,w] of witnesses.entries()) {
     if (row.status === "replayed" || row.status === "other-execution") {
       requireThat(row.proof.holds && row.proof.atoms.length && row.observed.trace.length,
         "Missing committed witness evidence");
-      const impossible = new Set(w.sourceCheck?.traceExclusions);
-      requireThat(!row.observed.trace.some(t => impossible.has(t.state)),
-        "Committed execution and source exclusion disagree");
+      const impossible = conflict(row.observed,w.sourceCheck);
+      if (impossible) row = { ...row, status:"disagreement", conflict:impossible };
     }
   } catch (e) {
     row = { status:"unavailable", term:w.term, reason:e.message };
