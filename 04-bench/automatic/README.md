@@ -81,7 +81,7 @@ An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/s
 
 ## Which job can an answer close?
 
-A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export.
+A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.
 
 [Identity checks](keyed-close.test.mjs) use the scheduler and payout without contracts, two jobs with the same type, a repeated event and a worker that restarts. [One declaration](../../compiler/README.md#which-job-finished) relates the saved field to the request. A retry with another ID and an intervening swap fail during compilation. Editing the saved subject or the handle in SQLite rolls the reply back. From the root after building, run `node --test 04-bench/automatic/keyed-close.test.mjs`.
 

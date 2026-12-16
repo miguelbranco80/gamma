@@ -157,10 +157,18 @@ impl Bindings {
         moved
     }
 
-    pub fn handle(&self, expr: &Expr) -> Option<String> {
+    // A slot holds Option<Job>. Some(job) extracts a Job, which can have
+    // its own Some/None tags independent of the outer slot's presence.
+    pub fn optional_slot(&self, expr: &Expr) -> Option<String> {
+        match self.eval(expr) {
+            Value::Field(f) if self.handles.contains(&f) => Some(f),
+            _ => None,
+        }
+    }
+
+    pub fn closed_slot(&self, expr: &Expr) -> Option<String> {
         match self.eval(expr) {
             Value::Handle(f) => Some(f),
-            Value::Field(f) if self.handles.contains(&f) => Some(f),
             _ => None,
         }
     }

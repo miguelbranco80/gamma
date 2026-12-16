@@ -23,17 +23,27 @@ function fixture(t, source) {
     assert.match(p.stdout, /^\{/, p.stderr);
     return JSON.parse(p.stdout);
   };
-  const start = async name => {
+  const start = async (name, args = {}) => {
     const machine = (await compile(gamma, file)).bindings[name];
     const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => 0 });
     t.after(() => store.close());
-    store.createInstance(machine, "id", {});
+    store.createInstance(machine, "id", args);
     return {
       step: (kind, extra) => store.dispatchEvent(machine, "id", { kind, ...extra }).state,
       claim: () => store.claimPendingOutbox("id", 0, machine.protocol.command),
     };
   };
-  return { tla, verify, start, out };
+  // Direct exports must stand alone, without relying on the graph auditor
+  // rejecting a stale presence flag after TLC has passed a false invariant.
+  const refuteUnsent = module => {
+    const built = tla();
+    assert.equal(built.status, 0, built.stderr);
+    const p = runTlc(["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
+      "-workers", "1", "-cleanup", module], { cwd: out, encoding: "utf8", timeout: 30000 });
+    assert.ifError(p.error);
+    assert.match(p.stdout + p.stderr, /Invariant Inv_unsent is violated/);
+  };
+  return { tla, verify, start, refuteUnsent };
 }
 
 const move = `module Move
@@ -74,27 +84,61 @@ machine Move() uses Log {
 contract { invariant unsent: always !pending(Log.add) }`;
 
 test("a moved item vacates its old slot, enabling the same send in SQLite, raw TLC and the graph", async t => {
-  const { start, tla, out, verify } = fixture(t, move);
+  const { start, refuteUnsent, verify } = fixture(t, move);
   const { step, claim } = await start("moveMachine");
   assert.deepEqual(step("Shift").value, { left: { tag: "None" }, right: { tag: "Some", value: { id: "job" } } });
   step("Submit");
   const requests = claim();
   assert.deepEqual(requests.map(r => [r.kind, r.payload.item]), [["Log.add", "actual"]]);
 
-  // Direct exports must stand alone, without relying on the graph auditor
-  // rejecting a stale presence flag after TLC has passed a false invariant.
-  const built = tla();
-  assert.equal(built.status, 0, built.stderr);
-  const p = runTlc(["-XX:+UseParallelGC", "-Xmx512m", "-cp", jar, "tlc2.TLC",
-    "-workers", "1", "-cleanup", "Move"], { cwd: out, encoding: "utf8", timeout: 30000 });
-  assert.ifError(p.error);
-  assert.match(p.stdout + p.stderr, /Invariant Inv_unsent is violated/);
+  refuteUnsent("Move");
   const report = verify();
   assert.equal(report.status, "counterexample");
   assert.deepEqual(report.trace.map(a => a.event), ["init", "Shift", "Submit"]);
   const automatic = verify("--automatic");
   assert.equal(automatic.status, "analyzed");
   assert.equal(automatic.automatic.requests.find(r => r.operation === "Log.add").maxSends, requests.length);
+});
+
+const inner = `module Inner
+version 1
+linear type Job = None | Active(String)
+external Log { send add(item: String, timeout: Duration) -> Saved | TimedOut | UncertainCrash }
+event { Submit }
+states v1 {
+  Ready { left: Option<Job> }
+  Waiting { left: Option<Job> }
+}
+machine Inner uses Log {
+  init(h: Job) => enter Ready { left: Some(h) }
+  state Ready(s) {
+    on Submit => match s.left {
+      None => stay Ready(s)
+      Some(job) => {
+        if let None = job { send Log.add("actual", timeout: 1s) }
+        enter Waiting { left: Some(job) }
+      }
+    }
+  }
+  state Waiting(s) {
+    on Submit => stay Waiting(s)
+    on Log.add::{Saved | TimedOut | UncertainCrash} => stay Waiting(s)
+  }
+}
+contract { invariant unsent: always !pending(Log.add) }`;
+
+test("Some(None) is a present handle whose own tag is None", async t => {
+  const { start, refuteUnsent, verify } = fixture(t, inner);
+  for (const h of [{ tag: "None" }, { tag: "Active", value: "ok" }]) {
+    const { step, claim } = await start("innerMachine", { h });
+    assert.deepEqual(step("Submit").value.left, { tag: "Some", value: h });
+    assert.deepEqual(claim().map(r => r.payload.item), h.tag === "None" ? ["actual"] : []);
+  }
+  refuteUnsent("Inner");
+  assert.equal(verify().status, "counterexample");
+  const automatic = verify("--automatic");
+  assert.equal(automatic.status, "analyzed");
+  assert.equal(automatic.automatic.requests.find(r => r.operation === "Log.add").maxSends, 1);
 });
 
 const relay = `module Relay

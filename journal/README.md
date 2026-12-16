@@ -261,3 +261,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 192. [A write hidden by a move](2026-12-16-job-in-another-slot.md) a raw TLC result disagreed with the SQLite command and the independent graph check.
 193. [Where did the posting go?](2026-12-16-where-did-the-posting-go.md) a saved task can accept two exchanged strings and show the wrong one to its caller.
 194. [Same print request, different answer](2026-12-16-same-print-different-answer.md) checks runtime refusals under the same generated inputs.
+195. [One None too many](2026-12-16-one-none-too-many.md) Lean checked a maximum of zero for a graph missing a real write.

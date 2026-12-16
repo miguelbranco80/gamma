@@ -30,7 +30,7 @@ impl Guard {
         if let Some(slot) = vars.enum_slot(scrutinee) {
             return Self::Tag(slot, tag.into(), true);
         }
-        if let Some(field) = vars.handle(scrutinee) {
+        if let Some(field) = vars.optional_slot(scrutinee) {
             match tag {
                 "Some" => return Self::Handle(field, true),
                 "None" => return Self::Handle(field, false),
@@ -151,7 +151,7 @@ impl Path {
                     Step::Cancel { line, .. } => flow.cancelled_at = Some(*line),
                     Step::Close { target, .. } => {
                         flow.any_close = true;
-                        if let Some(slot) = flow.vars.handle(target) {
+                        if let Some(slot) = flow.vars.closed_slot(target) {
                             flow.closed.insert(slot);
                         }
                     }
