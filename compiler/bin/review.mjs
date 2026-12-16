@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
@@ -194,6 +195,7 @@ async function review(files, recover) {
     check("recovery", "recover", [candidate]);
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
     e.ticketRecovery = ticketRecovery(e.currentExecutions, e.recovery);
+    recoveredAnswers(e.currentAnswers,e.recovery);
   }
   if (e.currentExecutions?.status !== "disagreement") {
     e.afterLoss = afterLoss(compiler,candidate,e.currentInduction,e.recovery,out && join(out,"current"));
@@ -255,6 +257,7 @@ async function review(files, recover) {
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
+      || e.currentAnswers?.recovery?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";

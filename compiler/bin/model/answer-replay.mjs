@@ -14,6 +14,7 @@ import { fault,inputsFor,valid } from "./source-inputs.mjs";
 import { prefixLimits,proposals,rename } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
+export const needsPeer = "Local calls need --recover and a peer for examples";
 const bounds = {...prefixLimits,goals:40,paths:80,assignments:28,decisions:512,replays:24};
 const pathOf = k=>k.split(".").slice(1).map(wireKey).join(".");
 const value = (body,path)=>!path ? body : path.split(".").reduce((v,k)=>v?.[k],body);
@@ -102,7 +103,7 @@ export function observeAnswer(result,row,witness) {
 async function exercise(compiler,file,plan,questions,result,gaps) {
   const p = await enforcedProgram(compiler,file);
   requireThat(p.info.digest===plan.digest,"Build changed during answer field comparison");
-  if (p.machine.local) { gaps.add("Local calls need a bound peer for examples"); return; }
+  if (p.machine.local) { gaps.add(needsPeer); return; }
   const x=result.explored, tried=new Set();
   const full=()=>result.disagreement || x.replays>=bounds.replays || x.decisions>=bounds.decisions;
   let fresh;

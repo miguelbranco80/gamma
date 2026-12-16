@@ -85,6 +85,12 @@ The short message favors a field that must differ, or a changing field alongside
 
 [Independent trials](answer-oracle.test.mjs) reverse simultaneous deliveries of the same method, change state through stay and re-entry and alter an earlier request in a script. Each actual handoff has to match its own attempt. These runs use one fresh worker with bounded steps and no migration or deferred remote replies.
 
+### Which fields still agree on a cold restart?
+
+Run `node --test 04-bench/automatic/answer-recovery.test.mjs` and `compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover`. The [Writer](../exp4-payments/writer.gamma) finishes only when the operation and posting agree with the entry sent to storage. The caller and Writer both use attempt one. A claim needs the right participant, instance, attempt and generation. The [replay](../../compiler/bin/model/answer-recovery.mjs) checks the build, the request bodies and [which answer SQLite committed](#which-reply-did-sqlite-commit) before adding examples. Separate branches after the kill never share claims or states.
+
+See `evidence.currentAnswers.recovery`. The [stripped corpus](after-loss-corpus.mjs) has 15 programs with scalar field comparisons. The 22 entries produced 106 relevant answers before interruption and 2,362 after, with 16,074 comparisons across fields. The counts include branches from the same checkpoint. Seven programs supplied no question. Combining the ordinary and restart trials gave examples for 37 of 41 transitions with questions. An unobserved transition can be unreachable. An observed equality on its own proves nothing about other inputs.
+
 ### Do simultaneous events give different answers?
 
 See also [two ways to lose a distinction](timing/README.md#two-questions-now-visible-in-ordinary-review). A lane can ask for the same reading as its sibling. Two different endings can give the caller the same card. Review prints these as questions with committed examples.

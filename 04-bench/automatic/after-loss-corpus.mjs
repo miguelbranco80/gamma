@@ -17,12 +17,18 @@ for (const {file,executable,sha256} of corpus(join(dir,"programs"))) if (executa
   assert.ifError(run.error);
   const report = JSON.parse(run.stdout);
   assert.equal(report.status,"analyzed",file+" "+(report.error??report.blocked));
-  const {afterLoss:study,recovery} = report.evidence;
+  const {afterLoss:study,recovery,currentAnswers} = report.evidence;
+  const audit = currentAnswers?.recovery;
+  if (currentAnswers?.rows?.length) assert.ok(["sampled","unobserved"].includes(audit?.status),file);
   assert.equal(recovery.status,"sampled");
   if (study) assert.equal(study.status,"analyzed",file+" "+study.error);
   const rows = study?.rows ?? [], fields = rows.flatMap(r=>r.fields);
   const count = {
     programs:1, applicable:Number(rows.length > 0),
+    withAnswerFields:Number(audit?.status==="sampled"), answersBefore:audit?.before??0,
+    answersAfter:audit?.after??0, compared:audit?.compared??0, skipped:audit?.skipped??0,
+    transitions:currentAnswers?.rows?.length??0,
+    withExamples:currentAnswers?.rows?.filter(r=>r.witness!==undefined).length??0,
     rows:rows.length, sampled:rows.filter(r=>r.sample).length, observations:study?.samples.observations ?? 0,
     skippedConcurrent:study?.samples.skippedConcurrent.length ?? 0,
     withOthers:rows.filter(r=>r.concurrentSample).length,

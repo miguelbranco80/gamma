@@ -403,3 +403,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 334. [Which joins give the same key?](2026-12-16-same-key-different-guards.md) keep the success of each text operation in the comparison of executable rules.
 335. [A radio desk we had never seen](2026-12-16-radio-blind.md) freeze an independent program and sixteen edits before inspecting their expectations.
 336. [Which answer survived cancellation?](2026-12-16-which-answer-settled.md) check the committed attempt even when two answers are identical.
+337. [What did the recovered Writer accept?](2026-12-16-which-receipt-after-restart.md) compare conditional source results with the exact reply that reached each instance.
