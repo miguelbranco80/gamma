@@ -8,6 +8,8 @@ The [caller tests](refine-reactions.test.mjs) and [two application suites](../04
 
 For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
 
+The [hosted job](../.github/workflows/verify.yml) allows 45 minutes for setup, verification and archiving. The individual solver and execution limits still apply. A run that times out has no passing verdict.
+
 ## Tools
 
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.
