@@ -10,7 +10,10 @@ export function afterLoss(compiler,file,facts,recovery,out) {
     if (result && recovery?.status === "sampled") {
       try { observeLoss(result,recovery); }
       catch (error) {
-        for (const row of result.rows) delete row.sample;
+        for (const row of result.rows) {
+          delete row.sample;
+          delete row.concurrentSample;
+        }
         result.samples = {status:"unverified",error:error.message.slice(0,280)};
       }
     }
@@ -46,8 +49,9 @@ export function printAfterLoss(result,recovery,pair,log = console.log) {
   if (result.status === "unverified") { log("  Could not compare later requests after a lost reply.",result.error); return; }
   if (result.status === "disagreement") { log("  Restart contradicted the comparison on",result.samples.contradiction.field); return; }
   if (result.samples?.error) log("  Could not match the restart evidence.",result.samples.error);
-  const differs = r => r.sample?.bodyChanged || r.sample?.unmatched.length;
-  const priority = r => differs(r) ? 0 : (r.sample ? 0 : 2) + (r.kind === "write" ? 1 : 2);
+  const changes = x => x?.bodyChanged || x?.unmatched.length;
+  const differs = r => changes(r.sample) || changes(r.concurrentSample);
+  const priority = r => differs(r) ? 0 : (r.sample || r.concurrentSample ? 0 : 2) + (r.kind === "write" ? 1 : 2);
   const show = result.rows.filter(r => pair ? differs(r) : !r.direct || r.kind === "write" || differs(r))
     .sort((a,b) => priority(a)-priority(b));
   if (!show.length) return;
@@ -64,10 +68,17 @@ export function printAfterLoss(result,recovery,pair,log = console.log) {
     if (kept.length) log("    Proved",row.kind === "write" ? "unchanged" : "equal", "·", list(kept));
     if (until.length) log("    Proved before the next local reply ·",list(until));
     if (open.length) log("    Equality open ·",list(open));
-    if (row.sample) example(row,recovery,log);
+    if (row.concurrentSample && (changes(row.concurrentSample) || !row.sample)) {
+      log("    Other work was outstanding when the process died.");
+      example({...row,sample:row.concurrentSample},recovery,log);
+    } else if (row.sample) example(row,recovery,log);
     else if (recovery) log("    No matched restart sample.");
   }
-  if (result.samples?.skippedConcurrent?.length)
-    log("  Skipped",result.samples.skippedConcurrent.length,"crash cases with multiple outstanding requests.");
+  if (result.samples?.skippedConcurrent?.length) {
+    const {matchedCases,cancelled,observations} = result.samples.concurrent;
+    log("  With other requests live · matching crash histories",matchedCases.length,
+      "· later comparisons",observations,"· cancellations without reply",cancelled.length);
+    log("    Order alone cannot tell which earlier request a later send concerns.");
+  }
   log("  One fresh instance. Only the service knows which values identify a request.");
 }

@@ -382,3 +382,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 313. [When the worker starts](2026-12-16-when-the-worker-starts.md) replay a shared delayed dispatch and include the request clock in the version comparison.
 314. [An order with no time left](2026-12-16-queue-at-expiry.md) test fresh sends against their own cutoff and the dates already in the machine.
 315. [Split the handlers](2026-12-16-split-the-handlers.md) compare every disjoint case body and check changes to records and aliases against SQLite.
+316. [Two cancellations in progress](2026-12-16-two-cancellations.md) pair each accepted write with its own missing reply, including both Payout cleanup operations.

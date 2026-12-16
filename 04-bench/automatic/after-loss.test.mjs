@@ -9,6 +9,7 @@ import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile, hash } from "../../compiler/bin/model/load.mjs";
 import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { proveLoss } from "../../compiler/bin/model/loss-proof.mjs";
+import { checkBodies } from "../../compiler/bin/model/recovery-bodies.mjs";
 import { observeLoss } from "../../compiler/bin/model/loss-samples.mjs";
 import { printAfterLoss } from "../../compiler/bin/model/loss-review.mjs";
 import { invoke, stripped } from "./bare.mjs";
@@ -211,12 +212,64 @@ test("a real lookup distinguishes a wrong question, wrong retry and dishonest ad
 
 test("two in-flight writes do not identify which exposure a read is about",t=>{
   const line = "send Camera.expose(b.serial, hue, timeout: 2s)";
-  const {proof} = trial(t,app.replace(line,line + "\n      send Camera.expose(fallback, hue, timeout: 2s)")).sample();
+  const work = trial(t,app.replace(line,line + "\n      send Camera.expose(fallback, hue, timeout: 2s)"));
+  const {proof,recovery} = work.sample();
   assert.deepEqual(links(proof,"Camera.inspect","ticket"),[]);
   assert.deepEqual(links(proof,"Camera.expose","plate"),[]);
   assert.deepEqual(links(proof,"Camera.expose","band"),["band"]);
   assert.ok(proof.samples.skippedConcurrent.length);
   assert.equal(proof.samples.observations,0);
+
+  const {matchedCases,cancelled,observations} = proof.samples.concurrent;
+  assert.ok(observations > 0);
+  const ids = cases => cases.map(i=>recovery.cases[i].interrupted.attemptId);
+  assert.deepEqual(ids(matchedCases),[1]);
+  assert.deepEqual(ids(cancelled),[2]);
+  const text = [];
+  printAfterLoss(proof,recovery,false,(...args)=>text.push(args.join(" ")));
+  assert.ok(text.some(s=>s.includes("Other work was outstanding")));
+  assert.ok(text.some(s=>s.includes("matching crash histories 1")));
+  assert.ok(text.some(s=>s.includes("cancellations without reply 1")));
+  assert.equal(text.some(s=>s.includes("Restart after #2")),false);
+  const read = select(proof,"Camera.inspect");
+  assert.equal(read.sample,undefined);
+  const {caseIndex,outcomeIndex,stepIndex,lossIndex} = read.concurrentSample;
+  const c = recovery.cases[caseIndex], trace = c.recovery.outcomes[outcomeIndex].trace;
+  assert.equal(c.interrupted.attemptId,1);
+  assert.deepEqual(trace[lossIndex].replyTo,{attemptId:1,claimGen:1});
+  assert.equal(trace[stepIndex].payload.ticket,c.interrupted.payload.plate);
+  // Moving the reply to a different outstanding exposure cannot keep
+  // the evidence, even when it has the right operation and generation.
+  for (const mutate of [
+    o=>o.trace[lossIndex].replyTo.attemptId++,
+    o=>o.interruptedRow.claimGen++,
+    o=>o.interruptedRow.status="Cancelled",
+  ]) {
+    const bad = structuredClone(recovery);
+    mutate(bad.cases[caseIndex].recovery.outcomes[outcomeIndex]);
+    assert.throws(()=>observeLoss(work.prove(),bad),/overlapping/);
+  }
+  // Agreeing generated arguments and adapter traffic still have to
+  // agree with the proof, including in the presence of a second job.
+  const later = select(proof,"Camera.expose").concurrentSample;
+  const mixed = structuredClone(recovery);
+  const branch = mixed.cases[later.caseIndex].recovery.outcomes[later.outcomeIndex];
+  const old = branch.trace[later.stepIndex].payload;
+  const record = branch.writes.find(r=>r.payload.plate===old.plate);
+  assert.equal(record.ordinary,2);
+  record.ordinary--;
+  const changed = {...old,band:"changed"};
+  branch.trace[later.stepIndex].payload = changed;
+  branch.trace[later.stepIndex].repeat = false;
+  branch.trace[later.issueIndex].issued[0].payload = changed;
+  branch.writes.push({...record,payload:changed});
+  // A different body also changes the number of distinct receipts.
+  mixed.bodies = checkBodies(mixed.cases);
+  assert.equal(mixed.bodies.status,"sampled");
+  const disagreement = work.prove();
+  observeLoss(disagreement,mixed);
+  assert.equal(disagreement.status,"disagreement");
+  assert.equal(disagreement.samples.contradiction.field,"band");
 });
 
 test("Payout retains the approval, amount and joined key across the lookup and retry alarm", t => {
@@ -233,6 +286,14 @@ test("Payout retains the approval, amount and joined key across the lookup and r
   const {caseIndex,outcomeIndex,stepIndex} = r.sample;
   const c = recovery.cases[caseIndex], o = c.recovery.outcomes[outcomeIndex];
   assert.equal(c.interrupted.attemptId,3);
+  assert.deepEqual(proof.samples.concurrent.matchedCases.map(i=>recovery.cases[i].interrupted.kind).sort(),
+    ["Checks.cancel_budget","Checks.cancel_compliance"]);
+  for (const row of proof.rows.filter(r=>r.concurrentSample)) {
+    const {caseIndex,lossIndex,outcomeIndex,stepIndex} = row.concurrentSample;
+    const branch = recovery.cases[caseIndex], steps = branch.recovery.outcomes[outcomeIndex].trace;
+    const ids = [branch.interrupted.attemptId,steps[lossIndex].replyTo.attemptId,steps[stepIndex].attemptId];
+    assert.deepEqual(ids,row.operation === "Checks.cancel_budget" ? [3,3,5] : [4,4,6]);
+  }
   assert.deepEqual(o.trace.slice(0,stepIndex).flatMap(s=>s.event??[]),
     ["Bank.bank_payout::UncertainCrash","Bank.bank_lookup::NotFound","RetryNow"]);
   assert.equal(o.trace[stepIndex].atMs,5000);

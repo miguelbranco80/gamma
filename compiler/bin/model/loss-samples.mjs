@@ -34,16 +34,24 @@ export function observeLoss(result,recovery) {
   const role = recoveryRole(result,recovery);
   const checked = checkBodies(recovery.cases);
   requireThat(checked.status === "sampled" && same(checked,recovery.bodies), "Incomplete recovery body comparisons");
-  const samples = result.samples = {role, observations:0, skippedConcurrent:[], limits:
+  const samples = result.samples = {role, observations:0, skippedConcurrent:[],
+    concurrent:{observations:0,matchedCases:[],cancelled:[]}, limits:
     "Cold restarts after one simulated write commit. Counts include shared prefixes. Receipts are hypothetical. Order does not imply intent."};
   const isOwn = (t,c) => t.instanceId === c.instanceId && t.machine === c.machine;
   for (const [caseIndex,c] of recovery.cases.entries()) {
     if (c.cut !== "after-write" || (recovery.local && c.machine !== recovery.program)) continue;
     const rows = result.rows.filter(r => r.write === c.kind);
     if (!rows.length) continue;
-    if (c.saved.work.length > 1) { samples.skippedConcurrent.push(caseIndex); continue; }
-    const w = c.interrupted, [job] = c.saved.work, send = c.prefix.at(-1);
+    // Never count overlaps as isolated retries. The loss proof covers
+    // *any* marked write. Match the exact lost claim, even if a sibling
+    // received an earlier answer or retired the interrupted command.
+    const concurrent = c.saved.work.length > 1;
+    if (concurrent) samples.skippedConcurrent.push(caseIndex);
+    const w = c.interrupted, send = c.prefix.at(-1);
     const claim = t => t?.attemptId === w.attemptId && t.claimGen === w.claimGen;
+    const jobs = c.saved.work.filter(t => isOwn(t,c) && t.attemptId === w.attemptId);
+    requireThat(jobs.length === 1,"Ambiguous interrupted write in recovery case " + (caseIndex+1));
+    const [job] = jobs;
     requireThat(w.instanceId === (c.instanceId ?? "sample") && w.kind === c.kind && w.readonly === false &&
       job?.status === "Dispatched" && job.kind === w.kind && isOwn(job,c) && claim(job) && same(job.payload,w.payload) &&
       send?.send === w.kind && isOwn(send,c) && claim(send) && same(send.payload,w.payload),
@@ -56,6 +64,21 @@ export function observeLoss(result,recovery) {
     for (const [outcomeIndex,o] of c.recovery.outcomes.entries()) {
       const lossIndex = o.trace.findIndex(t => isOwn(t,c) && t.event === w.kind+"::UncertainCrash" &&
         t.phase === "Step" && t.deferred === false && claim(t.replyTo));
+      if (concurrent) {
+        const row = o.interruptedRow;
+        const cancelled = row?.status === "Cancelled";
+        requireThat(row?.instanceId === w.instanceId && claim(row) && row.kind === w.kind && row.readonly === false &&
+          same(row.payload,w.payload) && (cancelled || row.status === "Settled"),
+          "Different interrupted row for overlapping writes");
+        const replies = o.trace.filter(t => isOwn(t,c) && claim(t.replyTo) && !t.deferred);
+        requireThat(cancelled ? !replies.length : replies.length === 1 && lossIndex >= 0,
+          "Cannot match the interrupted reply among overlapping requests");
+        if (cancelled) {
+          if (!samples.concurrent.cancelled.includes(caseIndex)) samples.concurrent.cancelled.push(caseIndex);
+          continue;
+        }
+        if (!samples.concurrent.matchedCases.includes(caseIndex)) samples.concurrent.matchedCases.push(caseIndex);
+      }
       if (lossIndex < 0) { samples.unmatchedLoss ??= {caseIndex,outcomeIndex}; continue; }
       const issued = new Map();
       for (const [stepIndex,t] of o.trace.entries()) {
@@ -70,14 +93,17 @@ export function observeLoss(result,recovery) {
           requireThat((row.kind === "read") === t.readonly, "Post-loss request mode changed");
           const ref = {caseIndex,outcomeIndex,lossIndex,issueIndex,stepIndex,beforeReply};
           const check = compare(row,w.payload,t.payload,beforeReply);
-          samples.observations++;
+          const bucket = concurrent ? samples.concurrent : samples;
+          bucket.observations++;
           if (check.contradiction) {
             result.status = "disagreement";
             samples.contradiction = {...ref,...check.contradiction};
             return;
           }
-          if (!row.sample || row.sample.unmatched.length < check.unmatched.length ||
-              (!row.sample.bodyChanged && check.bodyChanged)) row.sample = {...ref,...check};
+          const key = concurrent ? "concurrentSample" : "sample";
+          const prior = row[key];
+          if (!prior || prior.unmatched.length < check.unmatched.length ||
+              (!prior.bodyChanged && check.bodyChanged)) row[key] = {...ref,...check};
         }
       }
     }
