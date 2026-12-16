@@ -226,8 +226,17 @@ machine Jobs(job: String, owner: String) {
   assert.match(hidden.r.blocked, /directly/);
 });
 
-test("inconclusive equality cannot pass on a sample alone", t => {
+test("a receipt alias is now proved by a checked rewrite", t => {
   const candidate = intro.replace("enter Paid(receipt)", "let saved = receipt\n      enter Paid(saved)");
+  const { r, e } = trial(t, intro, candidate, [], true);
+  assert.equal(r.status, "preserved", r.error);
+  assert.equal(e.proof.status, "proved");
+  assert.ok(e.proof.normalizations.includes("a local alias"));
+  assert.equal(e.search, undefined);
+});
+
+test("inconclusive equality cannot pass on a sample alone", t => {
+  const candidate = intro.replace("enter Paid(receipt)", 'let saved = receipt + ""\n      enter Paid(saved)');
   const { r, e } = trial(t, intro, candidate);
   assert.equal(e.proof.status, "unverified", r.error);
   assert.equal(e.search.status, "sampled", e.search.error);

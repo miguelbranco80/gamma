@@ -271,3 +271,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 202. [The answers hidden from the compiler](2026-12-16-blind-commands.md) compares 40 first attempts with the independent traces and three blinded readers.
 203. [Two requests in one step](2026-12-16-two-issues-in-one-step.md) rechecks the count in the graph search, archive reader and Lean.
 204. [How many reads are left?](2026-12-16-one-more-read.md) keeps anonymous batches alive through a staying reply.
+205. [Can a maintainer introduce a local name?](2026-12-16-prove-an-alias.md) compares 40 release pairs in both directions and reruns the SQLite controls.

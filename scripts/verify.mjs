@@ -481,7 +481,7 @@ try {
     gate("Z3 for scalar equivalence", "z3", "--version");
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
-      "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs");
+      "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");

@@ -73,7 +73,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **An impossible deadlock.** [The first run](04-bench/auto-holdout/README.md#first-run-at-852961c) can take the false arm of `person == person` for a string. A counterexample needs a readable path and clear evidence for open data choices.
 
-- [ ] **Harmless edits stop ordinary review.** In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lack a proof for a small rewrite. The simple two-read checklist cannot even be compared with itself under the existing model. Reversing the queue is a real external difference.
+- [ ] **Harmless edits stop ordinary review.** In [15 controls](04-bench/auto-holdout/first.json) the release check passed five. Seven lacked a proof for a small rewrite. [The structural rules](scripts/refine-normalization.test.mjs) now recognize those pairs. The simple two-read checklist still needs a model of its saved flag to pass as a whole. Reversing the queue is a real external difference.
 
 - [ ] **An anonymous pair of answers.** [Two catalog queries](04-bench/auto-holdout/checklist.gamma) need a counted outbox and a saved “one answer received” flag. [Read batches](04-bench/automatic/bounds/bounds.test.mjs) now keep the full set of pending requests. The flag still needs a projection. Overlapping writes and refilling the same batch on `stay` remain unverified.
 

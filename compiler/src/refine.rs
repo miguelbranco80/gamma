@@ -4,6 +4,7 @@
 //! precondition. Scalar replacements additionally need total equality proofs.
 mod frames;
 mod migration;
+mod normalize;
 mod positions;
 mod scalar;
 
@@ -117,9 +118,17 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
         "Machine, task or public key changed",
     )?;
     let baseline = emitted(a)?;
+    let same = baseline == emitted(b)?;
+    // Keep this proof path separate from Z3. A failed normalization must
+    // never alter the inputs or preconditions of a scalar obligation.
+    let normalized = if same { None } else { normalize::common(a, b) };
+    let (common, next, source, normalizations) = match &normalized {
+        Some(pair) => (&pair.left, &pair.right, &pair.source, pair.rules.as_slice()),
+        None => (a, b, &baseline, &[][..]),
+    };
     let mut queries = vec![];
-    let mut candidate = b.clone();
-    if baseline != emitted(b)? {
+    let mut candidate = next.clone();
+    if !same && normalized.is_none() {
         // Replace only the body, never an interface or its validators. The
         // candidate may call a new private helper inside a replaced body.
         for original in &a.functions {
@@ -143,24 +152,27 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
             .functions
             .retain(|f| a.functions.iter().any(|g| g.name == f.name));
         ensure(
-            emitted(&candidate)? == baseline,
+            emitted(&candidate).map_err(|_| {
+                "Remaining decision code still depends on an unmatched helper".to_owned()
+            })? == baseline,
             "Remaining decision code or public protocol differs",
         )?;
     }
-    let guarded_common = match (guarded(a, &left), guarded(&candidate, &right)) {
+    let guarded_common = match (guarded(common, &left), guarded(&candidate, &right)) {
         (Ok(x), Ok(y)) if x == y => json::string(&x),
         _ => "null".to_owned(),
     };
     // Bind the independent runtime builds to the exact inputs just checked.
     Ok(format!(
-        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"queries":[{}]}}"#,
+        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"normalizations":[{}],"queries":[{}]}}"#,
         json::string(&left.source),
         json::string(&right.source),
         json::strings(&left.slots),
         json::strings(&right.slots),
-        json::string(&baseline),
+        json::string(source),
         guarded_common,
         migration::report(&left, &right),
+        json::strings(normalizations),
         queries.join(",")
     ))
 }

@@ -11,7 +11,7 @@ import { advance } from "./model/decision-model.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
 const report = {
-  schema: 1, status: "unverified", proven: [], obligations: [],
+  schema: 1, status: "unverified", proven: [], obligations: [], normalizations: [],
   scope: "Equal decisions, views and runtime enforcement from a fresh start, allowing private task fields to be renamed.",
   migration: { status: "unverified", from: null, to: null, tags: [], reason: "No matched program pair." },
   assumptions: ["Both runs receive the same valid inputs, safe integer clock readings and attempt IDs."],
@@ -19,6 +19,7 @@ const report = {
     "The separate migration check covers tags, terminal status and typed payloads of valid snapshots. It excludes live protocol compatibility, pending work and recovery.",
     "Static claims, actual stored rows, direct helper callers, hosts and external outcomes are outside the comparison.",
     "Both versions can fail in the same way. Replaced scalar computations must succeed on every admitted input.",
+    "A structural match establishes neither a reachable decision nor the existence of a valid input. Scalar solver obligations check the domain separately.",
   ],
 };
 let out;
@@ -189,6 +190,7 @@ try {
   const common = includeRules ? plan.guardedCommon : plan.common;
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
   report.commonDigest = hash(common);
+  report.normalizations = plan.normalizations ?? [];
   for (const [i, query] of plan.queries.entries()) {
     const assignment = solve(query, i);
     if (!assignment) continue;
@@ -224,6 +226,7 @@ else {
     console.log(" ", report.change.path, JSON.stringify(report.change.before), "→", JSON.stringify(report.change.after));
   }
   for (const rename of report.renamed ?? []) console.log("  Private slot", rename.before, "→", rename.after);
+  if (report.normalizations.length) console.log("  Matched using", report.normalizations.join(", "));
   const m = report.migration;
   if (m.from !== null && (report.requireMigration || m.from !== m.to)) {
     console.log("  Saved payloads", "v" + m.from, "→", "v" + m.to, m.status.toUpperCase(), m.reason ?? m.tags.join(", "));
