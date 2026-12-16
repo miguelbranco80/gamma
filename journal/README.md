@@ -507,3 +507,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 438. [No answer fits this call](2026-12-16-no-answer-fits-this-call.md) a real command can admit no ordinary reply even though each rule succeeds somewhere.
 439. [Return the decision from a helper](2026-12-16-return-the-decision-from-a-helper.md) a simple refactor can preserve the public answer in the model and the independent source check.
 440. [A negative natural number](2026-12-16-a-negative-natural-number.md) the stored state passed validation and the public result broke its declared type.
+441. [What made the read safe?](2026-12-16-what-made-the-read-safe.md) separates a validated commit from an arbitrary snapshot and tests inherited limits.

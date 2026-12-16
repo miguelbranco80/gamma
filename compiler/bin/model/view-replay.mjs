@@ -23,7 +23,7 @@ function goals(sites, gaps) {
   for (const {target,read,site,tag,routes} of sites) {
     for (const { h, r } of routes) {
       if (goals.length === bounds.goals) { gaps.add("goals"); return goals; }
-      const tests = [r.when, read.domain, site.when, "(not " + site.safe + ")"];
+      const tests = [r.when, read.domain, read.committed ?? "true", site.when, "(not " + site.safe + ")"];
       // A direct match on a named sum gives the snapshot arm just the
       // selected payload. Untranslated projections remain unconstrained.
       if (tag) {

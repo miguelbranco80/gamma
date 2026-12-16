@@ -1,7 +1,7 @@
 //! Obligations at evaluation time. The predicate of a branch must be safe
 //! BEFORE it chooses a continuation. A later guard, terminal result or
 //! successful commit is never a premise for evaluating an earlier expression.
-use super::{and, clear, record, string, Env, Plan, Route};
+use super::{aliases, and, clear, record, string, Env, Plan, Route};
 use crate::{ast::*, decision::Step};
 
 fn calculation(e: &Expr) -> bool {
@@ -32,17 +32,6 @@ fn calculation(e: &Expr) -> bool {
         },
         Expr::IntLit(..) | Expr::StrLit(..) | Expr::BoolLit(..) | Expr::Ident { .. } => false,
     }
-}
-
-pub(super) fn base<'a>(p: &'a Program, ty: &'a str) -> &'a str {
-    super::super::alias(p, ty)
-        .map(|(t, _)| t.name.as_str())
-        .unwrap_or(ty)
-}
-
-pub(super) fn narrow(p: &Program, name: &str) -> bool {
-    super::super::alias(p, name).is_ok_and(|(_, pred)| pred.is_some())
-        || matches!(base(p, name), "Nat" | "Duration" | "AttemptId")
 }
 
 // A type is checked where the generated code or protocol observes a
@@ -86,8 +75,8 @@ impl Plan<'_> {
     pub(super) fn validated(&mut self, types: &super::Shape, vars: &Env) -> String {
         let mut extra = vec![];
         for (name, ty) in types {
-            if ty != base(self.p, ty) {
-                if let Ok(condition) = self.q.domain(self.p, ty, &vars[name]) {
+            if ty != aliases::base(self.p, ty) {
+                if let Ok(condition) = self.q.admitted(self.p, ty, &vars[name]) {
                     if !name.contains('#') {
                         extra.push(condition);
                     } else if let Some(active) = super::variants::active(vars, name) {
@@ -256,11 +245,11 @@ impl Plan<'_> {
             _ => {}
         }
         let timeout = matches!(target, Timeout);
-        let ty = name.filter(|name| super::super::kind(p, name).is_ok());
+        let ty = name.filter(|name| aliases::kind(p, name).is_ok());
         if ty.is_none() {
             self.carried(env, when, label, e, target);
         }
-        let constrained = ty.is_some_and(|name| narrow(p, name));
+        let constrained = ty.is_some_and(|name| aliases::narrow(p, name));
         let kind = if timeout {
             "timeout"
         } else if constrained {
@@ -282,7 +271,7 @@ impl Plan<'_> {
             if timeout {
                 tests.push(format!("(<= 1 {} 2147483647)", v.term));
             } else if let Some(name) = ty {
-                tests.push(self.q.domain(p, name, &v).ok()?);
+                tests.push(self.q.admitted(p, name, &v).ok()?);
             }
             Some(and(&tests))
         });

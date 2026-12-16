@@ -1264,6 +1264,12 @@ A view can construct a fresh record after the state is safely stored. An `Int` f
 
 Run `node --test 04-bench/automatic/integer-admission.test.mjs 04-bench/automatic/evaluation-snapshots.test.mjs`. The [boundary cases](integer-admission.test.mjs) exercise exported assertions, a result read after reopen and the actual generated payout with simulated adapters. An invalid amount left no instance. The smallest and largest positive safe integers arrived unchanged. A fractional value and the wrong positive amount substituted into saved commands prevented the two groups of claims from committing.
 
+### What did the store check before commit?
+
+A [repair job](../exp6-first-use/repairs/main.gamma) can have no estimate. If one exists it must be positive. The generated reader checks it again. The verifier can use the same validation on a successful **fresh write**, including only the fields of the chosen alternative. This closes all 25 field checks across the five states. Removing the commit check leaves ten open. All 25 stay open on arbitrary snapshots.
+
+The [type walk](../../compiler/src/refine/scalar/induction/aliases.rs) follows up to twelve scalar aliases, keeping each supported predicate in the module that defined it. An imported type can inherit one limit and add the other. Run `node --test 04-bench/automatic/alias-domains.test.mjs`. Across 25 combinations, the [test](alias-domains.test.mjs) tried 275 starts. Of 175 commits, 30 left a result that failed to display. Review replayed each of the 16 broken programs and proved the other nine safe. Each proof checks both that a write is possible and that a bad result is impossible under the stated assumptions.
+
 ### Can an accepted reply leave an unreadable result?
 
 A store commits `Done(units - rate)`. Its public view divides 42 by the saved value. The [reply admission test](view-admission.test.mjs) shows two different outcomes. A quote that must differ from the actual order quantity excludes zero. Allowing only quotes of 411 still admits a matching order. The first example tried in the latter case was refused here. A second search using the reply rule led to a committed zero. SQLite kept the result after the read failed.

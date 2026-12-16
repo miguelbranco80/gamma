@@ -134,6 +134,13 @@ impl Plan<'_> {
             inputs.extend(shape(p, "saved", arm.input));
         }
         let (source, domain) = self.vars(&inputs)?;
+        // A successful fresh write checked the chosen state payload.
+        // Keep these predicates separate from arbitrary snapshot reads.
+        let committed = if context.is_none() {
+            self.validated(&inputs, &source)
+        } else {
+            "true".into()
+        };
         let mut env = Env::new();
         if context.is_some() {
             for f in &p.machine.as_ref().unwrap().params {
@@ -149,10 +156,11 @@ impl Plan<'_> {
         self.at(&env, "true", &label, arm.body, arm.target, 0);
         if !self.sites.is_empty() {
             self.rows.push(format!(
-                r#"{{"from":{},"event":{},"domain":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"sites":[{}]}}"#,
+                r#"{{"from":{},"event":{},"domain":{},"committed":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"sites":[{}]}}"#,
                 string(arm.state),
                 string(arm.label),
                 string(&and(&domain)),
+                string(&committed),
                 super::primitives(p, &inputs),
                 super::types(p, &inputs, true),
                 super::terms(&source),

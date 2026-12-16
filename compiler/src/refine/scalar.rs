@@ -163,19 +163,23 @@ impl Query {
                 let (owner, base, pred) = declared_alias(p, ty)?;
                 let mut constraints = vec![self.domain(owner, &base.name, x)?];
                 if let Some(pred) = pred {
-                    ensure(self.validators || predicate(pred), "Unsupported refinement expression")?;
-                    let env = Env::from([("self".into(), x.clone())]);
-                    // A helper argument can itself be checked by a
-                    // helper. Keep the nesting budget across this edge.
-                    let result = self.expr(owner, &env, pred, if self.validators { depth + 1 } else { 0 })?;
-                    ensure(result.kind == Kind::Boolean, "Non-Boolean refinement")?;
-                    constraints.extend([result.ok, result.term]);
+                    constraints.extend(self.refinement(owner, pred, x, depth)?);
                 }
                 return Ok(and(&constraints));
             }
         };
         ensure(kind == x.kind, "Scalar domain mismatch")?;
         Ok(constraint)
+    }
+
+    fn refinement(&mut self, owner: &Program, pred: &Expr, x: &Value, depth: usize) -> Check<[String; 2]> {
+        ensure(self.validators || predicate(pred), "Unsupported refinement expression")?;
+        let env = Env::from([("self".into(), x.clone())]);
+        // A helper argument can itself be checked by a helper. Keep the
+        // nesting budget across this edge.
+        let result = self.expr(owner, &env, pred, if self.validators { depth + 1 } else { 0 })?;
+        ensure(result.kind == Kind::Boolean, "Non-Boolean refinement")?;
+        Ok([result.ok, result.term])
     }
 
     fn parameters(
@@ -557,7 +561,10 @@ pub(super) fn predicate(e: &Expr) -> bool {
     match e {
         Expr::Ident { name, .. } => name == "self",
         Expr::IntLit(..) | Expr::BoolLit(..) | Expr::StrLit(..) => true,
-        Expr::UnaryOp { op, expr, .. } => op == "!" && predicate(expr),
+        // A signed literal is a constant bound. Do not admit arbitrary
+        // arithmetic into the simple, total predicate fragment.
+        Expr::UnaryOp { op, expr, .. } => (op == "!" && predicate(expr))
+            || (op == "-" && matches!(expr.as_ref(), Expr::IntLit(n, _) if (0..=MAX).contains(n))),
         Expr::BinOp { op, lhs, rhs, .. } => {
             matches!(op.as_str(), "&&" | "||" | "==" | "!=" | "<" | ">" | "<=" | ">=")
                 && predicate(lhs)

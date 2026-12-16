@@ -2,6 +2,7 @@
 //! every commit, even when its input can never be delivered. An unknown
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
+mod aliases;
 mod ambient;
 mod evaluations;
 mod expressions;
@@ -72,7 +73,7 @@ fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8, n
     }
     if !ty.args.is_empty() {
         variants::slots(p, out, key, ty, depth, named);
-    } else if super::kind(p, &ty.name).is_ok() {
+    } else if aliases::kind(p, &ty.name).is_ok() {
         out.insert(key.into(), ty.name.clone());
     } else if let Some(fields) = record(p, &ty.name) {
         for f in fields {
@@ -119,7 +120,7 @@ fn types(p: &Program, shape: &Shape, internal: bool) -> String {
     shape
         .iter()
         .filter(|(name, _)| name.contains('#') == internal)
-        .map(|(name, ty)| format!("{}:{}", string(name), string(evaluations::base(p, ty))))
+        .map(|(name, ty)| format!("{}:{}", string(name), string(aliases::base(p, ty))))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -227,8 +228,8 @@ impl Plan<'_> {
         let mut env = Env::new();
         let mut domains = vec![];
         for (name, ty) in shape {
-            let v = self.q.variable(super::kind(self.p, ty)?, name);
-            domains.push(self.q.domain(self.p, evaluations::base(self.p, ty), &v)?);
+            let v = self.q.variable(aliases::kind(self.p, ty)?, name);
+            domains.push(self.q.domain(self.p, aliases::base(self.p, ty), &v)?);
             env.insert(name.clone(), v);
         }
         domains.extend(variants::domains(&env));

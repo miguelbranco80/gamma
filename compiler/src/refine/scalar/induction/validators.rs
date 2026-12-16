@@ -2,7 +2,7 @@
 //! A let can hold a record until commit. An update can repair an invalid
 //! field before anything observes it.
 use super::{
-    evaluations::{self, Target},
+    aliases, evaluations::Target,
     expressions, record, variants, Env, Plan,
 };
 use crate::ast::{Expr, ExternalOp, Program, ReplyVariant, TypeRef, VariantPayload};
@@ -58,8 +58,8 @@ fn needed<'a>(
             needed(p, a, &format!("{path}.#Ok"), work, out)?;
             needed(p, b, &format!("{path}.#Err"), work, out)?;
         }
-        (name, []) if super::super::kind(p, name).is_ok() => {
-            if evaluations::narrow(p, name) {
+        (name, []) if aliases::kind(p, name).is_ok() => {
+            if aliases::narrow(p, name) {
                 out.push((path.to_string(), name));
             }
         }
@@ -175,7 +175,7 @@ impl Plan<'_> {
             let safe = test
                 .as_ref()
                 .and_then(|_| values.get(&key))
-                .and_then(|v| self.q.domain(p, name, v).ok());
+                .and_then(|v| self.q.admitted(p, name, v).ok());
             let cond = test
                 .map(|t| format!("(and {when} {t})"))
                 .unwrap_or_else(|| when.into());

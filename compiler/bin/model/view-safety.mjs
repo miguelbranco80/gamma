@@ -2,6 +2,8 @@
 // each possible write to a separate snapshot environment. An omitted
 // field or an unknown tag allows additional models. No assumption that a
 // preceding input or a history of service replies was actually feasible.
+// Successful fresh writes validate the state, including the active sum
+// payload. The separate arbitrary snapshot check cannot use that fact.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { and,or } from "./induction-logic.mjs";
@@ -29,7 +31,7 @@ function check({target,read,site,routes,tag},plan,out,index,until,initial,events
     requireThat(routes.length && routes.length<=limits.paths,"Missing or excessive incoming routes");
     requireThat(!site.text,"String length needs a separate condition");
     const conditions=routes.map(({h,r})=>{
-      const terms=[h.domain,h.valid,r.when,read.domain,site.when];
+      const terms=[h.domain,h.valid,r.when,read.domain,read.committed??"true",site.when];
       if (initial) terms.push(initial.link(h));
       requireThat(terms.every(x=>typeof x==="string" && x.length),"Incomplete incoming conditions");
       // Only direct primitive cells. Nested sum payloads may have
@@ -67,7 +69,7 @@ export function viewSafety(plan,sites,out) {
   const checks=sites.slice(0,limits.sites).map((s,i)=>check(s,plan,out,i,until));
   return {digest:plan.digest,checks,bounds:limits,skipped:sites.length-checks.length,
     scope:"The listed calculations after successful fresh decisions over validated inputs. No old rows, migration or recipient effects.",
-    limits:"Assumes the compiler, scalar and snapshot projections, and Z3. A possible assignment may never reach storage."};
+    limits:"Assumes the compiler, state validation before commit, scalar and snapshot projections, and Z3. A possible assignment may never reach storage."};
 }
 
 export function guardedViews(report,plan,sites,out,prior) {

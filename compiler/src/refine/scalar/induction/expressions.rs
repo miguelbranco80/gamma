@@ -152,7 +152,7 @@ impl Plan<'_> {
                     }
                     Some(and(&checks))
                 } else {
-                    self.q.domain(p, name, fields.get(key)?).ok()
+                    self.q.admitted(p, name, fields.get(key)?).ok()
                 }
             }
             _ => None,

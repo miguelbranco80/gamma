@@ -8,7 +8,7 @@ use crate::{
     codegen_ts::to_camel,
     refine::{
         ensure,
-        scalar::{atom, induction::evaluations, kind, Query, Subject},
+        scalar::{atom, induction::aliases, kind, Query, Subject},
         Check,
     },
 };
@@ -122,7 +122,7 @@ fn inputs(a: &Program, b: &Program, x: &[FieldDecl], y: &[FieldDecl]) -> Check<(
         let v = q.variable(kind(a, ty)?, &wire);
         // Inactive slots can always be filled by a primitive value.
         // A refined payload need not have *any* inhabiting value.
-        let base = q.domain(a, evaluations::base(a, ty), &v)?;
+        let base = q.domain(a, aliases::base(a, ty), &v)?;
         q.inputs.push(base);
         env.insert(key.clone(), v);
     }
