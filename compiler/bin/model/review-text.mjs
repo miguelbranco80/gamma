@@ -3,6 +3,7 @@ import { printMatchingExamples } from "./matching-examples.mjs";
 import { printRecoveryEquations } from "./outgoing-recovery.mjs";
 import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
+import { printAfterLoss } from "./loss-review.mjs";
 import { printExchanges } from "./exchange-text.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
@@ -558,6 +559,7 @@ export function printReview(r, out) {
   }
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   if (agreed) printLossLookups(r.lossLookups ?? [], both);
+  if (agreed) printAfterLoss(e.afterLoss,e.recovery,both);
   candidateExamples(e, both);
   if (!both && agreed) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);

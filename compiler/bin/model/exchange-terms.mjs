@@ -10,7 +10,7 @@ import { wireKey } from "./load.mjs";
 // Include stays, re-entries and handlers invoked by deferred replay. If
 // any handler for the event is reachable again, a path rooted at its
 // name might denote an earlier or later occurrence.
-function unique(handlers, event) {
+export function unique(handlers, event) {
   const seen = new Set();
   const follow = h => { for (const r of h.routes) seen.add(r.to); };
   for (const h of handlers) if (h.event === event) follow(h);

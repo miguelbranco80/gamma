@@ -153,6 +153,7 @@ struct Route {
     env: Env,
     tests: Vec<String>,
     sends: Vec<String>,
+    local_replies: Vec<String>,
 }
 
 impl Plan<'_> {
@@ -331,7 +332,10 @@ impl Plan<'_> {
                     self.steps(route, no, &format!("(and {guard} (not {bit}))"))?;
                     route.env = original;
                 }
-                Step::Close { .. } | Step::Cancel { .. } | Step::Reply { .. } | Step::Emit { .. } => {}
+                // A Writer can advance to a second subject and send in
+                // the same decision. Keep the borrow guard on the reply.
+                Step::Reply { .. } => route.local_replies.push(guard.into()),
+                Step::Close { .. } | Step::Cancel { .. } | Step::Emit { .. } => {}
             }
         }
         Ok(())
@@ -366,11 +370,12 @@ impl Plan<'_> {
                     updates.extend(self.returned_bits(names, &r.env, value, 0));
                 }
                 routes.push(format!(
-                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}]}}"#,
+                    r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}],"localReplies":[{}]}}"#,
                     string(&target.tag),
                     string(&and(&r.tests)),
                     terms(&updates),
-                    r.sends.join(",")
+                    r.sends.join(","),
+                    strings(&r.local_replies)
                 ));
             }
             Exit::Branch { cond, yes, no } => {

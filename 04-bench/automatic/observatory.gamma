@@ -1,0 +1,69 @@
+module Observatory
+version 1
+
+type Frame { stamp: String, hue: String }
+
+external Camera {
+  send expose(plate: String, band: String, timeout: Duration)
+    -> Recorded | TimedOut | UncertainCrash
+  send readonly inspect(ticket: String, timeout: Duration)
+    -> Present | Empty | TimedOut
+}
+external Mount {
+  send readonly align(timeout: Duration) -> Ready | TimedOut
+}
+event { Begin { serial: String } }
+
+states v1 {
+  Idle
+  Exposing(Frame)
+  Aligning(Frame)
+  Cooling(Frame)
+  Inspecting(Frame)
+  terminal Finished
+  terminal NeedsReview
+}
+
+machine Observatory(hue: String, fallback: String) uses Camera, Mount {
+  init() => enter Idle
+
+  state Idle {
+    on Begin(b) => {
+      send Camera.expose(b.serial, hue, timeout: 2s)
+      enter Exposing(Frame { stamp: b.serial, hue: hue })
+    }
+  }
+
+  state Exposing(t) {
+    ignore Begin
+    on Camera.expose::Recorded => enter Finished
+    on Camera.expose::{TimedOut | UncertainCrash} => {
+      send Mount.align(timeout: 1s)
+      enter Aligning(t)
+    }
+  }
+
+  state Aligning(t) {
+    ignore Begin
+    on Mount.align::Ready => enter Cooling(t)
+    on Mount.align::TimedOut => enter NeedsReview
+  }
+
+  state Cooling(t) after 3s => Wake {
+    ignore Begin
+    on Wake => {
+      send Camera.inspect(t.stamp, timeout: 2s)
+      enter Inspecting(t)
+    }
+  }
+
+  state Inspecting(t) {
+    ignore Begin
+    on Camera.inspect::Present => enter Finished
+    on Camera.inspect::Empty => {
+      send Camera.expose(t.stamp, t.hue, timeout: 2s)
+      enter Exposing(t)
+    }
+    on Camera.inspect::TimedOut => enter NeedsReview
+  }
+}

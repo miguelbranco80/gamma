@@ -22,6 +22,7 @@ import { parseArgs } from "node:util";
 import { requireThat } from "./model/load.mjs";
 import { connections, originRows } from "./model/connections.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
+import { afterLoss } from "./model/loss-review.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
 import { repeatedCallers } from "./model/repeated-caller.mjs";
@@ -178,6 +179,13 @@ async function review(files, recover) {
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
     e.ticketRecovery = ticketRecovery(e.currentExecutions, e.recovery);
   }
+  if (e.currentExecutions?.status !== "disagreement") {
+    e.afterLoss = afterLoss(compiler,candidate,e.currentInduction,e.recovery,out && join(out,"current"));
+    if (e.afterLoss?.status === "disagreement") {
+      report.error = "A recovered request contradicts a proved field equality after a missing write reply.";
+      return "failed";
+    }
+  }
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
@@ -214,7 +222,8 @@ async function review(files, recover) {
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
-      || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified") return "unverified";
+      || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
+      || e.afterLoss?.samples?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
       (e.previousContract && e.previousContract.status !== "inventory")) return "unverified";
   if (!both) return "analyzed";

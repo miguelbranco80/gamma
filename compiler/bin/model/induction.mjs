@@ -240,6 +240,31 @@ function certificate(model) {
     "(assert (or\n" + refutations.join("\n") + "\n))\n(check-sat)\n";
 }
 
+function certify(model, version, out, name) {
+  const script = certificate(model);
+  requireThat(script.length < caps.bytes, "Inductive certificate too large");
+  const reply = invoke("z3", ["-in", "-smt2", "-T:8"], script);
+  requireThat(reply.replaceAll("\r", "") === "sat\nunsat", "Failed to certify the final inductive facts");
+  const proof = { digest: hash(script), solver: version, expected: ["sat","unsat"] };
+  if (out) {
+    proof.file = name;
+    writeFileSync(join(out, name), script, { flag: "wx" });
+  }
+  return proof;
+}
+
+// A second induction may mark an arbitrary occurrence, supply different
+// candidate facts and use its own entry points. Recheck the final
+// conjunction with exactly the same independent pass as state induction.
+export function inductRelations(model, out, file) {
+  const guesses = [...model.states.values()].reduce((n,s) => n + s.facts.length, 0);
+  requireThat(model.steps.length <= caps.paths && guesses <= caps.facts, "Relation inference budget exceeded");
+  const stats = { paths: model.steps.length, guesses, rounds: 0, checks: 0 };
+  const version = invoke("z3", ["--version"]);
+  infer(model, solver(stats), stats);
+  return { stats, proof: certify(model, version, out, file) };
+}
+
 export function induct(plan, out, { statesOnly = false } = {}) {
   const model = prepare(plan);
   const { states, operations, guesses, steps } = model;
@@ -271,15 +296,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
   const { skipped, unknown, truncated } = model.hints.stats;
   if (skipped || unknown || truncated) gaps.push("Some numeric threshold suggestions were omitted. Bounds may be loose.");
   if (!statesOnly && stats.prerequisites.skipped) gaps.push("Skipped " + stats.prerequisites.skipped + " groups of prerequisites at the search limit");
-  const script = certificate(model);
-  requireThat(script.length < caps.bytes, "Inductive certificate too large");
-  const reply = invoke("z3", ["-in", "-smt2", "-T:8"], script);
-  requireThat(reply.replaceAll("\r", "") === "sat\nunsat", "Failed to certify the final inductive facts");
-  const proof = { digest: hash(script), solver: version, expected: ["sat","unsat"] };
-  if (out) {
-    proof.file = statesOnly ? "witness-states.smt2" : "induction.smt2";
-    writeFileSync(join(out, proof.file), script, { flag: "wx" });
-  }
+  const proof = certify(model, version, out, statesOnly ? "witness-states.smt2" : "induction.smt2");
   const all = [...states.values()];
   if (statesOnly) return { digest: plan.digest, proof, states: all, gaps };
   const requests = operations.map(({ operation, kind }) => {

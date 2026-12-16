@@ -542,6 +542,24 @@ The [tests](lost-replies.test.mjs) check both commands on opposite sides of a pr
 
 Across 22 stripped programs, 14 pairs of operations gave 21 field comparisons, counting a common record once. Sixteen shared an expression, five were unknown. Fourteen field comparisons also had matching values in a sampled restart, including one with unknown source. Local pairs are excluded from that last count. A correct lookup key says nothing about whether the recipient can still receive an earlier command.
 
+### What survives an intervening decision?
+
+From the repository root, after the compiler build and with Z3, TLC and process interruption support, try the [observatory](observatory.gamma) or run the full measurement in a new directory.
+
+```sh
+compiler/bin/gamma review 04-bench/automatic/observatory.gamma --recover
+node --test 04-bench/automatic/after-loss.test.mjs
+node 04-bench/automatic/after-loss-corpus.mjs gamma-reports/after-loss
+```
+
+When a camera exposure loses its reply, a mount alignment and a three-second sleep precede the first read. The [source check](../../compiler/bin/model/loss-proof.mjs) proves that its ticket equals the earlier plate. The [restart sample](../../compiler/bin/model/loss-samples.mjs) finds the actual issuing decision and the new dispatch. A changed query asks for a different ticket. The [independent camera](after-loss.test.mjs) exposes the plate twice when that query misses. Changing the camera's own SQL lookup also duplicates the exposure with unchanged Gamma. Sending the band as a ticket establishes a different equality. Only the application owner can choose between those meanings.
+
+The checker remembers one arbitrary issued write. A stay can retain that attempt. Entry retires it, including re-entry to the same state. The missing reply must match the live route. After the handler the original values survive as separate solver variables through arbitrarily many decisions. The [induction check](../../compiler/bin/model/induction.mjs) rejects any candidate equality that fails on a new issuance, a possible intervening step or a later send. `current/after-loss.smt2` checks the retained conjunction. Stable source expressions use a separate all-sites check. A repeated event name alone cannot identify an input occurrence.
+
+The [22 stripped entries](after-loss-corpus.mjs) gave 39 groups across 15 programs, 21 in later decisions. Grouping uses the original write route, the new route and whether the loss handler itself queued the request. Of 107 scalar destination fields, 70 have inductive equalities and 16 more have stable expressions. Another 19 hold before the next local reply. The two remaining fields varied in an actual restart. In Indexer, a different repository head changed both the observed revision and the decision to accept. The four edit fields stayed equal until the local answer. A separate two-caller execution advances to a different edit in the decision that issues that answer.
+
+Restart samples reached 31 groups. Two crash cases with overlapping work were left unattributed. The 577 observations count shared prefixes once per outcome. These counts cover only scalar projections, successful decisions, the same write route and reads of the same declared service. They establish no liveness, recipient semantics or general protection against duplicate effects.
+
 ### Does the reply data reach any decision or output?
 
 Run `node --test 04-bench/automatic/reply-data.test.mjs`. [A printer](../auto-holdout/badge.gamma) waits for a caption, then for ink to dry. Change the print argument to the original person's name. The data still goes through two states. No condition, command or public view reads the caption. In a second edit both possible receipts reach the final state but the view always returns the same string. Independent [SQLite controls](reply-data.test.mjs) vary the received values, including the recovered receipt.
