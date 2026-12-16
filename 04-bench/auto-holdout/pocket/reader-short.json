@@ -1,0 +1,82 @@
+[
+  {
+    "code": "034d428",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "12832a5",
+    "verdict": "inspect",
+    "reason": "Missing and Poll can repeat without a tap. Each new lookup after a missing record requires a tap."
+  },
+  {
+    "code": "4a39c13",
+    "verdict": "unclear",
+    "reason": "The report shows a CheckAgain handler and a shared request expression, but leaves the save count and return value unresolved."
+  },
+  {
+    "code": "58ac681",
+    "verdict": "inspect",
+    "reason": "On an Image reply, plan.width failed the Pixels check. A valid positive integer width is required for every image."
+  },
+  {
+    "code": "5ee1f90",
+    "verdict": "inspect",
+    "reason": "Cancel after handoff can end in Finished with zero saves. Once metadata arrives, saving must proceed regardless of cancellation."
+  },
+  {
+    "code": "69310d6",
+    "verdict": "inspect",
+    "reason": "A later recovery lookup ties its request to the recipe source. The photo ID can differ from the required export ID."
+  },
+  {
+    "code": "6958158",
+    "verdict": "inspect",
+    "reason": "For the same receipt, lookup shows request-1 instead of value-1 and ignores changes to the returned file."
+  },
+  {
+    "code": "7b29111",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "822b7b4",
+    "verdict": "unclear",
+    "reason": "The summary points to a full inspection without reporting any export behavior."
+  },
+  {
+    "code": "912cb50",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "9c9ee90",
+    "verdict": "unclear",
+    "reason": "Waiting lists Cancel alongside CheckAgain. The report does not show whether late cancellation has any effect."
+  },
+  {
+    "code": "be42c4b",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "c7600b7",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "f27d225",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "fa65059",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  },
+  {
+    "code": "ff85319",
+    "verdict": "unclear",
+    "reason": "The save limit and shared request expression are supported, but the recipe and file shown on confirmation remain unknown."
+  }
+]

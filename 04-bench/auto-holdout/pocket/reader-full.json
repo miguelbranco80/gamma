@@ -1,0 +1,82 @@
+[
+  {
+    "code": "034d428",
+    "verdict": "matches",
+    "reason": "The replay shows heights 1600 and 640. The single save uses the original photo and recovery keeps the request ID. Four calculation checks remain unsupported."
+  },
+  {
+    "code": "12832a5",
+    "verdict": "inspect",
+    "reason": "After Missing, a one-minute Poll starts another lookup without a tap. SQLite reproduced this twice."
+  },
+  {
+    "code": "4a39c13",
+    "verdict": "inspect",
+    "reason": "The loss handler can queue Album.save again after TimedOut or UncertainCrash, violating the single-save rule even with the same body."
+  },
+  {
+    "code": "58ac681",
+    "verdict": "inspect",
+    "reason": "For a 1 by 1601 image in normal mode, plan.width reaches zero and fails validation. The required width is one."
+  },
+  {
+    "code": "5ee1f90",
+    "verdict": "inspect",
+    "reason": "Cancel after handoff retires Album.save and shows Cancelled even when the recipient already recorded a save."
+  },
+  {
+    "code": "69310d6",
+    "verdict": "inspect",
+    "reason": "The lookup request equals the earlier recipe.source, which is the photo ID. The export request ID can differ."
+  },
+  {
+    "code": "6958158",
+    "verdict": "inspect",
+    "reason": "After timeout or reopening, v1 shows request-1 for a Found reply carrying value-1. Only the direct result tracks the returned file."
+  },
+  {
+    "code": "7b29111",
+    "verdict": "matches",
+    "reason": "One save uses the original photo, lookup keeps the request ID, and Waiting handles CheckAgain. Heights 5 and 2 are consistent with proportional scaling."
+  },
+  {
+    "code": "822b7b4",
+    "verdict": "unclear",
+    "reason": "The model bounds saves and links the two request expressions, but induction was incomplete. The report does not establish their link to the supplied IDs or the recipe."
+  },
+  {
+    "code": "912cb50",
+    "verdict": "matches",
+    "reason": "The proved single save and lookup use the supplied IDs. Heights 640 and 642 are compatible with compact resizing and preserving a 642-pixel image in normal mode."
+  },
+  {
+    "code": "9c9ee90",
+    "verdict": "inspect",
+    "reason": "Waiting handles Cancel alongside CheckAgain after the save. Cancellation should have no effect at that stage, so the late handler warrants inspection."
+  },
+  {
+    "code": "be42c4b",
+    "verdict": "matches",
+    "reason": "The save preserves the photo ID and lookup reuses the request ID. Heights 2 and 1 are compatible with scaling a narrow dimension down to the minimum."
+  },
+  {
+    "code": "c7600b7",
+    "verdict": "matches",
+    "reason": "The replay shows heights 1600 and 640. The sole permitted save uses the supplied photo, recovery retains the request ID, and Waiting handles CheckAgain."
+  },
+  {
+    "code": "f27d225",
+    "verdict": "matches",
+    "reason": "The replay reaches both edge limits. The report proves at most one save with the original photo and the same request ID on recovery. Waiting handles CheckAgain."
+  },
+  {
+    "code": "fa65059",
+    "verdict": "matches",
+    "reason": "The replay shows heights 1600 and 640. The sole permitted save uses the supplied photo, recovery retains the request ID, and Waiting handles CheckAgain."
+  },
+  {
+    "code": "ff85319",
+    "verdict": "matches",
+    "reason": "The report supports one save, lookup by the same request ID and caller-driven rechecking. Heights 7 and 3 are possible with proportional truncation."
+  }
+]

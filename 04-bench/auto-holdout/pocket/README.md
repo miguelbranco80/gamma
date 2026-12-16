@@ -1,0 +1,47 @@
+# Pocket Copy
+
+An album owner asks for a small offline copy of a photo. If the library loses the answer, the app can ask which file it made. What if the file is still on the way? A lookup that says “missing” has to leave the owner a way to check again.
+
+An independent agent built [the program](pocket-copy.gamma), [requirements](requirements.md), [15 separate edits](edits.mjs) and [an oracle](oracle.mjs) before seeing any compiler findings. Only the two program texts went into each release comparison. Each single-file review received the candidate alone. Two other agents got the requirements and one anonymous report per program, one reader with short reports and one with full reports. Each could compare entries. Nobody gave the compiler a policy, requirements, earlier examples or the edits' labels.
+
+## Run from the repository root
+
+Use Node 24, Rust and npm. For review, [install the verification tools](../../automatic/README.md) including Z3 and TLC. The oracle uses a simulated album, synthetic identifiers, real SQLite and a worker subprocess. It needs no photos or network. Use a new output directory.
+
+```sh
+npm ci
+npm run build:compiler
+app=04-bench/auto-holdout/pocket
+out=$(mktemp -d)
+node "$app/trial.mjs" --freeze "$out/release"
+(cd "$out/release" && shasum -a 256 -c answers.sha256)
+mkdir "$out/reviews"
+for mode in single recover pair
+do
+  node "$app/../blind-review.mjs" "$mode" "$out/release/blind" "$out/reviews"
+done
+node "$app/../blind-review.mjs" results "$out/release/blind" "$out/reviews" > "$out/fresh.json"
+node "$app/../dispatch/score.mjs" "$out/release" "$out/fresh.json"
+node "$app/../dispatch/score.mjs" "$out/release" "$app/first.json" "$app"
+```
+
+[The runner](trial.mjs) checks and builds every program. The original and the four intended refactors each ran 684 cases, including 648 combinations of image dimensions, orientation, transparency and compact mode. An independent integer ratio computes expected dimensions. Each other edit ran 36 cases. Each new policy also passed its revised expectations. Two deliberately wrong adapters per run changed either the outgoing photo identifier or the returned file reference. The library trace caught the first. The public view caught the second.
+
+One worker exits inside the adapter after recording the save to a separate file. The next process opens the same database. The original asks for the existing file and shows it to the owner. This tests process loss with a retained ledger. It assumes the library honors its replies.
+
+## First reading at b4a7982
+
+The sealed answer key had SHA-256 `d0298dbbe588a302ad1158a4ea281ab796c1a27aff055a599aadc99f34af3573`. We locked the [compiler results](first.json) (`f3374e8473aa45c3851cd30e591c595c3d6d620def7ac133b220b778540f3309`) and both readers' predictions before opening it. The codes depend on source content. Use the final command above to check them together.
+
+| Edit | Release comparison | [Short reader](reader-short.json) flagged | [Full reader](reader-full.json) flagged |
+| --- | --- | ---: | ---: |
+| Six mistakes | Five changed, one calculation failed | 4 | 5 |
+| Five new policies | Three changed, two incompatible | 1 | 2 |
+| Four intended refactors | Two preserved, one incompatible, one unverified | 0 | 0 |
+| Original | No comparison | 0 | 0 |
+
+The one-file and recovery runs each failed only the calculation that can return zero pixels. All other programs were analyzed. That verdict says the report is available. It leaves the owner to judge the behavior.
+
+Both readers missed a definitive rejection on a missing record. The full reader also accepted all three changes to size, rounding and file format. A release comparison can show the difference without saying which policy is right. The full reader considered one refactor unclear, the short reader considered all four unclear. These are two agent readings with access to the other reports. They do not measure human review speed or accuracy.
+
+Two unchanged programs exposed limits in the verifier. Writing a pixel range with strict inequalities triggered interface incompatibility. Normalizing the final answer through an optional file defeated the helper comparison. Passing the 684 examples alone cannot certify either rewrite.

@@ -1,0 +1,105 @@
+module PocketCopy
+version 1
+
+type Pixels = Nat where self >= 1 && self <= 100000
+type Metadata { width: Pixels, height: Pixels, sideways: Bool, transparent: Bool }
+type Recipe { source: String, width: Pixels, height: Pixels, format: String }
+type Copy { file: String, recipe: Recipe }
+type Progress = Preparing | Saving | Checking | Unconfirmed | Ready(Copy) | Cancelled | Unavailable | Failed
+
+fn fit(edge: Pixels, longest: Pixels, limit: Pixels) -> Pixels {
+  if longest <= limit { edge }
+  else {
+    let scaled = edge * limit / longest
+    if scaled == 0 { 1 } else { scaled }
+  }
+}
+
+fn plan(photo: String, image: Metadata, compact: Bool) -> Recipe {
+  let limit = if compact { 640 } else { 1600 }
+  let width = if image.sideways { image.height } else { image.width }
+  let height = if image.sideways { image.width } else { image.height }
+  let longest = if width > height { width } else { height }
+  Recipe {
+    source: photo,
+    width: fit(width, longest, limit),
+    height: fit(height, longest, limit),
+    format: if image.transparent { "png" } else { "jpeg" }
+  }
+}
+
+fn ready(file: String, recipe: Recipe) -> Progress {
+  Ready(Copy { file: file, recipe: recipe })
+}
+
+external Album {
+  send readonly inspect(photo: String, timeout: Duration) -> Image(Metadata) | Missing | TimedOut
+  send save(request: String, recipe: Recipe, timeout: Duration) -> Saved(String) | Rejected | TimedOut | UncertainCrash
+  send readonly find(request: String, timeout: Duration) -> Found(String) | Rejected | Missing | TimedOut
+}
+
+event {
+  Cancel
+  CheckAgain
+}
+
+states v1 {
+  Reading
+  Rendering(Recipe)
+  LookingUp(Recipe)
+  Waiting(Recipe)
+  terminal Finished(Progress)
+}
+
+machine PocketCopy(request: String, photo: String, compact: Bool) uses Album {
+  init() => {
+    send Album.inspect(photo, timeout: 5s)
+    enter Reading
+  }
+
+  state Reading {
+    on Cancel => enter Finished(Cancelled)
+    ignore CheckAgain
+    on Album.inspect::{Missing | TimedOut} => enter Finished(Unavailable)
+    on Album.inspect::Image(image) => {
+      let recipe = plan(photo, image, compact)
+      send Album.save(request, recipe, timeout: 30s)
+      enter Rendering(recipe)
+    }
+  }
+
+  state Rendering(recipe) {
+    ignore Cancel
+    ignore CheckAgain
+    on Album.save::Saved(file) => enter Finished(ready(file, recipe))
+    on Album.save::Rejected => enter Finished(Failed)
+    on Album.save::{TimedOut | UncertainCrash} => {
+      send Album.find(request, timeout: 5s)
+      enter LookingUp(recipe)
+    }
+  }
+
+  state LookingUp(recipe) {
+    ignore Cancel
+    ignore CheckAgain
+    on Album.find::Found(file) => enter Finished(ready(file, recipe))
+    on Album.find::Rejected => enter Finished(Failed)
+    on Album.find::{Missing | TimedOut} => enter Waiting(recipe)
+  }
+
+  state Waiting(recipe) {
+    ignore Cancel
+    on CheckAgain => {
+      send Album.find(request, timeout: 5s)
+      enter LookingUp(recipe)
+    }
+  }
+}
+
+view v1 -> Progress {
+  Reading => Preparing
+  Rendering => Saving
+  LookingUp => Checking
+  Waiting => Unconfirmed
+  Finished(result) => result
+}

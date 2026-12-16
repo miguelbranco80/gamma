@@ -463,3 +463,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 394. [When two offers disagree](2026-12-16-price-before-time.md) how Gamma reads a tie rule and can tell when the second offer never arrives in its slot.
 395. [One missing restart was a decision](2026-12-16-missing-lookup.md) the same recorded transfer leads to a lookup on timeout and a terminal answer on restart.
 396. [The first lookup uses the right key](2026-12-16-second-key.md) a later poll asks about a depot and the caller waits despite a committed transfer.
+397. [A photo export with the answers sealed](2026-12-16-photo-before-key.md) six errors exposed by comparison, two refactors without proof, one missing record both readers misread.
