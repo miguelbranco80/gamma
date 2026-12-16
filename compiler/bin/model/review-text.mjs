@@ -13,6 +13,7 @@ import { printIssueCutoffs } from "./issue-text.mjs";
 import { printTimerPaths } from "./timer-paths.mjs";
 import { printRenewals } from "./timer-renewal.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
+import { printReplyWindows } from "./reply-window-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printTimeoutLoops } from "./timeout-loops.mjs";
@@ -647,6 +648,7 @@ export function printReview(r, out) {
     printExchanges(e.currentExchanges);
     printIssueCutoffs(e.currentCutoffs);
     printTimers(e.currentTimers);
+    printReplyWindows(e.replyWindows);
     printRenewals(e.currentRenewals);
     printTimerPaths(e.currentTimerPaths);
     printBoundaries(e.currentBoundaries,value);

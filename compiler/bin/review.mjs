@@ -14,6 +14,7 @@ import { timerAlignment } from "./model/timer-alignment.mjs";
 import { timerPaths } from "./model/timer-paths.mjs";
 import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
+import { replyWindows } from "./model/reply-windows.mjs";
 import { alignmentChanges, boundaryChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
@@ -115,6 +116,10 @@ async function inspect(name, file, observeWrite) {
       const boundaries = await timerBoundaries(compiler,file,timers,out && dir);
       if (boundaries) report.evidence[name + "Boundaries"] = boundaries;
       if (name==="current" && timers.timers?.length) {
+        if (report.files.length === 1) {
+          const windows = await replyWindows(compiler,file,timers,out && dir);
+          if (windows) report.evidence.replyWindows = windows;
+        }
         report.evidence.currentRenewals = await timerRenewal(compiler,file,facts.digest,out && dir);
         report.evidence.currentTimerPaths = await timerPaths(compiler,file,facts.digest,out && dir);
       }
@@ -256,6 +261,10 @@ async function review(files, recover) {
   }
   if ([e.currentBoundaries,e.previousBoundaries].some(x => x?.status === "disagreement")) {
     report.error = "The SQLite handler selected a state excluded by the clock comparison.";
+    return "failed";
+  }
+  if (e.replyWindows?.status === "disagreement") {
+    report.error = "The committed reply contradicted a source clock comparison.";
     return "failed";
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {

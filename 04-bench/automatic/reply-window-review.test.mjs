@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { brief } from "../../compiler/bin/model/brief.mjs";
+import { invoke } from "./bare.mjs";
+import { check, gamma, lanes } from "./reply-window-cases.mjs";
+
+test("one-file review shows the inclusive lane, the strict lane and the tie once", async t => {
+  const { dir,file } = await check(t,lanes);
+  const run = invoke(dir,gamma,["review",file,"--brief","--out","evidence"]);
+  assert.equal(run.status,0,run.stdout + run.stderr);
+  const report = JSON.parse(readFileSync(join(dir,"evidence/report.json")));
+  assert.equal(report.status,"analyzed");
+  assert.equal(brief(report,"evidence") + "\n",run.stdout);
+  const facts = report.evidence.replyWindows;
+  assert.equal(facts.proof.alignment,report.evidence.currentTimers.proof.digest);
+  assert.match(run.stdout,/Hall.judge.b::Score can fill an empty saved.second slot only before or at Medal’s due time/);
+  assert.match(run.stdout,/Hall.judge.a::Score can fill an empty saved.first slot only before Medal’s due time/);
+  assert.match(run.stdout,/Reversing Medal \/ Hall.judge.b::Score/);
+  assert.doesNotMatch(run.stdout,/Hall.judge.b::Score first/);
+  delete report.evidence.orders;
+  assert.match(brief(report),/At 83ms · Hall.judge.b::Score first → Second, Medal first → NoneWon/);
+  delete facts.rows[1].sample;
+  assert.doesNotMatch(brief(report),/empty saved.second/);
+  const full = invoke(dir,gamma,["review",file]);
+  assert.equal(full.status,0,full.stderr);
+  assert.match(full.stdout,/#2 reply first · 82ms → Second, 83ms → Second, 84ms → NoneWon/);
+  assert.match(full.stdout,/At 83ms · Hall.judge.b::Score first → Second, Medal first → NoneWon/);
+});

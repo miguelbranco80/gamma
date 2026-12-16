@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
+import { shortReplyWindows } from "./reply-window-text.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { same,wireKey } from "./load.mjs";
 
@@ -172,9 +173,13 @@ function unused(e,add) {
   add(r.reply+" · decisions and views "+read+"skip "+first(r.unused,4)+"."+(rules?" Separate reply rules apply.":""));
 }
 
-function ordering(e,add) {
+function highlightedOrder(e) {
   const orders = e.orders?.differences?.filter(x=>x.replayed && x.change) ?? [];
-  const order = orders.find(x=>x.kind==="reply-reply") ?? orders[0];
+  return orders.find(x=>x.kind==="reply-reply") ?? orders[0];
+}
+
+function ordering(e,add) {
+  const order = highlightedOrder(e);
   if (!order) return;
   const names = order.before.map(x=>x.event.kind);
   const head = when(order.atMs)+" · ";
@@ -222,6 +227,7 @@ function notable(e,r,add) {
     add("On fresh starts, each closed handle was already held when its request was queued. SQLite exercised every close site.");
   }
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
+  for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
   terminal(e,add);

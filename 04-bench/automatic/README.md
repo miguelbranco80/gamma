@@ -220,6 +220,21 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### Which reply wins at the alarm?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --brief --out "$out/print"
+z3 "$out/print/current/reply-windows.smt2"
+node --test 04-bench/automatic/reply-windows.test.mjs 04-bench/automatic/reply-window-review.test.mjs
+```
+
+A quote reaching an empty slot at exactly ten seconds is too late in the [original](../auto-holdout/dispatch/dispatch.gamma). One edit changes `<` to `<=` at Hill. Replaying the live reply first now shows “Booking Hill”. Replaying the alarm first shows “Unavailable”. A different edit puts Hill's offer in Pier's slot.
+
+[The source check](../../compiler/bin/model/reply-windows.mjs) uses a stored date already shown to match the active timer. It tests the date and selected literal offsets. On each side of the proposed boundary and at equality, one possible result must remain and the other must be excluded. The result can be a next tag, a Boolean initially false or a slot initially empty, conditional on the reply committing. Compare the solver output with `evidence.replyWindows.proof.expected` and its `alignment` digest with `evidence.currentTimers.proof.digest`.
+
+The [SQLite examples](../../compiler/bin/model/reply-window-run.mjs) require the same timer and live claim. The outcomes after both deliveries are observations on those inputs. A missing example, changed timer generation or rejecting guard prevents a witnessed rule. A contradiction fails review.
+
 ### Can a caller keep resetting a timer?
 
 When a handler returns to the same state with `enter` it starts a new timer. A `stay` preserves the old one. For the [pickup service](../auto-holdout/field/pickup/app.gamma), edit `p08` rearms `Elapsed` on a wrong scan. Two identical scans at 30,000 and 59,999 ms move the original 60,000 ms date to 90,000 and then 119,999. Pumping the worker at the original date leaves the service in `Offered`. Without those scans it reaches `Lapsed`. Every further reentry still has to beat the original saved deadline. The last attainable due date is 119,999 for this start.
