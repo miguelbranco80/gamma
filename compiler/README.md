@@ -320,7 +320,7 @@ The [assumptions and bounds](#assumptions-and-bounds) apply throughout. A local 
 
 ## Checking a contract
 
-Install a JDK (CI uses 21) and run `npm run tools:tlc` from the checkout with curl for [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). For offline installation, supply `TLC_ARCHIVE` pointing at the same release. To use another jar, set `TLC_JAR` to its absolute path. Run the following after building the compiler at the root.
+CI [builds a pinned revision](../scripts/README.md#tools) with Ant and JDK 21. For a local binary, install a JDK and run `npm run tools:tlc` from the checkout with curl for [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). For offline installation, supply `TLC_ARCHIVE` pointing at the same release. To use another jar, set `TLC_JAR` to its absolute path. Run the following after building the compiler at the root.
 
 ```bash
 npx gamma verify 04-bench/exp2-payout/payout.gamma --require Inv_paid_requires_approval

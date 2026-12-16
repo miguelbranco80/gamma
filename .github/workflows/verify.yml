@@ -21,11 +21,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install dependencies and check TLA+ tools v1.8.0
+      - name: Install dependencies and build TLC from a pinned upstream commit
         run: |
           npm ci
           rustc --version
-          npm run tools:tlc
+          npm run tools:tlc -- --source
       - name: Check the Lean 4.22.0 archive and install it locally
         run: npm run tools:lean
       - name: Check Gamma programs and independently replay their behavior

@@ -137,7 +137,7 @@ contract {
 }
 ```
 
-With Java 21 and curl, check both versions. The demo makes the edit in a temporary copy. If you [already have TLC](scripts/README.md#tools), skip the first command.
+With Java 21 and curl, check both versions. The demo makes the edit in a temporary copy. If you already have TLC, skip the first command. If the release checksum changes, use the [pinned source build](scripts/README.md#tools).
 
 ```sh
 npm run tools:tlc

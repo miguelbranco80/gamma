@@ -4,7 +4,7 @@ The [payout demo](04-bench/exp2-payout/intro/README.md) shows a state machine wi
 
 Build a parcel service, lose a reply, and make a change that compiles but breaks a promise. You need **Node 24 with npm**, **Rust with Cargo** and a macOS or Linux shell. Start at the root of a fresh Gamma checkout. Already have `gamma` on your PATH? Start with `gamma new my-desk`, `cd my-desk`, then `npm start`.
 
-The program and tests work without proof tools. To try the optional model check later, use Java 21 and run `npm run tools:tlc` once **in the Gamma checkout** before changing directories. It uses curl to fetch the same checksummed TLC jar as CI. If you already have a jar, set `TLC_JAR` to its absolute path instead.
+The program and tests work without proof tools. To try the optional model check later, use Java 21 and run `npm run tools:tlc` once **in the Gamma checkout** before changing directories. It uses curl to fetch a checksummed jar. If the release has changed, follow the [pinned source instructions](scripts/README.md#tools) used in CI. If you already have a jar, set `TLC_JAR` to its absolute path instead.
 
 ## Minutes 0–3 · Run one order
 
