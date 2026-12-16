@@ -51,6 +51,12 @@ Run `npm test`. Check that three tests ran. The first counts commands across a r
 
 ## Minutes 6–10 · Make a mistake
 
+Keep a copy of the working program for comparison.
+
+```sh
+cp main.gamma before.gamma
+```
+
 In `main.gamma` change `Missing => return "Unknown parcel"` to `Missing => resume parcel`. Keep the tests unchanged.
 
 ```sh
@@ -58,7 +64,20 @@ gamma check main.gamma
 npm test
 ```
 
-The static check passes. The task has an answer for every reply, and the types still fit. The second test fails because an unknown parcel can now reach the printer. If you have Java and TLC available, run `npm run verify` while the mistake is still present. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
+The static check passes. The task has an answer for every reply, and the types still fit. The second test fails because an unknown parcel can now reach the printer. With Java, TLC and Z3 on hand, [compare the two programs](compiler/README.md#reviewing-a-program) while the mistake is still present.
+
+```sh
+gamma review before.gamma main.gamma --brief
+```
+
+Expect `CHANGED` and a nonzero exit. The report gives you the input and the two visible answers.
+
+```text
+v1 changed from "Unknown parcel" to "Printing label".
+Replay · start → Desk.check::Missing at 0ms
+```
+
+The comparison uses just the two programs. The shop decides which answer it wants. Run `npm run verify` to check that choice with Java and TLC. [The policy](compiler/starter/main.policy) requires a successful check before a print command and at least one way to reach printing. The counterexample goes from initialization through `Desk.check::Missing` to `Printing`.
 
 **Restore the original line**, then run `npm test` again. The optional model check should now say `BOUNDED` and show `Reach_can_print (reached)`. The policy checks event order. [The outcome file](compiler/starter/main.outcomes.json) checks the request, commit and label through recovery. For another failing edit, try `Desk.lookup("other", timeout: 5s)` in place of the lookup. Expect `AuthorizedLookup`. Restore the original lookup before continuing. The `enforce` rule in the program separately checks the actual parcel and key when it runs.
 

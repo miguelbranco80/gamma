@@ -109,3 +109,17 @@ test("equal answers with different records and simultaneous replies have distinc
   sample.evidence.writeOutcomes.status="unverified";
   assert.doesNotMatch(brief(sample),/ReadLeft|Stopped/);
 });
+
+test("the search location need not be the expression that failed on that step",()=>{
+  const result={status:"failed",files:["old.gamma","new.gamma"],evidence:{
+    currentExpressions:{status:"failed",firstFailure:{from:"Second",event:"Lock",replayed:true,
+      target:{line:14,label:"let total"},message:"division by zero"}},
+    previousExecutions:{status:"failed",program:{ignoredEnforcements:1},
+      firstFailure:{trace:[{init:{}},{event:{kind:"Approve"}}],replayed:true,message:"outside integer range"}}
+  }};
+  const text=brief(result);
+  assert.match(text,/Candidate · SQLite with guards · Second on Lock · division by zero/);
+  assert.match(text,/Search started at line 14 · let total/);
+  assert.doesNotMatch(text,/let total failed/);
+  assert.match(text,/Previous · Replayed decision without executable guards · Approve · outside integer range/);
+});

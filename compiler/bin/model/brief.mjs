@@ -343,11 +343,21 @@ function issues(r,e,add) {
     const x = stop.final, event = last(stop.trace);
     add("Stuck in "+x.state+" after "+event.event+(event.ignored?" was ignored":"")+". No pending request, usable timer or handled input.");
   }
-  for (const [what,x] of [["Candidate",e.currentExpressions],["Previous",e.previousExpressions]]) {
-    const f = x?.firstFailure;
-    if (!f) continue;
-    add((r.files.length===2 ? what+" · " : "")+"line "+f.target.line+" · "+f.target.label+" failed on "+(f.event??"start")+".");
-    add(f.message);
+  for (const [name,label] of [["current","Candidate"],["previous","Previous"]]) {
+    const prefix = r.files.length===2 ? label+" · " : "";
+    const checked = e[name+"Expressions"]?.firstFailure;
+    if (checked) {
+      const at = checked.from ? checked.from+" on "+checked.event : "init";
+      add(prefix+"SQLite with guards · "+at+" · "+checked.message);
+      // Finding an input for one expression can expose an earlier error
+      // in the same step. The line is only the origin of the search.
+      add("Search started at line "+checked.target.line+" · "+checked.target.label+".");
+    }
+    const sampled = e[name+"Executions"], f = sampled?.firstFailure;
+    if (!f || !f.replayed || checked && checked.message===f.message) continue;
+    const event = last(f.trace)?.event?.kind??"init";
+    const guard = sampled.program?.ignoredEnforcements ? " without executable guards" : "";
+    add(prefix+"Replayed decision"+guard+" · "+event+" · "+f.message);
   }
   const c = e.currentContract;
   if (c && c.status!=="no-claims") {
@@ -356,9 +366,9 @@ function issues(r,e,add) {
     else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
     else add("Declared checks · "+c.status);
   }
-  for (const x of [e.currentExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {
+  for (const x of [e.currentExecutions,e.previousExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {
     if (!["unverified","failed","disagreement"].includes(x?.status)) continue;
-    const message = x.error ?? x.disagreement?.error ?? x.failure?.message;
+    const message = x.error ?? x.disagreement?.error ?? x.disagreement?.reason ?? x.failure?.message;
     if (message) add(message);
   }
 }
@@ -378,8 +388,15 @@ export function brief(r,out) {
     "Read the detailed report for the reason behind this verdict.");
   const limit = 8;
   const body = lines.slice(0,limit);
-  if (r.status!=="invalid" && r.status!=="preserved" && e.current)
-    body.push("Examples use simulated clocks and services. Check the results against your requirements.");
+  if (r.status==="preserved") {
+    const scope = e.currentExecutions?.program?.ignoredEnforcements
+      ? "Equal guards can still reject the same input." : "Equal programs can share a mistake.";
+    body.push(scope+" External policies and outcome files need separate checks.");
+  } else if (r.status!=="invalid" && e.current) {
+    const omitted = e.currentExecutions?.program?.ignoredEnforcements;
+    body.push(omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
+      "Examples use simulated clocks and services. Check the results against your requirements.");
+  }
   body.push((lines.length>limit ? (lines.length-limit)+" more highlights. " : "")+
     (out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions."));
   return [heading,...body.map(line=>"  "+line)].join("\n");

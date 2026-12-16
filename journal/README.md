@@ -474,3 +474,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 405. [The right ticket on the wrong order](2026-12-16-right-ticket-wrong-order.md) tests each receipt against two release builds and reopens a field question even after reaching the destination.
 406. [When the verdict stayed the same](2026-12-16-two-readings-of-the-photo-service.md) compares two generations of reports with the same photo inputs and four independent agent readings.
 407. [When does the same write reach the adapter again?](2026-12-16-a-second-call-before-the-cutoff.md) separates worker replacement, a retry that expires in the queue and one that reaches the adapter.
+408. [A line number can be just a search hint](2026-12-16-a-line-is-a-search-hint.md) fixes attribution in brief reports and introduces release comparison during the first exercise.

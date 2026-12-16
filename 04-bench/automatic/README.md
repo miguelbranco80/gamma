@@ -19,6 +19,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 ## Reading a review
 
+Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.
+
 For two files, read the comparison first. A line marked `source` can signal a lost proof. A line marked `model` is about modeled paths. An example under “Within the candidate alone” varies inputs or timing in **one** version. It can appear when comparing a file to itself. Run `gamma review` on that file alone to see the example, or inspect `--json`. With `--recover` the short report prioritizes repeated writes where a missing reply can prompt a read.
 
 After building the CLI with the [verification tools](../../scripts/README.md#tools), run from the root.

@@ -76,6 +76,11 @@ test("the documented edit passes static checks, fails the desk test and has a TL
   assert.notEqual(changed, source);
   writeFileSync(main, changed);
   execute(dir, "gamma", ["check", "main.gamma"]);
+  writeFileSync(join(dir,"before.gamma"), source);
+  const review = execute(dir, "gamma", ["review","before.gamma","main.gamma","--brief"], 1);
+  assert.match(review, /CHANGED/);
+  assert.match(review, /"Unknown parcel" to "Printing label"/);
+  assert.match(review, /start → Desk.check::Missing/);
   assert.match(execute(dir, "npm", ["test"], 1), /Unknown parcel/);
   const bad = verify(1);
   assert.equal(bad.status, "counterexample");

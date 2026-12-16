@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { declarationChanges, declared } from "../../compiler/bin/model/declared.mjs";
 import { stripped } from "./bare.mjs";
 
@@ -75,6 +76,7 @@ test("formatting and clause order are immaterial and ordinary verify still disco
   const c = r.evidence.currentContract;
   assert.equal(c.status, "bounded");
   assert.equal(c.outcomes, null);
+  assert.match(brief(r),/External policies and outcome files need separate checks/);
   assert.equal(c.items.length, 5);
   assert.equal(c.assumptions.length, 2);
   assert.deepEqual(c.claims.map(x => [x.name, x.status]), [["Live_finishing", "bounded"], ["Inv_only_once", "bounded"]]);

@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { stripped } from "./bare.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { printReview } from "../../compiler/bin/model/review-text.mjs";
 
 function render(report) {
@@ -146,6 +147,8 @@ test("a rare change of destination and an overflow in the same edit both need an
   assert.equal(f.name, "ArithmeticError");
   assert.equal(f.replayed, true);
   assert.ok(f.trace[0].init.cents > Number.MAX_SAFE_INTEGER / 2);
+  assert.match(brief(r),/Candidate · SQLite with guards · init/);
+  assert.match(brief(r),/Search started at line/);
 
   const bounded = intro.replace("where self > 0", "where self > 0 && self <= 1000000");
   const safe = trial(t, bounded, edit(bounded));
@@ -279,6 +282,7 @@ test("review stops on a reproducible decision failure even when the graph looks 
   assert.equal(e.current.status, "analyzed");
   assert.equal(r.status, "failed", r.error);
   assert.equal(e.currentExecutions.firstFailure.replayed, true);
+  assert.match(brief(r),/init · .*division by zero/);
   assert.match(run([]).stdout, /division by zero/);
 });
 
@@ -290,6 +294,7 @@ test("equal guards can reject creation even when the control graph admits a paym
   assert.match(text, /Automatic model sets aside 1 contract item including 1 executable rule/);
   assert.match(text, /Model samples omit executable guards/);
   assert.match(text, /Equal guards can reject/);
+  assert.match(brief(r),/Equal guards can still reject the same input/);
   const actual = run(["--recover"]);
   assert.equal(actual.status, 1);
   assert.match(actual.stdout, /Recovery tests cover the candidate only/);
