@@ -104,6 +104,18 @@ export async function compareCopies(dir, seed, pair, at, requested, bounds, gaps
   }
 }
 
+export function continueAfter(paths,j,branch,bounds,gaps) {
+  const { suffix, variants, actions } = branch;
+  const more = variants.map(alt => [...suffix.slice(0, -1), alt]);
+  // Try an alternative reply or equality substitution before races
+  // and ignored inputs spend the entire continuation allowance.
+  paths.splice(j + 1, 0, ...more.splice(0, 2));
+  paths.push(...more);
+  if (suffix.length < bounds.suffixDepth) {
+    for (const step of actions) paths.push([...suffix, step]);
+  } else if (actions.length) gaps.add("suffixDepth");
+}
+
 async function search(dir, pair, bounds, explored, gaps, states) {
   const [old] = pair;
   const initial = [...starts([old], bounds)];
@@ -156,16 +168,8 @@ async function search(dir, pair, bounds, explored, gaps, states) {
       explored.handled += Number(branch.handled);
       if (paths[j].at(-1).probe) explored.probes++;
       if (branch.change) return { ...branch.change, prefix };
-      const { suffix, variants, actions } = branch;
-      if (suffix.length === 1) extend(suffix[0]);
-      const more = variants.map(alt => [...suffix.slice(0, -1), alt]);
-      // Try an alternative reply or equality substitution before races
-      // and ignored inputs spend the entire continuation allowance.
-      paths.splice(j + 1, 0, ...more.splice(0, 2));
-      paths.push(...more);
-      if (suffix.length < bounds.suffixDepth) {
-        for (const step of actions) paths.push([...suffix, step]);
-      } else if (actions.length) gaps.add("suffixDepth");
+      if (branch.suffix.length === 1) extend(branch.suffix[0]);
+      continueAfter(paths,j,branch,bounds,gaps);
     }
   }
 }

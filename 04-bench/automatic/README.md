@@ -599,6 +599,14 @@ With Z3 installed, `node --test scripts/refine-migration.test.mjs` also checks [
 
 For a different edit the public view still says pending immediately after migration, but on settlement the filing ID can change. A second edit can divide by zero. The ordinary sample missed both. Each failed the saved field obligation at 12,345. A generated snapshot satisfying the old type need not be reachable. The [experiment](../../scripts/refine-migration.test.mjs) also starts an actual ticket at that number and independently checks the changed filing and rollback.
 
+### Can the old program create that record?
+
+The original typed example could combine an initial counter of zero with a saved value of 12,345. The application copies the initial counter, so that particular combination is impossible. The [search](../../compiler/bin/model/migration-targets.mjs) asks for *any* old decision path that stores a value violating the migration check. String literals keep their meanings even if the releases use different internal numbers. A missing assignment can admit an impossible candidate.
+
+The [replay](../../compiler/bin/model/migration-history.mjs) starts with an empty database and the old executable. It reopens two copies and compares immediate results and continuations on the same inputs. A second run uses new builds and a new database. A reproduced public difference or migration failure gives `CHANGED`. Reaching only a changed private field leaves `UNVERIFIED`. The original saved-field question remains separate. `refine --require-migration` still requires every valid record to work.
+
+Run `node --test scripts/refine-migration.test.mjs`. One case needs `File(12318)` because the old program adds 27 before storing. Only `Settle` followed by `Finish` reveals the changed answer. A timer case starts at 11,345 ms to reach 12,345 ms. Another needs a real pending read. An old reply guard that rejects the value prevents this history. The search covers up to four scalar obligations, 48 paths of nine decisions per question, twelve reached checkpoints and up to twelve continuations of three actions per checkpoint. It assumes a single instance, simulated time and ordinary single-request replies. A miss leaves reachability open.
+
 ### Which values would the next version reject?
 
 With Node 24, TLC, Z3 and a built compiler, run these from the repository root.

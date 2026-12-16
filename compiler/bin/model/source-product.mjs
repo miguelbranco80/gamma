@@ -6,6 +6,7 @@ import { and, or } from "./induction-logic.mjs";
 import { requireThat } from "./load.mjs";
 
 const old = term => term.replace(/\b([xt])(\d+)\b/g, (_, id, n) => id + "0" + n);
+export { old as priorTerm };
 const pair = (a,b) => a === null && b === null ? null : JSON.stringify([a,b]);
 const eq = (a,b) => "(= " + a + " " + b + ")";
 const neq = (a,b) => "(distinct " + a + " " + b + ")";
@@ -16,7 +17,7 @@ const side = obj => Object.fromEntries(Object.entries(obj).filter(([k]) => saved
 // Integers representing strings have meaning only in their source file.
 // Extend each list by all missing literals from the other, then translate
 // the old numbers into the new ones. All remaining atoms map to themselves.
-function atoms(a,b,limit) {
+export function atoms(a,b,limit) {
   const strings = [...new Set([...b,...a])];
   requireThat(strings.length <= limit, "Too many distinct string literals for paired search");
   const ordinals = [...new Set([...a,...b])].map(s => strings.indexOf(s));

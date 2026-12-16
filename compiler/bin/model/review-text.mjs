@@ -323,6 +323,22 @@ function compare(r, e) {
       console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
       console.log(" ", change.operation ?? "", change.path, value(change.before), "→", value(change.after));
     }
+    const m = e.migrationHistory;
+    if (m?.change) {
+      const { prefix,suffix,state,path,before,after } = m.change;
+      console.log("  Reproduced a change from an old SQLite job in",state.tag);
+      for (const part of [prefix,suffix]) {
+        if (part === suffix) console.log("    Reopen both copies");
+        for (const a of part) {
+          const input = a.init ?? a.event?.payload ?? a.replies;
+          console.log("   ",duration(a.atMs),a.event?.kind ?? (a.init ? "start" : "pump"),
+            input === undefined ? "" : value(input));
+        }
+      }
+      console.log("   ",path,value(before),"→",value(after));
+    } else if (m?.status === "private-only") {
+      console.log("  Reached a changed private value. No visible difference in the tested continuations.");
+    } else if (m) console.log("  No migration difference replayed on a real checkpoint.",m.error ?? "");
     if (e.proof?.migration) console.log("  Saved field correspondence", e.proof.migration.status);
   }
   printChanges(r);
@@ -341,7 +357,7 @@ function compare(r, e) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
   if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change) &&
-      e.validatorHistories?.status !== "changed") {
+      e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {
     if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");

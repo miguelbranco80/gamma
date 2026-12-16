@@ -7,6 +7,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFile
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { migrationHistory } from "../compiler/bin/model/migration-history.mjs";
 import { compile, hash } from "../compiler/bin/model/load.mjs";
 import { SqliteGammaStore } from "../runtime/src/index.ts";
 
@@ -348,8 +349,8 @@ test("a stored ID change and an arithmetic trap survive sampling but fail the sa
   for (const edit of [keep, hidden, trap]) {
     const candidate = upgrade(t, claims, move(edit));
     const pass = edit === keep;
-    const report = inspect(pass ? 0 : 2, "review", previous, candidate);
-    assert.equal(report.status, pass ? "preserved" : "unverified", report.error);
+    const report = inspect(pass ? 0 : 1, "review", previous, candidate);
+    assert.equal(report.status, pass ? "preserved" : "changed", report.error);
     const { proof } = report.evidence;
     assert.equal(report.evidence.upgrade.status, "sampled");
     assert.deepEqual(proof.proven, [fresh]);
@@ -360,6 +361,28 @@ test("a stored ID change and an arithmetic trap survive sampling but fail the sa
       assert.equal(item.example.replayed, true);
       assert.equal(item.example.reachability, "unknown");
       assert.equal(item.example.input.state.value.counter, 12345);
+      const requiredProof = inspect(2,"refine",previous,candidate,required);
+      assert.equal(requiredProof.migration.status,"unverified");
+      const history = report.evidence.migrationHistory;
+      assert.equal(history.status,"changed",history.error);
+      const ch = history.change;
+      assert.ok(ch.replayed);
+      assert.equal(ch.target.obligation,item.digest);
+      assert.equal(ch.prefix[0].init.counter,12345);
+      assert.deepEqual(ch.state.value,ch.prefix[0].init);
+      if (edit === hidden) {
+        assert.equal(ch.kind,"continuation");
+        assert.equal(ch.path,"views.v1");
+        assert.equal(ch.before,ch.prefix[0].init.filingId);
+        assert.equal(ch.after,"other");
+        assert.notEqual(ch.before,ch.after);
+        assert.deepEqual(ch.suffix,[{atMs:0,event:{kind:"Settle"}}]);
+      } else {
+        assert.equal(ch.kind,"migration");
+        assert.equal(ch.path,"execution");
+        assert.deepEqual(ch.suffix,[]);
+        assert.equal(ch.after.error,"ArithmeticError");
+      }
       if (edit === hidden) {
         assert.equal(item.example.change.path, "value.filingId");
         assert.equal(item.example.change.after, "other");
@@ -467,5 +490,118 @@ test("no scalar proof for an empty old domain or a missing solver", t => {
     assert.equal(proof.migration.status, "unverified");
     assert.match(proof.migration.reason, /z3/);
     assert.deepEqual(proof.proven, [fresh]);
+  }
+});
+
+test("an unreachable old value and a private difference cannot supply a public verdict",solver,async t => {
+  for (const [source,expected] of [
+    [claims.replace("counter: counter","counter: 0"),"unreplayed"],
+    [claims.replace("enter Done(s.filing_id)",'enter Done("done")'),"private-only"],
+  ]) {
+    const files = [file(t,source),upgrade(t,source,move(hidden))];
+    const r = inspect(2,"review",...files);
+    assert.equal(r.status,"unverified");
+    const { migrationHistory:h,proof } = r.evidence;
+    assert.equal(proof.migration.obligations[0].example.reachability,"unknown");
+    assert.equal(h.status,expected,h.error);
+    assert.equal(h.change,undefined);
+    if (expected === "private-only") {
+      assert.equal(h.privateExample.state.value.counter,12345);
+      assert.equal(h.privateExample.migration.path,"state.value.filingId");
+      assert.ok(h.explored.continuations > 0);
+    } else {
+      assert.equal(h.explored.checkpoints,0);
+      assert.equal(h.questions[0].explored.satisfiable,0);
+    }
+    proof.migration.obligations[0].digest = "stale";
+    const stale = await migrationHistory(gamma,files,r.evidence);
+    assert.equal(stale.status,"unverified");
+    assert.match(stale.error,/Mismatched/);
+    assert.equal(stale.change,undefined);
+  }
+});
+
+const added = `module Filing
+version 1
+event { File(Int) Settle Finish }
+states v1 { New Saved { counter: Int, filing_id: String } Decided(String) terminal Done(String) }
+machine Filing(filing_id:String) {
+  init() => enter New
+  state New {
+    ignore Settle, Finish
+    on File(n) => enter Saved { counter: n + 27, filing_id: filing_id }
+  }
+  state Saved(s) {
+    ignore File, Finish
+    on Settle => enter Decided(s.filing_id)
+  }
+  state Decided(id) {
+    ignore File, Settle
+    on Finish => enter Done(id)
+  }
+}
+view v1 -> String { New => "new" Saved(s) => "pending" Decided(id) => "pending" Done(id) => id }`;
+const fileArm = update => "New => New Saved(s) => Saved(s with { " + update + " }) " +
+  "Decided(id) => Decided(id) Done(id) => Done(id)";
+
+test("solve through a caller calculation and two post-upgrade steps, with different string tables",solver,async t => {
+  const update = 'filing_id: if s.counter == 12345 && s.filing_id == "north" { "south" } else { s.filing_id }';
+  const source = added.replace("filing_id: filing_id }",'filing_id: if filing_id == "south" { "another" } else { filing_id } }');
+  const files = [file(t,source),upgrade(t,source,fileArm(update))];
+  const r = inspect(1,"review",...files);
+  const { migrationHistory:h,upgrade:a } = r.evidence;
+  assert.equal(a.status,"sampled");
+  assert.equal(h.status,"changed",h.error);
+  const { prefix,suffix,path,before,after } = h.change;
+  assert.deepEqual(prefix,[{init:{filingId:"north"},atMs:0},{atMs:0,event:{kind:"File",payload:12318}}]);
+  assert.deepEqual(suffix.map(x => x.event.kind),["Settle","Finish"]);
+  assert.deepEqual([path,before,after],["views.v1","north","south"]);
+  const display = spawnSync(gamma,["review",...files],{encoding:"utf8",timeout:60000});
+  assert.equal(display.status,1,display.stdout);
+  assert.match(display.stdout,/old SQLite job in Saved[\s\S]*File 12318[\s\S]*Reopen[\s\S]*Settle[\s\S]*Finish[\s\S]*"north" → "south"/);
+});
+
+test("old clocks and replies must pass the runner, including its original guard",solver,t => {
+  const data = "enter Saved(Entry { counter: n, filing_id: filing_id, active: true })";
+  const wait = claims.replace("machine Claims(counter: Count, filing_id: String, active: Bool) {","machine Claims(filing_id:String) uses Svc {")
+    .replace("event { Settle }","event { Settle }\nexternal Svc { send readonly load(timeout:Duration) -> Ready(Count) | TimedOut }")
+    .replace("states v1 { Saved","states v1 { New Saved")
+    .replace(/  init\(\) => .+/,`  init() => { send Svc.load(timeout: 1s) enter New }
+  state New {
+    ignore Settle
+    on Svc.load::Ready(n) => ${data}
+    on Svc.load::TimedOut => enter Done("timeout")
+  }`)
+    .replace('Saved(s) => "Pending"', 'New => "New" Saved(s) => "Pending"');
+  const clock = claims.replace("counter: Count, filing_id: String, active: Bool)","filing_id:String)")
+    .replace("states v1 { Saved","states v1 { New Saved")
+    .replace(/  init\(\) => .+/,`  init() => enter New
+  state New after 1s => Wake {
+    ignore Settle
+    on Wake => ${data.replace("counter: n","counter: now")}
+  }`)
+    .replace('Saved(s) => "Pending"', 'New => "New" Saved(s) => "Pending"');
+  for (const [kind,source] of [["reply",wait],["time",clock],
+    ["guard",wait+"\ncontract { enforce earlier on Svc.load::Ready(n) => n != 12345 }"]]) {
+    const pair = [file(t,source),upgrade(t,source,"New => New " + move(hidden))];
+    const r = inspect(kind === "guard" ? 2 : 1,"review",...pair);
+    const h = r.evidence.migrationHistory;
+    if (kind === "guard") {
+      assert.equal(r.status,"unverified");
+      assert.equal(h.status,"unreplayed",h.error);
+      assert.equal(h.change,undefined);
+      assert.ok(h.gaps.includes("Old execution rejected a proposed input"));
+      continue;
+    }
+    assert.equal(h.status,"changed",h.error);
+    const { prefix,state,suffix } = h.change;
+    assert.equal(state.value.counter,12345);
+    assert.equal(suffix[0].event.kind,"Settle");
+    assert.equal(prefix.length,2);
+    if (kind === "time") {
+      assert.deepEqual(prefix.map(p => p.atMs),[11345,12345]);
+      assert.deepEqual(prefix[1].replies,[]);
+    } else assert.deepEqual(prefix[1].replies,[{tag:"Ready",value:12345}]);
+    assert.equal(prefix[1].pump,true);
   }
 });

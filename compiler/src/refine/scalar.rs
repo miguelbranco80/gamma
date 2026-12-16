@@ -443,6 +443,22 @@ impl Query {
             and(&equal),
             and(&self.inputs)
         );
+        // Search can ask the same question about the values an earlier
+        // decision actually saves. Keep structured terms separate from the
+        // proof script. Only an independently replayed history is evidence.
+        let prefix = if matches!(subject, Subject::Migration(_)) {
+            let failure = format!(
+                "(and {} (not (and {} {})))",
+                and(&self.inputs), and(&safe), and(&equal)
+            );
+            format!(
+                r#","search":{{"definitions":{},"failure":{}}}"#,
+                json::string(&self.lines),
+                json::string(&failure)
+            )
+        } else {
+            String::new()
+        };
         let (kind, label) = match subject {
             Subject::Initial => (r#""kind":"initial""#, "init"),
             Subject::Helper(name) => (r#""kind":"helper""#, name),
@@ -451,7 +467,7 @@ impl Query {
             Subject::Reaction { label, reverse: true } => (r#""kind":"reaction","reference":"after""#, label),
         };
         Ok(format!(
-            r#"{{{kind},"label":{},"variables":[{}],"strings":[{}],"smt":{}}}"#,
+            r#"{{{kind},"label":{},"variables":[{}],"strings":[{}],"smt":{}{prefix}}}"#,
             json::string(label),
             self.variables.join(","),
             json::strings(&self.strings),

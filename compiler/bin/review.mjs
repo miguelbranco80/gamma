@@ -27,6 +27,7 @@ import { repeatedCallers } from "./model/repeated-caller.mjs";
 import { regressions } from "./model/regressions.mjs";
 import { releaseWitnesses } from "./model/release-witness.mjs";
 import { upgrade } from "./model/upgrade.mjs";
+import { migrationHistory } from "./model/migration-history.mjs";
 import { retainedValues } from "./model/validator-history.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { printReview } from "./model/review-text.mjs";
@@ -166,6 +167,8 @@ async function review(files, recover) {
     const [from, to] = e.compatibility.versions;
     if (e.compatibility.status === "compatible" && from !== to) {
       e.upgrade = await upgrade(compiler, files);
+      const history = await migrationHistory(compiler,files,e);
+      if (history) e.migrationHistory = history;
     }
   }
   if (recover) {
@@ -206,7 +209,7 @@ async function review(files, recover) {
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
   if (e.compatibility?.status === "incompatible") return "incompatible";
-  if (e.validatorHistories?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  if (e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified") return "unverified";
   if ((e.currentContract && !["bounded", "no-claims"].includes(e.currentContract.status)) ||
