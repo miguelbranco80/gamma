@@ -1,0 +1,120 @@
+// Exercise proof rules on smaller programs unrelated to the field examples.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { createRunner, SqliteGammaStore } from "../../runtime/src/index.ts";
+
+const gamma = resolve(import.meta.dirname, "../../compiler/target/release/gamma");
+
+function program(t, source) {
+  const dir = mkdtempSync(join(tmpdir(), "gamma-cases-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "sample.gamma");
+  writeFileSync(path, source);
+  const p = spawnSync(gamma, ["check", path], { encoding: "utf8" });
+  assert.equal(p.status, 0, p.stdout + p.stderr);
+  return path;
+}
+
+function compare(expected, before, after) {
+  const p = spawnSync(gamma, ["refine", before, after, "--json"], { encoding: "utf8", timeout: 20_000 });
+  assert.ifError(p.error);
+  assert.equal(p.status, expected === "proved" ? 0 : 2, p.stdout + p.stderr);
+  const result = JSON.parse(p.stdout);
+  assert.equal(result.status, expected, p.stdout);
+  assert.deepEqual(result.proven, expected === "proved" ? ["freshDecisionEquivalence"] : []);
+  return result;
+}
+
+test("splitting disjoint handlers keeps every case body and timer transition", t => {
+  const base = `module Sample
+version 1
+event { Reload Stop }
+external Search { send readonly find(timeout: Duration) -> Hit | Miss | TimedOut }
+states v1 { Active terminal Found terminal Stopped }
+machine Sample() uses Search {
+  init() => { send Search.find(timeout: 3s) enter Active }
+  state Active after 4s => Expire {
+    on Expire => enter Stopped
+    on Stop => enter Stopped
+    on Reload => enter Active
+    on Search.find::Hit => enter Found
+    on Search.find::{Miss | TimedOut} => enter Stopped
+  }
+}`;
+  const split = base.replace("on Search.find::{Miss | TimedOut}",
+    "on Search.find::TimedOut => enter Stopped\n    on Search.find::Miss");
+  const a = program(t, base), b = program(t, split);
+  const proof = compare("proved", a, b);
+  assert.ok(proof.normalizations.includes("the grouping or order of disjoint handlers"));
+  assert.equal(proof.commonDigest, compare("proved", b, a).commonDigest);
+  compare("unverified", a, program(t, split.replace("Miss => enter Stopped", "Miss => enter Found")));
+  compare("unverified", a, program(t, split.replace("Reload => enter Active", "Reload => stay Active")));
+});
+
+const queue = `module Sample
+version 1
+type Item { shelf: String, book: String }
+type Pending { item: Item, reader: Option<String> }
+event { Pick(String) Lend(String) }
+external Log { emit moved(item: Item) }
+states v1 { Waiting(Pending) terminal Sent(Item) }
+machine Sample(first: Item, second: Item) uses Log {
+  init() => enter Waiting(Pending { item: first, reader: None })
+  state Waiting(p) {
+    on Pick(id) => {
+      match p.reader {
+        None => stay Waiting(p with { reader: Some(id) })
+        Some(previous) => stay Waiting(p)
+      }
+    }
+    on Lend(book) => {
+      if book != p.item.book { stay Waiting(p) }
+      else { emit Log.moved(p.item) enter Sent(p.item) }
+    }
+  }
+}`;
+
+async function lend(file) {
+  const { bindings: { sampleMachine } } = await compile(gamma, file);
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => 0 });
+  const runner = createRunner(sampleMachine, store, { execEmit() {}, execSend: assert.fail });
+  try {
+    runner.create("a", { first: { book: "A", shelf: "A1" }, second: { book: "A", shelf: "A2" } });
+    runner.dispatch("a", { kind: "Pick", payload: "student" });
+    const interim = runner.getState("a").state;
+    runner.dispatch("a", { kind: "Lend", payload: "A" });
+    return { interim, final: runner.getState("a").state };
+  } finally { store.close(); }
+}
+
+test("an alias saved and emitted after a reversed test uses the original record", async t => {
+  const changed = queue.replace(
+    "if book != p.item.book { stay Waiting(p) }\n      else { emit Log.moved(p.item) enter Sent(p.item) }",
+    "if book == p.item.book { let copy = p.item emit Log.moved(copy) enter Sent(copy) } else { stay Waiting(p) }");
+  const a = program(t, queue), b = program(t, changed);
+  const proof = compare("proved", a, b);
+  assert.ok(proof.normalizations.includes("an inverted equality branch"));
+  assert.equal(proof.commonDigest, compare("proved", b, a).commonDigest);
+  const expected = await lend(a);
+  assert.deepEqual(await lend(b), expected);
+  assert.equal(expected.final.value.shelf, "A1");
+  const rebound = program(t, changed.replace("emit Log.moved(copy)", "emit Log.moved(copy) let copy = second"));
+  compare("unverified", a, rebound);
+  assert.equal((await lend(rebound)).final.value.shelf, "A2");
+  compare("unverified", a, program(t, changed.replace("emit Log.moved(copy)", "emit Log.moved(second)")));
+});
+
+test("an update in a match copies every untouched field", async t => {
+  const explicit = queue.replace("p with", "Pending").replace("reader: Some(id)", "item: p.item, reader: Some(id)");
+  const a = program(t, queue), b = program(t, explicit);
+  assert.ok(compare("proved", a, b).normalizations.includes("a record update with unchanged fields copied"));
+  assert.deepEqual(await lend(a), await lend(b));
+  const wrong = program(t, explicit.replace("item: p.item", "item: second"));
+  compare("unverified", a, wrong);
+  assert.equal((await lend(wrong)).interim.value.item.shelf, "A2");
+});

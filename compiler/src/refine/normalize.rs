@@ -14,8 +14,17 @@ pub(super) struct Common {
 
 pub(super) fn common(a: &Program, b: &Program) -> Option<Common> {
     let mut rules = BTreeSet::new();
-    let left = Pass::run(a, b, &mut rules)?;
-    let right = Pass::run(b, a, &mut rules)?;
+    let mut left = Pass::run(a, b, &mut rules)?;
+    let mut right = Pass::run(b, a, &mut rules)?;
+    // Ignore versus explicit inert stay is resolved before comparing the
+    // remaining dispatch lists. Report grouping only if still relevant.
+    let before = &mut left.machine.as_mut()?.handlers;
+    let after = &mut right.machine.as_mut()?.handlers;
+    for (s, t) in before.iter_mut().zip(after) {
+        if s.state_tag == t.state_tag && different_dispatch(s, t) && split_cases(s) && split_cases(t) {
+            rules.insert("the grouping or order of disjoint handlers");
+        }
+    }
     if rules.is_empty() {
         return None;
     }
@@ -37,7 +46,7 @@ pub(super) fn common(a: &Program, b: &Program) -> Option<Common> {
 #[derive(Clone, Copy)]
 enum Shape<'a> {
     Scalar(&'static str),
-    Fields(&'a [FieldDecl]),
+    Fields(&'a [FieldDecl], Option<&'a str>),
     Unknown,
 }
 
@@ -72,7 +81,16 @@ impl<'a> Pass<'a, '_> {
                 let (TypeDecl::Record { name, .. } | TypeDecl::Alias { name, .. } | TypeDecl::Enum { name, .. }) = t;
                 name == &ty.name
             }) {
-                Some(TypeDecl::Record { fields, .. }) => return Shape::Fields(fields),
+                Some(TypeDecl::Record {
+                    fields,
+                    name,
+                    is_sealed,
+                    is_linear,
+                    ..
+                }) => {
+                    let ordinary = !is_sealed && !is_linear;
+                    return Shape::Fields(fields, ordinary.then_some(name));
+                }
                 Some(TypeDecl::Alias { base, .. }) => ty = base,
                 _ => break,
             }
@@ -82,7 +100,7 @@ impl<'a> Pass<'a, '_> {
 
     fn payload(&self, payload: &'a VariantPayload) -> Shape<'a> {
         match payload {
-            VariantPayload::Fields(fs) => Shape::Fields(fs),
+            VariantPayload::Fields(fs) => Shape::Fields(fs, None),
             VariantPayload::Single(t) => self.ty(t),
             VariantPayload::Unit => Shape::Unknown,
         }
@@ -110,7 +128,7 @@ impl<'a> Pass<'a, '_> {
         match e {
             Expr::Ident { name, .. } => env.get(name).copied().unwrap_or(Shape::Unknown),
             Expr::Field { base, field, .. } => {
-                if let Shape::Fields(fs) = self.read(env, base) {
+                if let Shape::Fields(fs, _) = self.read(env, base) {
                     if let Some(f) = fs.iter().find(|f| f.name == *field) {
                         return self.ty(&f.ty);
                     }
@@ -129,6 +147,41 @@ impl<'a> Pass<'a, '_> {
             return false;
         };
         a == b && (matches!(op, "==" | "!=") || (a == "Int" && matches!(op, "<" | ">" | "<=" | ">=")))
+    }
+
+    // Exact validated records have no extra keys. Copy only projections of
+    // a validated read. Keep update expressions once and in source order,
+    // even if an expression might fail. Gamma record values compare by key.
+    fn expanded_update(&self, env: &Env<'a>, value: &Expr) -> Option<Expr> {
+        let Expr::RecordWith { base, updates, line } = value else {
+            return None;
+        };
+        let Shape::Fields(decl, Some(name)) = self.read(env, base) else {
+            return None;
+        };
+        let mut keys = BTreeSet::new();
+        let mut fields = vec![];
+        let mut pending = updates.iter().peekable();
+        for f in decl {
+            if !keys.insert(crate::codegen_ts::to_camel(&f.name)) {
+                return None;
+            }
+            if pending.peek().is_some_and(|(k, _)| *k == f.name) {
+                fields.push(pending.next()?.clone());
+            } else {
+                let field = Expr::Field {
+                    base: base.clone(),
+                    field: f.name.clone(),
+                    line: *line,
+                };
+                fields.push((f.name.clone(), field));
+            }
+        }
+        pending.next().is_none().then(|| Expr::RecordLit {
+            type_name: name.into(),
+            fields,
+            line: *line,
+        })
     }
 
     // The helper's input and result validators must both be total on the
@@ -213,7 +266,11 @@ impl<'a> Pass<'a, '_> {
                     let fresh = env.insert(name.clone(), shape).is_none();
                     // Task lowering inserts frame loads before every resume
                     // and may need them again to construct the next frame.
-                    if !self.task && fresh && annotation.is_none() && matches!(shape, Shape::Scalar(_)) {
+                    if !self.task
+                        && fresh
+                        && annotation.is_none()
+                        && matches!(shape, Shape::Scalar(_) | Shape::Fields(_, Some(_)))
+                    {
                         aliases.push(index);
                     }
                 }
@@ -235,7 +292,7 @@ impl<'a> Pass<'a, '_> {
             let Stmt::Let { name, value, .. } = &before[i] else {
                 unreachable!()
             };
-            if adjacent(name, value, rest.first_mut(), &mut block.tail) {
+            if adjacent(name, value, rest, &mut block.tail) {
                 block.stmts.remove(i);
                 self.rules.insert("a local alias");
             }
@@ -248,6 +305,15 @@ impl<'a> Pass<'a, '_> {
                 ..
             } => {
                 self.expr(&env, cond);
+                if let Expr::BinOp { op, .. } = cond {
+                    if op == "!=" {
+                        // Same two operand evaluations and same call to
+                        // sameValue, only the selected branch is inverted.
+                        *op = "==".into();
+                        std::mem::swap(then_block, else_block);
+                        self.rules.insert("an inverted equality branch");
+                    }
+                }
                 self.block(env.clone(), then_block);
                 self.block(env, else_block);
                 if let Expr::BoolLit(t, _) = cond {
@@ -259,7 +325,13 @@ impl<'a> Pass<'a, '_> {
                 }
             }
             Transition::Enter { payload, .. } | Transition::Stay { payload, .. } => match payload {
-                TransitionPayload::Expr(e) => self.expr(&env, e),
+                TransitionPayload::Expr(e) => {
+                    self.expr(&env, e);
+                    if let Some(expanded) = self.expanded_update(&env, e) {
+                        **e = expanded;
+                        self.rules.insert("a record update with unchanged fields copied");
+                    }
+                }
                 TransitionPayload::Fields(fs) => {
                     for (_, v) in fs {
                         self.expr(&env, v);
@@ -267,7 +339,15 @@ impl<'a> Pass<'a, '_> {
                 }
                 _ => {}
             },
-            Transition::Match { .. } => {}
+            Transition::Match { arms, .. } => {
+                for arm in arms {
+                    let mut nested = env.clone();
+                    if let Some(b) = &arm.binding {
+                        nested.insert(b.clone(), Shape::Unknown);
+                    }
+                    self.block(nested, &mut arm.block);
+                }
+            }
         }
     }
 
@@ -342,6 +422,57 @@ impl<'a> Pass<'a, '_> {
     }
 }
 
+fn different_dispatch(a: &StateBlock, b: &StateBlock) -> bool {
+    a.ons.len() != b.ons.len()
+        || a.ons.iter().zip(&b.ons).any(|(x, y)| {
+            x.patterns
+                .iter()
+                .map(|p| &p.event_key)
+                .ne(y.patterns.iter().map(|p| &p.event_key))
+        })
+}
+
+// Dispatch is a switch on exactly one event key. Each handler returns.
+// Keep every body, including its keyed close checks for the selected event.
+// Do not split a shared payload binding or change priority between cases.
+fn split_cases(state: &mut StateBlock) -> bool {
+    let mut keys = BTreeSet::new();
+    let unique = state
+        .defers
+        .iter()
+        .chain(&state.ignores)
+        .all(|(key, _)| keys.insert(key));
+    if !unique
+        || state.ons.iter().any(|on| {
+            on.patterns.is_empty()
+                || on.patterns.len() > 64
+                || on
+                    .patterns
+                    .iter()
+                    .any(|pat| !keys.insert(&pat.event_key) || (on.patterns.len() > 1 && pat.binding.is_some()))
+        })
+    {
+        return false;
+    }
+    let mut cases = vec![];
+    for on in std::mem::take(&mut state.ons) {
+        if on.patterns.len() == 1 {
+            cases.push(on);
+            continue;
+        }
+        for pattern in on.patterns {
+            cases.push(OnHandler {
+                patterns: vec![pattern],
+                body: on.body.clone(),
+                line: on.line,
+            });
+        }
+    }
+    cases.sort_by(|a, b| a.patterns[0].event_key.cmp(&b.patterns[0].event_key));
+    state.ons = cases;
+    true
+}
+
 fn path(e: &Expr) -> Option<String> {
     match e {
         Expr::Ident { name, .. } => Some(name.clone()),
@@ -350,9 +481,9 @@ fn path(e: &Expr) -> Option<String> {
     }
 }
 
-// Only a direct, immediately following use, with no intervening binder.
-// The new name was fresh, so any remaining use of it fails rechecking.
-fn adjacent(name: &str, value: &Expr, next: Option<&mut Stmt>, tail: &mut Transition) -> bool {
+// Replace direct reads only, stopping at any binder. All copies are
+// total reads. The fresh name must disappear completely on rechecking.
+fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) -> bool {
     let replace = |expr: &mut Expr| {
         if matches!(expr, Expr::Ident { name: use_name, .. } if use_name == name) {
             *expr = value.clone();
@@ -361,21 +492,31 @@ fn adjacent(name: &str, value: &Expr, next: Option<&mut Stmt>, tail: &mut Transi
             false
         }
     };
-    match next {
-        Some(Stmt::Send { args, .. } | Stmt::Emit { args, .. }) => args.iter_mut().any(|(_, v)| replace(v)),
-        Some(_) => false,
-        None => match tail {
-            Transition::If { cond, .. } => replace(cond),
-            Transition::Enter {
-                payload: TransitionPayload::Expr(e),
-                ..
-            }
-            | Transition::Stay {
-                payload: TransitionPayload::Expr(e),
-                ..
-            } => replace(e),
-            _ => false,
-        },
+    let mut used = false;
+    for step in rest {
+        let (args, stop) = match step {
+            Stmt::Send { args, bind, .. } => (args, bind.is_some()),
+            Stmt::Emit { args, .. } => (args, false),
+            _ => return used,
+        };
+        for (_, v) in args {
+            used |= replace(v);
+        }
+        if stop {
+            return used;
+        }
+    }
+    used | match tail {
+        Transition::If { cond, .. } => replace(cond),
+        Transition::Enter {
+            payload: TransitionPayload::Expr(e),
+            ..
+        }
+        | Transition::Stay {
+            payload: TransitionPayload::Expr(e),
+            ..
+        } => replace(e),
+        _ => false,
     }
 }
 
