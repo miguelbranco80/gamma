@@ -470,3 +470,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 401. [When one pixel makes the difference](2026-12-16-how-to-round.md) a complete rule for two scaled numbers includes the cap, swapped axes, rounding and the lower bound.
 402. [Equal pixel ranges can print different errors](2026-12-16-closed-pixel-range.md) proof of the fourth refactor exposed a missing check on a refined timeout.
 403. [Can the owner still ask again?](2026-12-16-after-a-negative-read.md) compares final rejection with a live path to a later answer after a timeout or worker replacement.
+404. [When does the requested label change?](2026-12-16-when-does-the-label-change.md) recovers the reason for a different format and checks each input separately.

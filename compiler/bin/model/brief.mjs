@@ -3,6 +3,7 @@
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
+import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
@@ -250,6 +251,7 @@ function notable(e,r,add) {
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of afterReadShort(e.afterRead)) add(line);
   for (const line of scaleShort(e.scaling)) add(line);
+  for (const line of textChoiceShort(e.textChoices)) add(line);
   for (const line of shortRequestLimits(e.currentInduction)) add(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of shortRequestDates(e.requestDates)) add(line);

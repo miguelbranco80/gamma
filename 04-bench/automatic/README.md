@@ -251,6 +251,14 @@ Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/
 
 Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
 
+### What decides the label on a request?
+
+A short report might say `"png" if transparent or both height and width ≤ 256, else "jpeg"`. The full report also gives examples with one input changed. See the [photo service](../auto-holdout/pocket/README.md#when-does-the-app-request-png).
+
+A single unconditional request in a single handler route can choose between two literal strings. Review looks for a Boolean input, a common upper bound on one or two integers, or either condition. It tests candidate explanations against the translated expression across primitive input and state domains. Both sides must be possible, the rule unique within this search and the search for an exception unsatisfiable. Review also needs SQLite examples with active guards that isolate each listed input. A correlation, unsupported expression or exhausted budget can leave a field open.
+
+This checks one field on commit. It says nothing about which format a user prefers or whether every request succeeds. Inspect `evidence.textChoices` and `current/text-choice-*.smt2` in the output directory. Run `node --test 04-bench/automatic/text-choice.test.mjs` for independent examples including a third label, one exceptional reading and an altered queue entry.
+
 ### How much does each number shrink?
 
 ```sh

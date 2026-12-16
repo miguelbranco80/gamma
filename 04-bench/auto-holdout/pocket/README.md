@@ -89,3 +89,22 @@ node 04-bench/automatic/receipt-equations.mjs --alternatives "$out/reviews"
 In the original, `Missing` and `TimedOut` both lead to `Unconfirmed`. The owner can still tap `CheckAgain`. If the album then reports `Found`, the owner sees `Ready`. In `8495ff`, `Missing` goes straight to `Failed`, a final answer. Both original readers missed this. A separate edit sends `Album.save` again when the worker restarts. A repeated request might be safe under an album guarantee. The goal here is to let the owner see the request.
 
 [Replaying the alternatives](../../automatic/after-read.test.mjs) after disclosure reached all 16 versions in 102 histories. Fifty replaced the worker and 60 tried a later answer to the same lookup. The runtime opens SQLite again and recovers the existing claim. This particular test uses a simulated service and a new worker in one process. The independent oracle also tests process death.
+
+## When does the app request PNG?
+
+```sh
+compiler/bin/gamma review "$out/reviews/single"/4ac9*/app.gamma --out "$out/icon"
+z3 "$out/icon/current/text-choice-0.smt2"
+node --test 04-bench/automatic/text-choice.test.mjs
+```
+
+The original chooses PNG when the photo is transparent. The icon edit adds a second reason. The reports can now show these four actual queued requests.
+
+| Height | Width | Transparent | Format |
+| ---: | ---: | :--- | :--- |
+| 256 | 256 | No | PNG |
+| 257 | 256 | No | JPEG |
+| 256 | 257 | No | JPEG |
+| 257 | 256 | Yes | PNG |
+
+The [field check](../../automatic/README.md#what-decides-the-label-on-a-request) gave `sat`, `sat`, `unsat`. Either output is possible. There is no exception to the displayed rule in the translated expression. Across all 16 versions it recovered 15 flag choices and one compound choice with 34 SQLite runs. One of those programs separately fails on a size calculation. A result about format on commit leaves that failure intact.
