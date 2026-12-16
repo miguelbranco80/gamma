@@ -1,6 +1,6 @@
 // Small deterministic data sets from executable wire types. Examples are
 // *candidates*, not an enumeration of a type or a solver for predicates.
-import { defineValues, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { ArithmeticError, defineValues, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
 
 export function distinct(values) {
   const seen = new Set();
@@ -112,8 +112,16 @@ export function examples(program, root, limit, references = []) {
       }
       default: throw new Error("Unsupported input shape " + kind);
     }
-    return distinct([...(named.get(field) ?? []), ...values])
-      .filter(v => accepts(() => check(type, v, field)));
+    return distinct([...(named.get(field) ?? []), ...values]).filter(v => {
+      try { return accepts(() => check(type, v, field)); }
+      catch (e) {
+        // A history search may record a rejected suggestion and try others.
+        // Ordinary execution checks must still see arithmetic failures.
+        if (!(e instanceof ArithmeticError) || !program.onSampleTrap) throw e;
+        program.onSampleTrap(e);
+        return false;
+      }
+    });
   }
   return generate(root, "value").slice(0, limit);
 }

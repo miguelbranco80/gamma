@@ -480,10 +480,12 @@ export function printReview(r, out) {
   if (e.validatorHistories) {
     const h = e.validatorHistories;
     for (const w of h.witnesses) {
-      const acted = w.phase === "deferred" ? "reopening a previously queued" :
+      const acted = w.phase === "context" ? "reopening with saved" :
+        w.phase === "deferred" ? "reopening a previously queued" :
         w.phase === "reply" ? "answering an old request with" : "sending";
-      console.log("  SQLite ·", acted, w.event, value(w.value), "from", w.state,
-        "worked before. The candidate rejected it with", w.after.error + ".");
+      const input = w.path ? w.path + " = " + value(w.value) : w.event + " " + value(w.value);
+      console.log("  SQLite ·",acted,input,"from",w.state,
+        "worked before. The candidate rejected it with",w.after.error + ".");
     }
     if (h.status !== "changed") console.log("  Lost value has no confirmed old history.", h.error ?? "");
   }

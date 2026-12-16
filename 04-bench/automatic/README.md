@@ -616,11 +616,13 @@ In the [finite exercise](validator-matrix.mjs), each of twelve predicates exclud
 
 ### Could the old program really store that value?
 
-Run `node --test 04-bench/automatic/validator-history.test.mjs 04-bench/automatic/validator-upgrade.test.mjs`. The [search](../../compiler/bin/model/validator-history.mjs) tries the lost value at direct caller and reply inputs. Only the old program creates jobs. We replay an old history from startup, close the database and reopen two copies. The copy reopened with the old release must work. The candidate must reject the other one at the targeted step. Confirming this twice changes `review` to `CHANGED`. The general `compat` check remains unverified. We never treat the absence of a replay as evidence of compatibility.
+Run `node --test 04-bench/automatic/validator-history.test.mjs 04-bench/automatic/validator-upgrade.test.mjs`. The [search](../../compiler/bin/model/validator-history.mjs) tries the lost value in stored context, caller and reply inputs. Only the old program creates jobs. We replay an old history from startup, close the database and reopen two copies. The copy reopened with the old release must work. The candidate must reject the other one at the targeted step. Confirming this twice changes `review` to `CHANGED`. The general `compat` check remains unverified. We never treat the absence of a replay as evidence of compatibility.
 
 When the score is queued before the upgrade, reopening under the new release fails. In another run, only the pending read is saved. Reopening now works, but the reply with that score fails. A third case needs a `Begin` event before the service can issue a read. The search refuses to substitute an ignored event or a reply forbidden by the original executable guard.
 
-We try at most 16 old prefixes with three inputs after startup, 24 trials and six histories. A reply needs a single pending request. No local peers or real services participate. `evidence.validatorHistories` records any successful replays, search counts and omissions.
+The [input builder](../../compiler/bin/model/validator-inputs.mjs) selects a single path. For instance, `Grade.savedGrade.Ok.Some = 0` fills in a complete grade and selects both variants. A zero under `Err`, an empty list and a `None` cannot supply this evidence. The [independent check](validator-history.test.mjs) tested eight shapes in 24 histories including map keys, map values and a named sum. We check an earlier checkpoint without a queued item before blaming that item. Only persisted context can supply a startup example. An arithmetic error on a different generated input is recorded as a search gap. Ordinary execution checks still report it.
+
+We try at most 24 target paths, 16 old prefixes with three inputs after startup, 24 trials and six histories. Collections contain a single entry. A reply needs a single pending request. No local peers or real services participate. `evidence.validatorHistories` records any successful replays, search counts and omissions.
 
 ## Restarting the program
 

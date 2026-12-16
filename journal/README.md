@@ -336,3 +336,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 267. [Seventeen milliseconds late](2026-12-16-seventeen-milliseconds.md) the same check-in can succeed or fail after a matching deadline.
 268. [Immediately or later?](2026-12-16-immediately-or-later.md) one reply can determine the next write without determining a retry.
 269. [Was it already waiting?](2026-12-16-waiting-before-approval.md) check a pending write separately from the one a handler adds.
+270. [A zero inside a grade](2026-12-16-a-zero-inside.md) build complete old inputs and check precisely what failed on reopening.
