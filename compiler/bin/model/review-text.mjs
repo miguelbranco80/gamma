@@ -440,12 +440,12 @@ function compare(r, e) {
   if (e.upgrade) {
     const { status, explored, change } = e.upgrade;
     console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
+    const interrupted = ({ settled, reply, outstanding }) =>
+      settled.kind + "::" + reply.tag + (reply.value === undefined ? "" : "(" + value(reply.value) + ")") +
+      " with " + outstanding.kind + " outstanding";
     if (change) {
       const events = xs => xs.flatMap(x => {
-        if (x.partial) {
-          const { settled, reply, outstanding } = x.partial;
-          return [settled.kind + "::" + reply.tag + " with " + outstanding.kind + " outstanding"];
-        }
+        if (x.partial) return [interrupted(x.partial)];
         return x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")];
       });
       console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
@@ -458,6 +458,10 @@ function compare(r, e) {
       for (const part of [prefix,suffix]) {
         if (part === suffix) console.log("    Reopen both copies");
         for (const a of part) {
+          if (a.partial) {
+            console.log("   ",duration(a.atMs),interrupted(a.partial));
+            continue;
+          }
           const input = a.init ?? a.event?.payload ?? a.replies;
           console.log("   ",duration(a.atMs),a.event?.kind ?? (a.init ? "start" : "pump"),
             input === undefined ? "" : value(input));

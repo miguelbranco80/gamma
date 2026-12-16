@@ -26,6 +26,14 @@ export async function program(compiler, file, prior) {
 }
 
 const id = "sample";
+
+// Predict one handoff from a real pending row. The pump must produce
+// this exact claim, including the body, before its reply can be used.
+export function nextClaim({ status, ...row }) {
+  requireThat(status === "Pending" && Number.isSafeInteger(row.claimGen + 1), "Expected a pending request");
+  return { ...row, instanceId: id, claimGen: row.claimGen + 1 };
+}
+
 // A scripted caller may enqueue its first local request. Never start a
 // Writer or vouch for an answer while comparing remote admissions.
 export function linkCaller(p, store) {

@@ -1521,6 +1521,12 @@ The [replay](../../compiler/bin/model/migration-history.mjs) starts with an empt
 
 Run `node --test scripts/refine-migration.test.mjs`. One case needs `File(12318)` because the old program adds 27 before storing. Only `Settle` followed by `Finish` reveals the changed answer. A timer case starts at 11,345 ms to reach 12,345 ms. Another needs a real pending read. An old reply guard that rejects the value prevents this history. The search covers up to four scalar obligations, 48 paths of nine decisions per question, twelve reached checkpoints and up to twelve continuations of three actions per checkpoint. It assumes a single instance, simulated time and ordinary single-request replies. A miss leaves reachability open.
 
+### What if one rare reply changes the upgrade?
+
+The general interruption sample tried three checkpoints and missed [a score of 73,125](upgrade.test.mjs). A computed migration changed its treatment of exactly that value. Once Z3 proposes the earlier steps, the old program has to commit the score while a second request is still outstanding. The last step may use a pair of pending calls with no due timer or expired cutoff. The actual calls, including both attempt IDs and generations, must agree with the proposal.
+
+Run `node --test 04-bench/automatic/upgrade.test.mjs`. The command also tests a guard that refuses the number and an edit affecting only private memory. The first leaves no checkpoint. The second has a changed record without a public difference on the tried continuations. Neither is evidence of a payment.
+
 ### Which values would the next version reject?
 
 With Node 24, TLC, Z3 and a built compiler, run these from the repository root.

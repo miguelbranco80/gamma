@@ -10,7 +10,7 @@ import { requireThat, same } from "./load.mjs";
 import { migrationInputs } from "./migration-targets.mjs";
 import { inputsFor, valid, fault } from "./source-inputs.mjs";
 import { prefixLimits } from "./source-prefix.mjs";
-import { ExtraCall, program, session } from "./upgrade-store.mjs";
+import { ExtraCall, NoPartial, nextClaim, program, session } from "./upgrade-store.mjs";
 import { compareCopies, continueAfter, defaults, writeCheckpoint } from "./upgrade.mjs";
 import { ContractError } from "../../../runtime/src/index.ts";
 
@@ -20,19 +20,26 @@ const rejected = e => e instanceof ContractError || e instanceof ExtraCall || fa
 
 // A caller may submit ordinary events. For everything else, the real
 // runner must supply the timer or claim the intended pending request.
-function action(p,frame,input,gaps) {
+function action(p,frame,input,gaps,last) {
   const { event,atMs } = input;
   if (!event || p.machine.inputs.events.has(event.kind)) return input;
   if (event.timerId) return { atMs,pump:true,replies:[] };
   const [op,tag] = event.kind.split("::");
-  const [cmd,other] = frame.pending;
-  if (!cmd || other || cmd.kind !== op || cmd.attemptId !== event.attemptId ||
-      cmd.status !== "Pending" || ["UncertainCrash","TimedOut","Expired"].includes(tag)) {
-    gaps.add("Need one pending request and an ordinary reply");
+  const cmd = frame.pending.find(c => c.kind === op && c.attemptId === event.attemptId);
+  if (cmd?.status !== "Pending" || ["UncertainCrash","TimedOut","Expired"].includes(tag)) {
+    gaps.add("Need a pending request and an ordinary reply");
     return;
   }
   const reply = event.payload === undefined ? { tag } : { tag,value:event.payload };
-  return { atMs,pump:true,replies:[reply] };
+  if (frame.pending.length === 1) return { atMs,pump:true,replies:[reply] };
+  // Stop immediately after this answer. A later old decision would
+  // require a different model of the outstanding adapter and its clock.
+  if (last && frame.pending.length === 2 && !frame.timers.some(t => t.due <= atMs) &&
+      frame.pending.every(c => c.status === "Pending" && (c.safeUntilMs === null || atMs < c.safeUntilMs))) {
+    const other = frame.pending.find(c => c !== cmd);
+    return { atMs,partial:{ settled:nextClaim(cmd),reply,outstanding:nextClaim(other) } };
+  }
+  gaps.add("Need one request or a final ordinary reply from a pair");
 }
 
 async function attempt(p,prefix,input,step,gaps) {
@@ -47,6 +54,7 @@ async function attempt(p,prefix,input,step,gaps) {
     const context = p.machine.extractContext((prefix[0] ?? input).init);
     return { state,context,pending,now:input.atMs,timers:timers.map(t => ({name:t.name,due:t.dueAtMs})) };
   } catch (e) {
+    if (e instanceof NoPartial) { gaps.add(e.message); return; }
     if (!rejected(e)) throw e;
     gaps.add("Old execution rejected a proposed input");
   } finally { run.close(); }
@@ -107,7 +115,7 @@ async function explore(dir,pair,report,gaps,proposal,seen) {
       const start = prefix[0]?.atMs ?? input.atMs;
       if (!Number.isSafeInteger(input.atMs) || input.atMs < 0 ||
           input.atMs - start > bounds.elapsedMs || !valid(old,input)) continue;
-      const move = action(old,frame,input,gaps);
+      const move = action(old,frame,input,gaps,prefix.length + 1 === steps.length);
       if (!move) continue;
       const next = await attempt(old,prefix,move,{ to:step.to ?? target.state },gaps);
       if (!next) continue;
@@ -126,7 +134,7 @@ export async function migrationHistory(compiler,files,e) {
   const report = { status:"unverified", bounds, questions:[],
     explored:{ decisions:0,checkpoints:0,continuations:0 },
     scope:"Reach a changed migration through an old SQLite history. Compare old views, terminal results, active work and selected continuations after reopening.",
-    limits:"A private change may be invisible. One instance, no local peer. Selected legal inputs and times, single pending ordinary replies, no failures in transit. No proof of reachability or equivalence from a miss." };
+    limits:"A private change may be invisible. One instance, no local peer. Selected inputs and times, single pending requests or one ordinary reply from a pair just before restart. No proof of reachability or equivalence from a miss." };
   const gaps = new Set(), seen = new Set();
   let dir;
   try {

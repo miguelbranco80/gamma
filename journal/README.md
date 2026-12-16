@@ -514,3 +514,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 445. [Twenty-five lines for one view](2026-12-16-twenty-five-lines.md) keeps each proof while making the scope of a fresh read visible.
 446. [Would a restart turn a rejection into payment?](2026-12-16-stopped-or-paying.md) samples an upgrade after one of two checks settles and replays the changed decision.
 447. [The additional view check](2026-12-16-the-extra-view-obligation.md) fixes a regression in comparing two spellings of an integer range.
+448. [The last reply before upgrade](2026-12-16-the-last-reply-before-upgrade.md) checks one exact input without assuming the old program could ever store it.

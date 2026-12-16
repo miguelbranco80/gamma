@@ -10,6 +10,7 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 import { stripped } from "./bare.mjs";
 import { upgrade } from "../../compiler/bin/model/upgrade.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
+import { migrationHistory } from "../../compiler/bin/model/migration-history.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
 const compiler = join(root, "compiler/bin/gamma");
@@ -244,6 +245,38 @@ test("restart samples retain old guards and require a live sibling", async t => 
   const cancelled = await upgrade(compiler, files(t, cancel, forget));
   assert.equal(cancelled.status, "sampled", cancelled.error);
   assert.equal(cancelled.explored.interrupted, 2);
+});
+
+test("a rare first reply must commit before a migration counterexample can count", async t => {
+  if (spawnSync("z3", ["--version"]).status !== 0) return t.skip("Z3 required for computed migrations");
+  const rare = screening.replace("Clear | Blocked", "Clear | Blocked(Int)")
+    .replace("pass:Bool", "pass:Bool, score:Int")
+    .replace("pass:false", "pass:false, score:0")
+    .replace("pass:true", "pass:true, score:0")
+    .replace("risk::Blocked", "risk::Blocked(n)")
+    .replace("seen:true, pass:false", "seen:true, pass:false, score:n");
+  const edit = carry.replace("Checking(s) Paying", "Checking(s with { pass:s.pass || s.score == 73125 }) Paying");
+  async function history(source) {
+    const pair = files(t, source, edit);
+    const sampled = await upgrade(compiler, pair);
+    assert.equal(sampled.status, "sampled", sampled.error);
+    assert.ok(sampled.explored.interrupted);
+    return migrationHistory(compiler, pair, {
+      compatibility: result("compat", pair), proof: result("refine", pair), upgrade: sampled,
+    });
+  }
+  const found = await history(rare);
+  assert.equal(found.status, "changed", found.error);
+  const { prefix, state, before, after, replayed } = found.change;
+  assert.deepEqual(prefix.at(-1).partial.reply, { tag: "Blocked", value: 73125 });
+  assert.deepEqual(state.value, { seen: true, pass: false, score: 73125 });
+  assert.deepEqual([before, after, replayed], ["stopped", "paying", true]);
+  const denied = await history(rare + "\ncontract { enforce prior on Bank.risk::Blocked(n) => n != 73125 }");
+  assert.equal(denied.status, "unreplayed");
+  assert.equal(denied.explored.checkpoints, 0);
+  const hidden = await history(rare.replace("if s.pass", "if false"));
+  assert.equal(hidden.status, "private-only");
+  assert.equal(hidden.change, undefined);
 });
 
 const interrupted = `module Interrupt
