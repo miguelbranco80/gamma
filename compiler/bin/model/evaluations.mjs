@@ -41,6 +41,8 @@ function safety(plan, model, check, solve, out, induction) {
       requireThat(sites.length < 2048, "Evaluation check budget exceeded");
       const { kind, label, line, when, safe } = site;
       const row = { handler, index, from: h.from, event: h.event, line, kind, label, status: "unsupported" };
+      if (!safe && kind === "validator")
+        row.reason = "Could not model the destination rule, the selected variant or the value of this field.";
       const before = and([valid, when]);
       const failure = safe && and([before, "(not " + safe + ")"]);
       const offset = queries.length;
@@ -111,9 +113,10 @@ function safety(plan, model, check, solve, out, induction) {
   return { status: "analyzed", proof, sites: rows,
     counts: { total: rows.length, proved: count("proved"), excluded: count("excluded"),
       clockMargin: count("clock-margin"), stringMargin: count("string-margin"), open: count("open"), unsupported: count("unsupported") },
-    scope: "Listed scalar calculations, selected value checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
+    scope: "Listed scalar calculations, selected value and destination checks and entry timer arithmetic on fresh paths with validated inputs. Applies before assuming success of the current decision.",
     limits: [
       "A proved row covers only that expression and its modeled checks. Excluded means the overapproximation ruled out reaching the site. An open query can be spurious.",
+      "A calculation can fit and still fail a destination check. Each validator row checks one active field. Missing projections and unsupported checks supply no guarantee.",
       "requiresQueued is a necessary lower bound on requests queued in earlier committed decisions of the same fresh instance. It neither establishes reachability nor counts deliveries.",
       "Clock margins require the decision clock to be at least that many milliseconds inside both safe integer limits. They are sufficient, possibly larger than necessary.",
       "A string margin bounds each string entering this expression in UTF-16 code units. It assumes the same or larger Node string limit and sufficient memory. Joined contents are arbitrary. Any reported clock margin is also required.",

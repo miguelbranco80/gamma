@@ -359,3 +359,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 290. [Two five-second calls](2026-12-16-two-five-second-calls.md) track the start of each adapter before dismissing a possible retry.
 291. [Which approval?](2026-12-16-first-approval.md) pin the occurrence when searching for different writes after the same input.
 292. [What the lookup fixes](2026-12-16-what-the-lookup-fixes.md) recover original arguments from exact copies and joined text.
+293. [Where the number lands](2026-12-16-where-the-number-lands.md) ask whether a computed value is legal in the field that receives it.

@@ -40,8 +40,32 @@ pub(super) fn base<'a>(p: &'a Program, ty: &'a str) -> &'a str {
         .unwrap_or(ty)
 }
 
+pub(super) fn narrow(p: &Program, name: &str) -> bool {
+    super::super::alias(p, name).is_ok_and(|(_, pred)| pred.is_some())
+        || matches!(base(p, name), "Nat" | "Duration" | "AttemptId")
+}
+
+// A type is checked where the generated code or protocol observes a
+// value. A local binding by itself is not a nested record validator.
+#[derive(Clone, Copy)]
+pub(super) enum Target<'a> {
+    Evaluate,
+    Checked(&'a TypeRef),
+    Fields(&'a [FieldDecl]),
+    Refined(&'a str),
+    Timeout,
+}
+use Target::{Checked, Evaluate, Fields, Refined, Timeout};
+
 impl Plan<'_> {
-    fn emit_site(&mut self, kind: &str, label: &str, line: usize, when: &str, ok: Option<String>) {
+    pub(super) fn emit_site(
+        &mut self,
+        kind: &str,
+        label: &str,
+        line: usize,
+        when: &str,
+        ok: Option<String>,
+    ) {
         let text = self
             .text
             .take()
@@ -87,9 +111,15 @@ impl Plan<'_> {
         for (field, value) in fields {
             let ty = schema
                 .and_then(|s| s.iter().find(|x| x.name == *field))
-                .filter(|f| f.ty.args.is_empty())
-                .map(|f| f.ty.name.as_str());
-            self.at(env, when, &format!("{label}.{field}"), value, ty, depth);
+                .map(|f| &f.ty);
+            self.at(
+                env,
+                when,
+                &format!("{label}.{field}"),
+                value,
+                ty.map_or(Evaluate, Checked),
+                depth,
+            );
         }
     }
 
@@ -99,7 +129,7 @@ impl Plan<'_> {
         when: &str,
         label: &str,
         e: &Expr,
-        target: Option<&str>,
+        target: Target<'_>,
         depth: usize,
     ) {
         if depth > 18 || self.work >= 4096 {
@@ -108,33 +138,56 @@ impl Plan<'_> {
         }
         self.work += 1;
         let p = self.p;
+        let name = match target {
+            Checked(t) if t.args.is_empty() => Some(t.name.as_str()),
+            Refined(name) => Some(name),
+            _ => None,
+        };
         match e {
             Expr::RecordLit {
                 type_name, fields, ..
             } => {
-                let schema = target.and_then(|_| record(p, type_name));
+                let schema = match target {
+                    Fields(fs) => Some(fs),
+                    _ => name.and_then(|_| record(p, type_name)),
+                };
+                if schema.is_none() && matches!(target, Checked(_)) {
+                    self.emit_site("validator", label, e.line(), when, None);
+                }
                 return self.fields_at(env, when, label, fields, schema, depth + 1);
             }
             Expr::RecordWith { base, updates, .. } => {
-                self.at(env, when, label, base, None, depth + 1);
-                let schema = target.and_then(|name| record(p, name));
+                self.at(env, when, label, base, Evaluate, depth + 1);
+                self.carried(env, when, label, e, target);
+                let schema = match target {
+                    Fields(fs) => Some(fs),
+                    _ => name.and_then(|name| record(p, name)),
+                };
                 return self.fields_at(env, when, label, updates, schema, depth + 1);
             }
             Expr::Variant { tag, payload, .. } => {
-                let schema = target
+                let schema = name
                     .and_then(|ty| super::variants::named(p, ty))
                     .and_then(|choices| choices.iter().find(|v| v.tag == *tag))
                     .map(|v| &v.payload);
+                if schema.is_none() {
+                    self.carried(env, when, label, e, target);
+                }
                 match payload {
                     TransitionPayload::Unit => {}
                     TransitionPayload::Expr(arg) => {
-                        let name = match schema {
-                            Some(VariantPayload::Single(t)) if t.args.is_empty() => {
-                                Some(t.name.as_str())
-                            }
+                        let ty = match schema {
+                            Some(VariantPayload::Single(t)) => Some(t),
                             _ => None,
                         };
-                        self.at(env, when, label, arg, name, depth + 1)
+                        self.at(
+                            env,
+                            when,
+                            label,
+                            arg,
+                            ty.map_or(Evaluate, Checked),
+                            depth + 1,
+                        )
                     }
                     TransitionPayload::Fields(fields) => {
                         let decl = match schema {
@@ -154,7 +207,7 @@ impl Plan<'_> {
                         when,
                         &format!("{label} let {}", l.name),
                         &l.value,
-                        None,
+                        Evaluate,
                         depth + 1,
                     );
                     let value = self.value(&l.name, &inner, &l.value);
@@ -172,7 +225,8 @@ impl Plan<'_> {
                 // A sum argument requires a conditional payload validator.
                 // Check that entire call together in the pure evaluator.
                 if let Some(f) = super::record_result(p, callee, args.len())
-                    .filter(|f| f.params.iter().all(|a| a.ty.args.is_empty())) {
+                    .filter(|f| f.params.iter().all(|a| a.ty.args.is_empty()))
+                {
                     // A pure helper gets fresh bindings. Its arguments are
                     // evaluated eagerly even if a field is discarded.
                     let mut local = Env::new();
@@ -182,29 +236,26 @@ impl Plan<'_> {
                             when,
                             &format!("{callee}.{}", param.name),
                             arg,
-                            Some(&param.ty.name),
+                            Checked(&param.ty),
                             depth + 1,
                         );
                         local.extend(self.value(&param.name, env, arg));
                     }
-                    return self.at(
-                        &local,
-                        when,
-                        callee,
-                        &f.body,
-                        Some(&f.ret_ty.name),
-                        depth + 1,
-                    );
+                    self.at(&local, when, callee, &f.body, Checked(&f.ret_ty), depth + 1);
+                    if name != Some(f.ret_ty.name.as_str()) {
+                        self.carried(env, when, label, e, target);
+                    }
+                    return;
                 }
             }
             _ => {}
         }
-        let timeout = target == Some("#timeout");
-        let ty = target.filter(|name| super::super::kind(p, name).is_ok());
-        let constrained = ty.is_some_and(|name| {
-            super::super::alias(p, name).is_ok_and(|(_, pred)| pred.is_some())
-                || matches!(base(p, name), "Nat" | "Duration" | "AttemptId")
-        });
+        let timeout = matches!(target, Timeout);
+        let ty = name.filter(|name| super::super::kind(p, name).is_ok());
+        if ty.is_none() {
+            self.carried(env, when, label, e, target);
+        }
+        let constrained = ty.is_some_and(|name| narrow(p, name));
         let kind = if timeout {
             "timeout"
         } else if constrained {
@@ -236,41 +287,57 @@ impl Plan<'_> {
     pub(super) fn evaluate_step(&mut self, r: &Route, step: &Step, guard: &str) {
         let when = format!("(and {guard} {})", and(&r.tests));
         let env = &r.env;
+        let p = self.p;
         let mut at = |label: &str, e: &Expr, ty| self.at(env, &when, label, e, ty, 0);
         match step {
             Step::Let {
                 name,
                 value,
                 refinement,
-            } => at(&format!("let {name}"), value, *refinement),
+            } => at(
+                &format!("let {name}"),
+                value,
+                refinement.map_or(Evaluate, Refined),
+            ),
             Step::Send { key, args, .. } | Step::Emit { key, args, .. } => {
                 for a in args {
                     let timeout = matches!(step, Step::Send { local: false, .. })
                         && a.param.name == "timeout";
-                    let target = if timeout {
-                        Some("#timeout")
-                    } else {
-                        a.param
-                            .ty
-                            .args
-                            .is_empty()
-                            .then_some(a.param.ty.name.as_str())
-                    };
-                    at(&format!("{key}.{}", a.param.name), a.value, target);
+                    let label = format!("{key}.{}", a.param.name);
+                    at(
+                        &label,
+                        a.value,
+                        if timeout {
+                            Timeout
+                        } else {
+                            Checked(&a.param.ty)
+                        },
+                    );
                 }
             }
-            Step::Reply { subject, value, .. } => {
-                at("reply subject", subject, None);
-                at("reply", value, None);
+            Step::Reply {
+                key,
+                subject,
+                value,
+                ..
+            } => {
+                if let Some((request, answer)) = super::validators::local_types(p, key) {
+                    at("reply subject", subject, Checked(request));
+                    at("reply", value, Checked(answer));
+                } else {
+                    at("reply subject", subject, Evaluate);
+                    at("reply", value, Evaluate);
+                    self.emit_site("validator", key, value.line(), &when, None);
+                }
             }
-            Step::Cancel { attempt, .. } => at("cancel", attempt, None),
-            Step::Borrow { scrutinee, .. } => at("if let", scrutinee, None),
+            Step::Cancel { attempt, .. } => at("cancel", attempt, Evaluate),
+            Step::Borrow { scrutinee, .. } => at("if let", scrutinee, Evaluate),
             Step::Close { .. } => {}
         }
     }
 
     pub(super) fn evaluate_condition(&mut self, r: &Route, cond: &Expr) {
-        self.at(&r.env, &and(&r.tests), "condition", cond, None, 0);
+        self.at(&r.env, &and(&r.tests), "condition", cond, Evaluate, 0);
     }
 
     pub(super) fn evaluate_target(
@@ -285,8 +352,9 @@ impl Plan<'_> {
             TransitionPayload::Unit => {}
             TransitionPayload::Expr(e) => {
                 let ty = match &target.payload {
-                    VariantPayload::Single(t) if t.args.is_empty() => Some(t.name.as_str()),
-                    _ => None,
+                    VariantPayload::Single(t) => Checked(t),
+                    VariantPayload::Fields(fs) => Fields(fs),
+                    VariantPayload::Unit => Evaluate,
                 };
                 self.at(&r.env, &when, &target.tag, e, ty, 0);
             }

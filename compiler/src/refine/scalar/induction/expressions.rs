@@ -46,7 +46,7 @@ fn ite(test: &str, yes: &str, no: &str) -> String {
 
 // Only a known absent constructor can justify a missing projection.
 // Unknown code in a reachable payload must never stand for the other arm.
-fn absent(fields: &Env, key: &str) -> bool {
+pub(super) fn absent(fields: &Env, key: &str) -> bool {
     key.match_indices(".#").any(|(i, _)| {
         let arm = key[i + 2..].split('.').next().unwrap();
         let Some((tag, positive)) = variants::tag(arm) else {

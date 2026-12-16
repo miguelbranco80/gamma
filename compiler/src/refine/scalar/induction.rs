@@ -7,6 +7,7 @@ mod evaluations;
 mod expressions;
 mod text;
 mod variants;
+mod validators;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
     ast::*,

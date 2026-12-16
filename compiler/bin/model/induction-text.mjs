@@ -146,6 +146,9 @@ function printSafety(e, log) {
   }
   const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
   if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ".");
+  const unmodeled = new Set(e.sites.filter(s => s.kind === "validator" && s.status === "unsupported")
+    .map(s => "L" + s.line + " " + s.label));
+  if (unmodeled.size) log("    Could not check " + list([...unmodeled].slice(0, 3)) + " against the destination type.");
   const groups = Map.groupBy(e.sites.filter(s => s.requiresQueued), s => JSON.stringify(s.requiresQueued));
   for (const [,rows] of [...groups].slice(0, 2)) {
     const { atLeast, operation } = rows[0].requiresQueued;
