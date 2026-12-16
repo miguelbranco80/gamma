@@ -53,7 +53,19 @@ TypeOK ==
   /\ past_safe_until \in BOOLEAN
   /\ slot_target \in Slot_target_Values
 
-Init ==
+InitialCase_0 ==
+  /\ state = "TimedOut"
+  /\ linear_live = FALSE
+  /\ outbox = "NONE"
+  /\ deferred = <<>>
+  /\ replay_pending = FALSE
+  /\ timerTurn = 0
+  /\ seen = {}
+  /\ retryTurns = {}
+  /\ past_safe_until = FALSE
+  /\ slot_target = "NONE"
+
+InitialCase_1 ==
   /\ state = "Running"
   /\ linear_live = TRUE
   /\ outbox = "ChildRuntime.run_child"
@@ -64,6 +76,10 @@ Init ==
   /\ retryTurns = {}
   /\ past_safe_until = FALSE
   /\ slot_target = "NONE"
+
+Init ==
+  \/ InitialCase_0
+  \/ InitialCase_1
 
 \* Environment clock monotonically crossing `safe_until` cutoff
 ClockAdvancePastSafe ==
