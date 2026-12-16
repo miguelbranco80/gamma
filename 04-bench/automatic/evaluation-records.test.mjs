@@ -119,3 +119,56 @@ machine Path(input: E) {
   const present = source.replace("input: E","input: D").replace("input.d.c.","input.c.");
   assert.equal(setup(t,present).sites[0].status,"open");
 });
+
+const stock = `module Verify
+version 1
+type Item { card_id: String, trays: Int, ready: Bool }
+fn matches(a: Item, b: Item) -> Bool { a == b }
+states v1 { terminal End(Int) }
+machine Verify(old: Item, next: Item) {
+  init() => {
+    if matches(old, next) && old.trays != 0 { enter End(17 / next.trays) }
+    else { enter End(0) }
+  }
+}`;
+
+test("a total helper compares every validated field before division",async t=>{
+  const end = ({sites})=>sites.find(s=>s.label==="End").status;
+  for (const body of ["a == b","!(a != b)","b == a && a.card_id != \"\""]) {
+    const checked = setup(t,stock.replace("a == b",body));
+    assert.equal(end(checked),"proved");
+    assert.ok(!checked.proof.gaps.some(x=>x.includes("Either test result")));
+  }
+  const skipped = setup(t,stock.replace("a == b","a.card_id == b.card_id && a.ready == b.ready"));
+  assert.equal(end(skipped),"open");
+  const failure = (await skipped.replay()).firstFailure;
+  assert.equal(failure.name,"ArithmeticError");
+  const {old,next} = failure.trace[0].init;
+  assert.equal(old.cardId,next.cardId);
+  assert.equal(old.ready,next.ready);
+  assert.notEqual(old.trays,0);
+  assert.equal(next.trays,0);
+
+  // Equal projected fields cannot establish anything about the list.
+  const list = setup(t,stock.replace("ready: Bool","ready: Bool, notes: List<String>"));
+  assert.equal(list.sites.find(s=>s.label==="condition").status,"unsupported");
+  assert.equal(end(list),"open");
+});
+
+test("record comparison cannot remove an eager check on an unused parameter",async t=>{
+  const eager = setup(t,stock.replace("fn matches","type Fine = Int where self > 0\nfn matches")
+    .replace("b: Item)","b: Item, unused: Fine)").replace("(old, next)","(old, next, next.trays)"));
+  assert.equal(eager.sites.find(s=>s.label==="condition").status,"open");
+  const failure = (await eager.replay()).firstFailure;
+  assert.equal(failure.name,"RefinementError");
+  assert.ok(failure.trace[0].init.next.trays<=0);
+});
+
+test("opening the locker requires agreement on the declared slot in both routes",t=>{
+  const text = stripped("04-bench/auto-holdout/field/pickup/app.gamma");
+  const {proof} = setup(t,text);
+  const routes = proof.prerequisites.filter(r=>r.target==="Opened");
+  assert.equal(routes.length,2);
+  for (const {facts} of routes) for (const field of ["lease","station","bay","parcel"])
+    assert.ok(matches(facts,"input.slot."+field,"saved."+field),JSON.stringify(facts));
+});

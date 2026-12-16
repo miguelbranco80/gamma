@@ -1,10 +1,12 @@
 //! A proof-only normal form for simple local rewrites. Work on checked copies.
-//! Never change execution, replay or the scalar solver's input. If either copy
+//! Neither execution nor replay uses the rewritten copies. If either copy
 //! fails checking or their complete generated programs differ, discard both.
+//! A validated predicate can also supply a separate source induction term.
 use super::emitted;
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
 mod predicates;
+pub(super) use predicates::record_test;
 
 pub(super) struct Common {
     pub left: Program,

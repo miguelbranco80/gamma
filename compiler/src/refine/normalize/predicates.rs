@@ -34,6 +34,7 @@ fn code(expr: &Expr) -> String {
 struct Clause {
     join: Option<&'static str>,
     terms: Vec<Expr>,
+    records: bool,
 }
 
 impl Clause {
@@ -112,18 +113,21 @@ impl<'a> Pass<'a, '_> {
             {
                 continue;
             }
-            let env: Env = source.params.iter().map(|p| (p.name.clone(), self.ty(&p.ty))).collect();
-            if env.len() != source.params.len() || env.contains_key("now") {
-                continue;
-            }
-            let mut c = Clause::default();
-            if self.clause(&env, &source.body, false, &mut c).is_some() {
-                if let Some(expr) = c.finish() {
-                    f.body = expr;
-                    self.rules.insert("a helper comparing validated fields");
-                }
+            if let Some(expr) = self.comparison(source).and_then(Clause::finish) {
+                f.body = expr;
+                self.rules.insert("a helper comparing validated fields");
             }
         }
+    }
+
+    fn comparison(&self, source: &'a FnDecl) -> Option<Clause> {
+        let env: Env = source.params.iter().map(|p| (p.name.clone(), self.ty(&p.ty))).collect();
+        if env.len() != source.params.len() || env.contains_key("now") {
+            return None;
+        }
+        let mut c = Clause::default();
+        self.clause(&env, &source.body, false, &mut c)?;
+        Some(c)
     }
 
     fn clause(&self, env: &Env<'a>, e: &Expr, negate: bool, c: &mut Clause) -> Option<()> {
@@ -154,6 +158,7 @@ impl<'a> Pass<'a, '_> {
                     return None;
                 }
                 c.connect(equal)?;
+                c.records = true;
                 let mut keys = BTreeSet::new();
                 for f in fields {
                     if !keys.insert(to_camel(&f.name)) || !matches!(self.ty(&f.ty), Shape::Scalar(_)) {
@@ -171,4 +176,21 @@ impl<'a> Pass<'a, '_> {
             _ => None,
         }
     }
+}
+
+// Source induction uses this only for the body of a validated helper.
+// Two equally incomplete projection maps are never evidence of equality.
+pub(in crate::refine) fn record_test(p: &Program, f: &FnDecl) -> Option<Expr> {
+    if f.ret_ty.name != "Bool" || !f.ret_ty.args.is_empty() {
+        return None;
+    }
+    let pass = Pass {
+        p,
+        task: false,
+        rules: &mut BTreeSet::new(),
+        inlined: BTreeSet::new(),
+        extra: BTreeSet::new(),
+    };
+    let comparison = pass.comparison(f)?;
+    comparison.records.then_some(comparison)?.finish()
 }

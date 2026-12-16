@@ -445,7 +445,11 @@ impl Plan<'_> {
                     checks.push(v.safe);
                     checks.push(self.admits(owner, &param.ty, &v.fields, ROOT, d)?);
                 }
-                let result = self.returned(owner, &local, &f.body, &f.ret_ty, d)?;
+                // The caller's successful evaluation and each parameter's
+                // validator are still required. An exact record comparison
+                // uses the declared fields, never the available projections.
+                let test = crate::refine::normalize::record_test(owner, f);
+                let result = self.returned(owner, &local, test.as_ref().unwrap_or(&f.body), &f.ret_ty, d)?;
                 checks.push(result.safe);
                 Some(Evaluated {
                     fields: result.fields,
