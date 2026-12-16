@@ -1,0 +1,49 @@
+# Can a model witness actually run?
+
+A policy asks whether a tie is possible. TLC can find a path by choosing an open data branch. Gamma now tries that path with real inputs, commits the decisions to SQLite, then reads the saved result and evaluates the original requirement.
+
+From a built checkout with Node 24, Java, Z3 and `TLC_JAR` set, run
+
+```sh
+gamma=compiler/bin/gamma
+"$gamma" verify 04-bench/automatic/timing/safe.gamma --policy 04-bench/automatic/timing/board.policy
+"$gamma" verify 04-bench/exp2-payout/payout.gamma --policy 04-bench/exp2-payout/payout.policy --json
+```
+
+The ordinary `review` command does this for embedded witnesses. `verify` also includes witnesses in the selected policy. Neither command needs owner examples, replay scripts or a new flag. Existing outcome checks still use their own files. Programs with no model-reached witness skip the worker.
+
+| Evidence in `witnesses[]` | Meaning |
+|---|---|
+| `execution.status = replayed` | A committed execution matched the model's event order, action kinds, state tags and projected public answers. The original formula holds. |
+| `execution.status = other-execution` | A different committed execution satisfied the original formula. The proposed path remains unconfirmed. |
+| `execution.status = unreplayed` | A bounded search supplied no example. Reachability remains open. |
+| `execution.status = unsupported` | The required driver or observation was outside this experiment. |
+| `execution.status = unavailable` | The worker could not run or its evidence did not match this build. |
+| `status = refuted` | A source proof excluded every matching endpoint. The model trace remains available. There is no positive sample. |
+
+`execution.inputs` contains the actual script. `observed` records the committed steps, saved public answers and requests. `proof.atoms` reports each observation that made the formula true or false. Both operands of a disjunction are checked. A queued or ignored event contributes no handled occurrence. The endpoint follows all immediate replays.
+
+## Does this state still own a handle?
+
+For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../../../compiler/bin/model/witness-handles.mjs) walks the validated SQLite value using its generated wire schema. Type names marked linear in the checked source travel separately because that annotation disappears in TypeScript. The reader never imports the model's occupancy flags.
+
+A `Some(None)` slot can be occupied. Its outer tag contains a linear handle whose own constructor happens to be `None`. An empty slot remains distinct. The [movement tests](../handle-movement.test.mjs) follow a handle into required storage, repack it under a new field and close it. They also remove just the handle from a schema-valid readback. The old answer no longer satisfies the formula. Presence establishes neither identity nor successful delivery.
+
+## What the run establishes
+
+The [compiler](../../../compiler/src/verify/witness_replay.rs) passes the formula from the checked AST and the generated client to the [worker](../../../compiler/bin/model/witness-replay.mjs). A different generated program cannot supply evidence. The [search](../../../compiler/bin/model/witness-search.mjs) uses at most 4,096 guided candidates, 1,024 alternatives, 32 model steps and 16 SQLite runs per witness. It samples the first 64 positive witnesses. Absence of an example has no effect on the verifier verdict.
+
+The [committed run](../../../compiler/bin/model/witness-store.mjs) uses hypothetical external replies and simulated time. A timeout consumes the full interval from adapter handoff. A normal reply must arrive strictly before that deadline. The [two-lane example](../lanes/README.md) needs a second generation. One read rejects, its 1 ms lease expires, the runner reclaims it while the sibling remains live, and success arrives 9,999 ms into that 10,000 ms attempt. The sibling really did time out. The two sends generated three adapter calls.
+
+A lost write can leave a dispatched claim across two boots of the same file. A [local reply](../../../compiler/bin/model/witness-local.mjs) requires actual callers, a queue assignment, a compiled Writer and SQLite resumption. The host assumption accepts only an echo of one external answer on the original subject. The driver follows two requests through at most the first local answer. It cannot establish recipient honesty, durable external effects or survival of a real process kill.
+
+## Reproduce
+
+```sh
+bench=04-bench/automatic/witness-replay
+node --test "$bench/probe.test.mjs"
+work=$(mktemp -d)
+node "$bench/corpus.mjs" "$work/reports"
+```
+
+This [corpus](corpus.mjs) supplies 35 witnesses across 13 programs. All 35 matched the projected paths and original conditions in the local run. Four required reopening a database, two reclaimed a read, seven involved a local peer. The [tests](probe.test.mjs) also include an impossible state with a shared public label, a valid answer missed by sampling, a changed view at readback, a missing Writer and a blocked send. Each case illustrates a distinct reason for keeping model, source and execution results separate.

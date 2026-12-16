@@ -42,7 +42,7 @@ export function batchReplay(p,store,paths,current,check) {
     original = rows();
     const [head,tail] = original.map(r => JSON.parse(r.subject_json));
     const init = { batch,head,tail:{tag:"Some",value:tail} };
-    return { queue:{operation,head,tail:init.tail}, input:{atMs:0,init} };
+    return { queue:{operation,head,tail:init.tail}, input:{atMs:second.frame.now,init} };
   }
   function committed(step,decisions) {
     // The store commits the nested caller step before reporting the

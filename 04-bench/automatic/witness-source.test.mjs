@@ -206,6 +206,16 @@ contract {
   assert.deepEqual(strict.sourceCheck.candidateResults,["Done.Reject"]);
   assert.equal(retry.sourceCheck.status,"not-excluded");
   assert.deepEqual(retry.sourceCheck.candidateResults,["Done.Retry"]);
+  // TLC can choose a different constructor for a shared public label.
+  // Only the actual input yielding Retry establishes the positive case.
+  assert.equal(either.execution.status,
+    either.trace[0].viewVariant === "Reject" ? "other-execution" : "replayed");
+  assert.deepEqual(either.execution.inputs[0].init,{x:17});
+  assert.deepEqual(either.execution.observed.views.v1,{label:"no",final:false});
+  assert.equal(strict.execution,undefined);
+  assert.equal(retry.execution.status,"replayed");
+  assert.deepEqual(retry.execution.proof.atoms.map(a=>a.holds),[false,false]);
+  assert.equal(retry.execution.proof.holds,true);
   await decisions(join(dir,"shared.gamma"),[[17,"Retry",{label:"no",final:false}],[16,"Accept",{label:"yes",final:true}]]);
 });
 

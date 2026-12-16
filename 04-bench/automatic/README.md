@@ -152,6 +152,12 @@ Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/w
 
 The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
 
+### Which model witnesses have a real execution?
+
+[Replay through SQLite](witness-replay/README.md) uses a witness already in the program or policy. Run `node --test 04-bench/automatic/witness-replay/probe.test.mjs` and `node 04-bench/automatic/witness-replay/corpus.mjs "$scratch/witnesses"` after `scratch=$(mktemp -d)`, with Node 24, Java, TLC, Z3 and the built compiler.
+
+On 13 applications, all 35 witnesses have a committed example. Four examples reopen a database. Two require losing a read and trying it again while its sibling is still live. Seven run a local task and Writer using two real callers. The proof of a property over every modeled path, an execution satisfying a particular question and the host’s behavior outside Gamma remain different claims. Where search finds no example, the ordinary model result stands unless the source excludes all matching results.
+
 ## Can the model follow the real program?
 
 Run `node --test 04-bench/automatic/crosscheck.test.mjs` from the root. The [execution check](../../compiler/bin/model/crosscheck.mjs) reads the labelled TLC graph and the generated TLA+ actions, compiles the source, generates type-checked inputs and compares actual decisions with every remaining possible path. It checks order, state tags, newly queued operations, pending routes and the deferred FIFO. Clock advancement between decisions is allowed. Resetting to any vertex with the right state name would hide errors. A mismatch has to replay on a fresh build without the value probe.

@@ -365,3 +365,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 296. [One accepted amount](2026-12-16-approved-amount.md) ask how far a change to the handler alone takes us.
 297. [One ending, two answers](2026-12-16-which-terminal-result.md) check the public answer even when the terminal itself is reachable.
 298. [Reading an old zero](2026-12-16-read-a-snapshot.md) separate what the program writes from what a view or upgrade can read.
+299. [Can the witness run?](2026-12-16-can-the-witness-run.md) check the original formula again on actual committed histories.

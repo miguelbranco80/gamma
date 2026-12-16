@@ -24,7 +24,7 @@ export function decision(p, frame, input) {
   return { frame: result.frame, steps, queued };
 }
 
-function matches(want, step, input) {
+export function matches(want, step, input) {
   if (!want || want.state !== step.state || want.event !== step.event) return false;
   const action = step.deferred ? "Defer" : !step.ignored ? step.phase :
     step.phase === "Replay" ? "ReplayIgnore" : input.event.timerId ? "IgnoreTimer" : "IgnoreReply";

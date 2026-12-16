@@ -414,8 +414,10 @@ function printDeclared(c) {
   } else if (c.status !== "no-claims") {
     console.log("  Declared requirements", c.status + ".");
   }
-  if (c.witnesses?.some(w => w.modelStatus === "reached" && w.status === "reached")) {
-    console.log("    Witnesses describe model paths. Their execution is unproved.");
+  const samples = c.witnesses?.filter(w => w.execution) ?? [];
+  if (samples.length) {
+    console.log("    Witness samples use simulated time and external replies. See --json for inputs and observations.");
+    for (const w of samples) console.log("    " + w.name + " · " + w.execution.summary);
   }
   if (c.assumptions?.length) console.log("    Assumptions and fairness declarations ·", c.assumptions.length + ". See --json.");
 }

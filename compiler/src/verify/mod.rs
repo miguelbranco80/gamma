@@ -11,6 +11,7 @@ mod projection;
 mod report;
 mod tlc;
 mod witness_source;
+mod witness_replay;
 
 use crate::ast::ContractItem;
 use crate::checker::{Checker, Diagnostic};
@@ -84,6 +85,8 @@ struct Witness {
     line: usize,
     status: &'static str,
     source_check: Option<witness_source::Check>,
+    term: String,
+    sample: Option<witness_replay::Sample>,
     trace: Vec<Trace>,
 }
 
@@ -178,8 +181,9 @@ impl Report<'_> {
                     ContractItem::Liveness { name, line, .. } => {
                         self.claims.push((format!("Live_{name}"), *line))
                     }
-                    ContractItem::Witness { name, line, .. } => {
+                    ContractItem::Witness { name, line, formula } => {
                         self.witnesses.push(Witness {
+                            term: witness_replay::term(formula), sample: None,
                             name: format!("Reach_{name}"), line: *line, status: "unverified", source_check: None, trace: vec![],
                         })
                     }
@@ -402,6 +406,7 @@ impl Report<'_> {
             }
         }
         self.check_witnesses(opts, &module, file_name, &model.views);
+        self.sample_witnesses(&module, file_name);
         Ok(())
     }
 }

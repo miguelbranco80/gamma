@@ -85,10 +85,13 @@ function check(db, machine, id, frame, version, local, batchCaller = false) {
 // Discovery returns the batch assigned by flush. The final replay
 // reconstructs it from scratch, without seeding rows or local events.
 export async function replay(p, prefix, target, second) {
-  const trace = [], decisions = [], snapshots = [];
+  const trace = [], decisions = [], snapshots = [], committed = [];
   let now = 0, round;
   const store = new SqliteGammaStore({
-    dbPath: ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => decisions.push(t),
+    dbPath: ":memory:", bootId: "repeat", nowMs: () => now, onTrace: t => {
+      decisions.push(t);
+      if (target?.witness) committed.push(t);
+    },
   });
   try {
     const { db } = store;
@@ -134,7 +137,10 @@ export async function replay(p, prefix, target, second) {
       const machine = isTask ? p.machine : p.writer.machine;
       for (const [i, step] of path.entries()) {
         if (i === 0) {
-          if (isTask) requireThat(driver.create(id, step.input.init).accepted, "Start failed");
+          if (isTask) {
+            requireThat(step.input.atMs === now, "Caller start uses a different clock");
+            requireThat(driver.create(id, step.input.init).accepted, "Start failed");
+          }
         } else {
           const [cmd] = path[i - 1].frame.pending;
           const claim = claimFor(cmd, id);
@@ -161,7 +167,8 @@ export async function replay(p, prefix, target, second) {
       for (const c of batch.callers) await run(c.id,c.path,undefined,true);
       const assigned = batch.flush();
       if (!target) return assigned;
-      requireThat(target.frontier && same(assigned.input,target.path[0].input), "Two-item batch changed on replay");
+      requireThat((target.frontier || target.witness) && same(assigned.input,target.path[0].input),
+        "Two-item batch changed on replay");
       id = assigned.input.init.batch;
     } else if (prefix) {
       await run(id, prefix);
@@ -176,6 +183,16 @@ export async function replay(p, prefix, target, second) {
     }
     const start = trace.length + (target.start ?? 0);
     await run(id, target.path, target.start);
+    if (target.witness) {
+      batch.verify();
+      const role = target.witness;
+      const first = batch.callers[0].id;
+      const instance = role === "writer" ? id : first;
+      const rows = db.prepare("SELECT attempt_id AS id, kind, status, claim_gen AS generation FROM outbox WHERE instance_id=? ORDER BY attempt_id").all(instance);
+      const calls = db.prepare("SELECT * FROM local_calls ORDER BY seq").all();
+      const state = store.getState(instance).state;
+      return { trace, instance, state, rows, calls, committed: committed.filter(t => t.instanceId === instance) };
+    }
     // An exchange witness ends at the handoff of the next write. Check
     // the actual adapter claim without manufacturing a terminal response.
     if (target.frontier) {

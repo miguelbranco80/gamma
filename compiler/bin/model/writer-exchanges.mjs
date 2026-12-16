@@ -51,7 +51,7 @@ function* echoedWrite(path,proposals) {
 
 // Only the proposal evaluator needs this wrapper. An atomic reply
 // advances the prefix for outgoing sends in the same decision.
-function queuedWriter(writer,queue,remaining) {
+export function queuedWriter(writer,queue,remaining) {
   const {machine} = writer, {protocol} = machine;
   const decision = (v,s,c) => protocol.decision(v,s,c,
     remaining && s.transfers?.[0]?.kind === "reply" ? remaining : queue);
@@ -117,14 +117,9 @@ function collect(result, prefix, hits, trials, siblings, second, earlier) {
   }
 }
 
-export async function writerExchanges(compiler, file, prior, peerFile, groups, bounds, stats, gaps) {
-  const pair = await load(compiler,file,false,peerFile);
-  requireThat(pair.local?.writer.compiled === prior.info.digest, "Writer changed during peer selection");
-  for (const gap of pair.gaps) gaps.add(gap);
-  const p = await ordinary(compiler,pair);
-  const trials = new Map(groups.map(g => [g,[]]));
-  const routes = new Map();
-  const result = { ...p.writer, info:{ ...p.writer.info, local:p.local }, writerTrials:trials };
+// Shared proposal generator. Each consumer must replay every selected
+// path with the real queue. Data sampling alone cannot establish a call.
+export function writerPlans(p, bounds, stats, gaps, allowTimeout = false) {
   function reject(e) {
     if (e instanceof ContractError) stats.guarded++;
     else if (fault(e)) stats.rejected++;
@@ -181,7 +176,7 @@ export async function writerExchanges(compiler, file, prior, peerFile, groups, b
     let proposals;
     try { proposals = answers(program,cmd,frame.context,gaps,queue,caller); }
     catch (e) { reject(e); return; }
-    const allowed = proposals.filter(r => r.tag !== "TimedOut");
+    const allowed = allowTimeout ? proposals : proposals.filter(r => r.tag !== "TimedOut");
     const candidates = distinct([...(first && cmd.readonly ? echoedWrite(path,allowed) : []),
       ...alternatives(cmd,allowed,bounds)]);
     if (candidates.length > bounds.writerReplies) gaps.add("writerReplies");
@@ -190,6 +185,19 @@ export async function writerExchanges(compiler, file, prior, peerFile, groups, b
       if (next) yield next;
     }
   }
+
+  return { reject, step, candidate, children };
+}
+
+export async function writerExchanges(compiler, file, prior, peerFile, groups, bounds, stats, gaps) {
+  const pair = await load(compiler,file,false,peerFile);
+  requireThat(pair.local?.writer.compiled === prior.info.digest, "Writer changed during peer selection");
+  for (const gap of pair.gaps) gaps.add(gap);
+  const p = await ordinary(compiler,pair);
+  const trials = new Map(groups.map(g => [g,[]]));
+  const routes = new Map();
+  const result = { ...p.writer, info:{ ...p.writer.info, local:p.local }, writerTrials:trials };
+  const { reject, step, candidate, children } = writerPlans(p, bounds, stats, gaps);
 
   // Solve for one real batch first. The only source of the Writer's
   // arguments is the committed queue. A failed guard earns no fallback.

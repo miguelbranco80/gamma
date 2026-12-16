@@ -5,36 +5,45 @@ import { setImmediate } from "node:timers/promises";
 import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
 
-export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0 } = {}) {
+export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness } = {}) {
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
   const id = "sample", trace = [], calls = [], emits = [], rounds = [], outstanding = new Map();
   const stop = new Error("End of script");
-  let now = startMs, handoff = 0, error, before;
-  const store = new SqliteGammaStore({
-    dbPath: ":memory:", bootId: "replay", nowMs: () => now,
-    onTrace({ phase, eventKind, stateTag, deferred, nowMs }) {
-      const event = phase === "Init" ? "init" : eventKind;
-      const ignored = phase !== "Init" && !deferred && !Object.hasOwn(machine.source.states[before].on, event);
-      trace.push({ phase, event, state: stateTag, atMs: nowMs, deferred, ignored });
-      before = stateTag;
-    },
-    onTraceError(e) { error ??= e; },
-  });
-  const runner = createRunner(machine, store, {
-    execEmit(command) { emits.push(command); },
-    execSend(claim) {
-      requireThat(!outstanding.has(claim.attemptId), "SQLite repeated an active attempt");
-      const next = now + handoff;
-      requireThat(Number.isSafeInteger(next),"Adapter clock overflow");
-      const { promise, resolve, reject } = Promise.withResolvers();
-      outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
-      calls.push({ ...claim, atMs: now });
-      // One atomic group can reach its adapters at different times.
-      // Simulate bounded synchronous work before the callback returns.
-      now = next;
-      return promise;
-    },
-  });
+  let now = startMs, handoff = 0, error, before, store, runner, boot = 0;
+  function open() {
+    boot++;
+    store = new SqliteGammaStore({
+      dbPath: witness?.dbPath ?? ":memory:", bootId: witness ? "replay-" + boot : "replay", nowMs: () => now,
+      leaseDurationMs: witness?.leaseMs,
+      onTrace({ phase, eventKind, stateTag, stateValue, deferred, nowMs, instanceId }) {
+        if (witness) {
+          requireThat(instanceId === id, "Unexpected second machine in a single-party replay");
+          witness.states.push(stateValue === undefined ? { tag:stateTag } : { tag:stateTag, value:stateValue });
+        }
+        const event = phase === "Init" ? "init" : eventKind;
+        const ignored = phase !== "Init" && !deferred && !Object.hasOwn(machine.source.states[before].on, event);
+        trace.push({ phase, event, state: stateTag, atMs: nowMs, deferred, ignored });
+        before = stateTag;
+      },
+      onTraceError(e) { error ??= e; },
+    });
+    if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
+    runner = createRunner(machine, store, {
+      execEmit(command) { emits.push(command); },
+      execSend(claim) {
+        requireThat(!outstanding.has(claim.attemptId), "SQLite repeated an active attempt");
+        const next = now + handoff;
+        requireThat(Number.isSafeInteger(next),"Adapter clock overflow");
+        const { promise, resolve, reject } = Promise.withResolvers();
+        outstanding.set(claim.attemptId, { claim, resolve, reject, sent: now });
+        calls.push({ ...claim, atMs: now, ...(witness && {boot}) });
+        // One atomic group can reach its adapters at different times.
+        // Simulate bounded synchronous work before the callback returns.
+        now = next;
+        return promise;
+      },
+    });
+  }
   const state = () => runner.getState(id).state;
   const check = () => { if (error) throw error; };
   function pump() {
@@ -61,6 +70,28 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     requireThat(timer?.name === event.kind && timer.dueAtMs === event.payload.at, "Different timer due in SQLite");
     return timer.timerId;
   }
+  // Advance just one read to its second generation. SQLite, not the
+  // script, chooses which abandoned work it can reclaim. A live sibling
+  // remains reserved on this store even when its own lease expires.
+  async function retryRead(event, atMs) {
+    const { attemptId } = event;
+    const held = outstanding.get(attemptId);
+    if (!held?.claim.readonly || held.sent + held.claim.timeoutMs !== atMs) return;
+    requireThat(held.claim.claimGen === 1 && now === held.sent && now + witness.leaseMs < atMs,
+      "Cannot skew this generation by reclaiming the read");
+    outstanding.delete(attemptId);
+    held.reject(stop);
+    await setImmediate();
+    check();
+    now += witness.leaseMs;
+    const stale = store.findAbandonedDispatched(id, now);
+    requireThat(stale.length === 1 && stale[0].attemptId === attemptId, "Expected one abandoned read");
+    const next = { ...event, claimGen:2 };
+    await claim([next]);
+    requireThat(outstanding.get(attemptId)?.sent === now, "Read was not reclaimed");
+    witness.reclaims.push({ attemptId, kind:held.claim.kind, atMs:now, leaseMs:witness.leaseMs });
+    event.claimGen = 2;
+  }
   async function step(input) {
     const { atMs, event, init } = input;
     requireThat(atMs >= now && (!init || atMs === startMs), "Unexpected simulated clock");
@@ -76,18 +107,35 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       await claim([event]);
       const request = outstanding.get(event.attemptId);
       const tag = event.kind.split("::")[1];
+      if (witness && tag === "TimedOut" && witness.nextRead) {
+        await retryRead(witness.nextRead, atMs);
+        requireThat(outstanding.get(event.attemptId) === request && store.ownsClaim(request.claim),
+          "Read retry disturbed a live sibling");
+      }
       requireThat(atMs >= now, "Reply precedes the adapter handoff");
       const elapsed = atMs - request.sent;
-      requireThat(tag !== "UncertainCrash", "A crash is outside this runner script");
-      requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,
-        "Reply time did not match the simulated timeout");
-      now = atMs;
-      outstanding.delete(event.attemptId);
-      request.resolve(event.payload === undefined ? { tag } : { tag, value: event.payload });
+      if (tag === "UncertainCrash") {
+        requireThat(witness?.dbPath && !request.claim.readonly && store.ownsClaim(request.claim),
+          "Need a durable claimed write for crash recovery");
+        now = atMs;
+        witness.reboots.push({ attemptId:event.attemptId, kind:request.claim.kind, atMs, boot });
+        await finish();
+        store.close();
+        store = undefined;
+        open();
+        pump();
+      } else {
+        requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,
+          "Reply time did not match the simulated timeout");
+        now = atMs;
+        outstanding.delete(event.attemptId);
+        request.resolve(event.payload === undefined ? { tag } : { tag, value: event.payload });
+      }
       await setImmediate();
     } else {
       now = atMs;
-      runner.dispatch(id, event);
+      const result = runner.dispatch(id, event);
+      if (witness) requireThat(result.accepted, "Caller event rejected");
     }
     check();
     return { steps: trace.slice(start), delivered: init ? { init } : { event: delivered } };
@@ -104,9 +152,9 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   try {
     // Real binding for prefixes that stop before local handoff. Never
     // manufacture a local answer or attest evidence on behalf of a peer.
-    if (replayWriter) store.linkWriter(machine, replayWriter, () => { throw new Error("Outside the scripted prefix"); });
-    return await script({ trace, calls, emits, claim, due, state, store, step, finish, wake: () => runner.wake(id) });
+    open();
+    return await script({ trace, calls, emits, claim, due, state, get store() { return store; }, step, finish, wake: () => runner.wake(id) });
   } finally {
-    try { await finish(); } finally { store.close(); }
+    try { await finish(); } finally { store?.close(); }
   }
 }

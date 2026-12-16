@@ -7,6 +7,8 @@ import { compile } from "../../compiler/bin/model/load.mjs";
 import { runTlc } from "../../compiler/tlc.mjs";
 import { SqliteGammaStore } from "../../runtime/src/index.ts";
 import { invoke } from "./bare.mjs";
+import { program } from "../../compiler/bin/model/upgrade-store.mjs";
+import { evidence } from "../../compiler/bin/model/witness-store.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const jar = resolve(process.env.TLC_JAR ?? join(import.meta.dirname, "../../tools/tla2tools.jar"));
@@ -43,7 +45,7 @@ function fixture(t, source) {
     assert.ifError(p.error);
     assert.match(p.stdout + p.stderr, /Invariant Inv_unsent is violated/);
   };
-  return { tla, verify, start, refuteUnsent };
+  return { file, tla, verify, start, refuteUnsent };
 }
 
 const move = `module Move
@@ -213,4 +215,58 @@ test("an opaque transfer refuses the model before emitting a stale flag", async 
   const p = tla();
   assert.equal(p.status, 1);
   assert.match(p.stderr, /E0820.*handle movement/);
+});
+
+test("query the committed slot before and after moving, holding directly and closing", async t => {
+  const source = relay.replace("witness done: is_terminal", `
+    witness initial: holds(Fresh.left) && linear_live
+    witness direct: in Direct && linear_live && !holds(Fresh.left)
+    witness moved: holds(Moved.right) && !holds(Fresh.left)
+    witness closed: is_terminal && !linear_live && !holds(Moved.right)`);
+  const { verify, start, file } = fixture(t, source);
+  const { step, claim } = await start("relayMachine");
+  const states = [step("Shift"), step("Shift"), step("Submit")];
+  const [{ attemptId, claimGen }] = claim();
+  states.push(step("Log.add::Saved", {attemptId,claimGen}));
+  assert.deepEqual(states.map(s=>s.tag), ["Direct","Moved","Waiting","Done"]);
+  assert.equal(states[1].value.right.tag,"Some");
+  const r = verify();
+  assert.equal(r.status,"bounded",JSON.stringify(r.diagnostics));
+  const samples = r.witnesses.map(w => w.execution);
+  assert.deepEqual(samples.map(s=>s.status),Array(4).fill("replayed"));
+  assert.deepEqual(samples.map(s=>s.observed.obligations),[
+    { live:true, slots:{left:true} },
+    { live:true, slots:{} },
+    { live:true, slots:{right:true} },
+    { live:false, slots:{} },
+  ]);
+  assert.deepEqual(samples[3].proof.atoms.map(a=>a.holds),[true,false,false]);
+
+  // Independent control. Keep state tag, trace, requests and even the
+  // schema valid. Removing just this handle must falsify the condition.
+  const ordinary = await program(gamma,file,await program(gamma,file));
+  const p = {...ordinary,linear:samples[2].linearTypes};
+  const { term, observed:{ trace }, rows } = samples[2];
+  const state = {tag:"Moved",value:{right:{tag:"None"}}};
+  p.machine.protocol.state(p.machine.version,state);
+  assert.throws(()=>evidence(p,term,{state,trace,rows,states:[{},states[0],state]}),/formula was false/);
+  const malformed = {tag:"Moved",value:{right:{tag:"Some"}}};
+  assert.throws(()=>evidence(p,term,{state:malformed,trace,rows,states:[]}),/Invalid state/);
+});
+
+test("Some(None) is occupied. An empty former slot stays empty", t => {
+  const held = fixture(t,inner.replace("invariant unsent: always !pending(Log.add)",
+    "witness some: pending(Log.add) && holds(Waiting.left) && linear_live")).verify();
+  assert.equal(held.status,"bounded",JSON.stringify(held.diagnostics));
+  const proof = held.witnesses[0].execution;
+  assert.equal(proof.status,"replayed",JSON.stringify(proof));
+  assert.deepEqual(proof.inputs[0].init.h,{tag:"None"});
+  assert.deepEqual(proof.observed.obligations,{live:true,slots:{left:true}});
+  const moved = fixture(t,move.replace("invariant unsent: always !pending(Log.add)",
+    "witness other: in Moved && !holds(Moved.left) && holds(Moved.right)")).verify();
+  assert.equal(moved.status,"bounded",JSON.stringify(moved.diagnostics));
+  const sample = moved.witnesses[0].execution;
+  assert.equal(sample.status,"replayed");
+  assert.deepEqual(sample.observed.obligations,{live:true,slots:{left:false,right:true}});
+  assert.deepEqual(sample.proof.atoms.map(a=>a.holds),[true,false,true]);
 });

@@ -23,7 +23,7 @@ impl Report<'_> {
         source.lines().nth(n.checked_sub(1)?).map(str::trim)
     }
 
-    fn trace_json(&self, trace: &[super::Trace]) -> String {
+    pub(super) fn trace_json(&self, trace: &[super::Trace]) -> String {
         list(trace.iter().map(|s| {
             let line = s.location.as_ref().map(|l| l.line);
             format!(
@@ -103,8 +103,12 @@ impl Report<'_> {
         };
         let witnesses = list(self.witnesses.iter().map(|w| {
             let (file, line, _) = self.origin(w.line);
-            let extra = w.source_check.as_ref().map_or(String::new(), |c| format!(
+            let mut extra = w.source_check.as_ref().map_or(String::new(), |c| format!(
                 r#","modelStatus":"reached","sourceCheck":{}"#, c.json()));
+            if w.status == "reached" {
+                let execution = w.sample.as_ref().map_or(r#"{"status":"unavailable","summary":"SQLite sampling unavailable"}"#, |s| s.json.as_str());
+                extra.push_str(&format!(r#","execution":{execution}"#));
+            }
             format!(
                 r#"{{"name":{},"file":{},"line":{},"status":{},"trace":{}{}}}"#,
                 string(&w.name), string(file), line, string(w.status), self.trace_json(&w.trace), extra
@@ -215,9 +219,13 @@ impl Report<'_> {
             if file == self.file { println!("  L{line} {name}"); }
             else { println!("  {file}:{local} {name}"); }
         }
+        if self.witnesses.iter().any(|w| w.sample.as_ref().is_some_and(|s| s.observed)) {
+            println!("  SQLite samples use simulated time and external replies. Paths below come from the model. See --json for actual steps.");
+        }
         for w in &self.witnesses {
             let (file, line, _) = self.origin(w.line);
             let suffix = match w.source_check.as_ref() {
+                _ if w.sample.as_ref().is_some_and(|s| s.observed) => " · bounded model",
                 Some(c) if c.status == "refuted" => " · model only, excluded by source induction",
                 Some(c) if c.status == "unavailable" => " · model only, source check unavailable",
                 Some(c) if !c.trace_exclusions.is_empty() => " · model only, source excludes this trace. Other matching states remain open.",
@@ -225,6 +233,11 @@ impl Report<'_> {
                 None => "",
             };
             println!("  {file}:{line} {} ({}){suffix}", w.name, w.status);
+            if let Some(sample) = &w.sample {
+                println!("    {}", sample.summary);
+            } else if w.status == "reached" {
+                println!("    SQLite sampling unavailable");
+            }
             for step in &w.trace {
                 println!("    {} -> {}", step.location.as_ref().map_or(&step.action, |l| &l.event),
                     self.projection.label(step));

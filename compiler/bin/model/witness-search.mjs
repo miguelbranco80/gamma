@@ -1,0 +1,114 @@
+// The model suggests the order. Generated decisions narrow down data.
+// A positive result always needs a new, uninstrumented build and SQLite.
+import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { requireThat } from "./load.mjs";
+import { actions, starts } from "./decision-model.mjs";
+import { decision } from "./guided-replay.mjs";
+import { candidates } from "./compare-probe.mjs";
+import { program } from "./upgrade-store.mjs";
+import { beforeHandoff } from "./scripted-peer.mjs";
+import { evaluate, endpoints, modelStep } from "./witness-condition.mjs";
+import { committed } from "./witness-store.mjs";
+import { localSample } from "./witness-local.mjs";
+
+export const bounds = { arguments:8, payloads:8, probes:3, replay:4, elapsedMs:30*86400000,
+  steps:32, guided:4096, alternate:1024, extraDepth:8, sqlite:16 };
+
+function unsupportedReason(term) {
+  if (term[0]==="unsupported") return true;
+  return term.slice(1).some(child=>Array.isArray(child) && unsupportedReason(child));
+}
+
+export async function search(compiler, file, p, term, witness) {
+  const row = { term, status:"unsupported" };
+  if (unsupportedReason(term)) return { ...row,reason:"Witness contains an unsupported observation" };
+  const model=witness.trace;
+  if (model.some(s=>s.action==="ClockAdvancePastSafe")) return { ...row,reason:"Needs explicit elapsed clock step" };
+  if (model.length>bounds.steps) return { ...row,reason:"Witness exceeds the search depth" };
+  if (p.machine.local?.role==="writer" || p.machine.local && model.some(s=>s.event===p.machine.local.reply)) {
+    try { return await localSample(compiler,file,p,row,model); }
+    catch (e) { return { ...row,reason:e.message }; }
+  }
+  const stats=row.explored={ guided:0, alternate:0, matched:0, sqlite:0 };
+  const gaps=new Set(), root={ path:[], sent:[], trace:[] };
+  let plain;
+  function* choices(prior, guided) {
+    const mode=guided?"guided":"alternate";
+    const seeds=prior.frame ? actions([p],[prior.frame],bounds,gaps) : starts([p],bounds);
+    for (const { input, execute } of candidates([p],seeds,bounds.probes)) {
+      if (stats[mode]>=bounds[mode] || stats.sqlite>=bounds.sqlite) { gaps.add("limit"); return; }
+      stats[mode]++;
+      const {event}=input;
+      if (guided && (event?.kind ?? "init")!==model[prior.trace.length]?.event) continue;
+      if (event?.kind.includes("::") && !event.attemptId) { gaps.add("local answer"); continue; }
+      if (event?.kind.endsWith("::TimedOut") && input.atMs===prior.frame.now) continue;
+      let step;
+      try { step=execute(()=>decision(p,prior.frame,input)); }
+      catch (error) {
+        if (![ArithmeticError,ContractError,RefinementError,ProtocolError].some(e=>error instanceof e)) throw error;
+        gaps.add(error.name);
+        continue;
+      }
+      if (!step.frame) continue;
+      const observed=step.steps.map((s,i)=>i?s:{...s,input});
+      if (guided && !observed.every((s,i)=>modelStep(model[prior.trace.length+i],s))) continue;
+      const trace=[...prior.trace,...observed];
+      if (guided) stats.matched=Math.max(stats.matched,trace.length);
+      const sent=[...prior.sent,...step.queued.flat().map(c=>c.kind)];
+      const frame=step.frame;
+      const facts={...endpoints(p,frame.state),trace,sent,pending:frame.pending.map(c=>c.kind)};
+      const check=evaluate(term,facts);
+      const path=[...prior.path,{input,steps:step.steps}];
+      yield { trace, sent, frame, path, check, terminal:facts.terminal };
+    }
+  }
+
+  async function accept(next,guided) {
+    if (!next.check.holds) return;
+    plain ??= await beforeHandoff(compiler,file,await program(compiler,file,p));
+    requireThat(plain.info.digest===p.info.digest,"Build changed during search");
+    stats.sqlite++;
+    try {
+      const path=JSON.parse(JSON.stringify(next.path));
+      const result=await committed({ ...plain,linear:p.linear },term,path,guided?model:undefined);
+      return { status:guided?"replayed":"other-execution",inputs:path.map(s=>s.input), ...result };
+    } catch (e) { row.firstFailure ??= e.message; }
+  }
+  // Never use matching state names as evidence that a view predicate held.
+  const visited=new Set();
+  async function guided(prior) {
+    for (const next of choices(prior,true)) {
+      if (next.trace.length===model.length) {
+        const result=await accept(next,true);
+        if (result) return result;
+      } else if (!next.terminal) {
+        const key=JSON.stringify([next.trace.length,next.frame,next.check.atoms]);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        const result=await guided(next);
+        if (result) return result;
+      }
+    }
+  }
+  // An impossible endpoint does not disprove a disjunction. A different
+  // committed history can satisfy the original witness in its own right.
+  async function alternate() {
+    visited.clear();
+    const queue=[root];
+    for (const prior of queue) {
+      for (const next of choices(prior,false)) {
+        const result=await accept(next,false);
+        if (result) return result;
+        if (next.terminal || next.path.length>=bounds.extraDepth) continue;
+        const key=JSON.stringify([next.frame,next.check.atoms]);
+        if (!visited.has(key)) { visited.add(key); queue.push(next); }
+      }
+      if (stats.alternate>=bounds.alternate || stats.sqlite>=bounds.sqlite) break;
+    }
+  }
+  try {
+    const result=await guided(root) ?? await alternate();
+    if (result) return { ...row, ...result, gaps:[...gaps] };
+    return { ...row,status:"unreplayed",gaps:[...gaps],reason:"No committed witness in the bounded search" };
+  } catch (e) { return { ...row,reason:e.message,gaps:[...gaps] }; }
+}
