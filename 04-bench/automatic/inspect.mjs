@@ -23,8 +23,16 @@ for (const { file, sha256 } of samples) {
   const { states, edges, inputs, openGuards } = r.inputCoverage;
   assert.equal(states, r.distinctStates);
   const a = r.automatic;
+  const { fields, equal, truncated } = r.requestSources;
+  assert.equal(truncated, false);
+  const top = fields.filter(f => f.name.split(".").length === 3);
   rows.push({
     file, sha256, states, edges, inputs, abstract: !!openGuards.length,
+    requestFields: top.length,
+    stableFields: top.filter(f => f.stable).length,
+    copiedFromInputs: top.filter(f => !f.stable && f.copyFrom.length &&
+      f.copyFrom.every(p => p[0] === "input")).length,
+    equalities: equal.filter(g => new Set(g.map(x => x.split(".").slice(0,2).join("."))).size > 1).length,
     requestKinds: a.requests.length, unbounded: a.requests.filter(r => r.maxSends === null).length,
     writes: a.requests.filter(r => r.kind === "write").length,
     repeatedAfterLoss: a.requests.filter(r => r.reissueAfterLoss).length,

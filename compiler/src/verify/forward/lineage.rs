@@ -1,0 +1,207 @@
+//! Per-request value facts. Join *all* constructors including those a
+//! bounded control search may never exercise. Only an expression entirely
+//! over immutable arguments and constants implies equality across sends.
+use super::{collect, Machine, Origin, Program};
+use crate::ast::{ExternalOp, TypeDecl, TypeRef};
+use crate::codegen_ts::to_camel;
+use crate::json::{string, strings};
+use std::collections::BTreeMap;
+
+struct Field {
+    name: String,
+    at: Vec<usize>,
+    value: Origin,
+    term: Option<String>,
+}
+
+pub(in crate::verify) struct Lineage {
+    fields: Vec<Field>,
+    shared: Vec<Vec<String>>,
+    truncated: bool,
+}
+
+fn types(p: &Program) -> BTreeMap<&str, &TypeDecl> {
+    let mut all = BTreeMap::new();
+    let libraries = crate::codegen_ts::modules::libraries(p);
+    for t in p
+        .types
+        .iter()
+        .chain(libraries.iter().flat_map(|l| &l.program.types))
+    {
+        match t {
+            TypeDecl::Alias { name, .. } | TypeDecl::Record { name, .. } => {
+                all.insert(name.as_str(), t);
+            }
+            _ => {}
+        }
+    }
+    all
+}
+
+impl Lineage {
+    pub(in crate::verify) fn read(machine: &Machine, p: &Program) -> Self {
+        let mut result = Self {
+            fields: Vec::new(),
+            shared: Vec::new(),
+            truncated: false,
+        };
+        let sites = collect(machine, p);
+        let types = types(p);
+        for ext in &p.externals {
+            for op in &ext.ops {
+                let ExternalOp::Send {
+                    name,
+                    params,
+                    local,
+                    ..
+                } = op
+                else {
+                    continue;
+                };
+                let key = format!("{}.{name}", ext.name);
+                let uses = sites.iter().filter(|s| s.op == key).collect::<Vec<_>>();
+                if uses.is_empty() {
+                    continue;
+                }
+                let at: Vec<_> = uses.iter().map(|u| u.line).collect();
+                for param in params {
+                    if !local && matches!(param.name.as_str(), "timeout" | "safe_until") {
+                        continue;
+                    }
+                    let common = uses
+                        .iter()
+                        .map(|s| {
+                            s.values
+                                .iter()
+                                .find(|(k, _)| k == &param.name)
+                                .map(|(_, v)| v.clone())
+                                .unwrap_or_default()
+                        })
+                        .reduce(|mut a, b| {
+                            a.join(b);
+                            a
+                        })
+                        .unwrap_or_default();
+                    let name = format!("{key}.{}", to_camel(&param.name));
+                    result.expand(&types, name, &param.ty, common, &at, 0);
+                }
+            }
+        }
+        result.fields.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut groups = BTreeMap::<&str, Vec<String>>::new();
+        for f in &result.fields {
+            if let Some(e) = &f.term {
+                groups.entry(e).or_default().push(f.name.clone());
+            }
+        }
+        result.shared = groups.into_values().filter(|g| g.len() > 1).collect();
+        result
+    }
+
+    fn expand(
+        &mut self,
+        types: &BTreeMap<&str, &TypeDecl>,
+        name: String,
+        ty: &TypeRef,
+        value: Origin,
+        at: &[usize],
+        depth: usize,
+    ) {
+        if depth > 12 || self.fields.len() >= 2048 {
+            self.truncated = true;
+            return;
+        }
+        if ty.args.is_empty() {
+            match types.get(ty.name.as_str()) {
+                Some(TypeDecl::Alias { base, .. }) => {
+                    self.expand(types, name, base, value, at, depth + 1);
+                    return;
+                }
+                Some(TypeDecl::Record { fields, .. }) => {
+                    for field in fields {
+                        let v = value.clone().get(&field.name);
+                        let child = format!("{name}.{}", to_camel(&field.name));
+                        self.expand(types, child, &field.ty, v, at, depth + 1);
+                        if self.fields.len() >= 2048 {
+                            self.truncated = true;
+                            return;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.fields.push(Field {
+            name,
+            at: at.to_vec(),
+            term: value.expression(),
+            value,
+        });
+    }
+
+    pub(in crate::verify) fn json(&self) -> String {
+        let fields = self.fields.iter().map(|f| {
+            let paths = match &f.value {
+                Origin::Path(p) => vec![p],
+                Origin::Choices(set) => set.iter().collect(),
+                _ => vec![],
+            };
+            let from = paths.iter().map(|p| format!("[{}]", strings(p))).collect::<Vec<_>>().join(",");
+            format!(
+                r#"{{"name":{},"lines":{:?},"expression":{},"copyFrom":[{}],"stable":{},"term":{}}}"#,
+                string(&f.name), f.at, string(&f.value.describe()), from, f.term.is_some(),
+                f.term.as_deref().unwrap_or("null")
+            )
+        }).collect::<Vec<_>>().join(",");
+        let shared = self
+            .shared
+            .iter()
+            .map(|g| format!("[{}]", strings(g)))
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            r#"{{"fields":[{fields}],"equal":[{shared}],"truncated":{}}}"#,
+            self.truncated
+        )
+    }
+
+    pub(in crate::verify) fn print(&self) {
+        if self.fields.is_empty() && !self.truncated {
+            return;
+        }
+        println!("  Request values at all source sites, on fresh starts when evaluated");
+        let mut unclear = 0;
+        for f in &self.fields {
+            // Keep detailed record decompositions in JSON. A top-level
+            // stable shared value subsumes the fields below it.
+            if self.fields.iter().any(|p| {
+                p.term.is_some()
+                    && f.name
+                        .strip_prefix(&p.name)
+                        .is_some_and(|s| s.starts_with('.'))
+            }) {
+                continue;
+            }
+            if f.term.is_some() {
+                let group = self.shared.iter().find(|g| g.contains(&f.name));
+                if group.is_some_and(|g| g[0] != f.name) {
+                    continue;
+                }
+                let fields = group
+                    .map(|g| g.join(" = "))
+                    .unwrap_or_else(|| f.name.clone());
+                println!("    {fields} = {}", f.value.describe());
+            } else if matches!(f.value, Origin::Path(_) | Origin::Choices(_)) {
+                println!("    {} copied from {}", f.name, f.value.describe());
+            } else {
+                unclear += 1;
+            }
+        }
+        if unclear > 0 || self.truncated {
+            println!("    Further fields without an equality or direct copy source  {unclear} (see --json)");
+        }
+        if self.truncated {
+            println!("    Nested field expansion stopped at the size limit.");
+        }
+    }
+}

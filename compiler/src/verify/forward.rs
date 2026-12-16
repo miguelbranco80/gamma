@@ -1,6 +1,8 @@
 //! Every incoming path must preserve a fact about a fresh instance.
 //! The pass never assumes anything about an upgraded snapshot.
+mod lineage;
 mod origin;
+pub(super) use lineage::Lineage;
 mod rules;
 use crate::ast::{Program, TransitionPayload};
 use crate::codegen_ts::to_camel;

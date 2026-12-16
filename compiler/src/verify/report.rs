@@ -112,7 +112,7 @@ impl Report<'_> {
             concat!(
                 r#"{{"schema":1,"file":{},"policy":{},"status":{},"claims":{},"diagnostics":{},"trace":{},"#,
                 r#""witnesses":{},"runtimeOnly":{},"runtimeChecks":{},"sendAgreements":{},"assumptions":{},"weakFairness":{},"bounds":{},"#,
-                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}}}"#
+                r#""limitations":{},"distinctStates":{},"inputCoverage":{},"requestWindows":{},"projection":{},"tlc":{},"replay":{},"controlStatus":{},"outcomes":{}{}{}}}"#
             ),
             string(self.file),
             optional(self.policy.as_ref().map(|p| p.file.as_str())),
@@ -141,6 +141,7 @@ impl Report<'_> {
             string(&self.replay),
             optional(self.control_status),
             self.outcome_json.as_deref().unwrap_or("null"),
+            self.lineage.as_ref().map_or_else(String::new, |a| format!(r#","requestSources":{}"#, a.json())),
             self.automatic.as_ref().map_or_else(String::new, |a| format!(r#","automatic":{}"#, a.json()))
         )
     }
@@ -187,11 +188,14 @@ impl Report<'_> {
         }
         if let Some(c) = &self.coverage {
             println!("{} eligible inputs checked across {} labelled transitions", c.inputs, c.edges);
-            println!("{} invariant evaluations, {} progress rules and {} witness snapshots checked from source", c.invariant_checks, c.progress_checks, c.witness_steps);
+            if self.automatic.is_none() {
+                println!("{} invariant evaluations, {} progress rules and {} witness snapshots checked from source", c.invariant_checks, c.progress_checks, c.witness_steps);
+            }
             for line in &c.open_guards {
                 println!("  L{line} data choice left open  {}", self.snippet(*line).unwrap_or(""));
             }
         }
+        if let Some(facts) = &self.lineage { facts.print(); }
         if let Some(report) = &self.automatic { report.print(); }
         for w in self.windows.iter().filter(|w| w.checked) {
             println!("  {}", w.summary());

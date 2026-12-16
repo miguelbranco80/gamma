@@ -99,6 +99,7 @@ struct Report<'a> {
     deferred_timers: bool,
     coverage: Option<coverage::Coverage>,
     automatic: Option<coverage::Automatic>,
+    lineage: Option<forward::Lineage>,
     windows: Vec<coverage::Window>,
     projection: projection::Projection,
     trace: Vec<Trace>,
@@ -205,6 +206,9 @@ impl Report<'_> {
             self.issue("E0805", 1, "verification requires a machine or task".into());
             return Ok(());
         };
+        if opts.automatic {
+            self.lineage = Some(forward::Lineage::read(machine, &program));
+        }
         self.agreements = match forward::agreements(machine, &program, &opts.required) {
             Ok(evidence) => evidence,
             Err(d) => {
@@ -418,6 +422,7 @@ pub fn run(file: &str, args: &[String]) -> i32 {
         deferred_timers: false,
         coverage: None,
         automatic: None,
+        lineage: None,
         windows: opts.windows.clone(),
         projection: Default::default(),
         trace: vec![],

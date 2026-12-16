@@ -24,9 +24,14 @@ struct Equality {
 }
 
 impl Origin {
-    fn describe(&self) -> String {
+    pub(super) fn describe(&self) -> String {
         match self {
             Self::Path(parts) => parts.join("."),
+            Self::Choices(paths) => paths
+                .iter()
+                .map(|p| p.join("."))
+                .collect::<Vec<_>>()
+                .join(" or "),
             Self::Int(n) => n.to_string(),
             Self::Bool(b) => b.to_string(),
             Self::Literal(s) => string(s),
@@ -50,7 +55,7 @@ impl Origin {
 
     // Only total descriptions of values in terms of immutable arguments.
     // Two occurrences of a reply need not carry the same data.
-    fn expression(&self) -> Option<String> {
+    pub(super) fn expression(&self) -> Option<String> {
         Some(match self {
             Self::Path(parts) if parts.first()?.as_str() == "arg" => {
                 format!("[{}]", strings(parts))

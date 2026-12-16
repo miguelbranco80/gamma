@@ -4,7 +4,7 @@
 use crate::ast::{Expr, Program, TransitionPayload};
 use crate::codegen_ts::to_camel;
 use crate::json::string;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Env = BTreeMap<String, Origin>;
 
@@ -13,6 +13,9 @@ pub(super) enum Origin {
     #[default]
     Unknown,
     Path(Vec<String>),
+    // A disjunction of copy sources. Never a claim that two values
+    // taken from the same kind of event are equal.
+    Choices(BTreeSet<Vec<String>>),
     Cases(Env),
     Record {
         fields: Env,
@@ -81,6 +84,17 @@ impl Origin {
                     *v != Self::Unknown
                 });
             }
+            (Self::Path(a), Self::Path(b)) => {
+                *self = Self::Choices(BTreeSet::from([a.clone(), b]));
+            }
+            (Self::Choices(a), Self::Path(b)) => {
+                a.insert(b);
+            }
+            (Self::Path(a), Self::Choices(mut b)) => {
+                b.insert(a.clone());
+                *self = Self::Choices(b);
+            }
+            (Self::Choices(a), Self::Choices(b)) => a.extend(b),
             (Self::Cases(a), Self::Cases(b)) => {
                 // None has no bearing on what a later Some can contain.
                 // Two Some branches must agree on every retained field.
@@ -105,6 +119,9 @@ impl Origin {
     pub(super) fn payload(&self, tag: &str) -> Self {
         match self {
             Self::Cases(values) => values.get(tag).cloned().unwrap_or_default(),
+            // The binding exists only when this case matched. A copied
+            // variant stores its payload in the wire field named value.
+            Self::Path(_) | Self::Choices(_) => self.clone().get("value"),
             _ => Self::Unknown,
         }
     }
@@ -113,6 +130,15 @@ impl Origin {
         let key = to_camel(field);
         match self {
             Self::Record { mut fields, .. } => fields.remove(&key).unwrap_or_default(),
+            Self::Choices(options) => Self::Choices(
+                options
+                    .into_iter()
+                    .map(|mut path| {
+                        path.push(key.clone());
+                        path
+                    })
+                    .collect(),
+            ),
             Self::Path(mut path) => {
                 path.push(key);
                 Self::Path(path)
@@ -129,6 +155,7 @@ impl Origin {
             }
             Self::Binary(_, a, b) => a.size() + b.size(),
             Self::Path(keys) => keys.len(),
+            Self::Choices(paths) => paths.iter().map(Vec::len).sum(),
             _ => 0,
         }
     }
@@ -208,6 +235,24 @@ impl<'a> Evaluate<'a> {
                 let mut value = self.eval(then_expr, env, depth + 1);
                 value.join(self.eval(else_expr, env, depth + 1));
                 value
+            }
+            Expr::Match {
+                scrutinee, arms, ..
+            } => {
+                let variant = self.eval(scrutinee, env, depth + 1);
+                arms.iter()
+                    .map(|a| {
+                        let mut local = env.clone();
+                        if let Some(b) = &a.binding {
+                            local.insert(b.clone(), variant.payload(&a.tag));
+                        }
+                        self.eval(&a.body, &local, depth + 1)
+                    })
+                    .reduce(|mut common, value| {
+                        common.join(value);
+                        common
+                    })
+                    .unwrap_or_default()
             }
             Expr::Variant { tag, payload, .. } => {
                 let inner = match payload {

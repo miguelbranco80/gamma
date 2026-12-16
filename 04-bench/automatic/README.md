@@ -54,6 +54,14 @@ The [driver](inspect.mjs) checks all 22 without a handwritten claim. Its output 
 
 Only three programs could hold on to the very same attempt forever. Both payment tasks can wait for `Ledger.record` and the publisher can wait for `Catalog.publish`. A local worker is free to withhold a response in the model without the owner's fairness assumptions. In the scheduler and payout machine, an early `Approve` can remain queued at termination. The [SQLite replay](terminal.test.mjs) reproduced both cases and exposed an actual refusal during startup validation. The [upgrade tests](../../runtime/tests/terminal-deferred.test.ts) cover history retention and rollback. None establish that a payment happened.
 
+## Which values agree?
+
+Run `node --test 04-bench/automatic/lineage.test.mjs` after the setup above. On the 22 programs, 63 of 78 top-level arguments to operations are [fixed expressions](../../compiler/src/verify/forward/lineage.rs) over instance inputs and constants. Four more copy one or more incoming event kinds. Eleven have other sources, including composite records that mix the two. Nested fields are reported separately. Timeouts and cutoffs are outside this count.
+
+In [Payout](../exp4-payments/payout-v2.gamma), the approval service, post, lookup and ledger entry all get the same computed order. The post also takes the permit from a granted reply. The ledger posting ID comes from either a successful post or a successful lookup. Swapping payee and operation in the post loses the order equality while preserving gross. Replacing the permit with the payee changes its source. [The controls](lineage.test.mjs) also check actual changes in generated commands.
+
+Changing all four calls to agree on the wrong order would preserve the equality. A constant ID is also stable. A stable field can still be a poor key. These facts permit a review of the implemented relationships without having to predict them first. They give no authority to the component that supplied the permit.
+
 ## How many times can this happen?
 
 [The counter](../../compiler/src/verify/coverage/automatic/requests.rs) works on each operation separately. Count initialization. A step that inserts a fresh command costs one, even if a new attempt replaces the same operation. A cycle with such a step gives arbitrarily many sends. Otherwise collapse each strongly connected component and work backwards to find the largest remaining count. A path attaining that count establishes tightness. Prefixes can stop anywhere. An infinite loop need not be fair to allow arbitrarily many finite repetitions.
