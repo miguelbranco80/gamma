@@ -26,6 +26,29 @@ pub struct State<'a> {
     pub reactions: Vec<Reaction<'a>>,
 }
 
+impl StateBlock {
+    /// Every fresh entry arms the state's timer. Other events cannot
+    /// discharge it. Only firing and staying (including ignore and defer)
+    /// can leave a committed snapshot here with no active timer.
+    pub fn needs_active_timer(&self) -> bool {
+        fn stays(t: &Transition) -> bool {
+            match t {
+                Transition::Enter { .. } => false,
+                Transition::Stay { .. } => true,
+                Transition::If { then_block, else_block, .. } =>
+                    stays(&then_block.tail) || stays(&else_block.tail),
+                Transition::Match { arms, .. } => arms.iter().any(|a| stays(&a.block.tail)),
+            }
+        }
+        self.timer.as_ref().is_some_and(|timer| {
+            self.ons.iter().any(|on| {
+                on.patterns.iter().any(|p| p.event_key == timer.event_name)
+                    && !stays(&on.body.tail)
+            })
+        })
+    }
+}
+
 pub struct Reaction<'a> {
     pub patterns: &'a [EventPattern],
     pub line: usize,

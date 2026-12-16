@@ -117,6 +117,8 @@ export interface MachineDefinition<
       readonly timer?: string;
       /** An explicit ignore of this state's own firing. */
       readonly ignoreTimer?: true;
+      /** All paths handling this timer enter a state and start its clock afresh. */
+      readonly needsActiveTimer?: true;
       readonly on: Readonly<Record<string, number>>;
       readonly defer: readonly string[];
     }>>;

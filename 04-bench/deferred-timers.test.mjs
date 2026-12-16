@@ -2,6 +2,7 @@
 // rows and the concrete labelled transitions accepted by TLC.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createRunner, SqliteGammaStore } from "@gamma/runtime";
@@ -309,4 +310,50 @@ test("two buffered firings with one name both precede the live third generation"
   assert.equal(app.runner.getState("a").state.tag, "Done");
   assert.deepEqual(report.witnesses[0].trace.slice(1).map(s => s.event), app.trace.slice(1).map(e => e.eventKind));
   confirm(graph, app);
+});
+
+test("a new liveness claim cannot supply a clock that an older release consumed", async t => {
+  const p = project(t);
+  const before = `module Fired
+version 1
+event { Next }
+states v1 { Hold terminal Done }
+machine Fired {
+  init() => enter Hold
+  state Hold after 10ms => Alarm {
+    ignore Alarm
+    on Next => enter Done
+  }
+}
+contract { witness leave: in Done }`;
+  const next = project(t);
+  const after = before.replace("version 1", "version 2")
+    .replace("machine Fired", `states v2 { Held terminal Done }
+migrate v1 -> v2 { Hold => Held Done => Done }
+machine Fired`)
+    .replace("enter Hold", "enter Held").replace("state Hold", "state Held")
+    .replace("ignore Alarm", "on Alarm => enter Done")
+    .replace("witness leave: in Done", "liveness leave: always (in Held ~> !in Held)");
+  next.verify(after, null, "bounded");
+  const { firedMachine: candidate } = await next.build();
+  for (const body of ["ignore Alarm", "on Alarm => stay Hold"]) {
+    p.verify(before.replace("ignore Alarm", body), null, "bounded");
+    const { firedMachine: old } = await p.build();
+    const app = open(t, old);
+    const { store } = app;
+    store.createInstance(old, "armed", {});
+    await app.fire(10);
+    assert.equal(app.runner.wake("a").kind, "Blocked");
+    store.upgrade(old);
+    assert.throws(() => store.upgrade(candidate), /strand Alarm/);
+    assert.throws(() => store.dispatchEvent(candidate, "a", { kind: "Next" }), /strand Alarm/);
+    assert.equal(store.getState("a").schemaVer, 1);
+    assert.equal(store.getState("armed").schemaVer, 1);
+    // The same release can still accept a specific instance that has a timer.
+    assert.equal(store.dispatchEvent(candidate, "armed", { kind: "Next" }).state.tag, "Done");
+    const cmd = spawnSync(join(import.meta.dirname, "../compiler/bin/gamma"),
+      ["compat", join(p.dir, "app.gamma"), join(next.dir, "app.gamma"), "--json"], { encoding: "utf8" });
+    assert.equal(cmd.status, 1, cmd.stdout + cmd.stderr);
+    assert.match(cmd.stdout, /E0414/);
+  }
 });

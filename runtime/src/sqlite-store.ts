@@ -604,7 +604,13 @@ export class SqliteGammaStore {
         safeUntilMs: row.safe_until_ms == null ? undefined : Number(row.safe_until_ms),
       }, ctx, this.#prefix(machine, id));
     }
-    for (const row of this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id)) {
+    const active = this.db.prepare("SELECT name FROM timers WHERE instance_id = ? AND status = 'Active'").all(id);
+    if (target?.timer && (active.length > 1 || (target.needsActiveTimer && !active.length))) {
+      // Migration is not entry. An earlier release may have consumed
+      // the clock on a path the new program cannot take.
+      unavailable(target.timer);
+    }
+    for (const row of active) {
       const timer = String(row.name);
       // An intentional ignore is valid on a same-version reopen. A
       // migration may not silently replace a pending handler with ignore.

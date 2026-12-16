@@ -232,6 +232,12 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
                 ),
             ));
         }
+        if prior_timer == next_timer && !from.needs_active_timer() && to.needs_active_timer() {
+            errors.push(issue("E0414", line, format!(
+                "`{tag}` can consume `{}` without leaving. `{dest}` requires that timer and migration does not arm it",
+                next_timer.unwrap()
+            )));
+        }
         let handles = |key: &str| {
             to.ons
                 .iter()
@@ -377,6 +383,16 @@ view v1 -> Answer { Paying | Done => Answer { amount: 1 } }
         assert!(Checker::check(&p).is_empty(), "{:?}", Checker::check(&p));
         crate::decision::Module::lower(&p).unwrap();
         p
+    }
+
+    #[test]
+    fn an_old_firing_can_leave_a_snapshot_without_a_clock() {
+        let old = parse(&OLD.replace("on Alarm => enter Done",
+            "on Alarm => if n > 10 { enter Done } else { stay Paying }"));
+        assert!(compare(&old, &old).is_empty());
+        let errors = compare(&old, &parse(OLD));
+        assert!(errors.iter().any(|e| e.code == "E0414" && e.message.contains("does not arm")));
+        assert!(compare(&parse(OLD), &old).is_empty());
     }
 
     #[test]

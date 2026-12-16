@@ -145,6 +145,8 @@ Compiled machines carry their source locations and explicit handlers in `machine
 
 Terminal entry stops replay. An early input can therefore remain in `deferred_inbox` after completion. The store keeps those rows unchanged as history and still checks the declared channel and payload. While such rows exist, a migration must keep a completed instance terminal and a live instance active. A live queue must remain deliverable in FIFO order. The [restart tests](tests/terminal-deferred.test.ts) cover completion during replay, direct completion and both migration paths.
 
+The generated `needsActiveTimer` flag means every firing handler leaves via `enter`. The store checks that a snapshot mapped there has one active timer with the expected name. It never creates a new deadline during migration. A definition without the flag lacks that extra check.
+
 A deferred timer keeps its original ID and due time. Both upgrade and replay require the matching `Fired` row for that instance and name. An old row without a timer ID cannot be replayed as a timer. The store refuses duplicate generations in one queue. On replay the old firing leaves any fresh timer of the same name intact. For an armed timer the destination may still handle it directly. An explicit ignore is accepted on same-version restart. See the [deferred timer tests](../04-bench/deferred-timers.test.mjs).
 
 ## Ticket services

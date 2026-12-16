@@ -133,11 +133,13 @@ Compare two complete source trees with each release's imports beside it. Using t
 | `E0411` | An actual saved frame differs from the declared prior schema or the destination changes terminal status |
 | `E0412` | An operation disappears or changes arguments, readonly or local status, reply variants or the resource each reply closes |
 | `E0413` | A caller event disappears or changes shape, or a previously deferred caller or timer loses its deferral |
-| `E0414` | A saved timer name differs at the destination |
+| `E0414` | A saved timer name differs or the destination needs an active timer the old state can consume in place |
 | `E0415` | A previously handled input has no explicit destination handler or a local reply address moves |
 | `E0416` | A previously published view disappears or changes type |
 
 A migration changes the saved state without triggering entry replay. If `Hold` defers `Approve`, the destination of `Hold` must still defer it. A direct `on Approve` would let a fresh approval overtake one already in the queue. The runtime checks actual queued rows. The comparison checks every declared deferral, even with an empty store.
+
+A fresh state whose alarm handler always enters a state must have an active timer. A prior `stay` or `ignore` on that alarm could have retired it. `E0414` reports this even if one of the old branches is impossible for your data. The [upgrade test](../04-bench/deferred-timers.test.mjs) leaves the live deadline alone and rejects the already consumed case.
 
 The exit status is zero for a structurally `compatible` pair. `incompatible` and `invalid` block the check. The JSON output includes the source file, line and reason. Comparison is deliberately conservative. It checks declared channels even when unreachable and treats reordered fields and rewritten refinement expressions as changes. It can accept a different helper body, timer duration or view result that keeps the same declarations. Run [behavioral controls](../04-bench/exp4-payments/README.md#model-the-participants-together) and [real migrations](../04-bench/exp4-payments/README.md#a-real-schema-upgrade) too.
 

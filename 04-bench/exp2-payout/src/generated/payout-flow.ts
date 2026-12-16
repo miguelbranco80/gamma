@@ -304,7 +304,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
   },
 
   source: { file: "payout.gamma", init: 128, states: {
-    Checking: { line: 137, timer: "CheckTimedOut", defer: ["Approve"], on: {
+    Checking: { line: 137, timer: "CheckTimedOut", needsActiveTimer: true, defer: ["Approve"], on: {
       "Checks.run_budget::Pass": 140,
       "Checks.run_compliance::Pass": 153,
       "Checks.run_budget::Fail": 167,
@@ -324,7 +324,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       "Checks.cancel_compliance::TimedOut": 277,
       "Checks.cancel_compliance::UncertainCrash": 277,
     } },
-    WaitingApproval: { line: 286, timer: "ApprovalExpired", defer: [], on: {
+    WaitingApproval: { line: 286, timer: "ApprovalExpired", needsActiveTimer: true, defer: [], on: {
       "Approve": 287,
       "Cancel": 302,
       "ApprovalExpired": 307,
@@ -341,7 +341,7 @@ export const payoutFlowMachine: MachineDefinition<PayoutFlowStateV2, PayoutFlowI
       "Bank.bank_lookup::NotFound": 350,
       "Bank.bank_lookup::TimedOut": 350,
     } },
-    RetryWait: { line: 363, timer: "RetryNow", defer: [], on: {
+    RetryWait: { line: 363, timer: "RetryNow", needsActiveTimer: true, defer: [], on: {
       "RetryNow": 366,
     } },
   } },

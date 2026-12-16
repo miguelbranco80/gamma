@@ -239,3 +239,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 170. [An old alarm and a new alarm](2026-12-16-same-name-different-firing.md) an earlier firing must never discharge a newer clock.
 171. [The earlier approval lost the race](2026-12-16-two-approvals-after-upgrade.md) a direct handler can leave the old queue asleep.
 172. [Two cents instead of 12,345](2026-12-16-two-cents.md) an equivalence claim exposed a compiler bug.
+173. [The clock that fresh starts always had](2026-12-16-missing-alarm-on-upgrade.md) an invariant inferred from ordinary control flow caught a live upgrade error.

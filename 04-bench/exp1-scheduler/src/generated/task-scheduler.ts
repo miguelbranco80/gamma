@@ -141,7 +141,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
   },
 
   source: { file: "scheduler.gamma", init: 120, states: {
-    Running: { line: 132, timer: "RunTimeout", defer: ["Approve"], on: {
+    Running: { line: 132, timer: "RunTimeout", needsActiveTimer: true, defer: ["Approve"], on: {
       "Ping": 135,
       "RetryChild": 142,
       "Cancel": 155,
@@ -160,7 +160,7 @@ export const taskSchedulerMachine: MachineDefinition<TaskSchedulerStateV2, TaskS
       "ChildRuntime.cancel_child::TimedOut": 228,
       "ChildRuntime.cancel_child::UncertainCrash": 228,
     } },
-    WaitingApproval: { line: 235, timer: "ApprovalExpired", defer: [], on: {
+    WaitingApproval: { line: 235, timer: "ApprovalExpired", needsActiveTimer: true, defer: [], on: {
       "Approve": 238,
       "Cancel": 243,
       "ApprovalExpired": 248,
