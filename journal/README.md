@@ -504,3 +504,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 435. [Give the decision a name](2026-12-16-give-the-decision-a-name.md) extracting a Boolean helper used to invent an extra outcome for every input.
 436. [Which quantity did we send?](2026-12-16-which-quantity-did-we-send.md) all issuing decisions can narrow the accepted answers without another user rule.
 437. [What does the customer read?](2026-12-16-what-does-the-customer-read.md) one accepted reply can protect a later read or expose the value that breaks it.
+438. [No answer fits this call](2026-12-16-no-answer-fits-this-call.md) a real command can admit no ordinary reply even though each rule succeeds somewhere.

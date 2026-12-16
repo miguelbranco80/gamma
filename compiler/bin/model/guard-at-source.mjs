@@ -13,6 +13,7 @@ import { decision } from "./guided-replay.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { hash,requireThat,same } from "./load.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
+import { refusedReplies } from "./refused-replies.mjs";
 import { valid,fault } from "./source-inputs.mjs";
 import { solve } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -103,6 +104,10 @@ export async function guardsAtSource(compiler,file,info,out) {
     requireThat(info.digest===hash(raw.before) && raw.before===raw.after,"Different guard build");
     guardCoverage([p,p],raw.checks);
     if (!raw.checks.length) return;
+    // A distinct budget for one concrete command, independent of the
+    // source projection and the later all-sites guard questions.
+    const refused=await refusedReplies(compiler,file,p,raw.checks,out);
+    if (refused) result.refusedReplies=refused;
     const plan=inductionPlan(compiler,file,info.digest,{exchange:true});
     result.digest=plan.digest;
     // The compiler emits every arm of an unknown match, with weaker

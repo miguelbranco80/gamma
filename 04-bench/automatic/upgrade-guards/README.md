@@ -36,6 +36,21 @@ node 04-bench/automatic/upgrade-guards/own.mjs "$(mktemp -d)/results"
 
 Across 22 programs, nine have relevant rules. All 24 guarded requests passed the universal check. Four guarded replies stayed open. Rerunning all 96 solver answers and trying 52 starts gave no contradiction. The [Boolean test](own.test.mjs) uses a separate truth table and 64 SQLite starts. It covers all 16 predicates on a pair of Booleans and two ways of constructing the message. Eight programs must pass, eight must refuse and sixteen depend on the input. No claim about recipient behavior, imported rows or coverage of all possible programs follows.
 
+## Can any ordinary reply pass for this request?
+
+A depot searches bin 1. The program requires a held bin numbered at least 1 and strictly below the requested bin. It accepts `Missing` only for requests above 1. Either rule admits answers somewhere, yet neither can accept a reply to this command.
+
+[Inspect a concrete handoff](../../../compiler/bin/model/refused-replies.mjs) as part of the same review. For each ordinary variant, fix the context and request, keep the reply data free, then require a nonempty typed domain and no accepted value. A separate fresh SQLite replay must reject a typed example on the same dispatched claim without changing committed data. One unguarded variant, unsupported query or accepted reply prevents this finding. `TimedOut`, `Expired` and `UncertainCrash` are separate recovery events. A timeout in another run or a concurrent request can still finish the job.
+
+See `evidence.guardDomain.refusedReplies.examples`. A finding can appear in `ANALYZED`. It establishes a property of one call. The checker seeks one example per eligible operation within six steps, 192 decisions, 24 distinct context and request combinations, eight reply variants and three seconds of search. Local queues and joins in rules are outside the check.
+
+```sh
+node --test 04-bench/automatic/refused-replies.test.mjs
+node 04-bench/automatic/refused-replies-matrix.mjs
+```
+
+The [tests](../refused-replies.test.mjs) include a changed payout rule `n + n != 146250` on `Posted`. Solver input generation supplied 73,125 cents. A timeout reached `Checking` separately. The [finite grid](../refused-replies-matrix.mjs) checks 128 programs and 1,024 starts. Of 768 ordinary replies, 384 committed and 384 were refused. All 256 timeouts committed. Thirty programs had an affected request, twelve with both global rule checks open. The test rechecks 60 proof files. The 22 shipped programs produced no such examples in the same search.
+
 ## Check both directions
 
 The [compiler](../../../compiler/src/compat/guards.rs) starts with two structurally compatible programs. It identifies retained remote operations with rules in either version. For each, it compares command admission first. Then it compares each guarded reply on the same request in the same immutable context, restricting the question to requests both versions admit. A delivery can be impossible because the request itself failed earlier.
