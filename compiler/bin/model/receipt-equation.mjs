@@ -30,6 +30,20 @@ function branch(p,states,r) {
   return fields;
 }
 
+// Same operands in the same order imply the same concatenation.
+// Different inputs may still produce identical text. This does not
+// assume injectivity, absence of collisions, or even associativity.
+function textEquations(joins) {
+  if (!joins?.length) return "";
+  let script = "\n(declare-fun joinText (Int Int) Int)\n";
+  for (const [out,left,right] of joins) {
+    const fact = "(assert (= "+out+" (joinText "+left+" "+right+")))\n";
+    for (let side=0;side<3;side++) script+=rename(fact,side);
+    requireThat(script.length<=receiptBounds.bytes,"Too many terminal text expressions");
+  }
+  return script;
+}
+
 export function receiptEquation(p,plan,q) {
   requireThat(plan.digest===p.info.digest && !p.machine.local,
     "Need one decision plan for this build");
@@ -65,7 +79,7 @@ export function receiptEquation(p,plan,q) {
       distinct(left.updates[k],right.updates[k])));
     comparisons.push(and([left.when,right.when,changed]));
   }
-  const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n");
+  const header = [0,1,2].map(i=>rename(plan.smt,i)).join("\n")+textEquations(plan.joins);
   const issued = or(edges.map(e=>and([e.transfer,or(e.reads)])));
   const possible = and([common,issued,...[a,c].map(d=>or(d.routes.map(r=>r.when)))]);
   return { header,a,b,c,possible,different:and([common,or(comparisons)]) };

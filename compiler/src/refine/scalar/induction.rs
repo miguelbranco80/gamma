@@ -415,6 +415,12 @@ impl Plan<'_> {
                 self.paths += choices.len();
                 ensure(self.paths <= 1024, "Too many source paths")?;
                 for (when, payload, variant) in choices {
+                    // Only the receipt query links joins across different
+                    // executions. Restrict this to the terminal expression.
+                    let receipt = target.is_terminal && matches!(self.projection, Projection::Receipts);
+                    if receipt {
+                        self.text = Some(text::Text::default());
+                    }
                     let mut updates = match payload {
                         TransitionPayload::Unit => Env::new(),
                         TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
@@ -424,6 +430,9 @@ impl Plan<'_> {
                             result
                         }
                     };
+                    if receipt {
+                        self.text = None;
+                    }
                     if let (Some(names), TransitionPayload::Expr(value)) =
                         (self.results.get(&target.tag), payload)
                     {
