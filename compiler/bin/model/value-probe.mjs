@@ -12,7 +12,44 @@ export function arithmetic(op, a, b) {
   return result;
 }
 
+// One input may contribute several times, as in prefix + x + "/" + x.
+// Reconstruct short joins by observed value. If a previously computed
+// string is also a literal this can guess the wrong tree. A proposal
+// always goes back through ordinary validators and generated decisions.
+function joined(steps) {
+  const parts = new Map();
+  for (const { result, a, b } of steps) {
+    if (typeof result !== "string" || result.length > 4096) continue;
+    const left = parts.get(a) ?? [a], right = parts.get(b) ?? [b];
+    if (left.length + right.length <= 32) parts.set(result, [...left, ...right]);
+  }
+  return parts;
+}
+
+// With every other word fixed, total length determines the length of
+// the missing word. Its first occurrence determines the only candidate.
+// Length and offsets count UTF-16 code units as in the generated program.
+function repeated(words, result, want, hint) {
+  if (!words || want.length > 4096) return;
+  const counts = new Map();
+  let at = 0;
+  for (const word of words) {
+    if (!counts.has(word)) counts.set(word, { at, count: 0 });
+    counts.get(word).count++;
+    at += word.length;
+  }
+  for (const [word, { at, count }] of counts) {
+    if (count < 2) continue;
+    const size = word.length + (want.length - result.length) / count;
+    if (!Number.isInteger(size) || size < 0) continue;
+    const value = want.slice(at, at + size);
+    if (value.length === size && words.map(w => w === word ? value : w).join("") === want)
+      hint(word, value);
+  }
+}
+
 function inverse(pairs, steps) {
+  let parts;
   let remaining = 64;
   function hint(from, to) {
     const value = typeof to === "bigint" ? Number(to) : to;
@@ -26,6 +63,8 @@ function inverse(pairs, steps) {
     for (const want of [...pairs.get(result)]) {
       if (remaining-- <= 0) return;
       if (typeof result === "string") {
+        parts ??= joined(steps);
+        repeated(parts.get(result), result, want, hint);
         if (want.endsWith(b)) hint(a, want.slice(0, want.length - b.length));
         if (want.startsWith(a)) hint(b, want.slice(a.length));
         continue;

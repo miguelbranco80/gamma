@@ -472,7 +472,7 @@ Read `execution.inputs`, `observed.trace`, `rows` and `proof` together. A replay
 node --test 04-bench/automatic/invariant-replay.test.mjs 04-bench/automatic/witness-results.test.mjs
 ```
 
-In the [controls](invariant-replay.test.mjs), an abstract branch takes `x < 5 && x > 7`. No number satisfies it. A different transition reaches the same public answer. The [truth table](witness-results.test.mjs) excludes both unreachable results from a failing assertion. Moving one clause to a reachable result yields a committed violation. Another case reopens a worker with a dispatched payment and finds a new payment pending. The rare string case shows why the report leaves a missed example open.
+In the [controls](invariant-replay.test.mjs), an abstract branch takes `x < 5 && x > 7`. No number satisfies it. A different transition reaches the same public answer. The [truth table](witness-results.test.mjs) excludes both unreachable results from a failing assertion. Moving one clause to a reachable result yields a committed violation. Another case reopens a worker with a dispatched payment and finds a new payment pending. Changing both appearances of a [repeated string](witness-replay/README.md#one-input-used-more-than-once) supplies a real input after a single-copy change missed it.
 
 ### Which model witnesses have a real execution?
 

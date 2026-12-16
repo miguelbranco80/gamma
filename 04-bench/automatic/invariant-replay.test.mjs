@@ -166,7 +166,7 @@ contract {
   assert.equal(db.db.prepare("SELECT count(*) n FROM outbox").get().n, 0);
 });
 
-test("a finite search can miss a real counterexample even when it finds the right state tag", async t => {
+test("a repeated input can select a real violation inside the right state tag", async t => {
   const { run, build, db } = setup(t, `module Label
 version 1
 fn rare(x: String) -> Bool { x + x == "opaque-pairopaque-pair" }
@@ -178,8 +178,9 @@ contract { invariant accepted: always (view(v1) == "yes") }`);
   const c = run("verify");
   const x = failed(c);
   assert.equal(c.claims[0].sourceCheck.status, "not-excluded");
-  assert.equal(x.status, "unreplayed");
-  assert.equal(x.proof, undefined);
+  assert.equal(x.status, "replayed");
+  assert.equal(x.proof.holds, false);
+  assert.deepEqual(x.inputs, [{ atMs:0,init:{ x:"opaque-pair" } }]);
   assert.equal(x.explored.matched, 1);
   const { bindings:{ labelMachine:m, labelViews:v } } = await build();
   db.createInstance(m, "o", { x:"opaque-pair" });

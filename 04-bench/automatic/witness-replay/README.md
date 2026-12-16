@@ -39,6 +39,12 @@ For an embedded `holds(Moved.right)` or `linear_live` witness, the [reader](../.
 
 A `Some(None)` slot can be occupied. Its outer tag contains a linear handle whose own constructor happens to be `None`. An empty slot remains distinct. The [movement tests](../handle-movement.test.mjs) follow a handle into required storage, repack it under a new field and close it. They also remove just the handle from a schema-valid readback. The old answer no longer satisfies the formula. Presence establishes neither identity nor successful delivery.
 
+## One input used more than once
+
+For `x + "/" + x == "red/red"`, changing the left copy alone leaves the old right copy in the way. The [comparison probe](../../../compiler/bin/model/value-probe.mjs) records short appends during search. Holding the other words fixed, the total length determines how long each copy must be. The first copy gives a proposal. Rebuild the full text, then try that value on the ordinary program. Equal observed strings may come from unrelated fields. Only a committed run supplies evidence.
+
+Run `node --test 04-bench/automatic/witness-replay/repeated.test.mjs`. The [controls](repeated.test.mjs) include empty words, combining characters, a three-part Unicode service reply and a test where two fields must change together. The single-substitution pass considers up to 32 pieces and 4,096 UTF-16 code units.
+
 ## What the run establishes
 
 The [compiler](../../../compiler/src/verify/witness_replay.rs) passes the formula from the checked AST and the generated client to the [worker](../../../compiler/bin/model/witness-replay.mjs). A different generated program cannot supply evidence. The [search](../../../compiler/bin/model/witness-search.mjs) uses at most 4,096 guided candidates, 1,024 alternatives, 32 model steps and 16 SQLite runs per witness. It samples the first 64 positive witnesses. By default, an absent example leaves the verifier verdict unchanged.
@@ -56,4 +62,4 @@ work=$(mktemp -d)
 node "$bench/corpus.mjs" "$work/reports"
 ```
 
-This [corpus](corpus.mjs) supplies 35 witnesses across 13 programs. All 35 matched the projected paths and original conditions in the local run. Four required reopening a database, two reclaimed a read, seven involved a local peer. The [tests](probe.test.mjs) also include an impossible state with a shared public label, a valid answer missed by sampling, a changed view at readback, a missing Writer and a blocked send. Each case illustrates a distinct reason for keeping model, source and execution results separate.
+This [corpus](corpus.mjs) supplies 35 witnesses across 13 programs. All 35 matched the projected paths and original conditions in the local run. Four required reopening a database, two reclaimed a read, seven involved a local peer. The [tests](probe.test.mjs) also include an impossible state with a shared public label, a valid answer reached by changing a repeated input, a changed view at readback, a missing Writer and a blocked send. Each case illustrates a distinct reason for keeping model, source and execution results separate.

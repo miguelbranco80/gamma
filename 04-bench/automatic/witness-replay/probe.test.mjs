@@ -87,13 +87,13 @@ view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }
 contract { witness negative: view(v1) == "no" witness positive: view(v1) == "yes" }`);
     const [bad,good]=(await probe(file)).rows;
     assert.equal(bad.source,"not-excluded");
-    assert.equal(bad.status,"unreplayed");
+    assert.equal(bad.status,"replayed");
     assert.equal(bad.explored.matched,1);
-    assert.equal(bad.proof,undefined);
+    assert.equal(bad.proof.holds,true);
+    assert.equal(bad.inputs[0].init.x,"opaque-pair");
     assert.equal(good.status,"replayed");
     assert.equal(good.observed.views.v1,"yes");
-    // The sampler missed a genuine value. A manual control supplies it
-    // only after the ordinary CLI has returned without evidence.
+    // Supply the expected argument independently to an ordinary build.
     const p=await program(gamma,file,await program(gamma,file));
     const input={ atMs:0,init:{x:"opaque-pair"} };
     const steps=decision(p,undefined,input).steps;
