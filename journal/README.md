@@ -332,3 +332,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 263. [Which calculation actually ran?](2026-12-16-the-selected-computation.md) following an optional duration exposed a clock error in the scheduler.
 264. [One millisecond after zero](2026-12-16-one-millisecond.md) the first addition can fail before the first child starts.
 265. [A limit absent from the source](2026-12-16-which-limit.md) infer numeric conditions and check whether they can actually be met.
+266. [What date did we actually schedule?](2026-12-16-two-dates.md) compare a saved instant with the active alarm, including old deferred firings.

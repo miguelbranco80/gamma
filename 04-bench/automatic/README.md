@@ -61,6 +61,21 @@ Sometimes the first public difference takes another event. Run `node --test 04-b
 
 For equal unfinished observations with different stored data, the sampler tries up to 16 follow-ups per program. It requires matching claimed requests and timer identities. It compares each fresh run with its original pair before applying the new input. The report keeps the immediate observation alongside the later change. In the stripped corpus 63 of the 68 comparisons differed immediately. The other five supplied no additional witness here.
 
+### When is the timer due?
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp6-first-use/appointments/main.gamma --out "$out/visit"
+z3 "$out/visit/current/timer-alignment.smt2"
+node --test 04-bench/automatic/timer-alignment.test.mjs
+```
+
+The [appointment](../exp6-first-use/appointments/main.gamma) stores an instant and sets a timer. Every successful entry must set that value to entry time plus the delay. Every stay that can leave a timer active must preserve it. The [analysis](../../compiler/bin/model/timer-alignment.mjs) asks first whether an abstract path exists, then whether it can violate the equality. Look for `sat` then `unsat` for each proved group. A normal firing retires the active timer. A [deferred firing](timer-alignment.test.mjs) can run beside a newer timer of the same name. The check includes that case.
+
+Before reporting equality, Gamma also needs a [fresh SQLite run](../../compiler/bin/model/timer-replay.mjs) with a matching active timer. A one-millisecond discrepancy is visible even if the handler never consults the stored date. Delivery can be late. In two-file review the comparison follows the same state, event and saved field. A lost proof and two observed unequal dates get different descriptions.
+
+Across 22 stripped programs, eight timers had three projected instants to compare. Appointment agreed. In scheduler a 30-second timer can be earlier or later than the safe window. In payout the retry timer can fire days before the bank cutoff. Both serve different purposes. The check covers projected `Instant` fields on fresh runs. Missing or unsupported fields, upgrades and host scheduling still need attention.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.

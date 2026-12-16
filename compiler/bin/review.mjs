@@ -4,6 +4,8 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { boundReplay } from "./model/bound-replay.mjs";
+import { timerAlignment } from "./model/timer-alignment.mjs";
+import { alignmentChanges } from "./model/timer-text.mjs";
 import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
@@ -81,8 +83,13 @@ async function inspect(name, file) {
     }
     report.evidence[name + "Executions"] = runs;
   }
-  if (name === "current" && facts.digest && facts.status !== "contradicted" &&
-      report.evidence.currentExecutions?.status !== "disagreement") {
+  const consistent = facts.digest && facts.status !== "contradicted" &&
+    report.evidence[name + "Executions"]?.status !== "disagreement";
+  if (consistent) {
+    const timers = await timerAlignment(compiler,file,facts.digest,out && dir);
+    if (timers) report.evidence[name + "Timers"] = timers;
+  }
+  if (name === "current" && consistent) {
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
     const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
     if (fields) report.evidence.currentExchanges = fields;
@@ -132,6 +139,7 @@ async function review(files, recover) {
     if (e.previous.status === "invalid" || e.previousContract?.status === "invalid") return "invalid";
     report.changes = [
       ...declarationChanges(e.previousContract, e.currentContract),
+      ...alignmentChanges(e.previousTimers, e.currentTimers),
       ...regressions(e.previous, e.current),
       ...inductionChanges(e.previousInduction, e.currentInduction),
       ...newPrerequisites(e.previousInduction, e.currentInduction),
@@ -161,6 +169,10 @@ async function review(files, recover) {
   report.lossLookups = lossLookups(e.current, e.recovery);
   if (report.lossLookups.some(row => row.links.some(l => l.relation === "same-term" && l.example?.equal === false))) {
     report.error = "A recovered request contradicts the source comparison.";
+    return "failed";
+  }
+  if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {
+    report.error = "The active timer or its saved instant disagrees with the decision analysis.";
     return "failed";
   }
   if (e.currentExchanges?.status === "disagreement") {
