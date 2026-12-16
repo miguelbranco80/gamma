@@ -461,3 +461,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 392. [What we can say about joined text](2026-12-16-what-we-can-say-about-joined-text.md) all 66 timeout comparisons in the survey have either a proof or an executed difference.
 393. [One step after selection](2026-12-16-one-step-after-selection.md) all 22 comparisons now have evidence, including four changes beyond the booking.
 394. [When two offers disagree](2026-12-16-price-before-time.md) how Gamma reads a tie rule and can tell when the second offer never arrives in its slot.
+395. [One missing restart was a decision](2026-12-16-missing-lookup.md) the same recorded transfer leads to a lookup on timeout and a terminal answer on restart.

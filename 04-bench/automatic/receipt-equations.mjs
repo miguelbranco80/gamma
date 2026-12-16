@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { mkdtempSync,readFileSync,readdirSync,rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join,resolve } from "node:path";
+import { join,relative,resolve } from "node:path";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
 import { hash } from "../../compiler/bin/model/load.mjs";
 import { question } from "../../compiler/bin/model/receipt-equation.mjs";
 import { receiptPaths } from "../../compiler/bin/model/receipt-paths.mjs";
@@ -13,7 +14,20 @@ const bin = resolve(import.meta.dirname,"../../compiler/bin/gamma");
 const dirs = process.argv.slice(2);
 const reopen = dirs[0]==="--reopen";
 if (reopen) dirs.shift();
-assert(dirs.length,"node receipt-equations.mjs REVIEW_DIRECTORY ...");
+const explain = reopen && dirs[0]==="--explain";
+if (explain) dirs.shift();
+assert(dirs.length,"node receipt-equations.mjs [--reopen [--explain]] REVIEW_DIRECTORY ...");
+
+// Missing samples alone cannot establish that a lookup is impossible.
+// Require every commit of the checked loss handler to end without a send.
+function missing(plan,q) {
+  const [h,other] = plan.handlers.filter(h=>h.from===q.from && h.event===q.loss);
+  const ends = new Set(plan.states.filter(s=>s.terminal).map(s=>s.tag));
+  if (other || !h?.routes.length || !h.routes.every(r=>r.entered && ends.has(r.to) &&
+      !r.sends.length && !r.localReplies.length)) return {classification:"unreached"};
+  return {classification:"terminal-without-read",line:h.line,targets:[...new Set(h.routes.map(r=>r.to))]};
+}
+
 for (const dir of dirs) {
   const rows = readdirSync(dir).filter(name=>/^review-\d+$/.test(name));
   const paths = rows.length ? rows.map(name=>join(dir,name)) :
@@ -29,16 +43,21 @@ for (const dir of dirs) {
       const groups = new Map(samples.map((s,i)=>[i,[s.start.inputs]]));
       const r = await receiptPaths(bin,file,digest,{groups,gaps:[]},e.afterLoss,out,
         reopen ? "UncertainCrash" : "TimedOut");
-      if (reopen && r.status==="unreached") {
-        counts.unreached+=samples.length;
-        continue;
-      }
-      assert.equal(r.status,"sampled",path+" "+(r.error??""));
+      if (reopen && r.status==="unreached") assert.equal(r.samples.length,0);
+      else assert.equal(r.status,"sampled",path+" "+(r.error??""));
       assert.equal(r.program.digest,digest);
+      let plan;
       for (const prior of samples) {
         const target = question(prior,reopen ? prior.write.kind+"::UncertainCrash" : undefined);
         const i = r.samples.findIndex(s=>JSON.stringify(target)===JSON.stringify(question(s)));
-        if (reopen && i<0) { counts.unreached++; continue; }
+        if (reopen && i<0) {
+          counts.unreached++;
+          if (explain) {
+            plan ??= inductionPlan(bin,file,digest);
+            (counts.missing??=[]).push({review:relative(dir,path),...target,...missing(plan,target)});
+          }
+          continue;
+        }
         assert(i>=0,path);
         const s = r.samples[i];
         if (reopen) {

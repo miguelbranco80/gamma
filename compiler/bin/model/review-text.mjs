@@ -11,6 +11,7 @@ import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
 import { printIssueCutoffs } from "./issue-text.mjs";
 import { choiceFull } from "./choice-law.mjs";
+import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyFull } from "./empty-slots.mjs";
 import { printRequestDates } from "./request-date-text.mjs";
 import { printTimerPaths } from "./timer-paths.mjs";
@@ -652,6 +653,7 @@ export function printReview(r, out) {
   if (!both && agreed) {
     printExchanges(e.currentExchanges);
     printIssueCutoffs(e.currentCutoffs);
+    for (const line of receiptActionLines(e)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of choiceFull(e.choices)) console.log("  "+line);
     printRequestDates(e.requestDates);

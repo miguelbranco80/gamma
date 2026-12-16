@@ -3,6 +3,7 @@
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
+import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { answerExamples } from "./answer-text.mjs";
@@ -196,6 +197,7 @@ function ordering(e,add) {
 }
 
 function notable(e,r,add) {
+  for (const line of receiptActionLines(e)) add(line);
   for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {
     const s = r.samples.find(x=>x.difference);
     if (s) {
