@@ -146,6 +146,12 @@ Run `node --test 04-bench/automatic/initial.test.mjs 04-bench/automatic/bounds/b
 
 Each bound in the [Lean checks](bounds/README.md) must cover every possible start, including the requests already queued at creation. A model trace with more than one distinct start identifies its predicate when unique (`InitialCase_0` and so on), or the merged snapshot in fingerprint order (`Init_` with its index). Ordinary TLC counterexamples and witnesses still begin with `Init`. The archive checks the full starting state. Open data conditions can admit extra cases, so model reachability alone cannot supply the real inputs.
 
+### Can this terminal actually give that answer?
+
+Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/witness-results.test.mjs` with the release compiler, Node 24, TLC and Z3. The [desk](witness-source.test.mjs) always reaches `Done`. It rejects a request only when `x < 5 && x > 7`. The model can choose that result. The source rules it out. Replace `&&` with `||` and SQLite demonstrates both outcomes. A different result that prints the same public answer can also keep the witness open.
+
+The [finite check](witness-results.test.mjs) uses every Boolean function on two inputs. It runs four starts per function and compares all 32 possible result labels with the entire set of committed answers. Thirty are present. The two missing results are exactly those excluded by induction. A missing input to the proof or an unknown branch must leave the possibility open.
+
 ## Can the model follow the real program?
 
 Run `node --test 04-bench/automatic/crosscheck.test.mjs` from the root. The [execution check](../../compiler/bin/model/crosscheck.mjs) reads the labelled TLC graph and the generated TLA+ actions, compiles the source, generates type-checked inputs and compares actual decisions with every remaining possible path. It checks order, state tags, newly queued operations, pending routes and the deferred FIFO. Clock advancement between decisions is allowed. Resetting to any vertex with the right state name would hide errors. A mismatch has to replay on a fresh build without the value probe.

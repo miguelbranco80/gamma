@@ -1,11 +1,11 @@
 //! TLC may take a branch that no value can select. An inductive proof
-//! excluding *every* compatible state refutes a witness. Excluding just
-//! one trace does not. A solver or proof gap never establishes reachability.
+//! excluding every matching state or terminal result refutes a witness.
+//! A solver or proof gap never establishes reachability.
 use super::{Module, Options, Report};
-use crate::ast::{ContractItem, Formula, StateVariantDecl};
+use crate::ast::{ContractItem, Formula, StateVariantDecl, VariantPayload};
 use crate::codegen_tla::views::{Answer, Views};
 use crate::json::{string, strings};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -13,16 +13,26 @@ use std::process::{Command, Stdio};
 // Overapproximate the tags satisfying the formula independently of the
 // model path. Keep both answers for unknown history, counters and slots.
 // For negation, reverse the requested truth instead of complementing an
-// overapproximation. Never narrow a tag to just one result constructor.
-fn possible(f: &Formula, want: bool, state: &StateVariantDecl, views: &Views) -> bool {
+// overapproximation. Each projected view of one terminal snapshot must
+// agree on the same result constructor, even under negation.
+fn possible(
+    f: &Formula,
+    want: bool,
+    state: &StateVariantDecl,
+    views: &Views,
+    result: Option<&str>,
+) -> bool {
     use Formula::*;
-    let can = |p, b| possible(p, b, state, views);
+    let can = |p, b| possible(p, b, state, views, result);
     match f {
         InState(tag, _) => (tag == &state.tag) == want,
         IsTerminal(_) => state.is_terminal == want,
         ViewIs(path, value, _) => match views.answers.get(path).and_then(|m| m.get(&state.tag)) {
             Some(Answer::Literal(v)) => (v == value) == want,
-            Some(Answer::Cases(c)) => c.values().any(|v| (v == value) == want),
+            Some(Answer::Cases(c)) => match result {
+                Some(name) => c.get(name).is_none_or(|v| (v == value) == want),
+                None => c.values().any(|v| (v == value) == want),
+            },
             None => true,
         },
         Not(p, _) => can(p, !want),
@@ -70,8 +80,23 @@ fn read(text: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
     })
 }
 
-fn prove(opts: &Options, module: &Module, label: &str, tags: &BTreeSet<&str>) -> Option<Proof> {
-    let plan = crate::refine::induction_plan(module, label).ok()?;
+fn prove(
+    opts: &Options,
+    module: &Module,
+    label: &str,
+    states: &[StateVariantDecl],
+    results: &BTreeMap<String, Vec<String>>,
+) -> Option<Proof> {
+    let labels: Vec<_> = results
+        .iter()
+        .flat_map(|(tag, names)| names.iter().map(move |name| format!("{tag}.{name}")))
+        .collect();
+    let tags = states
+        .iter()
+        .map(|s| s.tag.as_str())
+        .chain(labels.iter().map(String::as_str))
+        .collect();
+    let plan = crate::refine::witness_plan(module, label, results).ok()?;
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("bin/model/witness-exclusions.mjs");
     let mut child = Command::new("node")
         .arg(script)
@@ -86,13 +111,15 @@ fn prove(opts: &Options, module: &Module, label: &str, tags: &BTreeSet<&str>) ->
     if sent.is_err() || !out.status.success() {
         return None;
     }
-    read(std::str::from_utf8(&out.stdout).ok()?, tags)
+    read(std::str::from_utf8(&out.stdout).ok()?, &tags)
 }
 
 pub(super) struct Check {
     pub status: &'static str,
     candidates: Vec<String>,
     excluded: Vec<String>,
+    candidate_results: Vec<String>,
+    excluded_results: Vec<String>,
     pub trace_exclusions: Vec<String>,
     proof: Option<(String, String)>,
 }
@@ -110,10 +137,12 @@ impl Check {
                 )
             });
         format!(
-            r#"{{"status":{},"candidateStates":[{}],"excludedStates":[{}],"traceExclusions":[{}]{},"scope":"State exclusions on successful steps from fresh starts. A model trace is not an execution."}}"#,
+            r#"{{"status":{},"candidateStates":[{}],"excludedStates":[{}],"candidateResults":[{}],"excludedResults":[{}],"traceExclusions":[{}]{},"scope":"State and named terminal result exclusions on successful steps from fresh starts. A model trace alone cannot establish an execution."}}"#,
             string(self.status),
             strings(&self.candidates),
             strings(&self.excluded),
+            strings(&self.candidate_results),
+            strings(&self.excluded_results),
             strings(&self.trace_exclusions),
             proof,
         )
@@ -138,8 +167,27 @@ impl Report<'_> {
             .find(|v| v.version == p.version)
             .unwrap()
             .states;
-        let tags = states.iter().map(|s| s.tag.as_str()).collect();
-        let proof = prove(opts, module, label, &tags);
+        // Enumerate all declared results for each requested terminal
+        // projection, even those absent from the first model trace.
+        let enums = crate::projection::enums(p);
+        let results: BTreeMap<_, _> = states
+            .iter()
+            .filter_map(|s| {
+                let VariantPayload::Single(ty) = &s.payload else {
+                    return None;
+                };
+                if !s.is_terminal
+                    || !views
+                        .answers
+                        .values()
+                        .any(|m| matches!(m.get(&s.tag), Some(Answer::Cases(_))))
+                {
+                    return None;
+                }
+                Some((s.tag.clone(), enums.get(&ty.name)?.clone()))
+            })
+            .collect();
+        let proof = prove(opts, module, label, states, &results);
         let mut failed = vec![];
         for w in self.witnesses.iter_mut().filter(|w| w.status == "reached") {
             let formula = p
@@ -157,27 +205,61 @@ impl Report<'_> {
                     _ => None,
                 })
                 .unwrap();
-            let candidates: Vec<_> = states
+            let absent = |key: &String| proof.as_ref().is_some_and(|p| p.excluded.contains(key));
+            let mut candidates = vec![];
+            let mut candidate_results = vec![];
+            let mut targets = vec![];
+            for state in states {
+                if let Some(names) = results.get(&state.tag) {
+                    let before = candidate_results.len();
+                    for name in names {
+                        if possible(formula, true, state, views, Some(name)) {
+                            let key = format!("{}.{name}", state.tag);
+                            targets.push(key.clone());
+                            candidate_results.push(key);
+                        }
+                    }
+                    if candidate_results.len() > before {
+                        candidates.push(state.tag.clone());
+                    }
+                } else if possible(formula, true, state, views, None) {
+                    candidates.push(state.tag.clone());
+                    targets.push(state.tag.clone());
+                }
+            }
+            let excluded = candidates.iter().filter(|s| absent(s)).cloned().collect();
+            let excluded_results = candidate_results
                 .iter()
-                .filter(|s| possible(formula, true, s, views))
-                .map(|s| s.tag.clone())
+                .filter(|s| absent(s))
+                .cloned()
                 .collect();
-            let absent = |s: &&String| proof.as_ref().is_some_and(|p| p.excluded.contains(*s));
-            let excluded: Vec<_> = candidates.iter().filter(absent).cloned().collect();
+            let target = |t: &super::Trace| {
+                let tag = t.state.as_ref()?;
+                if !results.contains_key(tag) {
+                    return Some(tag.clone());
+                }
+                let name = t.snapshot.as_ref()?.slots.get(views.slot.as_ref()?)?;
+                Some(format!("{tag}.{name}"))
+            };
             let trace_exclusions = w
                 .trace
                 .iter()
-                .filter_map(|t| t.state.as_ref())
-                .filter(absent)
-                .cloned()
+                .filter_map(|t| {
+                    let tag = t.state.as_ref()?;
+                    if absent(tag) {
+                        Some(tag.clone())
+                    } else {
+                        target(t).filter(absent)
+                    }
+                })
                 .collect();
-            let endpoint = w.trace.last().and_then(|t| t.state.as_ref());
-            let status = if proof.is_none() || !endpoint.is_some_and(|s| candidates.contains(s)) {
+            let endpoint = w.trace.last().and_then(target);
+            let status = if proof.is_none() || !endpoint.is_some_and(|s| targets.contains(&s)) {
                 "unavailable"
-            } else if excluded.len() == candidates.len() {
+            } else if targets.iter().all(absent) {
                 failed.push((w.line, format!(
-                    "TLC reached {} only in the model. No fresh execution can reach any matching state ({}).",
-                    w.name, excluded.join(", "))));
+                    "TLC reached {} only in the model. No fresh execution can reach a matching state or result ({}).",
+                    w.name, targets.join(", "))));
                 w.status = "refuted";
                 "refuted"
             } else {
@@ -187,6 +269,8 @@ impl Report<'_> {
                 status,
                 candidates,
                 excluded,
+                candidate_results,
+                excluded_results,
                 trace_exclusions,
                 proof: proof
                     .as_ref()
@@ -212,6 +296,13 @@ mod tests {
         let tags = BTreeSet::from(["A", "B"]);
         let result = |body| read(&format!("{h}\n{h}\n{body}"), &tags);
         assert!(result("A excluded\nB open").is_some());
+        let projected = BTreeSet::from(["A", "A.Yes", "A.No"]);
+        assert!(read(&format!("{h}\n{h}\nA open\nA.No excluded"), &projected).is_none());
+        assert!(read(
+            &format!("{h}\n{h}\nA open\nA.No excluded\nA.Yes open"),
+            &projected
+        )
+        .is_some());
         for body in [
             "A excluded",
             "A excluded\nA open\nB open",

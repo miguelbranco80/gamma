@@ -5,6 +5,7 @@
 mod ambient;
 mod evaluations;
 mod expressions;
+mod returns;
 mod text;
 mod variants;
 mod validators;
@@ -134,6 +135,7 @@ fn name(e: &Expr) -> Option<String> {
 
 struct Plan<'a> {
     p: &'a Program,
+    results: &'a BTreeMap<String, Vec<String>>,
     q: Query,
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
@@ -348,7 +350,7 @@ impl Plan<'_> {
                 self.evaluate_target(&r, target, payload, *timer);
                 self.paths += 1;
                 ensure(self.paths <= 1024, "Too many source paths")?;
-                let updates = match payload {
+                let mut updates = match payload {
                     TransitionPayload::Unit => Env::new(),
                     TransitionPayload::Expr(e) => self.value("saved", &r.env, e),
                     TransitionPayload::Fields(fields) => {
@@ -357,6 +359,11 @@ impl Plan<'_> {
                         result
                     }
                 };
+                if let (Some(names), TransitionPayload::Expr(value)) =
+                    (self.results.get(&target.tag), payload)
+                {
+                    updates.extend(self.returned_bits(names, &r.env, value, 0));
+                }
                 routes.push(format!(
                     r#"{{"to":{},"entered":{entered},"line":{line},"when":{},"updates":{{{}}},"sends":[{}]}}"#,
                     string(&target.tag),
@@ -454,6 +461,14 @@ impl Plan<'_> {
 }
 
 pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
+    witness_plan(module, label, &BTreeMap::new())
+}
+
+pub(crate) fn witness_plan(
+    module: &Module,
+    label: &str,
+    results: &BTreeMap<String, Vec<String>>,
+) -> Check<String> {
     let p = module.program;
     let machine = module.machine.as_ref().ok_or("Expected a machine")?;
     let version = p
@@ -477,6 +492,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
     }
     let mut plan = Plan {
         p,
+        results,
         q: Query::default(),
         rows: vec![],
         gaps: Default::default(),
@@ -490,7 +506,13 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
     let mut saved = BTreeMap::new();
     let mut states = vec![];
     for s in &version.states {
-        let fields = shape(p, "saved", &s.payload);
+        let mut fields = shape(p, "saved", &s.payload);
+        if let Some(names) = results.get(&s.tag) {
+            ensure(s.is_terminal && !names.is_empty(), "Invalid terminal result schema")?;
+            for name in names {
+                fields.insert(format!("saved.#returns.{name}"), "Bool".into());
+            }
+        }
         states.push(format!(
             r#"{{"tag":{},"terminal":{},"shape":{{{}}},"slots":{{{}}}}}"#,
             string(&s.tag),

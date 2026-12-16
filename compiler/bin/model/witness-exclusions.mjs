@@ -14,10 +14,20 @@ try {
   const result = induct(plan, dir, { statesOnly: true });
   const { digest, proof, states } = result;
   requireThat(states.every(s => typeof s.excluded === "boolean"), "Missing source exclusion");
-  if (dir) writeFileSync(join(dir, "witness-states.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
-  // A complete row for each declared state. Rust verifies the table
-  // against the current schema before trusting any negative result.
+  // Send one row per state and per projected terminal result. Rust
+  // requires the complete table before accepting a negative result.
   const rows = states.map(s => s.tag + (s.excluded ? " excluded" : " open"));
+  const prefix = "saved.#returns.";
+  for (const { tag, slots } of plan.states) {
+    const state = states.find(s => s.tag === tag);
+    for (const key of Object.keys(slots).filter(k => k.startsWith(prefix))) {
+      const name = key.slice(prefix.length);
+      const excluded = state.excluded || state.facts.some(f => f.a === key && f.op === "==" && f.b === false);
+      (state.results ??= []).push({ name, excluded });
+      rows.push(tag + "." + name + (excluded ? " excluded" : " open"));
+    }
+  }
+  if (dir) writeFileSync(join(dir, "witness-states.json"), JSON.stringify(result, null, 2) + "\n", { flag: "wx" });
   console.log([digest, proof.digest, ...rows].join("\n"));
 } catch (error) {
   console.error(error.message.slice(0, 240));

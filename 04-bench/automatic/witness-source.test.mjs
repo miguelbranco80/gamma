@@ -7,6 +7,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { SqliteGammaStore } from "../../runtime/src/index.ts";
+import { compile } from "../../compiler/bin/model/load.mjs";
 
 const gamma = resolve(import.meta.dirname, "../../compiler/bin/gamma");
 const read = f => readFileSync(f, "utf8");
@@ -116,9 +118,7 @@ contract {
   assert.equal(either.status,"refuted");
 });
 
-test("a hypothetical-only constructor in a reachable state remains explicitly unproved", t => {
-  const { save, json, invoke } = fixture(t);
-  save("reply.gamma",`module ResultDesk
+const desk = `module ResultDesk
 version 1
 fn never(x: Int) -> Bool { x < 5 && x > 7 }
 type Decision = Accept | Reject
@@ -127,14 +127,110 @@ machine ResultDesk(x: Int) {
   init() => enter Done(if never(x) { Reject } else { Accept })
 }
 view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }
-contract { witness negative: view(v1) == "no" }`);
-  const a = json(["verify","reply.gamma"],0);
+contract { witness negative: view(v1) == "no" }`;
+
+// Compare the public view and actual saved constructor with an independent
+// table of expected decisions. No witness or solver assignments as inputs.
+async function decisions(file, rows) {
+  const { bindings: { resultDeskMachine:m, resultDeskViews:v } } = await compile(gamma,file);
+  const db = new SqliteGammaStore({ dbPath:":memory:", bootId:"results", nowMs:()=>0 });
+  try {
+    for (const [i,[x,name,answer,event]] of rows.entries()) {
+      const key = String(i);
+      db.createInstance(m,key,{x});
+      if (event) assert.ok(db.dispatchEvent(m,key,{kind:event}).accepted);
+      const { state } = db.getState(key);
+      assert.equal(state.value.tag,name);
+      assert.deepEqual(v.v1(state),answer);
+    }
+  } finally { db.close(); }
+}
+
+test("exclude a hypothetical result inside a reachable terminal, keep the matching mutation", async t => {
+  const { save, dir, json, invoke } = fixture(t);
+  save("reply.gamma",desk);
+  const a = json(["verify","reply.gamma","--out","evidence"],1);
   const [w] = a.witnesses;
-  assert.equal(w.status,"reached");
+  assert.equal(w.status,"refuted");
   assert.equal(w.modelStatus,"reached");
-  assert.equal(w.sourceCheck.status,"not-excluded");
+  assert.equal(w.sourceCheck.status,"refuted");
+  assert.deepEqual(w.sourceCheck.candidateStates,["Done"]);
   assert.deepEqual(w.sourceCheck.excludedStates,[]);
-  assert.match(invoke(["verify","reply.gamma"],0),/model only, no execution established/);
+  assert.deepEqual(w.sourceCheck.candidateResults,["Done.Reject"]);
+  assert.deepEqual(w.sourceCheck.excludedResults,["Done.Reject"]);
+  assert.deepEqual(w.sourceCheck.traceExclusions,["Done.Reject"]);
+  assert.match(invoke(["verify","reply.gamma"],1),/E0827.*Done\.Reject/);
+  const archive = name => read(join(dir,"evidence",name));
+  const table = JSON.parse(archive("witness-states.json"));
+  assert.deepEqual(table.states[0].results,[{name:"Accept",excluded:false},{name:"Reject",excluded:true}]);
+  const proof = archive(table.proof.file);
+  assert.equal(createHash("sha256").update(proof).digest("hex"),w.sourceCheck.certificate);
+  const z3 = input => spawnSync("z3",["-in","-smt2"],{encoding:"utf8",input}).stdout.trim().split(/\r?\n/);
+  assert.deepEqual(z3(proof),["sat","unsat"]);
+  // Reverse only the asserted result inside the final check.
+  const [,bit] = proof.match(/; result Done\.Reject = (\w+)\n/);
+  const flipped = proof.replace("(= " + bit + " false)","(= " + bit + " true)");
+  assert.deepEqual(z3(flipped),["sat","sat"]);
+  await decisions(join(dir,"reply.gamma"),[-4,4,5,7,8].map(x=>[x,"Accept","yes"]));
+  save("mutant.gamma",desk.replace("&&","||"));
+  const [real] = json(["verify","mutant.gamma"],0).witnesses;
+  assert.equal(real.sourceCheck.status,"not-excluded");
+  assert.deepEqual(real.sourceCheck.excludedResults,[]);
+  await decisions(join(dir,"mutant.gamma"),[[4,"Reject","no"],[5,"Accept","yes"],[8,"Reject","no"]]);
+});
+
+test("every public field and negation must use one result, keeping all constructors with the same label", async t => {
+  const { save, dir, json } = fixture(t);
+  const code = desk.slice(0,desk.indexOf("view v1"))
+    .replace("Accept | Reject","Accept | Reject | Retry")
+    .replace("else { Accept }","else { if x == 17 { Retry } else { Accept } }");
+  save("shared.gamma",code+`
+type Reply { label: String, final: Bool }
+view v1 -> Reply {
+  Done(d) => match d {
+    Reject => Reply { label:"no", final:true }
+    Retry => Reply { label:"no", final:false }
+    Accept => Reply { label:"yes", final:true }
+  }
+}
+contract {
+  witness either: view(v1.label) == "no"
+  witness strict: !(view(v1.label) == "yes") && view(v1.final) == true
+  witness retry: view(v1.label) != "yes" && !(view(v1.final) == true)
+}`);
+  const [either,strict,retry] = json(["verify","shared.gamma"],1).witnesses;
+  assert.equal(either.sourceCheck.status,"not-excluded");
+  assert.deepEqual(either.sourceCheck.candidateResults,["Done.Reject","Done.Retry"]);
+  assert.deepEqual(either.sourceCheck.excludedResults,["Done.Reject"]);
+  assert.equal(strict.status,"refuted");
+  assert.deepEqual(strict.sourceCheck.candidateResults,["Done.Reject"]);
+  assert.equal(retry.sourceCheck.status,"not-excluded");
+  assert.deepEqual(retry.sourceCheck.candidateResults,["Done.Retry"]);
+  await decisions(join(dir,"shared.gamma"),[[17,"Retry",{label:"no",final:false}],[16,"Accept",{label:"yes",final:true}]]);
+});
+
+test("a second incoming route or an opaque helper keeps a constructor open", async t => {
+  const { save, dir, json } = fixture(t);
+  const routes = desk
+    .replace("states v1 {","event { Check Stop }\nstates v1 { Waiting(Nat)")
+    .replace("init() => enter Done(if never(x) { Reject } else { Accept })",`init() => enter Waiting(1)
+  state Waiting(saved) {
+    on Check => enter Done(if never(x) { Reject } else { Accept })
+    on Stop => enter Done(if saved == 0 { Reject } else { Accept })
+  }`).replace("String { Done","String { Waiting => \"pending\" Done");
+  save("routes.gamma",routes);
+  assert.equal(json(["verify","routes.gamma"],1).witnesses[0].status,"refuted");
+  save("active.gamma",routes.replace("Waiting(1)","Waiting(0)"));
+  const [active] = json(["verify","active.gamma"],0).witnesses;
+  assert.equal(active.sourceCheck.status,"not-excluded");
+  await decisions(join(dir,"active.gamma"),[[4,"Accept","yes","Check"],[4,"Reject","no","Stop"]]);
+  save("opaque.gamma",desk.replaceAll("x: Int","x: String").replace("x < 5 && x > 7",'"p:" + x == "p:odd"'));
+  const [open] = json(["verify","opaque.gamma","--out","opaque"],0).witnesses;
+  const evidence = JSON.parse(read(join(dir,"opaque","witness-states.json")));
+  assert.ok(evidence.gaps.some(g=>g.includes("Either result branch")));
+  assert.equal(open.sourceCheck.status,"not-excluded");
+  assert.deepEqual(open.sourceCheck.excludedResults,[]);
+  await decisions(join(dir,"opaque.gamma"),[["odd","Reject","no"],["other","Accept","yes"]]);
 });
 
 test("missing solver stays optional, ordinary TLC and --automatic do not start the helper", t => {

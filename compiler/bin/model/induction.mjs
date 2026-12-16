@@ -139,6 +139,9 @@ function prepare(plan) {
     // payload is meaningful only on paths selecting its constructor.
     for (const a of Object.keys(slots ?? {})) {
       if (/^[^#]+\.#is(Some|Ok)$/.test(a)) for (const b of [true,false]) facts.push({ a, op:"==", b });
+      // The witness plan also asks if a particular terminal result can
+      // be ruled out. Missing projections discard this fact as usual.
+      if (a.startsWith("saved.#returns.")) facts.push({ a, op:"==", b:false });
     }
     guesses += facts.length;
     requireThat(guesses <= caps.facts, "Too many candidate facts");
@@ -223,7 +226,9 @@ function certificate(model) {
     const facts = [invariant(states.get(r.to), post), ...obligations(model.rules, h, r, pre)];
     const name = h.from === null ? "init" : h.from + " on " + h.event;
     const fields = Object.entries(h.vars).map(([k, v]) => v + "=" + k).join(" ");
-    return "; " + name + " -> " + r.to + " at L" + r.line + "\n; " + fields +
+    const results = Object.entries(post).filter(([k]) => k.startsWith("saved.#returns."))
+      .map(([k,v]) => "\n; result " + r.to + "." + k.slice("saved.#returns.".length) + " = " + v).join("");
+    return "; " + name + " -> " + r.to + " at L" + r.line + "\n; " + fields + results +
       "\n(and " + guard + "\n     " + invariant(states.get(h.from), pre) +
       "\n     (not " + and(facts) + "))";
   });
