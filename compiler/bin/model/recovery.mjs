@@ -3,6 +3,7 @@
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ContractError, createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
+import { interruptedRow } from "./retired-writes.mjs";
 import { compile, hash, methodOf, requireThat, same } from "./load.mjs";
 import { holdOriginal } from "./delayed-write.mjs";
 import { dispatchAudit } from "./recovery-dispatch.mjs";
@@ -159,7 +160,8 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       const line = phase === "Init" ? machine.source.init : source?.on[eventKind] ?? source?.line;
       const step = { ...scope(instanceId), atMs: now, event: eventKind, line, state: stateTag, deferred, phase };
       metadata.committed(machine, instanceId, nowMs, step);
-      const call = round?.calls.find(c => !c.seen && c.event.kind === eventKind);
+      const call = round?.calls.find(c => !c.seen && c.event.kind === eventKind &&
+        (!step.replyTo || (step.replyTo.attemptId===c.event.attemptId && step.replyTo.claimGen===c.event.claimGen)));
       if (call) {
         call.seen = true;
         if (call.reply.value !== undefined) step.answer = call.reply.value;
@@ -201,7 +203,12 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       requireThat((round.echo ? extra : choices)?.some(r => same(r, reply)), "A sampled reply changed on replay");
       const event = { kind: kind + "::" + reply.tag, attemptId, claimGen,
         ...(reply.value === undefined ? {} : { payload: reply.value }) };
-      const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event] };
+      // Several same-operation writes can be dispatched before either
+      // commits a reply. Their recovery order is observable after a crash.
+      const sibling = readonly || !hit ? 0 : db.prepare(
+        "SELECT COUNT(*) AS n FROM outbox WHERE instance_id=? AND kind=? AND status='Dispatched' AND attempt_id<?"
+      ).get(instanceId,kind,attemptId).n;
+      const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event], sibling };
       round.calls.push({ choices, reply, event, claim, at, extra });
       hit?.(readonly ? "read-in-flight" : "before-write", at);
       held?.observe(claim, reply, trace.length);
@@ -401,6 +408,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     start(args) { const digest = start(args); metadata.check(db); return digest; },
     async apply(action) { const variants = await apply(action); metadata.check(db); return variants; },
     actions, snapshot, saved, checks, trace, held,
+    interruptedRow: () => interruptedRow(db,restart),
     // Independent control on a disposable branch. Never give the program
     // credit or blame for a copy made by the transport.
     transportCopy() {

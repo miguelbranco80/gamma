@@ -14,7 +14,8 @@ const run = session(p, {
   hit(cut, info, before) {
     if (++index !== target.index) return;
     requireThat(cut === target.cut && info.kind === target.kind && info.state === target.state &&
-        info.instanceId === target.instanceId,
+        info.instanceId === target.instanceId &&
+        (!cut.endsWith("-write") || target.slot===undefined || info.sibling===target.slot),
       "Different crash point on replay");
     const data = { cut, ...info, ...(before ?? run.snapshot()) };
     function kill() {

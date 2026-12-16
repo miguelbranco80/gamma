@@ -1,3 +1,4 @@
+import { printRetiredWrites } from "./retired-writes.mjs";
 import { printDelayed } from "./delayed-write.mjs";
 import { same } from "./load.mjs";
 
@@ -67,6 +68,7 @@ export function describeRecovery(report) {
     redeliveries, "duplicate or stale deliveries ignored.");
   printDispatch(report.dispatchMetadata);
   printBodies(report.bodies);
+  printRetiredWrites(report);
   const cuts = name => cases.filter(c => c.cut === name);
   if (report.local) {
     const { task, writer, operation, selection } = report.local;
@@ -101,7 +103,8 @@ export function describeRecovery(report) {
       ? "read retried at generation " + gen + ", stale reply ignored" : "stale reply ignored");
   }
   for (const c of cuts("after-write")) {
-    const before = cuts("before-write").find(other => other.state === c.state && other.kind === c.kind);
+    const before = cuts("before-write").find(other => other.state === c.state && other.kind === c.kind &&
+      other.interrupted.attemptId === c.interrupted.attemptId && other.instanceId === c.instanceId);
     const { ordinary, idempotent } = c.recovery.transportCopy;
     console.log(" ", c.state, "·", c.kind, JSON.stringify(c.interrupted.payload));
     if (before?.machineDigest === c.machineDigest)
@@ -132,6 +135,7 @@ export function recoverySummary(p, followedByRead = []) {
   console.log("  Recovery sampled", p.crashes, "process kills,", p.redeliveries, "duplicate or stale deliveries ignored.");
   printDispatch(p.dispatchMetadata);
   printBodies(p.bodies);
+  printRetiredWrites(p);
   if (p.programRepeats.length) {
     const where = p.programRepeats.length > 2 ? " in --json" : "";
     console.log("  Repeated writes after restart on", p.programRepeats.map(r => r.operation).join(", ") +

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { json, methodOf, requireThat } from "./load.mjs";
 import { inputs, load, session } from "./recovery.mjs";
 import { checkBodies } from "./recovery-bodies.mjs";
+import { retiredWrites } from "./retired-writes.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16 };
@@ -46,11 +47,13 @@ async function discover(p, samples, gaps) {
     let index = 0;
     const run = session(p, {
       gaps,
-      hit(cut, { state, kind, machine, instanceId }) {
+      hit(cut, { state, kind, machine, instanceId, sibling }) {
         index++;
-        // Take the first prefix per state, operation and moment of loss.
-        const key = JSON.stringify([cut, machine, state, kind.split("::")[0]]);
-        if (!targets.has(key)) targets.set(key, { args, path, index, cut, kind, state, machine, instanceId });
+        // Later positions within one concurrent batch can leave different
+        // recipient records, even if the operation and handler are identical.
+        const slot = cut.endsWith("-write") ? sibling ?? 0 : 0;
+        const key = JSON.stringify([cut, machine, state, kind.split("::")[0], slot]);
+        if (!targets.has(key)) targets.set(key, { args, path, index, cut, kind, state, machine, instanceId, slot });
       },
     });
     try {
@@ -69,7 +72,7 @@ async function discover(p, samples, gaps) {
   const cases = [...targets.values()];
   // Keep the actual send interruptions ahead of repeated caller checks
   // on larger machines that exhaust the process budget.
-  const priority = c => c.cut === "created" ? 0 : c.cut === "read-in-flight" || c.cut.endsWith("-write") ||
+  const priority = c => c.slot ? 3 : c.cut === "created" ? 0 : c.cut === "read-in-flight" || c.cut.endsWith("-write") ||
     c.cut.includes("local-commit") || c.cut.includes("assign") ? 1 : 2;
   if (cases.length > bounds.crashes) cases.sort((a, b) => priority(a) - priority(b));
   if (cases.length > bounds.crashes) gaps.add((cases.length - bounds.crashes) + " crash points beyond the limit");
@@ -134,7 +137,7 @@ async function recover(p, root, restart, gaps, observe) {
         : path.length === bounds.recoveryDepth ? "depth limit" : undefined;
       seen.add(key);
       if (reason) {
-        const outcome = { reason, trace: run.trace, ...saved };
+        const outcome = { reason, trace: run.trace, ...saved, interruptedRow:run.interruptedRow() };
         const late = run.held?.finish(outcome);
         if (late) outcome.delayedOriginal = late;
         outcomes.push(outcome);
@@ -261,4 +264,5 @@ export async function experiment(compiler, file, report, peerFile) {
     const { boundary, kind, caseIndex } = report.bodies.firstMismatch;
     throw Error("The " + boundary + " disagrees with the issued request at " + kind + " in case " + (caseIndex + 1));
   }
+  report.retiredWrites = retiredWrites(report.cases);
 }
