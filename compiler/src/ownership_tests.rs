@@ -460,3 +460,22 @@ fn aliases_inherit_qualifiers_instead_of_silently_losing_them() {
     check("type Alias = Handle fn carry(h: Alias) -> Handle { h }", None);
     check("sealed type T = Good(String) | Bad", None);
 }
+
+#[test]
+fn a_runner_delivery_cannot_certify_external_release() {
+    for (name, sig) in [
+        ("read", "Found | TimedOut closes Handle"),
+        ("write", "Done | TimedOut | UncertainCrash closes Handle"),
+        ("late", "Done | TimedOut | Expired closes Handle"),
+        ("ok", "Done closes Handle | TimedOut"),
+    ] {
+        let readonly = if name == "write" { "" } else { "readonly" };
+        let cutoff = if name == "late" { ", safe_until: Instant" } else { "" };
+        check(
+            &format!(
+                "external Jobs {{ send {readonly} {name}(id: String, timeout: Duration{cutoff}) -> {sig} }}"
+            ),
+            (name != "ok").then_some("E0207"),
+        );
+    }
+}

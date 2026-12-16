@@ -748,6 +748,11 @@ impl<'a> Checker<'a> {
         for r in replies {
             let synthetic = matches!(r.tag.as_str(), "Expired" | "TimedOut")
                 || (!readonly && r.tag == "UncertainCrash");
+            if synthetic && r.closes_type.is_some() {
+                self.err("E0207", r.line,
+                    format!("runner reply `{ext}.{op}::{}` can arrive without an answer and cannot authorize `close`", r.tag),
+                    Some("keep the handle until a reply from the service confirms release".into()));
+            }
             if synthetic && !matches!(r.payload, VariantPayload::Unit) {
                 self.err("E0320", r.line,
                     format!("runner reply `{ext}.{op}::{}` cannot require a payload", r.tag),
