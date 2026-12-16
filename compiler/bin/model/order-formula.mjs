@@ -32,7 +32,7 @@ function complete(p,s,r) {
   return shape===null || covers(shape,[],0);
 }
 
-function copy(h,index) {
+export function copy(h,index) {
   const term = x=>rename(x,index);
   const values = obj=>Object.fromEntries(Object.entries(obj).map(([k,x])=>[k,term(x)]));
   const routes = h.routes.map(r=>({...r,when:term(r.when),updates:values(r.updates)}));
@@ -40,7 +40,7 @@ function copy(h,index) {
   return {h,index,vars:values(h.vars),routes,bad,domain:and([term(h.domain),term(h.valid)])};
 }
 
-function link(left,right,include) {
+export function link(left,right,include) {
   return and(Object.entries(left).flatMap(([k,x])=>include(k) && right[k]!==undefined ? [eq(x,right[k])] : []));
 }
 
@@ -59,25 +59,43 @@ function constants(plan,frame,vars) {
   return and(terms);
 }
 
-export function orderFormula(plan,p,seed,bounds) {
-  const {pair,state,frame,path} = seed;
+export function orderCopies(plan,{pair,state},bounds) {
   const [a,b] = pair.map(({event})=>{
     const hs = plan.handlers.filter(h=>h.event===event.kind && h.from===state);
     requireThat(hs.length===1,"This pair needs two ordinary handlers.");
     return hs[0];
   });
   requireThat(a.routes.length*b.routes.length<=bounds.routes,"Too many combinations of answer routes.");
+  return {x:copy(a,1),y:copy(b,2),u:copy(b,3),v:copy(a,4)};
+}
+
+export function orderInputs(plan,root,x,u,bounds) {
+  const variables = [];
+  for (const t of [root,x,u].filter(Boolean)) for (const [key,id] of Object.entries(t.vars)) {
+    if (key==="now" || input(key) || (!t.index && (start(key)||key.startsWith("init."))))
+      variables.push({id,field:t.index+":"+key,type:scalar(t.h.shape[key] ?? t.h.slots?.[key])});
+  }
+  requireThat(variables.length<=bounds.variables,"Too many input fields.");
+  const instant = root ? and([eq(root.vars.now,0),eq(x.vars.now,0)]) : "true";
+  const clock = root ? "(<= 0 "+root.vars.now+" "+x.vars.now+" "+bounds.elapsedMs+")" : "true";
+  return {variables,strings:plan.strings,instant,clock};
+}
+
+export { saved, input, start };
+
+export function orderFormula(plan,p,seed,bounds) {
+  const {pair,state,frame,path} = seed;
+  const {x,y,u,v} = orderCopies(plan,seed,bounds);
   const init = plan.handlers.filter(h=>h.from===null);
   const r = init[0]?.routes[0];
   const launch = path.length===1 && init.length===1 && init[0].routes.length===1 && r.to===state &&
     r.sends.length===2 && r.sends.every((s,i)=>s.when==="true" && s.operation===pair[i].event.kind.split("::")[0] &&
       pair[i].event.attemptId===i+1);
   const root = launch && copy(init[0],0);
-  const issues = launch ? [init[0],a,b] : [];
+  const issues = launch ? [init[0],x.h,u.h] : [];
   const restricted = !launch || plan.timers.length || plan.gaps.length || p.layout.rules?.length ||
     Object.values(p.layout.operations).some(o=>o.mode==="emit" || o.mode==="local") ||
     issues.some(h=>!h.ambient || h.ambient.cancel || h.ambient.bind || p.machine.keyedReplies?.has(h.event));
-  const [x,y,u,v] = [copy(a,1),copy(b,2),copy(b,3),copy(a,4)];
   const common = [x.domain,u.domain,link(x.vars,u.vars,k=>start(k)||saved(k)||k==="now")];
   if (launch) {
     common.push(root.domain,root.routes[0].when);
@@ -107,19 +125,11 @@ export function orderFormula(plan,p,seed,bounds) {
     changes.push(and([left.when,right.when,left.to!==right.to ? "true" : or(fields)]));
   }
   const different = and([ready,or(changes)]);
-  const variables = [];
-  for (const t of [root,x,u].filter(Boolean)) for (const [key,id] of Object.entries(t.vars)) {
-    if (key==="now" || input(key) || (!t.index && (start(key)||key.startsWith("init."))))
-      variables.push({id,field:t.index+":"+key,type:scalar(t.h.shape[key] ?? t.h.slots?.[key])});
-  }
-  requireThat(variables.length<=bounds.variables,"Too many input fields.");
-  const instant = launch ? and([eq(root.vars.now,0),eq(x.vars.now,0)]) : "true";
-  const clock = launch ? "(<= 0 "+root.vars.now+" "+x.vars.now+" "+bounds.elapsedMs+")" : "true";
   const readings = [x,u].every(t=>numeric(t.h.shape.input) && t.vars.input) ? {
     a:x.vars.input,b:u.vars.input,results:[...y.routes,...v.routes].map(r=>({
       when:r.when,tag:r.to,value:numeric(states.get(r.to)?.shape.saved) ? r.updates.saved : undefined
     }))
   } : undefined;
-  return {launch,restricted:!!restricted,variables,strings:plan.strings,instant,clock,possible,different,readings,
+  return {launch,restricted:!!restricted,...orderInputs(plan,root,x,u,bounds),possible,different,readings,
     questions:[base,unsafe,possible,unfinished,different]};
 }

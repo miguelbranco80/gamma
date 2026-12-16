@@ -273,8 +273,9 @@ export async function orderSamples(compiler, file, out) {
     }
     const check = await orderReplies(compiler,file,plain,scripts,replay,result,record,out);
     if (check) result.orderCheck = check;
-    if (sampleError && !check?.explored.compared) throw sampleError;
-    result.status = explored.compared || check?.explored.compared ? "sampled" : "unreached";
+    const compared = check?.explored.compared || check?.requests?.explored.compared;
+    if (sampleError && !compared) throw sampleError;
+    result.status = explored.compared || compared ? "sampled" : "unreached";
   } catch (e) { result.error = e.message; }
   return { ...result, gaps: [...gaps] };
 }

@@ -200,6 +200,8 @@ With a timer or potentially simultaneous requests, [order samples](bin/model/ord
 
 [Matching examples](../04-bench/automatic/timing/README.md#two-questions-now-visible-in-ordinary-review) in `currentExecutions.matchingExamples` compare the complete payloads on two concurrently active lanes, or the complete public views from separate outcomes. A deliberate race or a grouped view can legitimately give the same answer. Each question includes replay evidence and has no effect on the exit code.
 
+With two calls at launch, [the next command](../04-bench/automatic/README.md#do-both-orders-queue-the-same-work) can change even if the machine stays in the same state. See `evidence.orders.orderCheck.requests` for a comparison of both pending queues and two SQLite runs with the same reply values.
+
 For ordinary reply pairs, the [source comparison](../04-bench/automatic/README.md#do-simultaneous-events-give-different-answers) can suggest rare values for two more SQLite runs. For two requests at launch, it can prove equal terminal state and fields when both replies commit in either order at the same instant. The finding covers only those reply kinds, with no intervening inputs. It says nothing about timeouts, earlier views or which result is right.
 
 For the first such proof with integer replies, [three comparisons](../04-bench/automatic/timing/README.md#what-does-the-comparison-choose) can explain the winning tag and value even when reversing the decision would still pass the order check. `evidence.orders.orderCheck.outcomes` carries case proofs, sample views and any replayed exceptions.

@@ -9,6 +9,7 @@ import { inductionPlan } from "./induction.mjs";
 import { hash, requireThat, same } from "./load.mjs";
 import { replyOutcomes } from "./reply-outcomes.mjs";
 import { orderFormula } from "./order-formula.mjs";
+import { requestOrders } from "./order-requests.mjs";
 import { inputsFor, valid, fault } from "./source-inputs.mjs";
 import { rename, solve } from "./source-prefix.mjs";
 import { model } from "./solver-values.mjs";
@@ -65,7 +66,7 @@ function check(ok) {
 
 // Check the full request, not only the operation and reply tag. The
 // same mutated adapter claim in both runs must not count as evidence.
-function inspect(frame,pair,expected,run,actual) {
+function inspect(frame,pair,expected,run,actual,retired,cancelled) {
   const db = run.store.db;
   const get = db.prepare(`SELECT kind,claim_gen AS claimGen,payload_json AS body,readonly,status,
     timeout_ms AS timeoutMs,safe_until_ms AS safeUntilMs FROM outbox WHERE instance_id='sample' AND attempt_id=?`);
@@ -75,16 +76,30 @@ function inspect(frame,pair,expected,run,actual) {
     const row = get.get(id), calls = actual.common.calls.filter(c=>c.attemptId===id);
     const matches = c=>c?.kind===cmd.kind && c.claimGen===event.claimGen && c.timeoutMs===cmd.timeoutMs &&
       c.safeUntilMs===(cmd.safeUntilMs??null) && c.readonly===cmd.readonly && same(c.payload,cmd.payload);
-    check(row?.status==="Settled" && [0,1].includes(row.readonly) &&
+    check(row?.status===(id===retired ? "Cancelled" : "Settled") && [0,1].includes(row.readonly) &&
       matches({...row,readonly:!!row.readonly,payload:JSON.parse(row.body)}) &&
       calls.length===1 && calls[0].instanceId==="sample" && matches(calls[0]));
+  }
+  if (cancelled) {
+    // A queued request has no simulated adapter call yet. Inspect its
+    // durable row, including all metadata, against the generated command.
+    check(actual.common.calls.length===2 && !actual.calls.length);
+    const issued = [...cancelled,...expected.pending];
+    check(db.prepare("SELECT COUNT(*) AS n FROM outbox").get().n===2+issued.length);
+    for (const cmd of issued) {
+      const row = get.get(cmd.attemptId);
+      check(row?.status===(cancelled.includes(cmd) ? "Cancelled" : "Pending") &&
+        row.claimGen===0 && row.kind===cmd.kind &&
+        row.readonly===Number(cmd.readonly) && row.timeoutMs===cmd.timeoutMs &&
+        row.safeUntilMs===(cmd.safeUntilMs??null) && same(JSON.parse(row.body),cmd.payload));
+    }
   }
   if (actual.outcome.done) check(!actual.outcome.requests.length &&
     !run.store.findDueTimers("sample",Number.MAX_SAFE_INTEGER).length &&
     !db.prepare("SELECT 1 FROM deferred_inbox LIMIT 1").get());
 }
 
-async function attempt(p,seed,q,choice,replay,stats,gaps,proof) {
+async function attempt(p,seed,q,choice,replay,stats,gaps,proof,requests=false) {
   function decide(frame,input) {
     if (stats.decisions>=bounds.decisions || !valid(p,input)) return;
     stats.decisions++;
@@ -102,10 +117,19 @@ async function attempt(p,seed,q,choice,replay,stats,gaps,proof) {
       .filter(s=>s.event.attemptId===event.attemptId && valid(p,s)));
     for (const x of a) for (const y of b) {
       if (x.atMs!==y.atMs || stats.decisions>=bounds.decisions || stats.executions+2>bounds.executions) return;
-      const ends = [[x,y],[y,x]].map(([one,two])=>{
+      const retired = [], cancelled = [[],[]];
+      const ends = [[x,y],[y,x]].map(([one,two],i)=>{
         const middle = decide(frame,one);
-        if (!middle?.pending.some(c=>c.attemptId===two.event.attemptId) || middle.deferred.length || middle.waiting) return;
-        return decide(middle,two);
+        if (!middle || middle.deferred.length || middle.waiting) return;
+        if (!middle.pending.some(c=>c.attemptId===two.event.attemptId)) {
+          if (!requests) return;
+          retired[i] = two.event.attemptId;
+          return middle;
+        }
+        const end = decide(middle,two);
+        if (requests && end) cancelled[i] = middle.pending.filter(c=>c.attemptId!==two.event.attemptId &&
+          !end.pending.some(next=>next.attemptId===c.attemptId));
+        return end;
       });
       if (ends.some(e=>!e || e.waiting || e.deferred.length)) continue;
       const pair = [x,y], path = init ? [init] : seed.path;
@@ -114,7 +138,8 @@ async function attempt(p,seed,q,choice,replay,stats,gaps,proof) {
       try {
         for (const i of [0,1]) {
           stats.executions++;
-          results.push(await replay(p,{...candidate,inspect:(run,actual)=>inspect(frame,pair,ends[i],run,actual)},!!i));
+          results.push(await replay(p,{...candidate,inspect:(run,actual)=>
+            inspect(frame,pair,ends[i],run,actual,retired[i],requests && cancelled[i])},!!i));
         }
       } catch (e) {
         if (e instanceof Mismatch) throw e;
@@ -122,9 +147,16 @@ async function attempt(p,seed,q,choice,replay,stats,gaps,proof) {
       }
       const [left,right] = results;
       check(same(left.common,right.common));
-      if (!results.every(r=>r.steps.every(s=>s.status==="handled" && s.committed.length===1 &&
-          s.committed[0].atMs===x.atMs))) continue;
+      if (!results.every((r,i)=>r.steps.length===2 && r.steps.every((s,j)=>
+        j===1 && retired[i] ? s.status==="retired" && s.event.attemptId===retired[i] && !s.committed.length :
+          s.status==="handled" && s.committed.length===1 && s.committed[0].atMs===x.atMs))) continue;
       stats.compared++;
+      if (requests) {
+        const change = delta(left.outcome.requests,right.outcome.requests,"requests");
+        if (proof) check(!change && results.every(r=>!r.outcome.emits.length));
+        if (change || (proof && left.outcome.requests.length)) return {candidate,left,right,change};
+        continue;
+      }
       const change = delta(left.outcome,right.outcome);
       if (proof) check(!change && same(ends[0].state,ends[1].state) && results.every(r=>r.outcome.done &&
         r.common.calls.length===2 && !r.common.timers.length && !r.calls.length && !r.outcome.emits.length));
@@ -143,9 +175,16 @@ export async function orderReplies(compiler,file,p,scripts,replay,report,record,
   try {
     const plan = inductionPlan(compiler,file,p.info.digest);
     const pairs = seeds(plan,p,scripts,gaps);
-    if (!pairs.length) return;
     requireThat(plan.smt.length*5<=bounds.bytes,"Reply order header too large");
     const head = [0,1,2,3,4].map(i=>rename(plan.smt,i)).join("");
+    const requests = await requestOrders({plan,p,bounds,head,out,report,record,
+      tryGoal:async(seed,q,proved,stats,extra)=>{
+        const values = assignment(head,q,proved?q.possible:q.different);
+        const hit = values && await attempt(p,seed,q,values,replay,stats,extra,proved,true);
+        return hit && {...hit,digest:values.digest};
+      }});
+    if (requests) result.requests = requests;
+    if (!pairs.length && !requests) return;
     let script = head;
     const jobs = [];
     for (const seed of pairs) {
@@ -212,7 +251,7 @@ export async function orderReplies(compiler,file,p,scripts,replay,report,record,
     result.status = "checked";
   } catch (e) {
     result.error = e.message.slice(0,220);
-    for (const row of checks) if (row.status==="proved") row.status = "open";
+    for (const row of [...checks,...result.requests?.checks ?? []]) if (row.status==="proved") row.status = "open";
   }
   if (explored.executions>=bounds.executions || explored.decisions>=bounds.decisions) gaps.add("execution budget");
   return {...result,gaps:[...gaps]};

@@ -47,8 +47,14 @@ function printOrders(orders) {
     console.log("    Same start, both replies commit at one instant, no intervening inputs. Excludes timeouts and intermediate views.");
     printReplyOutcomes(orders.orderCheck.outcomes,value);
   }
+  const sameRequests = orders.orderCheck?.requests?.checks.find(c=>c.status==="proved");
+  if (sameRequests) {
+    console.log("  Proved the same pending requests in either order for",sameRequests.events.join(" and "));
+    console.log("    Same fresh start and reply time, no intervening action. Covers the queue after both deliveries only.");
+  }
   const label = step => step.event.kind + (step.event.attemptId ? " #" + step.event.attemptId : "");
-  const rank = d => d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0
+  const rank = d => d.source==="replyOrder" && d.change.path.startsWith("requests[") ? -1
+    : d.change.path.startsWith("emits[") ? 3 : d.outcomes.every(o => o.done) ? 0
     : d.change.path.startsWith("requests[") ? 2 : 1;
   const suffix = o => {
     if (o.done) return "(finished)";
@@ -60,8 +66,14 @@ function printOrders(orders) {
     console.log("  Order matters at", duration(d.atMs), "in", d.state + " for", d.change.path);
     if (d.source==="replyOrder") console.log("    Source-guided replies",d.before.map(s=>label(s)+" "+value(s.event.payload)).join(", "));
     if (d.followup) console.log("    Observations match after the pair. Both then receive", label(d.followup), "at", duration(d.followup.atMs));
-    console.log("   ", a, "first gives", value(d.change.before), suffix(d.outcomes[0]));
-    console.log("   ", b, "first gives", value(d.change.after), suffix(d.outcomes[1]));
+    for (const [i,steps] of [d.before,d.after].entries()) {
+      const retired = d.source==="replyOrder" && steps[1].status==="retired"
+        ? " retires reply #" + steps[1].event.attemptId + "," : "";
+      const x = i ? d.change.after : d.change.before;
+      const text = /^requests\[\d+\]$/.test(d.change.path)
+        ? x?.absent ? "leaves no request" : "queues " + x.kind : "gives " + value(x);
+      console.log("   ", i ? b : a, "first"+retired,text,suffix(d.outcomes[i]));
+    }
   }
   if (orders.differences.length) {
     const more = orders.differences.length - 1;
