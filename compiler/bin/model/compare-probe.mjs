@@ -2,45 +2,12 @@
 // Generated code receives the real Boolean. Recheck every reported change
 // with a fresh build importing compare-runtime directly, without this probe.
 export * from "./compare-runtime.mjs";
-import { sameValue as equal } from "./compare-runtime.mjs";
+export { sameValue } from "./value-probe.mjs";
+import { inspect, alternatives } from "./value-probe.mjs";
 import { accepts } from "./sample-values.mjs";
 
-let comparisons;
-export function sameValue(a, b) {
-  const result = equal(a, b);
-  if (!result && comparisons && comparisons.size < 32 &&
-      typeof a === typeof b && (typeof a === "string" || typeof a === "number")) {
-    if (!comparisons.has(a)) comparisons.set(a, new Set());
-    if (!comparisons.has(b)) comparisons.set(b, new Set());
-    comparisons.get(a).add(b);
-    comparisons.get(b).add(a);
-  }
-  return result;
-}
-
-// Try one substitution at a time, including nested event fields. Never
-// rewrite the request key, event kind, attempt, clock or queue metadata.
-function* alternatives(value, pairs, skip) {
-  if (!value || typeof value !== "object") {
-    yield* pairs.get(value) ?? [];
-    return;
-  }
-  for (const [name, old] of Object.entries(value)) {
-    if (name === skip || name === "tag") continue;
-    for (const replacement of alternatives(old, pairs)) {
-      const copy = Array.isArray(value) ? [...value] : { ...value };
-      copy[name] = replacement;
-      yield copy;
-    }
-  }
-}
-
 function probe(pair, input, decide, suggest) {
-  const pairs = new Map();
-  comparisons = pairs;
-  let result;
-  try { result = decide(); }
-  finally { comparisons = undefined; }
+  const { result, pairs } = inspect(decide);
   const { init, event } = input;
   if (result.change || !pairs.size || event?.timerId || /::(Expired|UncertainCrash)$/.test(event?.kind)) return result;
   for (const data of alternatives(init ?? event.payload, pairs, init && pair[0].key)) {

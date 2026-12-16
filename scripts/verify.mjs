@@ -468,6 +468,7 @@ try {
     gate("TypeScript", "npm", "run", "check:ts");
     gate("Static and runtime tests", "npm", "test");
     gate("Applications built from the guides", process.execPath, "04-bench/exp6-first-use/verify.mjs", path.join(out, "first-use"));
+    gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
     gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",

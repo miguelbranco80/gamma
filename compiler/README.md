@@ -16,6 +16,7 @@ Use `gamma --help` for the command list, then `gamma verify --help` or `gamma he
 - **[`gamma lean <task.gamma> --argument External.method.parameter[.field]`](#checking-an-outgoing-argument)** — Exports the selected argument at its actual task call sites.
 - **`gamma explain <file.gamma> [state]`** — Prints the checked control flow, source lines, ordered external operations with parameter types, closes, destinations and entry timers. Supply a state such as `Checking` to focus on its handlers.
 - **`gamma build <file.gamma> <out.ts> [--local | --runtime-import <specifier>]`** — Emits readable TypeScript (`<machine>Machine`, imported pure `fn` modules, branded `sealed type`s, `assert<Type>()` runtime refinement checks, and `sqlc`-style typed `create<Machine>(opts)` client with zero `as any`) importing from `@gamma/runtime` by default.
+- **[`gamma recover <file.gamma>`](#testing-process-failure)** generates local crash tests for a single machine using SQLite and synthetic recipients.
 - **[`gamma run <task.gamma> --db <file> --adapters <module> [--writer <writer.gamma>] [--manual]`](#running-a-service)** — Starts a compiled ticket service with local JSON lines on stdin and stdout.
 - **[`gamma audit <outcomes.json> <history.json>`](#checking-an-archived-history)** compares observed commits and results with independently recorded authorizations.
 - **[`gamma verify <file.gamma> --automatic`](#inspecting-an-implementation)** looks for stalled work, retired requests, unused answers and timer changes with no assertions.
@@ -167,6 +168,22 @@ The first output is `{"ready":true,"views":[...]}`. Send one JSON object per lin
 | `flush` | None | Manual only. Whether a local batch was started |
 
 Use a trusted local caller that has already authenticated each scope. This channel grants administrative access to every supplied scope. Keep it private. The worker drives recovery automatically unless `--manual` is present. End of input, SIGINT and SIGTERM close the service and the adapter. Accepted work remains on disk. Programs and adapters execute with the permissions of the process. Use only trusted source.
+
+## Testing process failure
+
+Use Node 24 with SQLite and a system supporting `SIGKILL`. Build the compiler first. Use the repository root.
+
+```sh
+compiler/bin/gamma recover 04-bench/exp2-payout/intro/payout.gamma
+compiler/bin/gamma recover 04-bench/exp6-first-use/files/main.gamma --out restart-samples
+node --test 04-bench/automatic/recovery.test.mjs
+```
+
+[Discovery](bin/model/recovery-search.mjs) generates inputs from the wire types, runs the SQLite interpreter and samples caller, timer and reply sequences. Failed scalar equalities can suggest other input values. The selected [child processes](bin/model/recover-worker.mjs) compile again without that probe and run in disposable directories. They stop inside an input transaction or at a selected point before or after a commit. Reopening the files checks the saved rows, then drives the normal recovery pump and tries stale or duplicate deliveries. Generated enforcement stays active. No application adapter runs.
+
+`SAMPLED` means those restarts completed. `programRepeats` points to repeated **operation and payload** pairs on one instance. The [recipient experiment](bin/model/recovery.mjs) keeps two counts in a separate SQLite file. One table accepts each write and the other remembers exact requests. A forced extra transport delivery is separate from a repeat requested by the program. The generated reply is independent of those records. Neither count establishes what a real bank or object store would do.
+
+Use `--json` for individual histories, bounds and `gaps`. The limits are three starts, 96 discovery prefixes of at most eight steps, 20 crash points, and 96 recovery prefixes of at most eight steps per point. Exploration merges similar frames, varies one sibling at a time and admits no new callers after restart. A failed check, invalid program or unsupported local transfer exits nonzero. The [study](../04-bench/automatic/README.md#restarting-the-program) reports both observations and gaps. Use `compose` for a task and a local peer.
 
 ## Checking a task and a worker together
 

@@ -61,3 +61,18 @@ Only three programs could hold on to the very same attempt forever. Both payment
 The [controls](requests.test.mjs) make the fifth permitted payment into six by changing the guard. They also reset the attempt number to one, removing the finite bound entirely. No assertion identifies a payment, retry field or intended limit for the compiler. The Rust controls independently explore a product of snapshots and counts over all reachable three-state graphs with missing, free and charging edges.
 
 On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 reads and 3 local transfers. Twenty-six pairs have no finite bound in the graph. Eight write pairs in five files can issue the operation again after an uncertain answer. The question worth asking then is whether these are the same job and what the recipient does with a repeated request. The control graph cannot answer that.
+
+## Restarting the program
+
+From the repository root on a system supporting `SIGKILL`, after `npm ci` and `npm run build:compiler`, use the `scratch` tree from the baseline.
+
+```sh
+GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/exercises.mjs "$scratch/runs"
+node --test scripts/compare.test.mjs 04-bench/automatic/recovery.test.mjs
+```
+
+[The driver](exercises.mjs) compares each bare program with itself, then tries [real process failures](../../compiler/README.md#testing-process-failure). The first run found no difference on 21 self-comparisons. The scheduler exhausted 100,000 paired decisions and returned `unverified`. The recovery command ran on 17 of the 22 programs. Five need a local peer. There were 167 process kills and 156 rejected duplicate or stale deliveries. Four programs requested the same write and payload again in at least one sampled recovery. They include scheduler, full payout, the drain fixture and the file archiver.
+
+The [controls](recovery.test.mjs) also run with the shipped rules enabled. After a bank records a full payout, kill the worker before its answer. Reopening generates `UncertainCrash`. If the lookup times out, the retry timer leads to an identical request. The ordinary recipient records it twice. The unique table records it once. No inaccurate lookup reply is needed. With the file archiver, the repeated publication instead needs the synthetic `Absent` answer. That case does depend on whether the recipient can give that answer after the first commit.
+
+The smaller introductory payout stops after a missing lookup. Editing it to send again produces the second record. A separate database change lets a stale reply settle a newer generation of the same read. The test must fail on that change. A deliberately copied transport request is recorded separately in every case.

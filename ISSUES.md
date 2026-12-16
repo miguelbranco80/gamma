@@ -52,6 +52,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
+- [ ] **Coverage of crash exploration.** [Generated recovery](compiler/README.md#testing-process-failure) samples one owner, hypothetical answers and two recipients. It skips five applications with local transfers. It cannot know how a real recipient binds identities or when a negative lookup is conclusive. No current sample proves all orderings or exercises power loss.
+
 - [ ] **Value coverage across releases.** [Comparing executions](scripts/compare.test.mjs) catches changed commands, including one after a restart. It can still miss the branch `cents * 2 == 24690` after visiting every named handler. Compare supported computations over all inputs. Keep owner enforcement and live upgrades explicit.
 
 - [x] **Completed histories could block startup** (`bbaa0ca`). [Both applications](04-bench/automatic/terminal.test.mjs) retain queued caller history at a terminal across a restart. While the queue exists, migrations must keep live work active and completed work terminal.
