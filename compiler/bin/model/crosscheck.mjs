@@ -260,18 +260,27 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     const before = new Set(reached);
     const paths = answers.traces.filter(t=>!t.recovery);
     const extra = e.replyPaths = { available:paths.length, completed:0, attempts:0, skipped:0 };
-    for (const {trace} of paths) {
-      // Stored timer IDs are database row IDs, whereas this graph
-      // execution numbers only the timers still active.
-      if (trace.length>bounds.depth+1 || extra.attempts+trace.length>(bounds.replySteps??0) ||
-          trace.some(x=>x.event?.timerId!==undefined || x.atMs>bounds.elapsedMs)) {
+    const spent = [0,0];
+    for (const {trace,alarms,additional} of paths) {
+      const budget = Number(!!additional);
+      if (trace.length>bounds.depth+1 || spent[budget]+trace.length>(bounds.replySteps??0) ||
+          trace.some(x=>(x.event?.timerId!==undefined && !alarms) || x.atMs>bounds.elapsedMs)) {
         extra.skipped++;
         continue;
       }
       let row = { frames:[],trace:[] };
-      for (const input of trace) {
+      for (let [i,input] of trace.entries()) {
+        if (input.event?.timerId!==undefined) {
+          const [clock,other] = alarms.filter(a=>a.step===i);
+          const timer = row.frames[0]?.timers[clock?.active-1];
+          requireThat(clock && !other && clock.stored===input.event.timerId && Number.isSafeInteger(clock.active) &&
+            timer && timer.name===input.event.kind && timer.due===input.event.payload.at && timer.due<=input.atMs,
+            "Replayed timer differs from the active alarm");
+          input = {...input,event:{...input.event,timerId:clock.active}};
+        }
         const prefix = [...row.trace,input];
         extra.attempts++;
+        spent[budget]++;
         const result = exercise(row,input,prefix);
         if (result.change) {
           report.disagreement = await reproduce(compiler,file,p.info.digest,g,prefix,result.change,audit);

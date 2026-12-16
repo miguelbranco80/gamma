@@ -61,11 +61,16 @@ function restrict(path) {
 
 async function confirm(p,path,row) {
   return scriptedRun(p,async run=>{
-    const trace = [], issued = [];
+    const trace = [], issued = [], alarms = [];
     for (const step of path) {
       const before = run.state && trace.length ? run.state() : undefined;
       const delivered = await commitStep(run,step);
       checkCommands(run,issued,step);
+      if (step.input.event?.timerId!==undefined) {
+        // SQLite numbers all timers ever issued. The decision explorer
+        // indexes only the active ones. Keep the actual ID in the trace.
+        alarms.push({step:trace.length,active:step.input.event.timerId,stored:delivered.event.timerId});
+      }
       trace.push({ atMs:step.input.atMs,...delivered });
       requireThat(same(run.state(),step.frame.state),"Different stored state");
       if (step!==path.at(-1)) continue;
@@ -74,7 +79,7 @@ async function confirm(p,path,row) {
         step.steps.length===1 && !step.steps[0].deferred && !step.steps[0].ignored,"Different reply transition");
       const call = run.calls.find(c=>c.attemptId===e.attemptId);
       requireThat(call?.kind===row.operation && call.claimGen===e.claimGen,"Different handoff");
-      return {trace,call,answer:e.payload};
+      return {trace,call,answer:e.payload,...(alarms.length && {alarms})};
     }
   },{startMs:path[0].input.atMs});
 }
@@ -104,7 +109,8 @@ async function exercise(compiler,file,plan,questions,result,gaps) {
   const p = await enforcedProgram(compiler,file);
   requireThat(p.info.digest===plan.digest,"Build changed during answer field comparison");
   if (p.machine.local) { gaps.add(needsPeer); return; }
-  const x=result.explored, tried=new Set();
+  let x=result.explored;
+  const tried=new Set();
   const full=()=>result.disagreement || x.replays>=bounds.replays || x.decisions>=bounds.decisions;
   let fresh;
   async function visit(steps,frame,path,{row,field}) {
@@ -153,18 +159,36 @@ async function exercise(compiler,file,plan,questions,result,gaps) {
         gaps.add(e.message.slice(0,128)); continue;
       }
       x.confirmed++;
+      if (x===result.explored.additional) witness.additional = true;
       observeAnswer(result,row,witness);
       if (!field || field.examples?.different!==undefined || result.disagreement) return true;
     }
   }
-  const targets=goals(questions);
-  for (const {steps,target} of proposals(plan,targets,result,gaps,bounds,restrict)) {
-    const {field,row}=target;
-    if (field ? field.examples?.different!==undefined : row.witness!==undefined) continue;
-    await visit(steps,undefined,[],target);
-    if (result.disagreement) break;
-    if (full()) { gaps.add("execution budget"); break; }
+  async function run(targets,limits,source=plan) {
+    for (const {steps,target} of proposals(source,targets,{explored:x},gaps,limits,restrict)) {
+      const {field,row}=target;
+      if (field ? field.examples?.different!==undefined : row.witness!==undefined) continue;
+      await visit(steps,undefined,[],target);
+      if (result.disagreement) break;
+      if (full()) { gaps.add("execution budget"); break; }
+    }
   }
+  await run(goals(questions),bounds);
+  if (result.disagreement) return;
+  // A wide early record can use up the short paths before we even ask
+  // about later replies. Give the remaining outcomes a separate turn.
+  const missed = questions.filter(q=>!q.row.excluded && q.row.witness===undefined);
+  if (!missed.length) return;
+  const extra = goals(missed).filter(t=>!t.target.field);
+  if (!extra.length) return;
+  x = result.explored.additional = { paths:0,satisfiable:0,assignments:0,decisions:0,replays:0,confirmed:0 };
+  // Spend the extra paths first on replies that change stored data.
+  // Omitting an uninteresting stay here can only lose a proposed input.
+  const reply = h=>Number(!!h.event?.includes("::"));
+  const handlers = plan.handlers.map(h=>({...h,routes:h.routes.filter(r=>
+    r.entered || r.sends.length || Object.entries(r.updates).some(([k,v])=>h.vars[k]!==v)
+  )})).sort((a,b)=>reply(b)-reply(a));
+  await run(extra,bounds,{...plan,handlers});
 }
 
 export async function answerFields(compiler,file,digest,out) {

@@ -59,3 +59,14 @@ node "$app/score.mjs" "$out" "$app/first.json" "$app"
 Two separate agents saw just the requirements and the combined single-file reports, in a different order from the key. The [short](reader-short.json) and [full](reader-full.json) readers marked **inspect** for a specific behavior at odds with the brief. They could mark **matches** if all critical requirements followed, and otherwise **unclear**. They could compare entries. Neither marked any as matches. The largest group of identical texts had 16 members for short reports and 11 for full. These are agent observations. They give no human timing or comprehension data.
 
 A confirmed overflow accounts for the single failure. A review flag indicates a changed fact and can deserve attention. We counted it separately from an executed difference. The original ran 6,014 sampled decisions without reaching Reserved or CheckWithPress. The first problem to investigate was already visible in the same report. A cutoff check had reached the missing booking with a deadline that extended past selection.
+
+## Reaching the booking
+
+The first ordinary deadlines were so short that no quote could be collected for ten seconds and still be eligible. Asking about the missing receipt paths separately gives the solver room to choose a later pickup. In the original, an offer before Select, the alarm itself and a reply to the resulting booking reach both Reserved and CheckWithPress over two executions. That takes eight more decisions including initialization. The version requiring **both** offers takes five decisions per execution. Neither test supplies a deadline or a valid offer to the solver.
+
+```sh
+node --test 04-bench/automatic/answer-timer.test.mjs
+node 04-bench/automatic/reply-paths.mjs --refill "$work"
+```
+
+The [counter](../../automatic/reply-paths.mjs) reuses the saved graphs from the single run above. With `--refill` it regenerates reply inputs, checks that every earlier witnessed source, event and destination still has a witness outside restart tests, and compares execution coverage on the programs with additional or timed examples. Across all 23 versions, the first follow-up found 46 new endings. Seeing the same two endings in two releases tells us little about whether they require the same receipt.

@@ -81,6 +81,12 @@ For `Locker.release::Released` to take the machine from `Releasing` to `Opened`,
 
 See `evidence.currentAnswers`. Each row compares projected request and answer fields of compatible scalar types. Search includes differently named fields. An empty answer path denotes the whole payload. `equal` and `different` are conditional source results. Z3 should answer `sat` and `unsat` for the independent final checks. An `open` result establishes neither. The [replay](../../compiler/bin/model/answer-replay.mjs) checks actual committed states, stored requests, claims, deliveries and guards. Index zero in `examples` is a valid index into `traces`. A row without an example can be unreachable. Local ports need a real partner.
 
+An early reply with many fields can use the whole search budget. When some outcomes still lack examples, a second pass asks about the remaining destinations and prioritizes replies that update stored data. Each pass has at most 80 paths, 28 proposed assignments, 512 decisions and 24 SQLite runs. See `explored.additional` and the `additional` marker on a confirmed trace. [These tests](answer-timer.test.mjs) include a two-quote decision and two successive timers that both occupy the first active slot.
+
+```sh
+node --test 04-bench/automatic/answer-timer.test.mjs
+```
+
 The short message favors a field that must differ, or a changing field alongside a required agreement. Names guide presentation only. On the [32 locker and caption programs](../auto-holdout/field/README.md), this highlighted `p01`, `p05`, `p07`, `s01` and `s03`. For `s01` a French reply that leads to `Queued` must name a different file. We knew the edits before developing this question. Of 208 transitions with comparisons, 192 had an example. Of 280 conditional field relations, 278 had a matching replay. Both missing examples involved a French request retired before it could finish in `s05`. These are facts about program behavior. Deciding which values the service should echo requires independent intent.
 
 [Independent trials](answer-oracle.test.mjs) reverse simultaneous deliveries of the same method, change state through stay and re-entry and alter an earlier request in a script. Each actual handoff has to match its own attempt. These runs use one fresh worker with bounded steps and no migration or deferred remote replies.

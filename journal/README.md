@@ -448,3 +448,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 379. [One receipt in particular](2026-12-16-only-one-receipt.md) Z3 supplied the missing reference. Both deliveries had to run and commit before review showed a difference.
 380. [Six thousand decisions and no booking](2026-12-16-printing-without-a-booking.md) another agent supplied a print desk and 22 edits. The one-file and comparison results fell well short.
 381. [Which original ticket did the reply close?](2026-12-16-which-original-ticket.md) the same handoff and answer can close different original tickets, even when every field agrees.
+382. [From quote to booking](2026-12-16-from-quote-to-booking.md) a second search finds both missing answers in every print desk version.
