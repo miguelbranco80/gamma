@@ -1,0 +1,82 @@
+[
+  {
+    "code": "034d428",
+    "verdict": "matches",
+    "reason": "Upright sizing truncates at the stated limits, transparency selects the format, and CheckAgain can recover a single save."
+  },
+  {
+    "code": "12832a5",
+    "verdict": "inspect",
+    "reason": "A scheduled Poll repeats the lookup after 60 seconds without a tap."
+  },
+  {
+    "code": "4a39c13",
+    "verdict": "inspect",
+    "reason": "Reopening sends the same save to the adapter a second time."
+  },
+  {
+    "code": "58ac681",
+    "verdict": "inspect",
+    "reason": "On an Image response, plan.width fails the required positive integer pixel range check."
+  },
+  {
+    "code": "5ee1f90",
+    "verdict": "inspect",
+    "reason": "Cancel after handoff reaches Finished and can leave zero save records even though saving should proceed."
+  },
+  {
+    "code": "69310d6",
+    "verdict": "inspect",
+    "reason": "CheckAgain looks up photo-1 even though the export request ID is request-1."
+  },
+  {
+    "code": "6958158",
+    "verdict": "inspect",
+    "reason": "Lookup exposes request-1 as the file for the same receipt that directly returns value-1."
+  },
+  {
+    "code": "7b29111",
+    "verdict": "matches",
+    "reason": "Upright sizing truncates at the stated limits, transparency selects the format, and CheckAgain can recover a single save."
+  },
+  {
+    "code": "822b7b4",
+    "verdict": "unclear",
+    "reason": "The timeout and retry outcomes agree, but the report gives no evidence about the image recipe or save count."
+  },
+  {
+    "code": "912cb50",
+    "verdict": "inspect",
+    "reason": "Scaling rounds to the nearest pixel with ties up. The recipe requires truncation."
+  },
+  {
+    "code": "9c9ee90",
+    "verdict": "inspect",
+    "reason": "Cancel after a missing or timed-out lookup ends in StoppedWatching when cancellation should have no effect."
+  },
+  {
+    "code": "be42c4b",
+    "verdict": "inspect",
+    "reason": "The noncompact edge limit is 2048 pixels, exceeding the required 1600."
+  },
+  {
+    "code": "c7600b7",
+    "verdict": "matches",
+    "reason": "Upright sizing truncates at the stated limits, transparency selects the format, and CheckAgain can recover a single save."
+  },
+  {
+    "code": "f27d225",
+    "verdict": "inspect",
+    "reason": "A missing lookup ends in Failed even though it should remain Unconfirmed and allow another check."
+  },
+  {
+    "code": "fa65059",
+    "verdict": "inspect",
+    "reason": "Opaque images with both dimensions at most 256 receive PNG despite the JPEG requirement."
+  },
+  {
+    "code": "ff85319",
+    "verdict": "matches",
+    "reason": "Upright sizing truncates at the stated limits, transparency selects the format, and CheckAgain can recover a single save."
+  }
+]

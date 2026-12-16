@@ -1,0 +1,82 @@
+[
+  {
+    "code": "034d428",
+    "verdict": "matches",
+    "reason": "The recipe swaps sideways axes, floors scaled dimensions at one pixel or more and uses transparency for format. Save and lookup share the export ID, with at most one save."
+  },
+  {
+    "code": "12832a5",
+    "verdict": "inspect",
+    "reason": "After a missing or timed-out lookup, Poll starts another lookup after 60 seconds without a tap."
+  },
+  {
+    "code": "4a39c13",
+    "verdict": "inspect",
+    "reason": "Reopening sent the same save to the adapter twice. An uncertain crash requires a lookup and permits no second save."
+  },
+  {
+    "code": "58ac681",
+    "verdict": "inspect",
+    "reason": "A 1 by 1601 image in standard mode produced a zero width and failed validation. The minimum width is one pixel."
+  },
+  {
+    "code": "5ee1f90",
+    "verdict": "inspect",
+    "reason": "Cancel after save handoff ended the export as Cancelled even when the recipient had recorded the save. Cancellation must have no effect then."
+  },
+  {
+    "code": "69310d6",
+    "verdict": "inspect",
+    "reason": "CheckAgain looked up photo-1 even though the export request was request-1. Recovery must use the original request ID."
+  },
+  {
+    "code": "6958158",
+    "verdict": "inspect",
+    "reason": "After timeout or reopening, the recovered v1 file was request-1 even though the library returned value-1. The direct answer used the returned file."
+  },
+  {
+    "code": "7b29111",
+    "verdict": "matches",
+    "reason": "The report shows upright sizing with both required limits and transparency-based format selection. The sole save and later lookups use the original request ID."
+  },
+  {
+    "code": "822b7b4",
+    "verdict": "unclear",
+    "reason": "The timeout examples support manual rechecking and the model bounds saves at one. Source induction was incomplete and the report does not establish the dimensions or format."
+  },
+  {
+    "code": "912cb50",
+    "verdict": "inspect",
+    "reason": "The sideways compact example rounds 1.5 pixels up to 2. Truncation requires a one-pixel short edge."
+  },
+  {
+    "code": "9c9ee90",
+    "verdict": "inspect",
+    "reason": "Cancel in Unconfirmed ends the export as StoppedWatching. Cancellation must have no effect after saving begins."
+  },
+  {
+    "code": "be42c4b",
+    "verdict": "inspect",
+    "reason": "The standard mode limit is 2048 pixels, exceeding the required 1600-pixel maximum."
+  },
+  {
+    "code": "c7600b7",
+    "verdict": "matches",
+    "reason": "The recipe uses the required limits, truncation, one-pixel minimum and transparency rule. A missing lookup leaves Unconfirmed and CheckAgain can recover the same request without another save."
+  },
+  {
+    "code": "f27d225",
+    "verdict": "inspect",
+    "reason": "A missing lookup produces final Failed. It must remain Unconfirmed so the owner can check again."
+  },
+  {
+    "code": "fa65059",
+    "verdict": "inspect",
+    "reason": "An opaque 256 by 256 image selects png. All opaque images require jpeg regardless of size."
+  },
+  {
+    "code": "ff85319",
+    "verdict": "matches",
+    "reason": "The sideways compact example scales to 1 by 640 and the format follows transparency. The report bounds saves at one and shows CheckAgain recovering the original request."
+  }
+]

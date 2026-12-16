@@ -4,7 +4,7 @@ If a program says “all clear” while the library still has a loan on file, ca
 
 The [frozen corpus](freeze.json) was built and run against `5a59ac6` before evaluating the new commands. There are 40 distinct source programs across six applications. Three applications are new and three come from [the first-use exercise](../exp6-first-use/README.md). This is a deliberately selected challenge set. It cannot estimate the rate of errors in typical applications.
 
-[Pocket Copy](pocket/README.md) combines image sizing and a lost save reply. Comparison exposed all six mistakes. Both readers missed an incorrect final rejection when the library had no record yet. Two intended refactors lacked proofs.
+[Pocket Copy](pocket/README.md) combines image sizing and a lost save reply. Comparison exposed all six mistakes. Both initial readers missed an incorrect final rejection when the library had no record yet. [Two fresh readers](pocket/README.md#second-reading-at-51923e3) each flagged all 11 changes to behavior on the disclosed cases. One refactor still looked unclear from a single file. Comparing releases proved all four.
 
 [Print dispatch](dispatch/README.md) has two concurrent quotes, a timer, a changing budget and a booking receipt. In the first test the short report was identical on 16 different programs.
 

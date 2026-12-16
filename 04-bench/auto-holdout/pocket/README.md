@@ -108,3 +108,22 @@ The original chooses PNG when the photo is transparent. The icon edit adds a sec
 | 257 | 256 | Yes | PNG |
 
 The [field check](../../automatic/README.md#what-decides-the-label-on-a-request) gave `sat`, `sat`, `unsat`. Either output is possible. There is no exception to the displayed rule in the translated expression. Across all 16 versions it recovered 15 flag choices and one compound choice with 34 SQLite runs. One of those programs separately fails on a size calculation. A result about format on commit leaves that failure intact.
+
+## Second reading at 51923e3
+
+[Compiler results](second.json) for the same source hashes, including a new [short reading](reread/reader-short.json) and [full reading](reread/reader-full.json). The tool author knew the cases. The new readers received only the requirements and the anonymous single-file reports for their format. They could compare the 16 entries. Each gave a reason before scoring. This measures two agents on a disclosed regression set. It leaves human effort and transfer to new applications open.
+
+| Edit | Release comparison | Short reader flagged | Full reader flagged |
+| --- | --- | ---: | ---: |
+| Six mistakes | Five changed, one calculation failed | 6 | 6 |
+| Five new policies | Three changed, two incompatible | 5 | 5 |
+| Four intended refactors | Four preserved | 0 | 0 |
+| Original | No comparison | 0 | 0 |
+
+The one-file verdicts were unchanged. Both readers cited the actual missing-record decision and the second save on owner replacement. Both left the same refactor unclear. In `020c420` the program applies one ratio even when a picture fits. Single-file induction returned an incomplete answer, and the report left sizing and format out. Comparing the releases proved the rewrite preserved behavior.
+
+```sh
+node "$app/../dispatch/score.mjs" "$out/release" "$app/second.json" "$app/reread"
+```
+
+[These results](second.json) have SHA-256 `ea134050abba1a81c37b94214386bef96ee6127dcacc07b6ac1fcac9b1eb9190`. The short report bundle had `bb7e5d3757c494949f5272f3c2fc282c527cdef0bfcc0e4cfe6d9def5ee244e0` and the full bundle had `ae0e903bb0be9732086ac6bcaa8ecb4c5cded65fd86c6fc032d348f10a726bfe`.

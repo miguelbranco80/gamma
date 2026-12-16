@@ -472,3 +472,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 403. [Can the owner still ask again?](2026-12-16-after-a-negative-read.md) compares final rejection with a live path to a later answer after a timeout or worker replacement.
 404. [When does the requested label change?](2026-12-16-when-does-the-label-change.md) recovers the reason for a different format and checks each input separately.
 405. [The right ticket on the wrong order](2026-12-16-right-ticket-wrong-order.md) tests each receipt against two release builds and reopens a field question even after reaching the destination.
+406. [When the verdict stayed the same](2026-12-16-two-readings-of-the-photo-service.md) compares two generations of reports with the same photo inputs and four independent agent readings.
