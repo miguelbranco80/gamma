@@ -494,3 +494,82 @@ test("independent helper parameters may share names and fail on disjoint values"
   await assert.rejects(bill(a, extra), { name: "ArithmeticError" });
   await assert.rejects(bill(b, extra), { name: "RefinementError" });
 });
+
+const library = `module Sample
+version 1
+type Amount = Nat where self > 0
+type Code = String where self != "bad"
+type Book { title: String, volume: Amount }
+type Loan { code: String, book: Book }
+type Status = Lent(Loan) | Refused | Missing
+fn issue(code: String, book: Book) -> Status { Lent(Loan { code: code, book: book }) }
+event { Approved(String) Denied }
+states v1 { Waiting(Book) terminal Done(Status) }
+machine Sample(item: Book) {
+  init() => enter Waiting(item)
+  state Waiting(book) {
+    on Approved(code) => enter Done(issue(code, book))
+    on Denied => enter Done(Refused)
+  }
+}`;
+
+// Deliberately swap the names of the caller's book and code in the helper.
+const wrapped = library.replace("event {", `fn decide(code: Book, entry: Option<String>) -> Status {
+  match entry { Some(book) => issue(book, code) None => Refused }
+}
+event {`).replace("Done(issue(code, book))", "Done(decide(book, Some(code)))")
+  .replace("Done(Refused)", "Done(decide(book, None))");
+
+async function issue(file, code) {
+  const { bindings: { sampleMachine } } = await compile(gamma, file);
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one", nowMs: () => 0 });
+  const runner = createRunner(sampleMachine, store, { execEmit: assert.fail, execSend: assert.fail });
+  try {
+    runner.create("a", { item: { title: "ABC", volume: 2 } });
+    runner.dispatch("a", code === undefined ? { kind: "Denied" } : { kind: "Approved", payload: code });
+    return runner.getState("a").state.value;
+  } finally { store.close(); }
+}
+
+test("known Option cases retain the selected call, its arguments and its result", async t => {
+  const a = program(t, library), b = program(t, wrapped);
+  const proof = compare("proved", a, b);
+  assert.deepEqual(proof.normalizations, ["a helper matching a known Option constructor"]);
+  assert.equal(proof.commonDigest, compare("proved", b, a).commonDigest);
+  for (const file of [a, b]) {
+    assert.deepEqual(await issue(file, "loan-9"), { tag: "Lent", value: { code: "loan-9", book: { title: "ABC", volume: 2 } } });
+    assert.deepEqual(await issue(file), { tag: "Refused" });
+  }
+  for (const [text, code] of [
+    [wrapped.replace("Some(code)", "Some(book.title)"), "loan-9"],
+    [wrapped.replace("Some(code)", "None"), "loan-9"],
+    [wrapped.replace("None => Refused", "None => Missing"), undefined],
+    [wrapped.replace("issue(book, code)", 'if book == "rare" { Missing } else { issue(book, code) }'), "rare"],
+  ]) {
+    const wrong = program(t, text);
+    compare("unverified", a, wrong);
+    compare("unverified", wrong, a);
+    assert.notDeepEqual(await issue(wrong, code), await issue(a, code));
+  }
+});
+
+test("the Option helper cannot hide an eager failure or remove the selected call's validator", async t => {
+  const a = program(t, library);
+  for (const [text, code, name] of [
+    [wrapped.replace("Option<String>", "Option<Code>"), "bad", "RefinementError"],
+    [wrapped.replace("decide(book, None)", "decide(book with { volume: book.volume - book.volume }, None)"),
+      undefined, "RefinementError"],
+    [wrapped.replace("entry: Option<String>", "entry: Option<String>, discard: Int")
+      .replace("decide(book, None)", "decide(book, None, 1 / 0)")
+      .replace("decide(book, Some(code))", "decide(book, Some(code), 3)"), undefined, "ArithmeticError"],
+  ]) {
+    const trap = program(t, text);
+    compare("unverified", a, trap);
+    compare("unverified", trap, a);
+    await issue(a, code);
+    await assert.rejects(issue(trap, code), { name });
+  }
+  const [before, after] = [library, wrapped].map(text => program(t, text.replace("issue(code: String", "issue(code: Code")));
+  compare("proved", before, after);
+  for (const file of [before, after]) await assert.rejects(issue(file, "bad"), { name: "RefinementError" });
+});

@@ -5,6 +5,7 @@
 use super::emitted;
 use crate::ast::*;
 use std::collections::{BTreeMap, BTreeSet};
+mod option;
 mod predicates;
 pub(super) mod order;
 pub(super) mod projected;
@@ -234,6 +235,12 @@ impl<'a> Pass<'a, '_> {
                 ..
             } => {
                 if self.extra.contains(callee.as_str()) {
+                    if let Some(body) = self.option_case(env, callee, args) {
+                        self.inlined.insert(callee.clone());
+                        self.rules.insert("a helper matching a known Option constructor");
+                        *e = body;
+                        return;
+                    }
                     if let Some(mut body) = self.expanded_test(env, callee, args) {
                         self.expr(env, &mut body);
                         self.inlined.insert(callee.clone());

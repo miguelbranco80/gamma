@@ -45,3 +45,17 @@ The one-file and recovery runs each failed only the calculation that can return 
 Both readers missed a definitive rejection on a missing record. The full reader also accepted all three changes to size, rounding and file format. A release comparison can show the difference without saying which policy is right. The full reader considered one refactor unclear, the short reader considered all four unclear. These are two agent readings with access to the other reports. They do not measure human review speed or accuracy.
 
 Two unchanged programs exposed limits in the verifier. Writing a pixel range with strict inequalities triggered interface incompatibility. Normalizing the final answer through an optional file defeated the helper comparison. Passing the 684 examples alone cannot certify either rewrite.
+
+## The same decision through an optional value
+
+After creating the release above, try the file whose hash starts `1b71cf` in both directions.
+
+```sh
+base="$out/release/blind/original.gamma"
+edit=$(find "$out/release/blind" -name '1b71cf*.gamma')
+compiler/bin/gamma review "$base" "$edit"
+compiler/bin/gamma review "$edit" "$base"
+node --test 04-bench/automatic/refine-cases.test.mjs
+```
+
+Each caller of the extracted helper constructs either `Some(file)` or `None` at the call. Select the corresponding arm on a [checked copy](../../../compiler/src/refine/normalize/option.rs). Preserve the existing call to `ready` and its validators. Only validated reads can disappear, including arguments discarded by the selected branch. The other route returns a declared unit case. The compiler rechecks the copies and compares the whole generated programs. Both directions now report `PRESERVED`. The [independent library tests](../../automatic/refine-cases.test.mjs) change a selected field, a failure result and unused arguments that can still fail before the call.
