@@ -8,6 +8,9 @@ pub(super) struct Release {
     version: u32,
     states: Vec<StateVersionDecl>,
     migrations: Vec<MigrateDecl>,
+    // Original frame spellings, prior schema and migration code are
+    // deliberately absent from the fresh-decision comparison.
+    original: Option<Box<Program>>,
 }
 
 impl Release {
@@ -17,6 +20,8 @@ impl Release {
         Self {
             version: p.version,
             states: p.state_versions.clone(),
+            original: (!p.migrations.is_empty() || p.state_versions.len() > 1)
+                .then(|| Box::new(p.clone())),
             migrations: std::mem::take(&mut p.migrations),
         }
     }
@@ -252,4 +257,98 @@ pub(super) fn report(left: &Input, right: &Input) -> String {
         right.release.version,
         json::strings(&tags)
     )
+}
+
+// For two implementations of vN, a v(N-1) ticket may still arrive.
+// Compare the actual historical definitions on both sides. Suppress
+// only the fresh handlers (checked independently) by using one set on
+// both sides. Recheck the entire combined program. If it fails, or its
+// helper bodies differ, only the direct-copy fragment below can pass.
+fn matching_code(a: &Program, b: &Program) -> Check<bool> {
+    let mut second = b.clone();
+    let old = a.machine.as_ref().unwrap();
+    let new = second.machine.as_mut().unwrap();
+    new.init.body = old.init.body.clone();
+    new.handlers = old.handlers.clone();
+    Ok(super::emitted(a)? == super::emitted(&second)?)
+}
+
+fn incoming_edge(release: &Release) -> Check<&MigrateDecl> {
+    let [edge] = release.migrations.as_slice() else {
+        return Err("Expected a single incoming migration".into());
+    };
+    ensure(
+        edge.to_ver == release.version
+            && edge.from_ver.checked_add(1) == Some(edge.to_ver)
+            && release.states.len() == 2,
+        "Expected only the current and immediately preceding schemas",
+    )?;
+    Ok(edge)
+}
+
+fn compare_incoming(left: &Release, right: &Release) -> Check<&'static str> {
+    let (Some(a), Some(b)) = (&left.original, &right.original) else {
+        return Err(
+            "The previous state declaration or incoming migration was added or removed".into(),
+        );
+    };
+    if matching_code(a, b) == Ok(true) {
+        return Ok("matchingCode");
+    }
+    let (x, y) = (incoming_edge(left)?, incoming_edge(right)?);
+    supported(a)?;
+    supported(b)?;
+    // Even when a fresh helper changed, a direct projection can prove
+    // equality without calling that helper. Compare both the incoming
+    // and outgoing schemas, under their actual (not normalized) names.
+    for v in [x.from_ver, x.to_ver] {
+        let (prior, next) = (left.schema(v)?, right.schema(v)?);
+        ensure(
+            prior.states.len() == next.states.len(),
+            &format!("State count changed in v{v}"),
+        )?;
+        for state_a in &prior.states {
+            let state_b = state(next, &state_a.tag)?;
+            ensure(
+                same_shape(a, state_a, b, state_b),
+                &format!("Stored schema v{v}.{} changed", state_a.tag),
+            )?;
+        }
+    }
+    for (release, p, edge) in [(left, a, x), (right, b, y)] {
+        let prior = release.schema(edge.from_ver)?;
+        let current = release.schema(edge.to_ver)?;
+        ensure(
+            !prior.states.is_empty() && edge.arms.len() == prior.states.len(),
+            "Incomplete incoming migration",
+        )?;
+        for old in &prior.states {
+            let new = state(current, &old.tag)?;
+            let arm = edge
+                .arms
+                .iter()
+                .find(|arm| arm.from_tag == old.tag)
+                .ok_or("Missing migration arm")?;
+            copy(p, old, p, new, arm)
+                .map_err(|why| format!("{} at L{}. {why}", old.tag, arm.line))?;
+        }
+    }
+    Ok("directCopies")
+}
+
+pub(super) fn incoming(left: &Input, right: &Input) -> String {
+    let (a, b) = (&left.release, &right.release);
+    if a.version != b.version {
+        return r#"{"status":"differentVersions"}"#.into();
+    }
+    if a.original.is_none() && b.original.is_none() {
+        return r#"{"status":"none"}"#.into();
+    }
+    match compare_incoming(a, b) {
+        Ok(basis) => format!(r#"{{"status":"matched","basis":"{basis}"}}"#),
+        Err(why) => format!(
+            r#"{{"status":"unverified","reason":{}}}"#,
+            json::string(&why)
+        ),
+    }
 }

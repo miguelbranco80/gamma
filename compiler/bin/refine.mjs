@@ -187,6 +187,7 @@ try {
   requireThat(plan.migration?.from === report.before.version && plan.migration?.to === report.after.version,
     "Unexpected migration versions.");
   report.migration = plan.migration;
+  report.incomingMigration = plan.incomingMigration;
   const common = includeRules ? plan.guardedCommon : plan.common;
   requireThat(typeof common === "string", "Executable enforcement rules changed or could not be matched.");
   report.commonDigest = hash(common);
@@ -227,6 +228,8 @@ else {
   }
   for (const rename of report.renamed ?? []) console.log("  Private slot", rename.before, "→", rename.after);
   if (report.normalizations.length) console.log("  Matched using", report.normalizations.join(", "));
+  const existing = report.incomingMigration;
+  if (existing?.status === "unverified") console.log("  Existing migration not established.", existing.reason);
   const m = report.migration;
   if (m.from !== null && (report.requireMigration || m.from !== m.to)) {
     console.log("  Saved payloads", "v" + m.from, "→", "v" + m.to, m.status.toUpperCase(), m.reason ?? m.tags.join(", "));

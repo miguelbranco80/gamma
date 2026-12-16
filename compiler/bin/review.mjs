@@ -106,6 +106,13 @@ async function review(files, recover) {
       || (recover && e.recovery.status !== "sampled")) return "unverified";
   if (!both) return "analyzed";
   if (e.compatibility.status !== "compatible") return "unverified";
+  const [from, to] = e.compatibility.versions;
+  if (from === to && e.proof.status === "proved" &&
+      !["none", "matched"].includes(e.proof.incomingMigration?.status)) {
+    report.blocked = "Fresh decisions match, but the existing migration into v" + to +
+      " could have changed. " + (e.proof.incomingMigration?.reason ?? "No incoming migration evidence.");
+    return "unverified";
+  }
   if (e.upgrade && (e.upgrade.status !== "sampled" || e.proof.migration?.status !== "proved")) {
     report.blocked = e.upgrade.error ?? e.proof.migration?.reason ?? "The migration has only sampled evidence.";
     return "unverified";

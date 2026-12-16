@@ -282,3 +282,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 213. [One payment is enough to see a swap](2026-12-16-two-fields-in-the-wrong-places.md) a deterministic substitution survived two-run comparison but disagreed within a single run.
 214. [Did that branch actually close the job?](2026-12-16-did-it-close.md) two database runs distinguish a possible mismatch from an executed release.
 215. [What happened at three seconds?](2026-12-16-what-happened-at-three-seconds.md) the short report keeps times, input values, recipient behavior and coverage gaps visible.
+216. [Two v2 builds, one unopened v1 ticket](2026-12-16-two-builds-new-one-old-ticket.md) the fresh proof missed a changed receipt and an older ticket that could no longer be read.

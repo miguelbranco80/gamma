@@ -31,7 +31,8 @@ function file(t, source) {
 }
 
 function inspect(code, ...args) {
-  const p = spawnSync(gamma, [...args, "--json"], { cwd: root, encoding: "utf8", timeout: 10000 });
+  const p = spawnSync(gamma, [...args, "--json"], { cwd: root, encoding: "utf8",
+    timeout: args[0] === "review" ? 90000 : 10000, maxBuffer: 16 * 1024 * 1024 });
   assert.ifError(p.error);
   assert.equal(p.status, code, p.stdout + p.stderr);
   return JSON.parse(p.stdout);
@@ -198,6 +199,13 @@ test("SQLite accepts a swapped task frame despite fresh equivalence and structur
   assert.deepEqual(result.proven, [fresh]);
   assert.match(result.migration.reason, /Recording.*authorization must copy s.permit/);
 
+  // A second v2 build can still see tickets that have never been upgraded.
+  const sameVersion = inspect(2, "review", live, bad);
+  assert.equal(sameVersion.status, "unverified", sameVersion.error);
+  assert.equal(sameVersion.evidence.proof.status, "proved");
+  assert.equal(sameVersion.evidence.proof.incomingMigration.status, "unverified");
+  assert.match(sameVersion.blocked, /existing migration into v2.*Recording.*authorization must copy s.permit/);
+
   const { bindings: initial } = await compile(gamma, old);
   const { bindings: { writerMachine } } = await compile(gamma, join(payments, "writer.gamma"));
   for (const candidate of [live, bad]) {
@@ -265,4 +273,48 @@ task Pair`);
     assert.equal(after.value.right, f === correct ? "A" : "B");
     assert.equal(pairViews.v1(after), f === correct ? "A" : "B");
   }
+});
+
+test("review keeps current handlers separate from a change to the historical schema", async t => {
+  const original = file(t, v2);
+  const refactor = v2.replace("Saved(s) => Saved { receipt_id: s.receipt_id, owner_id: s.owner_id }", "Saved(s) => Saved(s)");
+  for (const [source, expected] of [["\n\n" + v2, "matchingCode"], [refactor, "directCopies"]]) {
+    const r = inspect(0, "review", original, file(t, source));
+    assert.equal(r.status, "preserved", r.error);
+    assert.deepEqual(r.evidence.proof.incomingMigration, { status: "matched", basis: expected });
+  }
+  const altered = file(t, v2.replace("Saved { owner_id: String,", "Saved { extra: String, owner_id: String,"));
+  const stopped = inspect(2, "review", original, altered);
+  assert.equal(stopped.evidence.proof.status, "proved");
+  assert.match(stopped.blocked, /Stored schema v1.Saved changed/);
+
+  const { bindings: before } = await compile(gamma, file(t, v1));
+  const { bindings: after } = await compile(gamma, altered);
+  const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "one" });
+  try {
+    db.createInstance(before.filingMachine, "a", { ownerId: "A", receiptId: "R" });
+    db.dispatchEvent(before.filingMachine, "a", { kind: "Advance" });
+    assert.throws(() => db.upgrade(after.filingMachine), /Saved.extra/);
+    assert.equal(db.getState("a").schemaVer, 1);
+  } finally { db.close(); }
+});
+
+test("changing a helper used only by the migration cannot pass on matched fresh decisions", t => {
+  const source = v2.replace("states v1", "fn copy(saved: String) -> String { saved }\nstates v1")
+    .replace("receipt_id: s.receipt_id, owner_id", "receipt_id: copy(s.receipt_id), owner_id");
+  const before = file(t, source);
+  const identical = inspect(0, "review", before, file(t, "\n" + source));
+  assert.equal(identical.evidence.proof.incomingMigration.basis, "matchingCode");
+  const edited = file(t, source.replace("String { saved }", 'String { "invented" }'));
+  const r = inspect(2, "review", before, edited);
+  assert.equal(r.status, "unverified", r.error);
+  assert.notEqual(r.evidence.proof.incomingMigration?.status, "matched");
+});
+
+test("removing support for an older format is visible even after an unchanged fresh start", t => {
+  const prior = file(t, v2);
+  const gone = v2.replace("states v1 " + schema, "").replace(/migrate v1 -> v2 \{[^]*?\n\}/, "");
+  const report = inspect(1, "review", prior, file(t, gone));
+  assert.equal(report.status, "invalid");
+  assert.ok(report.evidence.compatibility.diagnostics.some(d => d.code === "E0401"));
 });

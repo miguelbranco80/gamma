@@ -238,6 +238,10 @@ export function printReview(r, out) {
   if (e.proof && !c) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
+  if (e.proof?.incomingMigration?.status === "matched") {
+    const basis = e.proof.incomingMigration.basis === "directCopies" ? "direct field copies" : "matching code";
+    console.log("  Existing migration and stored schemas agree by", basis + ".");
+  }
   if (e.proof?.status === "proved" && e.current?.automatic?.omittedRuntimeRules) {
     console.log("  Equal guards can reject the same input in both programs.");
   }
@@ -267,7 +271,7 @@ export function printReview(r, out) {
   }
   if (r.files.length === 2) console.log(e.upgrade
     ? "  Upgrade samples cover selected histories only."
-    : "  This comparison does not establish live upgrade behavior.");
+    : "  No live upgrade was exercised in this comparison.");
   console.log("  Business requirements and actual recipients need separate checks.");
   if (out) console.log("  Evidence", out);
 }

@@ -59,11 +59,6 @@ fn input(path: &str) -> Check<Input> {
             }
         });
     }
-    let release = migration::Release::capture(&mut p);
-    p.state_versions.retain(|s| s.version == p.version);
-    ensure(p.state_versions.len() == 1, "Expected one current state schema")?;
-    p.state_versions[0].version = 1;
-    p.version = 1;
     let machine = p.machine.as_mut().ok_or("Expected an executable machine or task")?;
     machine.init.line = 0;
     for state in &mut machine.handlers {
@@ -72,6 +67,11 @@ fn input(path: &str) -> Check<Input> {
             reaction.line = 0;
         }
     }
+    let release = migration::Release::capture(&mut p);
+    p.state_versions.retain(|s| s.version == p.version);
+    ensure(p.state_versions.len() == 1, "Expected one current state schema")?;
+    p.state_versions[0].version = 1;
+    p.version = 1;
     let slots = frames::canonicalize(&mut p)?;
     checked(&p)?;
     Ok(Input {
@@ -164,7 +164,7 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
     };
     // Bind the independent runtime builds to the exact inputs just checked.
     Ok(format!(
-        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"normalizations":[{}],"queries":[{}]}}"#,
+        r#"{{"before":{},"after":{},"slots":[[{}],[{}]],"common":{},"guardedCommon":{},"migration":{},"incomingMigration":{},"normalizations":[{}],"queries":[{}]}}"#,
         json::string(&left.source),
         json::string(&right.source),
         json::strings(&left.slots),
@@ -172,6 +172,7 @@ pub fn plan(before: &str, after: &str) -> Check<String> {
         json::string(source),
         guarded_common,
         migration::report(&left, &right),
+        migration::incoming(&left, &right),
         json::strings(normalizations),
         queries.join(",")
     ))
