@@ -1,0 +1,177 @@
+// Infer when a write cannot be issued after a particular handler.
+// The graph proposes an invariant. A second pass checks initiation,
+// preservation and write exclusion against every source route in Z3.
+import { and, or } from "./induction-logic.mjs";
+import { hash, requireThat } from "./load.mjs";
+import { solve } from "./source-prefix.mjs";
+
+const limits = { bits: 3, counts: 16, questions: 2048, nodes: 4096, moves: 65536 };
+const eq = (x,y) => "(= " + x + " " + y + ")";
+const test = p => "(push 1)\n(assert " + p + ")\n(check-sat)\n(pop 1)\n";
+const key = x => JSON.stringify(x);
+const pre = (h,r) => and([h.domain,r.when]);
+
+// Restrict the abstraction to total Boolean fields and outer tags.
+// Omitted positions range over both values on every step. Only count
+// remote operations whose replies can never enter the deferred inbox.
+function dimensions(plan,machine) {
+  const bits = new Map([[null,[]]]);
+  for (const { tag,shape,slots } of plan.states) {
+    const fields = Object.entries({ ...shape,...slots }).filter(([k,t]) =>
+      t === "Bool" && (!k.includes("#") || /^[^#]+\.#is(Some|Ok)$/.test(k))).map(([k]) => k);
+    bits.set(tag,fields.slice(0,limits.bits));
+  }
+  const remote = e => machine.inputs.replies.has(e) && e !== machine.local?.reply;
+  const op = e => e.split("::")[0];
+  const omit = new Set(Object.values(machine.source.states).flatMap(s => s.defer.filter(remote).map(op)));
+  const ops = [...new Set(plan.handlers.flatMap(h => h.routes.flatMap(r => r.sends
+    .filter(s => s.kind !== "local" && !omit.has(s.operation)).map(s => s.operation))))].slice(0,limits.counts);
+  const consume = h => remote(h.event) ? ops.indexOf(op(h.event)) : -1;
+  return { bits, ops, consume };
+}
+
+const maskIs = (fields,mask,read) => and(fields.map((k,i) => mask & (1<<i) ? read(k) : "(not " + read(k) + ")"));
+
+// Supersets suffice for discovery. A missing assignment here is a
+// wildcard. In the independent proof it is a fresh unconstrained Bool.
+function possible(plan,{bits},bounds) {
+  const tests = [], edges = [];
+  const ask = term => {
+    requireThat(tests.length < limits.questions, "Too many guard combinations");
+    return tests.push(test(term))-1;
+  };
+  const match = (fields,mask,vars) => and(fields.flatMap((k,i) => !vars[k] ? [] :
+    [mask & (1<<i) ? vars[k] : "(not " + vars[k] + ")"]));
+  for (const h of plan.handlers) for (const r of h.routes) {
+    const a = bits.get(h.from), b = bits.get(r.to);
+    for (let i=0; i < (1<<a.length); i++) for (let j=0; j < (1<<b.length); j++) {
+      const term = and([pre(h,r),match(a,i,h.vars),match(b,j,r.updates)]);
+      const check = ask(term);
+      edges.push({h,r,i,j,check,issues:r.sends.map(s => s.when === "true" ? check : ask(and([term,s.when])))});
+    }
+  }
+  const answer = solve(plan.smt + tests.join(""),bounds).split("\n");
+  requireThat(answer.length === tests.length && answer.every(x => ["sat","unknown","unsat"].includes(x)),
+    "Incomplete guard checks");
+  return edges.filter(e => answer[e.check] !== "unsat").map(e =>
+    ({...e,sends:e.r.sends.filter((_,i) => answer[e.issues[i]] !== "unsat")}));
+}
+
+// 0 / at most 1 / arbitrary. A stay retains any live sibling. On entry
+// even a self-transition cancels previous attempts. Ignore explicit
+// cancellations, ignored inputs, alarm order and caller restrictions.
+function discover(edges, anchors, {ops,consume}) {
+  const outgoing = Map.groupBy(edges,e => key([e.h.from,e.i]));
+  const known = new Map(), todo = [], issued = new Map();
+  function visit(tag,mask,counts,seen) {
+    const id = key([tag,mask,counts]);
+    const old = known.get(id);
+    if (old && [...seen].every(x => old.seen.has(x))) return;
+    const cell = {tag,mask,counts,seen:new Set([...(old?.seen ?? []),...seen])};
+    known.set(id,cell);
+    requireThat(known.size <= limits.nodes && todo.length < limits.moves, "Pending call graph budget");
+    todo.push(cell);
+  }
+  visit(null,0,ops.map(() => 0),[]);
+  let moves = 0;
+  for (const cell of todo) for (const {h,r,j,sends} of outgoing.get(key([cell.tag,cell.mask])) ?? []) {
+    requireThat(++moves <= limits.moves, "Pending call move budget");
+    const retire = consume(h);
+    if (cell.counts[retire] === 0) continue;
+    const seen = new Set(cell.seen);
+    if (anchors.has(h)) seen.add(anchors.get(h));
+    for (const a of seen) {
+      if (!issued.has(a)) issued.set(a,new Set());
+      for (const s of sends) if (s.kind === "write") issued.get(a).add(s.operation);
+    }
+    const next = cell.counts.map((n,i) => {
+      const keep = r.entered ? 0 : (i === retire && n === 1) ? 0 : n;
+      return Math.min(2,keep + sends.filter(s => s.kind !== "local" && s.operation === ops[i]).length);
+    });
+    visit(r.to,j,next,seen);
+  }
+  return { cells: [...known.values()], issued, moves };
+}
+
+// For any number of successful decisions, a marker can remain zero
+// or nondeterministically remember one handled occurrence forever.
+// Use actual nonnegative counts, not the discovery graph's saturation
+// rule. The invariant is downward closed under further retirement.
+function check(plan,anchors,{bits,ops,consume},cells,excluded,bounds) {
+  let script = plan.smt;
+  const define = (name,sort) => {
+    script += "(declare-const " + name + " " + sort + ")\n";
+    return name;
+  };
+  const prior = define("marked","Int"), after = define("nextMark","Int");
+  const pending = ops.map((_,i) => define("pending"+i,"Int"));
+  const reads = Array.from({length:limits.bits},(_,i) => define("unknownPre"+i,"Bool"));
+  const writes = reads.map((_,i) => define("unknownPost"+i,"Bool"));
+  const byTag = Map.groupBy(cells,c => c.tag);
+  function invariant(tag,vars,counts,selector,fresh) {
+    const fields = bits.get(tag);
+    return or((byTag.get(tag) ?? []).map(c => and([
+      maskIs(fields,c.mask,k => vars[k] ?? fresh[fields.indexOf(k)]),
+      or([0,...c.seen].map(i => eq(selector,i))),
+      ...counts.map((n,i) => c.counts[i] === 2 ? "(<= 0 " + n + ")" : "(<= 0 " + n + " " + c.counts[i] + ")"),
+    ])));
+  }
+  const starts = plan.handlers.filter(h => h.from === null).flatMap(h => h.routes.map(r => pre(h,r)));
+  script += test(or(starts));
+  const expected = ["sat"];
+  for (const h of plan.handlers) for (const r of h.routes) {
+    const init = h.from === null, retire = consume(h);
+    const old = init ? eq(prior,0) : invariant(h.from,h.vars,pending,prior,reads);
+    const mark = or([eq(after,prior), ...(!anchors.has(h) ? [] : [and([eq(prior,0),eq(after,anchors.get(h))])])]);
+    const next = pending.map((n,i) => {
+      const keep = init || r.entered ? "0" : i === retire ? "(- " + n + " 1)" : n;
+      const extra = r.sends.filter(s => s.kind !== "local" && s.operation === ops[i]).map(s => "(ite " + s.when + " 1 0)");
+      return extra.length ? "(+ " + keep + " " + extra.join(" ") + ")" : keep;
+    });
+    const post = invariant(r.to,r.updates,next,after,writes);
+    const violations = r.sends.filter(s => s.kind === "write").flatMap(s =>
+      excluded.filter(x => x.operation === s.operation).map(x => and([eq(after,x.marker),s.when])));
+    script += "; " + (init ? "start" : "handler") + " at " + h.line + " -> " + r.line + "\n";
+    script += test(and([old,pre(h,r),mark,...(retire < 0 ? [] : ["(> " + pending[retire] + " 0)"]),
+      or(["(not " + post + ")",...violations])]));
+    requireThat(script.length <= bounds.bytes, "Pending call proof budget");
+    expected.push("unsat");
+  }
+  const actual = solve(script,bounds).split("\n");
+  requireThat(key(expected) === key(actual), "Could not establish the proposed write exclusions");
+  return {script,proof:{digest:hash(script),expected}};
+}
+
+export function afterInput(plan,machine,groups,bounds) {
+  const rows = groups.filter(g => g.row.scope !== "same-decision");
+  if (!rows.some(g => !g.row.example && !g.row.pairs)) return;
+  const summary = { status:"open", limits,
+    scope:"New writes queued during or after this handler on one fresh instance, with ordinary SQLite retirement. No upgrade, previous work, delivery or intent claim." };
+  try {
+    const dims = dimensions(plan,machine);
+    const anchors = new Map([...new Set(rows.map(g => g.h))].map((h,i) => [h,i+1]));
+    const edges = possible(plan,dims,bounds);
+    const {cells,issued,moves} = discover(edges,anchors,dims);
+    const excluded = rows.filter(g => {
+      const may = issued.get(anchors.get(g.h));
+      return may && !may.has(g.row.operation);
+    }).map(g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation}));
+    Object.assign(summary,{ cells:cells.length, moves, operations:dims.ops, bits:Object.fromEntries(dims.bits) });
+    if (!excluded.length) return {summary};
+    const {script,proof} = check(plan,anchors,dims,cells,excluded,bounds);
+    let disagreement = false;
+    for (const {h,row} of groups) {
+      if (!excluded.some(x => anchors.get(h) === x.marker && x.operation === row.operation)) continue;
+      const conflict = !!(row.example || row.pairs);
+      disagreement ||= conflict;
+      row.reachability = conflict ? "disagreement" : "excluded";
+      if (!conflict) {
+        row.reason = "No new write to this operation can follow the handled input";
+        row.fields = [];
+      }
+    }
+    return {script,summary:{...summary,proof,excluded,status:disagreement ? "disagreement" : "proved"}};
+  } catch (e) {
+    return {summary:{...summary,error:e.message.slice(0,240)}};
+  }
+}

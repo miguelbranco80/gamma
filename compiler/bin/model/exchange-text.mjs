@@ -13,9 +13,17 @@ export function exchangeMessages(report, limit = 3) {
   const rank = r => Number(!!r.earlierWrite?.example)*32 + Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
     Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
-  if (!rows.length) return ["No matching write confirmed for the exchange checks. See --json."];
+  const excluded = report.afterInput?.status === "proved" ? report.afterInput.excluded : [];
+  if (!rows.length && !excluded.length) return ["No matching write confirmed for the exchange checks. See --json."];
   const lines = ["After a reply or caller input",
     "  Compare newly queued writes. An earlier request can reach the adapter later. Replies are hypothetical."];
+  if (excluded.length) {
+    lines.push("  Proved on a fresh instance, including all later decisions");
+    for (const items of [...Map.groupBy(excluded,x => JSON.stringify([x.operation,x.receivedIn])).values()].slice(0,limit)) {
+      const {operation,receivedIn} = items[0];
+      lines.push("    No new " + operation + " after " + receivedIn + " handles " + items.map(x => x.event).join(" or "));
+    }
+  }
   for (const row of rows.slice(0,limit)) {
     const scope = !row.later ? "this decision only" : row.direct ? "this decision or later" : "later";
     lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation + " · " + scope);

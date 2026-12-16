@@ -25,7 +25,9 @@ for (const { file, sha256, executable } of corpus(join(dir, "programs"))) if (ex
     file, sha256, out, status: r?.status ?? "no rows", gaps: r?.gaps ?? [],
     counts: {
       programs: 1, candidates: Number(!!rows.length), withWrite: Number(!!observed.length),
-      rows: rows.length, observed: observed.length, omittedRows: rows.length - observed.length,
+      rows: rows.length, directOnly: rows.filter(x => x.scope === "same-decision").length,
+      observed: observed.length, excluded: rows.filter(x => x.reachability === "excluded").length,
+      openRows: rows.filter(x => !x.example && !x.pairs && x.reachability !== "excluded").length,
       pairs: pairs.length, fields: fields.length,
       ...Object.fromEntries(["determined", "conditional", "varies", "open"].map(k => [k, fields.filter(f => f.status === k).length])),
       omittedFields: observed.flatMap(x => x.omitted).length,
@@ -38,6 +40,6 @@ assert.equal(results.length, 22);
 const totals = {};
 for (const { counts } of results) for (const [k, n] of Object.entries(counts)) totals[k] = (totals[k] ?? 0) + n;
 assert.equal(totals.fields, totals.determined + totals.conditional + totals.varies + totals.open);
-assert.equal(totals.rows, totals.observed + totals.omittedRows);
+assert.equal(totals.rows, totals.observed + totals.excluded + totals.openRows);
 writeFileSync(join(dir, "results.json"), JSON.stringify({ totals, results }, null, 2) + "\n");
 console.log(totals);

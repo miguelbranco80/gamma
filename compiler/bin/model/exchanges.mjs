@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
+import { afterInput } from "./after-input.mjs";
 import { earlierWrites } from "./earlier-writes.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
@@ -17,7 +18,7 @@ import { beforeHandoff } from "./scripted-peer.mjs";
 import { prefixLimits } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
-const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 12, fields: 24, prefixes: 4, assignments: 32,
+const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 24, fields: 24, prefixes: 4, assignments: 32,
   writerInputs: 4, writerReplies: 8, attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
 const wire = k => k.split(".").slice(1).map(wireKey);
 const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
@@ -139,9 +140,14 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       }
       await observe(plan,p,g,stats,gaps,samples);
     }
+    const reach = afterInput(plan,prior.machine,groups,bounds);
+    if (reach) {
+      result.afterInput = reach.summary;
+      if (out && reach.script) writeFileSync(join(out,"after-input.smt2"),reach.script);
+    }
     result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups);
     const disagrees = f => f.status === "disagreement";
-    result.status = result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
+    result.status = result.afterInput?.status === "disagreement" || result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
       result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
