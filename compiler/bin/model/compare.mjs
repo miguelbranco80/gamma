@@ -11,7 +11,7 @@ import { actions, advance, starts } from "./decision-model.mjs";
 export const defaults = { depth: 6, limit: 100000, elapsedMs: 30 * 86400000, replay: 2, arguments: 12, payloads: 4, probes: 2 };
 export const classes = ["init", "events", "replies", "recovery", "timers", "defer", "sends", "emits", "local", "views", "terminal"];
 
-async function program(compiler, file, probing = true) {
+export async function program(compiler, file, probing = true) {
   const bridge = new URL(probing ? "./compare-probe.mjs" : "./compare-runtime.mjs", import.meta.url).href;
   const { bindings, digest } = await compile(compiler, file, bridge);
   const entries = Object.entries(bindings).filter(([name, v]) => name.endsWith("Machine") && describe(v?.protocol));

@@ -6,6 +6,8 @@ Try the [payout crash](../04-bench/exp2-payout/intro/README.md) to see a counter
 
 The [saved payload controls](refine-migration.test.mjs) exercise a private rename and a real payment upgrade with two strings exchanged. The [equivalence controls](refine.test.mjs) compare private task renames, a shared fee calculation, a changed payment ID and actual SQLite commands. They check numeric edge cases against independent generated executions. The archive retains an equivalent fee rewrite under `fee-equivalence/`. Run `z3 obligation-1.smt2` there and expect `sat` followed by `unsat`. `npm run verify` requires Z3, even when local unit tests would skip the solver cases.
 
+For the 22 programs without owner rules, CI [compares generated decisions to TLC paths](../04-bench/automatic/README.md#can-the-model-follow-the-real-program) before checking the request bounds in Lean. A replayed disagreement stops the job even if a certificate would be valid on that graph.
+
 ## Tools
 
 Install Node 24.3 or later in the 24 series, npm, Rust with Cargo, Git, curl and a JDK. CI uses Java 21 on Linux x86-64. The TLC downloader uses curl with `--retry-all-errors`. If the release host refuses the download, use a local copy of the checked archive.

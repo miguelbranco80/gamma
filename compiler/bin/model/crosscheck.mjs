@@ -1,0 +1,186 @@
+// Compare execution to the actual edges emitted by TLC. Keeping just one
+// possible vertex, or starting over at another vertex with the same state
+// name after each step, can miss a disagreement or manufacture one.
+import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
+import { requireThat, same } from "./load.mjs";
+import { graph, readArchive } from "./control-archive.mjs";
+import { auditFacts } from "./sample-facts.mjs";
+import { program } from "./compare.mjs";
+import { candidates } from "./compare-probe.mjs";
+import { actions, advance, starts } from "./decision-model.mjs";
+
+const limits = { bytesPerFile: 64 * 1024 * 1024, states: 20000, edges: 150000, operations: 256, edgeChecks: 4000000 };
+const defaults = { depth: 32, limit: 6000, elapsedMs: 30 * 86400000, replay: 2, arguments: 8, payloads: 4, probes: 2 };
+const eq = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function follow(g, from, taken, edgeIds) {
+  if (taken.start) {
+    return taken.state === g.vertices[g.start].tag && eq(taken.sends, [...g.initial].sort()) ? [g.start] : [];
+  }
+  const now = new Set(from);
+  const after = new Set();
+  for (const vertex of now) {
+    const before = g.vertices[vertex];
+    for (const index of g.outgoing[vertex].values()) {
+      const edge = g.edges[index];
+      // The clock may change without an external input. No other
+      // transition may be skipped to make a real execution fit.
+      if (edge.label === "ClockAdvancePastSafe") { now.add(edge.dst); continue; }
+      if (edge.label === "TerminalStutter") continue;
+      if (edge.event !== taken.event || before.replay !== taken.replay) continue;
+      if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
+      if (g.vertices[edge.dst].tag !== taken.state || !eq([...edge.sends].sort(), taken.sends)) continue;
+      after.add(edge.dst);
+      edgeIds.add(index);
+    }
+  }
+  return [...after].sort((a, b) => a - b);
+}
+
+function detail(p, old, input) {
+  const path = [], commands = [];
+  const result = advance(p, old, input, (state, event, decision) => {
+    // A replay may encounter a still-deferred item. The control graph
+    // leaves it in place while looking for the first eligible item.
+    if (event && event !== input.event && decision.deferred) return;
+    const sends = decision.outboxCmds.map(c => c.kind);
+    commands.push(...decision.outboxCmds);
+    for (const t of decision.transfers ?? []) if (t.kind === "call") {
+      sends.push(t.operation);
+      commands.push({ kind: t.operation, payload: t.subject, local: true });
+    }
+    path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
+      replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
+  });
+  return { ...result, path, commands };
+}
+
+function match(g, prior, result, edgeIds, audit, requests, trace, stats) {
+  let at = prior;
+  for (const taken of result.path) {
+    const next = follow(g, at, taken, edgeIds);
+    if (!next.length) return { miss: { before: at, taken, reason: "No matching step" } };
+    at = next;
+  }
+  const { waiting, pending, deferred, state } = result.frame;
+  const expected = { state: state.tag, pending: pending.map(c => c.kind), deferred: deferred.map(e => e.kind) };
+  if (waiting) expected.pending.push(waiting.operation);
+  expected.pending.sort();
+  const vertices = at.filter(i => {
+    const v = g.vertices[i];
+    return !v.replay && v.tag === state.tag && eq(v.pending, expected.pending) && eq(v.deferred, expected.deferred);
+  });
+  return vertices.length ? { vertices, ...audit(result.commands, requests, trace, stats) } : { miss: { before: at, expected, reason: "No matching committed snapshot" } };
+}
+
+async function reproduce(compiler, file, digest, g, trace, expected, audit) {
+  const p = await program(compiler, file, false);
+  requireThat(digest === p.info.digest, "Source changed during the comparison");
+  let frame, vertices = [], requests = [];
+  for (const [i, input] of trace.entries()) {
+    const step = detail(p, frame, input);
+    requireThat(step.frame, "Input no longer accepted");
+    const result = match(g, vertices, step, new Set(), audit, requests, trace.slice(0, i + 1), { commands: 0, values: 0, copies: 0 });
+    if (result.miss) {
+      requireThat(i === trace.length - 1 && same(expected, result.miss), "Model disagreement changed during replay");
+      return { ...result.miss, trace, replayed: true };
+    }
+    requests = result.requests;
+    frame = step.frame;
+    vertices = result.vertices;
+  }
+  throw Error("Model disagreement did not reproduce");
+}
+
+async function confirmFailure(compiler, file, digest, failure) {
+  const p = await program(compiler, file, false);
+  requireThat(digest === p.info.digest, "Source changed while reproducing an evaluation failure");
+  let frame;
+  for (const [i, input] of failure.trace.entries()) {
+    try {
+      frame = detail(p, frame, input).frame;
+      requireThat(frame, "Input no longer accepted");
+    } catch (error) {
+      requireThat(i === failure.trace.length - 1 && error.name === failure.error && error.message === failure.message,
+        "Evaluation failure changed on replay");
+      failure.replayed = true;
+      return;
+    }
+  }
+  throw Error("The evaluation failure did not reproduce");
+}
+
+async function search(compiler, file, g, report, bounds, audit) {
+  const p = await program(compiler, file);
+  const pair = [p];
+  report.program = p.info;
+  const e = report.explored;
+  const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
+  // Visit one representative of a new set of graph vertices before
+  // exhausting all possible payload variations of a shorter prefix.
+  const preferred = [{ frame: undefined, vertices: [], requests: [], trace: [] }], more = [];
+  const groups = new Set();
+  let first = 0, later = 0;
+  outer: while (first < preferred.length || later < more.length) {
+    const { frame, vertices, requests, trace } = first < preferred.length ? preferred[first++] : more[later++];
+    const seeds = frame ? actions(pair, [frame], bounds, truncation) : starts(pair, bounds);
+    for (const { input, execute } of candidates(pair, seeds, bounds.probes)) {
+      if (e.tried >= bounds.limit) { truncation.add("limit"); break outer; }
+      e.tried++;
+      let step;
+      try {
+        step = execute(() => detail(p, frame, input));
+      } catch (error) {
+        if (!(error instanceof ArithmeticError || error instanceof ProtocolError || error instanceof RefinementError)) throw error;
+        e.failed++;
+        report.firstFailure ??= { trace: [...trace, input], error: error.name, message: error.message };
+        continue;
+      }
+      if (!step.frame) { e.invalid++; continue; }
+      const result = match(g, vertices, step, matched, audit, requests, [...trace, input], e);
+      if (result.miss) {
+        report.disagreement = await reproduce(compiler, file, p.info.digest, g, [...trace, input], result.miss, audit);
+        break outer;
+      }
+      e.starts += Number(!frame);
+      e.decisions += step.path.length;
+      e.depth = Math.max(e.depth, trace.length);
+      for (const i of result.vertices) visited.add(i);
+      if (step.observation.done) continue;
+      const key = JSON.stringify([step.frame, result.vertices]);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (trace.length >= bounds.depth) { truncation.add("depth"); continue; }
+      const group = result.vertices.join(",");
+      const queue = groups.has(group) ? more : preferred;
+      groups.add(group);
+      queue.push({ frame: step.frame, vertices: result.vertices, requests: result.requests, trace: [...trace, input] });
+    }
+  }
+  e.possibleVertices = visited.size;
+  e.possibleEdges = matched.size;
+  report.truncated = [...truncation];
+  if (report.disagreement) return "disagreement";
+  if (report.firstFailure) {
+    await confirmFailure(compiler, file, p.info.digest, report.firstFailure);
+    return "failed";
+  }
+  requireThat(e.starts, "No accepted start");
+  return "sampled";
+}
+
+export async function crosscheck(compiler, file, dir, bounds = defaults) {
+  const report = {
+    status: "unverified", bounds,
+    explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0 },
+    scope: "Finite fresh executions with hypothetical typed inputs. Match state tags, event order, queued operations, pending routes and deferred names. Check request limits, stable fields and copy origins along these prefixes. Owner rules omitted on both sides.",
+    limits: "No comparison of exact time, delivery, writes at the recipient or general value equivalence. A sample may miss a translation error.",
+  };
+  try {
+    const input = readArchive(dir, limits);
+    const g = graph(input, limits);
+    report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
+    report.status = await search(compiler, file, g, report, bounds, auditFacts(input.report));
+  } catch (error) { report.error = error.message; }
+  return report;
+}

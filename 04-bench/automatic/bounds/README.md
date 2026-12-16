@@ -17,7 +17,7 @@ npm run tools:lean
 out=$(mktemp -d)
 compiler/bin/gamma verify 04-bench/exp2-payout/intro/payout.gamma --automatic --out "$out/model"
 node 04-bench/automatic/bounds/check.mjs "$out/model" "$out/proof"
-node --test 04-bench/automatic/bounds/bounds.test.mjs
+node --test 04-bench/automatic/bounds/bounds.test.mjs 04-bench/automatic/crosscheck.test.mjs
 node 04-bench/automatic/bounds/corpus.mjs "$out/corpus"
 ```
 
@@ -25,9 +25,11 @@ Use fresh output directories. The checker reads an existing archive without invo
 
 The [corpus driver](corpus.mjs) uses [the stripped programs](../bare.mjs). A local run on 22 machines covered 425 snapshots and 1,445 labelled edges. Four machines had no request sites. Of 51 program and operation pairs, 25 had finite maxima and 26 allowed arbitrarily large finite counts. Lean checked 76 theorems without axioms.
 
+The driver also checks [sample executions](../README.md#can-the-model-follow-the-real-program) before running Lean. See `model-*/executions.json`. The separate `check.mjs` command still needs only the archive. Reading a certificate by itself does not run the source.
+
 ## What gets checked
 
-1. [The importer](archive.mjs) checks a successful TLC run with one initial state, an empty final queue and matching state and edge totals. It reads raw labelled edges so parallel actions survive. It orders snapshots by signed 64-bit fingerprint, checks reachability and follows each action's TLA+ state and outbox updates. It counts fresh additions at initialization, assignment and set union. A reply can remove an operation and immediately add it back.
+1. [The importer](../../../compiler/bin/model/control-archive.mjs) checks a successful TLC run with one initial state, an empty final queue and matching state and edge totals. It reads raw labelled edges so parallel actions survive. It orders snapshots by signed 64-bit fingerprint, checks reachability and follows each action's TLA+ state and outbox updates. It counts fresh additions at initialization, assignment and set union. A reply can remove an operation and immediately add it back.
 2. [The certificate reader](certificates.mjs) compares the derived issue sites with the report. A finite count has a remaining budget at every snapshot. Each edge must leave enough budget to pay for its issues and the destination's budget. Every snapshot must have a path spending its full budget. An unbounded witness must close a loop at the same fingerprint and queue more work on the loop. The reader also checks the separate write-after-loss examples against reachability after a timeout or uncertain crash.
 3. [The generator](render.mjs) instantiates [the pinned Lean template](Bounds.lean.in) using numeric IDs. Lean proves the upper bound by induction over paths of arbitrary finite length and checks a path attaining it. For an unbounded count, Lean checks a path to the loop and proves that repeating it can exceed any natural number. Every public theorem must pass `#print axioms` with an empty dependency list. The [controls](bounds.test.mjs) change program decisions, corrupt archives, and bypass the reader to give Lean a false rank and nonexistent witness edges.
 
