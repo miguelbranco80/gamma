@@ -311,6 +311,24 @@ node 04-bench/automatic/absence-corpus.mjs "$out/programs"
 
 The [independent walk test](absence-matrix.mjs) covered all 81 two-state, two-answer tables with timeout retries. It found 646 recurring sets of responses. All 58 tables requiring a missing answer got a proof. The other 23 each have a loop handling every ordinary answer in every recurring state. The [corpus check](absence-corpus.mjs) rebuilds the conclusions from reported routes. Removing any one of the 24 alternatives lets a counterexample through in the abstraction. These checks say nothing about whether a provider sends a response, an instance keeps committing, or a waiting job eventually finishes.
 
+### If handlers stop, where can the instance be?
+
+In the [parallel driver](../exp7-pi/driver/parallel.gamma), `stay Waiting` after the slow answer preserves the fast request. Change it to `enter Waiting`. The same tag appears in SQLite but the other request is cancelled. Both versions have finitely many successful handlers under the request-count condition. Only the first keeps work available after every nonterminal step.
+
+The [source check](../../compiler/bin/model/live-work.mjs) tracks a lower bound on live requests, local calls and timers. It counts a request only where **every legal answer has a handler**. A stay can preserve other requests. Re-entry drops them. The solver checks that every successful start and handler preserves at least one of the proposed descriptions of live work, splitting on saved constructor tags when needed. `gamma review` records the proof in `report.json` under `evidence.currentExecutions.liveWork`.
+
+Choose a set of routes that covers every possible final state outside the named waits. For each selected route, an active timer must eventually fire or a live request must receive a valid reply, and the handler must commit, unless a later handled step retires it first. In the parallel driver this suffices on `Api.fast` and `Api.next` alone. In the [deadline driver](../exp7-pi/driver/deadline.gamma) either the alarm or the request suffices.
+
+| Conditional conclusion after successful initialization | Stripped programs |
+| --- | ---: |
+| Eventually enters a terminal tag under the handler-count and delivery conditions | 10 |
+| Reaches a terminal tag or stops in a listed state with a caller handler | 6 |
+| Reaches a terminal tag or keeps handling events under the missing-answer restriction | 6 |
+
+The delivery condition is substantial. In the [SQLite controls](live-work.test.mjs), a valid answer can fail arithmetic and roll back. Ignoring one legal reply leaves a real wait. A named caller can remain absent indefinitely. Terminal tags include failures.
+
+Run `node --test 04-bench/automatic/live-work.test.mjs` and `node 04-bench/automatic/live-work-corpus.mjs "$out/programs"` after the bounds run above. The [corpus check](live-work-corpus.mjs) rechecked 76 descriptions of live work and enumerated all 687 candidate delivery sets across the programs. The executable audit compared 49,956 nonterminal snapshots. Minimality is relative to these conservative descriptions.
+
 ### Which loops actually repeated?
 
 Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.

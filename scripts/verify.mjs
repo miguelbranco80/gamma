@@ -513,7 +513,7 @@ try {
     gate("Emitted arithmetic and validation coverage", process.execPath, "04-bench/automatic/evaluation-audit.mjs");
     gate("Inductive facts from checked decisions", process.execPath, "--test", "04-bench/automatic/induction.test.mjs", "04-bench/automatic/numeric-thresholds.test.mjs", "04-bench/automatic/prerequisites.test.mjs", "04-bench/automatic/evaluation-text.test.mjs", "04-bench/automatic/evaluation-projections.test.mjs", "04-bench/automatic/evaluation-validators.test.mjs", "04-bench/automatic/evaluation-records.test.mjs", "04-bench/automatic/evaluation-queues.test.mjs", "04-bench/automatic/evaluation-snapshots.test.mjs", "04-bench/automatic/evaluations.test.mjs", "04-bench/automatic/outgoing.test.mjs",
       "04-bench/automatic/variants.test.mjs", "04-bench/automatic/pure-matches.test.mjs",
-      "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/absence.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
+      "04-bench/automatic/ranking.test.mjs", "04-bench/automatic/absence.test.mjs", "04-bench/automatic/live-work.test.mjs", "04-bench/automatic/prefix-clock.test.mjs", "04-bench/automatic/timer-alignment.test.mjs",
       "04-bench/automatic/timer-boundaries.test.mjs",
       "04-bench/automatic/expression-replay.test.mjs", "04-bench/automatic/source-pair.test.mjs");
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/saved-slots.test.mjs", "04-bench/automatic/saved-counters.test.mjs", "04-bench/automatic/text-assemblies.test.mjs", "04-bench/automatic/ticket-answers.test.mjs", "04-bench/automatic/matching-examples.test.mjs", "04-bench/automatic/public-answers.test.mjs", "04-bench/automatic/crosscheck.test.mjs", "04-bench/automatic/deferred-review.test.mjs",
@@ -524,6 +524,8 @@ try {
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Necessary missing replies on recurrent paths", process.execPath,
       "04-bench/automatic/absence-corpus.mjs", path.join(out, "automatic-bounds"));
+    gate("Committed work after nonterminal handlers", process.execPath,
+      "04-bench/automatic/live-work-corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Generated crash schedules", process.execPath, "--test", "04-bench/automatic/recovery.test.mjs",
       "04-bench/automatic/delayed-write.test.mjs", "04-bench/automatic/outgoing-recovery.test.mjs",
       "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs");

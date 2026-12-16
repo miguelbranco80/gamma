@@ -14,6 +14,7 @@ import { matchingExamples } from "./matching-examples.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
+import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
 import { program } from "./compare.mjs";
 import { describe } from "./compare-runtime.mjs";
@@ -170,7 +171,7 @@ async function confirmFailure(compiler, file, digest, failure) {
   throw Error("The evaluation failure did not reproduce");
 }
 
-async function search(compiler, file, g, report, bounds, audit, exchanges, induction) {
+async function search(compiler, file, g, report, bounds, audit, exchanges, induction, out) {
   const p = await program(compiler, file);
   const pair = [p];
   report.program = p.info;
@@ -179,6 +180,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   report.separateReplyRules = describe(p.machine.protocol).replyRules;
   if (induction?.status === "proved") {
     requireThat(induction.digest === p.info.digest, "Program changed since source induction");
+    report.liveWork = liveWork(compiler,p,out);
   }
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
@@ -268,7 +270,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults, induction) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
@@ -290,6 +292,8 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       const miss = copies(step, stats);
       if (miss) return { miss };
       if (!invariants) return result;
+      const absent = missingWork(report.liveWork,step,stats);
+      if (absent) return { miss:absent };
       const check = invariants(step, previous);
       if (check.miss) return check;
       result.requests.counts = check.counts;
@@ -303,7 +307,8 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       }
       matches?.observe(step, prefix);
     } };
-    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction);
+    report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out);
+    if (report.disagreement?.check === "live work" && report.liveWork) report.liveWork.status = "contradicted";
     if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
     if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);
     if (report.status === "sampled" && exchanges) {

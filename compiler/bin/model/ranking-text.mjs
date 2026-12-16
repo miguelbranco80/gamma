@@ -61,9 +61,10 @@ export function printRanking(r, log = console.log) {
   if (needs("timer").length) conditions.push("Each handled alarm consumes a separate timer.");
   if (calls.length) conditions.push("Eventually the machine stops handling " + (calls.length <= 3 ?
     calls.map(a => a.event).join(", ") : "caller inputs") + ".");
-  if (services.length) {
-    const routes = services.length > 3 ? "each remote call" : services.map(a => a.operation).join(", ");
-    conditions.push("On " + routes + ", infinitely many handled losses imply infinitely many handled answers per route.");
+  for (const service of services) {
+    const names = events => events.map(x => x.split("::")[1]).join(" or ");
+    conditions.push("On " + service.operation + ", if the program keeps handling " + names(service.losses) +
+      ", it must also keep handling " + names(service.answers) + ".");
   }
   if (conditions.length) {
     log("  From a fresh start, only finitely many handler steps can commit under these assumptions");

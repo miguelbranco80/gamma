@@ -375,3 +375,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 306. [The label on the job](2026-12-16-the-label-on-the-job.md) follow a payment ID into its budget and compliance checks and compare the actual release in SQLite.
 307. [When the field name is no help](2026-12-16-when-the-field-name-is-no-help.md) use the equal branch of a real test and compare entire requests at one close when no field pairing is apparent.
 308. [What would Writer have to miss?](2026-12-16-what-writer-must-miss.md) look at what a continuing execution rules out and count how many answers could have matched.
+309. [Where could the last handler leave us?](2026-12-16-a-last-handler.md) combine finite handler counts with an independent proof of which request or timer is still live.

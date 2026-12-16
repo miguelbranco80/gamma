@@ -77,7 +77,7 @@ async function inspect(name, file) {
   const facts = sourceFacts(compiler, file, out && dir);
   report.evidence[name + "Induction"] = facts;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts);
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     if (facts.status === "proved" && runs.program?.digest && facts.digest !== runs.program.digest) {
