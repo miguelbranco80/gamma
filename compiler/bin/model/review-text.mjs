@@ -10,6 +10,7 @@ import { originLabel } from "./connections.mjs";
 import { printRanking } from "./ranking-text.mjs";
 import { printLiveWork } from "./live-work.mjs";
 import { printIssueCutoffs } from "./issue-text.mjs";
+import { updateFull } from "./numeric-updates.mjs";
 import { recordFull } from "./request-record-text.mjs";
 import { choiceFull } from "./choice-law.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
@@ -658,6 +659,7 @@ export function printReview(r, out) {
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of choiceFull(e.choices)) console.log("  "+line);
     for (const line of recordFull(e.requestRecords)) console.log("  "+line);
+    for (const line of updateFull(e.numericUpdates)) console.log("  "+line);
     printRequestDates(e.requestDates);
     printTimers(e.currentTimers);
     printReplyWindows(e.replyWindows);
