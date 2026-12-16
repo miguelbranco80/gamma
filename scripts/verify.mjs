@@ -484,6 +484,7 @@ try {
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs");
     gate("Generated runtime guard comparisons", process.execPath, "--test", "04-bench/automatic/enforced.test.mjs");
     gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs");
+    gate("Automatic reviews", process.execPath, "--test", "04-bench/automatic/review.test.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
     gate("Request bound controls", process.execPath, "--test", "04-bench/automatic/bounds/bounds.test.mjs", "04-bench/automatic/lanes/lanes.test.mjs", "04-bench/automatic/keyed-close.test.mjs", "04-bench/automatic/keyed-matrix.test.mjs", "04-bench/automatic/keyed-import.test.mjs", "04-bench/automatic/handle-movement.test.mjs", "04-bench/automatic/bindings.test.mjs");
     gate("Executed decisions against TLC paths", process.execPath, "--test", "04-bench/automatic/crosscheck.test.mjs");

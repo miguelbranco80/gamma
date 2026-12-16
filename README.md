@@ -119,6 +119,14 @@ on Bank.pay::UncertainCrash => {
 }
 ```
 
+How much of that can Gamma see from the program alone? With [TLC installed](scripts/README.md#tools), try this from the checkout.
+
+```sh
+compiler/bin/gamma review 04-bench/exp2-payout/intro/payout.gamma --recover
+```
+
+The original queues at most one `Bank.pay`. The edit above allows another payment after a lost answer. [Compare two versions](compiler/README.md#reviewing-a-program) and Gamma can point to the changed limit and replay the difference. Whether a second payment request is acceptable depends on what the bank does with it.
+
 We keep a [separate policy](04-bench/exp2-payout/intro/payout.policy) fixed while the agent edits the implementation. The `invariant` forbids another payment after an uncertain result. The `witness` asks for a path that recovers the receipt. A program that gives up on every crash would satisfy the first rule beautifully.
 
 ```gamma
@@ -160,7 +168,7 @@ TLC, the TLA+ model checker, found a path back to `Paying` with a second payment
 - **Same model, different behavior.** In the [larger payout experiment](04-bench/safety-attribution.md), the mock bank paid 100 after compliance checked 1. All 20 tests at the time passed. The TLA+ models were byte-for-byte identical. We'd modeled whether the check passed and left out what it checked. [We now check the amount at every compliance request](04-bench/verification-results.md).
 - **Same behavior, different model.** In a [five-release trial with coding agents](04-bench/agent-maintenance.md), all three agents working in Gamma extracted a helper function. The running code still handled a failed check correctly. Our exporter lost the rejection path and TLC reported a possible hang.
 
-Gamma [checks the transitions TLC explored](scripts/README.md). Every passing `--policy` run also checks [whether observing more changed the choices available to the program](compiler/README.md#keeping-a-public-policy-outside-the-implementation). CI repeats that comparison [independently on five programs](scripts/README.md#does-adding-a-policy-change-the-program).
+Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual executions against those paths](04-bench/automatic/README.md#can-the-model-follow-the-real-program). Every passing `--policy` run also checks [whether observing more changed the choices available to the program](compiler/README.md#keeping-a-public-policy-outside-the-implementation). CI repeats that comparison [independently on five programs](scripts/README.md#does-adding-a-policy-change-the-program).
 
 ## What can we prove?
 
@@ -171,7 +179,7 @@ invariant payment_limit: always (sent(Bank.bank_payout) <= 5)
 witness fifth_payment_request: sent(Bank.bank_payout) == 5
 ```
 
-[Lean checks the same bound](04-bench/counter-proofs/README.md) on a graph generated without the policy counter. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
+Gamma also [derives the maximum without a policy](04-bench/automatic/bounds/README.md). Lean checks the result on the exported graph. The proof covers every finite path through that graph and gives a concrete path to the fifth request. No path reaches a sixth.
 
 **How many times did the bank debit the account?** Counting requests can't answer that. The [recipient experiments](04-bench/exp8-outcomes/README.md) include one call that wrote twice and two calls that wrote once.
 

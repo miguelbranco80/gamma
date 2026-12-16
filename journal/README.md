@@ -263,3 +263,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 194. [Same print request, different answer](2026-12-16-same-print-different-answer.md) checks runtime refusals under the same generated inputs.
 195. [One None too many](2026-12-16-one-none-too-many.md) Lean checked a maximum of zero for a graph missing a real write.
 196. [Before trusting the graph](2026-12-16-before-trusting-the-graph.md) the seventh generated input distinguishes an earlier false zero bound from a corrected model.
+197. [One command, two questions](2026-12-16-one-command-two-questions.md) a source inspection can include a loop while a release gate demands a proof.

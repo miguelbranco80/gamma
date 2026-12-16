@@ -300,7 +300,12 @@ pub fn run(previous: &str, args: &[String]) -> i32 {
         return 2;
     }
     let candidate = args[0].as_str();
-    let (status, file, errors) = match (checked(previous), checked(candidate)) {
+    let pair = (checked(previous), checked(candidate));
+    let versions = match &pair {
+        (Ok(a), Ok(b)) => format!("[{},{}]", a.version, b.version),
+        _ => "null".to_string(),
+    };
+    let (status, file, errors) = match pair {
         (Err(e), _) => ("invalid", previous, e),
         (_, Err(e)) => ("invalid", candidate, e),
         (Ok(a), Ok(b)) => {
@@ -332,7 +337,7 @@ pub fn run(previous: &str, args: &[String]) -> i32 {
             .collect::<Vec<_>>()
             .join(",");
         println!(
-            r#"{{"status":"{status}","previous":{},"candidate":{},"scope":{},"diagnostics":[{issues}]}}"#,
+            r#"{{"status":"{status}","previous":{},"candidate":{},"versions":{versions},"scope":{},"diagnostics":[{issues}]}}"#,
             string(previous),
             string(candidate),
             string(scope)

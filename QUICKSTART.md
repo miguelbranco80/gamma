@@ -278,6 +278,8 @@ The key must be a `String` parameter. Other parameters can be `String`, `Bool`, 
 
 ## Layer 4 — Safety & verification
 
+With [TLC installed](scripts/README.md#tools), run [`gamma review file.gamma`](compiler/README.md#reviewing-a-program) on a program without writing any contracts. `ANALYZED` means you can inspect the findings. For a refactor, `gamma review previous.gamma candidate.gamma` requires proved fresh equivalence including runtime guards. It checks release compatibility and samples execution as well. Add `--recover` to interrupt and restart disposable workers. Owner requirements need separate checks.
+
 ### 9. `linear type` + `closes` / `close` ("cannot forget open work")
 ```gamma
 linear type JobHandle { job_id: String }

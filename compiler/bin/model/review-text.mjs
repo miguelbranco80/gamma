@@ -1,0 +1,164 @@
+const list = names => names.join(", ");
+const value = x => JSON.stringify(x)?.slice(0, 120) ?? "absent";
+const bound = n => n === null ? "no finite limit established" : "≤" + n;
+function duration(ms) {
+  const [unit, name] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]].find(([size]) => ms % size === 0);
+  return ms / unit + name;
+}
+function loop(ex) {
+  const path = ex.trace.slice(ex.cycleStart + 1);
+  const steps = path.map(p => p.event + (p.line ? " L" + p.line : ""));
+  return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
+}
+
+function describe(current, connections) {
+  const a = current.automatic;
+  if (!a) return;
+  const g = current.inputCoverage;
+  console.log("  Model explored", g.states, "snapshots and", g.edges, "steps." + (a.openGuards ? " Some data tests allow both branches." : ""));
+  if (a.omittedRuntimeRules) console.log("  Model omits", a.omittedRuntimeRules, "runtime rules.");
+  if (a.noTerminalRoute) console.log("  No way to finish from", list(a.noTerminalRoute.tags));
+  if (a.obligations.noRouteToEmpty) console.log("  Jobs can get stranded in", list(a.obligations.noRouteToEmpty.tags));
+  if (a.fairActiveLoopWithoutNewCallers) {
+    const p = a.conditionalProgress;
+    if (p.activeLoopWithBoth && (p.remoteRoutes.length || p.localCalls.length)) {
+      console.log("  Even with recurring service replies, work can repeat after callers stop.");
+      console.log("   ", loop(p.activeLoopWithBoth));
+    } else {
+      console.log("  Work can repeat after callers stop.");
+      if (p.oneMinimalSetToEndActiveWork?.length) {
+        console.log("  Active work ends if answers keep coming on", list(p.oneMinimalSetToEndActiveWork));
+      } else console.log("   ", loop(a.fairActiveLoopWithoutNewCallers));
+    }
+  } else if (a.fairActiveLoop) console.log("  Work can repeat with new caller inputs.");
+  else console.log("  Active work settles into a caller wait or terminal under the model's fairness assumptions.");
+  if (a.callerWaits.length) console.log("  Can wait for a caller in", list(a.callerWaits));
+  for (const d of a.deferred) {
+    if (d.atTerminal) console.log("  Queued", d.event, "can be left over at", list(d.atTerminal.tags));
+    if (d.queuedForeverBeforeTerminal) console.log("  Queued", d.event, "can wait forever before completion.");
+  }
+  for (const t of a.timers) {
+    if (t.postponedForever) console.log(" ", t.event, "can be postponed forever.");
+    if (t.consumedInPlace) console.log(" ", t.event, "can fire without rearming in", t.state);
+  }
+  for (const w of a.timing.windows) {
+    const limit = w.status === "fixed" ? "first issue + " + duration(w.firstOffsetMs) : w.status;
+    console.log(" ", w.operation, "cutoff", limit + (w.gap ? " at L" + w.gap.line + " " + w.gap.reason : ""));
+  }
+  for (const r of a.timing.guards) {
+    if (r.entryOffsetMs !== null && r.entryOffsetMs !== r.afterMs) {
+      console.log(" ", r.timer, "fires after", duration(r.afterMs) + ", L" + r.line, "compares with entry +", duration(r.entryOffsetMs));
+    }
+  }
+  for (const op of a.operations) {
+    if (op.ignore) console.log("  Can ignore replies on", op.operation, "in", list(op.ignore.tags));
+    if (op.sameAttemptForever) console.log("  Can wait forever for the same", op.operation, "reply.");
+  }
+  const repeated = a.requests.filter(r => r.kind === "write" && r.reissueAfterLoss).map(r => r.operation);
+  if (repeated.length) console.log("  Can issue another write after losing a reply on", list(repeated));
+  for (const c of connections.slice(0, 5)) {
+    const labels = c.sources.map(s => [s.event, ...s.path].join("."));
+    console.log(" ", c.field, "at L" + c.lines.join(",") + " comes from", labels.join(" or "));
+    if (c.sources.length !== 1) continue;
+    const s = c.sources[0];
+    for (const { sources, uses } of s.matches.slice(0, 4)) {
+      console.log("    Same value for", list(sources), "and", list(uses));
+    }
+  }
+  if (connections.length > 5) console.log("   ", connections.length - 5, "more input sources in --json");
+  const releases = current.requestSources.releases;
+  if (releases.length) {
+    console.log("  Of", releases.length, "reply kinds used to close jobs,",
+      releases.filter(r => r.links.length).length, "have a matching field,",
+      releases.filter(r => r.links.some(l => l.guarded)).length, "check it on delivery.");
+  }
+  const groups = new Map();
+  for (const h of a.history) {
+    if (h.kind !== "terminal" || !h.alwaysHandled.length) continue;
+    const key = list(h.alwaysHandled);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(h.name);
+  }
+  for (const [inputs, names] of [...groups].slice(0, 4)) {
+    console.log("  Before", names.join(" or ") + ", must handle", inputs);
+  }
+  const writes = a.recipientWrites.methods;
+  if (writes.length) {
+    console.log("  Writes per instance");
+    for (const m of writes.slice(0, 6)) {
+      console.log("   ", m.method, " queued", bound(m.maxQueued) + ", distinct bodies",
+        m.maxDistinctPayloads === null ? "unknown" : bound(m.maxDistinctPayloads));
+    }
+    if (writes.length > 6) console.log("   ", writes.length - 6, "more in --json");
+    console.log("  Commits stay within the distinct body limit only with atomic, lasting deduplication by method and body.");
+  }
+}
+
+export function printReview(r, out) {
+  const e = r.evidence;
+  console.log(r.status.toUpperCase(), r.files.join(" → "));
+  if (r.error || r.blocked) console.log(" ", r.error ?? r.blocked);
+  for (const part of [e.compatibility, e.previous, e.current]) {
+    for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
+      console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
+    }
+  }
+  if (r.files.length === 1 && e.currentExecutions?.status !== "disagreement") describe(e.current ?? {}, r.connections ?? []);
+  for (const [name, runs] of [["Previous", e.previousExecutions], ["Current", e.currentExecutions]]) {
+    if (!runs) continue;
+    const { explored: x, disagreement, firstFailure } = runs;
+    const prefix = r.files.length === 2 ? name + " execution" : "Execution";
+    if (runs.status === "sampled") {
+      const note = runs.truncated.includes("limit") ? " Input limit reached." : "";
+      console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+    } else {
+      console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
+      const d = disagreement ?? firstFailure;
+      if (d?.trace) console.log("  Replay without owner guards", d.trace.map(t => t.event?.kind ?? value(t.init)).join(" → "));
+      if (d?.taken) console.log("  Missing step", value(d.taken));
+      if (d?.field) console.log("  Check", d.field);
+    }
+  }
+  if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
+  if (e.proof) console.log(e.proof.status === "proved"
+    ? "  Proved equal fresh decisions, public views and executable guards."
+    : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
+  const c = e.proof?.change ?? e.search?.change;
+  if (c) {
+    if (e.search?.change) console.log("  Search includes executable guards.");
+    if (c.input) console.log("  Start", value(c.input));
+    if (c.trace?.length) console.log("  Replayed", c.trace.map(t => t.event?.kind ?? "start").join(" → "));
+    console.log(" ", c.operation ?? "", c.path, value(c.before), "→", value(c.after));
+  } else if (e.search) {
+    console.log("  Search", e.search.status + ".", e.search.error ?? "A sample without a difference cannot establish equivalence.");
+  }
+  if (e.upgrade) {
+    const { status, explored, change } = e.upgrade;
+    console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
+    if (change) {
+      const events = xs => xs.flatMap(x => x.replies?.map(reply => reply.tag) ?? [x.event?.kind ?? (x.claim ? "claim" : x.pump ? "pump" : "start")]);
+      console.log("  Replayed", [...events(change.prefix), "upgrade", ...events(change.suffix)].join(" → "));
+      console.log(" ", change.operation ?? "", change.path, value(change.before), "→", value(change.after));
+    }
+    if (e.proof?.migration) console.log("  Saved field correspondence", e.proof.migration.status);
+  }
+  if (r.changes.length) {
+    console.log("  Changes in source or model facts");
+    for (const item of r.changes.slice(0, 6)) {
+      const at = item.lines?.length ? " L" + item.lines.join(",") : "";
+      console.log("   ", item.subject + at, "·", item.text);
+    }
+    if (r.changes.length > 6) console.log("   ", r.changes.length - 6, "more in --json");
+  }
+  if (e.recovery) {
+    const p = e.recovery;
+    console.log("  Recovery", p.status, p.message ??
+      [p.crashes + " interruptions", p.redeliveries + " repeated deliveries", p.programRepeats.length + " repeated writes",
+        p.gaps.length + " coverage " + (p.gaps.length === 1 ? "gap" : "gaps")].join(", "));
+  }
+  if (r.files.length === 2) console.log(e.upgrade
+    ? "  Upgrade samples cover selected histories only."
+    : "  This comparison does not establish live upgrade behavior.");
+  console.log("  Business requirements and actual recipients need separate checks.");
+  if (out) console.log("  Evidence", out);
+}

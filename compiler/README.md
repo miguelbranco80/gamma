@@ -123,6 +123,27 @@ The first line shows the matched edges as `L<handler>->L<send>`, including initi
 
 This is a conditional guarantee about the value constructed if a selected send runs. It omits reachability, timing, serialization, other fields and adapter behavior. [The experiment](../journal/2026-12-14-which-amount.md) changes just the argument to one send.
 
+## Reviewing a program
+
+From the root, build the CLI and install the [verification tools](../scripts/README.md#tools). Inspection needs Node 24 and TLC. Selected equivalence proofs also need Z3. For the sample below the third command is an intentional incompatible release. Use a fresh directory for the report.
+
+```sh
+app=04-bench/exp2-payout/intro
+compiler/bin/gamma review "$app/payout.gamma" --recover --out inspection
+compiler/bin/gamma review "$app/payout.gamma" "$app/review.gamma"
+node --test 04-bench/automatic/review.test.mjs
+```
+
+**One file.** [The driver](bin/review.mjs) runs `verify --automatic` and checks [generated executions against the graph](../04-bench/automatic/README.md#can-the-model-follow-the-real-program). `ANALYZED` (exit 0) means the inspection completed. It can show an endless loop, a lost answer or another request. The model and execution checks omit owner rules. On fresh instances, [input origins](bin/model/connections.mjs) show which values reach a request. Equal literals alone do not count as common input. A shared argument cannot establish that the recipient validated it.
+
+**Two files.** Supply complete, fixed trees with the previous implementation first. A CI job expecting an equivalent rewrite needs `PRESERVED` (exit 0). This requires compatible declarations, both inspections and a proof of equal fresh decisions, views and executable guards. An adjacent upgrade also requires direct typed payload preservation and a successful [sample of old SQLite histories](../04-bench/automatic/README.md#upgrading-a-saved-instance). Model or declaration warnings can still block the comparison. A proved equivalent calculation can settle a change of source expression. Other [differences](bin/model/regressions.mjs) remain visible. If the proof is inconclusive, a fresh comparison with `--enforced` may still reproduce a difference.
+
+- `CHANGED` reports an observed difference. `REVIEW` shows changed evidence such as a missing prerequisite or lost equality. An intentional change can trigger either one.
+- `INCOMPATIBLE`, `INVALID` and `FAILED` also stop the job with exit 1. A replayed failure with owner rules omitted can be unreachable under a stricter policy.
+- `UNVERIFIED` (exit 2) means part of the check could not be established. Sample agreement alone never passes a two-file review.
+
+Add `--recover` for [disposable recovery samples](#testing-process-failure) on the last file. This needs process interruption support. `--json` includes the individual reports and limits. `--out NEW_DIR` saves those reports, graphs and evidence for later inspection. These inputs and counterexamples may contain application data. Keep owner specifications, policies, outcome checks and real recipient tests in their own CI jobs. A preserved refactor can preserve a bug.
+
 ## Comparing releases
 
 ```bash

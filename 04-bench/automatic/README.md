@@ -13,6 +13,20 @@ Track restart and redelivery separately. Test the host and recipient as well as 
 
 For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. User-supplied requirements still belong in the ordinary verification job.
 
+## Reading a review
+
+After building the CLI with the [verification tools](../../scripts/README.md#tools), run from the root.
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --recover
+node --test 04-bench/automatic/review.test.mjs
+```
+
+In the first report, the approval and the bank receive the same order, the permit comes from `Granted` and `Bank.lookup::NotFound` can repeat forever. In the second, a bank call requires approval and both checks. The retry limit and the distinct body limit answer different questions. Neither report judges the business policy.
+
+Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
+
 ## Starting line
 
 [bare.mjs](bare.mjs) copies 26 sources, blanking contract blocks while retaining line numbers and views. There are no adjacent policies, outcomes, examples, companions or generated code in the destination. Four files supply definitions. **All 26 pass `check`**. All 22 executable inputs stop at `E0805` during `verify` without exploring any states. This is a deliberate protection against accidentally dropping a verification target. It says nothing about whether the programs are safe.
@@ -29,6 +43,8 @@ GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/bare.mjs \
 ```
 
 `$scratch/bare/baseline.json` contains the stripped source hashes and individual diagnostics. The list is fixed for this experiment. The text transformation is specific to these examples and checks for unremoved contract blocks and lost public views.
+
+Run `GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/review-corpus.mjs "$scratch/reviews"` to review a whitespace and comment edit in all 22 executable sources. All 22 passed without reported changes after [removing the dependency on line numbers](../../compiler/src/refine/positions.rs).
 
 ## Independent cases
 

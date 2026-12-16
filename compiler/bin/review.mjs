@@ -1,0 +1,114 @@
+// Keep analysis, proofs and observed differences distinct. A sampled
+// comparison without a difference can never pass the two-release check.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { crosscheck } from "./model/crosscheck.mjs";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { requireThat } from "./model/load.mjs";
+import { connections } from "./model/connections.mjs";
+import { regressions } from "./model/regressions.mjs";
+import { upgrade } from "./model/upgrade.mjs";
+import { printReview } from "./model/review-text.mjs";
+
+const [compiler, ...args] = process.argv.slice(2);
+const report = {
+  schema: 1, status: "unverified", files: [], evidence: {}, changes: [],
+  limits: [
+    "Run on two fixed source trees. The first file is the baseline. One file alone is an inspection.",
+    "Automatic graph facts concern one fresh instance under the printed model limits and default fairness. Data choices may be open.",
+    "Owner policies, static claims and companion files require their own checks. The fresh proof, comparison, recovery and upgrade samples retain executable rules.",
+    "Connections show input origins and equal arguments within one fresh instance, assuming successful evaluation. They say nothing about who issued a value or what it authorizes.",
+    "Differences can be intended. Losing a field match or a path restriction is evidence for review, not a business error.",
+    "A compatible declaration and equal fresh decisions do not prove that old checkpoints upgrade correctly or that a recipient is honest.",
+  ],
+};
+const exit = { analyzed: 0, preserved: 0, invalid: 1, changed: 1, incompatible: 1, review: 1, failed: 1, unverified: 2 };
+let out, temporary;
+
+function check(name, command, params) {
+  const options = [...params, "--json"];
+  if (command === "verify" || (out && command !== "compat")) options.push("--out", join(out ?? temporary, name));
+  const r = spawnSync(compiler, [command, ...options], { encoding: "utf8", timeout: 180000, maxBuffer: 128 * 1024 * 1024 });
+  if (r.error) throw r.error;
+  requireThat(!r.signal, command + " stopped with " + r.signal);
+  let result;
+  try { result = JSON.parse(r.stdout); }
+  catch { throw Error(command + " returned no readable report. " + r.stderr.slice(0, 300)); }
+  const pass = { compat: "compatible", refine: "proved", compare: "sampled", verify: "analyzed", recover: "sampled" };
+  requireThat(typeof result.status === "string" && (r.status === 0) === (result.status === pass[command]),
+    command + " returned an inconsistent status");
+  report.evidence[name] = result;
+  return result;
+}
+
+async function inspect(name, file) {
+  const result = check(name, "verify", [file, "--automatic"]);
+  if (result.status !== "analyzed") return;
+  const runs = await crosscheck(compiler, file, join(out ?? temporary, name));
+  report.evidence[name + "Executions"] = runs;
+}
+
+async function review(files, recover) {
+  const e = report.evidence;
+  const both = files.length === 2;
+  const candidate = files.at(-1);
+  if (both) {
+    check("compatibility", "compat", files);
+    if (e.compatibility.status === "invalid") return "invalid";
+  }
+  await inspect("current", candidate);
+  if (e.current.status === "invalid") return "invalid";
+  report.connections = connections(e.current);
+  if (both) {
+    await inspect("previous", files[0]);
+    report.changes = regressions(e.previous, e.current);
+    check("proof", "refine", files);
+    // Reproduce a behavior change even outside the proof fragment.
+    if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
+    const [from, to] = e.compatibility.versions;
+    if (e.compatibility.status === "compatible" && from !== to) {
+      e.upgrade = await upgrade(compiler, files);
+    }
+  }
+  if (recover) check("recovery", "recover", [candidate]);
+  const runs = both ? [e.currentExecutions, e.previousExecutions] : [e.currentExecutions];
+  if (e.recovery?.status === "failed" || e.current.status === "counterexample" ||
+      runs.some(r => r?.status === "disagreement" || r?.status === "failed")) return "failed";
+  if (e.compatibility?.status === "incompatible") return "incompatible";
+  if (e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
+  if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
+      || (recover && e.recovery.status !== "sampled")) return "unverified";
+  if (!both) return "analyzed";
+  if (e.compatibility.status !== "compatible") return "unverified";
+  if (e.upgrade && (e.upgrade.status !== "sampled" || e.proof.migration?.status !== "proved")) {
+    report.blocked = e.upgrade.error ?? e.proof.migration?.reason ?? "The migration has only sampled evidence.";
+    return "unverified";
+  }
+  // A proof of the common decisions can settle a syntactic change, e.g.
+  // cents / 100 and (cents / 10) / 10. Keep its source differences visible.
+  if (report.changes.some(x => x.basis !== "source" || e.proof.status !== "proved")) return "review";
+  if (e.proof.status === "proved" && e.proof.enforcement === "included"
+      && e.proof.proven.includes("freshDecisionEquivalence")) return "preserved";
+  return "unverified";
+}
+
+try {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
+    json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
+  } });
+  requireThat([1, 2].includes(positionals.length), "Expected gamma review <program.gamma> or gamma review <before.gamma> <after.gamma>");
+  report.files = positionals;
+  if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
+  else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
+  report.status = await review(positionals, values.recover);
+} catch (error) { report.error = error.message; }
+finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
+if (out) {
+  try { writeFileSync(join(out, "report.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" }); }
+  catch (error) { report.error = error.message; report.status = "unverified"; }
+}
+if (args.includes("--json")) console.log(JSON.stringify(report, null, 2));
+else printReview(report, out);
+process.exitCode = exit[report.status] ?? 2;
