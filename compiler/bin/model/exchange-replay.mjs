@@ -7,29 +7,42 @@ import { requireThat, same } from "./load.mjs";
 import { fault, inputsFor, valid } from "./source-inputs.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 
-function claimed(calls, command) {
-  const row = calls.find(x => x.attemptId === command.attemptId);
-  requireThat(row && row.kind === command.kind && row.claimGen === 1 && same(row.payload, command.payload),
-    "Different adapter request");
+class ClaimMismatch extends Error {}
+
+// Check the generated command, the adapter's actual request and the
+// persistent row. Equal bodies alone could identify the previous try.
+function claimed(run, saved, command, status) {
+  const row = run.calls.find(x => x.attemptId === command.attemptId);
+  const db = saved.get(command.attemptId);
+  const matches = x => x?.kind === command.kind && x.claimGen === 1 && x.timeoutMs === command.timeoutMs &&
+    x.safeUntilMs === (command.safeUntilMs ?? null) && x.readonly === command.readonly && same(x.payload,command.payload);
+  if (row?.instanceId !== "sample" || !matches(row) || db?.status !== status ||
+      ![0,1].includes(db.readonly) || !matches({...db,readonly:!!db.readonly,payload:JSON.parse(db.body)}))
+    throw new ClaimMismatch("Different saved or dispatched exchange request");
   return row;
 }
 
 async function confirm(p, trace, anchor, source, target) {
   return scriptedRun(p, async run => {
     const inputs = [];
+    const saved = run.store.db.prepare(`SELECT kind, claim_gen AS claimGen, timeout_ms AS timeoutMs,
+      safe_until_ms AS safeUntilMs, readonly, payload_json AS body, status
+      FROM outbox WHERE instance_id='sample' AND attempt_id=?`);
     for (const { input, next } of trace) {
+      if (inputs.length === trace.length-1 && saved.get(target.attemptId))
+        throw new ClaimMismatch("Target attempt already existed before the final handler");
       const { steps, delivered } = await run.step(input);
       const [step] = steps;
       requireThat(steps.length === 1 && !step.deferred && !step.ignored && step.state === next &&
         step.event === (input.event?.kind ?? "init") && step.atMs === input.atMs, "Different committed prefix");
       inputs.push({ atMs: input.atMs, ...delivered });
     }
-    const request = source && claimed(run.calls, source);
+    const request = source && claimed(run, saved, source, "Settled");
     // Pump a newly queued target through the same command validator and
     // adapter path as the earlier request. This may reject the prefix if
     // an expiry intervenes. The target does not receive a synthetic answer.
     await run.claim([{ kind: target.kind, attemptId: target.attemptId, claimGen: 1 }]);
-    const write = claimed(run.calls, target);
+    const write = claimed(run, saved, target, "Dispatched");
     return { inputs, anchor, ...(request && { request }), answer: inputs[anchor].event, write,
       others: run.calls.filter(x => x !== request && x !== write) };
   });
@@ -42,7 +55,8 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
   async function visit(previous, index, trace, source) {
     const step = steps?.[index];
     if (step && (previous?.state.tag ?? null) !== step.from) return;
-    const inputs = fixed ? [fixed[index]] : inputsFor(p, step, previous, gaps);
+    const inputs = fixed ? [fixed[index]] : step.seed ? [{atMs:previous?.now ?? 0,...step.seed}] :
+      inputsFor(p, step, previous, gaps);
     if (!fixed && !index && proposal.alternatives)
       inputs.push(...inputsFor(p,{ ...step, fields: { now:0 } },previous,gaps));
     if (!inputs.length) gaps.add("no matching input");
@@ -81,7 +95,10 @@ export async function replayExchange(p, g, proposal, bounds, stats, gaps) {
         if (stats.replays >= bounds.replays) { gaps.add("replays"); return; }
         stats.replays++;
         try { return await confirm(p, path, selected.index, selected.request, target); }
-        catch { gaps.add("unconfirmed prefix"); }
+        catch (e) {
+          if (e instanceof ClaimMismatch) throw e;
+          gaps.add("unconfirmed prefix");
+        }
       }
     }
   }

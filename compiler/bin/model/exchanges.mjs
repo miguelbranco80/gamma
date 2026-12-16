@@ -9,6 +9,7 @@ import { earlierWrites } from "./earlier-writes.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
+import { routeSearch } from "./exchange-routes.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
 import { suggestions } from "./exchange-search.mjs";
@@ -57,13 +58,12 @@ function* proposals(plan, g, stats, gaps, samples) {
   yield* suggestions(plan,g,bounds,stats,gaps);
 }
 
-async function observe(plan, p, g, stats, gaps, samples) {
+async function observe(p,g,stats,gaps,questions) {
   const { row, proved } = g;
   const compareRecord = recordObservations(g);
   const varied = new Map(), disagreement = new Set();
   let start = stats.assignments;
   const replay = side => p.writerTrials ? side : replayExchange(p,g,side,bounds,stats,gaps);
-  const questions = p.writerTrials ? p.writerTrials.get(g) : proposals(plan,g,stats,gaps,samples);
   for (const q of questions) {
     const a = await replay(q.sides[0]);
     if (q.record && !p.writerTrials) start++;
@@ -97,6 +97,8 @@ async function observe(plan, p, g, stats, gaps, samples) {
     if (!p.writerTrials && (stats.decisions >= bounds.decisions || stats.replays >= bounds.replays)) break;
   }
   if (!row.example) row.reason = "No matching write confirmed in SQLite";
+  else delete row.reason;
+  row.fields = [];
   for (const k of g.fields) {
     const field = { name: k.slice(5) };
     if (row.example && proved.has(k) && value(row.example,k) !== undefined) field.determinedBy = proved.get(k);
@@ -110,7 +112,8 @@ async function observe(plan, p, g, stats, gaps, samples) {
 }
 
 export async function exchanges(compiler, file, digest, out, { peerFile, samples = [] } = {}) {
-  const gaps = new Set(), stats = { paths:0, queries:0, assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
+  const gaps = new Set(), stats = { paths:0, routes:0, routeMoves:0, queries:0, assignments:0,
+    decisions:0, rejected:0, guarded:0, replays:0 };
   const result = { status:"unverified", bounds, explored: stats,
     scope: "Two fresh runs of this build. Same request body and handled reply in the named state, or same handled caller payload. Compare requests newly queued by that decision or later decisions, including retries. Earlier pending writes may reach the adapter afterward. A same-decision row restricts writes to that exact decision. sameKey and sameStart additionally hold the service key or the entire start fixed.",
     limits: "Only when both writes occur. Other inputs, context, schedules, and attempts may differ. Replies are hypothetical. No claim about permission, causality, delivery, other stores or upgrades." };
@@ -131,6 +134,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,prior),peerFile);
     result.program = p.info;
     if (p.writerTrials) result.limits += " Writer samples use the first guarded single-caller queue, stopping before any local answer.";
+    const unresolved = [];
     for (const g of groups) {
       g.row.omitted = omitted(prior.layout,g);
       if (g.row.reason) {
@@ -138,10 +142,16 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
         g.row.fields = g.fields.map(k => ({ name: k.slice(5), status:"open", reason:g.row.reason }));
         continue;
       }
-      await observe(plan,p,g,stats,gaps,samples);
+      const questions = p.writerTrials ? p.writerTrials.get(g) : proposals(plan,g,stats,gaps,samples);
+      await observe(p,g,stats,gaps,questions);
+      if (!p.writerTrials && g.row.later && !g.row.example && !g.row.pairs) unresolved.push(g);
     }
     const reach = afterInput(plan,prior.machine,groups,bounds);
     if (reach) {
+      if (reach.graph) {
+        const trials = routeSearch(plan,reach.graph,unresolved,bounds,gaps,stats,samples);
+        for (const {g,questions} of trials) await observe(p,g,stats,gaps,questions);
+      }
       result.afterInput = reach.summary;
       if (out && reach.script) writeFileSync(join(out,"after-input.smt2"),reach.script);
     }

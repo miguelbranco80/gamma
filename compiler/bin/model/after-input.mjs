@@ -66,15 +66,20 @@ function discover(edges, anchors, {ops,consume}) {
   function visit(tag,mask,counts,seen) {
     const id = key([tag,mask,counts]);
     const old = known.get(id);
-    if (old && [...seen].every(x => old.seen.has(x))) return;
-    const cell = {tag,mask,counts,seen:new Set([...(old?.seen ?? []),...seen])};
+    if (old && [...seen].every(x => old.seen.has(x))) return old.links;
+    // Retain the outgoing edges for replay. Growing the marker set never
+    // changes which moves a cell allows. The proof ignores these links.
+    const links = old?.links ?? new Map();
+    const cell = {tag,mask,counts,links,seen:new Set([...(old?.seen ?? []),...seen])};
     known.set(id,cell);
     requireThat(known.size <= limits.nodes && todo.length < limits.moves, "Pending call graph budget");
     todo.push(cell);
+    return links;
   }
-  visit(null,0,ops.map(() => 0),[]);
+  const graph = visit(null,0,ops.map(() => 0),[]);
   let moves = 0;
-  for (const cell of todo) for (const {h,r,j,sends} of outgoing.get(key([cell.tag,cell.mask])) ?? []) {
+  for (const cell of todo) for (const edge of outgoing.get(key([cell.tag,cell.mask])) ?? []) {
+    const {h,r,j,sends} = edge;
     requireThat(++moves <= limits.moves, "Pending call move budget");
     const retire = consume(h);
     if (cell.counts[retire] === 0) continue;
@@ -88,9 +93,9 @@ function discover(edges, anchors, {ops,consume}) {
       const keep = r.entered ? 0 : (i === retire && n === 1) ? 0 : n;
       return Math.min(2,keep + sends.filter(s => s.kind !== "local" && s.operation === ops[i]).length);
     });
-    visit(r.to,j,next,seen);
+    cell.links.set(edge,visit(r.to,j,next,seen));
   }
-  return { cells: [...known.values()], issued, moves };
+  return { cells: [...known.values()], issued, moves, graph };
 }
 
 // For any number of successful decisions, a marker can remain zero
@@ -151,13 +156,13 @@ export function afterInput(plan,machine,groups,bounds) {
     const dims = dimensions(plan,machine);
     const anchors = new Map([...new Set(rows.map(g => g.h))].map((h,i) => [h,i+1]));
     const edges = possible(plan,dims,bounds);
-    const {cells,issued,moves} = discover(edges,anchors,dims);
+    const {cells,issued,moves,graph} = discover(edges,anchors,dims);
     const excluded = rows.filter(g => {
       const may = issued.get(anchors.get(g.h));
       return may && !may.has(g.row.operation);
     }).map(g => ({marker:anchors.get(g.h),event:g.h.event,receivedIn:g.h.from,operation:g.row.operation}));
     Object.assign(summary,{ cells:cells.length, moves, operations:dims.ops, bits:Object.fromEntries(dims.bits) });
-    if (!excluded.length) return {summary};
+    if (!excluded.length) return {summary,graph};
     const {script,proof} = check(plan,anchors,dims,cells,excluded,bounds);
     let disagreement = false;
     for (const {h,row} of groups) {
@@ -170,7 +175,7 @@ export function afterInput(plan,machine,groups,bounds) {
         row.fields = [];
       }
     }
-    return {script,summary:{...summary,proof,excluded,status:disagreement ? "disagreement" : "proved"}};
+    return {script,graph,summary:{...summary,proof,excluded,status:disagreement ? "disagreement" : "proved"}};
   } catch (e) {
     return {summary:{...summary,error:e.message.slice(0,240)}};
   }
