@@ -1,5 +1,6 @@
 // Read values from the generated interpreter. No symbolic terms or
 // candidate generation code is shared with the induction pass.
+import { rankingAudit } from "./ranking-audit.mjs";
 import { wireKey } from "./load.mjs";
 
 export function observed(vars, field) {
@@ -50,11 +51,13 @@ export function invariantAudit(proof, stats) {
   const rules = Map.groupBy(proof.prerequisites ?? [], r => r.from);
   const outgoing = Map.groupBy(proof.outgoing?.rows ?? [], r => r.operation);
   const sampled = stats.induction = { decisions: 0, comparisons: 0, prerequisites: 0, outgoing: 0 };
+  const progress = rankingAudit(proof.ranking, observed, sampled);
   return (step, previous) => {
     const counts = new Map(previous?.counts);
     const increment = k => counts.set(k, (counts.get(k) ?? 0) + 1);
     let before = step.previous;
-    for (const { from, event, handled, entered, next, sends, requests } of step.snapshots) {
+    for (const snapshot of step.snapshots) {
+      const { from, event, handled, entered, next, sends, requests } = snapshot;
       const prior = { start: step.frame.context, saved: before?.value, input: event?.payload, init: step.init, now: step.frame.now };
       for (const rule of rules.get(from) ?? []) {
         if (rule.event !== (event?.kind ?? null)) continue;
@@ -77,6 +80,8 @@ export function invariantAudit(proof, stats) {
           sampled.outgoing++;
         }
       }
+      const mismatch = progress?.(snapshot, prior, counts);
+      if (mismatch) return { miss: mismatch };
       before = next;
       if (handled && event.kind.includes("::")) increment("handled(" + event.kind.split("::")[0] + ")");
       for (const kind of sends) increment("queued(" + kind + ")");

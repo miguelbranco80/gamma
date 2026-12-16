@@ -3,6 +3,7 @@ import { recoverySummary } from "./recovery-text.mjs";
 import { printLossLookups } from "./lost-replies.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
+import { printRanking } from "./ranking-text.mjs";
 import { printInduction } from "./induction-text.mjs";
 import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
@@ -472,7 +473,10 @@ export function printReview(r, out) {
     printRecoveryEquations(e.recoveryEquations);
   }
   const agreed = e.currentExecutions?.status !== "disagreement";
-  if (!both && agreed) printInduction(e.currentInduction);
+  if (!both && agreed) {
+    printInduction(e.currentInduction);
+    if (e.currentInduction?.status === "proved") printRanking(e.currentInduction.ranking);
+  }
   if (e.current) printReleaseRisks(e.current, e.releaseWitnesses);
   if (agreed) printLossLookups(r.lossLookups ?? [], both);
   candidateExamples(e, both);

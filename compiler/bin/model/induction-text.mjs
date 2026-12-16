@@ -1,5 +1,6 @@
 // Keep the new property separate from a concrete change or a sampled path.
 // In particular, losing a proof need not mean that the property is false.
+import { rankingChanges } from "./ranking-text.mjs";
 import { outgoingMessages, outgoingChanges } from "./outgoing-text.mjs";
 
 const stateField = k => k === "saved" || k.startsWith("saved.");
@@ -182,7 +183,7 @@ function requestChanges(old, next) {
 
 export function inductionChanges(old, next) {
   if (old?.status !== "proved" || next?.status !== "proved") return [];
-  const changes = requestChanges(old, next);
+  const changes = [...requestChanges(old, next), ...rankingChanges(old.ranking, next.ranking)];
   for (const previous of old.states) {
     const current = next.states.find(s => s.tag === previous.tag);
     if (!current || current.excluded || previous.excluded) continue;

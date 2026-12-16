@@ -30,6 +30,8 @@ The [corpus driver](corpus.mjs) uses [the stripped programs](../bare.mjs). A loc
 
 The corpus driver compares each finite answer against [an independent induction over source decisions](../README.md#what-stays-true-across-any-number-of-steps). See `model-*/induction.json` and replay `z3 model-1/induction.smt2` from the resulting corpus directory. The original payout is number 1. Expect `sat` and `unsat`. That proof infers an upper bound. The separate Lean job checks tightness on the graph.
 
+The independent [source repetition check](../README.md#can-the-handler-keep-running) also records a status and the assumptions used, including any delivery premise. Its solver certificates use the induction facts above. It is separate from the Lean request bounds.
+
 The driver also checks [sample executions](../README.md#can-the-model-follow-the-real-program) before running Lean. See `model-*/executions.json`. The separate `check.mjs` command still needs only the archive. Reading a certificate by itself does not run the source.
 
 ## What gets checked

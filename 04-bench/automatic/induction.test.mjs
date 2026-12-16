@@ -49,7 +49,9 @@ test("the bound and the meaning of attempts follow from successful steps, withou
     [[5,null], [5,null]]);
   assert.deepEqual(inductionChanges(a, b).filter(d => d.kind === "request-bound").map(d => [d.from, d.to]),
     [[5,6], [5,6]]);
-  assert.ok(inductionChanges(a, c).some(d => d.fact.a === "queued(Bank.bank_payout)" && d.subject === "Paying"));
+  assert.ok(inductionChanges(a, c).some(d => d.kind === "induction" && d.fact.a === "queued(Bank.bank_payout)" && d.subject === "Paying"));
+  assert.ok(inductionChanges(a, c).some(d => d.kind === "ranking" && d.condition.operation === "Bank.bank_payout"));
+  assert.ok(!inductionChanges(a,b).some(d => d.kind === "ranking"));
   assert.ok(state(a, "RetryWait").facts.some(f => f.a === "saved.attempts" && f.op === "<=" && f.b === 4));
   assert.ok(a.stats.rounds > 2);
 });
@@ -99,7 +101,7 @@ test("a saved score is restricted on every visit, including updates that stay in
   assert.ok(facts(a).some(f => f.a === "saved.score" && f.op === ">=" && f.b === 1));
   assert.ok(facts(a).some(f => f.a === "saved.reviewer" && f.op === "!=" && f.b === "start.author"));
   assert.ok(inductionChanges(a,b).some(x => x.text.includes("score is at most 5")));
-  assert.deepEqual(inductionChanges(b,a).filter(x => x.fact.a === "saved.score"), []);
+  assert.deepEqual(inductionChanges(b,a).filter(x => x.kind === "induction" && x.fact.a === "saved.score"), []);
   const impossible = prove(paper.replace("total >= 9", "total >= 999"));
   assert.equal(state(a, "Oral").excluded, false);
   assert.equal(state(impossible, "Oral").excluded, true);

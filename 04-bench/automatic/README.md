@@ -154,6 +154,39 @@ All six remaining loops can repeat **without further losses**. Both payment task
 
 An [independent walk enumeration](../../compiler/src/verify/coverage/automatic/service/tests.rs) checked 104,976 graphs. It tracks which losses, answers and fairness conditions a repeating walk actually visits. Five mutations lost enabledness, counted another route's answers, combined local checkpoints, omitted a required answer from a witness or removed a whole component prematurely. Each failed the enumeration.
 
+### Can the handler keep running?
+
+`RetryWait` in [payout](../exp2-payout/payout.gamma) needn't assume the bank will ever answer successfully. Each trip through this retry path increases `attempts`. Before the increment it's at most four. No path that can keep returning to this loop can keep reducing it. Resetting the count instead loses this proof and introduces a dependency on bank answers. A separate cancellation loop already depended on answers.
+
+Run from the repository root with the compiler built and Z3 on PATH.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$out/payment"
+z3 "$out/payment/current/induction.smt2"
+z3 "$out/payment/current/ranking.smt2"
+node --test 04-bench/automatic/ranking.test.mjs
+node 04-bench/automatic/ranking-matrix.mjs
+```
+
+Expect `sat` then `unsat` for induction and `unsat` for the recurrence check. The second proof uses the first. The [analysis](../../compiler/bin/model/ranking.mjs) takes every nonterminal path through each source handler, including stays and replay. In any infinite sequence, some paths must recur forever. Once the last transient step is gone, these paths must [connect back to one another](../../compiler/bin/model/ranking-graph.mjs). A bounded strict increase on a recurring path needs some recurring path to undo it. A path also needs [a predecessor with compatible saved values](../../compiler/bin/model/ranking-links.mjs). When splitting a range the proof must still cover the values outside the selected constants.
+
+Across the 22 stripped programs, the earliest sufficient conditions were as follows. Each row below adds to the ones above. Count a reply only when its handler actually runs.
+
+| Additional condition | Programs first resolved | Nonterminal paths first resolved |
+| --- | ---: | ---: |
+| Control flow and induction alone | 6 | 61 |
+| Changes in saved integers | 0 | 5 |
+| Compatible consecutive paths | 0 | 0 |
+| Each reply or alarm consumes a separate request or arming | 1 | 13 |
+| Only finitely many handled inputs of the listed caller kinds | 2 | 16 |
+| Recurring losses on listed routes imply recurring handled answers | 7 | 22 |
+| Still open | 6 | 26 |
+
+The [execution audit](../../compiler/bin/model/ranking-audit.mjs) matched 49,503 nonterminal observations, 3,419 with more than one possible source path. It checked 166 changes in saved numbers and 6,481 consumptions of requests or alarms. All 108 tested consecutive path pairs in these programs remained possible. In the [small timer exercise](ranking-matrix.mjs), each of three values can move to any of the three or finish. Two encodings of all 64 tables gave the same results. Each had 16 finite by control, seven more by counting and three more by excluding impossible sequences. SQLite repeated a value in the other 38. None of those 38 received a finiteness proof.
+
+`proved` or `conditional` means only finitely many successful handlers can commit, under the listed assumptions. A job can stop processing because it needs a caller, rejects a reply, or waits forever. `open` leaves an infinite sequence possible in the abstraction. No claim here bounds elapsed time or guarantees a successful result.
+
 ## Which call answered?
 
 [Two reads, one method](lanes/README.md) uses replies without payloads. Each route has its own handler, including after a restart. Interchangeable [reads in batches](bounds/bounds.test.mjs) can share the same handler when issued on entry. A new handler that clears a checklist after only one answer can still have exactly the same names as the old one. The [count of prerequisites](#what-has-to-happen-first) distinguishes them. See [the routing controls](lanes/lanes.test.mjs) for a store mutation and a retry crossing routes.

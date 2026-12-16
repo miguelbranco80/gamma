@@ -26,6 +26,9 @@ for (const [i, { file }] of samples.entries()) {
   assert.equal(induction.status, "proved", file + " " + induction.error);
   assert.equal(induction.outgoing.status, "analyzed", file + " " + induction.outgoing.error);
   assert.equal(induction.outgoing.stats.truncated, 0);
+  const rank = induction.ranking;
+  assert.ok(["proved","open","conditional"].includes(rank.status), file + " " + rank.error);
+  if (rank.sufficient || rank.steps.some(s => s.finite)) assert.equal(rank.proof.requires, induction.proof.digest);
   assert.equal(induction.evaluation.status, "analyzed", file + " " + induction.evaluation.error);
   writeFileSync(join(out, archive, "induction.json"), JSON.stringify(induction, null, 2) + "\n");
   const checks = await crosscheck(gamma, join(out, file), join(out, archive), undefined, induction);
@@ -54,6 +57,7 @@ for (const [i, { file }] of samples.entries()) {
   const theorems = requests.flatMap(r => r.proved).length;
   assert.equal(theorems, 2 * finite + unbounded);
   rows.push({ file, status, states, edges, finite, unbounded, theorems, archive, proof,
+    ranking: rank.status, level: rank.sufficient, observations: checks.explored.induction.ranking,
     evaluations: induction.evaluation.counts, outgoing: checks.explored.induction.outgoing,
     fieldFacts: induction.outgoing.rows.flatMap(r => r.facts).length,
     direct, singleReply, comparisons: checks.explored.induction.comparisons,
@@ -64,7 +68,8 @@ for (const [i, { file }] of samples.entries()) {
 const total = key => rows.reduce((n, row) => n + row[key], 0);
 const evaluations = Object.fromEntries(Object.keys(rows[0].evaluations).map(k =>
   [k, rows.reduce((n, row) => n + row.evaluations[k], 0)]));
-const totals = { evaluations, programs: rows.length, outgoing: total("outgoing"), fieldFacts: total("fieldFacts"), empty: rows.filter(r => !r.theorems).length,
+const ranking = Object.fromEntries(["proved","conditional","open"].map(k => [k, rows.filter(r => r.ranking === k).length]));
+const totals = { ranking, evaluations, programs: rows.length, outgoing: total("outgoing"), fieldFacts: total("fieldFacts"), empty: rows.filter(r => !r.theorems).length,
   direct: total("direct"), singleReply: total("singleReply"), comparisons: total("comparisons"),
   prerequisites: total("prerequisites"), proved: total("proved"),
   states: total("states"), edges: total("edges"), finite: total("finite"), unbounded: total("unbounded"),

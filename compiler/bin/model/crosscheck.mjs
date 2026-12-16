@@ -81,7 +81,7 @@ function detail(p, old, input) {
     }
     const handled = !!event && Object.hasOwn(p.machine.source.states[state].on, event.kind);
     snapshots.push({ from: state ?? null, event, handled, entered: decision.entered, next: decision.nextState, sends,
-      requests: commands.slice(offset) });
+      alarms: decision.timers.map(t => t.name), requests: commands.slice(offset) });
     path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });

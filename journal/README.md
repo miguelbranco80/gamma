@@ -313,3 +313,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 244. [One read can lead to three](2026-12-16-count-every-batch.md) count later batches, including a deferred timer, before declaring the model's slots.
 245. [Does the request survive restart?](2026-12-16-after-the-queue.md) compare recovered work, dispatch and simulated receipt to the original inputs.
 246. [When both versions succeed](2026-12-16-two-weighings.md) solve for common inputs, then run both releases on independent stores.
+247. [Can this code keep retrying?](2026-12-16-finite-retries.md) separate finite handler sequences from eventual completion.

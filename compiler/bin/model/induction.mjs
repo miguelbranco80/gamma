@@ -9,6 +9,7 @@ import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
 import { outgoing } from "./outgoing-facts.mjs";
 import { evaluations } from "./evaluations.mjs";
+import { ranking } from "./ranking.mjs";
 import { prerequisites, obligations } from "./prerequisites.mjs";
 
 const caps = { paths: 1024, states: 96, methods: 12, facts: 8000, rounds: 128, checks: 40000, bytes: 16 << 20 };
@@ -237,14 +238,17 @@ export function induct(plan, out) {
   const solve = script => invoke("z3", ["-in","-smt2","-T:8"], script);
   const evaluation = evaluations(plan, model, solver(checks), solve, out, proof.digest);
   stats.evaluationChecks = checks.checks;
-  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, gaps: plan.gaps,
+  const progress = { checks: 0 };
+  const ranked = ranking(plan, model, solver(progress), solve, out, proof.digest);
+  ranked.checks = progress.checks;
+  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, ranking: ranked, gaps: plan.gaps,
     outgoing: outgoing(model, solver({ checks: 0 }), solve, out, proof.digest, plan.constants),
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",
       "The initial domain can include invalid values and failed decisions. Existence of an actual start or path is not proved.",
       "Prerequisites are necessary only in the indicated handler. They can be incomplete and never establish sufficiency.",
-      "A missing bound is inconclusive. A finite upper bound need not be tight. Only withSingleReply assumes at most one handled reply per queued request on its trigger.",
+      "A missing bound is inconclusive. A finite upper bound need not be tight. The withSingleReply bound assumes at most one handled reply per queued request on its trigger. Repetition results list their own assumptions.",
     ] };
 }
 
