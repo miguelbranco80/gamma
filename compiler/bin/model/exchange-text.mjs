@@ -10,7 +10,7 @@ export function exchangeMessages(report, limit = 3) {
   if (!report) return [];
   if (report.status === "unverified") return ["Exchange checks unavailable. " + report.error];
   if (report.status === "disagreement") return ["An exchange proof disagrees with SQLite. See --json."];
-  const rank = r => Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
+  const rank = r => Number(!!r.earlierWrite?.example)*32 + Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 +
     Number(r.scope === "same-decision")*3 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return ["No matching write confirmed for the exchange checks. See --json."];
@@ -19,6 +19,19 @@ export function exchangeMessages(report, limit = 3) {
   for (const row of rows.slice(0,limit)) {
     const scope = !row.later ? "this decision only" : row.direct ? "this decision or later" : "later";
     lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation + " · " + scope);
+    const prior = row.earlierWrite;
+    if (prior?.example) {
+      const calls = prior.example.calls.slice(0,3).map(c => {
+        const v = JSON.stringify(c.payload);
+        return "#" + c.attemptId + (c.queuedBefore ? " queued earlier " : " queued here ") +
+          (v.length > 52 ? v.slice(0,51) + "…" : v);
+      });
+      lines.push("    SQLite adapter after " + row.event + " · " + calls.join(", "));
+    } else if (prior?.status === "excluded") {
+      const why = { enter:"entry cancels it", noIncomingWrite:"no such write is issued into this state",
+        oneLiveCall:"the reply retires the only live remote call" };
+      lines.push("    No earlier pending write on this route survives here · " + why[prior.basis]);
+    } else if (prior) lines.push("    Could not rule out an earlier pending write on this route.");
     const kept = [];
     for (const c of row.recordChecks ?? []) {
       if (c.status === "equal") kept.push(c.writePath);

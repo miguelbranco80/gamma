@@ -325,6 +325,10 @@ The [correspondence](../../compiler/bin/model/record-flow.mjs) requires one argu
 
 The [delivery test](record-flow.test.mjs) requests a quote for ten. A different event queues a purchase for forty while the quote is outstanding. Approval queues a purchase for ten. The adapter then sees both, in that order. The same approval also works when the earlier amount is fifty. All three fields of the newly queued order are determined, while the first order delivered after approval can still differ.
 
+[Earlier work](../../compiler/bin/model/earlier-writes.mjs) asks a separate question about pending writes on this route in this instance. An entry cancels them. A state with no incoming write of that kind cannot retain one. If there is at most one remote call and a non-deferred reply consumes it, there can be no sibling. These structural checks ruled out an earlier pending write on 24, 14 and two rows respectively. Of the 34 rows with a confirmed example the counts were 23, nine and two.
+
+Otherwise the search tries up to 12 histories including one extra caller input. A reported example needs the same pending request before and after the selected event and its actual claim at a scripted adapter. The [controls](record-flow.test.mjs) change seven claim details and four stored values. All eleven lose the example. Changing a stay to re-entry cancels earlier work. A guard, expiry or exhausted search can leave the answer open. Already dispatched work, other owners, restarts and real recipient commits lie outside this check. An adapter trace can coexist with `E0804` for overlapping writes in the finite model.
+
 Two optional audits use Node 24, Z3 and the built compiler. The programs use no author-supplied rules.
 
 ```sh

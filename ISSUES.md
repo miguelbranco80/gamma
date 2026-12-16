@@ -102,8 +102,9 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [x] **Saved but unused receipt** (`e92d8a8`). [Whole reply data](04-bench/automatic/reply-data.test.mjs) can reach the final state while no public view or outgoing message uses it. A review now distinguishes this from the choice of reply kind.
 
-- [ ] **Pending writes at approval.** A [purchase for forty](04-bench/automatic/README.md#when-did-we-queue-that-order) queued before approval for ten can arrive afterward. The exchange proof covers newly queued writes. It does not exclude earlier work.
-- [x] **A Writer needs a live caller.** [The publisher](04-bench/automatic/writer-exchanges.test.mjs) supplies a persisted queue entry. Its immediate write keeps the edit. Another read can change the next write.
+- [x] **Pending writes at approval.** A [purchase for forty](04-bench/automatic/README.md#when-did-we-queue-that-order) queued before approval for ten can arrive afterward. The report now checks pending requests separately from newly queued writes.
+- [ ] **Already dispatched work.** A [first claim](04-bench/automatic/record-flow.test.mjs) can remain outstanding after approval. Its completion time and receipt are separate from whether the store can still start it.
+- [x] **A Writer needs a live caller.** (`fd5af61`) [The publisher](04-bench/automatic/writer-exchanges.test.mjs) supplies a persisted queue entry. Its immediate write keeps the edit. Another read can change the next write.
 - [ ] **No example for a possible exchange.** (`d998427`) The [analysis](04-bench/automatic/exchange-corpus.mjs) still withholds results for six of 40 questions. One needs an answered local call and another item. Five payout paths could be impossible under the real reply protocol. On observed paths, 34 scalar comparisons stayed open.
 - [ ] **Partially used replies.** (`68df33d`) The [reply data pass](compiler/src/verify/forward/reply_data.rs) identifies unread top-level fields through simple aliases and complete state copies. [Reports and stock reservations](04-bench/automatic/reply-fields.test.mjs) include independent command checks. A reference can be immaterial to a result, especially inside a helper. Nested fields and external readers remain open.
 

@@ -234,6 +234,28 @@ machine Dispatch(base: Order) uses Desk {
   assert.equal(approved.fields.length, 3);
   assert.ok(approved.fields.every(f => f.status === "determined"));
   assert.match(exchangeMessages(report).join("\n"), /newly queued writes.*earlier request/);
+  const { earlierWrite } = approved;
+  assert.equal(earlierWrite.status, "observed");
+  const { inputs, calls, pendingBefore, pendingAfter, request: quote } = earlierWrite.example;
+  assert.deepEqual(inputs.slice(1).map(x => x.event.kind), ["Prepare", "Desk.quote::Approved"]);
+  assert.deepEqual(pendingBefore, [2]);
+  assert.deepEqual(pendingAfter, [2, 3]);
+  assert.deepEqual(calls.map(c => [c.attemptId, c.claimGen, c.queuedBefore]), [[2, 1, true], [3, 1, false]]);
+  assert.deepEqual(calls[0].payload.item, inputs[1].event.payload);
+  assert.deepEqual(calls[1].payload.item, quote.payload.item);
+  assert.notDeepEqual(calls[0].payload.item, calls[1].payload.item);
+  assert.match(exchangeMessages(report).join("\n"), /adapter after Desk.quote::Approved.*#2 queued earlier.*#3 queued here/);
+  // Seeing a real order cannot rescue a model that rejected concurrent writes.
+  const cli = spawnSync(gamma,["review",file,"--json"],{ encoding:"utf8",timeout:30000 });
+  assert.equal(cli.status,2,cli.stderr);
+  const r = JSON.parse(cli.stdout);
+  assert.equal(r.status,"unverified");
+  assert.ok(r.evidence.current.diagnostics.some(d => d.code === "E0804"));
+  const proof = r.evidence.currentExchanges.rows.find(x => x.event === "Desk.quote::Approved");
+  assert.equal(proof.earlierWrite.status,"observed");
+  const hands = proof.earlierWrite.example.calls;
+  assert.deepEqual(hands.map(c => c.queuedBefore),[true,false]);
+  assert.notDeepEqual(hands[0].payload,hands[1].payload);
 
   const { bindings:{ dispatchMachine:machine } } = await compile(gamma, file);
   const base = { itemId:"approved", amount:10, flag:true };
@@ -268,4 +290,167 @@ machine Dispatch(base: Order) uses Desk {
       assert.deepEqual(sent.map(s => s.payload.item), [base, early, base]);
     } finally { store.close(); }
   }
+});
+
+const deferredOrder = `module Dispatch
+version 1
+external Desk {
+  send buy(amount: Int, timeout: Duration, safe_until: Instant) -> Booked | TimedOut | UncertainCrash | Expired
+}
+event { Prepare(Int) Open Confirm(Int) }
+states v1 { Waiting Ready(Bool) terminal Done }
+machine Dispatch() uses Desk {
+  init() => enter Waiting
+  state Waiting {
+    defer Prepare
+    ignore Confirm
+    on Open => enter Ready(false)
+  }
+  state Ready(used) {
+    ignore Open
+    on Prepare(n) => { send Desk.buy(n, timeout: 1s, safe_until: now + 2s) stay Ready(used) }
+    on Confirm(n) => if used { enter Done } else {
+      send Desk.buy(n, timeout: 1s, safe_until: now + 3s)
+      stay Ready(true)
+    }
+    ignore Desk.buy::Booked
+    ignore Desk.buy::TimedOut
+    ignore Desk.buy::UncertainCrash
+    ignore Desk.buy::Expired
+  }
+}`;
+
+const siblings = `module Queue
+version 1
+external Desk {
+  send readonly quote(timeout: Duration) -> Approved | TimedOut
+  send buy(amount: Int, timeout: Duration) -> Booked | TimedOut | UncertainCrash
+}
+states v1 { Waiting terminal Done }
+machine Queue() uses Desk {
+  init() => {
+    send Desk.quote(timeout: 1s)
+    send Desk.buy(40, timeout: 1s)
+    enter Waiting
+  }
+  state Waiting {
+    on Desk.quote::Approved => { send Desk.buy(10, timeout: 1s) stay Waiting }
+    on Desk.quote::TimedOut => enter Done
+    ignore Desk.buy::Booked
+    ignore Desk.buy::TimedOut
+    ignore Desk.buy::UncertainCrash
+  }
+}`;
+
+test("a replayed caller can leave an earlier purchase pending, but re-entry cancels it and expiry bypasses the adapter", async t => {
+  const { save, check } = fixture(t);
+  for (const [name, source, status, amounts] of [
+    ["stay", deferredOrder, "observed", [40, 10]],
+    ["reenter", deferredOrder.replace("stay Ready(true)", "enter Ready(true)"), "excluded", [10]],
+    ["expiry", deferredOrder.replace("now + 2s", "now"), "open", [10]],
+  ]) {
+    const file = save(name,source);
+    const { earlierWrite: evidence } = (await check(file)).rows.find(r => r.event === "Confirm");
+    assert.equal(evidence.status,status);
+    if (name === "reenter") assert.equal(evidence.basis,"enter");
+    if (name === "expiry") assert.match(evidence.gaps.join(" "),/expiry/);
+    if (name === "stay") {
+      const { trace, handledAt, calls } = evidence.example;
+      assert.equal(trace[handledAt].event,"Confirm");
+      assert.equal(trace[1].deferred,true);
+      assert.equal(trace[handledAt-1].phase,"Replay");
+      assert.equal(trace[handledAt-1].event,"Prepare");
+      assert.deepEqual(calls.map(c => c.queuedBefore),[true,false]);
+    }
+
+    const { bindings:{ dispatchMachine } } = await compile(gamma,file);
+    const db = new SqliteGammaStore({ dbPath:":memory:", bootId:"one", nowMs:() => 0 });
+    const sent = [];
+    const runner = createRunner(dispatchMachine,db,{
+      execEmit:assert.fail, execSend(c) { sent.push(c.payload.amount); return { tag:"Booked" }; },
+    });
+    try {
+      runner.create("x",{});
+      assert.equal(runner.dispatch("x",{ kind:"Prepare", payload:40 }).deferred,true);
+      runner.dispatch("x",{ kind:"Open" });
+      runner.dispatch("x",{ kind:"Confirm", payload:10 });
+      const first = db.db.prepare("SELECT status FROM outbox WHERE attempt_id=1").get();
+      assert.equal(first.status,name === "reenter" ? "Cancelled" : "Pending");
+      const stats = await runner.pump("x");
+      assert.equal(stats.intentsExpired,Number(name === "expiry"));
+      assert.deepEqual(sent,amounts);
+    } finally { db.close(); }
+  }
+  const denied = deferredOrder.replace("Desk.buy(n, timeout: 1s, safe_until: now + 2s)",
+    "Desk.buy(47, timeout: 1s, safe_until: now + 2s)") + "\ncontract { enforce cap on Desk.buy(n) => n != 47 }";
+  const guarded = (await check(save("guarded-prepare",denied))).rows.find(r => r.event === "Confirm");
+  assert.equal(guarded.earlierWrite.status,"open");
+  assert.match(guarded.earlierWrite.gaps.join(" "),/Contract cap/);
+});
+
+test("a changed claim cannot serve as evidence of an earlier adapter call", async t => {
+  const { save, check } = fixture(t);
+  const store = SqliteGammaStore.prototype, claim = store.claimPendingOutbox;
+  const edit = sql => (c,_,store) => store.db.prepare("UPDATE outbox SET " + sql +
+    " WHERE attempt_id=? AND instance_id=?").run(c.attemptId,c.instanceId);
+  let changed = 0, mutate;
+  t.mock.method(store,"claimPendingOutbox",function(...args) {
+    const rows = claim.apply(this,args);
+    if (rows.length === 2 && rows[0].kind === "Desk.buy") { mutate(rows[0],rows,this); changed++; }
+    return rows;
+  });
+  const file = save("changed",deferredOrder);
+  for (const [name,change] of Object.entries({
+    body:c => c.payload.amount += 7, generation:c => c.claimGen++, route:c => c.kind = "Desk.other",
+    missing:(_,rows) => rows.shift(), readonly:c => c.readonly = true, deadline:c => c.safeUntilMs = 0,
+    timeout:c => c.timeoutMs++, storedTimeout:edit("timeout_ms=timeout_ms+1"),
+    storedSafeUntil:edit("safe_until_ms=safe_until_ms+1"), storedBody:edit("payload_json='{}'"),
+    storedReadonly:edit("readonly=1"),
+  })) {
+    changed = 0;
+    mutate = change;
+    const row = (await check(file)).rows.find(r => r.event === "Confirm");
+    assert.ok(changed && (row.example || row.pairs),name);
+    assert.equal(row.earlierWrite.status,"open",name);
+    assert.equal(row.earlierWrite.example,undefined,name);
+    if (name === "timeout") assert.match(row.earlierWrite.gaps.join(" "),/Adapter differs/);
+  }
+});
+
+test("an already dispatched sibling is outside the question, even if still outstanding after approval", async t => {
+  const { save, check } = fixture(t);
+  const file = save("siblings",siblings);
+  const [row] = (await check(file)).rows;
+  assert.equal(row.earlierWrite.status,"open");
+  assert.equal(row.earlierWrite.example,undefined);
+  const { bindings:{ queueMachine } } = await compile(gamma,file);
+  const db = new SqliteGammaStore({ dbPath:":memory:", bootId:"one", nowMs:() => 0 });
+  const sent = [], held = Promise.withResolvers();
+  const runner = createRunner(queueMachine,db,{
+    execEmit:assert.fail,
+    execSend(c) {
+      if (c.kind === "Desk.quote") return { tag:"Approved" };
+      sent.push([c.payload.amount,runner.getState("x").version]);
+      return c.payload.amount === 40 ? held.promise : { tag:"Booked" };
+    },
+  });
+  try {
+    runner.create("x",{});
+    const first = runner.pump("x");
+    await new Promise(resolve => setImmediate(resolve));
+    const rows = db.db.prepare("SELECT status FROM outbox ORDER BY attempt_id").all();
+    assert.deepEqual(rows.map(x => x.status),["Settled","Dispatched","Pending"]);
+    await runner.pump("x");
+    held.resolve({ tag:"Booked" });
+    await first;
+    assert.deepEqual(sent,[[40,1],[10,2]]);
+  } finally { db.close(); }
+});
+
+test("a single remote call is consumed by its reply and no write from a prior state can survive entry", async t => {
+  const { save, check } = fixture(t);
+  const { rows } = await check(save("scheduler", stripped("04-bench/exp1-scheduler/scheduler.gamma")));
+  const byRoute = Object.fromEntries(rows.map(r => [r.operation, r.earlierWrite]));
+  assert.deepEqual(byRoute["ChildRuntime.run_child"],{ status:"excluded", basis:"oneLiveCall" });
+  assert.deepEqual(byRoute["ChildRuntime.cancel_child"],{ status:"excluded", basis:"noIncomingWrite" });
 });

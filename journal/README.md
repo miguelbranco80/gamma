@@ -335,3 +335,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 266. [What date did we actually schedule?](2026-12-16-two-dates.md) compare a saved instant with the active alarm, including old deferred firings.
 267. [Seventeen milliseconds late](2026-12-16-seventeen-milliseconds.md) the same check-in can succeed or fail after a matching deadline.
 268. [Immediately or later?](2026-12-16-immediately-or-later.md) one reply can determine the next write without determining a retry.
+269. [Was it already waiting?](2026-12-16-waiting-before-approval.md) check a pending write separately from the one a handler adds.

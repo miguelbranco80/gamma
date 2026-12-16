@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
+import { earlierWrites } from "./earlier-writes.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
@@ -138,6 +139,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       }
       await observe(plan,p,g,stats,gaps,samples);
     }
+    result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups);
     const disagrees = f => f.status === "disagreement";
     result.status = result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
       result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";
