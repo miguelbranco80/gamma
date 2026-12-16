@@ -274,3 +274,56 @@ test("a proof for one handler cannot erase a second use elsewhere", solver, t =>
     compare("unverified", b, a);
   }
 });
+
+test("the square stops being safe at the next possible input", solver, async t => {
+  const bound = Math.floor(Math.sqrt(Number.MAX_SAFE_INTEGER));
+  assert.equal(bound, 94_906_265);
+  const at = (source, n) => program(t, source.replace("1000000", String(n)));
+  const safe = at(squared, bound), wider = at(squared, bound + 1);
+  compare("proved", at(gauge, bound), safe);
+  const model = compare("unverified", at(gauge, bound + 1), wider);
+  assert.equal(model.obligations[0].bothDefined, false);
+  assert.equal((await readGauge(safe)).read(0, bound).tag, "Stop");
+  const run = await readGauge(wider);
+  assert.throws(() => run.read(0, bound + 1), { name: "ArithmeticError" });
+  assert.throws(() => run.read(bound + 1, 0), { name: "ArithmeticError" });
+  // An earlier test can limit the use even when the declared values are
+  // wider. Bounding only the positive side still lets the negative one fail.
+  const guarded = (source, test) => program(t, source.replace("1000000", "100000000")
+    .replace("if near(change)", "if " + test + " { enter Stop } else if near(change)"));
+  const both = "change < -1000000 || change > 1000000", positive = "change > 1000000";
+  compare("proved", guarded(gauge, both), guarded(squared, both));
+  compare("unverified", guarded(gauge, positive), guarded(squared, positive));
+});
+
+test("changing a declaration cannot borrow the old input bound", solver, t => {
+  const a = program(t, gauge);
+  for (const candidate of [
+    squared.replace("1000000", "100000000"),
+    squared.replace("Option<Height>", "Option<Int>"),
+    squared.replace("level: Height", "level: Int"),
+    squared.replace("change: Int", "change: Height"),
+  ]) {
+    const b = program(t, candidate);
+    compare("unverified", a, b);
+    compare("unverified", b, a);
+  }
+});
+
+test("neither a duplicate match arm nor an ambiguous handler reaches proof", t => {
+  const a = program(t, gauge);
+  for (const [code, source] of [
+    ["E0606", squared.replace("Some(previous)", "Some(y) => enter Stop Some(previous)")],
+    ["E0608", squared.replace("on Cancel", "on Cancel => enter Stop on Cancel")],
+    ["E0111", squared.replace("level: Height", "level_id: Height, levelId: Int, level: Height")],
+  ]) {
+    const dir = mkdtempSync(join(tmpdir(), "gamma-invalid-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const path = join(dir, "sample.gamma");
+    writeFileSync(path, source);
+    const p = spawnSync(gamma, ["check", path], { encoding: "utf8" });
+    assert.equal(p.status, 1);
+    assert.match(p.stderr, new RegExp(code));
+    assert.match(compare("unverified", a, path).error, new RegExp(code));
+  }
+});
