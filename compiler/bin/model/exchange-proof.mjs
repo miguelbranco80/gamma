@@ -4,6 +4,7 @@
 // write must occur, or that an earlier answer was the reason for a write.
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat, wireKey } from "./load.mjs";
+import { coordinates } from "./record-flow.mjs";
 import { rename, solve } from "./source-prefix.mjs";
 
 const input = k => !k.includes("#") && (k === "input" || k.startsWith("input."));
@@ -50,7 +51,7 @@ function suffix(plan, anchor, sites, preserved) {
 // request live, so include stays as well as entries, including those from
 // replay. Replies cannot pass deferred-inbox validation. If the matching
 // state cannot be established, take all sends of that operation.
-export function exchangeGroups(plan, { machine, key }, bounds, gaps) {
+export function exchangeGroups(plan, { machine, key, layout }, bounds, gaps) {
   const sites = plan.handlers.flatMap(h => h.routes.flatMap(r => r.sends.map(s => ({ h, r, s }))));
   if (!sites.some(x => x.s.kind === "write")) return [];
   requireThat(plan.handlers.length <= bounds.handlers && sites.length <= bounds.sites, "Too many exchange sites");
@@ -91,8 +92,10 @@ export function exchangeGroups(plan, { machine, key }, bounds, gaps) {
   }
   // Spend the first replay budget on direct questions before long prefixes.
   if (groups.length > bounds.groups) gaps.add("groups");
-  return groups.sort((a,b) => Number(b.row.direct) - Number(a.row.direct) ||
+  const selected = groups.sort((a,b) => Number(b.row.direct) - Number(a.row.direct) ||
     Number(a.row.source === "reply") - Number(b.row.source === "reply")).slice(0, bounds.groups);
+  for (const g of selected) g.records = coordinates(layout,g);
+  return selected;
 }
 
 // Independent copies of the request-issuing and writing decisions. Only
@@ -129,7 +132,12 @@ function formula(plan, g) {
     return { start, write, allowed: and([issued, choose(g.targets, i + 1, write)]) };
   }
   const left = side(0), right = side(2);
-  let body = "(push 1)\n" + declarations + "(assert " + and([left.allowed, right.allowed]) + ")\n(check-sat)\n";
+  let body = "(push 1)\n" + declarations + "(assert " + left.allowed + ")\n";
+  // Compare to the actual triggering request in this run. Do this
+  // before sharing any values with a second run or assuming a fixed key.
+  for (const c of g.records)
+    body += "(push 1)\n(assert (distinct " + request[c.request] + " " + left.write[c.write] + "))\n(check-sat)\n(pop 1)\n";
+  body += "(assert " + right.allowed + ")\n(check-sat)\n";
   // Successively hold fixed more context. Both runs may still observe
   // different routes, other replies and times, even at identical starts.
   g.row.checks = ["exchange", ...(g.keyField ? ["sameKey"] : []), "sameStart"];
@@ -149,6 +157,8 @@ export function proveExchanges(plan, groups, bounds) {
   let script = [0,1,2,3].map(i => rename(plan.smt,i)).join("");
   let count = 0;
   for (const g of jobs) {
+    if (g.records.length) g.row.recordCheck = count;
+    count += g.records.length;
     g.row.check = count;
     script += formula(plan, g);
     count += 1 + g.row.checks.length * g.fields.length;
@@ -160,6 +170,8 @@ export function proveExchanges(plan, groups, bounds) {
   for (const g of jobs) {
     const i = g.row.check;
     if (answers[i] !== "sat") g.row.reason = "No satisfiable base relation";
+    g.kept = new Set(g.records.filter((_,j) => !g.row.reason &&
+      answers[g.row.recordCheck + j] === "unsat").map(c => c.write));
     g.proved = new Map();
     if (!g.row.reason) for (const [j,k] of g.fields.entries()) {
       const mode = g.row.checks.find((_,m) => answers[i + 1 + m*g.fields.length + j] === "unsat");

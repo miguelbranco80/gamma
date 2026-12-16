@@ -88,7 +88,7 @@ test("an algebraic dependence and a coordinated counterexample with no copy of e
     assert.equal(s.write.payload.cost,s.inputs[0].init.price * 2);
     confirm(quoteMachine,s);
   }
-  assert.match(exchangeMessages(r).join("\n"),/Always equal · permit[\s\S]*SQLite replay · cost/);
+  assert.match(exchangeMessages(r).join("\n"),/Equal across runs with matching request and reply · permit[\s\S]*SQLite replay · cost/);
   assert.equal((await exchanges(gamma,file,good.program.digest)).status,"unverified");
 });
 

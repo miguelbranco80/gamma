@@ -2,7 +2,7 @@
 // Matching field types, spellings or sampled values alone cannot connect them.
 import { same } from "./load.mjs";
 
-function records({ operations, types }, operation) {
+export function records({ operations, types }, operation) {
   const found = new Map();
   for (const [name, type] of Object.entries(operations[operation].payload[1])) {
     if (typeof type !== "string") continue;

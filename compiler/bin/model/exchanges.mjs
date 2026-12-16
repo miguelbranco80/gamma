@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { exchangeGroups, proveExchanges } from "./exchange-proof.mjs";
 import { compareExchange, replayExchange } from "./exchange-replay.mjs";
+import { recordObservations } from "./record-flow.mjs";
 import { suggestions } from "./exchange-search.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
@@ -14,7 +15,7 @@ import { prefixLimits } from "./source-prefix.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, handlers: 192, sites: 384, groups: 12, fields: 24, prefixes: 4, assignments: 32,
-  attempts: 5, decisions: 384, replays: 48, pairs: 4 };
+  attempts: 5, recordAttempts: 2, decisions: 384, replays: 48, pairs: 4 };
 const wire = k => k.split(".").slice(1).map(wireKey);
 const value = (r,k) => wire(k).reduce((v,f) => v?.[f], r.write.payload);
 const missing = (g,k) => g.targets.some(t => t.s.fields[k] === undefined);
@@ -54,14 +55,19 @@ function* proposals(plan, g, stats, gaps, samples) {
 
 async function observe(plan, p, g, stats, gaps, samples) {
   const { row, proved } = g;
+  const compareRecord = recordObservations(g);
   const varied = new Map(), disagreement = new Set();
-  const start = stats.assignments;
+  let start = stats.assignments;
   for (const q of proposals(plan,g,stats,gaps,samples)) {
     const a = await replayExchange(p,g,q.sides[0],bounds,stats,gaps);
+    if (q.record) start++;
     if (a) {
+      compareRecord?.(a);
       row.example ??= a;
+      if (q.record) continue;
       if (q.sides.length === 1) break;
       const b = await replayExchange(p,g,q.sides[1],bounds,stats,gaps);
+      compareRecord?.(b);
       const match = b && compareExchange(a,b);
       if (match) {
         const changed = g.fields.filter(k => !same(value(a,k),value(b,k)));
@@ -121,12 +127,14 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       g.row.omitted = omitted(prior.layout,g);
       if (!p) g.row.reason ??= "A Writer needs a real caller queue";
       if (g.row.reason) {
+        recordObservations(g);
         g.row.fields = g.fields.map(k => ({ name: k.slice(5), status:"open", reason:g.row.reason }));
         continue;
       }
       await observe(plan,p,g,stats,gaps,samples);
     }
-    result.status = result.rows.some(r => r.fields.some(f => f.status === "disagreement")) ? "disagreement" :
+    const disagrees = f => f.status === "disagreement";
+    result.status = result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
       result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };

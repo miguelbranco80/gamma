@@ -152,7 +152,7 @@ async function review(files, recover) {
     return "failed";
   }
   if (e.currentExchanges?.status === "disagreement") {
-    report.error = "A claimed write field equality disagrees with two SQLite executions.";
+    report.error = "A claimed write field equality disagrees with SQLite.";
     return "failed";
   }
   const changedCount = e.boundReplay?.trials.some(t => t.status === "changed");

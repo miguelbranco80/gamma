@@ -89,6 +89,18 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
   if (!paths.length) { gaps.add("no matching prefix"); return; }
   const open = g.fields.filter(k => !["exchange","sameKey"].includes(g.proved.get(k)));
   const jobs = [];
+  // A deterministic transformation can still produce a different record.
+  // Search for a witness in a single prefix without varying any inputs
+  // between runs. Keep the ordinary paired search independent.
+  const questions = g.records.filter(({ write }) => !g.kept.has(write));
+  if (questions.length) for (const x of paths) {
+    const a = variables(x,0);
+    const changed = questions.flatMap(({ request,write }) => {
+      const before = a.observed[request], after = a.issued[write];
+      return before && after ? ["(distinct " + before + " " + after + ")"] : [];
+    });
+    if (changed.length) jobs.push({ sides:[a], record:true, test: and([...a.conditions, or(changed)]) });
+  }
   if (open.length) {
     const paired = [...pairs(paths)];
     for (const fixed of [true,false]) for (const all of [true,false]) for (const [x,y] of paired) {
@@ -111,9 +123,10 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
     "Incomplete paired prefix search");
   stats.queries += jobs.length;
   if (checks.includes("unknown")) gaps.add("unknown");
-  let paired = 0;
+  let paired = 0, record = 0;
   for (const [i,job] of jobs.entries()) {
     if (checks[i] !== "sat") continue;
+    if (job.record && ++record > bounds.recordAttempts) { gaps.add("record attempts"); continue; }
     if (job.sides.length === 2 && ++paired >= bounds.attempts) { gaps.add("paired attempts"); continue; }
     if (stats.assignments >= bounds.assignments) { gaps.add("assignments"); return; }
     const values = job.sides.flatMap(s => s.values);
@@ -123,6 +136,6 @@ export function* suggestions(plan, g, bounds, stats, gaps) {
     requireThat(answer.startsWith("sat\n"), "Could not reproduce selected exchange prefix");
     const assignment = model({ variables: values, strings: plan.strings }, answer.slice(4));
     stats.assignments++;
-    yield { sides: job.sides.map(s => ({ ...steps(s,assignment), alternatives: job.sides.length === 1 })), digest: hash(script) };
+    yield { record: job.record, sides: job.sides.map(s => ({ ...steps(s,assignment), alternatives: job.sides.length === 1 })), digest: hash(script) };
   }
 }

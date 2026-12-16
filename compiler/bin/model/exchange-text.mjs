@@ -10,15 +10,29 @@ export function exchangeMessages(report, limit = 3) {
   if (!report) return [];
   if (report.status === "unverified") return ["Exchange checks unavailable. " + report.error];
   if (report.status === "disagreement") return ["An exchange proof disagrees with SQLite. See --json."];
-  const rank = r => Number(!!r.pairs)*4 + Number(r.direct)*2 + Number(r.source === "caller");
+  const rank = r => Number(!!r.recordTraces)*8 + Number(!!r.pairs)*4 + Number(r.direct)*2 + Number(r.source === "caller");
   const rows = report.rows.filter(r => r.pairs || r.example).sort((a,b) => rank(b)-rank(a));
   if (!rows.length) return ["No matching write confirmed for the exchange checks. See --json."];
-  const lines = ["What does the same request and reply, or caller input, fix across two runs?",
-    "  Compare write fields only when both writes occur. Replies are hypothetical."];
+  const lines = ["After a reply or caller input",
+    "  Compare successful writes. Replies are hypothetical."];
   for (const row of rows.slice(0,limit)) {
     lines.push("  " + row.event + " in " + row.receivedIn + " → " + row.operation);
-    for (const [mode,label] of [["exchange","Always equal"],["sameKey","Equal with the same service key"],
-        ["sameStart","Equal with the same start"]]) {
+    const kept = [];
+    for (const c of row.recordChecks ?? []) {
+      if (c.status === "equal") kept.push(c.writePath);
+      if (c.status === "differs") {
+        const short = v => JSON.stringify(v).slice(0,48);
+        lines.push("    Within one run · " + c.type + " · " + row.request + "." + c.requestPath +
+          " " + short(c.before) + " → " + row.operation + "." + c.writePath + " " + short(c.after));
+      }
+      if (c.status === "open") lines.push("    Could not establish that " + c.type + " kept " + c.writePath);
+    }
+    for (const c of row.otherRecordDifferences ?? [])
+      lines.push("    Within one run · " + c.type + " · " + c.writePath + " changed in SQLite. See --json.");
+    if (kept.length) lines.push("    Same values as " + row.request + " · " + kept.join(", "));
+    const fixed = row.request ? "matching request and reply" : "matching caller input";
+    for (const [mode,label] of [["exchange","Equal across runs with " + fixed],
+        ["sameKey","Also fixing the service key keeps"], ["sameStart","Also fixing all starting values keeps"]]) {
       const fields = row.fields.filter(f => f.determinedBy === mode).map(f => f.name);
       if (fields.length) lines.push("    " + label + " · " + fields.join(", "));
     }

@@ -17,13 +17,27 @@ use std::collections::BTreeMap;
 type Shape = BTreeMap<String, String>;
 
 fn record<'a>(p: &'a Program, name: &str) -> Option<&'a [FieldDecl]> {
-    std::iter::once(p)
-        .chain(&p.imported_modules)
-        .flat_map(|m| &m.types)
-        .find_map(|ty| match ty {
-            TypeDecl::Record { name: n, fields, .. } if n == name => Some(fields.as_slice()),
-            _ => None,
-        })
+    // Keep ordinary aliases transparent when projecting a record argument.
+    // Refined and generic aliases need separate admission semantics.
+    let mut current = name;
+    for _ in 0..=12 {
+        let mut definitions = std::iter::once(p)
+            .chain(&p.imported_modules)
+            .flat_map(|m| &m.types)
+            .filter(|d| match d {
+                TypeDecl::Record { name, .. } | TypeDecl::Alias { name, .. } => name == current,
+                _ => false,
+            });
+        let (Some(definition), None) = (definitions.next(), definitions.next()) else { return None };
+        match definition {
+            TypeDecl::Record { fields, .. } => return Some(fields),
+            TypeDecl::Alias { base, refinement: None, .. } if base.args.is_empty() => {
+                current = &base.name;
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 fn record_result<'a>(p: &'a Program, callee: &str, arity: usize) -> Option<&'a FnDecl> {

@@ -246,6 +246,21 @@ The [independent audit](exchange-audit.mjs) made 2,528 starts, including 704 sta
 
 In the [22 stripped programs](exchange-corpus.mjs), 12 programs supplied 34 potential input and write combinations. We saw 24 combinations in 11 programs. Of 73 exposed scalar comparisons, 41 were determined by the exchange alone. Two more required the same service key. Nine pairs varied 12 fields. Eighteen fields remained open. The other ten combinations had no confirmed write, including five needing a caller for a Writer. For the parallel payout, the same `Approve` can accompany different amounts, but the earlier budget and compliance requests see those amounts. For the payment task, `Approvals.check` and `Granted` determine all seven fields of `Bank.post`, even in a control that systematically pays the wrong ID.
 
+### Did the write keep the same order?
+
+Run `node --test 04-bench/automatic/record-flow.test.mjs`. The [payment task](../exp4-payments/payout.gamma) sends an order to `Approvals.check` and another to `Bank.post`. With its contracts removed, the source check proves that every one of the six scalar order fields survives. This holds independently for both versions of that task.
+
+The [controls](record-flow.test.mjs) swap the payment ID and the payee, then separately change the gross amount by one cent on only one value in the admitted range of one trillion. Both transformations are deterministic. The second gives this execution in a single file review.
+
+```text
+Approvals.check.order.gross 73125 → Bank.post.order.gross 73124
+Approvals.check.order.net 72394 → Bank.post.order.net 72393
+```
+
+The test reconstructs those requests using the public SQLite store, a different ticket and its own arithmetic for 73,124, 73,125 and 73,126. A release with a guard that stops the incorrect send cannot supply a witness for that send.
+
+The [correspondence](../../compiler/bin/model/record-flow.mjs) requires one argument of a shared declared record type on either side. The argument names can differ. A pair of indistinguishable parameters is left ambiguous. The proof checks the listed scalar paths before imposing constraints shared with a second run. Each question occupies one output line of `exchanges.smt2` starting at `row.recordCheck`, indexed from zero. A successful base and a real occurrence are required. A differing result must be observed on the actual reply's request and a later write. An unprojected optional note can change even when every listed scalar agrees. The [test](record-flow.test.mjs) confirms that SQLite discrepancy separately. A match on an unprojected field in the sample establishes no guarantee. The tool cannot decide which changes were intended. In the first run five possible exchanges in the publishing worker lacked a caller, leaving 20 fields open.
+
 ### Did two fields trade places?
 
 Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` and `payee` in the order passed to `Bank.post`. It is still impossible to vary the payment independently of the approval request. But in one execution, the approval and the bank use the same `Payment` record type and two fields trade places.

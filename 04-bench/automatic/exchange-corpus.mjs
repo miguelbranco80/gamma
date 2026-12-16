@@ -17,6 +17,7 @@ for (const { file, sha256, executable } of corpus(join(dir, "programs"))) if (ex
   const r = review.evidence.currentExchanges;
   assert.ok(!r || ["analyzed", "no-replay"].includes(r.status), file + " " + (r?.error ?? r?.status));
   const rows = r?.rows ?? [];
+  const records = rows.flatMap(x => x.recordChecks ?? []);
   const observed = rows.filter(x => x.pairs || x.example);
   const fields = observed.flatMap(x => x.fields);
   const pairs = observed.flatMap(x => x.pairs ?? []);
@@ -28,6 +29,7 @@ for (const { file, sha256, executable } of corpus(join(dir, "programs"))) if (ex
       pairs: pairs.length, fields: fields.length,
       ...Object.fromEntries(["determined", "conditional", "varies", "open"].map(k => [k, fields.filter(f => f.status === k).length])),
       omittedFields: observed.flatMap(x => x.omitted).length,
+      ...Object.fromEntries(["equal", "differs", "open"].map(k => ["record_" + k, records.filter(f => f.status === k).length])),
     },
   });
   console.log(file, rows.length, observed.length, fields.length);
