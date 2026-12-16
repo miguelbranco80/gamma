@@ -433,8 +433,13 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
             let required = if sb.needs_active_timer() { "needsActiveTimer: true, " } else { "" };
             format!("timer: {:?}, {ignored}{required}", t.event_name)
         }).unwrap_or_default();
+        let mut ignored: Vec<_> = sb.ignores.iter().filter(|(e, _)| e.contains("::"))
+            .map(|(e, _)| format!("{e:?}")).collect();
+        ignored.sort();
+        let replies = if ignored.is_empty() { String::new() }
+            else { format!("ignoreReplies: [{}], ", ignored.join(", ")) };
         let defers: Vec<_> = sb.defers.iter().map(|(e, _)| format!("{e:?}")).collect();
-        let _ = writeln!(out, "    {}: {{ line: {}, {timer}defer: [{}], on: {{", sb.state_tag, sb.line, defers.join(", "));
+        let _ = writeln!(out, "    {}: {{ line: {}, {timer}{replies}defer: [{}], on: {{", sb.state_tag, sb.line, defers.join(", "));
         for reaction in &state.reactions {
             for p in reaction.patterns {
                 let _ = writeln!(out, "      {:?}: {},", p.event_key, reaction.line);

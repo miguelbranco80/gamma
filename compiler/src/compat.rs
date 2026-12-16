@@ -258,6 +258,16 @@ fn compare(a: &Program, b: &Program) -> Vec<Diagnostic> {
                 ));
             }
         }
+        // A request may still be waiting even when one of its outcomes
+        // is deliberately ignored. Implicit fallthroughs count for neither.
+        for (key, _) in from.ignores.iter().filter(|(k, _)| k.contains("::")) {
+            if !handles(key) && !to.ignores.iter().any(|(k, _)| k == key) {
+                errors.push(issue(
+                    "E0415", line,
+                    format!("`{tag}` to `{dest}` loses the explicit ignore or handler for `{key}`"),
+                ));
+            }
+        }
         for pattern in from.ons.iter().flat_map(|on| &on.patterns) {
             let key = &pattern.event_key;
             if !handles(key) {

@@ -317,3 +317,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 248. [When one ream ought to be enough](2026-12-16-exact-stock.md) a new independent test found one remaining arithmetic miss after the paired search.
 249. [A count of zero is still a count](2026-12-16-the-count-inside-some.md) keep the selected payload, including through nested matches and borrowed bindings.
 250. [The validator kept its name](2026-12-16-saved-validator.md) a helper change can prevent a saved event or outstanding answer from completing.
+251. [We meant to ignore the timeout](2026-12-16-remembering-an-ignore.md) which deliveries can a new release safely ignore when a read is already waiting?

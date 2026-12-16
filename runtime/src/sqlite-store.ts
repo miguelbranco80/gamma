@@ -25,6 +25,28 @@ const pendingRow = "status = 'Pending'";
 const lostLease = "(boot_id != ? OR lease_until_ms <= ?)";
 const dueTimerRow = "status = 'Active' AND due_at_ms <= ?";
 
+type Source = MachineDefinition<StateTag, unknown>["source"];
+
+// The next release knows its own ignores. It cannot infer what a
+// previous release promised to handle from the saved state tag alone.
+// Bind explicit ignores to this exact revision in case an older writer
+// later updates an envelope without knowing about this column.
+function ignoredAt(id: string, source: Source, tag: string, schema: number, revision: number): string {
+  const state = source?.states[tag];
+  if (!state?.ignoreTimer && !state?.ignoreReplies?.length) return "[]";
+  const names = [...(state.ignoreReplies ?? [])];
+  if (state.ignoreTimer && state.timer) names.push(state.timer);
+  return JSON.stringify([id, schema, revision, tag, names]);
+}
+
+function priorIgnores(id: string, saved: string | null, tag: string, schema: number, revision: number): string[] {
+  if (saved === null || saved === "[]") return [];
+  const item = JSON.parse(saved);
+  return Array.isArray(item) && item.length === 5 && item[0] === id &&
+    item[1] === schema && item[2] === revision && item[3] === tag &&
+    Array.isArray(item[4]) && item[4].every(x => typeof x === "string") ? item[4] : [];
+}
+
 export interface TraceStep {
   readonly instanceId?: string;
   readonly phase: "Init" | "Step" | "Replay";
@@ -238,7 +260,8 @@ export class SqliteGammaStore {
         next_attempt_id INTEGER NOT NULL,
         context_json    TEXT NOT NULL DEFAULT '{}',
         state_json      TEXT NOT NULL,
-        is_terminal     INTEGER NOT NULL
+        is_terminal     INTEGER NOT NULL,
+        ignored_json    TEXT
       );
 
       -- Old single-machine databases have no owner row. Keep them readable.
@@ -288,6 +311,19 @@ export class SqliteGammaStore {
         event_json  TEXT NOT NULL
       );
     `);
+    // Existing rows have no evidence of earlier explicit ignores. Do
+    // not backfill them from the very release we are trying to validate.
+    const legacy = () => !this.db.prepare("SELECT 1 FROM pragma_table_info('envelopes') WHERE name='ignored_json'").get();
+    if (legacy()) {
+      this.db.exec("BEGIN IMMEDIATE");
+      try {
+        if (legacy()) this.db.exec("ALTER TABLE envelopes ADD COLUMN ignored_json TEXT");
+        this.db.exec("COMMIT");
+      } catch (error) {
+        this.db.exec("ROLLBACK");
+        throw error;
+      }
+    }
   }
 
   close(): void {
@@ -352,6 +388,7 @@ export class SqliteGammaStore {
     isTerminal: boolean,
     now: number,
     contextJson?: string,
+    source?: Source,
   ): void {
     this.workChanged = true;
     // 1. Cancel obsolete outbox attempts:
@@ -415,21 +452,22 @@ export class SqliteGammaStore {
 
     // 4. Insert or update envelope row
     const stateJson = JSON.stringify(res.nextState);
+    const ignored = ignoredAt(instanceId, source, res.nextState.tag, schemaVer, (expectedVer ?? 0) + 1);
     if (expectedVer === null) {
       this.db
         .prepare(
-          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal)
-           VALUES (?, ?, 1, ?, ?, ?, ?)`,
+          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json)
+           VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
         )
-        .run(instanceId, schemaVer, nextAttemptId, contextJson ?? "{}", stateJson, isTerminal ? 1 : 0);
+        .run(instanceId, schemaVer, nextAttemptId, contextJson ?? "{}", stateJson, isTerminal ? 1 : 0, ignored);
     } else {
       const info = this.db
         .prepare(
           `UPDATE envelopes
-           SET schema_ver = ?, ver = ver + 1, next_attempt_id = ?, state_json = ?, is_terminal = ?
+           SET schema_ver = ?, ver = ver + 1, next_attempt_id = ?, state_json = ?, is_terminal = ?, ignored_json = ?
            WHERE id = ? AND ver = ?`,
         )
-        .run(schemaVer, nextAttemptId, stateJson, isTerminal ? 1 : 0, instanceId, expectedVer);
+        .run(schemaVer, nextAttemptId, stateJson, isTerminal ? 1 : 0, ignored, instanceId, expectedVer);
       if (Number(info.changes) !== 1) {
         throw new Error(`Optimistic concurrency conflict on envelope ${instanceId} (expected ver=${expectedVer})`);
       }
@@ -545,7 +583,7 @@ export class SqliteGammaStore {
       const res = machine.init(args, alloc, now, ctx);
       machine.protocol?.decision(machine.version, res, ctx, this.#prefix(machine, instanceId, res));
       const isTerminal = machine.terminalTags.has(res.nextState.tag);
-      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx));
+      this.persistTransitionInTx(instanceId, machine.version, null, nextAttemptId, res, isTerminal, now, JSON.stringify(ctx), machine.source);
       this.db.prepare("INSERT INTO machine_owners (instance_id, machine_name) VALUES (?, ?)").run(instanceId, machine.name);
       this.#transfer(machine, instanceId, res, isTerminal);
       this.emitTraceInTx("Init", instanceId, "Init", res.nextState, false, now);
@@ -564,13 +602,14 @@ export class SqliteGammaStore {
    * any reads. One incompatible instance aborts the whole deployment. */
   upgrade<S extends StateTag, A, O extends StateTag, C>(machine: MachineDefinition<S, A, O, C>): void {
     this.withTransaction(() => {
-      const rows = this.db.prepare(`SELECT id, schema_ver, state_json, context_json, is_terminal FROM envelopes
+      const rows = this.db.prepare(`SELECT id, schema_ver, ver, state_json, context_json, is_terminal, ignored_json FROM envelopes
         JOIN machine_owners ON instance_id = id
         WHERE machine_name = ? AND (schema_ver != ? OR ?) ORDER BY id`)
         .all(machine.name, machine.version, machine.protocol || this.#verifyContext ? 1 : 0);
       for (const row of rows) {
         const state = this.#upgradeRow(machine, String(row.id), Number(row.schema_ver),
-          JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)), row.is_terminal === 1);
+          JSON.parse(String(row.state_json)), JSON.parse(String(row.context_json)), row.is_terminal === 1,
+          Number(row.ver), row.ignored_json === null ? null : String(row.ignored_json));
         if (row.schema_ver === machine.version && row.is_terminal !== Number(machine.terminalTags.has(state.tag))) {
           throw new Error("Saved terminal flag disagrees with state " + machine.name + "." + state.tag);
         }
@@ -580,6 +619,7 @@ export class SqliteGammaStore {
 
   #upgradeRow<S extends StateTag, A, O extends StateTag, C>(
     machine: MachineDefinition<S, A, O, C>, id: string, version: number, saved: O, ctx: C, wasTerminal: boolean,
+    revision: number, ignored: string | null,
   ): S {
     if (version > machine.version) throw new Error("Refusing to dispatch newer state through an older machine");
     machine.protocol?.context(ctx);
@@ -595,6 +635,7 @@ export class SqliteGammaStore {
     const terminal = machine.terminalTags.has(state.tag);
     const inputs = machine.inputs;
     const target = machine.source?.states[state.tag];
+    const prior = priorIgnores(id, ignored, saved.tag, version, revision);
     const handles = (kind: string) => !machine.source || (!!target && Object.hasOwn(target.on, kind));
     const unavailable = (kind: string) => {
       throw new Error("Migration would strand " + kind + " in " + machine.name + "." + state.tag);
@@ -603,7 +644,8 @@ export class SqliteGammaStore {
         WHERE instance_id = ? AND status IN ('Pending', 'Dispatched')`).all(id)) {
       const op = String(row.kind);
       const replies = inputs && [...inputs.replies].filter(reply => reply.startsWith(op + "::"));
-      if (terminal || (replies && (!replies.length || !replies.every(handles)))) unavailable(op);
+      if (terminal || (replies && (!replies.length || !replies.every(reply =>
+          handles(reply) || (target?.ignoreReplies?.includes(reply) && prior.includes(reply)))))) unavailable(op);
       machine.protocol?.command({
         kind: op, payload: JSON.parse(String(row.payload_json)), readonly: row.readonly === 1,
         timeoutMs: Number(row.timeout_ms), attemptId: Number(row.attempt_id),
@@ -618,12 +660,13 @@ export class SqliteGammaStore {
     }
     for (const row of active) {
       const timer = String(row.name);
-      // An intentional ignore is valid on a same-version reopen. A
-      // migration may not silently replace a pending handler with ignore.
-      const ignored = version === machine.version && target?.ignoreTimer;
+      // Preserve the old rule for same-version timers in legacy stores.
+      // A new release cannot silently replace a pending handler with ignore.
+      const keepsIgnore = target?.ignoreTimer &&
+        (prior.includes(timer) || (ignored === null && version === machine.version));
       if (terminal || (inputs && !inputs.timers.has(timer)) ||
           (machine.source && (target?.timer !== timer ||
-            (!handles(timer) && !target.defer.includes(timer) && !ignored)))) unavailable(timer);
+            (!handles(timer) && !target.defer.includes(timer) && !keepsIgnore)))) unavailable(timer);
     }
     const checked = new Set<number>();
     for (const row of this.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id = ?").all(id)) {
@@ -652,8 +695,11 @@ export class SqliteGammaStore {
         unavailable("active batch");
       }
     }
-    if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ? WHERE id = ?")
-      .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, id);
+    const next = ignoredAt(id, machine.source, state.tag, machine.version, revision);
+    if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ?, ignored_json = ? WHERE id = ?")
+      .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, next, id);
+    else if (ignored !== next && (ignored !== null || next === "[]")) this.db.prepare("UPDATE envelopes SET ignored_json = ? WHERE id = ?")
+      .run(next, id);
     return state;
   }
 
@@ -682,11 +728,11 @@ export class SqliteGammaStore {
     return this.withTransaction(() => {
       const row = this.db
         .prepare(
-          `SELECT schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal
+          `SELECT schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json
            FROM envelopes WHERE id = ?`,
         )
         .get(instanceId) as
-        | { schema_ver: number; ver: number; next_attempt_id: number; context_json: string; state_json: string; is_terminal: number }
+        | { schema_ver: number; ver: number; next_attempt_id: number; context_json: string; state_json: string; is_terminal: number; ignored_json: string | null }
         | undefined;
 
       if (!row) {
@@ -700,12 +746,13 @@ export class SqliteGammaStore {
       let nextAttemptId = row.next_attempt_id;
       let isTerminal = row.is_terminal === 1;
 
-      if (row.schema_ver === machine.version) {
+      const ignores = ignoredAt(instanceId, machine.source, curState.tag, machine.version, curVer);
+      if (row.schema_ver === machine.version && (row.ignored_json ?? "[]") === ignores) {
         machine.protocol?.context(ctx);
         this.#checkContext(instanceId, ctx);
         machine.protocol?.state(machine.version, curState);
       } else {
-        curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx, isTerminal);
+        curState = this.#upgradeRow(machine, instanceId, row.schema_ver, curState as unknown as OldS, ctx, isTerminal, curVer, row.ignored_json);
         isTerminal = machine.terminalTags.has(curState.tag);
       }
 
@@ -847,7 +894,7 @@ export class SqliteGammaStore {
 
       const emits: EmitCmd[] = [...res.emits];
       isTerminal = machine.terminalTags.has(res.nextState.tag);
-      this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now);
+      this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, res, isTerminal, now, undefined, machine.source);
       if (local && !res.entered) throw new Error("Local reply was ignored");
       this.#transfer(machine, instanceId, res, isTerminal);
       curState = res.nextState;
@@ -875,7 +922,7 @@ export class SqliteGammaStore {
             stillDeferred.push(dEv);
           } else {
             isTerminal = machine.terminalTags.has(dRes.nextState.tag);
-            this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, dRes, isTerminal, now);
+            this.persistTransitionInTx(instanceId, machine.version, curVer, nextAttemptId, dRes, isTerminal, now, undefined, machine.source);
             this.#transfer(machine, instanceId, dRes, isTerminal);
             curState = dRes.nextState;
             curVer += 1;

@@ -198,7 +198,7 @@ Compare two complete source trees with each release's imports beside it. Using t
 | `E0412` | An operation disappears or changes arguments, readonly or local status, reply variants or the resource and key each reply closes |
 | `E0413` | A caller event disappears or changes shape, or a previously deferred caller or timer loses its deferral |
 | `E0414` | A saved timer name differs or the destination needs an active timer the old state can consume in place |
-| `E0415` | A previously handled input has no explicit destination handler or a local reply address moves |
+| `E0415` | A handler is lost, a previously ignored reply loses all explicit coverage or a local reply address moves |
 | `E0416` | A previously published view disappears or changes type |
 | `E0417` | A validator on retained data depends on changed helper code. Compatibility remains unverified |
 
