@@ -1132,6 +1132,14 @@ Run `node --test 04-bench/automatic/view-replay.test.mjs`. The [tests](view-repl
 
 A failure blocks one-file inspection and release comparison. The search tries up to 48 paths of at most nine decisions each, with at most 256 actual decisions and eight SQLite replays. Simulated clocks and replies, direct decisions without deferred replay and one instance without local peers. A missed example leaves the question open. Old snapshots and migrations are separate.
 
+### Which values can a fresh run store?
+
+A stored integer might be zero. Can this program write zero there? The [fresh read check](../../compiler/bin/model/view-safety.mjs) relates the primitive inputs to a view calculation to every handler that can save the state. It asks for any candidate assignment and then for one that makes that calculation fail. Run `z3` on the archived `view-writes-*.smt2` query in the inspection directory. The required answers are `sat` then `unsat`. A possible assignment can still be unreachable.
+
+This uses every incoming route even when example search has a smaller path budget. It assumes successful decisions on validated inputs. A missing projection leaves the value free. The check skips joined text requiring a separate length bound. It covers neither imported data nor a previous version's storage. Safety of one calculation leaves other expressions and the meaning of the result to check.
+
+Run `node --test 04-bench/automatic/view-safety.test.mjs`. In each of twelve programs, creation can save a multiple of three from zero through nine. An update can save one more than any of those. Among the twelve possible numbers subtracted from the divisor, four can never turn it into zero. The [tests](view-safety.test.mjs) exercise four starts and all sixteen one-update cases per program. All four proofs and eight real failures agree with these independent results. Erasing one assignment from the analysis invalidates the corresponding proof.
+
 ### Can the solver find a failing input?
 
 Run `node --test 04-bench/automatic/expression-replay.test.mjs`. In [the weighing example](expression-replay.test.mjs), an ordinary sample of 40 decisions found no error. The [search](../../compiler/bin/model/source-prefix.mjs) chose an initial weight strictly between 12,000 and 12,346, a second value of 35,434 and a final submission of 34,567. The two submissions sum to 70,001. That opens the guard, then the divisor is zero. An independent run reproduced the failure, checked that the failed step rolled back and supplied another value that succeeded.

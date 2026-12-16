@@ -168,7 +168,7 @@ async function inspect(name, file, observeWrite) {
   }
   const expressions = await expressionReplay(compiler, file, facts);
   if (expressions) report.evidence[name + "Expressions"] = expressions;
-  const views = await viewReplay(compiler, file, facts);
+  const views = await viewReplay(compiler, file, facts, out && dir);
   if (views) report.evidence[name + "Views"] = views;
 }
 

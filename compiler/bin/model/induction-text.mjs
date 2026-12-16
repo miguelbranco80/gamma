@@ -123,7 +123,7 @@ function messages(r) {
   return lines;
 }
 
-function printSafety(e, log, title = "Selected calculations and value checks") {
+function printSafety(e, log, title = "Selected calculations and value checks", scope = "") {
   if (!e) return;
   if (e.status !== "analyzed") { log("  " + title + " unavailable.", e.error); return; }
   const { total, proved, excluded, clockMargin, stringMargin, open, unsupported } = e.counts;
@@ -146,7 +146,7 @@ function printSafety(e, log, title = "Selected calculations and value checks") {
       n.toLocaleString("en-US") + " UTF-16 units" + (ms ? " and the clock has " + ms + " ms of margin" : "") + ".");
   }
   const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
-  if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ".");
+  if (open) log("    Safety unresolved" + scope + " at " + list([...unresolved].slice(0, 3)) + ".");
   const unmodeled = new Set(e.sites.filter(s => s.kind === "validator" && s.status === "unsupported")
     .map(s => "L" + s.line + " " + s.label));
   if (unmodeled.size) log("    Could not check " + list([...unmodeled].slice(0, 3)) + " against the destination type.");
@@ -165,7 +165,7 @@ export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
   printSafety(r.evaluation, log);
-  printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs");
+  printSafety(r.snapshotEvaluation, log, "Views and migration on declared inputs", " for arbitrary stored values");
   if (r.stats?.unresolved) log("  Some state conjectures were unresolved and discarded. See --json.");
   const t = r.stats?.thresholds;
   if (t?.skipped || t?.unknown || t?.truncated) log("  Some numeric probes were omitted. Bounds may be loose.");

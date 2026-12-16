@@ -74,9 +74,11 @@ test("one unreadable result among a thousand successful tickets and its neighbor
     if (source===safe) {
       assert.equal(r.status,"no-replay",r.error);
       assert.equal(r.firstFailure,undefined);
+      assert.equal(r.safety.checks[0].status,"proved");
       continue;
     }
     assert.equal(r.status,"failed",r.error);
+    assert.equal(r.safety.checks[0].status,"open");
     const f=r.firstFailure;
     assert.equal(f.terminal,true);
     assert.equal(f.replayed,true);
@@ -113,6 +115,7 @@ test("guards, input filters and a rollback cannot supply a committed read failur
   const candidate=text=>bill.replace("resume quantity","resume "+text);
   const filtered=await fixture(t,candidate("if quantity == 411 { 0 } else { quantity }")).read();
   assert.equal(filtered.status,"no-replay");
+  assert.equal(filtered.safety.checks[0].status,"proved");
   const rollback=await fixture(t,candidate("if quantity == 411 { 100 / (quantity - 411) } else { quantity }")).read();
   assert.equal(rollback.status,"no-replay");
   assert.ok(rollback.gaps.includes("decision failed"));
@@ -174,4 +177,5 @@ type Positive = Int where self > 0`);
   assert.ok(result.open>0);
   assert.equal(result.status,"no-replay");
   assert.equal(result.firstFailure,undefined);
+  assert.ok(result.safety.checks.every(c=>c.status==="proved" && c.target.event.startsWith("view")));
 });

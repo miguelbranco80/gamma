@@ -11,20 +11,16 @@ import { checkCommands } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { fault, inputsFor, inputValues, valid } from "./source-inputs.mjs";
 import { prefixLimits, proposals } from "./source-prefix.mjs";
+import { viewSafety,viewSites } from "./view-safety.mjs";
 import { program } from "./upgrade-store.mjs";
 
 const bounds = { ...prefixLimits, values: inputValues, decisions: 256, replays: 8,
   startMs: "symbolic", preferSmallStart: true, maxClockMs: Number.MAX_SAFE_INTEGER };
 
-function goals(plan, open, gaps) {
-  const routes = Map.groupBy(plan.handlers.flatMap(h => h.routes.map(r => ({ h, r }))), x => x.r.to);
+function goals(sites, gaps) {
   const goals = [];
-  for (const target of open) {
-    const read = plan.snapshots.handlers[target.handler], site = read.sites[target.index];
-    requireThat(site.safe && read.event === target.event && read.from === target.from &&
-      target.label === site.label && target.line === site.line, "Inconsistent view site");
-    const [state, tag] = read.from.split(".");
-    for (const { h, r } of routes.get(state) ?? []) {
+  for (const {target,read,site,tag,routes} of sites) {
+    for (const { h, r } of routes) {
       if (goals.length === bounds.goals) { gaps.add("goals"); return goals; }
       const tests = [r.when, read.domain, site.when, "(not " + site.safe + ")"];
       // A direct match on a named sum gives the snapshot arm just the
@@ -130,7 +126,7 @@ async function exercise(compiler, file, plan, targets, result, gaps) {
   }
 }
 
-export async function viewReplay(compiler, file, proof) {
+export async function viewReplay(compiler, file, proof, out) {
   const open = proof?.snapshotEvaluation?.sites?.filter(s => s.status === "open" && /^view v\d+$/.test(s.event));
   if (!open?.length || proof.status !== "proved") return;
   const gaps = new Set();
@@ -140,7 +136,16 @@ export async function viewReplay(compiler, file, proof) {
     limits: "The target guides input selection. Another calculation in the same view can fail. No failure in this search does not prove safety." };
   try {
     const plan = inductionPlan(compiler, file, proof.digest);
-    await exercise(compiler, file, plan, goals(plan, open, gaps), result, gaps);
+    const sites = viewSites(plan,open);
+    // Certify against *all* incoming routes, including those outside
+    // the replay budget. Still try to reproduce a failure independently.
+    result.safety = viewSafety(plan,sites,out);
+    await exercise(compiler, file, plan, goals(sites,gaps), result, gaps);
+    if (result.firstFailure) {
+      const {target} = result.firstFailure;
+      for (const check of result.safety.checks) if (check.target===target && check.status==="proved")
+        check.status="disagreement";
+    }
     result.status = result.firstFailure ? "failed" : result.explored.reads ? "sampled" : "no-replay";
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };

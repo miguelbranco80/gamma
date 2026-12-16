@@ -622,8 +622,13 @@ export function printReview(r, out) {
     if (!views) continue;
     const label = both ? (name==="current" ? "Candidate · " : "Previous · ") : "";
     for (const line of viewFailureLines(views)) console.log("  "+label+line);
-    if (views.status!=="failed") console.log("  "+label+"No confirmed view failure in "+
-      views.explored.reads+" reads. Safety remains open.",views.error??"");
+    const proved=views.safety?.checks.filter(x=>x.status==="proved") ?? [];
+    for (const {target} of proved) console.log("  "+label+target.label+" (line "+target.line+
+      ") · the calculation is safe on states saved by this build from a fresh start.");
+    if (views.status!=="failed" && proved.length<views.open) console.log("  "+label+"No confirmed view failure in "+
+      views.explored.reads+" reads. Other calculations remain open.",views.error??"");
+    if (views.safety?.checks.some(x=>x.status==="disagreement"))
+      console.log("  Replay contradicted a view proof. Treat the proof as invalid.");
   }
   printDeclared(e.currentContract);
   for (const part of [e.compatibility, e.previousContract, e.currentContract, e.previous, e.current]) {
