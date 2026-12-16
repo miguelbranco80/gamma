@@ -205,6 +205,23 @@ impl Bindings {
         self.eval_in(expr, &self.names, &mut Expansion::default(), 0)
     }
 
+    // Evaluate every argument against the caller before binding any
+    // parameter. A saved record passed as an argument still needs the
+    // caller's Boolean schema, but no caller name is in scope.
+    pub fn parameters(&self, f: &FnDecl, args: &[Expr]) -> Self {
+        Self {
+            helpers: self.helpers.clone(),
+            booleans: self.booleans.clone(),
+            names: f
+                .params
+                .iter()
+                .zip(args)
+                .map(|(param, arg)| (param.name.clone(), self.eval(arg)))
+                .collect(),
+            ..Self::default()
+        }
+    }
+
     fn eval_in(
         &self,
         expr: &Expr,

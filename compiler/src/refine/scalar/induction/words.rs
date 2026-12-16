@@ -83,17 +83,29 @@ fn equation(
 
 impl Plan<'_> {
     pub(super) fn decision_test(&mut self, env: &Env, expr: &Expr) -> Option<Value> {
+        self.witness_value(env, |plan| {
+            plan.scalar(env, expr).filter(|v| v.kind == Kind::Boolean)
+        })
+    }
+
+    // A helper can wrap the entire result as well as a Boolean guard.
+    // Keep its word equations local to that evaluation in both cases.
+    pub(super) fn witness_value<T>(
+        &mut self,
+        env: &Env,
+        evaluate: impl FnOnce(&mut Self) -> Option<T>,
+    ) -> Option<T> {
         if !matches!(self.projection, Projection::Witnesses) || self.text.is_some() {
-            return self.scalar(env, expr).filter(|v| v.kind == Kind::Boolean);
+            return evaluate(self);
         }
         let first = self.q.text_joins.len();
         let start = self.q.text_comparisons.len();
         self.text = Some(text::Text::default());
-        let bit = self.scalar(env, expr);
+        let value = evaluate(self);
         self.text = None;
-        let bit = bit.filter(|v| v.kind == Kind::Boolean)?;
+        let value = value?;
         if self.q.text_joins.len() == first {
-            return Some(bit);
+            return Some(value);
         }
 
         // Refer only to joins freshly allocated in this test. If the test is
@@ -124,7 +136,7 @@ impl Plan<'_> {
             }
             self.word_tests.push(self.q.bind(Kind::Boolean, term));
         }
-        (self.word_tests.len() > before).then_some(bit)
+        (self.word_tests.len() > before).then_some(value)
     }
 }
 

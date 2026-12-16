@@ -370,3 +370,40 @@ esac
   assert.equal(short.sourceCheck.status,"unavailable");
   assert.equal(short.execution.status,"unreplayed");
 });
+
+test("a local enum helper keeps both model choices and the source proof for its guard", async t => {
+  const { save, dir, json } = fixture(t);
+  const source = `module ResultDesk
+version 1
+type Decision = Accept | Reject
+type Answer = Decision
+fn decide(x:String) -> Answer {
+  let word = x + x
+  if word == "ab" { Reject } else { Accept }
+}
+states v1 { terminal Done(Decision) }
+machine ResultDesk(x:String) { init() => enter Done(decide(x)) }
+view v1 -> String { Done(d) => match d { Reject => "no" Accept => "yes" } }`;
+  save("word.policy",'contract { witness reject: view(v1) == "no" }');
+  save("reject.gamma",source);
+  const policy = ["--policy","word.policy"];
+  const proof = json(["verify","reject.gamma",...policy,"--out","evidence"],1);
+  assert.equal(proof.policyPreservation.status,"preserved");
+  assert.equal(proof.policyPreservation.states,1);
+  assert.equal(proof.policyPreservation.observedStates,2);
+  const [no] = proof.witnesses;
+  assert.equal(no.modelStatus,"reached");
+  assert.equal(no.status,"refuted");
+  assert.deepEqual(no.sourceCheck.excludedResults,["Done.Reject"]);
+  const smt = read(join(dir,"evidence","witness-states.smt2"));
+  assert.equal(createHash("sha256").update(smt).digest("hex"),no.sourceCheck.certificate);
+  const solve = input => spawnSync("z3",["-in","-smt2","-T:8"],{input,encoding:"utf8"}).stdout.trim();
+  assert.equal(solve(smt),"sat\nunsat");
+  assert.equal(solve(smt.replace("(seq.unit 98)","(seq.unit 97)")),"sat\nsat");
+  await decisions(join(dir,"reject.gamma"),[["a","Accept","yes"],["b","Accept","yes"]]);
+  save("match.gamma",source.replace('"ab"','"aa"'));
+  const [yes] = json(["verify","match.gamma",...policy],0).witnesses;
+  assert.equal(yes.sourceCheck.status,"not-excluded");
+  assert.equal(yes.execution.status,"replayed");
+  await decisions(join(dir,"match.gamma"),[["a","Reject","no"],["b","Accept","yes"]]);
+});

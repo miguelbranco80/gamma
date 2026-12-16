@@ -1,4 +1,4 @@
-//! Only local, unambiguous Boolean helpers participate in the projection.
+//! Only local, unambiguous helpers participate in the projection.
 //! Discovery of reply inputs and evaluation of an actual input use the same
 //! code and the same limits. Nothing here changes the reply split budget.
 use super::booleans::{schema, Slot};
@@ -11,28 +11,32 @@ use std::rc::Rc;
 #[derive(Clone, Debug, Default)]
 pub(super) struct Helpers(Rc<BTreeMap<String, FnDecl>>);
 
+// Boolean expressions and terminal constructors have different projections
+// but share the generated function namespace, regardless of arity or result.
+pub(super) fn local(p: &Program) -> impl Iterator<Item = &FnDecl> {
+    let mut counts = BTreeMap::new();
+    for f in &p.functions {
+        *counts.entry(to_lower_camel(&f.name)).or_insert(0) += 1;
+    }
+    p.functions.iter().filter(move |f| {
+        let wire = to_lower_camel(&f.name);
+        let mut params = BTreeSet::new();
+        !wire.is_empty()
+            && counts[&wire] == 1
+            && f.params
+                .iter()
+                .all(|a| a.name != "now" && params.insert(&a.name))
+    })
+}
+
 impl Helpers {
     pub fn new(p: &Program) -> Self {
-        // Count *all* declarations, including ones with a different arity
-        // or result. TypeScript calls share this namespace.
-        let mut counts = BTreeMap::new();
-        for f in &p.functions {
-            *counts.entry(to_lower_camel(&f.name)).or_insert(0) += 1;
-        }
-        let mut helpers = BTreeMap::new();
-        for f in &p.functions {
-            let wire = to_lower_camel(&f.name);
-            let mut params = BTreeSet::new();
-            if !wire.is_empty()
-                && counts[&wire] == 1
-                && f.params
-                    .iter()
-                    .all(|a| a.name != "now" && params.insert(&a.name))
-                && schema(p, &VariantPayload::Single(f.ret_ty.clone())).contains(&Slot::Scalar)
-            {
-                helpers.insert(f.name.clone(), f.clone());
-            }
-        }
+        let helpers = local(p)
+            .filter(|f| {
+                schema(p, &VariantPayload::Single(f.ret_ty.clone())).contains(&Slot::Scalar)
+            })
+            .map(|f| (f.name.clone(), f.clone()))
+            .collect();
         Self(Rc::new(helpers))
     }
 

@@ -1,11 +1,13 @@
 //! Project a requested view to literal answers by state. A terminal
 //! match can additionally use one stored result constructor. User text
 //! never becomes TLA+ source. Only checked identifiers occur there.
-use super::{quote_set, Diagnostic, Guard, LeafTransition, Tag};
+mod returns;
+use super::{quote_set, Diagnostic, LeafTransition, Tag};
 use crate::ast::{
     Expr, Program, TransitionPayload, TypeDecl, VariantPayload, ViewArm, ViewPath, ViewValue,
 };
 use crate::decision::{Decision, Exit, Machine};
+use returns::Results;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Default)]
@@ -13,6 +15,7 @@ pub(crate) struct Views {
     pub answers: BTreeMap<ViewPath, BTreeMap<String, Answer>>,
     pub slot: Option<String>,
     pub automatic: bool,
+    results: Results,
     domains: BTreeMap<String, BTreeSet<String>>,
 }
 
@@ -86,44 +89,33 @@ fn project(
 // Automatic review may use part of a view. Declared properties still need
 // a total projection. In particular an opaque result on *one* path into a
 // terminal disables constructor-based observations for that whole terminal.
-fn opaque_targets(machine: &Machine) -> BTreeSet<String> {
-    fn explicit(e: &Expr) -> bool {
-        match e {
-            Expr::Variant { .. } => true,
-            Expr::If {
-                then_expr,
-                else_expr,
-                ..
-            } => explicit(then_expr) && explicit(else_expr),
-            _ => false,
-        }
-    }
-    fn visit(body: &Decision, targets: &mut BTreeSet<String>) {
+fn opaque_targets(machine: &Machine, results: &Results) -> BTreeSet<String> {
+    fn visit(body: &Decision, targets: &mut BTreeSet<String>, results: &Results) {
         match &body.exit {
             Exit::Commit {
                 target, payload, ..
             } => {
                 if target.is_terminal
-                    && !matches!(payload, TransitionPayload::Expr(e) if explicit(e))
+                    && !matches!(payload, TransitionPayload::Expr(e) if results.alternatives(e, None, true).is_ok())
                 {
                     targets.insert(target.tag.clone());
                 }
             }
             Exit::Branch { yes, no, .. } => {
-                visit(yes, targets);
-                visit(no, targets);
+                visit(yes, targets, results);
+                visit(no, targets, results);
             }
             Exit::Case { arms, .. } => {
                 for arm in arms {
-                    visit(&arm.body, targets);
+                    visit(&arm.body, targets, results);
                 }
             }
         }
     }
     let mut targets = BTreeSet::new();
-    visit(&machine.initial, &mut targets);
+    visit(&machine.initial, &mut targets, results);
     for reaction in machine.states.iter().flat_map(|s| &s.reactions) {
-        visit(&reaction.body, &mut targets);
+        visit(&reaction.body, &mut targets, results);
     }
     targets
 }
@@ -192,9 +184,12 @@ pub(super) fn read(
         automatic: automatic.is_some(),
         ..Views::default()
     };
+    if requested.is_empty() {
+        return Ok(table);
+    }
+    table.results = Results::new(program, enums);
     let omitted = automatic
-        .filter(|_| !requested.is_empty())
-        .map(opaque_targets)
+        .map(|m| opaque_targets(m, &table.results))
         .unwrap_or_default();
     let mut union = BTreeSet::new();
     for (path, line) in requested {
@@ -282,51 +277,21 @@ impl Views {
         let TransitionPayload::Expr(expr) = payload else {
             return Err(unsupported(leaf.line));
         };
-        let mut remaining = vec![(&**expr, vec![], vec![])];
-        while let Some((value, mut guards, mut path)) = remaining.pop() {
-            match value {
-                Expr::Variant { tag, .. } if domain.contains(tag) => {
-                    let mut selected = leaf.clone();
-                    selected.facts.guards.extend(guards);
-                    selected.facts.result = path;
-                    selected
-                        .enum_updates
-                        .insert(self.slot.clone().unwrap(), Tag::Literal(tag.clone()));
-                    leaves.push(selected);
-                }
-                Expr::If {
-                    cond,
-                    then_expr,
-                    else_expr,
-                    ..
-                } => {
-                    let condition = leaf.facts.vars.eval(cond);
-                    if let super::values::Value::Flag(b) = condition {
-                        path.push(usize::from(!b));
-                        remaining.push((if b { then_expr } else { else_expr }, guards, path));
-                    } else {
-                        let (yes, no) = if let (true, super::values::Value::Bit(t)) =
-                            (self.automatic, condition)
-                        {
-                            (
-                                Guard::Boolean(t.clone(), true, cond.line()),
-                                Guard::Boolean(t, false, cond.line()),
-                            )
-                        } else {
-                            (Guard::Open(cond.line()), Guard::Open(cond.line()))
-                        };
-                        let mut other = path.clone();
-                        other.push(1);
-                        path.push(0);
-                        let mut alternate = guards.clone();
-                        alternate.push(no);
-                        guards.push(yes);
-                        remaining.push((else_expr, alternate, other));
-                        remaining.push((then_expr, guards, path));
-                    }
-                }
-                _ => return Err(unsupported(value.line())),
+        let choices = self
+            .results
+            .alternatives(expr, Some(&leaf.facts.vars), self.automatic)
+            .map_err(&unsupported)?;
+        for choice in choices {
+            if !domain.contains(choice.tag) {
+                return Err(unsupported(choice.line));
             }
+            let mut selected = leaf.clone();
+            selected.facts.guards.extend(choice.guards);
+            selected.facts.result = choice.path;
+            selected
+                .enum_updates
+                .insert(self.slot.clone().unwrap(), Tag::Literal(choice.tag.into()));
+            leaves.push(selected);
         }
         Ok(())
     }

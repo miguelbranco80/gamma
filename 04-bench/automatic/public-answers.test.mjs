@@ -373,3 +373,85 @@ view v2 -> Ticket {
   assert.equal(missing.status, "unverified");
   assert.match(missing.error, /public copy table/);
 });
+
+const selected = sample.replace("type Reply", `type Signal { ready: Bool, has_key: Bool }
+type Data = Signal
+type Answer = Verdict
+fn classify(keyed: Bool, allowed: Bool) -> Verdict {
+  let old = keyed
+  let keyed = allowed
+  if old && keyed { Kept } else { Returned }
+}
+fn decide(row: Data) -> Answer {
+  let r = row
+  let row = r with { ready: !r.ready }
+  let keyed = row.has_key
+  let choice = classify(row.ready,keyed)
+  let keyed = !keyed
+  let copy = choice
+  copy
+}
+type Reply`)
+  .replace("Found(Bool)","Found(Signal)")
+  .replace("if b { Kept } else { Returned }","decide(b)");
+
+test("local result helpers retain each immediate and saved reply's constructor", async t => {
+  const event = "Desk.check::Found";
+  for (const saved of [false,true]) {
+    const source = saved ? selected
+      .replace("states v1", "event { Finish }\nstates v1")
+      .replace("terminal End", "Saved(Data) terminal End")
+      .replace("state Start(s) {", "state Start(s) { ignore Finish")
+      .replace("on Desk.check::Found(b) =>", "on Desk.check::Found(b) => enter Saved(b)\n  }\n  state Saved(b) { on Finish =>")
+      .replace("Start => Reply", "Start | Saved => Reply") : selected;
+    const { file, g, input, projection, probe } = setup(t,source);
+    assert.deepEqual(input.report.inputCoverage.openGuards,[]);
+    assert.deepEqual(projection.replyInputs,{[event]:["has_key","ready"]});
+    assert.equal(projection.viewSlot,"viewResult_");
+    const { bindings:{ receiptMachine:m, receiptViews:v } } = await compile(gamma,file);
+    const db = new SqliteGammaStore({dbPath:":memory:",bootId:"choice",nowMs:()=>0});
+    t.after(()=>db.close());
+    const routes = g.edges.filter(e=>e.event===event);
+    assert.equal(routes.length,4);
+    for (const ready of [false,true]) for (const hasKey of [false,true]) {
+      const key = ready+"-"+hasKey, fields = {ready,has_key:hasKey};
+      const choices = routes.filter(e=>e.replyInputs.every(r=>r.value===fields[r.field]));
+      assert.equal(choices.length,1);
+      let at = choices[0].dst;
+      db.createInstance(m,key,{});
+      const [{ attemptId, claimGen }] = db.claimPendingOutbox(key,0,m.protocol.command);
+      assert.ok(db.dispatchEvent(m,key,{kind:event,payload:{ready,hasKey},attemptId,claimGen}).accepted);
+      if (saved) {
+        const next = [...g.outgoing[at].values()].map(i=>g.edges[i]).filter(e=>e.event==="Finish");
+        assert.equal(next.length,1);
+        at = next[0].dst;
+        assert.ok(db.dispatchEvent(m,key,{kind:"Finish"}).accepted);
+      }
+      const { state } = db.getState(key);
+      const kept = !ready && hasKey, title = kept ? "kept" : "returned";
+      assert.equal(state.value.tag, kept ? "Kept" : "Returned");
+      assert.deepEqual(v.v1(state),{finalAnswer:kept,title});
+      assert.equal(g.vertices[at].visible["v1.title"],title);
+      assert.equal(g.vertices[at].visible["v1.final_answer"],kept);
+    }
+    const ok = await probe();
+    assert.equal(ok.status,"sampled",ok.error);
+    const wrong = await probe(source.replace("!r.ready","r.ready"));
+    assert.equal(wrong.status,"disagreement",wrong.error);
+    assert.equal(wrong.disagreement.check,"view");
+  }
+});
+
+test("one opaque result inside a helper keeps the entire terminal unprojected", t => {
+  const source = sample.replace("type Reply",`fn decide(b: Bool, previous: Verdict) -> Verdict {
+  if b { Kept } else { previous }
+}
+type Reply`).replace("if b { Kept } else { Returned }","decide(b,s.viewResult)");
+  const { dir, file, projection } = setup(t,source);
+  assert.equal(projection.viewSlot,null);
+  assert.deepEqual(projection.views["v1.title"],{Start:"à traiter"});
+  writeFileSync(file,source+'\ncontract { witness kept: view(v1.title) == "kept" }');
+  const failure = invoke(dir,gamma,["verify",file,"--json"]);
+  assert.equal(failure.status,1);
+  assert.equal(JSON.parse(failure.stdout).diagnostics[0].code,"E0823");
+});
