@@ -686,6 +686,16 @@ Inspect `closed.wider.condition` and run Z3 on `closed.wider.proof.file`. The or
 
 Run `node --test 04-bench/automatic/caller-classes.test.mjs` and `node 04-bench/automatic/caller-classes-matrix.mjs`. The [comparison](caller-classes-matrix.mjs) covers 11 divisions of a payment and 125 different retry tables. The wider check succeeded on 64 tables. The other 61 retained their original proof alone. Among 1,125 retry starts, 111 took more than one call to escape. The longest needed four. Across both groups 211 solver certificates gave 825 matching answers.
 
+### What if the amounts keep moving?
+
+A checkout needs two cents. It has one cent in cash and none in credit. The customer can move the cent between accounts forever. **No sequence of transfers lets this order pay.** The [verifier](../../compiler/bin/model/caller-relations.mjs) finds `saved.cash + saved.credit < start.due` from a real idle move. Z3 checks that every supported caller preserves it, with no way out of this state and no new request or timer. Another order can still leave the state.
+
+The [payout control](caller-relations.test.mjs) reaches a similar situation after a timeout and a missing receipt. Editing tax shifts the original total between goods and tax. It can never reconcile the total with the order. Calculating goods from the order instead lets the next call request a lookup.
+
+The search proposes comparisons of two scalar fields and sums of two numbers against a third. It tries up to 96 conditions on 12 fields per move within the caller check budget. Each included field must matter. Leaving that field free with the others at their observed values must allow an exit in the model. Inspect `closed.relation` and run `z3` on `closed.proof.file`. A proof applies to any such **idle** checkpoint. Other states and callers in other versions have separate obligations.
+
+Run `node --test 04-bench/automatic/caller-relations.test.mjs` and `node 04-bench/automatic/caller-relations-matrix.mjs`. The [independent graph](caller-relations-matrix.mjs) used 16,464 SQLite transitions from 4,116 typed states. Six proofs covered 336 stuck starts. All six one-line edits defeated the proof, with escapes from the chosen starts taking seven to nine calls. The edited programs still had 100 other stuck starts. The search saw one move in each program. Silence gives no guarantee of progress.
+
 ### Which loops actually repeated?
 
 Run the [finite replay](recurrence.test.mjs) and [full check](recurrence-corpus.mjs) with Node 24, the built compiler, Z3 and TLC.

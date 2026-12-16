@@ -4,6 +4,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { classIncludes, classText, widenWait } from "./caller-classes.mjs";
+import { fields,movingWait,relates,relationLines,relations,relationTerm } from "./caller-relations.mjs";
 import { substitutions } from "./compare-probe.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
@@ -67,6 +68,7 @@ function questions({handlers,timer,snapshot},facts,check=holds) {
   let size = 0;
   for (const h of handlers) {
     const pre = and([h.domain,h.valid,...facts.map(f=>{
+      if (f.a) return relationTerm(f,h.vars,h.vars);
       requireThat(Object.hasOwn(h.vars,f.key),"Missing input field");
       return check(h.vars[f.key],f);
     })]);
@@ -80,8 +82,9 @@ function questions({handlers,timer,snapshot},facts,check=holds) {
         continue;
       }
       for (const s of r.sends) exits.push(and([step,s.when]));
-      for (const [i,f] of facts.entries()) if (!f.key.startsWith("start.")) {
-        changes[i].push(and([step,"(not "+check(r.updates[f.key],f)+")"]));
+      for (const [i,f] of facts.entries()) if (!f.key?.startsWith("start.")) {
+        const kept=f.a?relationTerm(f,r.updates,h.vars):check(r.updates[f.key],f);
+        changes[i].push(and([step,"(not "+kept+")"]));
       }
     }
   }
@@ -218,6 +221,7 @@ export function callerExits(p,work) {
         candidate = {before,paths:[]};
         row.still.set(key,candidate);
       }
+      if (!same(before.state,after.state)) candidate.move ??= {path,after:{state:after.state}};
       paths = candidate.paths;
     }
     if (paths.length<limits.histories) paths.push(path);
@@ -326,6 +330,39 @@ export function callerExits(p,work) {
           row.closed.wider = claim;
         } catch (e) { skips.add(e.message.slice(0,120)); }
       }
+      // A failed single-field proof can mean the data moves together.
+      // Only a replayed idle-to-idle caller move can start this search.
+      for (const [i,row] of result.rows.entries()) if (!row.closed) {
+        const disproved=new Set();
+        for (const {before,move} of tags.get(row.tag).still.values()) {
+          if (!move) continue;
+          try {
+            const model=checks(plan,fresh,before.state,until);
+            if (disproved.size && relations(plan,model,{before,after:move.after},disproved).next().done) continue;
+            const sample=await witness(row,[move.path],true);
+            if (!sample) continue;
+            const found=movingWait(plan,model,sample,disproved);
+            if (!found) continue;
+            const {script,...claim}=found;
+            const {relation,proof}=claim;
+            if (!relates(relation,sample.before) ||
+                !relates(relation,{state:sample.after.state,context:sample.before.context}) ||
+                (row.exit && relates(relation,row.exit.before))) {
+              result.status="disagreement";
+              result.disagreement={check:"caller wait relation",tag:row.tag,relation,sample,exit:row.exit,
+                reason:"A guarded SQLite run contradicted the caller wait relation in "+row.tag};
+              result.skipped=[...skips];
+              return result;
+            }
+            if (out) {
+              proof.file="caller-relation-"+i+".smt2";
+              writeFileSync(join(out,proof.file),script,{flag:"wx"});
+            }
+            row.closed={...claim,sample};
+            break;
+          } catch (e) { skips.add(e.message.slice(0,120)); }
+        }
+      }
     } catch (e) { result.status="unverified"; result.error=e.message.slice(0,180); }
     result.skipped = [...skips];
     return result;
@@ -338,9 +375,9 @@ function conditions(row) {
 }
 
 function another(row) {
-  const {facts}=row.closed;
+  const keys=row.closed.relation?fields(row.closed.relation):row.closed.facts.map(f=>f.key);
   const {before:{state,context:start},trace,after} = row.exit;
-  const other = facts.map(f=>f.key+" = "+JSON.stringify(observed({start,saved:state.value},f.key))).join(", ");
+  const other = keys.map(k=>k+" = "+JSON.stringify(observed({start,saved:state.value},k))).join(", ");
   const changed = other && other.length<=96 ? " with "+other : "";
   const effect = after.state.tag!==row.tag ? "entered "+after.state.tag :
     after.pending.length ? "queued "+after.pending[0] : "armed "+after.timers[0];
@@ -348,6 +385,7 @@ function another(row) {
 }
 
 export function callerWaitText(row,example=false) {
+  if (row.closed.relation) return relationLines(row).join(" ")+(example && row.exit?" "+another(row):"");
   const fixed = conditions(row);
   const detail = fixed && fixed.length<=96 ? " with "+fixed : "";
   const text = "SQLite reached idle state "+row.tag+detail+". From there, no sequence of caller inputs ("+
@@ -360,6 +398,7 @@ export function callerWaitLines(work) {
   const exits = work?.callerExits;
   const row = exits?.status==="sampled" && exits.rows.find(r=>r.closed);
   if (!row) return [];
+  if (row.closed.relation) return [...relationLines(row),...(row.exit?[another(row)]:[])];
   const fixed = conditions(row);
   const detail = fixed && fixed.length+row.tag.length<=38 ? " with "+fixed : " in one run";
   const lines = ["Idle in "+row.tag+detail+". No series of calls can leave this state, queue a request or set a timer."];
