@@ -2,6 +2,7 @@
 //! every commit, even when its input can never be delivered. An unknown
 //! guard admits both continuations and a missing term proves no equality.
 //! Nothing here consumes the TLA+ projection, TLC graph or owner claims.
+mod evaluations;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
     ast::*,
@@ -32,10 +33,7 @@ fn component(p: &Program, out: &mut Shape, key: &str, ty: &TypeRef, depth: u8) {
         return;
     }
     if super::kind(p, &ty.name).is_ok() {
-        let primitive = super::alias(p, &ty.name)
-            .map(|(base, _)| &base.name)
-            .unwrap_or(&ty.name);
-        out.insert(key.into(), primitive.clone());
+        out.insert(key.into(), ty.name.clone());
     } else if let Some(fields) = record(p, &ty.name) {
         for f in fields {
             component(p, out, &format!("{key}.{}", f.name), &f.ty, depth + 1);
@@ -60,6 +58,14 @@ fn shape(p: &Program, key: &str, payload: &VariantPayload) -> Shape {
 fn object<'a>(entries: impl Iterator<Item = (&'a String, &'a String)>) -> String {
     entries
         .map(|(k, v)| format!("{}:{}", string(k), string(v)))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+fn primitives(p: &Program, shape: &Shape) -> String {
+    shape
+        .iter()
+        .map(|(name, ty)| format!("{}:{}", string(name), string(evaluations::base(p, ty))))
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -97,6 +103,8 @@ struct Plan<'a> {
     rows: Vec<String>,
     gaps: std::collections::BTreeSet<String>,
     paths: usize,
+    sites: Vec<String>,
+    work: usize,
 }
 
 #[derive(Clone, Default)]
@@ -112,7 +120,7 @@ impl Plan<'_> {
         let mut domains = vec![];
         for (name, ty) in shape {
             let v = self.q.variable(super::kind(self.p, ty)?, name);
-            domains.push(self.q.domain(self.p, ty, &v)?);
+            domains.push(self.q.domain(self.p, evaluations::base(self.p, ty), &v)?);
             env.insert(name.clone(), v);
         }
         Ok((env, domains))
@@ -165,6 +173,7 @@ impl Plan<'_> {
     // bindings after the scope. An unconstrained bit admits either arm.
     fn steps(&mut self, route: &mut Route, steps: &[Step], guard: &str) -> Check<()> {
         for step in steps {
+            self.evaluate_step(route, step, guard);
             match step {
                 Step::Let { name, value, .. } => {
                     let new = self.value(name, &route.env, value);
@@ -236,8 +245,10 @@ impl Plan<'_> {
                 payload,
                 entered,
                 line,
+                timer,
                 ..
             } => {
+                self.evaluate_target(&r, target, payload, *timer);
                 self.paths += 1;
                 ensure(self.paths <= 1024, "Too many source paths")?;
                 let updates = match payload {
@@ -258,6 +269,7 @@ impl Plan<'_> {
                 ));
             }
             Exit::Branch { cond, yes, no } => {
+                self.evaluate_condition(&r, cond);
                 let mut a = r.clone();
                 if let Some(v) = self.scalar(&r.env, cond).filter(|v| v.kind == Kind::Boolean) {
                     // A successful decision used this Boolean. Do not
@@ -272,6 +284,7 @@ impl Plan<'_> {
                 self.walk(routes, r, no)?;
             }
             Exit::Case { arms, scrutinee, .. } => {
+                self.evaluate_condition(&r, scrutinee);
                 self.gaps
                     .insert(format!("Any match arm at L{}", scrutinee.line()));
                 for arm in arms {
@@ -332,11 +345,13 @@ impl Plan<'_> {
             route.env.extend(copy(&env, source, binding));
         }
         let mut routes = vec![];
+        self.sites.clear();
+        let valid = self.validated(&inputs, &env);
         self.walk(&mut routes, route, d)?;
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"shape":{{{}}},"vars":{{{}}},"routes":[{}]}}"#,
-            string(&and(&domain)), object(inputs.iter()), terms(&env), routes.join(",")
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}]}}"#,
+            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), terms(&env), routes.join(","), self.sites.join(",")
         ));
         Ok(())
     }
@@ -370,6 +385,8 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         rows: vec![],
         gaps: Default::default(),
         paths: 0,
+        sites: vec![],
+        work: 0,
     };
     let mut saved = BTreeMap::new();
     let mut states = vec![];
@@ -379,7 +396,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
             r#"{{"tag":{},"terminal":{},"shape":{{{}}}}}"#,
             string(&s.tag),
             s.is_terminal,
-            object(fields.iter())
+            primitives(p, &fields)
         ));
         saved.insert(&s.tag, fields);
     }
@@ -413,7 +430,7 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         ),
         string(&source),
         string(&plan.q.lines),
-        object(context.iter()),
+        primitives(p, &context),
         states.join(","),
         plan.rows.join(","),
         numbers,

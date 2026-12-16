@@ -279,6 +279,14 @@ This argument allows more inputs than the real program can accept. It neither gu
 
 The [corpus comparison](bounds/README.md) starts each proof without the graph. Of 25 finite graph maxima, 24 matched a direct upper bound and one matched with single delivery of the relevant reply. The 26 remaining graph loops had no finite source bound here. A loop in an approximate model can be spurious. On the same 22 programs the [independent evaluator](../../compiler/bin/model/invariant-samples.mjs) compared 299,657 facts across 89,093 generated decisions, including 3,965 immediate deferred replays. It found no contradiction. The compiler, scalar translation and solver remain trusted. Recovery, migrations, provider behavior and external commits need separate evidence.
 
+### Can this expression fail?
+
+In the same directory, replay `z3 "$out/attempts/current/evaluations.smt2"`. Expect `unsat` and check the preceding `induction.smt2` as well. Run `node --test 04-bench/automatic/evaluations.test.mjs` to try reversing the order of checks, breaking a guard and corrupting a certificate.
+
+`n == 0 || 17 / n == 1` can safely evaluate the division. The second operand only runs with a nonzero divisor. Put the division first and that argument disappears. The [compiler](../../compiler/src/refine/scalar/induction/evaluations.rs) emits a question at the expression itself. The [proof](../../compiler/bin/model/evaluations.mjs) uses previously established state facts, validated scalar inputs and earlier branches. A later choice or a successful return cannot justify an earlier calculation. Each integer intermediate must fit the runtime's exact range. A timeout must also lie between 1 and 2,147,483,647 ms.
+
+The 22 stripped programs gave 244 selected checks. The same line can occur under different events or branches. Z3 proved 212 safe, with another 14 conditional on clock headroom. For example, a 3-second timer can overflow at an otherwise valid timestamp. Three scheduler checks about adding one to a retry count stayed open. Fifteen were unsupported. No check was excluded as unreachable. These are counts of reported questions. They cannot measure all the places where a program might fail. In particular, individual record checks, string operations, imported helpers, views, upgrades and owner rules can lie outside the translation. An unresolved query alone shows no failing execution.
+
 ### Which conditions must hold at this point?
 
 ```sh

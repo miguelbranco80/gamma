@@ -7,6 +7,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hash, requireThat } from "./load.mjs";
 import { and, or, numeric, holds, compact, invariant } from "./induction-logic.mjs";
+import { evaluations } from "./evaluations.mjs";
 import { prerequisites, obligations } from "./prerequisites.mjs";
 
 const caps = { paths: 1024, states: 96, methods: 12, facts: 8000, rounds: 128, checks: 40000, bytes: 16 << 20 };
@@ -231,7 +232,10 @@ export function induct(plan, out) {
     const item = requests.find(r => r.operation === operation);
     if (n !== null && (item.upperBound === null || n < item.upperBound)) item.withSingleReply = { trigger, upperBound: n };
   }
-  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, gaps: plan.gaps,
+  const checks = { checks: 0 };
+  const evaluation = evaluations(plan, model, solver(checks), s => invoke("z3", ["-in","-smt2","-T:8"], s), out, proof.digest);
+  stats.evaluationChecks = checks.checks;
+  return { status: "proved", digest: plan.digest, proof, stats, requests, states: all, prerequisites: model.rules, evaluation, gaps: plan.gaps,
     scope: "All successful decisions from fresh starts on validated values and safe clocks, including replay. Counts refer to new requests queued by the program.",
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",

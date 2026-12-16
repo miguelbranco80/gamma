@@ -27,6 +27,12 @@ Consider a record with a saved count and two states, Ready and Waiting. One conj
 
 [Rondon, Kawaguchi and Jhala, *Liquid Types*](https://patrickrondon.com/research/papers/liquid-types-pldi08.pdf) infer refinements using a finite vocabulary of logical qualifiers. Their examples show how path conditions and value bindings contribute information. A vocabulary containing bounds on individual fields can miss the fact that two fields grow together. A qualifier comparing them may express that relation concisely. Failure with one vocabulary can be a limitation of the inference. The authors' measurements concern their OCaml benchmarks and qualifier sets.
 
+## Can a calculation actually fail?
+
+[The Astrée static analyzer](https://www.astree.ens.fr/) checks for categories of runtime errors in a restricted class of C programs. It approximates the values a program can have at a point. Proving that a divisor is outside zero on every path that evaluates it is enough to rule out division by zero there. When the approximation contains zero, an alarm can still be false. A statement about normal returns would leave a different hole. A computation that never returns normally could satisfy it.
+
+[Kicillof, Grieskamp, Tillmann and Braberman](https://www.microsoft.com/en-us/research/wp-content/uploads/2007/01/p1-kicillof.pdf) combine model-guided sequences with symbolic reasoning about concrete inputs. [Tillmann and de Halleux's Pex](https://www.microsoft.com/en-us/research/publication/pex-white-box-test-generation-for-net/) uses a program's observed path to guide the search for another test. A concrete failing run can settle a question that an approximation left open. A collection of passing tests generally leaves untried inputs.
+
 ## A previous program supplies a reference
 
 [SymDiff](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/paper-44.pdf) compares programs through Boogie. Its procedure matching controls which parameters and globals correspond. Its partial equivalence question asks whether terminating runs from equal inputs agree on their outputs. A hanging candidate needs a separate progress argument. A pair that agrees on the wrong result satisfies equality.

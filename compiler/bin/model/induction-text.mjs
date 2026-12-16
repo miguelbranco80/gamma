@@ -98,9 +98,28 @@ function messages(r) {
   return lines;
 }
 
+function printSafety(e, log) {
+  if (!e) return;
+  if (e.status !== "analyzed") { log("  Expression checks unavailable.", e.error); return; }
+  const { total, proved, excluded, clockMargin, open, unsupported } = e.counts;
+  if (!total) return;
+  const details = [proved + " proved safe"];
+  if (clockMargin) {
+    const ms = Math.max(...e.sites.map(s => s.marginMs ?? 0));
+    details.push(clockMargin + " need a clock margin of up to " + ms + " ms");
+  }
+  if (excluded) details.push(excluded + " unreachable");
+  if (open) details.push(open + " unresolved");
+  if (unsupported) details.push(unsupported + " unsupported");
+  log("  Selected calculations and value checks · " + details.join(", ") + ".");
+  const unresolved = new Set(e.sites.filter(s => s.status === "open").map(s => "L" + s.line + " " + s.label));
+  if (open) log("    Safety unresolved at " + list([...unresolved].slice(0, 3)) + ". The proof alone shows no failing input.");
+}
+
 export function printInduction(r, log = console.log) {
   if (!r) return;
   if (r.status !== "proved") { log("  Source induction unavailable.", r.error ?? ""); return; }
+  printSafety(r.evaluation, log);
   const lines = messages(r), rules = selected(r);
   if (!lines.length && !rules.length) return;
   log("  Proved on successful steps from a fresh start, using Z3");
