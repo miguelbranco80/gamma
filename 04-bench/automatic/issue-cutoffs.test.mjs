@@ -253,3 +253,14 @@ test("a later handoff needs the original payload, attempt and persisted lease",a
     else assert.equal(after.lease_until_ms,actual[0].atMs+30001);
   }
 });
+
+test("a fresh dispatch window can hide an eligibility change at the saved instant",async t => {
+  const a = await check(t,reset), b = await check(t,reset.replace("now >= end","now > end"));
+  assert.deepEqual(a.relations[0].possible,["before"]);
+  assert.deepEqual(b.relations[0].possible,["before"]);
+  const changes = cutoffChanges(a.r,b.r);
+  assert.deepEqual(changes.map(c => [c.left,c.right,c.basis]),[["now","saved.closes_at","SQLite"]]);
+  assert.match(changes[0].text,/queued at saved.closes_at/);
+  assert.deepEqual(await print(a.machine,2100,2100),[undefined,[],0,"Closed"]);
+  assert.deepEqual(await print(b.machine,2100,2100),[4100,[[2100,4100]],0,"Sent"]);
+});

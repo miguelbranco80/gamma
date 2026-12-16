@@ -3,7 +3,8 @@ const label = k => k === "safe_until" ? "its cutoff" : k === "saved" ? "the save
 const exact = f => f.status === "proved" && f.possible.length === 1 ? f.possible[0] : undefined;
 
 function phrase(f,zone,example) {
-  const delta = example && zone !== "at" ? Math.abs(example.leftMs-example.rightMs) + " ms " : "";
+  const distance = example && BigInt(example.leftMs)-BigInt(example.rightMs);
+  const delta = distance ? (distance < 0n ? -distance : distance) + " ms " : "";
   if (f.left === "safe_until" && zone === "at") return "safe_until equals " + label(f.right);
   const p = example?.pump;
   const observed = p?.status === "adapter" && p.field === f.right ? " · test adapter called at " + label(f.right) :
@@ -30,14 +31,16 @@ export function printIssueCutoffs(report) {
   const rows = report.sends.toSorted((a,b) => Number(risk(b))-Number(risk(a)));
   for (const row of rows.slice(0,4)) {
     const [fresh,...dates] = row.relations;
-    const facts = [describe(fresh)];
+    const facts = [describe(fresh)], admission = [];
     for (const f of dates) if (f.left === "safe_until") {
       if (facts.length >= 3) { facts.push("more in --json"); break; }
       const issue = dates.find(g => g.left === "now" && g.right === f.right);
       if (exact(f) !== "at" && exact(issue)) facts.push(describe(issue));
+      else if (exact(f) !== "at" && (issue.examples.at || issue.examples.after)) admission.push(describe(issue));
       facts.push(describe(f));
     }
     console.log("   ",subject(row),"·",facts.join(" · "));
+    for (const example of admission) console.log("      Decision time ·",example);
   }
   if (rows.length > 4) console.log("   ",rows.length-4,"more in --json");
 }
@@ -45,11 +48,16 @@ export function printIssueCutoffs(report) {
 export function cutoffChanges(old,next) {
   if (old?.status !== "analyzed" || next?.status !== "analyzed") return [];
   const changes = [];
+  const tied = (r,date) => r.relations.some(f =>
+    f.left === "safe_until" && f.right === date && exact(f) === "at");
   for (const row of old.sends) {
     const current = next.sends.find(r => r.operation === row.operation && r.state === row.state && r.event === row.event);
     if (!current) continue;
     for (const f of row.relations) {
-      if (!exact(f) || (f.left === "now" && f.right !== "safe_until")) continue;
+      if (!exact(f)) continue;
+      // An unchanged relative window can hide a changed eligibility
+      // guard. Omit this check only when it duplicates the cutoff check.
+      if (f.left === "now" && tied(row,f.right) && tied(current,f.right)) continue;
       const now = current.relations.find(g => g.left === f.left && g.right === f.right);
       if (!now || !now.possible.some(z => z !== exact(f))) continue;
       const zone = Object.keys(now.examples).find(z => z !== exact(f));
