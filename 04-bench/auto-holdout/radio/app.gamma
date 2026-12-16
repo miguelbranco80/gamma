@@ -1,0 +1,129 @@
+module Radio
+version 1
+
+type BreakLength = Nat where self >= 15 && self <= 300
+type TrackLength = Nat where self >= 1 && self <= 900
+type Cut {
+  track: String, seconds: TrackLength, licence: String, clean: Bool, can_fade: Bool
+}
+type Cue {
+  station: String, slot: String, track: String, seconds: Nat, fade: Bool
+}
+type Panel { prompt: String, track: String }
+
+fn available(window: BreakLength) -> Nat { window - 5 }
+
+fn fits(cut: Cut, station: String, daytime: Bool, window: BreakLength) -> Bool {
+  let room = available(window)
+  let licensed = cut.licence == station || cut.licence == "*"
+  let acceptable = !daytime || cut.clean
+  let ending = cut.seconds <= room || (cut.can_fade && cut.seconds <= room + 7)
+  licensed && acceptable && ending && cut.seconds + 3 >= room
+}
+
+// An early fade costs twice as much as a second of silence.
+fn cost(cut: Cut, window: BreakLength) -> Nat {
+  let room = available(window)
+  if cut.seconds > room { (cut.seconds - room) * 2 }
+  else { room - cut.seconds }
+}
+
+fn make_cue(cut: Cut, station: String, slot: String, window: BreakLength) -> Cue {
+  let room = available(window)
+  let trim = cut.seconds > room
+  let seconds = if trim { room } else { cut.seconds }
+  Cue { station: station, slot: slot, track: cut.track, seconds: seconds, fade: trim }
+}
+
+event {
+  Offer { cut: Cut }
+  Take
+  Skip
+}
+
+external Playout {
+  send queue(cue: Cue, timeout: Duration, safe_until: Instant) -> Booked(Cue) | Busy | TimedOut | UncertainCrash | Expired
+  send readonly lookup(station: String, slot: String, timeout: Duration) -> Found(Cue) | Missing | TimedOut
+}
+
+states v1 {
+  Selecting(Option<Cut>)
+  Sending(Cue)
+  Checking(Cue)
+  terminal Scheduled(Cue)
+  terminal Skipped
+  terminal TooLate
+  terminal Occupied
+  terminal Investigate
+}
+
+machine Radio(station: String, slot: String, window: BreakLength, daytime: Bool, air_time: Instant) uses Playout {
+  init() => { enter Selecting(None) }
+
+  state Selecting(best) {
+    on Offer(input) => {
+      let next = input.cut
+      if fits(next, station, daytime, window) {
+        match best {
+          None => { stay Selecting(Some(next)) }
+          Some(old) => {
+            if cost(next, window) < cost(old, window) { stay Selecting(Some(next)) }
+            else { stay Selecting(best) }
+          }
+        }
+      } else { stay Selecting(best) }
+    }
+    on Skip => { enter Skipped }
+    on Take => {
+      match best {
+        None => { stay Selecting(best) }
+        Some(cut) => {
+          let cue = make_cue(cut, station, slot, window)
+          send Playout.queue(cue, timeout: 3s, safe_until: air_time)
+          enter Sending(cue)
+        }
+      }
+    }
+  }
+
+  state Sending(expected) {
+    ignore Offer
+    ignore Take
+    ignore Skip
+    on Playout.queue::Booked(receipt) => {
+      if receipt == expected { enter Scheduled(expected) }
+      else { enter Investigate }
+    }
+    on Playout.queue::Busy => { enter Occupied }
+    on Playout.queue::Expired => { enter TooLate }
+    on Playout.queue::{TimedOut | UncertainCrash} => {
+      send Playout.lookup(station, slot, timeout: 2s)
+      enter Checking(expected)
+    }
+  }
+
+  state Checking(expected) {
+    ignore Offer
+    ignore Take
+    ignore Skip
+    on Playout.lookup::Found(actual) => {
+      if actual == expected { enter Scheduled(expected) }
+      else { enter Investigate }
+    }
+    on Playout.lookup::{Missing | TimedOut} => { enter Investigate }
+  }
+}
+
+view v1 -> Panel {
+  Selecting(best) => match best {
+    None => Panel { prompt: "Offer a track", track: "" }
+    Some(cut) => Panel { prompt: "Ready to cue", track: cut.track }
+  }
+  Sending(cue) => Panel { prompt: "Sending", track: cue.track }
+  Checking(cue) => Panel { prompt: "Checking playout", track: cue.track }
+  Scheduled(cue) => Panel { prompt: "Queued", track: cue.track }
+  Skipped => Panel { prompt: "Skipped", track: "" }
+  TooLate => Panel { prompt: "Break closed", track: "" }
+  Occupied => Panel { prompt: "Slot in use", track: "" }
+  Investigate => Panel { prompt: "Check the console", track: "" }
+}

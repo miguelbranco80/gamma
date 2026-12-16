@@ -4,6 +4,8 @@ If a program says “all clear” while the library still has a loan on file, ca
 
 The [frozen corpus](freeze.json) was built and run against `5a59ac6` before evaluating the new commands. There are 40 distinct source programs across six applications. Three applications are new and three come from [the first-use exercise](../exp6-first-use/README.md). This is a deliberately selected challenge set. It cannot estimate the rate of errors in typical applications.
 
+[The community radio desk](radio/README.md) is an independent 17-program test of selection, scoring, public feedback, upgrades and a playout console. It records one-file, restart and release comparisons separately.
+
 ## Reproduce
 
 Run from the repository root with Node 24, Rust and npm. The original replay used Node 24.3.0.

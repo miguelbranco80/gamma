@@ -1,0 +1,55 @@
+# A community radio break
+
+A producer offers tracks to fill a live radio break. The desk shows the best eligible track, freezes the selection on Take, and tries to put one cue into the station's playout console. The listener hears the station ID in the last five seconds. “Queued” refers only to the cue on the console. Whether the broadcast actually aired remains outside this workflow.
+
+## Owner expectations
+
+- Use a 15–300 second break and a 1–900 second cut. A track needs a licence for this station or a wildcard. Only clean cuts can air during daytime.
+- Reserve five seconds for the ID. Allow up to three seconds of silence, or trim at most seven seconds if fading is permitted. Score each second of silence as one point and each trimmed second as two. Keep the lowest score and let the earlier offer win ties.
+- Take with no selection leaves the desk open. Skip ends selection. Later producer actions cannot change an accepted Take. The worker may start a write only strictly before airtime. A write already started can finish later.
+- The console accepts one cue per station and slot. A positive receipt must match the complete cue. A busy slot stays untouched. After an uncertain write, look up that slot once. Show “Check the console” on conflicting or inconclusive evidence. A missing cue may still arrive, so the worker must never send another write.
+
+We assume trusted track metadata, stable unique track codes, an accurate monotonic worker clock, one active worker, and a console that commits a cue atomically and keeps it unchanged. The worker cannot detect a recipient that returns the requested receipt while storing different data.
+
+## Reproduce from the checkout root
+
+Use Node 24 (tested on 24.22.1), npm, and Rust. Run `npm ci` and `npm run build:compiler` first on a fresh checkout.
+
+```sh
+lab=04-bench/auto-holdout/radio
+work="$(mktemp -d)"
+node "$lab/prepare.mjs" "$work/sealed"
+node "$lab/exercise.mjs" "$work/sealed"
+```
+
+Use a fresh output directory or an identical previous bundle. For a blind assessment, share only `sealed/`. It contains 17 sources named by the SHA-256 of their bytes and `baseline.txt`. Keep this folder, the [answer key](mapping.tsv), and the exercise output private until the assessment is frozen. To test without exporting files, run `node "$lab/exercise.mjs"` directly.
+
+## What the run checks
+
+Both scripts use only `gamma check` and `gamma build` from the CLI. The exercise checks the supplied bundle against the local cases, compiles it, then drives the public generated client and view. Each run gets a private file-backed worker and a separate SQLite console. A new read-only connection observes the committed playlist. Expected tracks, durations, status messages and external calls come from hand-written examples.
+
+The 21 schedules include duplicate input, cutoff equality, a delayed commit after a missing lookup, a conflicting cue and a wrong receipt. Three schedules reopen baseline work under the candidate at selection, after a dropped acknowledgement, or during readback. The dropped acknowledgement throws after SQLite commits, then closes and reopens the client. Timeout replies are injected. These tests make no claim about process termination or live transport timing.
+
+Each of eight seeded mistakes and three deliberate editorial changes must differ on its named schedule in the stated way. Five rewrites must match every example. The final run alters only the host's stored duration while preserving its acknowledgement. The panel stays unchanged and the independent reader detects the extra second. Expect 358 runs, including this control. Matching these runs provides evidence only for the listed schedules.
+
+## First run on unseen code
+
+The author had access to documentation, `check` and `build`. Only the hashes, Gamma sources and baseline hash went to the initial review. The [recorded verdicts](first.json) are from `0fbda9f`. Another run with the same compiler and the driver below reproduced every verdict. To reproduce that version set `GAMMA_BIN` to the absolute path of its built `compiler/bin/gamma`. Use Node 24, Rust, [TLC](../../../scripts/README.md) and Z3. Run the setup above first, then use the same shell.
+
+```sh
+node "$lab/review.mjs" single "$work"
+node "$lab/review.mjs" recover "$work"
+node "$lab/review.mjs" pair "$work"
+node "$lab/review.mjs" score "$work" > "$work/scores.json"
+```
+
+| Source group | On its own | With process loss | With previous version |
+| --- | --- | --- | --- |
+| Baseline | 1 analyzed | 1 analyzed | — |
+| Eight errors | 7 analyzed, 1 failed | Same | 6 changed, 1 incompatible, 1 failed |
+| Five equivalent edits | 5 analyzed | Same | 2 preserved, 3 unverified |
+| Three intentional changes | 3 analyzed | Same | 1 changed, 2 unverified |
+
+The only single-file failure was a real arithmetic exception on a rare legal input. The owner called that edit wrong for a different reason. Adding a second to the dispatch cutoff lets a cue go out too late. The agreement between the two verdicts does not mean Gamma inferred the intended cutoff. A comparison also found a different track after an edit to tie breaking. Changing what daytime radio permits was deliberate in another version. The verifier sees observable changes in both.
+
+We examined the five unresolved pairs after recording the first run. Subsequent results on this application measure improvements on known cases.
