@@ -29,3 +29,13 @@ GAMMA_CORPUS="$scratch/base" node 04-bench/automatic/bare.mjs \
 ```
 
 `$scratch/bare/baseline.json` contains the stripped source hashes and individual diagnostics. The list is fixed for this experiment. The text transformation is specific to these examples and checks for unremoved contract blocks and lost public views.
+
+## Independent cases
+
+A second author prepared six applications with 40 inputs and 134 executed schedules, five with changes in the adapter. Of 38 runnable sources, 17 are controls or intentional changes and 21 have an independently observed failure. Two more cases exercise the type checker. These counts and hashes were frozen before evaluating new checks. The implementation authors have not inspected these examples at the time of this entry.
+
+- Corpus SHA-256 `c727ed0cb84b6d0d8fb1b3778d61bdb393b3738de983a28989e1fc83c5c5004f`
+- Oracle SHA-256 `bda54d20a8810bd3def65e6761915aa6b65fef76e3f5ba0b2bab5c8d86a20c15`
+- Execution traces SHA-256 `b0d1b23a0f9e6b2fe515a238410fb9e431a42577e8ffce108ce4f441ba42f730`
+
+Record the first attempted diagnosis by the compiler alone, later comparisons with an earlier version and the independent observations separately. A suggestion to inspect a reachable state counts as evidence only if the path explains the specific failure. Flagging every edit would catch both intentional changes too.

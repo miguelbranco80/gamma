@@ -37,6 +37,14 @@ enum Ty {
 // Paths refer to resolved types, even for aliases and computed pattern inputs.
 type Obligations = BTreeMap<String, Ty>;
 
+// One accepted reply authorizes at most one release on a path. A transition
+// forks this evidence. A borrowing statement rejoins both paths below it.
+#[derive(Clone, Copy, Default)]
+struct Release<'a> {
+    ty: Option<&'a str>,
+    used: Option<usize>,
+}
+
 impl Ty {
     // None and the absent side of Ok/Err carry Any until a sibling arm supplies the type.
     fn fill_unknowns(&mut self, other: &Ty) {
@@ -1148,7 +1156,7 @@ impl<'a> Checker<'a> {
                 init_live.insert(p.name.clone(), self.resolve_type_ref(&p.ty));
             }
         }
-        self.check_block(&machine.init.body, None, None, None, None, init_env, init_live, Obligations::new());
+        self.check_block(&machine.init.body, None, None, None, Release::default(), init_env, init_live, Obligations::new());
 
         // 2. Build known event universe + state-scoped inflight sends
         let mut global_events: BTreeSet<String> = BTreeSet::new();
@@ -1291,7 +1299,7 @@ impl<'a> Checker<'a> {
                     Some(&sb.state_tag),
                     sb.binding.as_deref(),
                     state_fields.as_deref(),
-                    allowed_close_type.as_deref(),
+                    Release { ty: allowed_close_type.as_deref(), used: None },
                     env,
                     live,
                     Obligations::new(),
@@ -1306,7 +1314,7 @@ impl<'a> Checker<'a> {
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
-        allowed_close_type: Option<&str>,
+        mut release: Release<'_>,
         mut env: BTreeMap<String, Ty>,
         mut live: Obligations,
         mut consumed: Obligations,
@@ -1319,7 +1327,7 @@ impl<'a> Checker<'a> {
                 &uses,
                 state_binding,
                 state_fields,
-                allowed_close_type,
+                &mut release,
                 &mut env,
                 &mut live,
                 &mut consumed,
@@ -1327,7 +1335,7 @@ impl<'a> Checker<'a> {
             );
         }
 
-        self.check_transition(&block.tail, enclosing_state, state_binding, state_fields, allowed_close_type, &env, live, consumed);
+        self.check_transition(&block.tail, enclosing_state, state_binding, state_fields, release, &env, live, consumed);
     }
 
     fn is_ty_linear(&self, ty: &Ty) -> bool {
@@ -1397,7 +1405,7 @@ impl<'a> Checker<'a> {
         uses: &[String],
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
-        allowed_close_type: Option<&str>,
+        release: &mut Release<'_>,
         env: &mut BTreeMap<String, Ty>,
         live: &mut Obligations,
         consumed: &mut Obligations,
@@ -1536,7 +1544,10 @@ impl<'a> Checker<'a> {
                     .as_ref()
                     .and_then(|p| live.get(p).or_else(|| consumed.get(p)).cloned());
 
-                match (allowed_close_type, &target_tr) {
+                match (release.ty, &target_tr) {
+                    (Some(_), None) => {
+                        self.err("E0204", *line, "`close` requires a live linear binding", None);
+                    }
                     (None, _) => {
                         let expected = target_tr.as_ref().map(Ty::display).unwrap_or_else(|| "LinearType".into());
                         self.err(
@@ -1563,7 +1574,17 @@ impl<'a> Checker<'a> {
                             Some(format!("only a reply declaring `closes {}` may close `{}`", actual.display(), path.as_deref().unwrap_or("<expr>"))),
                         );
                     }
-                    _ => {}
+                    (Some(_), Some(_)) => {
+                        if let Some(previous) = release.used {
+                            self.err(
+                                "E0210", *line,
+                                format!("this reply already authorized a `close` on line {previous}"),
+                                Some("keep the other handle until its own reply arrives".into()),
+                            );
+                        } else {
+                            release.used = Some(*line);
+                        }
+                    }
                 }
 
                 if let Some(p) = path {
@@ -1597,6 +1618,7 @@ impl<'a> Checker<'a> {
                 // Check `then_stmts`
                 let mut then_env = env.clone();
                 let mut then_protected = base_protected.clone();
+                let mut then_release = *release;
                 let mut then_live = live.clone();
                 let mut then_consumed = consumed.clone();
                 if let Some(b) = binding {
@@ -1612,7 +1634,7 @@ impl<'a> Checker<'a> {
                         uses,
                         state_binding,
                         state_fields,
-                        allowed_close_type,
+                        &mut then_release,
                         &mut then_env,
                         &mut then_live,
                         &mut then_consumed,
@@ -1636,7 +1658,7 @@ impl<'a> Checker<'a> {
                             uses,
                             state_binding,
                             state_fields,
-                            allowed_close_type,
+                            release,
                             &mut else_env,
                             &mut else_live,
                             &mut else_consumed,
@@ -1649,6 +1671,8 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
+                // A later statement can follow either branch.
+                release.used = release.used.or(then_release.used);
             }
         }
     }
@@ -1691,7 +1715,7 @@ impl<'a> Checker<'a> {
         enclosing_state: Option<&str>,
         state_binding: Option<&str>,
         state_fields: Option<&[FieldDecl]>,
-        allowed_close_type: Option<&str>,
+        release: Release<'_>,
         env: &BTreeMap<String, Ty>,
         mut live: Obligations,
         mut consumed: Obligations,
@@ -1760,8 +1784,8 @@ impl<'a> Checker<'a> {
                 if !types_compatible(&Ty::Bool, &cty) {
                     self.err("E0110", cond.line(), format!("`if` condition must have type `Bool`, found `{}`", cty.display()), None);
                 }
-                self.check_block(then_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live.clone(), consumed.clone());
-                self.check_block(else_block, enclosing_state, state_binding, state_fields, allowed_close_type, env.clone(), live, consumed);
+                self.check_block(then_block, enclosing_state, state_binding, state_fields, release, env.clone(), live.clone(), consumed.clone());
+                self.check_block(else_block, enclosing_state, state_binding, state_fields, release, env.clone(), live, consumed);
             }
             Transition::Match { scrutinee, arms, line } => {
                 let scrut_path = expr_path(scrutinee);
@@ -1787,7 +1811,7 @@ impl<'a> Checker<'a> {
                         enclosing_state,
                         state_binding,
                         state_fields,
-                        allowed_close_type,
+                        release,
                         arm_env,
                         arm_live,
                         arm_consumed,

@@ -205,3 +205,53 @@ fn expressions_cannot_disguise_a_drop_as_a_read() {
         None,
     );
 }
+
+#[test]
+fn a_reply_can_release_one_handle_on_each_path() {
+    let pair = |body: &str| {
+        format!(r#"
+          external Jobs {{
+            send drain(id: String, timeout: Duration)
+              -> Drained closes Handle | TimedOut | UncertainCrash
+          }}
+          event {{}}
+          states v1 {{
+            Draining {{ first: Handle, second: Handle }}
+            Last(Handle)
+            terminal Done
+          }}
+          machine Two(a: String, b: String) uses Jobs {{
+            init() => {{
+              send Jobs.drain(a, timeout: 1s)
+              enter Draining {{ first: Handle {{ id: a }}, second: Handle {{ id: b }} }}
+            }}
+            state Draining(s) {{
+              ignore Jobs.drain::TimedOut
+              ignore Jobs.drain::UncertainCrash
+              on Jobs.drain::Drained => {{ {body} }}
+            }}
+            state Last(h) {{
+              ignore Jobs.drain::TimedOut
+              ignore Jobs.drain::UncertainCrash
+              on Jobs.drain::Drained => {{ close h enter Done }}
+            }}
+          }}"#)
+    };
+    for body in [
+        "close s.first close s.second enter Done",
+        "let h = s.first close h if true { close s.second enter Done } else { enter Last(s.second) }",
+        "close s.second match Some(a) { Some(x) => { close s.first enter Done } None => enter Last(s.first) }",
+        "if let Some(x) = Some(a) { let h = Handle { id: x } close h } close s.first enter Last(s.second)",
+        "if let None = Some(a) { } else { let h = Handle { id: b } close h } close s.first enter Last(s.second)",
+    ] {
+        check(&pair(body), Some("E0210"));
+    }
+    check(&pair("close a stay Draining(s)"), Some("E0204"));
+    check(&pair("close s.first.id stay Draining(s)"), Some("E0204"));
+    check(&pair("close missing stay Draining(s)"), Some("E0204"));
+    check(&pair("close s.first close s.first enter Last(s.second)"), Some("E0205"));
+    check(&pair("if a == b { close s.first enter Last(s.second) } else { let x = s.first close x enter Last(s.second) }"), None);
+    check(&pair("match Some(a) { Some(x) => { close s.first enter Last(s.second) } None => { close s.first enter Last(s.second) } }"), None);
+    // Ignoring the evidence is safe if both obligations are preserved.
+    check(&pair("stay Draining(s)"), None);
+}
