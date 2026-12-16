@@ -119,7 +119,20 @@ export function regressions(previous, current) {
     // There may be several comparisons on a single timer.
     for (const a of before.timing.guards) {
       if (!now.timing.guards.some(b => same({ ...b, line: 0 }, { ...a, line: 0 }))) {
-        mark("timer-test", a.timer, "Earlier clock comparison or timer offset no longer established", { basis: "model", from: a });
+        const matches = b => b.timer === a.timer && b.state === a.state && b.field === a.field;
+        const after = now.timing.guards.filter(matches);
+        if (after.length !== 1 || before.timing.guards.filter(matches).length !== 1) {
+          mark("timer-test", a.timer, "Earlier clock comparison or timer offset no longer established", { basis: "model", from: a });
+          continue;
+        }
+        const [b] = after;
+        const change = [];
+        if (a.comparison !== b.comparison) change.push("Clock test changed from " + a.comparison + " to " + b.comparison);
+        if (a.afterMs !== b.afterMs) change.push("timer changed from " + a.afterMs + "ms to " + b.afterMs + "ms");
+        if (a.entryOffsetMs != null && b.entryOffsetMs != null && a.entryOffsetMs !== b.entryOffsetMs)
+          change.push("deadline changed from entry + " + a.entryOffsetMs + "ms to entry + " + b.entryOffsetMs + "ms");
+        mark("timer-test", a.timer, change.join(", ") || "Earlier clock comparison no longer established",
+          { basis: "model", from: a, to: b, lines: [b.line] });
       }
     }
     if (before.omittedContractItems > now.omittedContractItems) {

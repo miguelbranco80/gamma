@@ -1,9 +1,13 @@
+import { recoverySummary } from "./recovery-text.mjs";
 import { printDeadlock } from "./deadlock-replay.mjs";
 import { originLabel } from "./connections.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 
 const list = names => names.join(", ");
-const value = x => JSON.stringify(x)?.slice(0, 120) ?? "absent";
+const value = x => {
+  const text = JSON.stringify(x) ?? "absent";
+  return text.length > 125 ? text.slice(0, 124) + "…" : text;
+};
 const bound = n => n === null ? "no finite limit established" : "≤" + n;
 function duration(ms) {
   if (!ms) return "0ms";
@@ -98,13 +102,19 @@ function describe(current, connections, replies) {
     if (t.postponedForever) console.log(" ", t.event, "can be postponed forever.");
     if (t.consumedInPlace) console.log(" ", t.event, "can fire without rearming in", t.state);
   }
+  const alarms = current.projection?.timerDeclarations ?? [];
+  for (const alarm of alarms.slice(0, 4)) {
+    console.log(" ", alarm.state, "schedules", alarm.event, "after", duration(alarm.afterMs), "at L" + alarm.line);
+  }
   for (const w of a.timing.windows) {
     const limit = w.status === "fixed" ? "first issue + " + duration(w.firstOffsetMs) : w.status;
     console.log(" ", w.operation, "cutoff", limit + (w.gap ? " at L" + w.gap.line + " " + w.gap.reason : ""));
   }
   for (const r of a.timing.guards) {
-    if (r.entryOffsetMs !== null && r.entryOffsetMs !== r.afterMs) {
-      console.log(" ", r.timer, "fires after", duration(r.afterMs) + ", L" + r.line, "compares with entry +", duration(r.entryOffsetMs));
+    if (r.entryOffsetMs !== null) {
+      console.log(" ", r.timer, "is due after", duration(r.afterMs) + ", L" + r.line,
+        "tests now", r.comparison, "a deadline set to entry +", duration(r.entryOffsetMs) +
+        (r.preservedOnStay ? "" : " (may change on stay)"));
     }
   }
   for (const op of a.operations) {
@@ -170,6 +180,23 @@ function describe(current, connections, replies) {
   }
 }
 
+function printChange(c, guarded) {
+  const timed = /^timers\[\d+\]\.due$/.test(c.path);
+  const show = n => timed && typeof n === "number" ? duration(n) + " from start" : value(n);
+  const path = timed ? "Alarm due" : (c.operation ? c.operation + " " : "") + c.path;
+  console.log(" ", path, show(c.before), "→", show(c.after));
+  if (c.input) console.log("  Start", value(c.input));
+  if (!c.trace?.length) return;
+  const lines = c.trace.map(({ atMs, init, event }) => {
+    if (init) return "start " + value(init);
+    const attempt = event.attemptId ? " #" + event.attemptId : "";
+    const payload = event.payload === undefined || event.timerId ? "" : " " + value(event.payload);
+    return duration(atMs) + " " + event.kind + attempt + payload;
+  });
+  if (lines.length > 8) lines.splice(3, lines.length - 6, "…");
+  console.log("  Replayed" + (guarded ? " with executable guards" : "") + " ·", lines.join(" → "));
+}
+
 export function printReview(r, out) {
   const e = r.evidence;
   console.log(r.status.toUpperCase(), r.files.join(" → "));
@@ -178,6 +205,12 @@ export function printReview(r, out) {
     for (const d of part?.diagnostics?.slice(0, 4) ?? []) {
       console.log(" ", d.code, d.file ?? part.file, d.line ? "L" + d.line : "", d.message);
     }
+  }
+  const c = e.proof?.change ?? e.search?.change;
+  if (c) printChange(c, !!e.search?.change);
+  if (e.recovery) {
+    if (r.files.length === 2) console.log("  Recovery tests cover the candidate only.");
+    recoverySummary(e.recovery);
   }
   printOrders(e.orders);
   printPairs(e.currentExecutions?.authorityPairs);
@@ -189,7 +222,9 @@ export function printReview(r, out) {
     const { explored: x, disagreement, firstFailure } = runs;
     const prefix = r.files.length === 2 ? name + " execution" : "Execution";
     if (runs.status === "sampled") {
-      const note = runs.truncated.includes("limit") ? " Input limit reached." : "";
+      const inspected = name === "Current" ? e.current : e.previous;
+      const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
+        (runs.truncated.includes("limit") ? " Input limit reached." : "");
       console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
     } else {
       console.log(" ", prefix, runs.status + ".", disagreement?.reason ?? firstFailure?.message ?? runs.error ?? "");
@@ -200,19 +235,16 @@ export function printReview(r, out) {
     }
   }
   if (e.compatibility) console.log("  Declared interfaces", e.compatibility.status);
-  if (e.proof) console.log(e.proof.status === "proved"
+  if (e.proof && !c) console.log(e.proof.status === "proved"
     ? "  Proved equal fresh decisions, public views and executable guards."
     : "  Fresh equivalence " + e.proof.status + (e.proof.error ? ". " + e.proof.error : ""));
+  if (e.proof?.status === "proved" && e.current?.automatic?.omittedRuntimeRules) {
+    console.log("  Equal guards can reject the same input in both programs.");
+  }
   if (e.proof?.status === "proved" && e.proof.normalizations?.length) {
     console.log("  Matched using", list(e.proof.normalizations));
   }
-  const c = e.proof?.change ?? e.search?.change;
-  if (c) {
-    if (e.search?.change) console.log("  Search includes executable guards.");
-    if (c.input) console.log("  Start", value(c.input));
-    if (c.trace?.length) console.log("  Replayed", c.trace.map(t => t.event?.kind ?? "start").join(" → "));
-    console.log(" ", c.operation ?? "", c.path, value(c.before), "→", value(c.after));
-  } else if (e.search) {
+  if (!c && e.search) {
     console.log("  Search", e.search.status + ".", e.search.error ?? "A sample without a difference cannot establish equivalence.");
   }
   if (e.upgrade) {
@@ -232,12 +264,6 @@ export function printReview(r, out) {
       console.log("   ", item.subject + at, "·", item.text);
     }
     if (r.changes.length > 6) console.log("   ", r.changes.length - 6, "more in --json");
-  }
-  if (e.recovery) {
-    const p = e.recovery;
-    console.log("  Recovery", p.status, p.message ??
-      [p.crashes + " interruptions", p.redeliveries + " repeated deliveries", p.programRepeats.length + " repeated writes",
-        p.gaps.length + " coverage " + (p.gaps.length === 1 ? "gap" : "gaps")].join(", "));
   }
   if (r.files.length === 2) console.log(e.upgrade
     ? "  Upgrade samples cover selected histories only."

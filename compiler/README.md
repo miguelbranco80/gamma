@@ -150,7 +150,9 @@ With a timer or potentially simultaneous requests, [order samples](bin/model/ord
 - `INCOMPATIBLE`, `INVALID` and `FAILED` also stop the job with exit 1. A replayed failure with owner rules omitted can be unreachable under a stricter policy.
 - `UNVERIFIED` (exit 2) means part of the check could not be established. Sample agreement alone never passes a two-file review.
 
-Add `--recover` for [disposable recovery samples](#testing-process-failure) on the last file. This needs process interruption support. `--json` includes the individual reports and limits. `--out NEW_DIR` saves those reports, graphs and evidence for later inspection. These inputs and counterexamples may contain application data. Keep owner specifications, policies, outcome checks and real recipient tests in their own CI jobs. A preserved refactor can preserve a bug.
+The first lines of a changed review give the differing field and a replay where one exists. Times in comparison traces are simulated, and replies are hypothetical. An immediate timeout can be supplied by the adapter. A sleep or alarm uses its own due time.
+
+Add `--recover` for [disposable recovery samples](#testing-process-failure) on the last file. The short report separates a second write issued by the program from a duplicate delivered by the transport. This needs process interruption support. `--json` includes the individual reports and limits. `--out NEW_DIR` saves those reports, graphs and evidence for later inspection. These inputs and counterexamples may contain application data. Keep owner specifications, policies, outcome checks and real recipient tests in their own CI jobs. A preserved refactor can preserve a bug.
 
 ## Comparing releases
 

@@ -117,3 +117,9 @@ node --test 04-bench/auto-holdout/checklist.test.mjs 04-bench/automatic/booleans
 Four snapshots and eight possible steps are sufficient for this checklist. The model keeps the number of pending reads and the saved flag. A yes followed by `stay` leaves one answer due. Replacing `stay` with `enter` cancels the second read. The resulting deadlock happens with the flag set. Entering `Cleared` immediately instead lowers the required number of `Listed` answers from two to one. Comparison shows the missing request as well. These are properties of the program that the owner can judge without writing any assertions.
 
 After repairing the projection and the comparison, we reran all 40 pairs. Fourteen controls passed, reversing the checklist queue changed the first request, both intentional changes differed and both malformed programs were rejected. Four runnable failures produced deadlocks. Seventeen more had different behavior. An observed difference can be useful even when the verifier has no basis for calling it wrong. This is a second pass over a known set.
+
+## Reading the evidence
+
+Run `node --test 04-bench/auto-holdout/readable.test.mjs`. [These tests](readable.test.mjs) require a time and an answer for the appointment, a value for a changed receipt and a causal sequence for the repeated print. They use known cases after the first evaluation. The original scripts and results stay fixed.
+
+For example, changing `>=` to `>` in the appointment changes the answer at exactly three seconds. The text names the public field, input and source line. In the printing case the sampled process dies after the recipient writes. A second send by the program and a duplicate in transport are two separate observations. The former can occur even when no extra transport copy is supplied.

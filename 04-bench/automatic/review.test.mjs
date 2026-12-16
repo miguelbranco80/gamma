@@ -250,3 +250,16 @@ test("review stops on a reproducible decision failure even when the graph looks 
   assert.equal(e.currentExecutions.firstFailure.replayed, true);
   assert.match(run([]).stdout, /division by zero/);
 });
+
+test("equal guards can reject creation even when the control graph admits a payment", t => {
+  const guarded = intro + "\ncontract { enforce amount on Bank.pay(dest, n) => n != cents }\n";
+  const { r, run } = trial(t, guarded, guarded + "\n", [], true);
+  assert.equal(r.status, "preserved", r.error);
+  const text = run([]).stdout;
+  assert.match(text, /Model samples omit executable guards/);
+  assert.match(text, /Equal guards can reject/);
+  const actual = run(["--recover"]);
+  assert.equal(actual.status, 1);
+  assert.match(actual.stdout, /Recovery tests cover the candidate only/);
+  assert.match(actual.stdout, /amount/);
+});
