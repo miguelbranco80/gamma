@@ -15,6 +15,7 @@ mod snapshots;
 mod text;
 mod variants;
 mod validators;
+mod view_expressions;
 mod words;
 use super::{and, Env, Kind, Query, Value};
 use crate::{
@@ -734,9 +735,14 @@ fn build(
         .join(",");
     Ok(format!(
         concat!(
-            r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
+            r#"{{{}"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
             r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
+        if matches!(projection, Projection::Views) {
+            view_expressions::read(p)
+        } else {
+            String::new()
+        },
         comparisons,
         string(&source),
         string(&plan.q.lines),

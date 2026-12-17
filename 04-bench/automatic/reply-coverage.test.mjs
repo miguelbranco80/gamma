@@ -25,12 +25,12 @@ test("receipt, status and both numbers are twelve questions even before any proo
   const {measure,digest,tables,saved}=await check(t);
   const before=measure(null,null), partial=measure(tables,null), all=measure();
   assert.deepEqual(before.totals,{fields:3,inputs:4,groups:3,complete:0,
-    rows:12,table:0,assignment:0,constant:9,partition:0,variant:0,fresh:0,task:0,open:3});
+    rows:12,table:0,assignment:0,constant:9,partition:0,variant:0,fresh:0,task:0,helper:0,open:3});
   assert.equal(partial.totals.table,4);
   assert.equal(partial.totals.open,2);
   assert.deepEqual(partial.answers.filter(a=>a.method==="open").map(r=>r.field),["v1.attempt","v1.millis"]);
   assert.deepEqual(all.totals,{fields:3,inputs:4,groups:3,complete:3,
-    rows:12,table:4,assignment:2,constant:6,partition:0,variant:0,fresh:0,task:0,open:0});
+    rows:12,table:4,assignment:2,constant:6,partition:0,variant:0,fresh:0,task:0,helper:0,open:0});
   const recovered=JSON.parse(JSON.stringify(all));
   assert.equal(coverageLines(recovered,digest).length,1);
   assert.deepEqual(coverageLines(recovered,"other"),[]);

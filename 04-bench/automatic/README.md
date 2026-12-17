@@ -1020,6 +1020,16 @@ The [check](../../compiler/bin/model/reply-table-local.mjs) stops at the transac
 
 These rules cover matching remote answers before any local delivery. They exclude an incoming local reply, jointly committed changes to caller and Writer, and keyed replies. Missing or ambiguous partners leave the rows open. When using `--recover --peer <file.gamma>` the caller replay uses the same selection.
 
+### What did the helper calculate?
+
+Run `node --test 04-bench/automatic/reply-helpers.test.mjs`. Try `compiler/bin/gamma review 04-bench/auto-holdout/museum/loan.gamma --out museum-read` and `compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma --out print-read`.
+
+At the museum, a missing lab result means staff review. The card also shows the custodian and the humidity above 60, or zero if there was no excess. At the print desk a reservation with the wrong ticket still displays `"Check "` followed by the original press and ticket.
+
+The [compiler](../../compiler/src/refine/scalar/induction/view_expressions.rs) retains a separate reading of supported view expressions for the observation check. A [proof](../../compiler/bin/model/reply-helper-proof.mjs) reads the helper arguments in the caller's scope, binds just the parameters in the function, and substitutes each new saved value. It checks the displayed equation for every case, including untaken branches of the examples. For text, the order and value of every operand must agree. The [replay](../../compiler/bin/model/reply-helper-run.mjs) needs every proposed case, including both sides of a conditional where possible.
+
+The 12 additional answers in `evidence.replyHelpers` come from 19 cases with 10 more histories varying one field. Two examples include a real reopen. A different humidity limit changes the equation. Reversed subtraction loses all three excess equations. Calculating a value on a successful read gives no guarantee every read succeeds. The first 49 programs now have 442 answers and 132 complete groups.
+
 ### Did the ledger get the number on my ticket?
 
 Run `node --test 04-bench/automatic/reply-task-reads.test.mjs`. Compare `compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma --out payout-read` with `compiler/bin/gamma review 04-bench/exp5-publish/publish.gamma --out publish-read`. Use `--recover --peer 04-bench/exp4-payments/writer.gamma` on the payment command to select that Writer explicitly.

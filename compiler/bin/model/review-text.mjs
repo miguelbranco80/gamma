@@ -1,6 +1,7 @@
 import { earlyInputLines } from "./early-inputs.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { taskReadLines } from "./reply-task-reads.mjs";
+import { helperSummary } from "./reply-helpers.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -827,6 +828,7 @@ export function printReview(r, out) {
       for (const line of callerReads) console.log("    "+line);
     }
     const assignments=[...assignmentSummary(e.replyAssignments,e.currentInduction?.digest),
+      ...helperSummary(e.replyHelpers,e.currentInduction?.digest),
       ...variantSummary(e.replyVariants,e.currentInduction?.digest)];
     if (assignments.length) {
       console.log("  Proved on a matching reply and successful read. saved is the prior state, next the committed state.");

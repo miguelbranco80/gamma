@@ -12,6 +12,7 @@ import {replyBoundary} from "./reply-fifo.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {remoteCaller} from "./reply-table-local.mjs";
 import {checkedTaskReads} from "./reply-task-reads.mjs";
+import {checkedHelpers} from "./reply-helpers.mjs";
 import {checkedVariants} from "./reply-variants.mjs";
 import {checkedPublicTables,checkedTables} from "./reply-table-run.mjs";
 
@@ -123,6 +124,7 @@ export function countReplies(plan,p,e) {
     }
   }
   register("task",checkedTaskReads(e.replyTaskReads,digest));
+  register("helper",checkedHelpers(e.replyHelpers,digest));
   register("variant",checkedVariants(e.replyVariants,digest));
   const byGroup=Map.groupBy(tables,group);
   const byHandler=new Map(assignments.map(a=>[key(a),a]));
@@ -143,7 +145,7 @@ export function countReplies(plan,p,e) {
     requireThat(input?.handling==="on" && input.line===a.line && input.mode!=="local","Unlisted reply assignment");
   }
   const totals={fields:fields.length,inputs:inputs.length,groups:groups.size,complete:0,rows:rows.length,
-    table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,open:0};
+    table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,helper:0,open:0};
   const answers=[];
   for (const cells of groups.values()) {
     let complete=true;
@@ -184,12 +186,13 @@ export function coverageLines(report,digest) {
   if (!digest || report?.digest!==digest) return [];
   if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
   if (report.evidence!==stamp(report)) return [];
-  const {table,assignment,constant,partition,variant,fresh,task,open,rows}=report.totals;
+  const {table,assignment,constant,partition,variant,fresh,task,helper,open,rows}=report.totals;
   if (!rows) return [];
   const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+
     assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+
     (fresh?fresh+" on fresh instances after deferred replay, ":"")+
-    (task?task+" at the task before local delivery, ":"")+(constant+partition)+" by source literals, "+open+" open."];
+    (task?task+" at the task before local delivery, ":"")+
+    (helper?helper+" by calculation, ":"")+(constant+partition)+" by source literals, "+open+" open."];
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {
     const [r]=group;
