@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[The parts depot](depot/README.md) checks 414 histories. Two counters agreed on 38 parts. Did the register name both of them?
+
 [The oral history gallery](gallery/README.md) asks whether a late consent can publish the wrong excerpt. Check the public listing and the recipient’s own rows in 506 cases.
 
 [The robot sprint desk](sprint/README.md) scores two runs before a deadline. Replay 621 cases including a crash between the board commit and its reply. Compare [one file with two](sprint/README.md#first-reading-at-435acb8) and [what both new readers found](sprint/README.md#second-reading-at-1877d99).

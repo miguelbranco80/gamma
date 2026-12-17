@@ -1,0 +1,85 @@
+{
+  "baseline": [],
+  "0f44ef1173d9": [],
+  "fdae9d54606d": [],
+  "753f325aea49": [],
+  "8a04ad97fe37": [],
+  "9539f84508f7": [],
+  "1bac511bf5d6": [],
+  "5a81a563cde9": [
+    "repeated feed"
+  ],
+  "3269c67c0149": [
+    "out of order"
+  ],
+  "9f17c6ffa11f": [
+    "ahead of feed"
+  ],
+  "44d56e9d588a": [
+    "shortage limit"
+  ],
+  "b557a85cdcab": [
+    "repeat after split"
+  ],
+  "dca4fc79638d": [
+    "book wins on third"
+  ],
+  "c185598fd797": [
+    "third backs second",
+    "repeat after split"
+  ],
+  "008d21feb264": [
+    "all different"
+  ],
+  "5774fa1aafcc": [
+    "surplus limit"
+  ],
+  "73c40e01024e": [
+    "major shortage"
+  ],
+  "6800d09c2fe5": [
+    "restart after split",
+    "empty bin"
+  ],
+  "175b372a830b": [
+    "empty bin"
+  ],
+  "3046a6606953": [
+    "stale report"
+  ],
+  "8db8c6fd0d40": [
+    "surplus limit",
+    "shortage limit",
+    "third backs first",
+    "third backs second",
+    "repeat after split",
+    "repeated feed",
+    "ahead of feed",
+    "restart after split",
+    "empty bin"
+  ],
+  "double-insert": [
+    "surplus limit",
+    "shortage limit",
+    "third backs first",
+    "third backs second",
+    "repeat after split",
+    "repeated feed",
+    "ahead of feed",
+    "restart after split",
+    "empty bin",
+    "lost reply",
+    "interrupted after filing"
+  ],
+  "wrong-ticket": [
+    "surplus limit",
+    "shortage limit",
+    "third backs first",
+    "third backs second",
+    "repeat after split",
+    "repeated feed",
+    "ahead of feed",
+    "restart after split",
+    "empty bin"
+  ]
+}

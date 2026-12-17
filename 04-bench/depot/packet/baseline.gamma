@@ -1,0 +1,121 @@
+module CycleCount
+version 1
+
+type Units = Nat where self <= 1000000
+type Stock { revision: Nat, expected: Units }
+type Tally { badge: String, units: Units }
+type Dispute { stock: Stock, first: Tally, second: Option<Tally> }
+type Vote = Repeat | Split | NoMajority | Agrees(Tally)
+type Display { instruction: String, ticket: String }
+
+event {
+  Counted { revision: Nat, badge: String, units: Units }
+  Moved { revision: Nat, expected: Units }
+}
+
+external Register {
+  send file(bin: String, revision: Nat, expected: Units, counted: Units,
+            witness: String, confirmer: String, timeout: Duration)
+    -> Filed(String) | Stale | TimedOut | UncertainCrash
+}
+
+fn vote(d: Dispute, next: Tally) -> Vote {
+  if next.badge == d.first.badge { Repeat }
+  else {
+    match d.second {
+      None => if next.units == d.first.units { Agrees(d.first) } else { Split }
+      Some(other) => if next.badge == other.badge { Repeat }
+        else {
+          if next.units == d.first.units { Agrees(d.first) }
+          else { if next.units == other.units { Agrees(other) } else { NoMajority } }
+        }
+    }
+  }
+}
+
+fn large(actual: Units, expected: Units) -> Bool {
+  actual > expected + 3 || expected > actual + 3
+}
+
+states v1 {
+  Open(Stock)
+  Recount(Dispute)
+  Filing
+  terminal Balanced
+  terminal Manual
+  terminal Trace
+  terminal Recorded(String)
+}
+
+machine CycleCount(bin: String, opening: Stock) uses Register {
+  init() => { enter Open(opening) }
+
+  state Open(stock) {
+    on Moved(m) => {
+      if m.revision > stock.revision {
+        enter Open(Stock { revision: m.revision, expected: m.expected })
+      } else { stay Open(stock) }
+    }
+    on Counted(c) => {
+      if c.revision != stock.revision { stay Open(stock) }
+      else {
+        if c.units == stock.expected { enter Balanced }
+        else {
+          let first = Tally { badge: c.badge, units: c.units }
+          enter Recount(Dispute { stock: stock, first: first, second: None })
+        }
+      }
+    }
+  }
+
+  state Recount(d) {
+    on Moved(m) => {
+      if m.revision > d.stock.revision {
+        enter Open(Stock { revision: m.revision, expected: m.expected })
+      } else { stay Recount(d) }
+    }
+    on Counted(c) => {
+      if c.revision != d.stock.revision { stay Recount(d) }
+      else {
+        let next = Tally { badge: c.badge, units: c.units }
+        match vote(d, next) {
+          Repeat => { stay Recount(d) }
+          Split => { stay Recount(d with { second: Some(next) }) }
+          NoMajority => { enter Manual }
+          Agrees(previous) => {
+            if next.units == d.stock.expected { enter Balanced }
+            else {
+              if large(next.units, d.stock.expected) { enter Manual }
+              else {
+                send Register.file(bin, d.stock.revision, d.stock.expected, next.units,
+                                   previous.badge, next.badge, timeout: 5s)
+                enter Filing
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  state Filing {
+    ignore Moved
+    ignore Counted
+    on Register.file::Filed(ticket) => { enter Recorded(ticket) }
+    on Register.file::Stale => { enter Manual }
+    on Register.file::{TimedOut | UncertainCrash} => { enter Trace }
+  }
+}
+
+view v1 -> Display {
+  Open => Display { instruction: "Count", ticket: "" }
+  Recount(d) => match d.second {
+    None => Display { instruction: "Second count", ticket: "" }
+    Some(other) => Display { instruction: "Third count", ticket: "" }
+  }
+  Filing => Display { instruction: "Filing", ticket: "" }
+  Balanced => Display { instruction: "Balanced", ticket: "" }
+  Manual => Display { instruction: "Call lead", ticket: "" }
+  Trace => Display { instruction: "Trace report", ticket: "" }
+  Recorded(ticket) => Display { instruction: "Filed", ticket: ticket }
+}
