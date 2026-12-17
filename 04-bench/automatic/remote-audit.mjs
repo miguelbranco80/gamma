@@ -5,6 +5,7 @@ import {execFileSync} from "node:child_process";
 import {globSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {checkedFollowups,followupAdmission} from "../../compiler/bin/model/followup-admission.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 import {checkedRemoteCoverage,checkedRemoteRules,remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
 import {gamma} from "./choice-cases.mjs";
@@ -25,7 +26,7 @@ else {
 
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
   cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0,
-  finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0};
+  finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0,followups:0,provedFollowups:0,peerFollowups:0};
 function verify(dir,proof) {
   const q=readFileSync(join(dir,proof.file),"utf8");
   assert.equal(hash(q),proof.digest);
@@ -38,11 +39,12 @@ for (const [i,file] of files.entries()) {
   const expected=Object.entries(p.machine.source.states).flatMap(([state,s])=>
     Object.entries(s.on).filter(([e])=>p.machine.inputs.replies.has(e)).map(([event,line])=>({state,event,line})));
   const folder=join(dir,String(i)), out=mode?join(folder,"current"):folder;
-  let report;
+  let report,followups;
   if (mode) {
     const review=JSON.parse(readFileSync(join(folder,"report.json")));
     assert.deepEqual(review.files,[file]);
     report=review.evidence.remoteRules;
+    followups=review.evidence.followupAdmission;
   } else {
     mkdirSync(folder);
     const result=await remoteRules(gamma,file,digest,out);
@@ -57,6 +59,29 @@ for (const [i,file] of files.entries()) {
   assert.ok(coverage,file+" "+report?.error);
   assert.deepEqual(keys(coverage.rows),keys(expected),file);
   const valid=checkedRemoteRules(report,digest);
+  // Count guarded reply handlers from the independent dispatch inventory.
+  const guarded=new Set(p.layout.rules?.filter(g=>!g.reply && !g.from).map(g=>g.operation));
+  if (guarded.size) {
+    const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
+    assert.equal(hash(raw.source),digest);
+    const candidates=raw.coverage.filter(([,event,,,,exits])=>p.machine.inputs.replies.has(event) &&
+      !/::(Expired|TimedOut|UncertainCrash)$/.test(event) &&
+      exits.some(x=>x[3].some(([op])=>guarded.has(op)))).map(([state,event,line])=>({state,event,line}));
+    if (!mode) {
+      const result=await followupAdmission(gamma,file,digest,out,report);
+      if (result) {
+        const path=join(out,"followups.json");
+        writeFileSync(path,JSON.stringify(result)+"\n");
+        followups=JSON.parse(readFileSync(path));
+      }
+    }
+    assert.deepEqual(keys(followups?.rows??[]),keys(candidates),file);
+    const admitted=checkedFollowups(followups,digest);
+    totals.followups+=candidates.length;
+    totals.provedFollowups+=admitted.length;
+    if (p.machine.local) totals.peerFollowups+=candidates.length;
+    for (const row of admitted) verify(out,row.proof);
+  }
   totals.withReplies++;
   for (const k of ["handlers","complete","exits","examples","alarms","excluded"]) totals[k]+=coverage.totals[k];
   console.log(i,file,valid.length+"/"+expected.length);

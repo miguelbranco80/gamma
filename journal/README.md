@@ -742,3 +742,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 670. [Can two helpers fail in the same way?](2026-12-17-same-failure.md) keep the failed window check while proving two equivalent helper rewrites. Retest all fifteen audio edits in both directions.
 671. [Which edit resets the alarm?](2026-12-17-which-edit-resets-the-alarm.md) An arbitrary buffered prefix, two numeric editors and a check on every intermediate cursor.
 672. [The saved yard and the sent yard](2026-12-17-saved-yard-and-sent-yard.md) A one-file comparison finds two divergent orders. A change of price illustrates an intentional difference.
+673. [Can a cancellation pass its own guards?](2026-12-17-can-a-cancellation-pass.md) Separate accepting an incoming reply from checking the commands it produces.

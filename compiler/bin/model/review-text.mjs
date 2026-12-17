@@ -8,6 +8,7 @@ import { answerLines } from "./read-answers.mjs";
 import { readResultLines } from "./read-results.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
+import { followupLines,openFollowups } from "./followup-admission.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
 import { remoteLines } from "./remote-rule-text.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
@@ -873,6 +874,8 @@ export function printReview(r, out) {
     if (r.status==="analyzed")
       for (const line of recordAgreementLines(e,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of remoteLines(e.remoteRules,e.currentInduction?.digest)) console.log("  "+line);
+    for (const show of [followupLines,openFollowups])
+      for (const line of show(e.followupAdmission,e.currentInduction?.digest)) console.log("  "+line);
     const assignments=[...assignmentSummary(e.replyAssignments,e.currentInduction?.digest),
       ...helperSummary(e.replyHelpers,e.currentInduction?.digest),
       ...variantSummary(e.replyVariants,e.currentInduction?.digest)];

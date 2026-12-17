@@ -840,6 +840,42 @@ The [controls](event-multiple-admission.test.mjs) exercise the three combination
 
 Both positive results concern these handlers on a fresh run. Another sender of the same operation can have a different answer. Other evaluation errors, later decisions in the transaction, database failures or upgrades can invalidate a larger claim. The proof stops before delivery.
 
+### Can a reply pass and still produce a rejected command?
+
+When a Payout check fails, Gamma may have to cancel the other
+check. Can the cancellation fail its own rules? A committed example
+can show the right check ID once. The following proof asks whether
+*any* matching reply that passes admission can produce an invalid
+request, assuming evaluation of the arguments succeeds.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$out/check"
+z3 "$out/check/current/followup-1.smt2"
+node --test 04-bench/automatic/followup-admission.test.mjs
+node 04-bench/automatic/remote-audit.mjs "$out/audit"
+```
+
+The [query](../../compiler/bin/model/followup-proof.mjs) includes
+every send on every exit of the handler, even a sibling without
+an explicit guard. It links the incoming check to possible issuing
+sites and accounts for any launch values it reuses on every return
+to this state. Each request must have an active example. A second
+[SQLite run](../../compiler/bin/model/followup-replay.mjs) checks
+the order and arguments of the actual validators and the stored
+commands.
+
+For the two failing checks in [Payout](../exp2-payout/payout.gamma),
+all active cancellations pass. A test changes just one rule to
+reject an unusual ID. The ordinary example still passes. Its proof
+stays open and the actual transaction rolls back on that ID.
+
+The 55-program audit counted 18 ordinary reply handlers issuing
+guarded requests. All 12 standalone handlers have this proof. Six
+with a local peer remain open. Fresh instances only. Timeouts,
+later deferred callers, other reasons for rollback and actual
+delivery are separate questions.
+
 ### Which input made the cancellation roll back?
 
 Start with the unmodified payout and run the tests above. To exercise the [rare refusal](event-multiple-admission.test.mjs) through the CLI, keep the approval module beside the changed program.

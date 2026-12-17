@@ -35,6 +35,7 @@ import { fixedAlarm } from "./model/fixed-alarm.mjs";
 import { startRules } from "./model/start-replay.mjs";
 import { writerCompletion } from "./model/writer-completion.mjs";
 import { recordMatches } from "./model/event-records.mjs";
+import { followupAdmission } from "./model/followup-admission.mjs";
 import { recordAgreement } from "./model/record-agreement.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { readInfluence } from "./model/read-influence.mjs";
@@ -249,6 +250,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (tables) report.evidence.replyTables = tables;
       const remote = await remoteRules(compiler,file,facts.digest,out && dir,report.evidence,peer);
       if (remote) report.evidence.remoteRules = remote;
+      const followups = await followupAdmission(compiler,file,facts.digest,out && dir,remote);
+      if (followups) report.evidence.followupAdmission = followups;
       const agreement = await recordAgreement(compiler,file,facts.digest,report.evidence,out && dir);
       if (agreement) report.evidence.recordAgreement = agreement;
       const saved = await replyAssignments(compiler,file,facts.digest,result.projection,tables,out && dir);
@@ -534,7 +537,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

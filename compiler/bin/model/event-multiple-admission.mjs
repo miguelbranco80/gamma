@@ -25,13 +25,13 @@ const limits={bytes:4<<20};
 
 // Suggest only values read directly into a request. For an Option, a
 // successful launch must have built Some. A later None needs no payload.
-function launchValues(plan,h) {
+export function launchValues(plan,h) {
   const starts=plan.handlers.filter(k=>k.from===null);
   requireThat(starts.length===1,"Missing unique launch");
   const start=eventWords(plan,starts[0]), [entry]=start.routes;
   const empty={fields:[],joins:[],incoming:[],before:"true",script:"",expected:[]};
   if (start.routes.length!==1 || entry.to!==h.from) return empty;
-  const used=new Set(h.routes[0].sends.flatMap(s=>Object.values(s.fields)));
+  const used=new Set(h.routes.flatMap(r=>r.sends.flatMap(s=>Object.values(s.fields))));
   const read=suggestValues(plan,start), fields=[], joined=new Set();
   for (const [field,id] of Object.entries(h.vars)) {
     if (!used.has(id) || !/^saved(?:\.|$)/.test(field)) continue;
