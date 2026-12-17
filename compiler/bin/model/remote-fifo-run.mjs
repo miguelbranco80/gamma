@@ -1,0 +1,181 @@
+// Keep the empty-inbox example for every live decision. Replay the
+// same prefix with two earlier callers in another fresh SQLite store.
+// The transaction can retire a request or an alarm it has just created.
+import {ContractError,sameValue as same} from "../../../runtime/src/index.ts";
+import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
+import {eventBoundary} from "./event-boundary.mjs";
+import {eventTransaction} from "./event-transaction.mjs";
+import {eventSamples} from "./event-words.mjs";
+import {requireThat} from "./load.mjs";
+import {RequestMismatch} from "./replay-commands.mjs";
+import {fault,inputsFor,valid} from "./source-inputs.mjs";
+
+// The closure is an overapproximation. A missing witness keeps the
+// decision open. It never proves that a replay destination is impossible.
+function destinations(claim,example) {
+  const cell=claim.cells[example.target.i];
+  const entry=claim.fifo.closure.find(x=>x.from===cell.to);
+  check(entry?.states[0]===cell.to,"Missing FIFO destination");
+  if (!cell.entered || entry.states.length===1) return [cell.to];
+  return entry.states.filter(tag=>tag!==cell.to || entry.repeat);
+}
+
+const requests=e=>e.requests??(e.request?[e.request]:[]);
+const payload=({eventId,...event})=>event;
+
+// A checked direct example supplies the previous state, context, source
+// attempt and all decision assignments. Queue IDs are compared in order.
+// Read final statuses from the committed store, including cancelled rows.
+function compare(claim,e,trial) {
+  const {inputs,batch,state,timers,outbox}=trial;
+  const {before,order,alarms,inbox,attempts}=batch, [decision,...later]=order;
+  const pair=inputs.slice(-3,-1), input=inputs.at(-1);
+  const cell=claim.cells[e.target.i], queued=requests(e);
+  const entered=later.some(d=>d.entered);
+  const issued=id=>outbox.find(q=>q.attemptId===id);
+  check(same([...inputs.slice(0,-3),input],e.inputs) && same(issued(input.event.attemptId),e.source) &&
+    pair.length===2 && pair.every(({event},i)=>event.kind===claim.fifo.possible[0] && event.eventId==="early-"+i) &&
+    same(pair.map(x=>payload(x.event)),before) && !same(before[0],before[1]),"Different deferred caller pair or reply");
+  check(decision.phase==="Step" && !decision.ignored && !decision.deferred && same(decision.input,input.event) &&
+    decision.entered===cell.entered && same(decision.next,e.state) && same(decision.queued,queued.map(q=>q.attemptId)) &&
+    queued.every(q=>same(issued(q.attemptId),{...q,status:entered?"Cancelled":"Pending"})),
+    "Different decision or request before caller replay");
+  check(same(attempts,outbox.map(({attemptId,status})=>({attemptId,status}))) &&
+    order.every(d=>d.atMs===input.atMs && d.queued.every(id=>issued(id))) &&
+    same(timers,alarms.filter(a=>a.status==="Active").map(({name,due})=>({name,due}))) &&
+    (!cell.arm || alarms.some(a=>a.name===cell.arm.event && a.due===input.atMs+cell.arm.delayMs &&
+      a.status===(entered?"Cancelled":"Active"))),"Different committed requests or alarms after caller replay");
+  // With one deferred kind, a second deferral leaves the rest of the
+  // inbox deferred too. Terminal entry can leave an unvisited suffix.
+  const consumed=later.filter(d=>!d.deferred).length;
+  check(later.length<=2 && later.every((d,i)=>d.phase==="Replay" && same(d.input,before[i])) &&
+    (cell.entered && !cell.terminal ? later.length>0 : !later.length) &&
+    same(inbox,before.slice(consumed)) && same(state,order.findLast(d=>!d.deferred).next),
+    "Different caller order, retained inbox or committed state");
+}
+
+export function checkBuffered({claim,examples,buffered}) {
+  if (!claim.fifo?.decision) return check(!buffered && !claim.fifo?.closure,"Unexpected FIFO trial");
+  const targets=examples.flatMap((e,i)=>destinations(claim,e).map(tag=>[i,tag]));
+  check(claim.fifo.possible.length===1 && buffered?.length===targets.length &&
+    same(buffered.map(t=>[t.example,t.state.tag]),targets),"Missing or repeated buffered example");
+  for (const t of buffered) compare(claim,examples[t.example],t);
+}
+
+// Observe the guarded exchanges on the runner only. The discovery model
+// also invokes exchange through checks.incoming on its own machine.
+async function replay(fresh,claim,e,example,path) {
+  const m=fresh.machine, seen=[];
+  check(same(eventBoundary(fresh).boundary,claim.boundary) &&
+    same(m.source.states[claim.state].defer,claim.fifo.possible),"Changed buffered reply boundary");
+  const machine={...m,protocol:{...m.protocol,exchange(...args) {
+    seen.push(structuredClone(args.slice(0,4)));
+    return m.protocol.exchange(...args);
+  }}};
+  function inspectCommit(db,i) {
+    const {frame}=path[i], env=db.prepare("SELECT * FROM envelopes WHERE id='sample'").get();
+    check(env && same(JSON.parse(env.state_json),frame.state) && same(JSON.parse(env.context_json),frame.context) &&
+      ["outbox","deferred_inbox","consumed_events"].every(table=>
+        !db.prepare("SELECT 1 FROM "+table+" WHERE instance_id<>'sample' LIMIT 1").get()),
+      "Different FIFO state, context or owner in SQLite");
+  }
+  const {selected,batch,commits,requests:outbox,calls}=await eventTransaction({...fresh,machine},path,0,{validation:true,inspectCommit});
+  const {prior,context,out}=selected, cell=claim.cells[e.target.i];
+  const inputs=commits.map(c=>c.input), replies=inputs.filter(x=>x.event?.attemptId);
+  const expected=replies.map(({event})=>{
+    const [kind,tag]=event.kind.split("::"), q=outbox.find(r=>r.attemptId===event.attemptId);
+    return [kind,q.payload,context,{tag,value:event.payload}];
+  });
+  const handed=calls.filter(c=>c.attemptId===e.source.attemptId);
+  check(same(seen,m.protocol.guarded?expected:[]) && handed.length===1 && handed[0].atMs===e.schedule.handoffAtMs &&
+    same(commits.at(-2).timers,e.schedule.beforeTimers) && path.at(-2).frame.next===e.schedule.nextAttemptId,
+    "Different guarded exchange, handoff or prior alarm");
+  check(selected.n===0 && same(prior,e.prior) && same(context,e.context) &&
+    out.timers.length===Number(!!cell.arm) && (!cell.arm || !out.timers[0].absolute &&
+      out.timers[0].name===cell.arm.event && out.timers[0].delayMs===cell.arm.delayMs) &&
+    commits.slice(-3,-1).every(c=>c.decisions.length===1 && c.decisions[0].deferred && same(c.state,prior)),
+    "Changed caller deferral, reply arguments or alarm");
+  const {state,timers,views}=commits.at(-1);
+  const trial={example,inputs,batch,outbox,state,timers,views,terminal:m.terminalTags.has(state.tag)};
+  compare(claim,e,trial);
+  return trial;
+}
+
+function callers(plan,p,claim,e,gaps) {
+  const [event]=claim.fifo.possible, now=e.inputs.at(-1).atMs;
+  const step={from:e.state.tag,event,fields:{now}};
+  const frame={context:e.context,state:e.state,now};
+  const seeds=inputsFor(p,step,frame,gaps).filter(i=>valid(p,i));
+  const hints=p.machine.source.states[step.from]?.on[event] ? eventSamples(plan,step,frame,seeds) : seeds;
+  const values=new Map();
+  for (const input of hints) if (valid(p,input)) values.set(JSON.stringify(input.event),input.event);
+  // Prefer a caller payload distinguishable from the answer being saved.
+  const overlap=x=>Number(same(x.payload,e.inputs.at(-1).event.payload));
+  return [...values.values()].sort((a,b)=>overlap(a)-overlap(b));
+}
+
+// Choose noticeably different records ahead of a change to a single
+// permission flag. Both payloads still have to pass the full replay.
+function alternatives(a,events) {
+  const rest=events.filter(b=>!same(a,b));
+  if (!a.payload || typeof a.payload!=="object") return rest;
+  const shared=b=>Object.keys(a.payload).filter(k=>same(a.payload[k],b.payload?.[k])).length;
+  return rest.sort((x,y)=>shared(x)-shared(y));
+}
+
+export async function bufferedExamples(plan,p,fresh,claim,examples,explored,bounds,gaps) {
+  if (!claim.fifo?.decision) return;
+  const trials=[];
+  function decide(frame,input) {
+    requireThat(explored.decisions<bounds.decisions,"FIFO decision budget reached");
+    explored.decisions++;
+    try { return decideEarly(p,frame,input); }
+    catch (e) {
+      if (!fault(e) && !(e instanceof ContractError)) throw e;
+      gaps.add(e.name);
+    }
+  }
+  for (const [example,e] of examples.entries()) {
+    requireThat(e.inputs.length+2<=bounds.steps && e.inputs.every(i=>i.claimAtMs===undefined && !i.event?.timerId &&
+      !/::(Expired|UncertainCrash)$/.test(i.event?.kind)),"Complex handoff during a FIFO trial");
+    const path=[];
+    for (const input of e.inputs.slice(0,-1)) {
+      const next=decide(path.at(-1)?.frame,input);
+      requireThat(next && !next.frame.deferred.length,"No direct prefix for a FIFO trial");
+      path.push(next);
+    }
+    const frame=path.at(-1).frame, finish=e.inputs.at(-1);
+    const events=callers(plan,p,claim,e,gaps), needed=destinations(claim,e), found=new Map();
+    const early=(event,i)=>({event:{...event,eventId:"early-"+i},atMs:frame.now});
+    for (const a of events) {
+      if (found.size===needed.length) break;
+      const first=decide(frame,early(a,0));
+      if (!first?.steps[0].deferred) continue;
+      for (const b of alternatives(a,events)) {
+        if (found.size===needed.length) break;
+        const second=decide(first.frame,early(b,1));
+        if (!second?.steps[0].deferred) continue;
+        const last=decide(second.frame,finish);
+        if (!last) continue;
+        const tag=last.frame.state.tag;
+        if (!needed.includes(tag) || found.has(tag)) continue;
+        requireThat(explored.stores<bounds.stores,"FIFO store budget reached");
+        explored.stores++;
+        try {
+          const trial=await replay(fresh,claim,e,example,[...path,first,second,last]);
+          check(trial.state.tag===tag,"Different final FIFO destination");
+          found.set(tag,trial);
+        } catch (err) {
+          if (err instanceof RequestMismatch) throw err;
+          if (fault(err) || err instanceof ContractError || err instanceof SyntaxError)
+            throw new RequestMismatch("Fresh SQLite rejected a buffered history · "+err.message);
+          throw err;
+        }
+      }
+    }
+    const missing=needed.filter(tag=>!found.has(tag));
+    requireThat(!missing.length,"No FIFO witness for "+missing.join(", "));
+    trials.push(...needed.map(tag=>found.get(tag)));
+  }
+  return trials;
+}

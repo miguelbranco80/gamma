@@ -21,7 +21,7 @@ else {
 }
 
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
-  cases:0,examples:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0};
+  cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0};
 const keys=rows=>rows.map(({state,event,line})=>JSON.stringify([state,event,line])).sort();
 for (const [i,file] of files.entries()) {
   const p=await enforcedProgram(gamma,file), digest=p.info.digest;
@@ -61,6 +61,7 @@ for (const [i,file] of files.entries()) {
     totals.certificates++;
     totals.withoutViews+=Number(!Object.keys(p.views).length);
     totals.cases+=claim.cells.length;
+    totals.buffered+=row.buffered?.length??0;
     totals.fresh+=Number(!!claim.fresh);
     for (const c of claim.cells) for (const r of c.requests??(c.queue?[c.queue]:[])) {
       if (r.kind==="read") totals.reads++;

@@ -1,6 +1,7 @@
 import {cases,branches,append,arrow} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {answer} from "./reply-table-text.mjs";
+import {remoteBranches} from "./remote-rule-text.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
@@ -48,10 +49,15 @@ export function replyRows(e,digest,answers) {
   }
   const remote=checkedRemoteCoverage(e.remoteRules,digest);
   const proved=remote?.rows.filter(x=>x.status==="proved")??[];
-  for (const {claim:c} of [...proved,...checkedAssignments(e.replyAssignments,digest)]) {
+  const beforeReplay=new Set();
+  for (const row of [...proved,...checkedAssignments(e.replyAssignments,digest)]) {
+    const {claim:c}=row;
     const k=key(c.state,c.event);
     if (written.has(k) || c.cells.some(x=>x.unknown.length)) continue;
-    add(c.state,...branches("  "+c.event,c));
+    if (c.fifo?.decision) {
+      add(c.state,...remoteBranches("  "+c.event,row));
+      beforeReplay.add(k);
+    } else add(c.state,...branches("  "+c.event,c));
     written.add(k);
   }
   for (const [k,tables] of byEvent) {
@@ -60,7 +66,7 @@ export function replyRows(e,digest,answers) {
     // already determine the visible answer when both have been shown.
     const computed=tables.every(({field,entry,caller})=>!caller && entry.cells.every(c=>
       !c.possibleStates && answers.some(v=>v.view===field.view && v.arms.some(x=>x.state===c.state))));
-    if (written.has(k) && computed) continue;
+    if (written.has(k) && !beforeReplay.has(k) && computed) continue;
     const lines=entries(answers,tables);
     if (!destinations.has(state)) destinations.set(state,new Map());
     const groups=destinations.get(state),signature=JSON.stringify(lines);

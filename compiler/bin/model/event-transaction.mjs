@@ -71,7 +71,7 @@ function observeValidation(machine) {
   return ()=>checkEarly(!pending.length,"SQLite committed without decision validation");
 }
 
-export async function eventTransaction(p,path,position,{validation=false}={}) {
+export async function eventTransaction(p,path,position,{validation=false,inspectCommit}={}) {
   const actual=[];
   const machine={...p.machine,step(...args) {
     const out=p.machine.step(...args);
@@ -82,6 +82,7 @@ export async function eventTransaction(p,path,position,{validation=false}={}) {
   const history=[];
   function onCommit(db) {
     if (verified) verified();
+    inspectCommit?.(db,history.length);
     const alarms=db.prepare("SELECT timer_id AS id,instance_id AS owner,name,due_at_ms AS due,status FROM timers ORDER BY timer_id").all();
     history.push({count:actual.length,alarms});
   }

@@ -103,6 +103,20 @@ Look for `reply to Ledger.record`. `subject` is the original item and `answer` i
 
 The [audit](remote-peer-audit.mjs) covers 35 explicit remote handlers in two versions of the payment task, the ledger Writer, the publisher and its indexer. Across 39 histories it observed five new local calls, four nested answers and four reopens. This brought the full 53-source count to 355 of 359. Each pair needs compatible builds. The external service and host validator are simulated. A production verifier could veto the same receipt. The [separate control](remote-peer.test.mjs) does so and checks rollback.
 
+### Does the reply state survive commit?
+
+In [Payout](../exp2-payout/payout.gamma), both checks pass. The second reply enters `WaitingApproval`. If two approvals arrived while the checks ran, the first can fail validation and the second can release a bank payment in that same transaction. The public read still says `Pending`.
+
+```sh
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --decisions
+node --test 04-bench/automatic/remote-fifo*.test.mjs
+node 04-bench/automatic/remote-audit.mjs "$(mktemp -d)/audit"
+```
+
+Read `before caller replay` as the immediate decision checked for every matching reply that commits. Read the indented SQLite lines as examples of the final commit. In the JSON, `claim.fifo.closure` lists possible destinations conservatively. [The replay](../../compiler/bin/model/remote-fifo-run.mjs) keeps the direct example, then inserts two distinct callers in a fresh store. It checks their order, the reply before replay, committed data, inbox, requests and alarms. A missing required example keeps the rule open. The [scheduler](remote-fifo.test.mjs) can finish with one approval still buffered. In [a third application](remote-fifo-controls.test.mjs) a confirmation cancels a quote before a worker can hand it off.
+
+With these four additional rules the [audit](remote-audit.mjs) checked 359 of 359 explicit remote handlers across 53 programs, 102 without a public read. Rechecking the 359 solver files gave the same answers. Across 428 source exits, seven were excluded and the remainder split into 430 cases. The audit ran 434 direct histories plus eight with an earlier pair. Fifteen handlers depend on fresh creation. These figures say nothing about how often a handler runs in production. Other deferred kinds, longer queues and all final values are outside this two-caller experiment.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

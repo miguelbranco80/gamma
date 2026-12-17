@@ -5,7 +5,7 @@ import { and, or } from "./induction-logic.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
-import { replyBoundary } from "./reply-fifo.mjs";
+import {remoteBoundary} from "./remote-fifo.mjs";
 import {freshDomain,remoteSites} from "./remote-domain.mjs";
 import {alarmSources,eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
@@ -207,9 +207,8 @@ export function remoteRule(plan,p,h,refine,{standalone=false}={}) {
   if (standalone) requireThat(same(h,plan.handlers.find(k=>k.from===h.from && k.event===h.event)),
     "Changed remote handler");
   const inputs=inventory(plan,p,h,true,standalone);
-  // The standalone account may use the same FIFO check as the reply
-  // tables. A buffered handler that could run here keeps the rule open.
-  const fifo=standalone && replyBoundary(plan,p,h.from,[h]);
+  // Decision effects can differ from the end of a FIFO transaction.
+  const fifo=standalone && remoteBoundary(plan,p,h);
   const domain=standalone && freshDomain(plan,h,limits);
   const result=decisionCases(plan,p,domain?.handler??h,{...inputs,refine,variableDivisors:standalone});
   if (domain) {

@@ -9,6 +9,7 @@ import {remoteRule} from "./event-rules.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {remoteBounds,remoteExamples,remoteTargets} from "./remote-examples.mjs";
+import {bufferedExamples,checkBuffered} from "./remote-fifo-run.mjs";
 import {remotePeer,checkRemotePeerExample} from "./remote-peer.mjs";
 import {checkRemoteExample} from "./remote-replay.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
@@ -97,6 +98,7 @@ function validate(row,digest) {
     else checkRemoteExample(c,e);
     requireThat(e.source.readonly===(row.mode==="read"),"Different source operation mode");
   }
+  checkBuffered(row);
 }
 
 export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
@@ -110,7 +112,7 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
     const rows=jobs.map(j=>j.row);
     const report={status:"analyzed",digest,rows,explored,bounds:remoteBounds,
       scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migrations, imported state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
-      limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies and exits with a buffered handler that could run remain open."};
+      limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies remain open. When a buffered handler can run, the proved reply precedes caller replay. See buffered examples for actual final commits."};
     const search={explored,cache:[],traces:suggestions(hints,digest)};
     let fresh,link;
     for (const [i,{h,row}] of jobs.entries()) {
@@ -142,8 +144,9 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
             throw new CoverageError("Changed generated dispatch in fresh reply build");
         }
         const examples=bound ? await bound.examples(h,claim,gaps) : await remoteExamples(plan,p,fresh,h,claim,search,gaps);
+        const buffered=await bufferedExamples(plan,p,fresh,claim,examples,explored,remoteBounds,gaps);
         const proof={digest:hash(script),expected};
-        const result={...row,status:"proved",claim,examples,targets:examples.length,complete:true,proof};
+        const result={...row,status:"proved",claim,examples,...buffered && {buffered},targets:examples.length,complete:true,proof};
         validate(result,digest);
         if (out) {
           proof.file="remote-rule-"+(i+1)+".smt2";
