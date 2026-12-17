@@ -589,6 +589,8 @@ const checks = {
       "04-bench/automatic/batch-recovery.test.mjs", "04-bench/automatic/recovery-settlements.test.mjs", "04-bench/automatic/recovery-timers.test.mjs", "04-bench/automatic/recovery-dispatch.test.mjs", "04-bench/automatic/recovery-bodies.test.mjs",
       "04-bench/automatic/retired-writes.test.mjs", "04-bench/automatic/after-loss.test.mjs", "04-bench/automatic/after-loss-audit.test.mjs");
     gate("Process recovery", "npm", "run", "test:app");
+    gate("Committed requests at the adapter boundary", process.execPath, "--test",
+      "04-bench/automatic/handoff/commit.test.mjs");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
     gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",
       path.join(out, "managed-restarts.json"));

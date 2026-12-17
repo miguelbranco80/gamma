@@ -1,0 +1,57 @@
+module Browse
+version 1
+
+event {
+  Preview
+  Reserve
+}
+
+external BoxOffice {
+  send readonly peek(seat: String, timeout: Duration) -> Ready | TimedOut
+  send hold(seat: String, timeout: Duration, safe_until: Instant)
+    -> Held | Occupied | TimedOut | UncertainCrash | Expired
+}
+
+states v1 {
+  Choosing
+  Inspecting
+  Requesting(Instant)
+  Waiting(Instant)
+  terminal Reserved
+}
+
+machine Browse(seat: String) uses BoxOffice {
+  init() => { enter Choosing }
+  state Choosing {
+    on Preview => {
+      send BoxOffice.peek(seat, timeout: 3ms)
+      enter Inspecting
+    }
+    on Reserve => {
+      let closes = now + 12ms
+      send BoxOffice.hold(seat, timeout: 3ms, safe_until: closes)
+      enter Requesting(closes)
+    }
+  }
+  state Inspecting {
+    ignore Preview
+    ignore Reserve
+    on BoxOffice.peek::{Ready | TimedOut} => { enter Choosing }
+  }
+  state Requesting(closes) {
+    ignore Preview
+    ignore Reserve
+    on BoxOffice.hold::Held => { enter Reserved }
+    on BoxOffice.hold::{Occupied | TimedOut | UncertainCrash | Expired} => {
+      enter Waiting(closes)
+    }
+  }
+  state Waiting(closes) after 4ms => TryAgain {
+    ignore Preview
+    ignore Reserve
+    on TryAgain => {
+      send BoxOffice.hold(seat, timeout: 3ms, safe_until: closes)
+      enter Requesting(closes)
+    }
+  }
+}

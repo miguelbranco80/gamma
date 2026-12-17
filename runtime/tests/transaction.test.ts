@@ -42,6 +42,102 @@ test("an outer failure rolls back every nested envelope, command and notificatio
   assert.deepEqual(store.listActiveInstanceIds(), ["a", "c"]);
 });
 
+const notices: typeof example = {
+  ...example,
+  init(n, next, now, ctx) {
+    return { ...example.init(n, next, now, ctx), emits: [{ kind: "Opened", payload: { n } }] };
+  },
+  step(state, event) {
+    return {
+      entered: false, nextState: state, outboxCmds: [], timers: [], cancelledAttempts: [],
+      emits: [{ kind: event.kind, payload: state.value }],
+    };
+  },
+};
+
+test("both pump methods refuse a surrounding transaction before touching a new or a committed claim", async t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot", nowMs: () => 0 });
+  t.after(() => store.close());
+  const calls: unknown[] = [];
+  const runner = createRunner(notices, store, {
+    execEmit(c) { calls.push([c.kind, store.db.isTransaction]); },
+    async execSend(c) { calls.push([c.kind, c.attemptId, store.db.isTransaction]); return { tag: "Done" }; },
+  });
+  for (const pump of [runner.pump, runner.pumpUntilQuiescent]) {
+    // Returning a promise is already illegal. Checking its type after
+    // starting the worker would let a provider observe a rolled-back row.
+    assert.throws(() => store.withTransaction(() => {
+      runner.create("job", 1);
+      return pump("job");
+    }), /Pump after commit/);
+    assert.equal(store.getState("job"), null);
+    assert.deepEqual(calls, []);
+  }
+  runner.create("job", 1);
+  store.withTransaction(() => {
+    for (const pump of [runner.pump, runner.pumpUntilQuiescent])
+      assert.throws(() => pump("job"), /Pump after commit/);
+  });
+  assert.deepEqual(calls, [["Opened", false]]);
+  assert.equal((await runner.pump("job")).intentsDispatched, 1);
+  assert.deepEqual(calls, [["Opened", false], ["Work.run", 1, false], ["Work.run::Done", false]]);
+});
+
+test("nested notifications belong to the outer commit and each savepoint owns its own suffix", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot" });
+  t.after(() => store.close());
+  const seen: unknown[] = [];
+  const run = createRunner(notices, store, {
+    execEmit(c) { seen.push([c.kind, c.payload, store.db.isTransaction]); },
+    async execSend() { throw Error("unexpected handoff"); },
+  });
+  assert.throws(() => store.withTransaction(() => {
+    run.create("a", 9);
+    run.dispatch("a", { kind: "Discarded" });
+    throw Error("rollback");
+  }), /rollback/);
+  assert.deepEqual(seen, []);
+  store.withTransaction(() => {
+    const a = run.create("a", 1);
+    (a.emits[0]!.payload as { n: number }).n = 999;
+    assert.throws(() => store.withTransaction(() => {
+      run.dispatch("a", { kind: "Dropped" });
+      run.create("b", 2);
+      throw Error("inner rollback");
+    }), /inner rollback/);
+    store.withTransaction(() => run.dispatch("a", { kind: "Kept" }));
+    run.create("c", 3);
+    assert.deepEqual(seen, []);
+  });
+  assert.deepEqual(seen, [["Opened", { n: 1 }, false], ["Kept", { n: 1 }, false], ["Opened", { n: 3 }, false]]);
+  assert.deepEqual(store.listActiveInstanceIds(), ["a", "c"]);
+});
+
+test("a post-commit notification can reenter or fail without replaying or suppressing siblings", t => {
+  const store = new SqliteGammaStore({ dbPath: ":memory:", bootId: "boot" });
+  t.after(() => store.close());
+  const seen: number[] = [];
+  const run = createRunner(notices, store, {
+    execEmit(c) {
+      const { n } = c.payload as { n: number };
+      seen.push(n);
+      if (n === 1) {
+        store.withTransaction(() => { run.create("c", 3); });
+        throw Error("offline");
+      }
+    },
+    async execSend() { throw Error("unexpected handoff"); },
+  });
+  assert.throws(() => store.withTransaction(() => {
+    run.create("a", 1);
+    run.create("b", 2);
+  }), (error: unknown) => error instanceof AggregateError && /committed/.test(error.message) &&
+    error.errors.length === 1 && error.errors[0].message === "offline");
+  store.withTransaction(() => {});
+  assert.deepEqual(seen, [1, 3, 2]);
+  assert.deepEqual(store.listActiveInstanceIds(), ["a", "b", "c"]);
+});
+
 test("a throwing trace hook sees a detached copy only after commit", t => {
   const seen: unknown[] = [];
   const store = new SqliteGammaStore({

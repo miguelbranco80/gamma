@@ -26,6 +26,7 @@ export interface GammaRunner<S extends StateTag, InitArgs> {
   dispatch(instanceId: string, event: InboundEvent): DurableAcceptance<S>;
 
   /**
+   * Calling either pump inside a transaction throws synchronously.
    * Independently drive all ready work for `instanceId`:
    * 1. Recover abandoned `Dispatched` outbox claims (CAS on claimGen)
    * 2. Fire due `Active` timers (exact-once via timerId)
@@ -53,9 +54,7 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
   effects: RunnerEffects,
 ): GammaRunner<S, InitArgs> {
   function emitAll(acc: DurableAcceptance<S>): DurableAcceptance<S> {
-    for (const cmd of acc.emits) {
-      effects.execEmit(cmd);
-    }
+    store.emitAfterCommit(acc.emits, cmd => effects.execEmit(cmd));
     return acc;
   }
 
@@ -179,11 +178,17 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     return { timersFired, abandonedRecovered, intentsDispatched, intentsExpired };
   }
 
+  // Check synchronously, before creating a promise. Even a rejected
+  // transaction callback must never let a pump observe uncommitted rows.
+  function requireCommit(): void {
+    if (store.db.isTransaction) throw new Error("Cannot pump inside a SQLite transaction. Pump after commit.");
+  }
+
   return {
     create,
     dispatch,
-    pump,
-    pumpUntilQuiescent,
+    pump(id) { requireCommit(); return pump(id); },
+    pumpUntilQuiescent(id, rounds) { requireCommit(); return pumpUntilQuiescent(id, rounds); },
     wake: (id) => store.deriveWake(id),
     getState: (id) => {
       store.assertOwner(id, machine.name);

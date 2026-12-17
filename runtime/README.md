@@ -133,6 +133,10 @@ For verification, `onTrace` receives a detached `TraceStep` for each committed t
 
 `store.withTransaction(fn)` accepts synchronous work. Nested store operations use SQLite savepoints. A failure can discard an inner group, and an outer rollback discards every enclosed commit. Trace callbacks receive detached copies in order after the outer commit. A failed observer can be reported through `onTraceError`. Hooks must supply their own delivery guarantees.
 
+Keep `runner.pump` and `runner.pumpUntilQuiescent` outside the transaction. Either call inside an open SQLite transaction throws synchronously, even if the caller never awaits the result. [The reservation experiment](../04-bench/automatic/handoff/README.md) shows why the worker needs a committed outbox before it starts. Direct adapter calls or effects in a host callback remain the host's responsibility.
+
+A runner's `create` or `dispatch` can join the transaction. Its acceptance stays provisional until commit. The runner snapshots nested `execEmit` notifications and delivers them after the outermost commit. Rolling back a savepoint discards that group's notifications. Delivery is best effort. If a queued notification throws, the others still run, then `withTransaction` throws an `AggregateError` saying the transaction committed. Do not submit the work again based on that error. A process crash can lose an in-memory notification. Use a durable command when recovery must track delivery.
+
 From the root, run `npm --workspace @gamma/runtime run check:ts` and `npm --workspace @gamma/runtime test`.
 
 ### What happens at the last request ID?

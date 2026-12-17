@@ -138,6 +138,7 @@ export class SqliteGammaStore {
   private transactionDepth = 0;
   private workChanged = false;
   private trace: TraceStep[] = [];
+  #notifications: Array<() => void> = [];
 
   constructor(opts: SqliteStoreOptions) {
     this.bootId = opts.bootId;
@@ -366,11 +367,23 @@ export class SqliteGammaStore {
     this.db.close();
   }
 
+  /** Runner notifications are best effort. A savepoint can still roll back. */
+  emitAfterCommit(emits: readonly EmitCmd[], deliver: (cmd: EmitCmd) => void): void {
+    if (!emits.length) return;
+    if (!this.transactionDepth) {
+      for (const cmd of emits) deliver(cmd);
+      return;
+    }
+    // The host can inspect or modify its acceptance before the outer commit.
+    for (const cmd of structuredClone(emits)) this.#notifications.push(() => deliver(cmd));
+  }
+
   /** A nested decision joins the outer commit. Only synchronous work belongs here. */
   withTransaction<T>(fn: () => T): T {
     const outer = this.transactionDepth === 0;
     const point = "gamma_" + this.transactionDepth;
     const start = this.trace.length;
+    const notificationStart = this.#notifications.length;
     const dirty = this.workChanged;
     this.db.exec(outer ? "BEGIN IMMEDIATE" : "SAVEPOINT " + point);
     this.transactionDepth++;
@@ -386,6 +399,7 @@ export class SqliteGammaStore {
       this.db.exec(outer ? "COMMIT" : "RELEASE " + point);
     } catch (err) {
       this.trace.length = start;
+      this.#notifications.length = notificationStart;
       this.workChanged = dirty;
       this.db.exec(outer ? "ROLLBACK" : "ROLLBACK TO " + point + "; RELEASE " + point);
       throw err;
@@ -393,12 +407,15 @@ export class SqliteGammaStore {
       this.transactionDepth--;
     }
     if (outer) {
+      // Detach before any callback can reenter the store.
+      const committed = this.trace;
+      const notifications = this.#notifications;
+      this.trace = [];
+      this.#notifications = [];
       if (this.workChanged) {
         this.workChanged = false;
         changed(this);
       }
-      const committed = this.trace;
-      this.trace = [];
       for (const step of committed) {
         try {
           this.onTrace?.(step);
@@ -407,6 +424,11 @@ export class SqliteGammaStore {
           try { this.onTraceError?.(error); } catch { /* observation only */ }
         }
       }
+      const failures: unknown[] = [];
+      for (const notify of notifications) {
+        try { notify(); } catch (error) { failures.push(error); }
+      }
+      if (failures.length) throw new AggregateError(failures, "SQLite transaction committed. Notification delivery failed.");
     }
     return result;
   }
