@@ -13,7 +13,7 @@ Track restart and redelivery separately. Test the host and recipient as well as 
 
 For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. Check independent owner files in the ordinary verification job.
 
-[Three stock counts](../depot/README.md#which-vote-did-four-readers-miss) exposed a wrong witness. Both short readers flagged two of fourteen faulty versions. With full reports both new readers flagged thirteen. Even the full report gave the same bytes for a false witness and four matching rewrites.
+[Three stock counts](../depot/README.md#which-vote-did-four-readers-miss) exposed a wrong witness. Both short readers flagged two of fourteen faulty versions. With full reports both new readers flagged thirteen. Even the full report gave the same bytes for a false witness and four matching rewrites. [A repeat on the checked vote rules](../depot/README.md#could-two-new-readers-identify-the-witness) separated all fourteen. Both new AI readers still had to search through 166–177 lines per report.
 
 [Which lane finished first?](timing/README.md) compares a first review of a sprint timing service with a review against its previous version. It also shows why [excluding every matching state](witness-source.test.mjs) is stronger than eliminating one bounded trace.
 

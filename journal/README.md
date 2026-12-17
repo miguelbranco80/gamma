@@ -694,3 +694,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 622. [Did anyone cast the vote in the outbox?](2026-12-17-two-values-one-vote.md) check whole records across differently named fields and reproduce the mixed request.
 623. [Does a stray score restart the race clock?](2026-12-17-one-clock-or-two.md) separate timer identity, due time and the saved cutoff through arbitrary stays and same-store restarts.
 624. [Can the caller tell that this answer is final?](2026-12-17-a-final-answer-you-can-recognize.md) check stable whole views, distinguish terminal labels and try duplicate and late deliveries across forty reopens.
+625. [Could a new reader now find the missing witness?](2026-12-17-the-missing-witness-in-the-full-report.md) repeat the same blind depot trial and keep separate counts for fresh proofs and actual replays.

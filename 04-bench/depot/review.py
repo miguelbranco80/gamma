@@ -1,4 +1,4 @@
-"""Check the two sealed reading trials or prepare new reports with anonymous filenames."""
+"""Check the sealed reading trials or prepare new reports with anonymous filenames."""
 import json
 from pathlib import Path
 import subprocess
@@ -26,9 +26,10 @@ def sources():
 if __name__ == "__main__":
     base, cases, differences = sources()
     brief = digest((here / "packet/BRIEF.md").read_bytes())
-    if len(sys.argv) == 3 and sys.argv[1] in (*modes, "full"):
+    if sys.argv[1:] in (["full"], ["full", "7fc4793"], ["full", "e6131ec"]):
+        revision = sys.argv[2] if len(sys.argv) > 2 else "7fc4793"
+        score_full(here / f"full-{revision}.json", inputs, brief, cases, differences)
+    elif len(sys.argv) == 3 and sys.argv[1] in (*modes, "full"):
         capture(sys.argv[1], Path(sys.argv[2]), here / "packet", inputs, base, cases)
-    elif sys.argv[1:] == ["full"]:
-        score_full(here / "full-7fc4793.json", inputs, brief, cases, differences)
     else:
         score(sys.argv[1:], here / "7fc4793.json", inputs, brief, cases, differences)

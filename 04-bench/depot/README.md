@@ -89,3 +89,19 @@ A proof of the two fresh decisions says nothing about the truth of an external t
 Run the [whole-record check](../automatic/README.md#did-anyone-cast-that-vote) on the baseline. Whenever that filing decision commits, one saved tally has both the witness and the quantity. The checker also reaches a real filing for each of the two possible sources. Nineteen edits keep this property, including thirteen that break a different part of the brief.
 
 In `c185598fd797` the saved votes in one replay are `("input-2", 0)` and `("input-0", 2)`. The pending request carries `("input-2", 2)`. This is enough to ask about the witness without a prior version, field mapping or handwritten rule. Only the brief tells us why that combination is wrong. A separate test still needs to inspect what the register wrote.
+
+## Could two new readers identify the witness?
+
+```sh
+python3 -B 04-bench/depot/review.py full 7fc4793
+python3 -B 04-bench/depot/review.py full e6131ec
+npm run build:compiler
+node 04-bench/depot/compare.mjs
+node 04-bench/depot/compare.mjs --review
+```
+
+Two new AI readers received the same brief and the [twenty anonymous long reports](full-e6131ec.json) from `e6131ec`. They had no sources, example outcomes or answer key. They voted independently before scoring. Both gave concrete counterexamples for all fourteen departures and judged the six matching edits to meet the brief at the declared interfaces. Both explained the wrong pair in `c185598fd797` with three distinct badges. Neither saw the later whole-record comparison. This improved result precedes it.
+
+There were 17 distinct reports. No identical text spanned the two groups this time. The twenty reports still take 3,436 lines in total, down from 3,615. Both readers had to piece together handler rules near the end with earlier displays and reply tables. This trial measures two model judgments on a familiar benchmark. It supplies no estimate of human accuracy, human reading time or what a register actually did.
+
+The [comparison runner](compare.mjs) now checks all twenty changes in both directions. The quick CI run checks the proofs. With `--review` it also demands replay evidence for every departure, including the incompatible reverse comparison. In 24 directions the ordinary search found an example. Four more took a targeted replay, changing the decision at a surplus of exactly three or sending a superseded revision.

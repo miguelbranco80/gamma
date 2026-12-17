@@ -544,6 +544,7 @@ const checks = {
 
     gate("Wildlife camera against independent field observations", process.execPath, "04-bench/wildlife/run.mjs", "test");
 
+    gate("Fresh depot decisions in both directions", process.execPath, "04-bench/depot/compare.mjs");
     gate("Depot guard labels against the original conditions", process.execPath, "04-bench/depot/labels.mjs");
     gate("Depot cycle counts, voting and register observations", process.execPath, "04-bench/depot/replay.mjs");
     gate("Oral history gallery, consent and host observations", process.execPath, "04-bench/gallery/replay.mjs");
