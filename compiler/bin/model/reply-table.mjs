@@ -6,6 +6,7 @@ import { and, holds, numeric, or } from "./induction-logic.mjs";
 import { checkTextSites,copiedReply,replyValues,savedTerm } from "./reply-text-value.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
+import { replyBoundary } from "./reply-fifo.mjs";
 import { solve } from "./source-prefix.mjs";
 import { remoteCaller } from "./reply-table-local.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
@@ -144,8 +145,8 @@ export function* tableJobs(plan,p) {
 export function certifyTable(plan,p,{state,operation,field,hs}) {
   const m=p.machine, from=m.source.states[state], op=p.layout.operations[operation];
   requireThat(!plan.gaps.length && remoteCaller(p,operation,hs) && !m.keyedReplies?.size &&
-    Object.values(m.source.states).every(s=>!s.defer.length) && typeof p.views[field.view]==="function",
-    "Incomplete decisions, local peer, keyed reply, deferred replay or missing view");
+    (!m.local || Object.values(m.source.states).every(s=>!s.defer.length)) && typeof p.views[field.view]==="function",
+    "Incomplete decisions, unsupported local peer, keyed reply or missing view");
   requireThat(from && op && ["read","write"].includes(op.mode),"Unsupported reply operation");
   const events=Object.keys(op.replies).map(tag=>operation+"::"+tag).sort();
   requireThat(events.length && events.length<=limits.events &&
@@ -153,6 +154,7 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
     same(events,hs.map(h=>h.event).sort()) && hs.every(h=>h.from===state && from.on[h.event]===h.line &&
       h.domain && h.valid && h.routes.length && h.routes.length<=limits.branches && h.routes.every(r=>r.when)),
     "Missing, repeated or oversized reply handler");
+  const fifo=replyBoundary(plan,p,state,hs);
   const deadline=performance.now()+limits.ms;
   function run(body) {
     const left=Math.floor(deadline-performance.now());
@@ -161,6 +163,7 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   }
   const entries=[], expected=[], conflicts=[];
   let proof="; "+state+" "+operation+" "+[field.view,...field.to].join(".")+"\n";
+  if (fifo) proof+="; No deferred handler can run after a matching reply. "+JSON.stringify(fifo)+"\n";
   for (const h of hs) {
     const parts=propose(plan,h,run);
     const cells=parts.flatMap(({to,...part})=>output(plan,m,h,field,to).map(value=>({...part,...value})));
@@ -193,5 +196,5 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   proof+="; Any uncovered input, overlapping cases or disagreeing exit?\n"+query(or(conflicts));
   expected.push("unsat");
   requireThat(run(proof)===expected.join("\n"),"Incomplete proof of public replies");
-  return {claim:{state,operation,field,entries,...(m.local && {callerCommit:true})},script:plan.smt+proof,expected};
+  return {claim:{state,operation,field,entries,...(m.local && {callerCommit:true}),...(fifo && {fifo})},script:plan.smt+proof,expected};
 }

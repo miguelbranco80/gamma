@@ -81,6 +81,7 @@ test("the same owner tap can get a late file after a real reopen or a timeout",a
       assert.deepEqual(row.later.answer.views.v1,{tag:"Ready",value:{file:receipt.payload,recipe:row.write.payload.recipe}});
     }
   }
+  assert.match(afterReadShort(r)[0],/^SQLite example · /);
   assert.match(afterReadShort(r).join("\n"),/Missing or TimedOut → CheckAgain → Album.find → Found → Ready/);
   e.currentExecutions.program={...e.currentExecutions.program,digest:"wrong"};
   assert.equal(await afterRead(bin,file,e),undefined);

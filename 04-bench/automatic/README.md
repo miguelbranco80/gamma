@@ -906,7 +906,15 @@ The compiler supplies the state flags and direct view literals. The [replay](../
 
 A field may also combine literal answers with [one direct copy](../../compiler/bin/model/reply-text-value.mjs) of a reply String. For the camera, `Saved "saved " + reply` means that the displayed text includes the exact receipt. Every path from that handler to the terminal state must copy the same input field. The view must read it once, with optional literal text on either side. Two SQLite runs vary just that field. A calculation that happens to return the same example cannot replace the structural check.
 
-A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, delivery from a local peer and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
+A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Possible [additional decisions before commit](#can-a-queued-input-change-the-answer-before-commit), delivery from a local peer and keyed replies stay outside this direct check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
+
+### Can a queued input change the answer before commit?
+
+Run `node --test 04-bench/automatic/reply-fifo.test.mjs` and `compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out bank-review`. Both passing checks can take the payout into `WaitingApproval`. If an approval is already waiting it can make another decision before that transaction commits.
+
+The [boundary check](../../compiler/bin/model/reply-fifo.mjs) compares the generated handlers with the full checked plan. At a live boundary the only inputs that can remain queued are ones this state defers. For each reply exit, a stay keeps that queue and a final entry ends replay. On other entries, the direct table needs every possible queued input to be ignored or deferred again. One enabled handler keeps the table open. There is no bound on the number of waiting inputs in this argument.
+
+See `evidence.replyTables` and `claim.fifo`. A constraint on early approval in `Checking` leaves the later bank and cancellation cases available for checking. The [replay search](../../compiler/bin/model/reply-prefixes.mjs) can exercise a cancellation after one passing check, a second attempt or a delayed bank lookup. It checks timer history and an empty deferred queue in each direct example. Separate tests run both orders of checks with three actual waiting approvals. A short result marked `SQLite example` can change when the same reply arrives later.
 
 ### Has the bank posted or has the ledger confirmed?
 

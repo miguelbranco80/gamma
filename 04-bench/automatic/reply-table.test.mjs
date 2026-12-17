@@ -155,11 +155,29 @@ test("a missing reply or a silent omission of an arm cannot prove a smaller tabl
 });
 
 test("deferred replay can change the first answer before the caller reads it",async t=>{
-  const {run,plan}=build(t,source.replace("ignore Choose","defer Choose"));
-  const r=await run();
+  const {run,plan,dir,file}=build(t,source.replace("ignore Choose","defer Choose"));
+  const r=await run(), [desk,phone]=r.rows;
   assert.equal(r.rows.length,2);
-  assert.ok(r.rows.every(row=>row.status==="open" && /deferred/.test(row.reason)));
-  assert.deepEqual(checkedTables(r,plan.digest),[]);
+  assert.equal(desk.status,"open");
+  assert.match(desk.reason,/deferred Choose.*SignedUp.*Choosing/);
+  audit(phone,dir);
+  assert.deepEqual(checkedTables(r,plan.digest),[phone.claim]);
+  assert.deepEqual(phone.samples.map(s=>s.shown),["Text sent","Call captain","Check phone","Check phone"]);
+
+  const {machine:m,views}=await enforcedProgram(gamma,file);
+  const store=new SqliteGammaStore({dbPath:":memory:",bootId:"early",nowMs:()=>7});
+  try {
+    store.createInstance(m,"day",{site:"river",date:"June",captain:"Lin"});
+    const send=event=>store.dispatchEvent(m,"day",event);
+    assert.ok(send({kind:"Choose",payload:{narrow:true}}).deferred);
+    const [{attemptId,claimGen}]=store.claimPendingOutbox("day",7,m.protocol.command);
+    const {state}=send({kind:"Desk.count::SignedUp",attemptId,claimGen,payload:5});
+    assert.deepEqual(views.v1(state),{message:"Texting",teams:3});
+    const [call]=store.claimPendingOutbox("day",7,m.protocol.command);
+    assert.equal(call.kind,"Phone.text");
+    const sent=send({kind:"Phone.text::Accepted",attemptId:call.attemptId,claimGen:call.claimGen});
+    assert.deepEqual(views.v1(sent.state),{message:"Text sent",teams:3});
+  } finally { store.close(); }
 });
 
 test("a second deciding value or launch field can explain an exceptional answer",async t=>{

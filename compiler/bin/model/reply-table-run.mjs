@@ -3,9 +3,9 @@
 import { mkdtempSync,rmSync,writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ContractError,sameValue } from "../../../runtime/src/index.ts";
+import { sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
-import { commitStep,decision } from "./guided-replay.mjs";
+import { commitReplyStep,directReplyStep,replyPrefixes } from "./reply-prefixes.mjs";
 import { and, holds, or } from "./induction-logic.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { observed } from "./invariant-samples.mjs";
@@ -18,7 +18,7 @@ import { beforeHandoff } from "./scripted-peer.mjs";
 import { callerId,callerSnapshot } from "./reply-table-local.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { matchesCondition } from "./reply-conditions.mjs";
-import { fault,rebootInputs,valid } from "./source-inputs.mjs";
+import { rebootInputs,valid } from "./source-inputs.mjs";
 import { prefixLimits,proposals,rename } from "./source-prefix.mjs";
 
 const bounds={...prefixLimits,steps:8,paths:36,perGoal:4,goals:18,assignments:26,decisions:260,stores:32,rows:6};
@@ -60,19 +60,19 @@ export async function replayTable(fresh,path,claim,target) {
   const received=[], machine=observingInputs(fresh.machine,received);
   try {
     return await scriptedRun({...fresh,machine},async run=>{
-      const issued=[], trace=[];
+      const issued=[], trace=[], alarms=[];
       let prior;
       for (const step of path) {
         const {input,frame}=step;
         prior=trace.length ? run.state() : undefined;
         const from=prior?.tag ?? null;
-        const delivered=await commitStep(run,step,check);
+        const delivered=await commitReplyStep(run,step,received,alarms,check,id);
         check(sameValue(run.state(),frame.state) && sameValue(run.store.getContext(id),frame.context),
           "SQLite stored a different state or launch context");
         checkCommands(run,issued,step,id);
         trace.push({from,atMs:input.atMs,...delivered});
       }
-      check(received.length===path.length && received.every((r,i)=>sameValue(r,path[i].input)) &&
+      check(received.length===path.length &&
         sameValue(witness.states,path.map(s=>s.frame.state)) && witness.reboots.length===path.filter(crash).length,
         "Different committed inputs, states or worker replacements");
       const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
@@ -116,9 +116,9 @@ async function samples(plan,p,fresh,job,claim,explored) {
   const search={explored:{assignments:0}};
   const full=()=>explored.stores>=bounds.stores || explored.decisions>=bounds.decisions;
   async function visit(steps,target,path=[],frame,pair) {
-    const step=steps[path.length], last=path.length+1===steps.length;
+    const [step,...rest]=steps, last=!rest.length;
     if ((frame?.state.tag??null)!==step.from) return;
-    const seeds=rebootInputs(p,step,frame,gaps);
+    const seeds=step.inputs??rebootInputs(p,step,frame,gaps);
     const {cell}=target, launch=cell.text?.source.startsWith("start."), before=pair?.length;
     const vary=(launch ? !path.length : last) && cell.text;
     for (const {input,checks:local} of alternatives(seeds,vary,p.key)) {
@@ -126,17 +126,11 @@ async function samples(plan,p,fresh,job,claim,explored) {
       const checks=pair ?? local;
       if (!valid(p,input) || last && !endpoint(input,target,frame?.state,frame?.context)) continue;
       explored.decisions++;
-      let next;
-      try { next=decision(p,frame,input); }
-      catch (e) {
-        if (!(fault(e) || e instanceof ContractError)) throw e;
-        gaps.add(e.name);
-        continue;
-      }
-      if (!next.frame || next.steps.length!==1 || next.steps[0].ignored || next.steps[0].deferred) continue;
-      const prefix=[...path,{input,...next}];
+      const next=directReplyStep(p,frame,input,gaps);
+      if (!next) continue;
+      const prefix=[...path,next];
       if (!last) {
-        if (next.frame.state.tag===step.to) await visit(steps,target,prefix,next.frame,launch ? checks : undefined);
+        if (next.frame.state.tag===step.to) await visit(rest,target,prefix,next.frame,launch ? checks : undefined);
         continue;
       }
       const {state,context}=next.frame;
@@ -164,6 +158,12 @@ async function samples(plan,p,fresh,job,claim,explored) {
     }
     if (found.size===goals.length || full()) break;
   }
+  if (found.size<goals.length && !full()) {
+    for (const {path,frame,step,target} of replyPrefixes(plan,p,job,goals,found,explored,gaps,bounds)) {
+      await visit([step],target,path,frame);
+      if (found.size===goals.length || full()) break;
+    }
+  }
   const open=goals.find(g=>!found.has(g.target));
   requireThat(!open,"Missing guarded replay of "+open?.target.event+" · "+[...gaps].join(", "));
   return goals.flatMap(({target})=>found.get(target));
@@ -174,7 +174,7 @@ export async function replyTables(compiler,file,digest,projection,out,peer) {
   const rows=[], explored={decisions:0,stores:0};
   const report={status:"analyzed",rows,explored,bounds,
     scope:"If a validated matching reply commits in this state and the field is read successfully, the table describes that immediate result.",
-    limits:"Checks all projected routes. Intervals do not imply that every value is valid or reachable. Examples use fresh SQLite instances, executable guards and simulated services. Excludes deferral, keyed replies and local peers."};
+    limits:"Checks all projected routes. Intervals do not imply that every value is valid or reachable. Examples use fresh SQLite instances, executable guards and simulated services. Excludes possible deferred handlers after the reply, keyed replies and local peers."};
   try {
     const plan=inductionPlan(compiler,file,digest);
     report.digest=plan.digest;
@@ -195,6 +195,8 @@ export async function replyTables(compiler,file,digest,projection,out,peer) {
       try {
         const {claim,script,expected}=certifyTable(plan,p,job);
         fresh??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,p),peer);
+        check(same(p.machine.source,fresh.machine.source) && same(p.machine.inputs,fresh.machine.inputs) &&
+          same(p.machine.terminalTags,fresh.machine.terminalTags),"Changed generated dispatch inventory");
         const checks=await samples(plan,p,fresh,job,claim,explored);
         const proof={digest:hash(script),expected};
         if (out) {

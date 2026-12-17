@@ -44,8 +44,10 @@ function summary(rows,brief) {
   if (!brief) return [heading+" · SQLite examples",...all(decisions).map(t=>"  "+t+"."),
     ...all(steps).map(t=>"  "+t+".")];
   const info = all(decisions).join(". ")+".";
-  const lines = [heading+" · "+info];
-  if (lines[0].length>126) lines.splice(0,1,...all(decisions).map(x=>r.read.kind+" after "+loss(r)+" · "+x+"."));
+  // A later claim of the same lookup can take a different exit.
+  const prefix="SQLite example · ";
+  const lines = [prefix+heading+" · "+info];
+  if (lines[0].length>126) lines.splice(0,1,...all(decisions).map(x=>prefix+r.read.kind+" after "+loss(r)+" · "+x+"."));
   // A timer and a button can lead to the same operation. Show both.
   const actions = all(steps);
   if (actions.length) lines.push(...(actions.join(". ").length<125 ? [actions.join(". ")+"."] : actions.map(x=>x+".")));
