@@ -10,7 +10,7 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
-[Radio mix desk](exp13-radio/README.md) fits three revised recordings into a broadcast slot. An independent oracle ranks every legal pair of fades. It also checks which revisions the producer actually published.
+[Radio mix desk](exp13-radio/README.md) fits three revised recordings into a broadcast slot. An independent oracle ranks every legal pair of fades. It also checks which revisions the producer actually published. [The first reading](exp13-radio/reading.md) found identical decision tables for all 16 edits.
 
 [City bikes](exp12-transfer/README.md) asks when a van can load two bikes. [Ten readers](exp12-transfer/README.md#first-reading-at-7e6d9f4) tried 16 edits. Compare the original and a candidate, then see how much the candidate alone tells you.
 

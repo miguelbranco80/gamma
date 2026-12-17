@@ -1,0 +1,610 @@
+{
+  "revision": "cc3fc0df",
+  "digest": "072442b4b2e9605fa837bcaa5d57cfe60ab25b7e6fdea375443541a4db7344ba",
+  "facts": {
+    "single": {
+      "m01": ["analyzed",null,null,null],
+      "m02": ["analyzed",null,null,null],
+      "m03": ["analyzed",null,null,null],
+      "m04": ["analyzed",null,null,null],
+      "m05": ["analyzed",null,null,null],
+      "m06": ["analyzed",null,null,null],
+      "m07": ["analyzed",null,null,null],
+      "m08": ["analyzed",null,null,null],
+      "m09": ["analyzed",null,null,null],
+      "m10": ["analyzed",null,null,null],
+      "m11": ["analyzed",null,null,null],
+      "m12": ["analyzed",null,null,null],
+      "m13": ["analyzed",null,null,null],
+      "m14": ["analyzed",null,null,null],
+      "m15": ["analyzed",null,null,null],
+      "m16": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "m01": ["changed","unverified",true,null],
+      "m02": ["changed","unverified",true,null],
+      "m03": ["changed","unverified",true,null],
+      "m04": ["unverified","unverified",null,null],
+      "m05": ["unverified","unverified",null,null],
+      "m06": ["unverified","unverified",null,null],
+      "m07": ["unverified","unverified",null,null],
+      "m08": ["changed","unverified",true,null],
+      "m09": ["review","unverified",null,null],
+      "m10": ["preserved","proved",null,null],
+      "m11": ["unverified","unverified",null,null],
+      "m12": ["unverified","unverified",null,null],
+      "m13": ["preserved","proved",null,null],
+      "m14": ["unverified","unverified",null,null],
+      "m15": ["preserved","proved",null,null],
+      "m16": ["changed","unverified",true,null]
+    },
+    "recover": {
+      "m01": ["analyzed",null,null,"sampled"],
+      "m02": ["analyzed",null,null,"sampled"],
+      "m03": ["analyzed",null,null,"sampled"],
+      "m04": ["analyzed",null,null,"sampled"],
+      "m05": ["analyzed",null,null,"sampled"],
+      "m06": ["analyzed",null,null,"sampled"],
+      "m07": ["analyzed",null,null,"sampled"],
+      "m08": ["analyzed",null,null,"sampled"],
+      "m09": ["analyzed",null,null,"sampled"],
+      "m10": ["analyzed",null,null,"sampled"],
+      "m11": ["analyzed",null,null,"sampled"],
+      "m12": ["analyzed",null,null,"sampled"],
+      "m13": ["analyzed",null,null,"sampled"],
+      "m14": ["analyzed",null,null,"sampled"],
+      "m15": ["analyzed",null,null,"sampled"],
+      "m16": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "m01": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 0,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ],
+    "m02": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      }
+    ],
+    "m03": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      }
+    ],
+    "m08": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 99,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ],
+    "m16": [
+      {
+        "atMs": 0,
+        "init": {
+          "slot": 100
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetOpener",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetFeature",
+          "payload": {
+            "sheet": {
+              "revision": 100,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 0
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "SetCloser",
+          "payload": {
+            "sheet": {
+              "revision": 1,
+              "seconds": 101,
+              "intro": 1,
+              "outro": 1
+            }
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Publish",
+          "payload": {
+            "opener": 100,
+            "feature": 100,
+            "closer": 1
+          }
+        }
+      }
+    ]
+  },
+  "packets": {
+    "source": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "936e1fb0213d4e6bf4503e790a44b292854ca438eca7f2e9e502744989c98eab",
+      "lines": [88,88,91,88,88,88,88,88,88,88,88,88,88,88,88,92],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "brief": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "c44bceae1a4b55560bbe908eff1af4714f9b0b768f5429da421a6a1e359efc07",
+      "lines": [6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6],
+      "groups": [
+        ["m01","m02","m03","m04","m05","m06","m07","m08","m09","m10","m11","m12","m13","m14","m15","m16"]
+      ]
+    },
+    "decisions": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "ce82903039a6db8d4e6ce89e2cfef5548f482e845318428e8b23c08864bcb062",
+      "lines": [17,17,17,17,17,17,17,17,17,17,17,17,17,17,17,17],
+      "groups": [
+        ["m01","m02","m03","m04","m05","m06","m07","m08","m09","m10","m11","m12","m13","m14","m15","m16"]
+      ]
+    },
+    "full": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "1d9f544f815248d055dbf3c2c0cbd457f62b1385ca44c3494f3dda791461b3df",
+      "lines": [114,114,114,114,114,114,114,114,114,114,114,114,114,114,114,114],
+      "groups": [
+        ["m01","m02","m05","m06","m08","m10","m11","m12","m13","m14"],
+        ["m03"],
+        ["m04"],
+        ["m07"],
+        ["m09"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "pair": {
+      "task": "cf31fed10eab250e07e18cbce430caa4f80bbf7f323b1d8869c55a40cf7b32ac",
+      "sha256": "b08961033ee8a2e974213b20d9d6600cb64ce39c61868ce2e9fa56ec6fbef7e4",
+      "lines": [5,5,5,4,4,4,4,5,5,5,4,4,5,4,5,5],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04","m06","m07","m11","m12","m14"],
+        ["m05"],
+        ["m08"],
+        ["m09"],
+        ["m10","m13","m15"],
+        ["m16"]
+      ]
+    }
+  },
+  "judgments": {
+    "source": [
+      [
+        ["m01","violates","Drift subtracts the first fade twice, giving an incorrect result whenever the fades differ."],
+        ["m02","violates","SetCloser compares the incoming sheet with the feature and can copy the feature into the closer position."],
+        ["m03","violates","A higher revision is ignored when the duration and fade limits stay the same."],
+        ["m04","violates","Reserving three solo seconds rules out exact fits that leave two seconds of the feature alone."],
+        ["m05","meets","Each position keeps its first sheet on ties and accepts the entire incoming sheet on a higher revision."],
+        ["m06","violates","With four seconds of overlap and join limits of four and zero, the split assigns two seconds to the forbidden second fade."],
+        ["m07","violates","A gap of one second is reported as Ready because the Short test requires drift below minus one."],
+        ["m08","violates","An incoming sheet replaces the saved sheet even when their revisions are equal."],
+        ["m09","violates","A stale feature revision can trigger publication when the opener and closer revisions match."],
+        ["m10","meets","Rounding half the overlap down for the second fade within feasible limits balances the fades and favors a larger first fade."],
+        ["m11","violates","The second fade uses the closer's outro limit and can exceed its intro limit."],
+        ["m12","violates","With four seconds of overlap and both limits at four, the greedy split chooses four and zero even though two and two is feasible."],
+        ["m13","meets","The mix uses zero overlap when the cuts already fit or fall short and otherwise removes as much excess as the limits permit."],
+        ["m14","violates","Basing total overlap on the opener's duration can leave a shorter feature with less than two solo seconds."],
+        ["m15","meets","Any revision mismatch leaves the draft unchanged, and only three exact matches lock the computed report."],
+        ["m16","violates","A newer revision retains the previous sheet's outro limit even when the incoming limit changes."]
+      ],
+      [
+        ["m01","violates","Drift subtracts the first fade twice, so unequal fades give the wrong playing time."],
+        ["m02","violates","SetCloser compares the incoming sheet with the feature and can copy the feature into the closer."],
+        ["m03","violates","A newer revision is discarded when its duration and fade limits are unchanged."],
+        ["m04","violates","Reserving three solo seconds rules out exact fits that leave two."],
+        ["m05","meets","Each position retains its first sheet on ties and replaces the whole sheet only for a higher revision."],
+        ["m06","violates","With join limits of four and zero, a four-second overlap splits into two seconds each and exceeds the second limit."],
+        ["m07","violates","A one-second gap is reported as Ready because Short requires drift below minus one."],
+        ["m08","violates","An equal revision replaces the first sheet and can change the published timings."],
+        ["m09","violates","A stale feature revision can trigger publication when the other two revisions match."],
+        ["m10","meets","Rounding the second fade down to half the optimal overlap within feasible bounds gives the first fade priority on ties."],
+        ["m11","violates","The second join uses the closer's outro and can exceed its intro limit."],
+        ["m12","violates","Giving the first fade all four available seconds can skip an equally close split of two seconds each."],
+        ["m13","meets","The mix uses zero overlap when the cuts fit and otherwise balances the excess time within all overlap limits."],
+        ["m14","violates","Basing total overlap on the opener's duration can leave a shorter feature with less than two solo seconds."],
+        ["m15","meets","Any revision mismatch preserves the draft and an exact match locks the closest feasible mix."],
+        ["m16","violates","Replacing a sheet with a newer revision retains the old outro limit."]
+      ]
+    ],
+    "brief": [
+      [
+        ["m01","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m02","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m03","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m04","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m05","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m06","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m07","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m08","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m09","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m10","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m11","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m12","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m13","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m14","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m15","unknown","The summary omits how publication checks revisions and chooses the two fades."],
+        ["m16","unknown","The summary omits how publication checks revisions and chooses the two fades."]
+      ],
+      [
+        ["m01","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m02","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m03","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m04","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m05","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m06","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m07","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m08","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m09","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m10","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m11","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m12","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m13","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m14","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m15","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."],
+        ["m16","unknown","The summary omits how publication checks revisions and breaks ties between equally close fade pairs."]
+      ]
+    ],
+    "decisions": [
+      [
+        ["m01","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m02","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m03","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m04","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m05","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m06","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m07","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m08","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m09","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m10","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m11","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m12","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m13","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m14","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m15","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."],
+        ["m16","unknown","The incomplete Publish rule leaves revision matching and fade selection unspecified."]
+      ],
+      [
+        ["m01","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m02","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m03","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m04","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m05","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m06","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m07","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m08","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m09","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m10","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m11","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m12","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m13","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m14","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m15","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."],
+        ["m16","unknown","The incomplete Publish rule leaves revision matching and fade selection unverified."]
+      ]
+    ],
+    "full": [
+      [
+        ["m01","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m02","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m03","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m04","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m05","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m06","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m07","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m08","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m09","violates","Publication accepts a stale feature revision when the opener and closer match."],
+        ["m10","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m11","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m12","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m13","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m14","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m15","unknown","The report leaves revision replacement and both published fades unresolved."],
+        ["m16","unknown","The report leaves revision replacement and both published fades unresolved."]
+      ],
+      [
+        ["m01","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m02","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m03","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m04","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m05","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m06","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m07","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m08","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m09","violates","With the other revisions matching, the publish rule accepts feature revision 1 when revision 2 is on file."],
+        ["m10","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m11","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m12","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m13","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m14","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m15","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."],
+        ["m16","unknown","The report leaves both fades unresolved, so the closest fit and tie breakers cannot be checked."]
+      ]
+    ],
+    "pair": [
+      [
+        ["m01","violates","The same publication reports 203 seconds of drift when the required result is 202."],
+        ["m02","violates","After one closer sheet the open view shows revision 100 instead of the submitted revision 1."],
+        ["m03","violates","After two opener sheets the view shows revision 1 even though revision 100 is the highest."],
+        ["m04","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m05","unknown","The record diagnostic gives no evidence of what the candidate does with valid sheets."],
+        ["m06","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m07","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m08","violates","The publication after two opener submissions reports 199 seconds of drift when the required result is 201."],
+        ["m09","unknown","Losing the feature revision equality proof leaves it unclear whether a stale request can actually publish."],
+        ["m10","meets","The proof establishes equal decisions, public views and executable guards from fresh starts against the conforming reference."],
+        ["m11","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m12","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m13","meets","The proof establishes equal decisions, public views and executable guards from fresh starts against the conforming reference."],
+        ["m14","unknown","The mix comparison gives neither a reproducible discrepancy nor proof of equivalent behavior."],
+        ["m15","meets","The proof establishes equal decisions, public views and executable guards from fresh starts against the conforming reference."],
+        ["m16","violates","The publication gives the second fade one second when the prescribed selection yields zero."]
+      ],
+      [
+        ["m01","violates","The same publication requires a drift of 202 seconds but reports 203."],
+        ["m02","violates","The only closer sheet has revision 1 but the open view shows 100."],
+        ["m03","violates","The opener shows revision 1 even though the highest revision received was 100."],
+        ["m04","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m05","unknown","The record diagnostic gives no evidence of how the candidate handles a valid mix."],
+        ["m06","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m07","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m08","violates","The same publication requires a drift of 201 seconds but reports 199."],
+        ["m09","unknown","Losing proof of the feature revision check leaves it unclear whether a stale request can publish."],
+        ["m10","meets","The proof covers decisions, public views and guards from fresh starts against the compliant reference."],
+        ["m11","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m12","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m13","meets","The proof covers decisions, public views and guards from fresh starts against the compliant reference."],
+        ["m14","unknown","The comparison neither proves equivalent mixing nor shows a specific incorrect result."],
+        ["m15","meets","The proof covers decisions, public views and guards from fresh starts against the compliant reference."],
+        ["m16","violates","The timing rules uniquely determine the second fade as zero for this replay but the candidate reports one second."]
+      ]
+    ]
+  }
+}

@@ -551,6 +551,8 @@ const checks = {
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
     gate("Radio mix desk against ranked fades and revision histories", process.execPath, "--test",
       "04-bench/exp13-radio/radio.test.mjs");
+    gate("Blind readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
+      "score", "04-bench/exp13-radio/readers-cc3fc0df.json");
     gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,
       "04-bench/exp12-transfer/trial.mjs", "test");
     gate("City bike scans on either side of the alarm", process.execPath, "--test",
