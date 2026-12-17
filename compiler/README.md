@@ -164,6 +164,8 @@ For [concatenated text](../04-bench/automatic/README.md#can-two-inputs-give-the-
 
 [Can one token fit two amounts?](../04-bench/automatic/README.md#can-the-same-token-accompany-two-amounts) Open `evidence.currentExchanges.tokenPairs`. Two starts can supply different accepted inputs and still queue the same token and key. A proved implication covers immediate sends from one handler. Earlier requests or the service response can differ. The proof assumes the checked source projection and Z3.
 
+For a nested field such as `order.gross`, [the proof](../04-bench/automatic/README.md#which-payment-fields-actually-fix-the-gross-amount) can show which other projected fields suffice to fix it. See `heldFields` and the saved query. The comparison never assumes equality of the target or the record containing it.
+
 Where a write copies a field from an answer, [two guarded runs](bin/model/authority-pairs.mjs) may show that the same exchange can precede different writes. The search holds a selected service request and reply constant. For a caller input only the input is held constant. It varies one starting argument and reports other earlier requests that differed. See `evidence.currentExecutions.authorityPairs`. These are synthetic decisions. A missing pair is inconclusive.
 
 A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-bench/automatic/evaluation-records.test.mjs) can compare two whole records. For a direct comparison, review can follow all scalar fields, including nested records, when both shapes are fully known. The projection visits at most 128 nodes through four levels and uses at most 64 scalar fields. A list or another unsupported member keeps this comparison open. The caller still has to satisfy every argument check.

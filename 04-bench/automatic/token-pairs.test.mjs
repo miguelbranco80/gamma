@@ -162,12 +162,12 @@ test("no retries or caller event, ten packing programs and 640 independent scann
 // Use the generated public API on independent stores. The same submission
 // in one live store conflicts. A recipient that ties its answer to the
 // whole order distinguishes both of the edits even across stores.
-async function post(entry,writer,payee,currency,bind) {
-  const calls = [], input = {payee,currency,gross:24993};
+async function post(entry,writer,payee,currency,bind,permit="same permit",gross=24993) {
+  const calls = [], input = {payee,currency,gross};
   const service = entry.open({db:":memory:",writer,verify:assert.fail,externals:{
     Approvals:{check({order}) {
       calls.push(order);
-      return {tag:"Granted",value:bind ? JSON.stringify(order) : "same permit"};
+      return {tag:"Granted",value:bind ? JSON.stringify(order) : permit};
     }},
     Bank:{post(body) { calls.push(body); return {tag:"TimedOut"}; },lookup:assert.fail},
     Storage:{write:assert.fail,watch:assert.fail},
@@ -179,7 +179,8 @@ async function post(entry,writer,payee,currency,bind) {
     await service.step();
     assert.throws(()=>owner.submit("order-7",{...input,payee:"other"}),{name:"RequestConflictError"});
     assert.equal(calls.length,2);
-    assert.deepEqual(calls[0],{operation:JSON.stringify(["clinic","order-7"]),...input,fee:249,net:24744});
+    const fee=Math.floor(gross/100);
+    assert.deepEqual(calls[0],{operation:JSON.stringify(["clinic","order-7"]),...input,fee,net:gross-fee});
     assert.deepEqual(calls[1].order,calls[0]);
     return calls[1];
   } finally { await service.close(); }
@@ -188,7 +189,7 @@ async function post(entry,writer,payee,currency,bind) {
 for (const name of ["payout","payout-v2"]) test(name+" task, same service key and simulated permit on different orders",async t=>{
   const {file,dir,e,x,report} = await sample(t,stripped("04-bench/exp4-payments/"+name+".gamma"));
   const fields = ["order.currency","order.payee"];
-  assert.deepEqual(report.rows.filter(r=>r.status==="varies").map(r=>r.field).sort(),fields);
+  assert.deepEqual(report.rows.filter(r=>r.status==="varies").map(r=>r.field).sort(),[...fields,"permit"]);
   for (const key of fields) {
     const {group,fixedReply,before:a,after:b,pair} = field(report,key);
     assert.equal(x.rows[group].fields.find(f=>f.name===key).status,"determined");
@@ -200,12 +201,46 @@ for (const name of ["payout","payout-v2"]) test(name+" task, same service key an
     assert.notDeepEqual(a.request.payload,b.request.payload);
     for (const s of [a,b]) assert.deepEqual(s.write.payload,{order:s.request.payload.order,permit:s.answer.payload});
   }
+  const permit=field(report,"permit");
+  assert.equal(permit.pair.start,null);
+  assert.equal(permit.pair.input,"Approvals.check::Granted");
+  assert.deepEqual(permit.before.request,permit.after.request);
+  assert.deepEqual(permit.before.write.payload.order,permit.after.write.payload.order);
+  assert.notEqual(permit.before.write.payload.permit,permit.after.write.payload.permit);
+  const gross=field(report,"order.gross");
+  assert.equal(gross.status,"determined",gross.reason);
+  assert.deepEqual(gross.heldFields,["order.fee","order.net"]);
+  assert.equal(gross.pair.start,"start.gross");
+  assert.equal(gross.pair.input,null);
+  assert.ok(!gross.pair.onlyField);
+  const query=readFileSync(join(dir,gross.proof.file),"utf8");
+  assert.equal(hash(query),gross.proof.digest);
+  assert.deepEqual(solve(query),["sat","unsat"]);
+  const dependencies=[...query.matchAll(/\(= y0_(\d+) y1_\1\)/g)];
+  assert.equal(dependencies.length,2);
+  for (const [term] of dependencies) assert.deepEqual(solve(query.replace(term,"true")),["sat","sat"]);
+  const edited=structuredClone(e);
+  field(edited.currentExchanges.tokenPairs,"order.gross").heldFields=["order.gross"];
+  assert.deepEqual(tokenPairLines(edited),[]);
   const lines = tokenPairLines(e);
-  assert.equal(lines.length,2);
+  assert.equal(lines.length,6);
+  assert.deepEqual(tokenPairLines(e,{brief:true}),lines.slice(0,2));
+  assert.match(lines[3],/same start received two different simulated replies/);
+  assert.match(lines[4],/matching order.fee and order.net implies matching order.gross/);
   assert.match(lines[0],/fresh stores.*same service key and permit.*order.currency.*order.payee/);
   assert.match(lines[1],/Different Approvals.check requests.*same simulated Granted reply/);
   const {bindings:{gammaEntry:entry}} = await compile(gamma,file);
   const {bindings:{writerProgram:writer}} = await compile(gamma,join(dir,"writer.gamma"));
+  const again=await post(entry,writer,"Ada","CHF",false,"second permit");
+  const initial=await post(entry,writer,"Ada","CHF",false);
+  assert.deepEqual(again,{...initial,permit:"second permit"});
+  const all=new Map();
+  for (const amount of [1,2,98,99,100,101,199,200,24992,24993,25000,999999999999,1000000000000]) {
+    const {order}=await post(entry,writer,"Ada","CHF",false,"same permit",amount);
+    const pair=JSON.stringify([order.fee,order.net]);
+    assert(!all.has(pair));
+    all.set(pair,order.gross);
+  }
   for (const bind of [false,true]) {
     const base = await post(entry,writer,"Ada","CHF",bind);
     const other = await post(entry,writer,"Sam","CHF",bind);
@@ -280,4 +315,18 @@ for (const layer of ["adapter","store","earlier request"]) test("a changed "+lay
   assert.equal(r.status,"disagreement",r.error);
   assert.match(r.error,/differs from issued command|SQLite queue differs/);
   assert.equal(field(r,"box_count").proof,undefined);
+});
+
+test("a constant net breaks the two-field implication and changes only gross",async t=>{
+  const source=stripped("04-bench/exp4-payments/payout.gamma").replace("net: gross - charge","net: 1");
+  const {report,e}=await sample(t,source);
+  const r=field(report,"order.gross");
+  assert.equal(r.status,"varies",r.reason);
+  assert.equal(r.proof,undefined);
+  assert.equal(r.pair.onlyField,true);
+  const a=r.before.write.payload,b=r.after.write.payload;
+  assert.equal(a.order.net,1);
+  assert.notEqual(a.order.gross,b.order.gross);
+  assert.deepEqual({...a,order:{...a.order,gross:b.order.gross}},b);
+  assert.match(tokenPairLines(e)[0],/order.gross/);
 });

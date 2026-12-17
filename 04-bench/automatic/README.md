@@ -2036,6 +2036,16 @@ Look at `evidence.currentExchanges.tokenPairs`. The [search](../../compiler/bin/
 
 In the first [52-program audit](token-audit.mjs), 14 programs had a projected nested write, 13 had exchange analysis and four supplied candidate pairs. Six of ten questions varied and four were open, both `permit` and `order.gross` on both payment tasks. Search failure never counts as a proof.
 
+### Which payment fields actually fix the gross amount?
+
+The four open cases at `6e03a27` needed two different changes. Hold the starting order still and vary only the simulated answer. The bank request can change just its permit. Now keep the permit still and try changing gross without changing fee or net. There is no such pair in the checked handler, even across different orders and clocks.
+
+The [solver query](../../compiler/bin/model/token-pair-proof.mjs) starts with the other projected record fields. It excludes the target itself, the enclosing record and the scalar reply. It tries removing each equality independently. Several individually removable fields may be needed together, so a smaller set needs its own proof. In both tasks only fee and net were needed. The result is a sufficient set. Other programs may admit more than one such set.
+
+In [the controls](token-pairs.test.mjs), removing either retained equality allows a different gross. Replacing the computed net with one cent lets SQLite produce two requests differing only in gross. The service tests also vary the reply without changing the original order and cover 13 independently chosen amounts per task from one cent through the declared maximum.
+
+The same 52-program inventory now returns eight variations and two implications for its ten selected questions. The two proofs hold when the named reply handler queues the immediate write. The search for variations changes at most one starting and one event field. A missed variation stays open.
+
 ### Can two inputs give the same text?
 
 In [Pi](../exp7-pi/proposal.gamma), the pair `["A", "B,C"]` gives `after:A,B,C`. So does `["A,B", "C"]`. [Two guarded SQLite runs](text-assemblies.test.mjs) show the same body at `Tools.finish`, then the same body at `Tools.receipt` after a timeout. Decide whether the text is a display label or must preserve the original split. In the parallel payout the bank's key on both operations and the two cancellation identifiers each determine the starting request ID.

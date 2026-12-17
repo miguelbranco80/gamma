@@ -78,7 +78,7 @@ export function relation(plan,{h,sites,shape,known,records,field,seed,claim}) {
   // Change one launch field and at most one field on the actual
   // triggering input. Never edit a key, earlier answer or clock. Saved
   // state in this local query may be unreachable, so replay from init.
-  function propose(ask,hold) {
+  function propose(ask,hold,changeStart=true) {
     const start = [], answer = [], variables = [];
     const terms = [rename(h.valid,0),eq(rename(h.vars.now,0),seed.write.atMs)];
     for (const [k,t] of Object.entries(h.shape)) {
@@ -89,7 +89,7 @@ export function relation(plan,{h,sites,shape,known,records,field,seed,claim}) {
       else (input(k) ? answer : start).push("(ite "+fixed+" 0 1)");
       variables.push({id,field:k,type:kind(t)});
     }
-    terms.push(eq("(+ "+start.join(" ")+")",1),eq("(+ "+answer.join(" ")+")",claim.fixedReply ? 0 : 1));
+    terms.push(eq("(+ "+start.join(" ")+")",Number(changeStart)),eq("(+ "+answer.join(" ")+")",claim.fixedReply ? 0 : 1));
     for (const k of known) {
       const fixed = match(seed.write,k,0);
       if (k===field) terms.push("(not "+fixed+")");
@@ -97,7 +97,7 @@ export function relation(plan,{h,sites,shape,known,records,field,seed,claim}) {
     }
     const prefix = left+"(assert "+and(terms)+")\n";
     // Prefer a new string to reusing a ticket ID or an unrelated literal.
-    const fresh = claim.fixedReply && shape[field]==="String" && "(>= "+output(field,0)+" "+strings.length+")";
+    const fresh = (claim.fixedReply || !changeStart) && shape[field]==="String" && "(>= "+output(field,0)+" "+strings.length+")";
     const useFresh = fresh && ask(prefix+test(fresh))==="sat";
     const script = prefix+(useFresh ? "(assert "+fresh+")\n" : "")+"(check-sat)\n";
     if (!useFresh && ask(script)!=="sat") return;
@@ -109,21 +109,36 @@ export function relation(plan,{h,sites,shape,known,records,field,seed,claim}) {
     inputs.at(-1).event.payload = substitute(seed.answer.payload,values,["input"]);
     return inputs;
   }
-  // The reverse question only proposes examples. Never use the
-  // containing record itself to prove equality of one of its own parts.
-  if (claim.fixedReply) return {propose};
+  // To compare one component of a record, hold only the other
+  // projected components equal. Neither the containing record, the
+  // scalar permit, nor a common launch is a premise in this proof.
   const header = "; Build "+plan.digest+"\n; "+h.from+" on "+h.event+" -> "+claim.operation+
     " L"+sites.map(x=>x.s.line).join(",")+"\n"+left+side(1);
-  const different = and([...records.map(k=>eq(output(k,0),output(k,1))),
+  const others=records.filter(k=>k!==field);
+  const different=held=>and([...held.map(k=>eq(output(k,0),output(k,1))),
     "(distinct "+output(field,0)+" "+output(field,1)+")"]);
-  function certify(ask,a,b) {
+  function support(ask) {
+    if (!claim.fixedReply || others.length<2 || others.length>16) return others;
+    // Try dropping each premise separately. Removing all the redundant
+    // ones together may be invalid, e.g. two identical copies of an ID.
+    const attempts=others.map(k=>test(different(others.filter(v=>v!==k))));
+    const answers=ask(header+attempts.join("")).split("\n");
+    requireThat(answers.length===others.length,"Missing comparison answers");
+    const subset=others.filter((_,i)=>answers[i]!=="unsat");
+    return subset.length>0 && subset.length<others.length &&
+      ask(header+test(different(subset)))==="unsat" ? subset : others;
+  }
+  function certify(ask,a,b,held) {
+    requireThat(held.length && held.every(k=>others.includes(k)) && !held.includes(field),
+      "The comparison must leave its target free");
     // Require both observed output tuples to fit, with distinct target
     // values, then remove them entirely before checking the implication.
     const examples = and([a,b].flatMap((run,i)=>known.map(k=>match(run.write,k,i))));
-    const script = header+"; Observed outputs\n"+test(examples)+"; Same records, different "+field+"?\n"+test(different);
+    const script = header+"; Observed outputs\n"+test(examples)+
+      (claim.fixedReply ? "; Same "+held.join(", ")+", different " : "; Same records, different ")+field+"?\n"+test(different(held));
     const expected = ["sat","unsat"];
     requireThat(ask(script)===expected.join("\n"),"Could not certify the record implication");
     return {script,expected};
   }
-  return {query:header+test(different),propose,certify};
+  return {query:header+test(different(others)),propose,support,certify};
 }

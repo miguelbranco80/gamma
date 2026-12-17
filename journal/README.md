@@ -702,3 +702,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 630. [How often did Gamma know more than it printed?](2026-12-17-same-summary-different-decision.md) The short report was unchanged on 25 faulty edits. A checked expression differed on every one.
 631. [Whose name goes on the report?](2026-12-17-read-one-state-at-a-time.md) Keep checked decisions and visible answers together. The median was 27 lines over 52 examples.
 632. [Which approval did we keep fixed?](2026-12-17-hold-the-token-fixed.md) Two accepted inputs can reuse a token. Adding the checked amount to that record changes what follows.
+633. [Can the gross change on its own?](2026-12-17-what-fixes-the-gross.md) Both remaining questions on each payment task had answers. One took a different search, the other a proof.

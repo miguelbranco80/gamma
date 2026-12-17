@@ -38,9 +38,9 @@ function contrast({field,operation,event,key,records,fixedReply},a,b) {
   }
   const init = a.inputs[0].init, next = b.inputs[0].init;
   if (key && (!Object.hasOwn(init,key) || !same(init[key],next[key]))) return;
-  const start = changed(init,next,["start"]);
+  const start = same(init,next) ? null : changed(init,next,["start"]);
   const input = same(a.answer,b.answer) ? null : changed(a.answer.payload,b.answer.payload,[event]);
-  if (!start || input===undefined || same(value(x,field),value(y,field)) ||
+  if (start===undefined || input===undefined || !start && !input || same(value(x,field),value(y,field)) ||
       typeof value(x,field)!==typeof value(y,field)) return;
   if (fixedReply && (input || !key || !a.request || !b.request || !scalar(value(x,fixedReply)) ||
       !same(value(x,fixedReply),value(y,fixedReply)))) return;
@@ -56,11 +56,11 @@ function contrast({field,operation,event,key,records,fixedReply},a,b) {
 // A suffix search can already have reached this immediate send. A
 // proposed proof must agree with every observed pair, regardless of
 // which occurrence, starting field or input the other search varied.
-function corroborate(rows,{event,receivedIn,operation,field,records},a,b) {
+function corroborate(rows,{event,receivedIn,operation,field,records,heldFields},a,b) {
   const seen = [];
   function observe(run) {
     if (!run || run.anchor!==run.inputs.length-1) return;
-    const body = run.write.payload, held = records.map(k=>value(body,k)), sent = value(body,field);
+    const body = run.write.payload, held = (heldFields??records).map(k=>value(body,k)), sent = value(body,field);
     if (seen.some(s=>same(s.held,held) && !same(s.sent,sent)))
       throw new RequestMismatch("The same records accompanied different values in SQLite");
     seen.push({held,sent});
@@ -83,7 +83,7 @@ export async function tokenPairs(plan,rows,p,out) {
     return solve(script,bounds,Math.min(bounds.callMs,left));
   }
   const report = {status:"analyzed",digest:plan.digest,bounds,explored,rows:results,
-    scope:"Two fresh instances. Compare writes queued immediately by the same handler. Vary one starting field and at most one caller or reply field. Keep any declared service key, schedule and remaining inputs fixed.",
+    scope:"Two fresh instances. Compare writes queued immediately by the same handler. Vary at most one starting field and at most one caller or reply field. Keep any declared service key, schedule and remaining inputs fixed.",
     limits:"Examples use the SQLite runner and simulated answers. Earlier requests may differ. A proof compares all direct sites of this handler, including different starts, inputs and clocks. No conclusion about authorization, delivery or later writes."};
   if (!plan.digest || plan.digest!==p.info.digest) return {...report,status:"unverified",error:"Different builds"};
   for (const q of questions(plan,rows,p.key,bounds,gaps)) {
@@ -96,7 +96,8 @@ export async function tokenPairs(plan,rows,p,out) {
       // Do not count an unsatisfiable query or a single constant example
       // as proof. Exercise distinct values on real calls on both sides.
       const prior = q.row.pairs?.find(({before,after})=>same(before,q.seed) && contrast(row,before,after)?.onlyField);
-      const inputs = prior?.after.inputs ?? formula.propose(ask,!proved);
+      let inputs = prior?.after.inputs ?? formula.propose(ask,!proved);
+      if (!inputs && !row.fixedReply && !proved) inputs=formula.propose(ask,true,false);
       requireThat(inputs,"No correlated change found");
       const replay = xs=>replayPairSide(p,q,xs,bounds,explored);
       const before = await replay(q.seed.inputs);
@@ -106,8 +107,10 @@ export async function tokenPairs(plan,rows,p,out) {
       const pair = after && contrast(row,before,after);
       requireThat(pair,"No matching pair confirmed in SQLite");
       if (proved) {
+        const held=formula.support(ask);
+        if (row.fixedReply) row.heldFields=held.map(k=>k.slice(5));
         corroborate(rows,row,before,after);
-        const {script,expected} = formula.certify(ask,before,after);
+        const {script,expected} = formula.certify(ask,before,after,held);
         const proof = {digest:hash(script),expected};
         if (out) {
           proof.file = "token-pair-"+index+".smt2";
@@ -132,7 +135,7 @@ export function tokenPairLines({current,currentInduction:i,currentExecutions:r,c
   const {evidence,...report} = x.tokenPairs;
   if (!report.digest || stamp(report)!==evidence ||
       [i.digest,r.program?.digest,x.program?.digest].some(d=>d!==report.digest)) return [];
-  const lines = [], replies = new Map();
+  const lines = [], details = [], replies = new Map();
   for (const row of report.rows) {
     const {field,operation,event,receivedIn,records,before,after,pair,proof} = row;
     const origin = x.rows?.[row.group];
@@ -149,12 +152,19 @@ export function tokenPairLines({current,currentInduction:i,currentExecutions:r,c
       replies.get(id).fields.push(field);
     } else if (row.status==="varies" && pair?.onlyField && pair.sameRecords) {
       const held = Object.keys(before.write.payload).filter(k=>k!==wireKey(field)).join(" and ");
-      lines.push("SQLite · "+operation+" in two fresh runs · same "+held+" · "+values+".",
-        pair.start+(pair.input ? " and "+pair.input+" changed together." : " changed. The "+event+" input stayed the same.")+
-        (pair.otherRequests ? " Other requests also differed." : ""));
+      const note=pair.start ? pair.start+(pair.input ? " and "+pair.input+" changed together." :
+        " changed. The "+event+" input stayed the same.") :
+        "The same start received two different "+(before.request?"simulated replies":"inputs")+" ("+event+").";
+      (pair.start?lines:details).push("SQLite · "+operation+" in two fresh runs · same "+held+" · "+values+".",
+        note+(pair.otherRequests ? " Other requests also differed." : ""));
     } else if (row.status==="determined" && pair && !pair.sameRecords && proof?.digest &&
         same(proof.expected,["sat","unsat"])) {
-      lines.push("When "+event+" in "+receivedIn+" queues "+operation+", the same "+records.join(" and ")+" requires the same "+field+".",
+      const held=row.heldFields??records;
+      if (!held.length || held.includes(field) || row.fixedReply && !row.heldFields) continue;
+      const premise=row.fixedReply ? "matching "+held.join(" and ")+" implies matching " :
+        "the same "+held.join(" and ")+" requires the same ";
+      (row.fixedReply?details:lines).push("When "+event+" in "+receivedIn+" queues "+operation+
+        ", "+premise+field+".",
         "SQLite · Two fresh runs with different records · "+values+".");
     }
     if (brief && lines.length) return lines.every(line=>line.length<=126) ? lines : [];
@@ -166,5 +176,6 @@ export function tokenPairLines({current,currentInduction:i,currentExecutions:r,c
       (equal ? "Identical " : "Different ")+op+" requests received the same simulated "+tag+" reply.");
     if (brief) return lines.every(line=>line.length<=126) ? lines : [];
   }
-  return lines;
+  if (brief) return details.length && details.slice(0,2).every(s=>s.length<=126) ? details.slice(0,2) : [];
+  return [...lines,...details];
 }
