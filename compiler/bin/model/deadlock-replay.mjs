@@ -2,7 +2,8 @@
 // matching the generated decisions against a fresh, ordinary SQLite run.
 import { deadlockPath } from "./deadlock-path.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
-import { requireThat } from "./load.mjs";
+import { same, requireThat } from "./load.mjs";
+import { snapshot } from "./replay-commands.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { commitStep, guidedReplay } from "./guided-replay.mjs";
 
@@ -20,22 +21,25 @@ function callers(machine, tag) {
   return available;
 }
 
+export async function stopped(run,machine) {
+  const { store, trace, calls } = run;
+  const state = run.state().tag;
+  const terminal = machine.terminalTags.has(state);
+  const wake = run.wake().kind;
+  const pending = store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('Pending','Dispatched')").get().n;
+  const timers = store.db.prepare("SELECT COUNT(*) AS n FROM timers WHERE status='Active'").get().n;
+  const deferred = store.db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all().map(row => JSON.parse(row.event_json).kind);
+  requireThat(!terminal && wake === "Blocked" && !pending && !timers, "SQLite can still run or has finished");
+  const count = trace.length, before = snapshot(run);
+  await run.finish(true);
+  requireThat(count===trace.length && same(before,snapshot(run)), "A late answer changed the stopped instance");
+  return { trace, calls, final: { state, terminal, wake, pending, timers, deferred, callers: callers(machine, state) } };
+}
+
 async function confirm(p, path) {
-  const { machine } = p;
   return scriptedRun(p, async run => {
-    const { store, trace, calls } = run;
     for (const step of path) await commitStep(run, step);
-    const state = run.state().tag;
-    const terminal = machine.terminalTags.has(state);
-    const wake = run.wake().kind;
-    const pending = store.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status IN ('Pending','Dispatched')").get().n;
-    const timers = store.db.prepare("SELECT COUNT(*) AS n FROM timers WHERE status='Active'").get().n;
-    const deferred = store.db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all().map(row => JSON.parse(row.event_json).kind);
-    requireThat(!terminal && wake === "Blocked" && !pending && !timers, "SQLite can still run or has finished");
-    const count = trace.length;
-    await run.finish(true);
-    requireThat(count === trace.length, "A late answer was accepted");
-    return { trace, calls, final: { state, terminal, wake, pending, timers, deferred, callers: callers(machine, state) } };
+    return stopped(run,p.machine);
   },{ startMs:path[0].input.atMs });
 }
 

@@ -46,6 +46,7 @@ import { lossLookups } from "./model/lost-replies.mjs";
 import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
+import { replayBatchIdle } from "./model/batch-idle.mjs";
 import { batchAttempts } from "./model/batch-attempts.mjs";
 import { batchControl } from "./model/batch-control.mjs";
 import { writeBatches } from "./model/write-batches.mjs";
@@ -211,7 +212,8 @@ async function review(files, recover, peer) {
     const batch = e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
     if (batch.status==="explored") batch.control = await batchControl(compiler,candidate,batch);
     if (batch.control?.status==="proved") batch.attempts = batchAttempts(batch,out && join(out,"current"));
-    const conflict = [batch,batch.control,batch.attempts].find(c=>c?.status==="disagreement");
+    if (batch.attempts?.status==="idle") batch.attempts.execution = await replayBatchIdle(compiler,candidate,batch);
+    const conflict = [batch,batch.control,batch.attempts,batch.attempts?.execution].find(c=>c?.status==="disagreement");
     if (conflict) {
       report.error = conflict.reason;
       return "failed";
@@ -405,7 +407,7 @@ async function review(files, recover, peer) {
     (e.currentContract?.status === "counterexample" && e.currentContract.claims.some(c => c.status === "violated"));
   if (e.recovery?.status === "failed" || e.batchRecovery?.status === "failed" ||
       e.recoveryEquations?.status === "disagreement" || e.recoveryRequestLimits?.status === "disagreement" ||
-      failure || claimed ||
+      failure || claimed || e.writeBatches?.attempts?.execution?.status==="replayed" ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || (r?.status === "failed" && !allRefused(r)))) return "failed";

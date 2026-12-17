@@ -246,15 +246,16 @@ test("the managed client settles the oldest at 3 s, even with 64 faster sibling 
   }
 });
 
-test("review retains the model, shows its assumption and keeps the original exclusion", t=>{
+test("review retains E0804, with failure only on a confirmed stop", t=>{
   for (const [source,status] of [[returns,"checked"],[returns.replace(retry,""),"idle"]]) {
     const dir=temp(t), file=join(dir,"app.gamma"), out=join(dir,"report");
     writeFileSync(file,source);
     const run=spawnSync(gamma,["review",file,"--out",out],{encoding:"utf8",timeout:90000});
     assert.ifError(run.error);
-    assert.equal(run.status,2,run.stdout+run.stderr);
+    assert.equal(run.status,status==="idle"?1:2,run.stdout+run.stderr);
     const r=JSON.parse(read(join(out,"report.json")));
-    assert.equal(r.status,"unverified");
+    assert.equal(r.evidence.current.status,"unverified");
+    assert.equal(r.status,status==="idle"?"failed":"unverified");
     assert.match(run.stdout,/E0804/);
     const a=r.evidence.writeBatches.attempts;
     assert.equal(a.status,status,a.reason);
@@ -264,6 +265,8 @@ test("review retains the model, shows its assumption and keeps the original excl
       assert.match(run.stdout,/TLC can reach First with no pending requests before completion/);
       assert.match(run.stdout,/TimedOut at position 1 → TimedOut at position 1/);
       assert.equal(a.fairness,undefined);
+      assert.equal(a.execution.samePath,true);
+      assert.match(run.stdout,/SQLite stopped on the same path/);
     } else {
       assert.match(run.stdout,/Assumption .*oldest or a state entry cancels it/);
       assert.match(run.stdout,/Without fair service in First/);

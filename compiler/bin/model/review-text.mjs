@@ -127,6 +127,13 @@ function printWriteBatch(batch) {
   } else if (a?.status==="idle") {
     console.log("  TLC can reach",a.idle.tag,"with no pending requests before completion.");
     console.log("    Model path ·",a.idle.prefix.map(e=>e.reply+" at position "+(e.slot+1)).join(" → "));
+    const x = a.execution;
+    if (x?.status==="replayed") {
+      console.log("    SQLite stopped on",x.samePath?"the same path.":"a different path to that state.",
+        "No caller, active timer or live attempt remained.");
+      console.log("    Simulated replies ·",x.trace.slice(1).map(s=>s.atMs+"ms "+s.event+" #"+s.input.event.attemptId).join(" → "));
+      if (x.reboots.length) console.log("    Worker restarts with a fresh boot ID ·",x.reboots.length);
+    } else console.log("    No confirmed SQLite stop.",x?.reason ?? "");
   } else if (a) console.log("  Attempt retirement remains open.",a.reason);
   if (!batch.pair) return;
   const [first,second] = batch.pair;

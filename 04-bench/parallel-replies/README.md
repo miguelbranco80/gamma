@@ -90,6 +90,16 @@ An `idle` result gives a path to a nonterminal queue with no work. It carries no
 
 Run `node --test 04-bench/parallel-replies/batch-attempts.test.mjs`. The [controls](batch-attempts.test.mjs) change the assumption, lose a position, require eventual completion and remove a retry. A low-level SQLite runner also holds attempt 1 open while 64 younger requests time out under overlapping pump calls. A 500 ms lease cannot recover a reserved local call. In the generated managed client the three-second deadline retires attempt 1, even with 64 shorter timeouts in the meantime. A late answer has no effect. Both tests use simulated clocks. The managed client still needs timers to run and commits to succeed.
 
+## Can the queue really drain before completion?
+
+Remove the retry in `First` in the returns example. Two timeout answers can leave both loans in the machine with nothing left to wake it. [Review](../../compiler/bin/model/batch-idle.mjs) first tries the exact slot and reply sequence found by TLC. If that sequence does not fit the deadlines or the worker recovery order, it searches for another schedule to the same empty nonterminal state.
+
+The replay starts all new calls together and answers at the current time or the exact timeout. A simulated restart closes SQLite with the claims outstanding and reopens it with a new boot ID. The runner processes the old claims in order, including any cancellations caused by earlier replies. Each saved state, settlement, queue and wake decision must agree. Late replies must leave the stop intact.
+
+A confirmed stop changes `review` to `FAILED` (exit 1). The separate automatic projection still reports `E0804`. Inspect `evidence.writeBatches.attempts.execution`. The `samePath` flag refers to the positions and tags in the TLC path. A different schedule confirms a real stop in the same state and leaves the original path unconfirmed. A search miss within 512 situations and 48 decisions leaves the question open.
+
+Run `node --test 04-bench/parallel-replies/batch-idle.test.mjs`. With equal deadlines both requests time out at three seconds. With the second due earlier, SQLite stops after the reverse order. In a third case one worker replacement settles both requests even though the machine ignores those crash replies.
+
 ## Where the single-launch evidence comes from
 
 1. [Build decisions](model.mjs) from the ordinary and close-observing builds. Each row gives a saved state, reply tag, destination, entry flag, new commands and observed closes. Commands with the same body can have different timeouts.

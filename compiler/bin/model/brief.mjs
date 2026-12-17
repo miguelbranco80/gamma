@@ -459,8 +459,19 @@ function issues(r,e,add,remaining) {
     if (d) add([d.code,d.line ? "line "+d.line : "",d.message].filter(Boolean).join(" "));
   }
   const batch = e.writeBatches;
-  if (batch?.attempts?.status==="idle")
+  if (batch?.attempts?.status==="idle") {
     add("TLC can reach "+batch.attempts.idle.tag+" with no pending requests before completion.");
+    const x = batch.attempts.execution;
+    if (x?.status==="replayed") {
+      add("SQLite stopped at "+when(last(x.trace).atMs)+(x.samePath?" on the TLC path":" by a different path")+
+        ". No active timer or caller input remains.");
+      const events=x.trace.slice(1).map(s=>last(s.event.split("::"))+" #"+s.input.event.attemptId+" at "+when(s.atMs));
+      add("SQLite replay · "+events.join(" → "));
+      if (x.reboots.length) add("A new worker recovered the dispatched writes after SQLite reopened.");
+      return;
+    }
+    add("No confirmed SQLite stop.");
+  }
   if (batch?.pair) {
     const [,other] = batch.pair;
     const reply = other.answers[0], close = reply.closes[0];
