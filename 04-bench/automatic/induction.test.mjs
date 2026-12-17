@@ -9,6 +9,8 @@ import { compile, hash } from "../../compiler/bin/model/load.mjs";
 import { inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { inductionChanges } from "../../compiler/bin/model/induction-text.mjs";
 import { crosscheck } from "../../compiler/bin/model/crosscheck.mjs";
+import { stateInputs, stateInputLines } from "../../compiler/bin/model/state-inputs.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { program } from "../../compiler/bin/model/upgrade-store.mjs";
 import { advance } from "../../compiler/bin/model/decision-model.mjs";
 import { variants } from "../auto-holdout/fresh/conference/variants.mjs";
@@ -31,6 +33,103 @@ function setup(t) {
   };
   return { dir, file, prove };
 }
+
+test("a saved field can match different launch values before and after a handoff", async t => {
+  const source = `module Rotation
+version 1
+type Badge { active_name: String, issue_id: String }
+event { Change Finish }
+external Audit { emit assigned(who: String) }
+states v1 { Ready(Badge) Live(Badge) terminal Done(Badge) }
+machine Rotation(first_name: String, next_name: String, ticket: String) uses Audit {
+  init() => { enter Ready(Badge { active_name: first_name, issue_id: ticket }) }
+  state Ready(b) {
+    on Change => {
+      emit Audit.assigned(next_name)
+      enter Live(b with { active_name: next_name })
+    }
+    ignore Finish
+  }
+  state Live(b) {
+    ignore Change
+    on Finish => { enter Done(b with { active_name: first_name }) }
+  }
+}
+view v1 -> String {
+  Ready(b) => b.active_name
+  Live(b) => b.active_name
+  Done(b) => b.active_name
+}
+`;
+  const {file,dir} = setup(t);
+  function review(text,name) {
+    writeFileSync(file,text);
+    const p = invoke(dir,gamma,["review",file,"--out",name]);
+    assert.equal(p.status,0,p.stdout+p.stderr);
+    const report = JSON.parse(readFileSync(join(dir,name,"report.json")));
+    const {currentInduction:proof,currentExecutions:runs} = report.evidence;
+    assert.equal(proof.status,"proved");
+    assert.equal(runs.status,"sampled");
+    return {report,proof,runs,lines:stateInputLines(proof,runs),text:p.stdout};
+  }
+  const a = review(source,"original");
+  const b = review(source.replace("Done(b with { active_name: first_name })","Done(b)"),"edited");
+  assert.deepEqual(a.lines,["Fresh runs · saved.active_name equals start.first_name in Ready and Done.",
+    "Fresh runs · saved.active_name equals start.next_name in Live."]);
+  assert.deepEqual(b.lines,["Fresh runs · saved.active_name equals start.first_name in Ready.",
+    "Fresh runs · saved.active_name equals start.next_name in Live and Done."]);
+  for (const x of [a,b]) {
+    const [{trace,matches}] = x.runs.stateInputs.examples;
+    const {firstName,nextName} = trace[0].init;
+    assert.notEqual(firstName,nextName);
+    assert.deepEqual(matches.map(m=>m.value),[firstName,nextName,x===a ? firstName : nextName]);
+    assert.match(x.text,/After Change in Live · start.next_name/);
+  }
+  assert.deepEqual(stateInputLines(a.proof,b.runs),[]);
+  assert.deepEqual(b.runs.stateInputs.states,{Ready:"start.first_name",Live:"start.next_name",Done:"start.next_name"});
+  const shifted = structuredClone(b.proof);
+  state(shifted,"Ready").facts.find(f=>f.a==="saved.active_name" && f.b==="start.first_name").shift = 1;
+  assert.deepEqual(stateInputLines(shifted,b.runs),[]);
+  assert.ok(a.lines.every(line=>brief(a.report).includes(line)));
+  const crowded = structuredClone(a.report);
+  for (const k of ["recovery","batchRecovery","receiptPaths","reopenedReceipts","afterRead"])
+    crowded.evidence[k] = {status:"unverified",error:"missing "+k};
+  const text = brief(crowded);
+  assert.doesNotMatch(text,/saved.active_name/);
+  delete crowded.evidence.currentExecutions.stateInputs;
+  assert.equal(brief(crowded),text);
+  const edited = structuredClone(a.runs);
+  edited.stateInputs.examples[0].matches.pop();
+  assert.deepEqual(stateInputLines(a.proof,edited),[]);
+  const split = structuredClone(a.runs);
+  const [{trace,matches}] = split.stateInputs.examples;
+  split.stateInputs.examples = matches.map(m=>({trace,matches:[m]}));
+  assert.deepEqual(stateInputLines(a.proof,split),[]);
+  // One launch input throughout or an uncommittable switch supplies no contrast.
+  const fixed = review(source.replace("Live(b with { active_name: next_name })","Live(b)"),"fixed");
+  assert.equal(fixed.runs.stateInputs,undefined);
+  const guarded = review(source+"contract { enforce blocked on Audit.assigned(who) => who != who }","guarded");
+  assert.ok(state(guarded.proof,"Live").facts.some(f=>f.a==="saved.active_name" && f.b==="start.next_name"));
+  assert.equal(guarded.runs.stateInputs,undefined);
+  // Alter the returned durable snapshot, leaving the generated decision
+  // and its public string unchanged. This must not pass as a missing path.
+  writeFileSync(file,source);
+  const collect=stateInputs(a.proof);
+  const example=a.runs.stateInputs.examples[0];
+  for (const {step,state} of example.matches)
+    collect.observe({frame:{context:example.trace[0].init,state:{tag:state}}},example.trace.slice(0,step+1));
+  const read=SqliteGammaStore.prototype.getState;
+  t.mock.method(SqliteGammaStore.prototype,"getState",function(...args) {
+    const result=read.call(this,...args);
+    if (result?.state.tag!=="Done") return result;
+    const copy=structuredClone(result);
+    copy.state.value.activeName="other";
+    return copy;
+  });
+  const mismatch=await collect.replay(gamma,file);
+  assert.equal(mismatch.disagreement?.check,"state inputs",JSON.stringify(mismatch));
+  assert.match(mismatch.disagreement.reason,/SQLite saved different state/);
+});
 
 test("the bound and the meaning of attempts follow from successful steps, without a graph or a contract", t => {
   const { dir, prove } = setup(t);

@@ -33,6 +33,7 @@ import { printRenewals } from "./timer-renewal.mjs";
 import { printTimers, printBoundaries } from "./timer-text.mjs";
 import { printReplyWindows } from "./reply-window-text.mjs";
 import { printInduction } from "./induction-text.mjs";
+import { stateInputLines } from "./state-inputs.mjs";
 import { assemblyMessages } from "./text-assemblies.mjs";
 import { printTimeoutLoops } from "./timeout-loops.mjs";
 import { printRecurrence } from "./recurrence.mjs";
@@ -715,6 +716,7 @@ export function printReview(r, out) {
     printTimerPaths(e.currentTimerPaths);
     printBoundaries(e.currentBoundaries,value);
     printInduction(e.currentInduction);
+    for (const line of stateInputLines(e.currentInduction,e.currentExecutions,true)) console.log("  "+line);
     for (const line of assemblyMessages(e.currentExecutions?.textAssemblies)) console.log("  " + line);
     if (e.currentInduction?.status === "proved") printRanking(e.currentInduction.ranking);
     if (e.currentExecutions?.status === "sampled") printLiveWork(e.currentExecutions.liveWork,e.currentInduction?.ranking);

@@ -18,6 +18,7 @@ import { matchingExamples } from "./matching-examples.mjs";
 import { authorityPairs } from "./authority-pairs.mjs";
 import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
+import { stateInputs } from "./state-inputs.mjs";
 import { callerExits } from "./caller-exits.mjs";
 import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -359,6 +360,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
     const requests = auditFacts(input.report);
     const copies = publicCopies(input.report.projection);
     const invariants = invariantAudit(induction, report.explored);
+    const inputs = stateInputs(induction);
     const audit = (step, previous, trace, stats) => {
       const result = requests(step, previous, trace, stats);
       if (result.miss) return result;
@@ -369,6 +371,7 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
       if (absent) return { miss:absent };
       const check = invariants(step, previous);
       if (check.miss) return check;
+      inputs?.observe(step,trace);
       result.requests.counts = check.counts;
       if (check.limitInputs) result.requests.limitInputs = check.limitInputs;
       return result;
@@ -385,6 +388,14 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
     report.status = await search(compiler, file, g, report, bounds, audit, collect, induction, out, answers, input.report);
     if (report.disagreement?.check === "live work" && report.liveWork) report.liveWork.status = "contradicted";
     if (report.status === "sampled" && matches) report.matchingExamples = await matches.replay(compiler,file,report.program.digest);
+    if (report.status === "sampled" && inputs) {
+      const evidence = await inputs.replay(compiler,file);
+      if (evidence?.disagreement) {
+        report.disagreement = evidence.disagreement;
+        report.status = "disagreement";
+      } else if (evidence?.skipped) report.stateInputGap = evidence.skipped;
+      else if (evidence) report.stateInputs = evidence;
+    }
     if (report.status === "sampled" && joins) report.textAssemblies = await joins.replay(compiler, file, report.program.digest);
     if (report.status === "sampled" && exchanges) {
       report.authorityPairs = await exchanges.replay(compiler, file, report.program.digest, bounds);

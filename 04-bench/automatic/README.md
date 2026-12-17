@@ -305,6 +305,14 @@ Run `node --test 04-bench/automatic/numeric-updates.test.mjs`. For the [desk com
 
 In the original desk an increase from two to three takes effect and the alarm keeps its deadline. A second policy keeps two. A mistake replaces the alarm even for an unchanged budget. At 1,000 ms it moves the deadline from 10,000 to 11,000 ms and cancels both requests. These rules concern successful decisions. A timer calculation can still fail near the clock limit.
 
+### Who is holding the item now?
+
+The [museum](../auto-holdout/museum/README.md) starts with a borrower and a lender. `saved.custodian` equals `start.borrower` in `Away`. What happens in `Inspecting` after check-in? The original has `start.lender`. Edit G has `start.borrower`. Both satisfy their own code, and the owner can read the difference without writing a rule.
+
+[State inputs](../../compiler/bin/model/state-inputs.mjs) groups direct equalities from the fresh-state induction. It takes the first saved field with two unambiguous starting fields across up to eight states. The successful-decision proof supplies the equalities in the named states. Separate guarded SQLite runs with distinct inputs must visit each named state, with at least one history showing both values. Each proposed path is limited to 16 steps and 8 KiB. A different saved value after commit is a disagreement. Missing or blocked paths give no summary. The short report needs two free lines.
+
+Run `node --test 04-bench/automatic/induction.test.mjs`. The tests include a deliberate store discrepancy, split histories, blocked paths and a full report with no room in the summary. Equality alone cannot establish where the value came from, whether a transfer was authorized, or what an existing instance will do after migration.
+
 ### Did we send the same value twice?
 
 The [museum desk](../auto-holdout/museum/README.md) checks a work of art back in. An edit changes `Lab.lookup(accession, e.receipt, …)` to `Lab.lookup(accession, accession, …)`. Both strings are valid. In the single-file summary the two fields now appear together.

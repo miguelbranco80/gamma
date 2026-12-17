@@ -22,6 +22,15 @@ A and B preserve the procedure. C and D deliberately change it. E through I are 
 
 In the last control the Gamma files are identical. The simulated host transposes the two lab arguments after accepting the request. The exact same 15 queries produced six different observations. A source comparison cannot see that host edit.
 
+## After the first reading
+
+We used G and H to improve the summaries, so these are follow-up checks on familiar examples. Repeating the same twenty reviews with the new summaries kept the paired verdicts and exposed both missing facts.
+
+* In G the [custodian](../../automatic/README.md#who-is-holding-the-item-now) equals the borrower during inspection, in storage and on referral. In the original the borrower holds the work only while it is away. Both summaries give the groups of states. Guarded SQLite replays use different borrower and lender values.
+* In H [both lab arguments](../../automatic/README.md#did-we-send-the-same-value-twice) equal the accession on fresh requests. An unrelated wrong receipt can escape this check.
+
+These two facts appear under `ANALYZED`. The procedure tells us why they matter. I still fails on the public read.
+
 ## Run it
 
 From the repository root use [the verification tools](../../../scripts/README.md#tools) including Node 24, Rust, Z3 and TLC. The SQLite check needs only the build tools and Node.

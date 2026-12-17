@@ -21,6 +21,7 @@ import { emptyShort } from "./empty-slots.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
+import { stateInputLines } from "./state-inputs.mjs";
 import { same,wireKey } from "./load.mjs";
 
 const short = (s,n=126) => {
@@ -475,6 +476,10 @@ export function brief(r,out) {
     if (!pair) notable(e,r,add);
     recovery(e,r,add);
     if (!pair) facts(e,r,add);
+  }
+  if (!pair && r.status==="analyzed" && lines.length<=limit-2) {
+    const matches = stateInputLines(e.currentInduction,e.currentExecutions);
+    if (matches.every(s=>short(s)===s)) matches.forEach(add);
   }
   const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :
