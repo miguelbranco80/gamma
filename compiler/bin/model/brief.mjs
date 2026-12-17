@@ -8,6 +8,8 @@ import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { clockTies } from "./clock-contrast-text.mjs";
+import { shortStage } from "./stage-contrast.mjs";
+import { shortHandle } from "./handle-contrast.mjs";
 import { shortRetry } from "./retry-contrast-text.mjs";
 import { shortOrdering } from "./ordering-contrast-text.mjs";
 import { shortStop } from "./stop-contrast-text.mjs";
@@ -414,11 +416,14 @@ function ordering(e,add,remaining) {
   } else add(head+"Reversing "+who+" · "+what);
 }
 
-function fieldLines(source) {
+function fieldLines(e) {
+  const source=e.ownership?.fieldSource;
   const w = source?.status==="replayed" && source.witness;
   if (!w) return [];
   const linked = dispatchLines(source);
   if (linked.length && linked.every(line=>short(line)===line)) return linked;
+  const both=shortHandle(e.handleContrast,e.currentInduction?.digest,w);
+  if (both && short(both)===both) return [both];
   const read = w.reads.find(r=>r.different), slot = path=>[w.state,...path.slice(1)].join(".");
   return [w.command.kind+" #"+w.command.attemptId+" used "+slot(read.slot)+"."+read.field+
     ". Its reply closed the handle from "+slot(w.slots[0])+"."+
@@ -467,7 +472,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   if (paired) add(choice.message);
   const source = e.ownership?.fieldSource;
   const different = source?.status === "replayed" && source.witness;
-  if (different) fieldLines(source).forEach(add);
+  if (different) fieldLines(e).forEach(add);
   if (late) {
     const verb = late.sample.introduced.received ? "received" : "built";
     add(late.reply+" #"+late.sample.command.attemptId+" closed a "+late.resource+" "+verb+" after the request was queued."+
@@ -757,7 +762,7 @@ export function issues(r,e,add,remaining) {
   // Retain both linked closes together, including when the ordered
   // graph now admits a program that once stopped at E0804.
   if (r.files.length===1 && batch && e.ownership?.status==="sampled") {
-    const lines = fieldLines(e.ownership.fieldSource);
+    const lines = fieldLines(e);
     if (!batch?.pair && lines.length>1) lines.push("A cancelled write may already have taken effect.");
     // When the pair already shows this close, leave room for a conclusion
     // across all retries. Preserve linked traces that add a later close.
@@ -917,6 +922,8 @@ export function brief(r,out) {
     if (order && lines.length<limit && short(order)===order) add(order);
     const retry=canShow && shortRetry(e.retryContrast,digest);
     if (retry && lines.length<limit && short(retry.line)===retry.line) add(retry.line);
+    const stage=canShow && shortStage(e.stageContrast,digest);
+    if (stage && lines.length<limit && short(stage)===stage) add(stage);
     if (canShow) savedLines=[...assignmentSummary(e.replyAssignments,digest,true),
       ...variantSummary(e.replyVariants,digest,true)].filter(s=>short(s)===s);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);

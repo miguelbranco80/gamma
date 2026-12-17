@@ -271,8 +271,9 @@ async function inspect(name, file, observeWrite, peer) {
       if (coverage) report.evidence.replyCoverage = coverage;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
       if (actions) report.evidence.callerActions = actions;
-      for (const {key,check} of singleContrasts) {
-        const comparison=await check(compiler,file,facts.digest,report.evidence);
+      for (const {key,check,afterOwnership} of singleContrasts) {
+        if (afterOwnership) continue;
+        const comparison=await check(compiler,file,facts.digest,report.evidence,out && dir);
         if (comparison) report.evidence[key+"Contrast"]=comparison;
       }
       if (actions?.status!=="proved") {
@@ -431,6 +432,13 @@ async function review(files, recover, peer) {
     if (e.ownership?.status === "disagreement") {
       report.error = e.ownership.error;
       return "failed";
+    }
+    // These histories require the independent handle observation.
+    if (!both && e.currentInduction?.digest===digest) {
+      for (const {key,check,afterOwnership} of singleContrasts) if (afterOwnership) {
+        const comparison=await check(compiler,candidate,digest,e);
+        if (comparison) e[key+"Contrast"]=comparison;
+      }
     }
   }
   if (both) {

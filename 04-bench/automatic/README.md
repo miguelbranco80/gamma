@@ -4326,3 +4326,41 @@ Both payment versions, their Writer and two publisher entry points gave six stop
 Another edit omitted the second payment from the first write. A synthetic receipt could complete that ticket anyway. See `writeGap` in the report. The shipped `queued_batch` rule rejects the edited command. Whether any real service can return older evidence without a fresh write needs a separate requirement.
 
 One owner, one fixed clock, one schedule and synthetic answers. These are 60 interruptions across ten entry points, including multiple ways to run the same application. See the [search](../../compiler/bin/model/batch-plan.mjs) for limits on inputs, requests and answer shapes.
+
+## Who can finish after a change?
+
+A form can be withdrawn with the author's name at submission. After
+the first review the same message needs the reviewer's name instead.
+Both versions of the handler have a way to finish and a way to stay.
+Counting exits would miss the switch.
+
+[Gamma](../../compiler/bin/model/stage-contrast.mjs) looks for two
+complete equality tests on the same input and the same terminal state.
+It replays two messages on either side of a third message, each time
+starting with a fresh database. Both unsuccessful attempts must leave
+even the saved data alone. A [deliberate code rotation](stage-contrast.test.mjs)
+has exactly this behavior. Deciding whether the switch was intended
+takes an independent requirement. See `evidence.stageContrast` for the
+four runs, including inputs and public reads. This search tries up to
+16 histories of at most eight inputs and keeps up to four examples.
+It requires direct decisions with no other pending work.
+
+## Which handle supplied both requests?
+
+[Follow two replies](../../compiler/bin/model/handle-contrast.mjs)
+from the same execution. The second request uses a field of a handle
+that survived the first reply. Did that very handle supply the first
+request too? Gamma matches the moving slot across the decision and
+checks both actual adapter calls, both closes and the committed states.
+This works when the two handles contain identical data. Reconstructing
+an equal record loses the link. See `evidence.handleContrast` for one
+launch followed by two immediate simulated replies to successive writes.
+
+A library might require two different loan codes. A shop might reuse
+a group code and distinguish the items by position. The [second
+case](handle-contrast.test.mjs) is deliberate. A repeated argument
+alone tells us neither the recipient's key nor which item it processed.
+
+```sh
+node --test 04-bench/automatic/stage-contrast.test.mjs 04-bench/automatic/handle-contrast.test.mjs
+```

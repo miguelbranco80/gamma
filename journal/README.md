@@ -770,3 +770,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 698. [What happened to the other attempt?](2026-12-17-the-other-attempt.md) A matching reply constrains the old state. Caller replay preserves the transaction clock. Each removes branches with a separate proof.
 699. [Before the next answer key](2026-12-17-before-the-next-key.md) Lock a new application, reader instructions and a compiler revision before looking at the edits.
 700. [Let the checks share inputs](2026-12-17-let-the-checks-share-inputs.md) A later reply can suggest how to reach a write. A second store still has to confirm the exchange.
+701. [Who may still finish?](2026-12-17-who-may-still-finish.md) Follow the same two messages or the same two handles across a change.
