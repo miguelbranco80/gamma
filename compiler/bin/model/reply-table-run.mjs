@@ -12,7 +12,10 @@ import { observed } from "./invariant-samples.mjs";
 import { hash,requireThat,same } from "./load.mjs";
 import { observingInputs } from "./receipt-run.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
-import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
+import { eventRules } from "./event-replay.mjs";
+import { confirmReplay } from "./reply-public-replay.mjs";
+import { DeferredCommit } from "./reply-fifo.mjs";
+import { certifyShared,certifyTable,membership,tableJobs } from "./reply-table.mjs";
 import { agrees,alternatives,launchPair,withKey } from "./reply-text-value.mjs";
 import { beforeHandoff } from "./scripted-peer.mjs";
 import { callerId,callerSnapshot } from "./reply-table-local.mjs";
@@ -24,6 +27,7 @@ import { prefixLimits,proposals,rename } from "./source-prefix.mjs";
 const bounds={...prefixLimits,steps:8,paths:36,perGoal:4,goals:18,assignments:26,decisions:260,stores:32,rows:6};
 const crash=s=>s.input.event?.kind.endsWith("::UncertainCrash");
 const signature=(digest,row)=>hash(JSON.stringify([digest,row.claim,row.proof?.digest,row.samples]));
+const sharedSignature=(digest,r)=>hash(JSON.stringify([signature(digest,r),r.trials,r.proof?.file,r.proof?.expected]));
 const check=(ok,reason)=>{ if (!ok) throw new RequestMismatch(reason); };
 const reading=(p,state,{view,to})=>observed({display:p.views[view](state)},["display",...to].join("."));
 
@@ -81,8 +85,11 @@ export async function replayTable(fresh,path,claim,target) {
       check(last.from===claim.state && endpoint(last,target,prior,context) && state.tag===cell.state &&
         machine.terminalTags.has(state.tag)===cell.terminal && agrees(cell,last,state,shown,trace[0].init,context),
         "The committed reply or public value disagrees with the decision table");
+      if (claim.liveFlag) check(observed({saved:prior.value},claim.liveFlag)===true,
+        "Missing proved live flag on the actual matching reply");
       const caller=callerSnapshot(fresh,id,run,path);
-      return {trace,reboots:witness.reboots,state:state.tag,shown,...(caller && {caller})};
+      return {trace,reboots:witness.reboots,state:state.tag,shown,...(caller && {caller}),
+        ...(claim.closure && {prior,context})};
     },{witness,id});
   } finally {
     if (dir) rmSync(dir,{recursive:true,force:true});
@@ -128,6 +135,8 @@ async function samples(plan,p,fresh,job,claim,explored) {
       explored.decisions++;
       const next=directReplyStep(p,frame,input,gaps);
       if (!next) continue;
+      if (last && claim.liveFlag) check(observed({saved:frame.state.value},claim.liveFlag)===true,
+        "Generated matching reply lacks its live flag");
       const prefix=[...path,next];
       if (!last) {
         if (next.frame.state.tag===step.to) await visit(rest,target,prefix,next.frame,launch ? checks : undefined);
@@ -169,7 +178,7 @@ async function samples(plan,p,fresh,job,claim,explored) {
   return goals.flatMap(({target})=>found.get(target));
 }
 
-export async function replyTables(compiler,file,digest,projection,out,peer) {
+export async function replyTables(compiler,file,digest,projection,out,peer,rules) {
   if (!projection?.viewConstants?.length) return;
   const rows=[], explored={decisions:0,stores:0};
   const report={status:"analyzed",rows,explored,bounds,
@@ -208,6 +217,35 @@ export async function replyTables(compiler,file,digest,projection,out,peer) {
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;
         row.reason=e.message.slice(0,185);
+        if (!(e instanceof DeferredCommit)) continue;
+        // A weaker, fresh-run public statement gets a distinct budget,
+        // solver artifact and evidence. Leave the exact table open.
+        try {
+          const {claim,hs,script,expected}=certifyShared(plan,p,job);
+          const stats=report.publicExplored??={decisions:0,stores:0};
+          fresh??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,p),peer);
+          check(same(p.machine.source,fresh.machine.source) && same(p.machine.inputs,fresh.machine.inputs) &&
+            same(p.machine.terminalTags,fresh.machine.terminalTags),"Changed generated dispatch inventory");
+          const checks=await samples(plan,p,fresh,{...job,hs},claim,stats);
+          rules??=await eventRules(compiler,file,plan.digest);
+          check(rules?.status!=="disagreement",rules?.error??"Different SQLite caller replay");
+          const trials=await confirmReplay(p,fresh,claim,checks,rules,stats,
+            (s,event,cell)=>{
+              const values=cell.lo===undefined ? [cell.flag] : [cell.lo,cell.hi];
+              return values.some(value=>endpoint(s.trace.at(-1),{event,cell,value},s.prior,s.context));
+            });
+          const proof={digest:hash(script),expected};
+          if (out) {
+            proof.file="reply-public-"+(rows.length-1)+".smt2";
+            writeFileSync(join(out,proof.file),script,{flag:"wx"});
+          }
+          row.public={claim,samples:checks,trials,proof};
+          proof.evidence=sharedSignature(plan.digest,row.public);
+          report.publicScope="Fresh instances only. A matching commit and successful read give this field even after deferred replay. Each cell.state is the direct exit. possibleStates overapproximates committed tags. Excludes migrations.";
+        } catch (failure) {
+          if (failure instanceof RequestMismatch) throw failure;
+          row.publicGap=failure.message.slice(0,185);
+        }
       }
     }
     if (!rows.length) return;
@@ -230,4 +268,20 @@ export function checkedTables(report,digest) {
     same(r.proof.expected,[...r.claim.entries.flatMap(e=>e.cells.map(()=>"sat")),"unsat"]);
   const stale=new Set(rows.filter(r=>!valid(r)).map(key));
   return rows.filter(r=>!stale.has(key(r))).map(r=>r.claim);
+}
+
+export function checkedPublicTables(report,digest) {
+  if (!digest || report?.digest!==digest || report.status!=="analyzed" || !report.publicScope) return [];
+  const claims=[];
+  for (const row of report.rows) {
+    if (!row.public) continue;
+    const {claim:c,proof,samples,trials}=row.public;
+    if (row.status!=="open" || !c?.closure || c.state!==row.state || c.operation!==row.operation ||
+        !same(c.field,row.field) || !samples?.length || !Array.isArray(trials) ||
+        !proof?.digest || proof.evidence!==sharedSignature(digest,row.public) ||
+        !same(proof.expected,[...c.liveFlag?["sat","unsat"]:[],...c.entries.flatMap(e=>e.cells.map(()=>"sat")),"unsat"]))
+      return [];
+    claims.push(c);
+  }
+  return claims;
 }

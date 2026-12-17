@@ -2,9 +2,11 @@
 // operation in that state. Never clip a label or a late exception.
 import {same} from "./load.mjs";
 import {labeledCases} from "./decision-formula-text.mjs";
-import { checkedTables } from "./reply-table-run.mjs";
+import { checkedPublicTables,checkedTables } from "./reply-table-run.mjs";
 
 function conditionText({left,op,right,literal}) {
+  if (typeof literal==="boolean" && left.endsWith(".#isSome"))
+    return left.slice(0,-8)+(op==="=="?" is present":" is absent");
   if (typeof literal==="boolean") return left+"="+(op==="==");
   const readable={"==":"=","!=":"≠","<=":"≤",">=":"≥"}[op] ?? op;
   return left+" "+readable+" "+(right ?? JSON.stringify(literal));
@@ -34,7 +36,7 @@ function summarize({state,operation,field,entries,callerCommit},brief) {
     const cases=labeledCases(cells);
     const split=!brief && cases.some(([,when])=>when);
     const outcomes=cases.map(([c,when])=>(when ? when+" → " : band(c))+answer(c)+
-      (brief ? "" : " ("+c.state+(c.terminal ? ", final" : "")+")")).join(split ? ".\n    " : ", ");
+      (brief ? "" : " ("+(c.possibleStates?.join(" or ")??c.state)+(c.terminal ? ", final" : "")+")")).join(split ? ".\n    " : ", ");
     if (!groups.has(outcomes)) groups.set(outcomes,[]);
     groups.get(outcomes).push(event.split("::")[1]);
   }
@@ -56,6 +58,16 @@ export function tableLines(report,digest,brief=false) {
   }
   const lines=claims.length ? ["Proved on committed replies and successful reads. Some inputs may be unreachable.",
     ...claims.flatMap(c=>summarize(c,false))] : [];
+  const visible=checkedPublicTables(report,digest);
+  if (visible.length) {
+    lines.push("Fresh runs only · public answers after deferred replay on a matching commit and successful read.",
+      "The listed states include all possible final destinations. Some can be unreachable.");
+    for (const c of visible) {
+      if (c.liveFlag) lines.push("  A matching "+c.operation+" reply in "+c.state+" requires "+
+        c.liveFlag.slice(0,-8)+" to be present.");
+      lines.push(...summarize(c,false));
+    }
+  }
   if (claims.some(c=>c.callerCommit))
     lines.push("These are caller snapshots at the remote reply commit. A later local reply can change the ticket.");
   if (claims.some(c=>uses(c,v=>v.text && !launch(v))))
@@ -64,7 +76,7 @@ export function tableLines(report,digest,brief=false) {
     lines.push("Here start means the launch arguments. SQLite varied each copied argument with the same later inputs.");
   if (report?.digest===digest && digest) {
     if (report.truncated) lines.push("Other reply fields remain open at the review limit.");
-    const open=report.rows.find(r=>r.reason);
+    const open=report.rows.find(r=>r.reason && !visible.includes(r.public?.claim));
     if (open) lines.push("Public replies in "+open.state+" remain open for "+open.operation+". "+open.reason+".");
   }
   return lines;

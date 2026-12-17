@@ -6,7 +6,8 @@ import { and, holds, numeric, or } from "./induction-logic.mjs";
 import { checkTextSites,copiedReply,replyValues,savedTerm } from "./reply-text-value.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
-import { replyBoundary } from "./reply-fifo.mjs";
+import { replyBoundary,replayClosure } from "./reply-fifo.mjs";
+import { outstanding } from "./reply-outstanding.mjs";
 import { solve } from "./source-prefix.mjs";
 import { remoteCaller } from "./reply-table-local.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
@@ -70,9 +71,9 @@ export function membership(h,c,strings) {
   return and([holds(h.vars,{a:c.field,op:">=",b:c.lo}),holds(h.vars,{a:c.field,op:"<=",b:c.hi})]);
 }
 
-function propose(plan,h,run) {
+function propose(plan,h,run,known) {
   if (new Set(h.routes.map(r=>r.to)).size===1) return [{to:h.routes[0].to}];
-  const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
+  const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when)).filter(([k])=>k!==known);
   const fields=used.filter(([k])=>input(k));
   function check(queries) {
     const results=run(tests(h,queries)).split("\n");
@@ -142,7 +143,7 @@ export function* tableJobs(plan,p) {
   for (const job of returns) if (returnedLabels(plan,p,job)) yield job;
 }
 
-export function certifyTable(plan,p,{state,operation,field,hs}) {
+function domain(plan,p,{state,operation,field,hs}) {
   const m=p.machine, from=m.source.states[state], op=p.layout.operations[operation];
   requireThat(!plan.gaps.length && remoteCaller(p,operation,hs) && !m.keyedReplies?.size &&
     (!m.local || Object.values(m.source.states).every(s=>!s.defer.length)) && typeof p.views[field.view]==="function",
@@ -154,20 +155,54 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
     same(events,hs.map(h=>h.event).sort()) && hs.every(h=>h.from===state && from.on[h.event]===h.line &&
       h.domain && h.valid && h.routes.length && h.routes.length<=limits.branches && h.routes.every(r=>r.when)),
     "Missing, repeated or oversized reply handler");
-  const fifo=replyBoundary(plan,p,state,hs);
+}
+
+export function certifyTable(plan,p,job) {
+  domain(plan,p,job);
+  const fifo=replyBoundary(plan,p,job.state,job.hs);
+  return prove(plan,p,job,fifo);
+}
+
+// This is a different theorem. Keep the direct table open where FIFO
+// replay could change the final state, even if its answer is unchanged.
+export function certifyShared(plan,p,job) {
+  domain(plan,p,job);
+  const closure=replayClosure(plan,p,job.state,job.hs);
+  return prove(plan,p,job,undefined,closure);
+}
+
+function prove(plan,p,job,fifo,closure) {
+  const m=p.machine, {state,operation,field}=job;
   const deadline=performance.now()+limits.ms;
   function run(body) {
     const left=Math.floor(deadline-performance.now());
     requireThat(left>0,"Reply table time limit");
     return solve(plan.smt+body,limits,left);
   }
+  const live=closure ? outstanding(plan,job,run) : {hs:job.hs};
+  const {hs}=live;
   const entries=[], expected=[], conflicts=[];
   let proof="; "+state+" "+operation+" "+[field.view,...field.to].join(".")+"\n";
+  if (closure) {
+    proof+="; Fresh only. Immediate exits before any deferred inputs. Check all visible answers in "+
+      JSON.stringify(closure)+"\n";
+    if (live.field) {proof+=live.proof; expected.push("sat","unsat");}
+  }
   if (fifo) proof+="; No deferred handler can run after a matching reply. "+JSON.stringify(fifo)+"\n";
   for (const h of hs) {
-    const parts=propose(plan,h,run);
+    const parts=propose(plan,h,run,live.field);
     const cells=parts.flatMap(({to,...part})=>output(plan,m,h,field,to).map(value=>({...part,...value})));
     requireThat(cells.length && expected.length+cells.length<=limits.cells,"Missing or oversized table");
+    if (closure) for (const cell of cells) {
+      const states=closure.closure.find(c=>c.from===cell.state)?.states;
+      requireThat(states?.length && !cell.text && !cell.returned &&
+        states.every(tag=>{
+          const values=output(plan,m,h,field,tag);
+          return values.length===1 && !values[0].text && !values[0].returned &&
+            values[0].value===cell.value;
+        }),"Deferred replay can change the public answer after "+cell.state);
+      cell.possibleStates=states;
+    }
     entries.push({event:h.event,line:h.line,cells});
     const terms=cells.map(c=>membership(h,c,plan.strings));
     proof+="; "+h.event+" at L"+h.line+" · "+Object.entries(h.vars).map(([k,v])=>k+"="+v).join(", ")+"\n";
@@ -196,5 +231,8 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   proof+="; Any uncovered input, overlapping cases or disagreeing exit?\n"+query(or(conflicts));
   expected.push("unsat");
   requireThat(run(proof)===expected.join("\n"),"Incomplete proof of public replies");
-  return {claim:{state,operation,field,entries,...(m.local && {callerCommit:true}),...(fifo && {fifo})},script:plan.smt+proof,expected};
+  const claim={state,operation,field,entries,...(m.local && {callerCommit:true}),...(fifo && {fifo})};
+  if (closure) return {claim:{...claim,closure,...(live.field && {liveFlag:live.field})},
+    hs,script:plan.smt+proof,expected};
+  return {claim,script:plan.smt+proof,expected};
 }

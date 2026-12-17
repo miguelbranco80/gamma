@@ -12,7 +12,7 @@ import {replyBoundary} from "./reply-fifo.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {remoteCaller} from "./reply-table-local.mjs";
 import {checkedVariants} from "./reply-variants.mjs";
-import {checkedTables} from "./reply-table-run.mjs";
+import {checkedPublicTables,checkedTables} from "./reply-table-run.mjs";
 
 const path=f=>[f.view,...f.to].join(".");
 const key=r=>JSON.stringify([r.state,r.event]);
@@ -98,8 +98,17 @@ export function countReplies(plan,p,e) {
   const {inputs,fields,rows,gaps}=replyInventory(plan,p), digest=plan.digest;
   const tables=checkedTables(e.replyTables,digest);
   const assignments=checkedAssignments(e.replyAssignments,digest);
+  const visible=checkedPublicTables(e.replyTables,digest);
   const handlers=new Map(plan.handlers.map(h=>[key({state:h.from,event:h.event}),h]));
   const groups=Map.groupBy(rows,group);
+  const afterReplay=new Map();
+  for (const table of visible) {
+    const expected=groups.get(group(table));
+    requireThat(!afterReplay.has(group(table)) && expected?.length===table.entries.length &&
+      expected.every(r=>r.handling==="on" &&
+        table.entries.some(x=>x.event===r.event && x.line===r.line)),"Unlisted fresh reply table");
+    afterReplay.set(group(table),table);
+  }
   const byInput=new Map(inputs.map(input=>[key(input),input]));
   const question=r=>JSON.stringify([r.state,r.event,path(r.field)]);
   const questions=new Map(rows.map(row=>[question(row),row]));
@@ -132,13 +141,17 @@ export function countReplies(plan,p,e) {
     requireThat(input?.handling==="on" && input.line===a.line && input.mode!=="local","Unlisted reply assignment");
   }
   const totals={fields:fields.length,inputs:inputs.length,groups:groups.size,complete:0,rows:rows.length,
-    table:0,assignment:0,constant:0,partition:0,variant:0,open:0};
+    table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,open:0};
   const answers=[];
   for (const cells of groups.values()) {
     let complete=true;
     for (const r of cells) {
       const k=key(r);
       const a=detailed.get(question(r)) ?? answer(plan,p,r,handlers.get(k),dispatch.get(k)??[],byHandler.get(k));
+      if (a.method==="open" && afterReplay.has(group(r))) {
+        a.method="fresh";
+        delete a.reason;
+      }
       totals[a.method]++;
       if (a.method==="open") complete=false;
       answers.push({state:r.state,event:r.event,field:path(r.field),...a});
@@ -146,7 +159,7 @@ export function countReplies(plan,p,e) {
     if (complete) totals.complete++;
   }
   const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,
-    scope:"Public fields after matching replies that commit, on successful reads. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
+    scope:"Public fields after matching replies that commit, on successful reads. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
     limits:"Counts fields once each. Tables, assignments and whole variants include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
   return {...result,evidence:stamp(result)};
 }
@@ -169,10 +182,11 @@ export function coverageLines(report,digest) {
   if (!digest || report?.digest!==digest) return [];
   if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
   if (report.evidence!==stamp(report)) return [];
-  const {table,assignment,constant,partition,variant,open,rows}=report.totals;
+  const {table,assignment,constant,partition,variant,fresh,open,rows}=report.totals;
   if (!rows) return [];
   const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+
-    assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+(constant+partition)+" by source literals, "+open+" open."];
+    assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+
+    (fresh?fresh+" on fresh instances after deferred replay, ":"")+(constant+partition)+" by source literals, "+open+" open."];
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {
     const [r]=group;

@@ -199,7 +199,7 @@ async function inspect(name, file, observeWrite, peer) {
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
       if (carry) report.evidence.displayCarry = carry;
-      const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir,peer);
+      const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir,peer,rules);
       if (tables) report.evidence.replyTables = tables;
       const saved = await replyAssignments(compiler,file,facts.digest,result.projection,tables,out && dir);
       if (saved) report.evidence.replyAssignments = saved;

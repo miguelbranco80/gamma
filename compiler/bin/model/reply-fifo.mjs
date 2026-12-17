@@ -7,7 +7,7 @@
 // kind against the live target's deferrals. No FIFO bound is needed.
 import { requireThat, same } from "./load.mjs";
 
-export function replyBoundary(plan,p,state,hs) {
+function inventory(plan,p,state,hs) {
   const {machine:m}=p, states=m.source.states;
   const live=Object.keys(states);
   if (live.every(tag=>!states[tag].defer.length)) return;
@@ -43,11 +43,40 @@ export function replyBoundary(plan,p,state,hs) {
   for (const from of reached) for (const h of byState.get(from)??[])
     for (const r of h.routes) reached.add(r.to);
   requireThat(reached.has(state),"No path to the reply state");
-  const queued=states[state].defer;
+  return {buffering:live.filter(tag=>reached.has(tag) && states[tag].defer.length),
+    possible:[...states[state].defer]};
+}
+
+export class DeferredCommit extends Error {}
+
+export function replyBoundary(plan,p,state,hs) {
+  const fifo=inventory(plan,p,state,hs);
+  if (!fifo) return;
+  const {machine:m}=p, states=m.source.states;
   for (const h of hs) for (const r of h.routes) {
     if (!r.entered || m.terminalTags.has(r.to)) continue;
-    for (const event of queued) requireThat(!Object.hasOwn(states[r.to].on,event),
-      "A deferred "+event+" could run after "+h.event+" enters "+r.to);
+    for (const event of fifo.possible) if (Object.hasOwn(states[r.to].on,event))
+      throw new DeferredCommit("A deferred "+event+" could run after "+h.event+" enters "+r.to);
   }
-  return {buffering:live.filter(tag=>reached.has(tag) && states[tag].defer.length),possible:[...queued]};
+  return fifo;
+}
+
+// Public answers can survive a change of state. During replay no new
+// input kind arrives. Close each possible destination under all originally
+// deferred kinds, allowing every order and any number of occurrences.
+// A stay never changes the tag. Include the starting state even when
+// termination there is impossible. This only adds proof obligations.
+export function replayClosure(plan,p,state,hs) {
+  const fifo=inventory(plan,p,state,hs);
+  requireThat(fifo?.possible.length && !p.machine.local,"Need a standalone deferred boundary");
+  const exits=hs.flatMap(h=>h.routes);
+  const entries=new Set(exits.filter(r=>r.entered).map(r=>r.to));
+  const edges=Map.groupBy(plan.handlers.filter(h=>fifo.possible.includes(h.event)),h=>h.from);
+  const closure=Array.from(new Set(exits.map(r=>r.to)),from=>{
+    const possible=new Set([from]);
+    if (entries.has(from)) for (const next of possible)
+      for (const h of edges.get(next)??[]) for (const r of h.routes) possible.add(r.to);
+    return {from,states:[...possible]};
+  });
+  return {...fifo,closure};
 }

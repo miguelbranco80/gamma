@@ -28,8 +28,8 @@ for (const file of args) {
   for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
   const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
   const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
-  const {rows,table,assignment,constant,partition,variant,open}=r.totals;
-  assert.equal(rows,table+assignment+constant+partition+variant+open);
+  const {rows,table,assignment,constant,partition,variant,fresh,open}=r.totals;
+  assert.equal(rows,table+assignment+constant+partition+variant+fresh+open);
   assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
   assert.equal(lines.length>0,rows>0);
   if (rows) console.log(file,rows-open,"of",rows,JSON.stringify(r.totals));
