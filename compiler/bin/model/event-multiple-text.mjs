@@ -1,6 +1,6 @@
 import {show} from "./decision-formula-text.mjs";
 import {checkedMultiple} from "./event-multiple.mjs";
-import {assignmentLines,duration} from "./event-rule-text.mjs";
+import {assignmentLines,duration,transferLines} from "./event-rule-text.mjs";
 
 export function multipleLines(report,digest) {
   const rows=checkedMultiple(report,digest);
@@ -15,9 +15,11 @@ export function multipleLines(report,digest) {
     lines.push("  Host emissions are checked on examples only.");
   for (const {claim,examples,replays} of rows) {
     const [c]=claim.cells;
-    const event=claim.timer ? "alarm "+claim.event+" after "+duration(claim.delayMs) : "caller "+claim.event;
+    const event=claim.outside ? "deferred alarm "+claim.event : !claim.timer ? "caller "+claim.event :
+      "alarm "+claim.event+(claim.deferredFrom ? " (direct or replayed)" : " after "+duration(claim.delayMs));
     const state=c.entered ? c.terminal?"finish in ":"enter " : "stay in ";
     lines.push("  "+claim.state+" · "+event+" L"+claim.line+" → "+state+c.to+".");
+    lines.push(...transferLines(claim,examples,replays));
     if (c.arm) lines.push("    Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".");
     const values=c.values.map(v=>({...v,field:v.field.replace(/\.#as_\w+/,".value")}));
     for (const line of assignmentLines({...c,values})) lines.push("    "+line);
@@ -28,7 +30,7 @@ export function multipleLines(report,digest) {
     }
     const names=mask=>claim.activations.find(a=>a.mask===mask).sites.map(i=>i+1).join(" + ") || "no requests";
     const cases=examples.map(e=>names(e.mask)).join(", ");
-    lines.push("    SQLite examples by request number · "+cases+"."+(replays?" Plus "+replays.length+" FIFO trials.":""));
+    lines.push("    SQLite examples by request number · "+cases+"."+(replays?" Plus "+replays.length+(replays.length===1?" FIFO trial.":" FIFO trials."):""));
     if (claim.freshExcluded.length) {
       const excluded=claim.freshExcluded.map(names);
       lines.push("    From init without migration or restoration, these combinations are unreachable · "+excluded.join(", ")+".");

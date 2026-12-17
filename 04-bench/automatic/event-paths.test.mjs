@@ -35,8 +35,11 @@ test("reuse a real stock report to reach Short, and detect a graph missing that 
   assert.deepEqual(old.terminalCoverage,{reached:["Expired","Ready"],modeledOnly:["Short"]});
   assert.equal(now.status,"sampled",now.error);
   assert.deepEqual(now.explored.eventPaths,{available:5,completed:5,attempts:10,skipped:0,decisions:10,additionalEndings:["Short"]});
-  assert.equal(now.explored.tried,old.explored.tried+10);
-  assert.equal(now.explored.decisions,old.explored.decisions+10);
+  // Startup also replays one committed initial decision without an event.
+  const start=now.explored.startPaths;
+  assert.deepEqual([start.available,start.completed,start.attempts,start.decisions],[1,1,1,1]);
+  assert.equal(now.explored.tried,old.explored.tried+start.attempts+10);
+  assert.equal(now.explored.decisions,old.explored.decisions+start.decisions+10);
   assert.deepEqual(now.explored.combinations,old.explored.combinations);
   assert.equal(now.explored.possibleEdges,old.explored.possibleEdges+1);
   assert.equal(now.publicCoverage.matched,old.publicCoverage.matched+1);

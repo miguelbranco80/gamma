@@ -42,6 +42,8 @@ function inventory(plan,p) {
     row.exits=h.routes.length;
     row.requests=h.routes.map(r=>r.sends.length);
     if (timer) row.delayMs=timer.delayMs;
+    const sources=plan.timers.filter(t=>t.event===h.event && m.source.states[t.state]?.defer.includes(h.event));
+    if (sources.length) row.deferredFrom=sources.map(({state,delayMs})=>({state,delayMs}));
   }
   check(expected.size===known.size,"missing caller or alarm");
   return expected;
@@ -65,7 +67,9 @@ export function countEvents(plan,p,e) {
     const excluded=c.excluded??[];
     const indices=[...c.cells,...excluded].map(x=>x.index).sort((a,b)=>a-b);
     check(tried.get(id)===r && c.state===row.state && c.event===row.event && c.line===row.line &&
-      c.timer===row.timer && c.delayMs===row.delayMs && !row.outside && c.cells.length>0 &&
+      c.timer===row.timer && c.delayMs===row.delayMs && c.outside===row.outside && c.cells.length>0 &&
+      same(c.deferredFrom,row.deferredFrom) &&
+      (!row.outside || row.deferredFrom && r.examples.length && r.examples.every(x=>x.transfer)) &&
       same(indices,Array.from({length:row.exits},(_,i)=>i)) &&
       (!excluded.length || same(r.proof.expected.slice(-1-excluded.length),Array(excluded.length+1).fill("unsat"))) &&
       excluded.every(x=>x.line===routes[x.index].line) &&
@@ -85,7 +89,7 @@ export function countEvents(plan,p,e) {
       const trial=tried.get(id);
       const group=row.exits===1 && row.requests[0]>1;
       const report=group ? groups : singles;
-      row.reason=row.outside ? "Alarm handled outside its arming state" : trial?.reason??(trial ? "Missing or changed proof" :
+      row.reason=trial?.reason??(trial ? "Missing or changed proof" :
         report?.digest && digest!==report.digest ? "Different program" :
         report?.error??(report?.truncated || report?.directTruncated ? "Handler budget reached" : "Outside this check"));
       continue;

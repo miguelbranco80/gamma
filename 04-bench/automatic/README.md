@@ -289,6 +289,18 @@ Count all source exits, even ones the solver can exclude. Under a valid decision
 
 The 115 handlers above pass all three questions. The accounts concern committed decisions. They do not prove that a request passes its guards, reaches a recipient or satisfies the intended business rule.
 
+### When did the queued alarm run?
+
+A timer can fire in one state and run in another. The [search](../../compiler/bin/model/event-deferred.mjs) asks for an entry that releases the queue, then tries the schedule against the generated program. Require a real alarm with its original ID and due time. Deliver it through the SQLite timer pump and check the order inside the release transaction. The event keeps its firing time. A handler reading `now` sees the release clock.
+
+In [SafetyCheck](event-deferred.test.mjs), `Mark(317)` waits ahead of `Check`. At 10 ms the timer fires. At 11 ms the release enters `Open(0)`, the saved mark updates it to `Open(317)` and only then does the alarm finish in `Warning(317)`. Releasing the alarm alone reaches `Clear`. Follow `transfer` and `batch.order` on the example in `evidence.eventRules`. The execution comparison can now reach both results in the generated graph.
+
+```sh
+node --test 04-bench/automatic/event-{deferred,paths}.test.mjs
+```
+
+These are bounded examples. The search tries a single alarm, two firings with distinct IDs and a caller ahead of a firing. The separate check of the handler describes a valid decision given its inputs. Neither check promises eventual release, arbitrary queue coverage or an on-time pump.
+
 ### Which code releases the batch?
 
 Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.

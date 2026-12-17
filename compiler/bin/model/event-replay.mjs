@@ -10,9 +10,10 @@ import {inspectActivations} from "./event-activation-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
+import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
-import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
+import {alarmEvidence,deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
 import {valueAt} from "./event-values.mjs";
@@ -111,7 +112,8 @@ export async function replayEvent(p,path,claim,position=0) {
   }
   return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
     state:last.state,timers:last.timers,views:last.views,...request && {request},
-    ...selected && {decision:selected.n,batch},...last.afterPump && {afterPump:last.afterPump}};
+    ...selected && {decision:selected.n,batch,...alarmEvidence(claim,selected,commits,path)},
+    ...last.afterPump && {afterPump:last.afterPump}};
 }
 
 async function confirm(plan,p,verified,h,claim,explored,gaps) {
@@ -122,6 +124,9 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
   const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
   const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores || single && blocked.size>0;
+  const matches=(target,vars)=>fits(claim.cells[target.i],vars) &&
+    (target.part===undefined || matchesRule(claim.cells[target.i].calculation.cases[target.part].rule,vars)) &&
+    (!target.flag || observed(vars,target.flag)===target.value);
   async function visit(steps,target,path=[],frame) {
     const step=steps[path.length], last=path.length===steps.length-1;
     if ((frame?.state.tag??null)!==step.from) return;
@@ -132,12 +137,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       if (input.event && p.machine.inputs.events.has(input.event.kind))
         input.event.eventId="rule-"+path.length;
       if (!valid(p,input)) continue;
-      if (last) {
-        const vars=before(frame,input);
-        if (!fits(claim.cells[target.i],vars) ||
-            target.part!==undefined && !matchesRule(claim.cells[target.i].calculation.cases[target.part].rule,vars) ||
-            target.flag && observed(vars,target.flag)!==target.value) continue;
-      }
+      if (last && !matches(target,before(frame,input))) continue;
       explored.decisions++;
       let next;
       try {
@@ -173,13 +173,16 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
     }
   }
   const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
-  for (const {steps,target} of proposals(plan,trials(plan,h,claim,targets),search,gaps,bounds)) {
+  if (!claim.outside) for (const {steps,target} of proposals(plan,trials(plan,h,claim,targets),search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
     if (claim.boundary && claim.timer && found.has(target))
       for (const t of targets) if (!found.has(t.target) && !full()) await visit(steps,t.target);
   }
-  const examples=[...found.values()], complete=found.size===targets.length, replays=[];
+  const replays=[];
+  await transferExamples(plan,p,claim,targets,{bounds,explored,gaps,found,replays,matches,
+    replay:async (path,target,position)=>({target,...await replayEvent(await verified(),path,claim,position)})});
+  const examples=[...found.values()], complete=found.size===targets.length;
   if (claim.boundary) {
     // Several exits can call the same operation. An unproved refusal
     // on one exit must not hide a universal conflict on a later one.
@@ -193,7 +196,9 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       }
     }
     if (refused.size) return {refused};
-    requireThat(complete,single ? "No matching refusal reached from a fresh start" :
+    requireThat(complete,claim.outside ? "Missing committed replay from a deferred alarm. Found "+
+      examples.length+" of "+targets.length+" requested examples." :
+      single ? "No matching refusal reached from a fresh start" :
       "Missing committed examples under runtime guards or deferred work");
     if (claim.boundary.deferred.length) for (const [i,path] of paths.entries()) {
       const trial=deferredTrial(p,claim,path,paths,()=>{
@@ -254,7 +259,7 @@ export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}
   const rows=[],explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
     scope:"Each caller or timer decision in a committed transaction. Values use the input, state and clock at that decision. Later FIFO replays may change the state and retire its requests or timers before commit.",
-    assumptions:"Trust the checked projection, Z3 and runtime. Alarms require a live timer. Runtime guards can block the transaction. Emissions are compared on examples only. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
+    assumptions:"Trust the checked projection, Z3 and runtime. A firing requires a live timer. FIFO replay uses its original ID and due time at the new decision clock. Runtime guards can block the transaction. Emissions are compared on examples only. This table cannot establish reachability, delivery, clock accuracy, progress or business intent."};
   try {
     const plan=inductionPlan(compiler,file,digest,{events:true}), jobs=eventJobs(plan);
     let model,fresh,raw;
@@ -323,7 +328,7 @@ export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}
     if (direct) {
       const others=plan.handlers.filter(h=>!jobs.includes(h) && h.routes.length===1 &&
         h.routes[0].sends.length<=1 && (plan.callers.includes(h.event) ||
-          plan.timers.some(t=>t.state===h.from && t.event===h.event)));
+          plan.timers.some(t=>t.event===h.event)));
       if (others.length) {
         report.direct=[];
         report.directExplored={decisions:0,stores:0};

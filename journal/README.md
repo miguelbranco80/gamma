@@ -683,3 +683,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 611. [Can either copy supply the duration?](2026-12-17-inside-the-consent-gate.md) check entire sequences of requests using the facts that hold on each branch, proving three more gallery rewrites.
 612. [What if the worker dies before sending?](2026-12-17-restart-without-a-reply.md) prove the pending and claimed cases and reproduce identical local rows with zero or one saved score.
 613. [What did the program already decide at startup?](2026-12-17-show-the-first-decision.md) check direct starts, including saved values, timers, ordered requests and their initial public views.
+614. [What did the alarm see when the queue opened?](2026-12-17-the-alarm-was-second-in-line.md) release time, FIFO order and two distinct alarm generations checked against SQLite.

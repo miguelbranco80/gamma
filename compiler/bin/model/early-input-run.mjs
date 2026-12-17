@@ -50,6 +50,18 @@ async function handoff(run,frame,{event,atMs},sent) {
   checkEarly(claim && run.store.ownsClaim(claim),"SQLite lost the live reply claim");
 }
 
+// The model numbers currently active timers. SQLite saves a generation
+// for the lifetime of the store. Key by the original event object so
+// identical names and due times still identify distinct firings.
+export function deferredInput(event,fired) {
+  const {eventId,...e}=event;
+  if (e.timerId) {
+    checkEarly(fired.has(event),"Missing deferred timer generation");
+    e.timerId=fired.get(event);
+  }
+  return e;
+}
+
 function checkpoint(p,run,step,witness,ledger,expired=0) {
   const {db}=run.store, {input,steps,states,frame,observation}=step;
   const {issued,sent,settled,consumed}=ledger;
@@ -68,8 +80,10 @@ function checkpoint(p,run,step,witness,ledger,expired=0) {
     "Different committed view or emission");
   const timers=db.prepare("SELECT name,due_at_ms AS due FROM timers WHERE status='Active' ORDER BY timer_id").all();
   const inbox=db.prepare("SELECT event_json FROM deferred_inbox ORDER BY seq").all().map(r=>JSON.parse(r.event_json));
-  // SQLite remembers a caller ID separately from the replayable payload.
-  checkEarly(same(timers,frame.timers) && same(inbox,frame.deferred.map(({eventId,...e})=>e)),
+  // Caller IDs are kept separately. A queued timer keeps the durable
+  // generation from its original dispatch, even across further entries.
+  const queued=frame.deferred.map(event=>deferredInput(event,ledger.fired));
+  checkEarly(same(timers,frame.timers) && same(inbox,queued),
     "SQLite retained different timers or deferred inputs");
   const rows=checkCommands(run,issued,step);
   checkEarly(same(run.calls.map(c=>[c.attemptId,c.atMs]),[...sent]) && run.claims.length===sent.size+expired,
@@ -111,10 +125,10 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0}={}) {
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map()}={}) {
   const witness={states:[]};
   return scriptedRun(p,async run=>{
-    const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit};
+    const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit,fired};
     for (const [i,step] of path.entries()) {
       // Hand off the same read or write at the same instant in both runs,
       // before either of the final two inputs can commit.
@@ -139,6 +153,7 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
       try { delivered=await commitStep(run,step); }
       catch (e) { throw new RequestMismatch(e.message); }
       const actual=alarm ? {...step,input:{...step.input,...delivered}} : step;
+      if (alarm) fired.set(step.input.event,delivered.event.timerId);
       commits.push(checkpoint(p,run,actual,witness,ledger));
     }
     if (after) await after(run);

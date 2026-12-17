@@ -8,7 +8,8 @@ export function eventBoundary({machine:m,layout,checks,info}) {
   const deferred=[...new Set(Object.values(m.source.states).flatMap(s=>s.defer))].sort();
   const rules=layout.rules??[];
   const emits=Object.values(layout.operations).some(s=>s.mode==="emit");
-  requireThat(deferred.every(k=>m.inputs.events.has(k)),"Only deferred caller inputs");
+  requireThat(deferred.every(k=>m.inputs.events.has(k)!==m.inputs.timers.has(k)),
+    "Only deferred caller inputs and alarms");
   requireThat(!!m.protocol.guarded===!!rules.length && (!rules.length ||
     info.ignoredEnforcements===0 && typeof checks?.incoming==="function" &&
     typeof m.protocol.decision==="function" && typeof m.protocol.exchange==="function" &&
@@ -18,6 +19,18 @@ export function eventBoundary({machine:m,layout,checks,info}) {
   if (deferred.length || rules.length || emits)
     return {boundary:{deferred,guarded:!!rules.length,emits}};
   return {};
+}
+
+// A handler can receive an earlier firing even when its own state
+// arms a timer of the same name. Only the latter has a local delay.
+export function alarmSources(timers,states,h) {
+  const declarations=timers.filter(t=>t.event===h.event);
+  const local=declarations.find(t=>t.state===h.from);
+  const deferredFrom=declarations.filter(t=>states[t.state].defer.includes(t.event))
+    .map(({state,delayMs})=>({state,delayMs}));
+  requireThat(local || deferredFrom.length,"No source defers this alarm");
+  return {...(local ? {delayMs:local.delayMs} : {outside:true}),
+    ...deferredFrom.length && {deferredFrom}};
 }
 
 // A due alarm may be dispatched much later. Move only its dispatch

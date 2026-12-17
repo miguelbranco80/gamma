@@ -2,6 +2,7 @@
 // to its triggering dispatch. The immediate expiry in a timer pump is
 // a second commit, with its own input and no intervening caller.
 import {sameValue as same} from "../../../runtime/src/index.ts";
+import {deferredInput} from "./early-input-run.mjs";
 import {checkedRules} from "./event-replay.mjs";
 import {checkedStart} from "./start-replay.mjs";
 import {requireThat} from "./load.mjs";
@@ -11,6 +12,7 @@ import {requireThat} from "./load.mjs";
 // numbers just the currently active timers, starting at one.
 function clock() {
   let next=0, ids=[];
+  const fired=new Map();
   function active(frame,input) {
     const {event,atMs}=input;
     if (event?.timerId===undefined) return input;
@@ -19,7 +21,9 @@ function clock() {
       !frame.timers.some((t,i)=>t.due<timer.due || t.due===timer.due && i<n),
       "Event example differs from the active alarm");
     ids.splice(n,1);
-    return {...input,event:{...event,timerId:n+1}};
+    const indexed={...event,timerId:n+1};
+    fired.set(indexed,event.timerId);
+    return {...input,event:indexed};
   }
   function update(step) {
     for (const s of step.snapshots) {
@@ -28,7 +32,7 @@ function clock() {
     }
     requireThat(ids.length===step.frame.timers.length,"Event alarm inventory changed");
   }
-  return {active,update};
+  return {active,update,fired};
 }
 
 function commits(example) {
@@ -115,7 +119,7 @@ function replayPaths(p,paths,bounds,exercise,initial) {
         }))),"Changed committed start requests");
         if (end) requireThat(same(end.state,step.frame.state) && same(end.timers,step.frame.timers) &&
           same(end.views,step.observation.views) && same(end.batch?.emits??end.emits??[],step.observation.emits) &&
-          (!end.batch || same(end.batch.inbox,step.frame.deferred.map(({eventId,...e})=>e))),
+          (!end.batch || same(end.batch.inbox,step.frame.deferred.map(e=>deferredInput(e,alarms.fired)))),
           initial ? "Changed committed start snapshot" : "Changed committed event snapshot");
         return step;
       });

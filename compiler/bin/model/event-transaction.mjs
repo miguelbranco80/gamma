@@ -15,13 +15,14 @@ function call(prior,event,atMs,context,out) {
 
 // Model one dispatch on a fresh build, including the exact order of
 // attempts to replay earlier inputs. SQLite keeps eventId separately.
-function expected(p,previous,step) {
+function expected(p,previous,step,fired) {
   const calls=[];
   let prior=previous.state;
   const {frame,observation}=advance(p,previous,step.input,(_,event,out)=>{
     const replay=event!==step.input.event;
     const row=call(prior,event,step.input.atMs,previous.context,out);
     if (replay) delete row.input.eventId;
+    if (event.timerId) row.input.timerId=fired.get(event);
     calls.push({row,replay});
     if (!out.deferred) prior=out.nextState;
   });
@@ -32,12 +33,12 @@ function expected(p,previous,step) {
 // The active set alone loses a timer started and retired in the same
 // transaction. Rebuild the complete ledger, including its numeric IDs,
 // for this fresh single-instance store.
-function advanceAlarms(alarms,{input,out,atMs}) {
+function advanceAlarms(alarms,{input,out,atMs},replay) {
   if (input.timerId) {
     const alarm=alarms[input.timerId-1];
-    checkEarly(alarm?.status==="Active" && alarm.name===input.kind &&
+    checkEarly(alarm?.status===(replay?"Fired":"Active") && alarm.name===input.kind &&
       alarm.due===input.payload.at && alarm.due<=atMs,"Fired a different timer");
-    alarm.status="Fired";
+    if (!replay) alarm.status="Fired";
   }
   if (out.deferred) return;
   if (out.entered) for (const a of alarms) if (a.status==="Active") a.status="Cancelled";
@@ -60,7 +61,8 @@ export async function eventTransaction(p,path,position) {
     const alarms=db.prepare("SELECT timer_id AS id,instance_id AS owner,name,due_at_ms AS due,status FROM timers ORDER BY timer_id").all();
     history.push({count:actual.length,alarms});
   }
-  const run=await replayEarly({...p,machine},path,undefined,{onCommit});
+  const fired=new Map();
+  const run=await replayEarly({...p,machine},path,undefined,{onCommit,fired});
   const alarms=path[0].frame.timers.map((t,i)=>({...t,id:i+1,owner:"sample",status:"Active"}));
   let selected,batch,offset=0;
   function verify(i) {
@@ -72,12 +74,9 @@ export async function eventTransaction(p,path,position) {
   for (let i=1;i<path.length;i++) {
     const commit=run.commits[i], order=[];
     let visible=0;
-    for (const {row,replay} of expected(p,path[i-1].frame,path[i])) {
-      // The model numbers active timers from 1. The runner looked up
-      // this due alarm by its name and original payload in SQLite.
-      if (!replay && row.input.timerId) row.input.timerId=commit.input.event.timerId;
+    for (const {row,replay} of expected(p,path[i-1].frame,path[i],fired)) {
       checkEarly(same(row,actual[offset++]),"Different SQLite call, input order or decision");
-      advanceAlarms(alarms,row);
+      advanceAlarms(alarms,row,replay);
       const {out,input,atMs}=row;
       const traced=!replay || !out.deferred;
       const phase=replay?"Replay":"Step", queued=out.outboxCmds.map(q=>q.attemptId);
@@ -103,12 +102,31 @@ export async function eventTransaction(p,path,position) {
   return {...run,selected,batch};
 }
 
+// Check the firing against the entry that armed it. The clock of the
+// receiving decision can be later than both the due time and the pump.
+export function alarmEvidence(claim,selected,commits,path) {
+  const {step,input,atMs}=selected;
+  checkEarly(!!input.timerId===claim.timer,"Wrong event source");
+  if (!claim.timer) return {};
+  const replay=step.phase==="Replay";
+  const i=replay ? commits.findIndex(c=>c.input.event?.timerId===input.timerId) : commits.length-1;
+  const trigger=commits[i], state=commits[i-1]?.state.tag;
+  const origin=replay ? claim.deferredFrom?.find(t=>t.state===state) : claim;
+  const armedAtMs=path.slice(0,i).findLast(s=>s.entries.some(Boolean))?.input.atMs;
+  checkEarly(i>0 && origin && same(trigger.input.event,input) && trigger.decisions[0].deferred===replay &&
+    (replay ? i<commits.length-1 : !claim.outside && state===claim.state) &&
+    armedAtMs+origin.delayMs===input.payload.at && input.payload.at<=trigger.input.atMs &&
+    trigger.input.atMs<=atMs,"Different alarm origin, deadline or replay");
+  return replay ? {transfer:{state,timerId:input.timerId,armedAtMs,dueAtMs:input.payload.at,
+    firedAtMs:trigger.input.atMs,replayedAtMs:atMs}} : {};
+}
+
 // Stress a direct example with a pair of earlier caller events. If
 // this very input can be delayed on the prefix, put it first, followed
 // by a different branch's payload. Otherwise exercise an inbox already
 // supported in the state taking the decision. These are examples only.
 export function deferredTrial(p,claim,direct,paths,consume) {
-  const defer=i=>p.machine.source.states[direct[i].frame.state.tag]?.defer??[];
+  const defer=i=>p.machine.source.states[direct[i].frame.state.tag]?.defer.filter(k=>p.machine.inputs.events.has(k))??[];
   let at=direct.length-3;
   while (at>=0 && !defer(at).includes(claim.event)) at--;
   const move=at>=0;

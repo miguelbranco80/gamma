@@ -71,6 +71,20 @@ export function assignmentLines(c) {
   return effects;
 }
 
+export function transferLines(claim,examples,replays=[]) {
+  if (!claim.deferredFrom) return [];
+  const trials=[...examples,...replays].filter(e=>e.transfer);
+  // Prefer a witness that shows what the alarm observed after another replay.
+  const sample=trials.find(e=>e.decision>1)??trials[0], x=sample?.transfer;
+  if (!x) return ["    No deferred firing confirmed on this handler."];
+  const lines=["    SQLite example · "+x.state+" armed timer #"+x.timerId+" at "+x.armedAtMs+" ms. Due at "+
+    x.dueAtMs+" ms, fired at "+x.firedAtMs+" ms and replayed at "+x.replayedAtMs+" ms."];
+  const steps=sample.batch.order.map(({input,next})=>input.kind+(input.timerId==null?"":" #"+input.timerId)+
+    " → "+next.tag+(Number.isSafeInteger(next.value)?"("+next.value+")":""));
+  lines.push("    In one commit · "+steps.join(", then ")+".");
+  return lines;
+}
+
 export function eventRuleLines(report,digest) {
   const rows=checkedRules(report,digest,{direct:true});
   const refusals=refusalLines(report,digest);
@@ -86,8 +100,9 @@ export function eventRuleLines(report,digest) {
   if (rows.some(r=>r.claim.boundary?.emits))
     lines.push("  Host emissions are checked on examples only.");
   for (const {claim:c,examples,targets,replays} of rows) {
-    lines.push("  "+c.state+" · "+(c.timer?"alarm ":"")+c.event+" L"+c.line+
-      ". SQLite examples for "+examples.length+" of "+targets+" cases."+(replays ? " Plus "+replays.length+" FIFO trials." : ""));
+    lines.push("  "+c.state+" · "+(c.outside?"deferred alarm ":c.timer?"alarm ":"")+c.event+" L"+c.line+
+      ". SQLite examples for "+examples.length+" of "+targets+" cases."+(replays ? " Plus "+replays.length+(replays.length===1?" FIFO trial.":" FIFO trials.") : ""));
+    lines.push(...transferLines(c,examples,replays));
     for (const [cell,formula] of labeledCases(c.cells)) {
       const when=formula ? formula[0].toUpperCase()+formula.slice(1) : cell.condition ? cell.condition.all ?
         "If "+cell.condition.all.map(a=>testText(a)).join(" and ") : "Otherwise" : "Always";

@@ -2,7 +2,7 @@
 // order and separate field namespaces, even when two operations coincide.
 import {formulaReader} from "./decision-formula.mjs";
 import {expressionTerm} from "./decision-rule.mjs";
-import {eventBoundary} from "./event-boundary.mjs";
+import {alarmSources,eventBoundary} from "./event-boundary.mjs";
 import {activeTags,layoutCheck,optionErrors,optionRead,readErrors,suggestOptions} from "./event-options.mjs";
 import {suggestValues,valueTerm} from "./event-values.mjs";
 import {eventWords} from "./event-words.mjs";
@@ -22,7 +22,7 @@ function inventory(plan,p,h) {
   requireThat(plan.digest && plan.digest===p.info.digest && !plan.gaps.length &&
     same(plan.handlers.filter(k=>k.from===h.from && k.event===h.event),[h]) &&
     from?.on[h.event]===h.line && h.domain && h.valid && timer!==caller &&
-    (timer ? from.timer===h.event : plan.callers.includes(h.event)) &&
+    (timer || plan.callers.includes(h.event)) &&
     !m.local && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
     "Incomplete or unsupported caller or timer");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
@@ -49,7 +49,7 @@ function inventory(plan,p,h) {
   const alarm=r.entered && timers.get(r.to);
   const exit={index:0,to:r.to,entered:r.entered,terminal:state.terminal,line:r.line,
     ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}})};
-  const header={state:h.from,event:h.event,line:h.line,timer,...(timer && {delayMs:timers.get(h.from).delayMs}),
+  const header={state:h.from,event:h.event,line:h.line,timer,...timer && alarmSources(plan.timers,states,h),
     ...eventBoundary(p)};
   return {header,exit,state};
 }

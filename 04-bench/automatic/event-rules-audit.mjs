@@ -52,8 +52,6 @@ for (const file of process.argv.slice(2)) {
   // selection or budget omitted. Neither init nor implicit ignore is a handler.
   const jobs=p.coverage.filter(([,event])=>p.callers.includes(event) ||
     p.timers.some(t=>t.event===event));
-  const outside=([state,event])=>p.timers.some(t=>t.event===event) &&
-    !p.timers.some(t=>t.state===state && t.event===event);
   for (const [from,event,,,,routes] of jobs) {
     assert.ok(routes.length);
     if (routes.length!==1) { extra.forks++; continue; }
@@ -117,7 +115,7 @@ for (const file of process.argv.slice(2)) {
     const known=new Set(jobs.map(names));
     assert.equal(new Set(actualKeys).size,actualKeys.length);
     for (const key of actualKeys) assert.ok(known.has(key),file+" · "+key);
-    for (const row of jobs) if (!outside(row) && !actualKeys.includes(names(row)) && row[5].length===1 &&
+    for (const row of jobs) if (!actualKeys.includes(names(row)) && row[5].length===1 &&
         !multi?.truncated && !run?.truncated && !run?.directTruncated)
       assert.fail(file+" · missing handler "+names(row));
     extra.submitted+=submitted.filter(r=>jobs.some(j=>j[5].length===1 && j[0]===r.state && j[1]===r.event)).length;
@@ -139,8 +137,26 @@ for (const file of process.argv.slice(2)) {
       const {claim,examples,targets,proof}=row;
       assert.equal(claim.line,line);
       const timer=p.timers.find(t=>t.state===state && t.event===event);
-      assert.equal(claim.timer,!!timer);
+      assert.equal(claim.timer,p.timers.some(t=>t.event===event));
+      assert.equal(!!claim.outside,claim.timer && !timer);
       assert.equal(claim.delayMs,timer?.delayMs);
+      for (const sample of [...examples,...(row.replays??[])]) {
+        const x=sample.transfer;
+        if (!x) { assert.ok(!claim.outside); continue; }
+        const source=p.timers.find(t=>t.state===x.state && t.event===event);
+        const {batch,decision,inputs}=sample;
+        const fired=inputs.filter(i=>i.event?.timerId===x.timerId);
+        assert.equal(fired.length,1);
+        assert.notEqual(fired[0],inputs.at(-1));
+        assert.deepEqual(fired[0],{event:{kind:event,timerId:x.timerId,payload:{at:x.dueAtMs}},atMs:x.firedAtMs});
+        assert.equal(source.delayMs+x.armedAtMs,x.dueAtMs);
+        assert.ok(x.dueAtMs<=x.firedAtMs && x.firedAtMs<=x.replayedAtMs);
+        assert.equal(batch.alarms.find(a=>a.id===x.timerId).status,"Fired");
+        assert.equal(batch.order[decision].phase,"Replay");
+        assert.deepEqual(batch.order[decision].input,fired[0].event);
+        assert.equal(batch.order[decision].atMs,x.replayedAtMs);
+        assert.equal(inputs.at(-1).atMs,x.replayedAtMs);
+      }
       if (exits.length===1) extra.proved++;
       const path=join(dir,proof.file);
       assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
@@ -185,7 +201,8 @@ for (const file of process.argv.slice(2)) {
         const selected=replay.batch.order[replay.decision];
         assert.equal(selected.input.kind,event);
         assert.equal(selected.next.tag,claim.cells.find(c=>c.index===replay.index).to);
-        assert.equal(replay.batch.before.length,2);
+        if (replay.transfer) assert.deepEqual(replay.batch.before[replay.decision-1],selected.input);
+        else assert.equal(replay.batch.before.length,2);
         assert.equal(replay.index,examples[replay.example].index);
         totals.fifo++;
       }

@@ -5,7 +5,7 @@ import { and, or } from "./induction-logic.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
-import {eventBoundary} from "./event-boundary.mjs";
+import {alarmSources,eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
 import { cutoffError, cutoffValue } from "./date-equation.mjs";
@@ -22,7 +22,7 @@ const sorted=xs=>[...xs].sort();
 export const guard=(h,c,strings)=>c.condition ? conditionTerm(h,c.condition,strings) : "true";
 
 export function eventJobs(plan) {
-  const timer=h=>plan.timers.some(t=>t.state===h.from && t.event===h.event);
+  const timer=h=>plan.timers.some(t=>t.event===h.event);
   const forks=plan.handlers.filter(h=>h.routes.length>1 && (plan.callers.includes(h.event) || timer(h)));
   // Preserve the existing branch budget first. A timer can queue a
   // different calculation even when it has just one possible exit.
@@ -49,7 +49,7 @@ function inventory(plan,p,h,reply=false) {
       Object.hasOwn(op.replies,tag) && Object.values(states).every(s=>!s.defer.length),
       "Expected a remote reply without deferred replay");
     input=op.replies[tag];
-  } else requireThat(timer!==caller && (timer ? from.timer===h.event : plan.callers.includes(h.event)),"Unsupported event");
+  } else requireThat(timer!==caller && (timer || plan.callers.includes(h.event)),"Unsupported event");
   requireThat(h.routes.length<=limits.branches,"Unsupported event");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
   requireThat(timers.size===plan.entryTimers.length &&
@@ -208,7 +208,7 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
   }
   const final=refine?.(plan,h,cells) ?? cells;
-  const claim={state:h.from,event:h.event,timer,...(timer && {delayMs:timers.get(h.from).delayMs}),
+  const claim={state:h.from,event:h.event,timer,...timer && alarmSources(plan.timers,p.machine.source.states,h),
     line:h.line,cells:final,...scope};
   return {claim,...proveCases(plan,original,final,omitted)};
 }

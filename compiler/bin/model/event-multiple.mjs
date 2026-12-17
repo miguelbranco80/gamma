@@ -7,9 +7,10 @@ import {enforcedProgram} from "./compare-rules.mjs";
 import {evaluate} from "./decision-rule.mjs";
 import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
+import {transferExamples} from "./event-deferred.mjs";
 import {multipleProof} from "./event-multiple-proof.mjs";
 import {optionsMatch} from "./event-options.mjs";
-import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
+import {alarmEvidence,deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {valueAt} from "./event-values.mjs";
 import {eventSamples} from "./event-words.mjs";
 import {and} from "./induction-logic.mjs";
@@ -41,10 +42,7 @@ export async function replayMultiple(p,path,claim,mask,position=0) {
   check(prior.tag===claim.state && input.kind===claim.event && !!input.timerId===claim.timer &&
     !step.ignored && !step.deferred && out.entered===c.entered && next.tag===c.to &&
     p.machine.terminalTags.has(next.tag)===c.terminal,"Different multiple-request exit");
-  if (claim.timer) {
-    const entry=path.slice(0,-1).findLast(x=>x.entries.some(Boolean));
-    check(entry && input.payload.at===entry.input.atMs+claim.delayMs,"Different triggering timer deadline");
-  }
+  const alarmSource=alarmEvidence(claim,selected,commits,path);
   const [alarm]=out.timers;
   check(out.timers.length===Number(!!c.arm) && (!c.arm || !alarm.absolute &&
     alarm.name===c.arm.event && alarm.delayMs===c.arm.delayMs),"Different entry alarm");
@@ -70,7 +68,7 @@ export async function replayMultiple(p,path,claim,mask,position=0) {
     return command;
   });
   return {index:0,mask,inputs:commits.map(x=>x.input),prior,context,decision:n,batch,requests:sent,
-    state:last.state,timers:last.timers,views:last.views};
+    state:last.state,timers:last.timers,views:last.views,...alarmSource};
 }
 
 async function histories(plan,p,fresh,{claim,targets},explored,gaps) {
@@ -118,10 +116,13 @@ async function histories(plan,p,fresh,{claim,targets},explored,gaps) {
     return {...t,goal:and([t.goal,"(> "+vars.now+" 0)",...changed])};
   }) : [];
   const search={explored:{assignments:0}};
-  for (const {steps,target} of proposals(plan,[...hints,...targets],search,gaps,limits)) {
+  if (!claim.outside) for (const {steps,target} of proposals(plan,[...hints,...targets],search,gaps,limits)) {
     if (!found.has(target)) await visit(steps,target);
     if (found.size===targets.length || full()) break;
   }
+  await transferExamples(plan,p,claim,targets,{bounds:limits,explored,gaps,found,replays,
+    matches:(target,vars)=>maskAt(c,vars)===target,
+    replay:(path,target,position)=>replayMultiple(fresh,path,claim,target,position)});
   const missing=targets.filter(t=>!found.has(t.target));
   requireThat(!missing.length,"No joint SQLite commit found for mask(s) "+missing.map(t=>t.target).join(", "));
   const examples=[...found.values()];
@@ -141,12 +142,12 @@ async function histories(plan,p,fresh,{claim,targets},explored,gaps) {
 export async function eventMultiple(compiler,file,digest,out) {
   const rows=[], explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
-    scope:"Ordered active requests, timing and saved values at one committed caller or live timer decision. Later FIFO replays can change them. Fresh exclusions apply only from init in this version, without migration or restored state.",
+    scope:"Ordered active requests, timing and saved values at one committed caller or alarm decision. A deferred alarm keeps its fired ID and due time. Later FIFO replays can change the state and requests. Fresh exclusions apply only from init in this version, without migration or restored state.",
     assumptions:"Trust the checked projection, Z3 and runtime. Arithmetic failures or guards may block the whole transaction. SQLite checks emissions and joint admission on examples only. No delivery or progress guarantee."};
   try {
     const plan=inductionPlan(compiler,file,digest,{events:true});
     const jobs=plan.handlers.filter(h=>h.routes.length===1 && h.routes[0].sends.length>1 &&
-      (plan.callers.includes(h.event) || plan.timers.some(t=>t.state===h.from && t.event===h.event)));
+      (plan.callers.includes(h.event) || plan.timers.some(t=>t.event===h.event)));
     if (!jobs.length) return;
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
     for (const h of jobs) {
