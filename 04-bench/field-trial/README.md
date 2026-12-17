@@ -61,3 +61,23 @@ Check the [saved reports, votes and reasons](ad6f382.json) with Python 3.10+ and
 python3 -B 04-bench/field-trial/review.py
 python3 -B 04-bench/field-trial/review.py decisions "$(mktemp -d)/reviews"
 ```
+
+## Can we prove the six rewrites agree?
+
+Run the [comparison](compare.mjs) from the checkout root with the same build and Z3. Full reviews also need [TLC](../../scripts/README.md#tools).
+
+```sh
+node 04-bench/field-trial/compare.mjs
+node 04-bench/field-trial/compare.mjs --review
+```
+
+Each comparison takes the original and one anonymous edit, then swaps their order. Only the two source files go to Gamma. The [locked cases](SHA256SUMS) and [independent histories](histories.mjs) supply the expected observations.
+
+| Across 40 directions | `refine` | `review` |
+| --- | --- | --- |
+| Six matching edits | 12 proved | 12 preserved |
+| Fourteen departures | 28 unverified | 27 changed, one incompatible |
+
+At `ed79748` the last matching pair was unresolved both ways. In `9a167f0de5c4` the lookup uses the survey and species saved in the entry. At `2fd36b2` [the field check](../automatic/README.md#when-does-a-saved-field-still-mean-the-original-input) proves both names still come from launch.
+
+All 28 directions with changed behavior have a replayed difference. Reversing `31ef3af50e9a` also removes the handler for `Stop` and fails the upgrade check with `E0415`. A replay alone tells us the two programs differ. The [brief](packet/BRIEF.md) tells us which behavior the atlas owner intended. The preservation proofs cover fresh decisions and executable checks. Neither version can establish what the host actually stored.
