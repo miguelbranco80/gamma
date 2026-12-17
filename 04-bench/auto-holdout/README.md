@@ -57,6 +57,54 @@ A fresh build ran the same 460 commands. The scorer validated all 191 single rep
 
 The one-file totals are now 181 analyzed, eight failed and two invalid. Of 104 known faults, 96 were analyzed and eight failed. The comparisons and recovery totals did not change. This measures the verdict at `f5c527b`. For a different measure, [two readings of the grain exercise](../grain/README.md#second-reading-at-0aa5f9a) compare what readers could conclude from the text.
 
+### Which differences survive a shorter view?
+
+In the 191-source rerun at `2fd36b2`, the compiler could show
+`--decisions` for 181 programs. Two invalid programs and eight with
+confirmed failures fell back to a summary. Across the 181, the middle
+line counts were 11 for `--brief` and 61 for `--decisions`. The longest
+decision view had 102 lines. Compare a different source only when its
+exact predecessor was also among the 191 inputs.
+
+| Edit | Comparisons | Both have a view | Identical briefs | Identical decision views |
+| --- | ---: | ---: | ---: | ---: |
+| Mistake | 104 | 96 | 26 | 0 |
+| Control or rewrite | 43 | 43 | 31 | 23 |
+| Policy | 26 | 26 | 10 | 1 |
+| Invalid | 2 | 0 | 0 | — |
+| Environment | 1 | 1 | 0 | 0 |
+
+All 26 mistakes hidden by identical briefs produced different decision
+views. None of those differences disappeared on removing line labels
+and normalizing whitespace. Fourteen controls with identical briefs
+also had differing decision views. The one policy change producing
+identical views was `dispatch/e37c0c`. The shop picked the earliest
+pickup, breaking ties on price, instead of the cheapest offer with time
+as tiebreaker. The brief showed both precedence orders. The decision
+view only said the saved and sent quotes agreed.
+
+This counts text differences. A differing view can still omit the cause,
+and a rewrite can change the text without changing the behavior. See the
+[separate reading trial](../exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2)
+for examples. The 26 here and the 25 below come from different experiments.
+The comparison here uses ordinary one-file evidence throughout.
+
+After the `single` command above, use the same compiler and renderer.
+The [reader](readings.mjs) reruns the 75 programs that previously used
+`--recover` because that mode excludes `--decisions`. It checks those
+transcripts and reuses the 116 plain reports for the rest. Both views
+come from each identical report with the evidence path omitted.
+
+```sh
+node "$h" plain "$out"
+node "$h" read "$out" > "$out/readings.json"
+```
+
+To reproduce the older numbers, use a fresh archive of `2fd36b2` and
+copy the current `history.mjs` and `readings.mjs` into its
+`04-bench/auto-holdout` directory before installation and the
+`plan`, `single`, `plain` and `read` commands.
+
 ### Where two short reports say the same thing
 
 At `6039b84` we reran all 460 reviews. The verdict counts matched `f5c527b`. Each of the 104 faulty versions has its actual predecessor among the 58 controls. For 25, the one-file `--brief` text matched that predecessor byte for byte. **All 25 differed on at least one checked expression for the same decision or read.**

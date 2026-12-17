@@ -15,10 +15,12 @@ import { candidates as supply, checkFreeze } from "./supply/produce.mjs";
 import { edits } from "./pocket/edits.mjs";
 import { fingerprints, overlap } from "./overlap.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
+import { readings } from "./readings.mjs";
 
 const [mode, dir, ...filters] = process.argv.slice(2);
 const modes = ["single", "pair", "recover"];
-assert(dir && [...modes, "plan", "score"].includes(mode), "history.mjs plan|single|pair|recover|score DIR [suite/id ...]");
+const reading=mode==="plain" || mode==="read";
+assert(dir && (reading || [...modes, "plan", "score"].includes(mode)), "history.mjs plan|single|pair|recover|score|plain|read DIR [suite/id ...]");
 const home = import.meta.dirname, out = resolve(dir);
 const gamma = resolve(process.env.GAMMA ?? join(home, "../../compiler/bin/gamma"));
 const read = path => readFileSync(resolve(home, path), "utf8");
@@ -117,9 +119,10 @@ if (mode==="plan") {
 assert.deepEqual(json(manifest),rows);
 const selected = rows.filter(r=>!filters.length || filters.some(f=>(r.app+"/"+r.id).startsWith(f)));
 for (const f of filters) assert(selected.some(r=>(r.app+"/"+r.id).startsWith(f)),f);
-assert(mode==="score" || selected.some(r=>r.old[mode]),"No eligible reports selected");
+assert(reading || mode==="score" || selected.some(r=>r.old[mode]),"No eligible reports selected");
 const exits = { analyzed:0, preserved:0, invalid:1, changed:1, incompatible:1, review:1, failed:1, unverified:2 };
-for (const row of selected) for (const m of modes) {
+if (reading) readings(mode,{selected,generated,out,gamma,exits,fingerprint,total:rows.length});
+else for (const row of selected) for (const m of modes) {
   if (!row.old[m] || mode!=="score" && mode!==m) continue;
   const {app,id} = row, cwd = join(out,m,app,id), pair = m==="pair";
   const {previous,source} = generated.get(app+"/"+id);

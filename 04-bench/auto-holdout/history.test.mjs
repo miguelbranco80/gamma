@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fingerprints, overlap } from "./overlap.mjs";
 import { digest } from "./subjects.mjs";
+import { compareReadings } from "./readings.mjs";
 
 test("rebuild all historical inputs and refuse partial or inconsistent scores",t=>{
   const dir=mkdtempSync(join(tmpdir(),"gamma-history-"));
@@ -49,6 +50,19 @@ test("rebuild all historical inputs and refuse partial or inconsistent scores",t
     try { modify(); run("score",[key],reason); }
     finally { files.forEach((f,i)=>writeFileSync(f,original[i])); }
   }
+  run("read",[key],/ENOENT/);
+  run("plain",[key]);
+  const reading=JSON.parse(run("read",[key]));
+  assert.equal(reading.complete,false);
+  assert.equal(reading.views,1);
+  assert.equal(reading.programs,1);
+  assert.deepEqual(reading.fallback,[]);
+  const printed=join(out,"plain",key,"review.txt");
+  const original=read(printed);
+  try {
+    writeFileSync(printed,original.replace("ANALYZED","PRESERVED"));
+    run("read",[key],/AssertionError/);
+  } finally { writeFileSync(printed,original); }
   const previous=join(out,"pair",key,"previous.gamma");
   rejectAfter([previous],()=>writeFileSync(previous,read(previous)+"\n"));
   rejectAfter([manifest],()=>{ rows[0].kind="policy"; save(manifest,rows); });
@@ -92,4 +106,18 @@ test("compare only to the exact predecessor and separate coverage from changed c
   assert.deepEqual(counts,{pairs:5,identical:4,changedFact:1,coverageOnly:1,
     sameFacts:1,empty:1,families:{read:1}});
   assert.deepEqual(examples.map(x=>x.changes),[[],[],["read"],[]]);
+});
+
+test("a changed line number or fallback cannot earn credit for showing a missed difference",()=>{
+  const before={brief:"old",view:"age > 10 L15",sourceSHA256:"a",previousSHA256:"a",group:"good"};
+  const after={...before,sourceSHA256:"b",group:"fault"};
+  const r=compareReadings([before,after,{...after,sourceSHA256:"c",view:"age > 10 L16"},
+    {...after,sourceSHA256:"d",view:"age > 11 L16"},
+    {...after,sourceSHA256:"e",view:null,status:"invalid"},
+    {...after,sourceSHA256:"f",brief:"changed",view:"age > 11 L16"}]);
+  const {examples,...counts}=r.groups.fault;
+  assert.equal(examples.length,3);
+  assert.deepEqual(counts,{pairs:5,sameBrief:4,bothViews:4,sameView:1,fallback:1,
+    hiddenInBrief:3,visibleInView:1,onlyLocation:1});
+  assert.equal(r.fallback.length,1);
 });
