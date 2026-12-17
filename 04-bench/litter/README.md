@@ -113,3 +113,19 @@ The [scorer](score.py) checks the archived report bytes and votes against
 the sealed labels. The first two commands measure the installed compiler.
 The third scores the archive by default. These judgments do not measure
 human review time.
+
+## Naming the route
+
+In h14 the organiser still chooses the same route. The code names
+`route.narrow` before calling `teamCount`. Gamma now proves that edit
+preserves fresh decisions in either direction. This raises the number
+of proved matching rewrites from five to six. The remaining edit h17
+makes a previously ignored choice count as a handled event. Both runs
+show the same screen, but the progress argument has a new assumption
+about how many such choices arrive.
+
+From this directory run
+`node --test ../automatic/helper-arguments.test.mjs` to compare both
+versions and execute every admitted count with both routes on SQLite.
+The [controls](../automatic/helper-arguments.test.mjs) change operands,
+reuse a variable name, and add an evaluated division that can fail.

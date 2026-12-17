@@ -535,7 +535,7 @@ fn path(e: &Expr) -> Option<String> {
 // Replace direct reads only, stopping at any binder. All copies are
 // total reads. The fresh name must disappear completely on rechecking.
 fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) -> bool {
-    let replace = |expr: &mut Expr| {
+    let direct = |expr: &mut Expr| {
         if matches!(expr, Expr::Ident { name: use_name, .. } if use_name == name) {
             *expr = value.clone();
             true
@@ -543,9 +543,32 @@ fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) 
             false
         }
     };
+    // A plain, validated path cannot fail when used in a helper argument.
+    // Leave the call, argument evaluation order and all binders in place.
+    // In particular don't move a computation into a conditional expression.
+    let replace = |expr: &mut Expr| {
+        if let Expr::Call {
+            module: None, args, ..
+        } = expr
+        {
+            if path(value).is_none() {
+                return false;
+            }
+            let mut found = false;
+            for arg in args {
+                found |= direct(arg);
+            }
+            found
+        } else {
+            direct(expr)
+        }
+    };
     let mut used = false;
     for step in rest {
         let (args, stop) = match step {
+            // The initializer still uses the old scope. Never cross the
+            // new binding. Rechecking rejects any remaining free read.
+            Stmt::Let { value: rhs, .. } => return used | replace(rhs),
             Stmt::Send { args, bind, .. } => (args, bind.is_some()),
             Stmt::Emit { args, .. } => (args, false),
             _ => return used,
