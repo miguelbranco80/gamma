@@ -4,6 +4,8 @@
 
 [Forty programs](auto-holdout/README.md) compare the compiler's original answers with 134 separately specified runs and three blinded readings. [A second evaluation](auto-holdout/README.md#second-reading-at-c476f67) keeps the cases fixed after tuning. [A warehouse and a conference](auto-holdout/fresh/README.md) add 25 new programs and 1,518 independent runs.
 
+[Parallel replies](parallel-replies/README.md) test whether repeated service answers imply progress for each request. TLC produces a counterexample and checks a stronger delivery assumption against two queue models.
+
 [The museum](auto-holdout/museum/README.md) combines a custody handoff, an environmental limit, a reminder and a lab report. The trial compares single-file review, paired review and actual SQLite observations.
 
 [Pocket Copy](auto-holdout/pocket/README.md) resizes a photo, saves it and lets the owner check again when the library is late. Test 15 edits against the first compiler and reader assessments.

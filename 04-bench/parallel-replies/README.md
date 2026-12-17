@@ -1,0 +1,37 @@
+# Which request got its answer?
+
+The desk starts with two live returns `[A, B]`. A timeout always retries A. If A times out first, the outstanding requests become `[B, A]`. If B times out first, they become `[A, A]`. A count of two loses both the order and the code on each request.
+
+## Run it
+
+Use Node 24, Cargo and Java with the [repository's TLC setup](../../scripts/README.md#tools). From the root run
+
+```sh
+npm ci
+npm run tools:tlc
+npm run build:compiler
+node --test 04-bench/parallel-replies/replies.test.mjs
+```
+
+The [test](replies.test.mjs) writes disposable modules and checks the full labelled graph from TLC. It includes cases where TLC **must** find an error. The reference programs are [returns/parallel](../auto-holdout/subjects.mjs) and [crates](../automatic/crates.gamma).
+
+| One launch | Saved program, queue and answered bodies | Choices of slot and reply | TLC states with monitor | Transitions |
+| --- | ---: | ---: | ---: | ---: |
+| Returns | 7 | 24 | 141 | 1,004 |
+| Crates | 19 | 87 | 484 | 5,292 |
+
+## What can we assume about progress?
+
+A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.
+
+Let the service keep answering *some* request instead. TLC finds a cycle where the second keeps getting answered and replaced while the first waits forever. The opposite mistake is requiring the oldest to receive an answer even after it has been cancelled. A test with repeated re-entry shows which run that would exclude.
+
+Even with the first assumption, timeouts can go on forever. TLC also finds a completed batch missing an ordinary answer for a distinct starting body. The [SQLite comparison](../automatic/README.md#which-requests-received-an-answer) reproduces two completion paths. Cancellation does not undo work at the recipient.
+
+## Where the evidence comes from
+
+1. [Build decisions](model.mjs) from the ordinary and close-observing builds. Each row gives a saved state, reply tag, destination, entry flag, new commands and observed closes. Commands with the same body can have different timeouts.
+2. [TLA+](Replies.tla) chooses a position and applies the row, removes the answered attempt, cancels siblings on entry and appends new requests. The model records the action, changes a bit even on an identical retry and counts sends up to five.
+3. [Audit the graph](audit.mjs) against the [separate explorer](../../compiler/bin/model/write-batches.mjs). Check every initial marking and each successor, including the chosen slot when two commands are identical. Both paths use the Gamma compiler. This checks the translation and its relation to execution. It assumes the compiler implements the source correctly.
+
+The input is one sampled start with a complete exploration under the [batch restrictions](../automatic/README.md#which-requests-received-an-answer). The monitor covers logical reply decisions. It cannot establish delivery, successful commits, physical crashes, externally applied effects or which real-world object an equal string names. `E0804` continues to protect the main projection.

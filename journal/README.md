@@ -540,3 +540,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 468. [Can a reply arrive on time and still not count?](2026-12-17-on-time-replies-to-retired-requests.md) separate the fate of an earlier request from the existence of pending work.
 469. [What if the caller does nothing more?](2026-12-17-after-the-caller-leaves.md) check every route of the next timer handlers and replay their actual due times.
 470. [Why did a second loan get sent twice?](2026-12-17-two-loans-three-requests.md) follow two live requests, cancellation, a third write and both linear closes through real adapter callbacks.
+471. [What if the desk keeps answering the second request?](2026-12-17-fairness-for-each-request.md) check retirement by queue position against TLC and try weaker and stronger fairness assumptions.
