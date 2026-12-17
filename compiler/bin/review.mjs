@@ -37,6 +37,7 @@ import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
 import { replyTaskReads } from "./model/reply-task-reads.mjs";
 import { replyHelpers } from "./model/reply-helpers.mjs";
+import { replyLocalReads } from "./model/reply-local-reads.mjs";
 import { replyCoverage } from "./model/reply-coverage.mjs";
 import { replyVariants } from "./model/reply-variants.mjs";
 import { replyAssignments } from "./model/reply-assignments.mjs";
@@ -211,6 +212,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (taskReads) report.evidence.replyTaskReads = taskReads;
       const helperReads = await replyHelpers(compiler,file,facts.digest,out && dir);
       if (helperReads) report.evidence.replyHelpers = helperReads;
+      const localReads = await replyLocalReads(compiler,file,facts.digest,result.projection,out && dir,peer);
+      if (localReads) report.evidence.replyLocalReads = localReads;
       const coverage = await replyCoverage(compiler,file,facts.digest,report.evidence);
       if (coverage) report.evidence.replyCoverage = coverage;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
@@ -444,32 +447,16 @@ async function review(files, recover, peer) {
     report.error = e.scaling.error;
     return "failed";
   }
-  if (e.replyVariants?.status==="disagreement") {
-    report.error = e.replyVariants.error;
-    return "failed";
+  for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules]) {
+    if (check?.status==="disagreement") {
+      report.error = check.error;
+      return "failed";
+    }
   }
-  if (e.replyTaskReads?.status==="disagreement") {
-    report.error = e.replyTaskReads.error;
-    return "failed";
-  }
-  if (e.replyHelpers?.status==="disagreement") {
-    report.error = e.replyHelpers.error;
-    return "failed";
-  }
-  if (e.replyCoverage?.status==="disagreement") {
-    report.error = e.replyCoverage.error;
-    return "failed";
-  }
-  if (e.replyAssignments?.status==="disagreement") {
-    report.error = e.replyAssignments.error;
-    return "failed";
-  }
-  if (e.replyTables?.status==="disagreement") {
-    report.error = e.replyTables.error;
-    return "failed";
-  }
-  if (e.eventRules?.status==="disagreement") {
-    report.error = e.eventRules.error;
+  if (e.replyCoverage?.writer && e.recovery?.local?.writer &&
+      e.replyCoverage.writer!==e.recovery.local.writer.compiled) {
+    report.error = "Recovery and the caller review used different Writer builds.";
     return "failed";
   }
   if (e.launchIntervals?.status==="disagreement") {

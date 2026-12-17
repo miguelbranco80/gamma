@@ -1048,6 +1048,29 @@ A [second SQLite connection](../../compiler/bin/model/reply-local-store.mjs) see
 
 The two payment versions and the publisher gave 34 deliveries in 17 fresh paired stores. Each run uses simulated remote responses and a verifier accepting the evidence for the active request. Separate tests use the payments database and a bare Git repository. Rejecting the Writer's evidence keeps two tickets waiting across a reopen. Two simultaneous edits against one empty branch give a publication and a conflict at the same revision. These are concrete histories. They cannot establish when a Writer will deliver or whether evidence from a production system is true.
 
+### Does complete coverage catch a wrong ledger entry?
+
+Try `node --test 04-bench/automatic/reply-local-reads.test.mjs`. Run `compiler/bin/gamma review 04-bench/exp5-publish/publish.gamma --out result-read`. Then `z3 result-read/current/reply-local-0.smt2` should give `sat` for each of two choices and `unsat` for a missing or inconsistent case.
+
+At a successful joint commit the publisher displays the returned revision for both `Published` and `Conflict`. The accepted bit decides which label appears. For each payment version both receipt views show the bank posting. The newer view also shows the ledger entry. The [proof](../../compiler/bin/model/reply-local-proof.mjs) checks every result tag, the full selected payload and all supported public fields, including the presence of an optional value. [Replay](../../compiler/bin/model/reply-local-reads.mjs) needs an actual linked delivery for each choice. A different Writer build cannot supply the other half of the review.
+
+Look in `evidence.replyLocalReads` and `evidence.replyCoverage`. Changing only `entry: Some(r.entry)` to `entry: Some(r.posting)` in the [second payment version](../exp4-payments/payout-v2.gamma) leaves **50 of 50** questions answered. The equation now says `v2.entry = Some(input.posting)`. Reviewing the edit alone gives `ANALYZED`. Comparing it with the original gives `CHANGED` with a committed example showing different entries.
+
+For [the original 49 programs](#can-two-checks-answer-the-same-question) all 144 groups and 454 field questions now have answers. The checks were developed on these programs. Read the totals as a breakdown of methods.
+
+| Method credited once per field and reply | Questions |
+| --- | ---: |
+| Complete decision table | 216 |
+| Fixed source literal across all exits | 123 |
+| Checked assignment and literal alternatives | 60 |
+| [Caller before Writer delivery](#did-the-ledger-get-the-number-on-my-ticket) | 16 |
+| [Calculated display](#what-did-the-helper-calculate) | 12 |
+| [Local delivery with a Writer](#which-ticket-did-the-writer-resume) | 12 |
+| [Whole named result](#did-the-photo-result-keep-the-whole-recipe) | 11 |
+| [Fresh instances after deferred replay](#can-a-queued-input-change-the-answer-before-commit) | 4 |
+
+The denominator includes only declared reply and public field combinations. Twenty-eight programs contributed questions. The remaining programs lacked a reply or a view. Answers describe **successful reads after a matching reply commits**. They can include unreachable inputs. They say nothing about a missing delivery, a failed read, recipient honesty or the owner's intent. The separate sprint example adds 12 more answers.
+
 ### Same final state, different text
 
 Run `node --test 04-bench/automatic/reply-terminal-values.test.mjs` and `compiler/bin/gamma review 04-bench/exp6-first-use/print/main.gamma --out print-check`. In `evidence.replyTables` compare `Checking`, `Submitting` and `Reconciling`. The print spool can return an existing job. A matching key with different content must still give `"Conflict"` to meet this application's examples. Both that string and `"Queued"` travel through `Returned`.

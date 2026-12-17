@@ -4,6 +4,7 @@ import {execFileSync} from "node:child_process";
 import {replyInventory} from "../../compiler/bin/model/reply-inventory.mjs";
 import {replyTaskReads} from "../../compiler/bin/model/reply-task-reads.mjs";
 import {replyHelpers} from "../../compiler/bin/model/reply-helpers.mjs";
+import {replyLocalReads} from "../../compiler/bin/model/reply-local-reads.mjs";
 import {replyVariants} from "../../compiler/bin/model/reply-variants.mjs";
 import {resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
@@ -28,14 +29,17 @@ for (const file of args) {
     const {projection}=JSON.parse(execFileSync(gamma,["verify",file,"--automatic","--json"],
       {encoding:"utf8",maxBuffer:16<<20}));
     if (hasVariant) e.replyVariants=await replyVariants(gamma,file,plan.digest,projection);
-    if (isTask) e.replyTaskReads=await replyTaskReads(gamma,file,plan.digest,projection);
+    if (isTask) {
+      e.replyTaskReads=await replyTaskReads(gamma,file,plan.digest,projection);
+      e.replyLocalReads=await replyLocalReads(gamma,file,plan.digest,projection);
+    }
   }
   e.replyHelpers=await replyHelpers(gamma,file,plan.digest);
   for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
   const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
   const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
-  const {rows,table,assignment,constant,partition,variant,fresh,task,helper,open}=r.totals;
-  assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+helper+open);
+  const {rows,table,assignment,constant,partition,variant,fresh,task,helper,local,open}=r.totals;
+  assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+helper+local+open);
   assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
   assert.equal(lines.length>0,rows>0);
   if (rows) console.log(file,rows-open,"of",rows,JSON.stringify(r.totals));

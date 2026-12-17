@@ -8,38 +8,13 @@ import {and,or} from "./induction-logic.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
 import {conditionTerm} from "./reply-conditions.mjs";
 import {replyBoundary} from "./reply-fifo.mjs";
+import {once,payload,query,wrong} from "./reply-result.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const path=f=>[f.view,...f.to].join(".");
 const no=x=>"(not "+x+")";
-const wrong=(x,y)=>"(distinct "+x+" "+y+")";
-const once=xs=>xs.length===1?xs[0]:"(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const below=(k,root)=>k===root || k.startsWith(root+".");
 const viewSort=t=>t==="String" || t==="Bool" ? t : "Int";
-
-// Independently enumerate the selected wire payload. Two truncated
-// projections can agree on every leaf they both happened to retain.
-function payload(layout,ty) {
-  const leaves=new Map();
-  let left=256;
-  function visit(t,k) {
-    requireThat(--left>=0,"Variant payload too large");
-    if (typeof t==="string" && Object.hasOwn(layout.types,t)) return visit(layout.types[t],k);
-    if (t?.[0]==="refined") return visit(t[1],k);
-    if (t?.[0]==="record") {
-      const entries=Object.entries(t[1]);
-      requireThat(entries.length,"Empty record in variant payload");
-      for (const [name,v] of entries) visit(v,k+"."+name);
-      return;
-    }
-    requireThat(["String","Int","Nat","Bool","Duration","Instant"].includes(t) && !leaves.has(k),
-      "Unsupported or ambiguous variant payload");
-    leaves.set(k,t);
-  }
-  if (ty!==null) visit(ty,"");
-  return leaves;
-}
 
 function source(plan,p,projection,r,field) {
   const name=path(field), state=plan.states.find(s=>s.tag===r.to);

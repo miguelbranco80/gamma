@@ -13,6 +13,7 @@ import {replyInventory} from "./reply-inventory.mjs";
 import {remoteCaller} from "./reply-table-local.mjs";
 import {checkedTaskReads} from "./reply-task-reads.mjs";
 import {checkedHelpers} from "./reply-helpers.mjs";
+import {checkedLocalReads} from "./reply-local-reads.mjs";
 import {checkedVariants} from "./reply-variants.mjs";
 import {checkedPublicTables,checkedTables} from "./reply-table-run.mjs";
 
@@ -123,8 +124,19 @@ export function countReplies(plan,p,e) {
       detailed.set(k,{method});
     }
   }
-  register("task",checkedTaskReads(e.replyTaskReads,digest));
+  // Two correct equations from different Writer builds do not describe
+  // the two commits of the same service.
+  const remote=checkedTaskReads(e.replyTaskReads,digest);
+  const local=checkedLocalReads(e.replyLocalReads,digest);
+  const writers=new Set();
+  if (remote.length) writers.add(e.replyTaskReads.writer);
+  if (local.length) writers.add(e.replyLocalReads.writer.digest);
+  for (const row of e.replyTables?.rows??[]) if (row.claim?.callerCommit && tables.includes(row.claim))
+    for (const sample of row.samples) writers.add(sample.caller?.writer);
+  if (writers.size>1 || writers.has(undefined)) throw new RequestMismatch("Different Writer builds in reply evidence");
+  register("task",remote);
   register("helper",checkedHelpers(e.replyHelpers,digest));
+  register("local",local);
   register("variant",checkedVariants(e.replyVariants,digest));
   const byGroup=Map.groupBy(tables,group);
   const byHandler=new Map(assignments.map(a=>[key(a),a]));
@@ -145,7 +157,7 @@ export function countReplies(plan,p,e) {
     requireThat(input?.handling==="on" && input.line===a.line && input.mode!=="local","Unlisted reply assignment");
   }
   const totals={fields:fields.length,inputs:inputs.length,groups:groups.size,complete:0,rows:rows.length,
-    table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,helper:0,open:0};
+    table:0,assignment:0,constant:0,partition:0,variant:0,fresh:0,task:0,helper:0,local:0,open:0};
   const answers=[];
   for (const cells of groups.values()) {
     let complete=true;
@@ -162,9 +174,9 @@ export function countReplies(plan,p,e) {
     }
     if (complete) totals.complete++;
   }
-  const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,
+  const result={status:"counted",digest,totals,answers,inventoryNotes:gaps,...(writers.size && {writer:[...writers][0]}),
     scope:"Public fields after matching replies that commit, on successful reads. Fresh rows exclude migration and allow deferred replay. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
-    limits:"Counts fields once each. Tables, assignments, variants and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
+    limits:"Counts fields once each. Tables, assignments, variants, calculations and task reads include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
   return {...result,evidence:stamp(result)};
 }
 
@@ -186,13 +198,14 @@ export function coverageLines(report,digest) {
   if (!digest || report?.digest!==digest) return [];
   if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
   if (report.evidence!==stamp(report)) return [];
-  const {table,assignment,constant,partition,variant,fresh,task,helper,open,rows}=report.totals;
+  const {table,assignment,constant,partition,variant,fresh,task,helper,local,open,rows}=report.totals;
   if (!rows) return [];
   const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+
     assignment+" by assignment, "+(variant?variant+" by whole variant, ":"")+
     (fresh?fresh+" on fresh instances after deferred replay, ":"")+
     (task?task+" at the task before local delivery, ":"")+
-    (helper?helper+" by calculation, ":"")+(constant+partition)+" by source literals, "+open+" open."];
+    (helper?helper+" by calculation, ":"")+
+    (local?local+" on local delivery, ":"")+(constant+partition)+" by source literals, "+open+" open."];
   for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
     r=>JSON.stringify([r.state,r.event])).values()) {
     const [r]=group;

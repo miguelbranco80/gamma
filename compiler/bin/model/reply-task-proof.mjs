@@ -4,34 +4,16 @@
 import {formulaReader} from "./decision-formula.mjs";
 import {suggestValues,valueTerm} from "./event-values.mjs";
 import {and,or} from "./induction-logic.mjs";
-import {requireThat,same,wireKey} from "./load.mjs";
+import {requireThat,same} from "./load.mjs";
 import {conditionTerm} from "./reply-conditions.mjs";
 import {replyBoundary} from "./reply-fifo.mjs";
 import {remoteCaller} from "./reply-table-local.mjs";
+import {once,typeAt,query,wrong} from "./reply-result.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const name=f=>[f.view,...f.to].join(".");
 const keys=x=>Object.keys(x).sort();
 const not=x=>"(not "+x+")";
-const wrong=(x,y)=>"(distinct "+x+" "+y+")";
-const once=xs=>xs.length===1?xs[0]:"(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
-const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
-
-function typeAt(layout,shape,parts) {
-  let budget=80;
-  for (;;) {
-    requireThat(--budget>0,"Deep or recursive task result");
-    if (typeof shape==="string" && Object.hasOwn(layout.types,shape)) shape=layout.types[shape];
-    else if (shape?.[0]==="refined") shape=shape[1];
-    else if (!parts.length) return shape;
-    else {
-      const key=wireKey(parts[0]);
-      requireThat(shape?.[0]==="record" && Object.hasOwn(shape[1],key),"Missing task field "+key);
-      shape=shape[1][key];
-      parts=parts.slice(1);
-    }
-  }
-}
 
 // Enumerate all constructor bits independently of the public projection.
 // A literal in a match arm does not prove that the task selected this arm.

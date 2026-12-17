@@ -656,3 +656,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 584. [Did we send the number we displayed?](2026-12-17-the-number-the-ledger-received.md) check the public receipt against the saved field and the waiting Writer request.
 585. [What if a helper computes the whole card?](2026-12-17-follow-the-humidity-reading.md) check the calculation behind a museum card and the parts of a print ticket.
 586. [Did the sibling ticket change?](2026-12-17-two-local-tickets.md) observe both caller rows during the Writer transaction and again at commit.
+587. [Can all 454 questions have answers and a number still be wrong?](2026-12-17-all-answers-one-wrong-number.md) finish the original reply audit and run a wrong-entry control.
