@@ -7,6 +7,7 @@ import { restartLines } from "./restart-reads.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
+import { launchLines } from "./launch-fields.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
@@ -608,6 +609,7 @@ export function brief(r,out) {
     if (!pair) notable(e,r,add,()=>limit-lines.length);
     recovery(e,r,add);
     if (!pair) facts(e,r,add);
+    if (!pair) launchLines(e,true).forEach(add);
   }
   if (!pair && r.status==="analyzed" && lines.length<=limit-2) {
     const matches = stateInputLines(e.currentInduction,e.currentExecutions);

@@ -1152,6 +1152,12 @@ node 04-bench/automatic/scalar-decision-audit.mjs
 - [Reachable exchanges](record-flow-audit.mjs) used independently selected schedules across 73 programs, 13,888 starts and 22,848 queued writes. We tried 2,304 stale answers and 2,304 deferred replays. All 144 cross-run implications held across 41,152 comparisons. The 88 claims that record fields stayed equal held in 34,240 comparisons. Other observations included 22,232 differing field values. A write can count against several earlier events.
 - [Decision coverage](scalar-decision-audit.mjs) supplies typed saved states directly, with no assertion that a user can reach them. The source relation admitted all 5,274 successful decisions in 44 programs, including 120 starts. We set aside 126 arithmetic failures. Changing two correct outputs gave two rejections.
 
+### Which starting values reach the service?
+
+Run `node --test 04-bench/automatic/launch-fields.test.mjs` and `compiler/bin/gamma review 04-bench/litter/cleanup.gamma --brief`. On a fresh run, `Desk.count · site ← start.date` means that every time this program queues the desk request its site equals the starting date. [One swapped read](../litter/README.md#which-site) still type checks. Equally typed fields can also have different names on purpose.
+
+The [checker](../../compiler/bin/model/launch-fields.mjs) uses existing outgoing equalities. A single handler can speak for an entire operation only when it covers all its occurrences. An argument local to initialization needs that additional check. A change on a later request in the same run can be a useful counterexample. The [replay](../../compiler/bin/model/launch-replay.mjs) separately looks for launch values that differ within each comparable group. It checks the queued request, claim and call with the guards active. A blocked request, ambiguous match or missing example keeps the corresponding claim out of the short report. See `evidence.launchFields` in a one-file review. Neither the proof nor the sample requires matching names or a copy at the recipient.
+
 ### Did two fields trade places?
 
 Run `node --test 04-bench/automatic/crossed-fields.test.mjs`. Swap `operation` and `payee` in the order passed to `Bank.post`. It is still impossible to vary the payment independently of the approval request. But in one execution, the approval and the bank use the same `Payment` record type and two fields trade places.

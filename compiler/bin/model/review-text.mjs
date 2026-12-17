@@ -5,6 +5,7 @@ import { restartLines } from "./restart-reads.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
+import { launchLines } from "./launch-fields.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { viewProofLines } from "./view-proof-text.mjs";
@@ -786,6 +787,7 @@ export function printReview(r, out) {
       for (const line of regions) console.log("    "+line);
     }
     for (const line of choiceFull(e.choices)) console.log("  "+line);
+    for (const line of launchLines(e)) console.log("  "+line);
     for (const line of recordFull(e.requestRecords)) console.log("  "+line);
     for (const line of updateFull(e.numericUpdates)) console.log("  "+line);
     for (const line of scaleFull(e.scaling)) console.log("  "+line);

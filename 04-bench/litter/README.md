@@ -182,3 +182,17 @@ Of the 120 possible positive counts, h04 loses a team on 30 field
 choices and h08 on 60 path choices. Nine volunteers give two teams
 on the field in h04. Five give two on the path in h08. Both calculations
 still obey the old bound. The organiser decides how a partial team works.
+
+## Which site?
+
+With the same prerequisites as the team count check, run
+`gamma review cleanup.gamma --brief` here. In the original, the desk
+request gets the site from `start.site` and the date from `start.date`.
+In h11 the [short report](../../compiler/bin/model/launch-fields.mjs)
+shows `site ← start.date, date ← start.site`. The phone still gets the
+original site and date. In h10 the desk gets the correct pair and the
+phone gets `to ← start.site, site ← start.captain`. All three values
+are strings. The organiser supplies the meaning of each field.
+
+[Rail tickets](../automatic/launch-fields.test.mjs) test the same check
+on a search and a booking with different names for corresponding fields.

@@ -580,3 +580,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 508. [Can a lost reply hide a wrong save?](2026-12-17-what-the-phone-saved.md) one field promise distinguishes two identical Gamma histories. Recovery supplies the inputs.
 509. [Which numbers did the screen promise?](2026-12-17-numbers-on-the-screen.md) 68 literal answers survived 45,287 comparisons. Changing each separately produced 68 replayed disagreements.
 510. [Who counts the last team?](2026-12-17-the-last-team.md) two wrong formulas stay below the same upper bound. One flag and two divisions distinguish them.
+511. [Can the desk get the date as its site?](2026-12-17-the-site-and-the-date.md) the same proof and a distinct set of starting arguments expose a swapped read or write.
