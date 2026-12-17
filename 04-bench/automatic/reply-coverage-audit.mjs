@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import {execFileSync} from "node:child_process";
 import {replyInventory} from "../../compiler/bin/model/reply-inventory.mjs";
+import {replyTaskReads} from "../../compiler/bin/model/reply-task-reads.mjs";
 import {replyVariants} from "../../compiler/bin/model/reply-variants.mjs";
 import {resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
@@ -20,16 +21,19 @@ for (const file of args) {
   const e={replyTables:await replyTables(gamma,file,plan.digest,plan)};
   e.replyAssignments=await replyAssignments(gamma,file,plan.digest,plan,e.replyTables);
   const types=new Map(plan.replySchema.types);
-  if (replyInventory(plan,p).fields.some(f=>types.get(f.type)===null)) {
+  const hasVariant=replyInventory(plan,p).fields.some(f=>types.get(f.type)===null);
+  const isTask=p.machine.local?.role==="task";
+  if (hasVariant || isTask) {
     const {projection}=JSON.parse(execFileSync(gamma,["verify",file,"--automatic","--json"],
       {encoding:"utf8",maxBuffer:16<<20}));
-    e.replyVariants=await replyVariants(gamma,file,plan.digest,projection);
+    if (hasVariant) e.replyVariants=await replyVariants(gamma,file,plan.digest,projection);
+    if (isTask) e.replyTaskReads=await replyTaskReads(gamma,file,plan.digest,projection);
   }
   for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
   const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
   const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
-  const {rows,table,assignment,constant,partition,variant,fresh,open}=r.totals;
-  assert.equal(rows,table+assignment+constant+partition+variant+fresh+open);
+  const {rows,table,assignment,constant,partition,variant,fresh,task,open}=r.totals;
+  assert.equal(rows,table+assignment+constant+partition+variant+fresh+task+open);
   assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
   assert.equal(lines.length>0,rows>0);
   if (rows) console.log(file,rows-open,"of",rows,JSON.stringify(r.totals));

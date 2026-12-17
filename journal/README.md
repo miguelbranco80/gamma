@@ -653,3 +653,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 581. [Did we count that field twice?](2026-12-17-one-question-one-answer.md) the first combined audit finds 55 unanswered questions in seven programs.
 582. [What’s inside Ready?](2026-12-17-the-whole-recipe.md) check the selected result and every field it carries.
 583. [Can a reply have two exits and one answer?](2026-12-17-one-label-after-two-approvals.md) separate the caller’s view after deferred input from the immediate decision.
+584. [Did we send the number we displayed?](2026-12-17-the-number-the-ledger-received.md) check the public receipt against the saved field and the waiting Writer request.

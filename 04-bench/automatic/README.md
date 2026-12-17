@@ -1020,6 +1020,16 @@ The [check](../../compiler/bin/model/reply-table-local.mjs) stops at the transac
 
 These rules cover matching remote answers before any local delivery. They exclude an incoming local reply, jointly committed changes to caller and Writer, and keyed replies. Missing or ambiguous partners leave the rows open. When using `--recover --peer <file.gamma>` the caller replay uses the same selection.
 
+### Did the ledger get the number on my ticket?
+
+Run `node --test 04-bench/automatic/reply-task-reads.test.mjs`. Compare `compiler/bin/gamma review 04-bench/exp4-payments/payout-v2.gamma --out payout-read` with `compiler/bin/gamma review 04-bench/exp5-publish/publish.gamma --out publish-read`. Use `--recover --peer 04-bench/exp4-payments/writer.gamma` on the payment command to select that Writer explicitly.
+
+For both payment versions a posted or recovered bank identifier reaches `v2.receipt` and the same identifier is queued for `Ledger.record`. An approval refusal selects `Declined` and leaves both receipts empty. A missing publication object returns `Missing` without a revision. These are reads of the caller at the remote commit, before any local delivery.
+
+The [source check](../../compiler/bin/model/reply-task-proof.mjs) checks every outcome bit and optional field in the relevant match, or follows the saved copy and identifies matching leaves in the local request. A different input can genuinely reach the screen in an edited program. Only an established equality gets a line about the shared value. The [replay](../../compiler/bin/model/reply-task-run.mjs) binds a compiled Writer and compares the actual service ticket, waiting address and complete subject. Changing only the saved receipt and changing only the queued posting give different evidence.
+
+Look in `evidence.replyTaskReads` for the linked digest, source proof and histories. Across three programs we checked 16 additional fields in 20 SQLite histories, including two reopens and eleven one-field changes. The first 49 programs now have 430 answers and 128 complete groups. The Writer's later reply is a separate question.
+
 ### Same final state, different text
 
 Run `node --test 04-bench/automatic/reply-terminal-values.test.mjs` and `compiler/bin/gamma review 04-bench/exp6-first-use/print/main.gamma --out print-check`. In `evidence.replyTables` compare `Checking`, `Submitting` and `Reconciling`. The print spool can return an existing job. A matching key with different content must still give `"Conflict"` to meet this application's examples. Both that string and `"Queued"` travel through `Returned`.
