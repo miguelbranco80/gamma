@@ -7,6 +7,7 @@ import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
+import { clockTies } from "./clock-contrast-text.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
@@ -825,6 +826,8 @@ export function brief(r,out) {
     const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
     if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))
       difference.forEach(add);
+    if (canShow) for (const line of clockTies(e.clockContrast,digest))
+      if (lines.length<limit && short(line)===line) add(line);
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;

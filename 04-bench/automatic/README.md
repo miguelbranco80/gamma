@@ -1600,6 +1600,37 @@ the case open. On the radio matrix the general search now reaches all
 The decision view uses the checked program inventory to distinguish
 a missing proof from a machine with no reads or service replies.
 
+### What happens at exactly the deadline?
+
+A check-in at 2,999 ms succeeds. At 3,000 ms both a customer
+and the alarm can be ready. Which one goes first can change
+the answer. A test compares three deliveries of the same input,
+then runs the alarm first in a separate SQLite store.
+
+```sh
+node --test 04-bench/automatic/clock-contrast.test.mjs
+```
+
+| A checked example | What happened |
+| --- | --- |
+| Inclusive check-in | At 3,000 ms the customer reached `Present`. The alarm first reached `NoShow`. At 3,001 ms the same customer reached `NoShow`. |
+| Re-entering a waiting state | The stored date stayed at 2,000 ms. The new timer waited until 2,001 ms. |
+| Command at the cutoff | SQLite queued the command but the worker expired it before calling the adapter. |
+| Call at the cutoff | A command queued earlier could reach the adapter at the instant the machine stopped accepting new work. |
+
+The [search](../../compiler/bin/model/clock-contrast.mjs)
+uses the saved dates, active alarm and existing caller or reply
+histories as starting points. It can also compare the same reply on
+two different lanes. Each displayed outcome requires a
+[new SQLite run](../../compiler/bin/model/clock-contrast-replay.mjs)
+with the matching alarm, stored values and commands. The tested
+clock and service replies are simulated. The trials cover short
+histories without earlier writes, restarts or deferred replay.
+
+A deadline can deliberately include the last millisecond. The
+[historical trial](../auto-holdout/README.md#can-we-observe-a-difference-without-the-earlier-program)
+measures how often the comparison produces an example.
+
 ### Which reply wins at the alarm?
 
 ```sh

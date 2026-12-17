@@ -51,6 +51,36 @@ The biggest practical distinction appears in the middle two rows. All 104 faulty
 
 Of the 121 `changed` pairs, 88 had a difference from executable comparison, three had both that and a targeted request-count replay, and 30 had a difference from source-guided replay. Of the 51 `preserved` pairs, 42 had different source bytes. The proof concerns fresh decisions and executable guards. Both versions could share a bug. `analyzed` alone does not settle any author's requirement.
 
+### Can we observe a difference without the earlier program?
+
+Use [the eight-suite instructions](#run-all-eight-historical-suites)
+above. With the `plan` and `single` runs complete, rerun only the
+new comparisons against the saved inputs.
+
+```sh
+node 04-bench/auto-holdout/contrasts.mjs "$out"
+```
+
+The [audit](contrasts.mjs) checks the frozen manifest, source and
+report hashes. It gives each check the candidate and its own
+single-file evidence. The check runs the candidate again in
+SQLite. The audit groups results by label afterward. A root here
+is a distinct hash of the previous program. Related edits of one
+root are correlated.
+
+Using the 191 source runs at `2fd36b2`, 181 had status `analyzed`.
+The [clock comparison](../automatic/README.md#what-happens-at-exactly-the-deadline)
+tried 63 of the 96 known faults in that group. It produced examples
+for 16 edits on seven roots, including both lanes of one edit.
+Of the 58 controls and 26 policy changes, 31 and 16 respectively
+gave a clock to try. None yielded this particular contrast. The
+remaining program changed an environmental assumption.
+
+These are retrospective observations on known examples. Many of
+the older reports already described the relevant guard or timer.
+The new examples connect them to a committed outcome. Deliberately
+allowing check-in at the last millisecond gives the same contrast.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

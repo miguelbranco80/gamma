@@ -1,0 +1,45 @@
+// Re-run today's single-file comparisons using earlier inputs as seeds.
+// The checks receive no classifications, predecessor or other program.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {join,resolve} from "node:path";
+import {clockContrast} from "../../compiler/bin/model/clock-contrast.mjs";
+import {clockContrastLines} from "../../compiler/bin/model/clock-contrast-text.mjs";
+import {hash} from "../../compiler/bin/model/load.mjs";
+
+const dir=process.argv[2];
+assert(dir,"Pass a directory produced by history.mjs plan and single");
+const json=file=>JSON.parse(readFileSync(file));
+const manifest=json(join(dir,"manifest.json"));
+assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
+const compiler=resolve(import.meta.dirname,"../../compiler/bin/gamma");
+const checks={clock:[clockContrast,clockContrastLines]};
+const rows=[];
+for (const {app,id,group,sourceSHA256,previousSHA256} of manifest) {
+  const cwd=join(dir,"single",app,id), file=join(cwd,"app.gamma");
+  const run=json(join(cwd,"run.json")), name=run.args.at(-1);
+  assert(["audit","proof"].includes(name));
+  const bytes=readFileSync(join(cwd,name,"report.json"));
+  assert.equal(hash(bytes),run.sha256);
+  assert.equal(hash(readFileSync(file)),sourceSHA256);
+  const {status,evidence:e}=JSON.parse(bytes);
+  if (status!=="analyzed") continue;
+  const digest=e.currentInduction.digest, row={app,id,group,previousSHA256};
+  for (const [key,[check,explain]] of Object.entries(checks)) {
+    const result=await check(compiler,file,digest,e);
+    assert.notEqual(result?.status,"disagreement",file+" · "+result?.error);
+    const lines=explain(result,digest);
+    assert.deepEqual(explain(JSON.parse(JSON.stringify(result??null)),digest),lines);
+    assert.equal(lines.length,result?.status==="sampled"?result.rows.length:0);
+    for (const line of lines) console.log(app,id,key,line);
+    row[key]={status:result?.status??"outside",examples:lines.length};
+  }
+  rows.push(row);
+}
+for (const [group,part] of Object.entries(Object.groupBy(rows,r=>r.group))) {
+  const count=rs=>({programs:rs.length,roots:new Set(rs.map(x=>x.previousSHA256)).size});
+  const byCheck=Object.fromEntries(Object.keys(checks).map(key=>[key,Object.fromEntries(
+    Object.entries(Object.groupBy(part,r=>r[key].status)).map(([s,rs])=>[s,count(rs)]))]));
+  const any=part.filter(r=>Object.keys(checks).some(k=>r[k].examples));
+  console.log(group,JSON.stringify({analyzed:count(part),...byCheck,any:count(any)}));
+}

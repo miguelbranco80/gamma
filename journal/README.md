@@ -746,3 +746,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 674. [When a guard makes an exit impossible](2026-12-17-when-a-guard-makes-an-exit-impossible.md) The same comparison can be defensive or reversed. A missing example alone cannot tell us.
 675. [Does any lower number work?](2026-12-17-does-any-lower-number-work.md) A sufficient call at every quiet Recall checkpoint below the ceiling. Check overflow before accepting the payload.
 676. [The last move before a match](2026-12-17-last-move-before-a-match.md) One proof tracks the queue. Another follows the order fields from the latest replacement to the first qualifying input.
+677. [One millisecond either way](2026-12-17-one-millisecond-either-way.md) The same clock reading can permit a request and prevent its dispatch. New examples change the order at the boundary.
