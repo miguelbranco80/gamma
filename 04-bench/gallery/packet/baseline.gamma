@@ -1,0 +1,78 @@
+module OralHistory
+version 1
+
+type Clip { start: Nat, stop: Nat, named: Bool }
+type Listing { status: String, link: String }
+
+fn fits(clip: Clip, length: Nat) -> Bool {
+  clip.start < clip.stop && clip.stop <= length && clip.stop - clip.start <= 90
+}
+
+fn credit(clip: Clip, speaker: String) -> String {
+  if clip.named { speaker } else { "Anonymous" }
+}
+
+event {
+  Suggest { clip: Clip }
+  Consent { who: String, clip: Clip }
+  Withdraw
+}
+
+external Gallery {
+  send publish(tape: String, start: Nat, seconds: Nat, byline: String, timeout: Duration)
+    -> Posted(String) | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Choosing
+  Awaiting(Clip)
+  Publishing
+  terminal Withdrawn
+  terminal Declined
+  terminal Unconfirmed
+  terminal Live(String)
+}
+
+machine Excerpt(tape: String, length: Nat, speaker: String) uses Gallery {
+  init() => { enter Choosing }
+
+  state Choosing {
+    on Suggest(e) => {
+      if fits(e.clip, length) { enter Awaiting(e.clip) } else { stay Choosing }
+    }
+    ignore Consent
+    on Withdraw => { enter Withdrawn }
+  }
+
+  state Awaiting(draft) {
+    on Suggest(e) => {
+      if fits(e.clip, length) { enter Awaiting(e.clip) } else { enter Choosing }
+    }
+    on Consent(e) => {
+      if e.who == speaker && e.clip == draft {
+        send Gallery.publish(tape, draft.start, draft.stop - draft.start, credit(draft, speaker), timeout: 5s)
+        enter Publishing
+      } else { stay Awaiting(draft) }
+    }
+    on Withdraw => { enter Withdrawn }
+  }
+
+  state Publishing {
+    ignore Suggest
+    ignore Consent
+    ignore Withdraw
+    on Gallery.publish::Posted(link) => { enter Live(link) }
+    on Gallery.publish::Refused => { enter Declined }
+    on Gallery.publish::{TimedOut | UncertainCrash} => { enter Unconfirmed }
+  }
+}
+
+view v1 -> Listing {
+  Choosing => Listing { status: "Choose excerpt", link: "" }
+  Awaiting => Listing { status: "Awaiting consent", link: "" }
+  Publishing => Listing { status: "Publishing", link: "" }
+  Withdrawn => Listing { status: "Withdrawn", link: "" }
+  Declined => Listing { status: "Declined", link: "" }
+  Unconfirmed => Listing { status: "Check gallery", link: "" }
+  Live(url) => Listing { status: "Live", link: url }
+}
