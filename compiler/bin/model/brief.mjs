@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
@@ -667,6 +668,7 @@ export function brief(r,out) {
       later.forEach(add);
     }
     if (canShow && !eventLines.length) eventLines=addEventRules(e,digest,lines,limit);
+    if (canShow) optionLines(e.displayOptions,digest,true).forEach(add);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);

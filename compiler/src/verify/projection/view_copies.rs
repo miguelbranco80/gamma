@@ -96,25 +96,78 @@ pub(crate) fn read(p: &Program) -> String {
     format!("[{}]", rows.join(","))
 }
 
+fn literal(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::BoolLit(b, _) => Some(b.to_string()),
+        Expr::IntLit(n, _) if n.unsigned_abs() <= 9_007_199_254_740_991 => Some(n.to_string()),
+        Expr::StrLit(text, _) => Some(string(text)),
+        _ => None,
+    }
+}
+
+// The control table alone has no build digest. Export the checked
+// constructors alongside viewCopies in the source plan. A missing
+// constructor is unknown, including for a helper that returns an Option.
+pub(crate) fn options(p: &Program) -> String {
+    let mut rows = Vec::new();
+    for view in &p.views {
+        for arm in &view.arms {
+            let mut visit = |body: &Expr, variant: Option<&str>| {
+                let mut emit = |field: Option<&str>, value: &Expr| {
+                    let Expr::Variant { tag, payload, line } = value else {
+                        return;
+                    };
+                    let known = match (tag.as_str(), payload) {
+                        ("None", TransitionPayload::Unit) => None,
+                        ("Some", TransitionPayload::Expr(x)) => literal(x),
+                        _ => return,
+                    };
+                    let extra = known.map_or_else(String::new, |v| format!(r#","literal":{v}"#));
+                    rows.push(format!(
+                        r#"{{"view":{},"to":[{}],"state":{},"variant":{},"tag":{},"line":{line}{extra}}}"#,
+                        string(&view.name),
+                        field.map_or_else(String::new, string),
+                        string(&arm.tag),
+                        variant.map_or_else(|| "null".into(), string),
+                        string(tag)
+                    ));
+                };
+                if let Expr::RecordLit { fields, .. } = body {
+                    for (field, value) in fields {
+                        emit(Some(field), value);
+                    }
+                } else {
+                    emit(None, body);
+                }
+            };
+            match &arm.value {
+                Expr::Match {
+                    scrutinee, arms, ..
+                } if matches!(&**scrutinee, Expr::Ident { name, .. } if Some(name) == arm.binding.as_ref()) => {
+                    for case in arms {
+                        visit(&case.body, Some(&case.tag));
+                    }
+                }
+                body => visit(body, None),
+            }
+        }
+    }
+    format!("[{}]", rows.join(","))
+}
+
 // A literal here is unconditional for this state and public view. A
 // conditional can select a literal, but it is not a constant of the state.
 // Keep record field paths in source names, as for viewCopies.
 pub(crate) fn literals(p: &Program) -> String {
     fn visit(expr: &Expr, state: &str, view: &str, to: &mut Vec<String>, rows: &mut Vec<String>) {
-        let value = match expr {
-            Expr::RecordLit { fields, .. } => {
-                for (field, body) in fields {
-                    to.push(field.clone());
-                    visit(body, state, view, to, rows);
-                    to.pop();
-                }
-                return;
+        if let Expr::RecordLit { fields, .. } = expr {
+            for (field, body) in fields {
+                to.push(field.clone());
+                visit(body, state, view, to, rows);
+                to.pop();
             }
-            Expr::BoolLit(b, _) => b.to_string(),
-            Expr::IntLit(n, _) if n.unsigned_abs() <= 9_007_199_254_740_991 => n.to_string(),
-            Expr::StrLit(text, _) => string(text),
-            _ => return,
-        };
+        }
+        let Some(value) = literal(expr) else { return };
         rows.push(format!(
             r#"{{"state":{},"view":{},"to":[{}],"value":{value},"line":{}}}"#,
             string(state),

@@ -9,7 +9,7 @@ mod outcomes;
 mod policy;
 mod projection;
 pub(crate) use projection::view_copies::{
-    literals as view_constants, read as view_copies, text as view_text,
+    literals as view_constants, options as view_options, read as view_copies, text as view_text,
 };
 mod report;
 mod tlc;

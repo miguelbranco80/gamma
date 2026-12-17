@@ -831,6 +831,14 @@ The [proof](../../compiler/bin/model/display-carry.mjs) starts at every entry in
 
 Inspect `evidence.displayCarry` and `current/display-carry-0.smt2` in the output of a one-file review. The result concerns successful reads after committed decisions in a fresh instance. Concurrent work, deferral, replacement requests and exits on cancellation are outside this proof. It places no requirement on which value the application ought to show or what the recipient saves.
 
+### Can a saved zero disappear?
+
+Run `node --test 04-bench/automatic/display-options.test.mjs` and `compiler/bin/gamma review 04-bench/tint/tint.gamma --brief --out board`. Both versions in the test store a worst reading of zero after release. One shows `Some(0)`, the other `None`, even after reopening the same file. A third edit drops the zero later in host code.
+
+`evidence.displayOptions` maps a public optional value to its [source](../../compiler/bin/model/display-options.mjs) on a successful read. For each state and supported terminal variant, compare the checked constructor, the public tag and the exact copy path or literal. `saved` is the current payload. In a matched case `saved.value` is the payload of that variant. The short report can show one complete mapping.
+
+This covers direct constructors at the root or in a top-level record, including arms no run reaches. A missing copy never implies `None`. A partial or computed mapping can remain open. A field with no recognized constructor can be absent from the report. The result says nothing about the last saved value, the availability of reads or code that formats a successful answer for a customer.
+
 ### What does the screen say after each reply?
 
 In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run

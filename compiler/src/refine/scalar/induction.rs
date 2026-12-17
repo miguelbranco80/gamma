@@ -733,7 +733,7 @@ fn build(
     Ok(format!(
         concat!(
             r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""viewCopies":{},"viewConstants":{},"viewText":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
+            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         comparisons,
         string(&source),
@@ -744,6 +744,7 @@ fn build(
         crate::verify::view_copies(p),
         crate::verify::view_constants(p),
         crate::verify::view_text(p),
+        crate::verify::view_options(p),
         coverage::inventory(machine),
         strings(&callers),
         timers.join(","),

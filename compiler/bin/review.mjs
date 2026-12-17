@@ -1,6 +1,7 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
 import { earlyInputs } from "./model/early-inputs.mjs";
+import { displayOptions } from "./model/display-options.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
@@ -188,6 +189,8 @@ async function inspect(name, file, observeWrite) {
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules);
       if (actions) report.evidence.callerActions = actions;
       if (rules) report.evidence.eventRules = rules;
+      const options = displayOptions(compiler,file,facts.digest,result.projection);
+      if (options) report.evidence.displayOptions = options;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
