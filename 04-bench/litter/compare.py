@@ -39,6 +39,11 @@ def compare(folder):
                     evidence.append(k)
             if any(t.get("change") for t in (e.get("boundReplay") or {}).get("trials",[])):
                 evidence.append("boundReplay")
+            cutoff=e.get("cutoffPair") or {}
+            if cutoff.get("status")=="changed" and any(
+                len(t["before"][k])!=len(t["after"][k]) for t in cutoff["trials"] for k in ("requests","calls")
+            ):
+                evidence.append("cutoffPair")
             assert evidence
         if status=="incompatible":
             assert e["compatibility"]["status"]=="incompatible"

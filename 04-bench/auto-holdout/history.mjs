@@ -156,6 +156,8 @@ for (const row of selected) for (const m of modes) {
     const evidence = ["proof","search","sourceReplay","upgrade","guardHistories","validatorHistories","migrationHistory"]
       .filter(k=>e[k]?.change);
     if (e.boundReplay?.trials.some(t=>t.change)) evidence.push("boundReplay");
+    if (e.cutoffPair?.status==="changed" && e.cutoffPair.trials.some(({before,after})=>
+      before.requests.length!==after.requests.length || before.calls.length!==after.calls.length)) evidence.push("cutoffPair");
     assert(pair && evidence.length, "Missing difference in " + reportFile);
     row.differences=evidence;
   }

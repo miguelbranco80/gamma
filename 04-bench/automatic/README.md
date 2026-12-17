@@ -187,6 +187,12 @@ A separate file-backed test reopens SQLite after each claim and changes the boot
 
 Inspect `evidence.currentCutoffs.eligible` for the maximum count of distinct write attempts queued **before** the cutoff. This also bounds attempts reaching the standard adapter when pumping committed work with nondecreasing clocks across restarts, including the clock read at dispatch. Ties expire. `elapsed` separately counts all queues where the code supplies a guard. A stronger queue limit suppresses redundant output. Neither count constrains copies made by the adapter or the number of provider records.
 
+### What changes if a retry queues exactly at expiry?
+
+Run `node --test 04-bench/automatic/cutoff-pair.test.mjs` with the compiler built, Node 24, TLC and Z3 available. In [the parcel example](cutoff-pair.test.mjs), allowing a retry at 15 ms adds a fourth SQLite queue. The pump settles it with `Expired`. Both releases called the adapter three times. Extending the cutoff to 16 ms instead gives a fourth call. Those examples use an adapter that returns the `TimedOut` tag immediately. Waiting for each actual timeout moves the retry times and can miss the tie.
+
+For `gamma review OLD NEW --brief`, [compare the proved limits](../../compiler/bin/model/cutoff-pair.mjs) separately from counts observed on the same pump schedule. Look for `evidence.cutoffPair`. The first eligible changed method needs a shared example launch, proved queue and eligibility limits on each release, and no tighter counter. [Replay](../../compiler/bin/model/cutoff-trial.mjs) handles one initial write and isolated retries driven by timers. It tries up to 24 pump times from the two minimum spacings and a second schedule delayed to the earlier cutoff. Even matching upper bounds can hide different behavior on that delayed pump. A missed example leaves the question open. No provider is contacted.
+
 ### Did the retry reach the adapter?
 
 A recovery handler can queue a second booking just as the offer expires. [Two print runs](../auto-holdout/dispatch/README.md#did-the-desk-book-again) give different answers. One repeats the call. In the other SQLite commits `Expired` and never calls the adapter a second time.

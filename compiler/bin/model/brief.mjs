@@ -19,6 +19,7 @@ import { viewFailureLines } from "./view-replay.mjs";
 import { guardedLines } from "./guarded-expressions.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
+import { cutoffSummary } from "./cutoff-pair.mjs";
 import { limitReplay } from "./bound-replay-text.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
@@ -70,11 +71,13 @@ function difference(d) {
     (a===b ? " differs. See the full values in the report." : " changed from "+a+" to "+b+".");
 }
 
-function comparison(r,e,add) {
+function comparison(r,e,add,remaining) {
   const d = e.migrationHistory?.change ?? e.upgrade?.change ?? e.sourceReplay?.change ??
     e.proof?.change ?? e.search?.change ?? e.boundReplay?.trials?.find(t=>t.change)?.change;
   const counts = r.status==="changed" && limitReplay(e,when);
-  if (d && d!==counts?.explained) {
+  const summary = r.status==="changed" && cutoffSummary(e,when);
+  const timed = summary && summary.lines.length<=remaining() ? summary : undefined;
+  if (d && d!==counts?.explained && d!==timed?.explained) {
     const old = d===e.migrationHistory?.change || d===e.upgrade?.change;
     const events = d.inputs ?? d.trace ?? d.suffix;
     const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
@@ -94,6 +97,7 @@ function comparison(r,e,add) {
       add("After · "+d.after.message);
     }
   }
+  if (timed && timed.lines.length<=remaining()) timed.lines.forEach(add);
   if (counts) counts.lines.forEach(add);
   if (r.status==="changed" && e.currentInduction?.status==="proved" && e.previousInduction?.status==="proved") {
     const changed = r.changes?.filter(c=>c.kind==="request-limit").map(shortLimitChange).find(Boolean);
@@ -120,7 +124,7 @@ function comparison(r,e,add) {
     if (e.proof.equalBounds?.length) add("The integer ranges agree. Rejected inputs can show different predicate text.");
     add(e.proof.migration?.status==="proved" ? "Proved the checked migration of saved values." :
       "Fresh starts leave older checkpoints and external services outside the proof.");
-  } else if (!d && !guard && !saved && r.status!=="incompatible") {
+  } else if (!d && !timed && !guard && !saved && r.status!=="incompatible") {
     const c = r.changes?.find(c=>c.basis==="declaration") ?? r.changes?.[0];
     if (c) add((c.basis ?? "source")+" · "+c.subject+" "+c.text);
     if (e.proof?.error) add(e.proof.error);
@@ -614,7 +618,7 @@ export function brief(r,out) {
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
   if (!pair) for (const line of influenceLines(e.readInfluence,value,true)) if (short(line)===line) add(line);
-  if (pair) comparison(r,e,add);
+  if (pair) comparison(r,e,add,()=>limit-lines.length);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     if (!pair) notable(e,r,add,()=>limit-lines.length);
     recovery(e,r,add);

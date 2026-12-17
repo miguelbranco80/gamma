@@ -26,7 +26,7 @@ export function shortDispatchWindows(report) {
 
 // The queue and the handoff have different cutoffs at equality. Never
 // report a weaker conditional bound beside a stronger queue guarantee.
-function visibleBounds(report,facts,kind,only) {
+export function visibleBounds(report,facts,kind,only) {
   const result = report?.[kind], windows = report?.windows;
   if (report?.status!=="analyzed" || !result?.digest || result.digest!==report.program?.digest ||
       result.digest!==windows?.digest) return [];
@@ -145,7 +145,7 @@ export function cutoffChanges(old,next) {
       changes.push({ kind:"issue-cutoff",subject:subject(row),basis:zone ? "SQLite" : "source",
         lines:current.lines,left:f.left,right:f.right,from:f.possible,to:now.possible,
         text:"Previously proved " + phrase(f,exact(f)) + ". " +
-          (zone ? "Candidate " + phrase(f,zone,now.examples[zone]) + "." : "That relation is open.") });
+          (zone ? "Candidate " + phrase(f,zone,now.examples[zone]) + "." : "The queue-time analysis no longer proves that relation.") });
     }
   }
   return changes;

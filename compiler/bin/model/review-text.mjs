@@ -59,6 +59,7 @@ import { printRepeatedCallers } from "./repeated-caller.mjs";
 import { printReplyOutcomes } from "./reply-outcomes.mjs";
 import { printReleaseRisks } from "./release-witness.mjs";
 import { printOwnership } from "./ownership.mjs";
+import { cutoffSummary } from "./cutoff-pair.mjs";
 import { jobEquation } from "./regressions.mjs";
 
 const list = names => names.join(", ");
@@ -507,6 +508,7 @@ function compare(r, e) {
   const c = e.proof?.change ?? e.search?.change;
   if (c) printChange(c, !!e.search?.change);
   printBoundReplay(e.boundReplay);
+  for (const line of cutoffSummary(e,duration)?.lines ?? []) console.log("  "+line);
   if (e.upgrade) {
     const { status, explored, change } = e.upgrade;
     console.log("  Upgrade", status + ".", explored.checkpoints, "old checkpoints,", explored.continuations, "continuations.");
@@ -560,7 +562,7 @@ function compare(r, e) {
     console.log("  Matched using", list(e.proof.normalizations));
     if (e.proof.equalBounds?.length) console.log("  Rejected inputs and direct validator calls may show different predicate text.");
   }
-  if (!c && e.search && !e.sourceReplay?.change && !e.boundReplay?.trials.some(t => t.change) &&
+  if (!c && e.search && !e.sourceReplay?.change && e.cutoffPair?.status!=="changed" && !e.boundReplay?.trials.some(t => t.change) &&
       e.guardHistories?.status !== "changed" && e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {
     if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
     if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");

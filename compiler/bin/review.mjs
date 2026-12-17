@@ -9,6 +9,7 @@ import { batchRecovery } from "./model/batch-recovery.mjs";
 import { recoveredAnswers } from "./model/answer-recovery.mjs";
 import { answerFields } from "./model/answer-replay.mjs";
 import { boundReplay } from "./model/bound-replay.mjs";
+import { cutoffPair } from "./model/cutoff-pair.mjs";
 import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { numericUpdates } from "./model/numeric-updates.mjs";
 import { textChoices } from "./model/text-choice.mjs";
@@ -327,6 +328,12 @@ async function review(files, recover, peer) {
     if (e.proof.status === "unverified") check("search", "compare", [...files, "--enforced"]);
     const replay = await boundReplay(compiler, files, e);
     if (replay) e.boundReplay = replay;
+    const cutoffs = await cutoffPair(compiler,files,e);
+    if (cutoffs) e.cutoffPair = cutoffs;
+    if (cutoffs?.status==="disagreement" || (cutoffs?.status==="changed" && e.proof.status==="proved")) {
+      report.error = cutoffs.error ?? "Timed SQLite counts contradict the fresh equivalence proof.";
+      return "failed";
+    }
     const pair = await sourcePair(compiler, files, e);
     if (pair) e.sourceReplay = pair;
     const [from, to] = e.compatibility.versions;
@@ -510,6 +517,7 @@ async function review(files, recover, peer) {
       return "unverified";
   }
   if (e.compatibility?.status === "incompatible") return "incompatible";
+  if (e.cutoffPair?.status === "changed") return "changed";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   // The equivalence proof still belongs in the report. Even equal
   // releases can have no possible successful fresh launch.
@@ -519,7 +527,7 @@ async function review(files, recover, peer) {
   if (runs.some(allRefused)) return "review";
   if (runs.some(r => r?.status !== "sampled") || e.current.status !== "analyzed" || (both && e.previous.status !== "analyzed")
       || (recover && e.recovery.status !== "sampled") || e.recoveryEquations?.status === "unverified"
-      || e.recoveryRequestLimits?.status === "unverified"
+      || e.cutoffPair?.status === "unverified" || e.recoveryRequestLimits?.status === "unverified"
       || e.batchRecovery?.status === "unverified" || e.currentAnswers?.recovery?.status === "unverified"
       || e.retryHandoffs?.status === "unverified" || e.afterRead?.status === "unverified" || e.receiptPaths?.status === "unverified" || e.reopenedReceipts?.status === "unverified"
       || e.afterLoss?.samples?.status === "unverified") return "unverified";
