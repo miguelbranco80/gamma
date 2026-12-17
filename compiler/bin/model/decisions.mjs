@@ -10,6 +10,7 @@ import {duration} from "./event-rule-text.mjs";
 import {answerText,checkedAnswers} from "./read-answers.mjs";
 import {checkedStart} from "./start-replay.mjs";
 import {startRuleLines} from "./start-rule-text.mjs";
+import {workExclusionLines} from "./work-exclusion.mjs";
 import {shortDispatch,shortWorkerCalls} from "./worker-calls.mjs";
 
 function eventLabel(c) {
@@ -103,7 +104,7 @@ export function decisionLines(report) {
   const dispatch=shortDispatch(report);
   return [...notes,
     "On fresh commits · input is the event or reply. saved before, next after. Stays keep unlisted fields.",
-    ...body,...caveats,shortWorkerCalls(report),dispatch,
+    ...body,...caveats,...workExclusionLines(e,true),shortWorkerCalls(report),dispatch,
     "Assumes successful reads. Some paths may be unreachable. Queued work may never arrive.",
     "Examples use simulated clocks and services."].filter(Boolean).flatMap(line=>wrap(line));
 }

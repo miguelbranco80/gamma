@@ -61,6 +61,7 @@ import { sourcePair } from "./model/source-pair.mjs";
 import { exchanges } from "./model/exchanges.mjs";
 import { viewReplay } from "./model/view-replay.mjs";
 import { expressionReplay } from "./model/expression-replay.mjs";
+import { workExclusion,checkedWorkExclusion } from "./model/work-exclusion.mjs";
 import { eventStops,checkedEventStops } from "./model/event-stops.mjs";
 import { deadlockReplay } from "./model/deadlock-replay.mjs";
 import { declared, declarationChanges } from "./model/declared.mjs";
@@ -345,6 +346,19 @@ async function review(files, recover, peer) {
         : "The model's deadlock has no confirmed SQLite replay.";
     }
   }
+  // A structural claim is independent of any particular model trace.
+  // A remaining handler need not accept a single input or ever commit.
+  const work=e.currentExecutions?.liveWork, digest=e.currentInduction?.digest;
+  if (!both && digest && (work?.coverage==="open" ||
+      e.deadlock && e.deadlock.status!=="replayed" && !e.current.assumptions?.length)) {
+    e.workExclusion=await workExclusion(compiler,candidate,digest,out && join(out,"current"),work);
+    const checked=checkedWorkExclusion(e.workExclusion,digest);
+    if (checked && (checkedEventStops(e,digest).length ||
+        checked.coverage==="active" && e.deadlock?.status==="caller-wait")) {
+      report.error="The fresh work proof disagrees with a replayed SQLite wait.";
+      return "failed";
+    }
+  }
   const model = e.current.automatic;
   if (model?.conditionalProgress?.activeLoopWithBoth) {
     e.recurrence = await reviewLoop(compiler, candidate, e.current);
@@ -494,7 +508,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.eventStops,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.blockedAlarms,e.eventStops,e.workExclusion,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

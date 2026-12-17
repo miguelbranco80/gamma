@@ -1908,6 +1908,39 @@ node 04-bench/automatic/absence-corpus.mjs "$out/programs"
 
 The [independent walk test](absence-matrix.mjs) covered all 81 two-state, two-answer tables with timeout retries. It found 646 recurring sets of responses. All 58 tables requiring a missing answer got a proof. The other 23 each have a loop handling every ordinary answer in every recurring state. The [corpus check](absence-corpus.mjs) rebuilds the conclusions from reported routes. Removing any one of the 24 alternatives lets a counterexample through in the abstraction. These checks say nothing about whether a provider sends a response, an instance keeps committing, or a waiting job eventually finishes.
 
+### Can two replies leave an empty queue?
+
+Checklist starts two requests with the same operation name. Either can
+answer first. After either first answer the other is still outstanding.
+If the last one answers, can the machine stay unfinished with nothing
+left to do?
+
+The [batch check](../../compiler/bin/model/work-batches.mjs) numbers the
+requests separately and tries every order of their legal answers. For
+each order it asks Z3 if a path through the handlers can stay in the
+state even after the last answer. Entering a state starts a new check.
+This argument covers up to four unconditional requests per entry,
+without caller events, alarms, deferred inputs, explicit cancellation or
+new requests on stays. Dropping a request on a stay breaks the argument.
+
+On 53 runnable sources the original check found 30 that always had work
+while unfinished, 21 that could need a caller and two unresolved.
+The batch proof closes both remaining cases, Checklist and the timing
+example. The [audit](work-audit.mjs) rechecks all 55 solver files.
+A supplementary proof appears as `evidence.workExclusion`. The earlier
+result stays in `currentExecutions.liveWork` when available.
+
+These claims start at a fresh launch, stay on one version and assume the
+store keeps its records intact. They apply after successful commits.
+An outstanding request has handlers for all its legal replies. It could
+still go unanswered. A caller handler could reject every input.
+
+```sh
+node --test 04-bench/automatic/work-exclusion.test.mjs
+node 04-bench/automatic/work-audit.mjs
+compiler/bin/gamma review 04-bench/auto-holdout/checklist.gamma --out .gamma/checklist
+```
+
 ### If handlers stop, where can the instance be?
 
 In the [parallel driver](../exp7-pi/driver/parallel.gamma), `stay Waiting` after the slow answer preserves the fast request. Change it to `enter Waiting`. The same tag appears in SQLite but the other request is cancelled. Both versions have finitely many successful handlers under the request-count condition. Only the first keeps work available after every nonterminal step.

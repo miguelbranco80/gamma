@@ -8,6 +8,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { messagePairLines } from "./event-message.mjs";
+import { workExclusionLines } from "./work-exclusion.mjs";
 import { eventStopLines } from "./event-stops.mjs";
 import { alarmLines } from "./blocked-alarm.mjs";
 import { checkedJointRefusals } from "./event-multiple.mjs";
@@ -480,8 +481,9 @@ function facts(e,r,add) {
   const starts = shortWorkerCalls(r);
   if (starts && short(starts)===starts) add(starts);
   else if (writes.length) add("Proved queue limits per fresh instance · "+first(writes.slice(0,2).map(b=>b.operation+" ≤ "+b.upperBound))+".");
-  const work = x.liveWork;
-  if (work?.status==="proved" && work.rows.length && !callerWaitLines(work).length) {
+  const work = x.liveWork, stronger=workExclusionLines(e,true);
+  if (stronger.length) add(stronger[0]);
+  else if (work?.status==="proved" && work.rows.length && !callerWaitLines(work).length) {
     if (work.gaps.length) {
       const g = work.gaps[0];
       if (work.gaps.length===1 && g.callers?.length) add("A wait in "+g.tag+" can need caller input. Handlers include "+first(g.callers)+".");
@@ -531,6 +533,7 @@ export function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   if (r.files.length===1) {
     for (const line of eventStopLines(e,true)) add(line);
+    if (e.deadlock) for (const line of workExclusionLines(e,true)) add(line);
     for (const line of alarmLines(e,true)) add(line);
   }
   if (r.files.length===1) for (const {state,event,refusal} of checkedJointRefusals(e.eventMultiple,e.currentInduction?.digest))
