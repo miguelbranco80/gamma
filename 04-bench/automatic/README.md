@@ -4591,6 +4591,46 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### What if I change only the number of kits?
+
+```sh
+compiler/bin/gamma review 04-bench/exp14-split/workshop.gamma
+node --test 04-bench/automatic/input-effect.test.mjs
+node 04-bench/automatic/input-effect-audit.mjs
+```
+
+Changing the number of kits can change the seating plan. Removing the
+cap leaves a program that is optimal under different constraints.
+[Now vary that field alone](../../compiler/bin/model/input-effect-proof.mjs).
+The new decision provably ignores it. Likewise a radio edit incorrectly
+uses the end of a track to constrain its entrance. The incoming limit
+stops mattering and the outgoing limit starts to matter.
+
+Make two copies of a scalar caller decision, including validation.
+Hold the clock and all the other components constant. Require the first
+to finish. Can the second stay open, reach another terminal state or
+store a different terminal field? Check totality separately. Reject
+a broken or unsupported projection, including an unchecked evaluation.
+An equality on a redundant input can make varying just that input
+impossible. Such a field earns no conclusion.
+
+In `eventRules` look for a row with `inputEffects`. For each reported
+field the [search](../../compiler/bin/model/input-effect-replay.mjs)
+uses a real sequence of at most eight decisions including launch. It
+tries to vary just one submitted value, and verifies that exactly the
+requested decision field differs. A difference requires two fresh
+commits. Independence also needs the universal solver result. A field
+without a confirmed pair remains open. The comparison covers **one
+decision**. Earlier reads and the contents of two unfinished states
+can still differ. It says nothing about which inputs should matter.
+
+The [audit](input-effect-audit.mjs) checks 25 programs, runs the saved
+solver queries again, and reads the previous and final SQLite rows
+after submitting each history through the store API. The 304 pairs gave 269 differences and 35 proofs of independence. A separate run checked 658 solver answers and 2,240 dispatches in 608 fresh histories. See also the
+[negative controls](input-effect.test.mjs) for frozen values, a late
+threshold, changing the schema, changing two inputs and changing a
+stored result.
+
 ### Can a short mix count as ready?
 
 Run `node --test 04-bench/automatic/shared-calculation.test.mjs`.

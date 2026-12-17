@@ -176,6 +176,8 @@ Where a write copies a field from an answer, [two guarded runs](bin/model/author
 
 A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-bench/automatic/evaluation-records.test.mjs) can compare two whole records. For a direct comparison, review can follow all scalar fields, including nested records, when both shapes are fully known. The projection visits at most 128 nodes through four levels and uses at most 64 scalar fields. A list or another unsupported member keeps this comparison open. The caller still has to satisfy every argument check.
 
+A terminal calculation can also have [`inputEffects`](../04-bench/automatic/README.md#what-if-i-change-only-the-number-of-kits). The solver compares two copies of the decision. A field whose independent variation cannot affect completion or terminal data has a proof and two committed runs. Changes are shown by example. A missing field is inconclusive.
+
 When an output label follows one numerical result, [`bands`](../04-bench/automatic/README.md#can-a-short-mix-count-as-ready) gives the tested ranges in a terminal calculation. For instance `-1 to 0 → "Ready"`. The proof checks both directions for actual results. Some numbers in a range may never occur.
 
 A terminal decision can have a [proved allocation](../04-bench/automatic/README.md#could-any-other-pair-do-better). Read the constraints, target, tie break and optional remainder under `split` in the event cell. The proof uses two arbitrary competing integers. Changing a limit can change the statement that holds. A `comparison` on an example shows a concrete disagreement with a possible bound or remainder. The numbers are from the stored decision. Treat the suggested comparison as a question for review.

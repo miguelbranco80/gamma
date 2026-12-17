@@ -814,3 +814,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 742. [How much time did the first call take?](2026-12-18-one-clock-for-all-the-searches.md) A pause between solver calls could make the depot lose the evidence for its second alternative.
 743. [An unfamiliar field in the ordered checker](2026-12-18-a-map-of-names-is-not-an-effect.md) Adding calculation names to the projection blocked every ordered-write example. Keep the exact schema check and validate the new data.
 744. [One second short and still ready](2026-12-18-one-second-short-and-ready.md) The labels stayed the same. Their cutoffs changed.
+745. [Only the kits changed](2026-12-18-only-the-kits-changed.md) The constraint disappeared. The solver could still prove optimality, and could now prove that kits had stopped mattering.

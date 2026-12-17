@@ -26,6 +26,7 @@ import {valueAt} from "./event-values.mjs";
 import {optionsMatch} from "./event-options.mjs";
 import {and} from "./induction-logic.mjs";
 import {inductionPlan} from "./induction.mjs";
+import {inputEffects} from "./input-effect.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {hash,requireThat,same} from "./load.mjs";
 import {matchesCondition} from "./reply-conditions.mjs";
@@ -366,6 +367,10 @@ export async function eventRules(compiler,file,digest,out,{direct=false,peer}={}
           }
           Object.assign(row,{status:"proved",claim,proof,...histories});
           proof.evidence=stamp(digest,row);
+          if (direct) {
+            const effects=await inputEffects(plan,p,verified,h,row,out);
+            if (effects) row.inputEffects=effects;
+          }
         }
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;

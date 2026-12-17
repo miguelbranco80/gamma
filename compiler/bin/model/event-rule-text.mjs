@@ -6,6 +6,7 @@ import {equationText} from "./shared-calculation.mjs";
 import {disagreementLines,splitLines} from "./split-text.mjs";
 import {outcomeLines} from "./calculated-outcomes.mjs";
 import {bandLine} from "./result-bands.mjs";
+import {inputEffectLines} from "./input-effect.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
 const label=v=>JSON.stringify(v);
@@ -168,7 +169,8 @@ export function eventRuleLines(report,digest) {
     lines.push("  Executable guards can reject the whole transaction.");
   if (rows.some(r=>r.claim.boundary?.emits))
     lines.push("  Host emissions are checked on examples only.");
-  for (const {claim:c,examples,targets,replays} of rows) {
+  for (const row of rows) {
+    const {claim:c,examples,targets,replays}=row;
     lines.push("  "+c.state+" · "+(c.outside?"deferred alarm ":c.timer?"alarm ":"")+c.event+" L"+c.line+
       ". SQLite examples for "+examples.length+" of "+targets+" cases."+(replays ? " Plus "+replays.length+(replays.length===1?" FIFO trial.":" FIFO trials.") : ""));
     lines.push(...transferLines(c,examples,replays));
@@ -184,6 +186,7 @@ export function eventRuleLines(report,digest) {
       lines.push(...outcomeLines(cell,examples));
       lines.push(...disagreementLines(cell,examples).map(x=>"      "+x));
     }
+    lines.push(...inputEffectLines(row,digest).map(x=>"    "+x));
     if (c.taskStop) {
       const work=examples[0].retired.map(r=>r.kind);
       lines.push("    SQLite example · no call to "+c.taskStop+" on this ticket.");
