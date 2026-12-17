@@ -1,16 +1,23 @@
 //! Reversing two unchanged pure calls matters only when both fail.
 //! Each cause below is sufficient on its own to identify the first
 //! public error. Unclassified paths still need the other call to succeed.
-use super::super::{alias, Check, Env, Kind, Query, Subject, Value};
+use super::super::{alias, ensure, Check, Env, Kind, Query, Subject, Value};
 use super::{checked, fields};
-use crate::ast::{Expr, FnDecl, Program};
+use crate::ast::{Expr, FieldDecl, FnDecl, Program};
+use std::collections::BTreeMap;
 use std::fmt::Write;
+
+const MAX_CAUSES: usize = 16;
 
 #[derive(PartialEq)]
 enum Error<'a> {
     Arithmetic(&'a str),
     Refinement(&'a str),
-    Return(&'a str, &'a str),
+    Protocol {
+        helper: &'a str,
+        parameter: Option<&'a str>,
+        expected: &'a str,
+    },
 }
 
 struct Cause<'a> {
@@ -24,29 +31,45 @@ struct Outcome<'a> {
     causes: Vec<Cause<'a>>,
 }
 
-fn refined(p: &Program, name: &str) -> bool {
-    // The scalar domain accepts only simple, non-throwing predicates.
-    matches!(alias(p, name), Ok((base, Some(_))) if matches!(base.name.as_str(), "Int" | "Nat"))
+// Plain numeric rejection names the helper and its parameter or result.
+// A refinement reports the type, predicate and rejected integer instead.
+fn rejection<'a>(
+    p: &Program,
+    f: &'a FnDecl,
+    param: Option<&'a FieldDecl>,
+    value: &Value,
+    when: String,
+    out: &mut Vec<Cause<'a>>,
+) {
+    if out.len() >= MAX_CAUSES {
+        return;
+    }
+    let ty = param.map_or(&f.ret_ty, |param| &param.ty).name.as_str();
+    let error = match ty {
+        "Nat" | "Duration" | "AttemptId" => Error::Protocol {
+            helper: &f.name,
+            parameter: param.map(|x| x.name.as_str()),
+            expected: ty,
+        },
+        // The scalar domain accepts only simple, non-throwing predicates.
+        _ if matches!(alias(p, ty), Ok((base, Some(_))) if matches!(base.name.as_str(), "Int" | "Nat")) => {
+            Error::Refinement(ty)
+        }
+        _ => return,
+    };
+    out.push(Cause {
+        error,
+        when,
+        value: Some(value.term.clone()),
+    });
 }
 
 fn outcome<'a>(q: &mut Query, p: &Program, f: &'a FnDecl, env: &Env) -> Check<Outcome<'a>> {
     let raw = q.expr(p, env, &f.body, 0)?;
     let success = checked(q, p, f, raw.clone())?.ok;
-    let ty = f.ret_ty.name.as_str();
     let mut causes = vec![];
-    let error = match ty {
-        // ProtocolError identifies both the callee's result path and type.
-        "Nat" | "Duration" | "AttemptId" => Some(Error::Return(&f.name, ty)),
-        _ if refined(p, ty) => Some(Error::Refinement(ty)),
-        _ => None,
-    };
-    if let Some(error) = error {
-        causes.push(Cause {
-            error,
-            when: format!("(and {} (not {success}))", raw.ok),
-            value: Some(raw.term.clone()),
-        });
-    }
+    let when = format!("(and {} (not {success}))", raw.ok);
+    rejection(p, f, None, &raw, when, &mut causes);
     Ok(Outcome { success, causes })
 }
 
@@ -63,7 +86,7 @@ fn causes<'a>(
     out: &mut Vec<Cause<'a>>,
 ) -> Check<Value> {
     let value = q.expr(p, env, e, depth)?;
-    if depth >= 8 || out.len() >= 16 {
+    if depth >= 8 || out.len() >= MAX_CAUSES {
         return Ok(value);
     }
     let d = depth + 1;
@@ -76,7 +99,7 @@ fn causes<'a>(
                 _ => format!("(and {at} {})", left.ok),
             };
             let right = causes(q, p, env, rhs, &right_at, d, out)?;
-            if out.len() < 16 && value.kind == Kind::Number && matches!(op.as_str(), "+" | "-" | "*" | "/") {
+            if out.len() < MAX_CAUSES && value.kind == Kind::Number && matches!(op.as_str(), "+" | "-" | "*" | "/") {
                 // Successful operands exclude every other error at this node.
                 out.push(Cause {
                     error: Error::Arithmetic(op),
@@ -125,42 +148,84 @@ fn causes<'a>(
                 next = q.bind(Kind::Boolean, format!("(and {next} {})", v.ok));
                 arguments.push(v);
             }
+            let mut local = Env::new();
             for (param, argument) in f.params.iter().zip(arguments) {
-                let ty = &param.ty.name;
-                let valid = q.domain(p, ty, &argument)?;
-                if out.len() < 16 && refined(p, ty) {
-                    out.push(Cause {
-                        error: Error::Refinement(ty),
-                        when: format!("(and {next} (not {valid}))"),
-                        value: Some(argument.term),
-                    });
-                }
+                let valid = q.domain(p, &param.ty.name, &argument)?;
+                rejection(p, f, Some(param), &argument, format!("(and {next} (not {valid}))"), out);
                 next = q.bind(Kind::Boolean, format!("(and {next} {valid})"));
+                local.insert(param.name.clone(), argument);
             }
+            // Only enter the callee after all validations. Once its body
+            // succeeds, failure of the call can only be result rejection.
+            let raw = causes(q, p, &local, &f.body, &next, d, out)?;
+            let when = format!("(and {next} {} (not {}))", raw.ok, value.ok);
+            rejection(p, f, None, &raw, when, out);
         }
         _ => {}
     }
     Ok(value)
 }
 
-// Independent arguments even for the same helper or parameter names.
-// The solver separately checks that their joint domain is nonempty.
-pub(in crate::refine) fn call_order(p: &Program, x: &FnDecl, y: &FnDecl) -> Check<(String, bool)> {
-    let mut q = Query::default();
-    let mut args = vec![];
-    for (prefix, f) in [("first.", x), ("second.", y)] {
+// Only repeated reads share a value. Parameter or helper names alone
+// imply nothing. The solver still checks that the joint domain is nonempty.
+fn arguments(
+    q: &mut Query,
+    p: &Program,
+    (x, left): (&FnDecl, &[String]),
+    (y, right): (&FnDecl, &[String]),
+) -> Check<(Env, Env, bool)> {
+    let mut args: Vec<FieldDecl> = vec![];
+    let mut sources = BTreeMap::new();
+    let mut copies = vec![];
+    for (prefix, f, paths) in [("first.", x, left), ("second.", y, right)] {
+        let inputs: BTreeMap<_, _> = f
+            .params
+            .iter()
+            .zip(paths)
+            .map(|(p, path)| (p.name.as_str(), path))
+            .collect();
         for mut field in fields(p, f)? {
+            // A record argument and a direct read of one of its fields
+            // can refer to the same leaf under different parameter names.
+            let root = field.name.split('.').next().unwrap();
+            let path = inputs.get(root).ok_or("Missing validated helper input")?;
+            let source = format!("{path}{}", &field.name[root.len()..]);
             field.name.insert_str(0, prefix);
-            args.push(field);
+            let index = *sources.entry(source).or_insert(args.len());
+            if let Some(first) = args.get(index) {
+                ensure(
+                    first.ty.name == field.ty.name && field.ty.args.is_empty(),
+                    "Shared input type mismatch",
+                )?;
+                copies.push((field.name, first.name.clone()));
+            } else {
+                args.push(field);
+            }
         }
     }
-    let env = q.parameters(p, p, &args, &args, false)?;
+    // One variable per distinct source also leaves the replay model
+    // with one candidate per input, even for repeated projections.
+    let mut env = q.parameters(p, p, &args, &args, false)?;
+    let shared = !copies.is_empty();
+    for (name, first) in copies {
+        let value = env[&first].clone();
+        ensure(env.insert(name, value).is_none(), "Duplicate scalar input")?;
+    }
     let side = |prefix: &str| {
         env.iter()
             .filter_map(|(key, value)| Some((key.strip_prefix(prefix)?.to_string(), value.clone())))
             .collect::<Env>()
     };
-    let (left, right) = (side("first."), side("second."));
+    Ok((side("first."), side("second."), shared))
+}
+
+pub(in crate::refine) fn call_order(
+    p: &Program,
+    (x, first): (&FnDecl, &[String]),
+    (y, second): (&FnDecl, &[String]),
+) -> Check<(String, bool)> {
+    let mut q = Query::default();
+    let (left, right, shared) = arguments(&mut q, p, (x, first), (y, second))?;
     let mut a = outcome(&mut q, p, x, &left)?;
     let mut b = outcome(&mut q, p, y, &right)?;
     // Optional evidence. If the expression budget runs out the success
@@ -173,7 +238,7 @@ pub(in crate::refine) fn call_order(p: &Program, x: &FnDecl, y: &FnDecl) -> Chec
             let class = match l.error {
                 Error::Arithmetic(_) => "Arithmetic",
                 Error::Refinement(_) => "Refinement",
-                Error::Return(..) => "Protocol",
+                Error::Protocol { .. } => "Protocol",
             };
             // Same declaration fixes the predicate and message. Preserve
             // rejected integers, including the single canonical zero.
@@ -187,7 +252,9 @@ pub(in crate::refine) fn call_order(p: &Program, x: &FnDecl, y: &FnDecl) -> Chec
             alternatives.push(key);
         }
     }
-    let compares_errors = alternatives.len() > 2;
+    // With shared inputs the calls can fail on disjoint subsets even if
+    // neither helper is total in isolation.
+    let compares_errors = alternatives.len() > 2 || shared;
     let label = if compares_errors {
         format!("first error from {} and {}", x.name, y.name)
     } else {

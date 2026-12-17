@@ -2951,7 +2951,7 @@ The [larger experiment](refine-error-matrix.mjs) pairs 22 helpers, including eac
 
 Following the first expression that always runs and comparing rejected result paths raised that proof count to 61, including 39 pairs with two partial helpers. The same 192 differences still received no proof. The finite checks test the implementation independently. The solver checks all valid arguments, even when a helper accepts the full `Nat` range.
 
-The [caller replay](../../compiler/bin/model/order-replay.mjs) then reproduced all six differences in the first matrix in both directions and all 192 in the second. For each reported input in the second matrix, the independently recorded client errors matched both reports exactly. In the [invoice](refine-cases.test.mjs), one payload needs zero units in the item and 100 in the policy. A control passes the same count to both calls, making their two failures mutually exclusive. Another needs a second caller event. Both controls retain the independent helper model and stay unverified.
+The [caller replay](../../compiler/bin/model/order-replay.mjs) then reproduced all six differences in the first matrix in both directions and all 192 in the second. For each reported input in the second matrix, the independently recorded client errors matched both reports exactly. In the [invoice](refine-cases.test.mjs), one payload needs zero units in the item and 100 in the policy. A control passes the same count to both calls, making their two failures mutually exclusive. Its two copies used to vary independently in the model. [Following the original read](#can-those-two-errors-happen-together) now proves that control. A second case still needs another caller event and stays unverified.
 
 Run `node --test 04-bench/automatic/refine-first-errors.test.mjs`. One [test](refine-first-errors.test.mjs) dispatches the same event ID twice after a notification, a request and a timer. Both attempts fail without consuming the ID or changing the saved work. Another checks that `gamma review --out` retains the changed error, the solver assignment and the matching SMT file even when evaluation safety fails.
 
@@ -2960,6 +2960,20 @@ Run `node 04-bench/automatic/refine-error-matrix.mjs --nested` for another 253 p
 One pair still has no verdict. Two calls to the same `Nat` helper return `p - 2`. For inputs 0 and 1 the rejected integers are −2 and −1. The current `ProtocolError` displays the same path and type. The proof requires even those rejected integers to match.
 
 Run `node 04-bench/automatic/refine-error-matrix.mjs --order` to change which argument fails first. For example, `two(p, 12 / p)` at zero divides before checking either parameter, while `two(checked(p), 12 / p)` fails in the first argument. Across 253 pairs and 4,048 paired executions, 81 pairs were proved equal and 172 produced different first errors. The generated clients confirmed both public errors at every reported input.
+
+### Can those two errors happen together?
+
+Take the two calls `12 / n` and `positive(2 - n)`, where the second one rejects zero. At `n = 0` only the division fails. At `n = 2` only the positive check fails. Evaluating the calls in either order gives the same first failure on any allowed `n` in 0 through 2. Replace the second `n` with an independent input and both failures become possible together.
+
+The [normalizer](../../compiler/src/refine/normalize/order.rs) follows validated reads through local names and field selections. Reusing the same field requires one scalar, including when another argument takes the entire record. The [solver query](../../compiler/src/refine/scalar/records/order.rs) preserves separate inputs at unrelated sites. Inside a nested call it checks each argument expression before any parameter check, then the body and return validation. A missing cause leaves a stronger obligation.
+
+```sh
+npm run build:compiler
+node --test 04-bench/automatic/refine-first-errors.test.mjs
+node 04-bench/automatic/refine-nested-matrix.mjs
+```
+
+The [matrix](refine-nested-matrix.mjs) has a hand-written table of results for 16 helper bodies. It runs both evaluation orders over all pairs of `-0`, `0`, `1` and `2`, with shared and independent inputs. Across 4,352 paired SQLite executions the model agreed on 32 equal and 104 different pairs with independent arguments, then 62 equal and 74 different pairs with a shared argument. The solver also handles a shared `Nat` input with no small upper limit for the `p - 2` case above.
 
 ### Which caller got the second answer?
 

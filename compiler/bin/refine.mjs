@@ -134,7 +134,7 @@ function solve(query, index) {
   if (!order) requireThat(["sat\nsat\nsat", "sat\nsat\nunsat"].includes(focused), "Inconclusive model selection");
   const defined = focused === "sat\nsat\nsat";
   item.status = "model";
-  if (order) item.modelScope = "Independent valid arguments to the two unchanged calls.";
+  if (order) item.modelScope = "Valid arguments to the two unchanged calls. Repeated reads of a field agree. Other inputs vary independently.";
   else item.bothDefined = defined;
   if (query.kind === "reaction") item.modelScope = "Replaced expressions on the " + query.reference + " path.";
   const names = query.variables.map(v => v.id);

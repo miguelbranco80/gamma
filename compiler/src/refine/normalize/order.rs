@@ -12,21 +12,24 @@ enum Input<'a> {
     Fields(&'a [FieldDecl]),
 }
 
+// Preserve the original read through copies. An event and the machine
+// context have distinct roots even when a local rebinds an earlier name.
 // Unknown bindings still block capture, including inside nested arms.
-type Scope<'a> = BTreeMap<String, Option<Input<'a>>>;
+type Scope<'a> = BTreeMap<String, Option<(Input<'a>, String)>>;
 
 struct Pass<'a> {
     p: &'a Program,
-    obligations: BTreeMap<String, String>,
+    obligations: BTreeMap<String, Vec<String>>,
     compares_errors: bool,
 }
 
 impl<'a> Pass<'a> {
-    fn read(&self, scope: &Scope<'a>, value: &Expr) -> Option<Input<'a>> {
+    fn read(&self, scope: &Scope<'a>, value: &Expr) -> Option<(Input<'a>, String)> {
         match value {
-            Expr::Ident { name, .. } => *scope.get(name)?,
+            Expr::Ident { name, .. } => scope.get(name)?.clone(),
             Expr::Field { base, field, .. } => {
-                let members = match self.read(scope, base)? {
+                let (input, path) = self.read(scope, base)?;
+                let members = match input {
                     Input::Fields(fields) => fields,
                     Input::Typed(ty) if ty.args.is_empty() => self.p.types.iter().find_map(|d| match d {
                         TypeDecl::Record {
@@ -39,13 +42,14 @@ impl<'a> Pass<'a> {
                     })?,
                     _ => return None,
                 };
-                Some(Input::Typed(&members.iter().find(|m| m.name == *field)?.ty))
+                let ty = &members.iter().find(|m| m.name == *field)?.ty;
+                Some((Input::Typed(ty), format!("{path}.{field}")))
             }
             _ => None,
         }
     }
 
-    fn validated(&self, scope: &Scope<'a>, value: &Expr) -> Option<&'a FnDecl> {
+    fn validated(&self, scope: &Scope<'a>, value: &Expr) -> Option<(&'a FnDecl, Vec<String>)> {
         let Expr::Call {
             module: None,
             callee,
@@ -59,39 +63,43 @@ impl<'a> Pass<'a> {
         if f.params.len() != args.len() {
             return None;
         }
+        let mut paths = vec![];
         for (param, arg) in f.params.iter().zip(args) {
-            let Input::Typed(actual) = self.read(scope, arg)? else {
+            let (Input::Typed(actual), path) = self.read(scope, arg)? else {
                 return None;
             };
             if !actual.args.is_empty() || !param.ty.args.is_empty() || actual.name != param.ty.name {
                 return None;
             }
+            paths.push(path);
         }
-        Some(f)
+        Some((f, paths))
     }
 
     fn order(&mut self, scope: &Scope<'a>, left: &Expr, right: &Expr) -> Option<()> {
         let a = self.validated(scope, left);
         let b = self.validated(scope, right);
-        if let (Some(x), Some(y)) = (a, b) {
-            let key = format!("{} or {}", x.name, y.name);
-            if self.obligations.contains_key(&key) {
-                return Some(());
-            }
-            if let Ok((query, compares_errors)) = scalar::call_order(self.p, x, y) {
+        if let (Some((x, left)), Some((y, right))) = (&a, &b) {
+            if let Ok((query, compares_errors)) = scalar::call_order(self.p, (x, left), (y, right)) {
                 self.compares_errors |= compares_errors;
-                self.obligations.insert(key, query);
+                // The same helpers may share an input in one handler
+                // and receive independent values in another.
+                let key = format!("{} or {}", x.name, y.name);
+                let queries = self.obligations.entry(key).or_default();
+                if !queries.contains(&query) {
+                    queries.push(query);
+                }
                 return Some(());
             }
         }
         // An unsupported second computation does not preclude proving
         // the first total. Its execution must still remain identical.
-        for f in a.into_iter().chain(b) {
+        for (f, _) in a.into_iter().chain(b) {
             if self.obligations.contains_key(&f.name) {
                 return Some(());
             }
             if let Ok(query) = scalar::function(self.p, self.p, f, f) {
-                self.obligations.insert(f.name.clone(), query);
+                self.obligations.insert(f.name.clone(), vec![query]);
                 return Some(());
             }
         }
@@ -184,7 +192,10 @@ impl<'a> Pass<'a> {
         }
         let mut base = Scope::from([("now".into(), None)]);
         for f in &m.params {
-            base.insert(f.name.clone(), Some(Input::Typed(&f.ty)));
+            base.insert(
+                f.name.clone(),
+                Some((Input::Typed(&f.ty), format!("context.{}", f.name))),
+            );
         }
         let mut normalized = self.p.clone();
         for state in &mut normalized.machine.as_mut()?.handlers {
@@ -203,7 +214,7 @@ impl<'a> Pass<'a> {
                         VariantPayload::Fields(fields) => Some(Input::Fields(fields)),
                         VariantPayload::Unit => None,
                     };
-                    scope.insert(name.clone(), input);
+                    scope.insert(name.clone(), input.map(|ty| (ty, "event".into())));
                 }
                 self.block(scope, &mut on.body);
             }
@@ -229,6 +240,7 @@ pub(in crate::refine) fn common(a: &Program, b: &Program) -> Option<(Common, Vec
         .obligations
         .into_values()
         .chain(new.obligations.into_values())
+        .flatten()
         .collect();
     if queries.is_empty() || queries.len() > 16 {
         return None;

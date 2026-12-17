@@ -148,26 +148,97 @@ test("two calls to one helper can have independent failing inputs", async t => {
   assert.equal(report.obligations[0].status, "model");
 });
 
-test("empty domains and equal but unclassified failures stay unverified", async t => {
+test("empty domains and failures beyond the traversal limit stay unverified", async t => {
   const empty = pair(t, divide, divide, source => source.replace("self <= 2", "self > 0 && self == 0"));
   const report = compare(empty.files);
   assert.equal(report.status, "unverified");
   assert.match(report.error, /nonempty domain/);
-  const nested = "Int { inside(p) }";
-  const inner = s => s.replace("fn left", "fn inside(n: Count) -> Int { checked(n) }\nfn left");
+  const nested = "Int { level9(p) }";
+  const chain = ["fn level0(n: Count) -> Int { checked(n) }"];
+  for (let i = 1; i <= 9; i++) chain.push(`fn level${i}(n: Count) -> Int { level${i - 1}(n) }`);
+  const inner = s => s.replace("fn left", chain.join("\n") + "\nfn left");
   const { files } = pair(t, nested, nested, inner);
   for (const file of files) await check(file, 0, 0, rejected(0));
   assert.equal(compare(files).status, "unverified");
 });
 
+test("nested calls run arguments, parameter checks, body and result check in that order", async t => {
+  const inside = "Int { inside(p) }";
+  const cases = [
+    ["fn inside(n: Count) -> Int { checked(n) }", inside, rejected(0), 0],
+    ["fn inside(n: Count) -> Positive { n }", "Int { inside(2 - p) }", rejected(0), 2],
+    ["fn inside(n: Positive) -> Int { 12 / n }", inside, rejected(0), 0],
+    ["fn inside(n: Positive, ignored: Int) -> Int { n }", "Int { inside(p, 12 / p) }", arithmetic("/"), 0],
+    ["fn inside(n: Count) -> Positive { 12 / n }", inside, arithmetic("/"), 0],
+    ["fn inside(n: Count) -> Int { 12 / n }", "Int { if p == 0 { checked(p) } else { inside(p) } }", rejected(0), 0],
+    ["fn inside(n: Count) -> Int { let unused = 12 / n checked(n) }", inside, arithmetic("/"), 0],
+  ];
+  for (const [declaration, body, error, n] of cases) {
+    const add = s => s.replace("fn left", declaration + "\nfn left");
+    const [same, different] = error.operator ? [divide, positive] : [positive, divide];
+    const good = pair(t, body, same, add);
+    for (const file of good.files) await check(file, n, 0, error);
+    for (const order of [good.files, good.files.toReversed()]) {
+      assert.equal(compare(order).status, "proved", declaration);
+    }
+    const bad = pair(t, body, different, add);
+    const report = compare(bad.files);
+    assert.equal(report.status, "changed", declaration);
+    assert.deepEqual(report.change.before, error);
+    assert.deepEqual(report.change.after, error.operator ? rejected(0) : arithmetic("/"));
+    await check(bad.files[1], n, 0, report.change.after);
+  }
+});
+
+test("a nested plain Nat rejection identifies the exact parameter or result", async t => {
+  const add = s => s.replace("fn left", [
+    "fn plain(x: Nat, y: Nat) -> Nat { x + y - 1 }",
+    "fn left",
+  ].join("\n"));
+  const choices = [
+    ["Int { plain(p - 1, p) }", invalid("plain.x")],
+    ["Int { plain(p, p - 1) }", invalid("plain.y")],
+    ["Int { plain(p, p) }", invalid("plain.result")],
+  ];
+  for (const [a, first] of choices) for (const [b, last] of choices) {
+    const { files } = pair(t, a, b, add);
+    await check(files[0], 0, 0, first);
+    await check(files[1], 0, 0, last);
+    const report = compare(files);
+    if (a === b) assert.equal(report.status, "proved", report.error);
+    else {
+      assert.equal(report.status, "changed", report.error);
+      assert.deepEqual(report.change.before, first);
+      assert.deepEqual(report.change.after, last);
+    }
+  }
+});
+
 test("one bare Nat path can hide different rejected integers", async t => {
   const body = "Nat { p - 2 }";
   const { files } = pair(t, body, body, s => s.replace("right(bound)", "left(bound)"));
-  for (const file of files) await check(file, 0, 1, invalid("left.result"));
-  const report = compare(files);
-  assert.equal(report.status, "unverified");
-  const model = report.obligations[0].assignment;
-  assert.notEqual(model["first.p"], model["second.p"]);
+  for (const file of files) await check(file, 0, 1, e => {
+    assert.equal(Object.hasOwn(e, "value"), false);
+    const { name, path, message } = e;
+    assert.deepEqual({ name, path, message }, invalid("left.result"));
+    return true;
+  });
+  for (const order of [files, files.toReversed()]) {
+    const report = compare(order);
+    assert.equal(report.status, "unverified");
+    const model = report.obligations[0].assignment;
+    assert.deepEqual([model["first.p"] - 2, model["second.p"] - 2].sort((a, b) => a - b), [-2, -1]);
+  }
+  // The very same result check can be proved across the entire Nat
+  // domain when the argument really is shared, even on rejected values.
+  const shared = pair(t, body, body, s => s.replace("Nat where self <= 2", "Nat")
+    .replace("right(bound)", "left(n)"));
+  for (const file of shared.files) {
+    await check(file, 0, 1, invalid("left.result"));
+    await check(file, 1, 0, invalid("left.result"));
+  }
+  assert.equal(compare(shared.files).status, "proved");
+  assert.equal(compare(shared.files.toReversed()).status, "proved");
 });
 
 test("lazy branches, local bindings and argument validation respect earlier failures", async t => {
@@ -241,9 +312,83 @@ test("a caller can reach errors on two uncommon inputs supplied by the order mod
   await check(files[1], 34627, 12345, rejected(0));
 });
 
-test("independent failures can be impossible together or hidden behind another event", t => {
+test("two calls on one validated input can fail on mutually exclusive values", async t => {
+  const opposite = "Positive { 2 - p }";
+  const copy = s => s.replace("on Score(n) => {", "on Score(n) => { let point = n");
   for (const transform of [
-    s => s.replace("right(bound)", "right(n)").replace("-> Positive { p }", "-> Positive { 2 - p }"),
+    s => s.replace("right(bound)", "right(n)"),
+    s => copy(s).replace("right(bound)", "right(point)"),
+  ]) {
+    const { files, dir } = pair(t, divide, opposite, transform);
+    for (const file of files) {
+      await check(file, -0, 2, arithmetic("/"));
+      await check(file, 2, 0, rejected(0));
+      const { bindings } = await compile(gamma, file);
+      const client = bindings.createTrial({ db: ":memory:", externals: {} });
+      try {
+        client.create("one", { bound: 2 });
+        assert.deepEqual(client.score("one", 1).state, { tag: "OtherResult" });
+      } finally { await client.close(); }
+    }
+    const out = join(dir, "evidence"), report = compare(files, out);
+    assert.equal(report.status, "proved", report.error);
+    assert.equal(compare(files.toReversed()).status, "proved");
+    const [proof] = report.obligations;
+    assert.equal(proof.kind, "order");
+    assert.equal(execFileSync("z3", [join(out, proof.file)], { encoding: "utf8" }).trim(), "sat\nunsat");
+    const conflict = pair(t, divide, positive, transform);
+    assert.equal(compare(conflict.files).status, "changed");
+  }
+  // Rebinding an input cannot change the value of the earlier copy.
+  const distinct = pair(t, divide, opposite, s => copy(s).replace("let point = n", "let point = n let n = bound")
+    .replace("left(n)", "left(point)").replace("right(bound)", "right(n)"));
+  await check(distinct.files[0], 0, 2, arithmetic("/"));
+  await check(distinct.files[1], 0, 2, rejected(0));
+  assert.equal(compare(distinct.files).status, "changed");
+});
+
+test("a record and a scalar projection share only the exact validated leaf", async t => {
+  const ticket = field => s => s
+    .replace("fn left(p: Count) -> Int { 12 / p }",
+      "type Ticket { units: Count, limit: Count }\nfn left(row: Ticket) -> Int { 12 / row.units }")
+    .replace("event { Score(Count) }", "event { Score { ticket: Ticket } }")
+    .replace("on Score(n) => {", "on Score(n) => { let copy = n.ticket")
+    .replace("left(n)", "left(copy)")
+    .replace("right(bound)", "right(n.ticket." + field + ")");
+  const make = field => pair(t, divide, "Positive { 2 - p }", ticket(field)).files;
+  const shared = make("units"), separate = make("limit");
+  const payload = { ticket: { units: 0, limit: 2 } };
+  for (const file of shared) await check(file, payload, 0, arithmetic("/"));
+  assert.equal(compare(shared).status, "proved");
+  assert.equal(compare(shared.toReversed()).status, "proved");
+  await check(separate[0], payload, 0, arithmetic("/"));
+  await check(separate[1], payload, 0, rejected(0));
+  const report = compare(separate);
+  assert.equal(report.status, "changed", report.error);
+  assert.deepEqual(report.change.event.payload, payload);
+  assert.equal(report.obligations[0].variables.length, 2);
+});
+
+test("one use of the same helpers on separate inputs needs its own proof", async t => {
+  const { files } = pair(t, divide, "Positive { 2 - p }", (s, local) => s
+    .replace("event { Score(Count) }", "event { Score(Count) Repeat(Count) }")
+    .replace("on Score(n)", `on Repeat(n) => {
+      ${local ? "let limit = right(n)" : ""}
+      if left(n) < ${local ? "limit" : "right(n)"} { enter Less } else { enter OtherResult }
+    }
+    on Score(n)`));
+  await check(files[0], 0, 2, arithmetic("/"));
+  await check(files[1], 0, 2, rejected(0));
+  for (const order of [files, files.toReversed()]) {
+    const report = compare(order);
+    assert.equal(report.status, "changed", report.error);
+    assert.deepEqual(report.obligations.map(o => o.status), ["proved", "model"]);
+    assert.equal(report.change.event.kind, "Score");
+  }
+});
+
+test("independent failures can be unreachable at startup or hidden behind another event", t => {
+  for (const transform of [
     s => s.replace("init() => enter Ready", "init() => { if bound == 0 { enter Less } else { enter Ready } }"),
     s => s.replace("event { Score", "event { Begin Score").replace("v1 { Ready", "v1 { Initial Ready")
       .replace("init() => enter Ready", "init() => enter Initial\n  state Initial { on Begin => enter Ready ignore Score }")

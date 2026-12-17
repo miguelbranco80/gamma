@@ -1,5 +1,6 @@
-// An order model describes independent helper arguments. Their values
-// suggest inputs. Only an actual caller can show a different first error.
+// The order model shares a value across repeated reads of a field.
+// Otherwise it varies valid arguments independently. Only a real caller
+// can demonstrate a different first error.
 import { ArithmeticError, createRunner, ProtocolError, RefinementError, SqliteGammaStore } from "../../../runtime/src/index.ts";
 import { requireThat, same } from "./load.mjs";
 import { distinct, examples } from "./sample-values.mjs";
