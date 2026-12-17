@@ -272,6 +272,7 @@ async function inspect(name, file, observeWrite, peer) {
       if (coverage) report.evidence.replyCoverage = coverage;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
       if (actions) report.evidence.callerActions = actions;
+      if (start) report.evidence.startRules = start;
       for (const {key,check,afterOwnership} of singleContrasts) {
         if (afterOwnership) continue;
         const comparison=await check(compiler,file,facts.digest,report.evidence,out && dir);
@@ -295,7 +296,6 @@ async function inspect(name, file, observeWrite, peer) {
       if (multiples) report.evidence.intervalMultiples = multiples;
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
-      if (start) report.evidence.startRules = start;
       const alarm=await fixedAlarm(compiler,file,facts.digest,report.evidence,out && dir);
       if (alarm) report.evidence.fixedAlarm=alarm;
       if (start?.claim?.assignment) {

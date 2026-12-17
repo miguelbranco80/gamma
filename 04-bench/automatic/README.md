@@ -4414,3 +4414,34 @@ On the 181 previously analyzed programs in the
 integer interval. All 25 admitted a range with integers but no multiple,
 including six controls. The [audit](../auto-holdout/contrasts.mjs)
 counts these separately under `emptyMultiple`.
+
+## Which value changes the call?
+
+A warehouse accepts a count with a badge and bin number. In one
+variant we could change the bin and see exactly the same state and
+inventory call. Starting again and changing only the badge prevented
+the call. A [gallery control](sibling-contrast.test.mjs) behaves
+similarly for a completely legitimate reason. Changing a memo leaves
+the exhibit unchanged. The [check](../../compiler/bin/model/sibling-contrast.mjs)
+tries two fields of the same type in the same caller record. A field
+absent from the printed rule suggests a test. The experiment claims
+only what happened for the chosen values.
+
+[A second comparison](../../compiler/bin/model/endpoint-contrast.mjs)
+looks for two ordered launch values and a write quantity related to
+one of them. In two depot variants the worker handed off six crates
+with a maximum of six and again with a maximum of five. Only the
+maximum changed. Starting with minimum six and maximum five stopped
+the worker immediately. An [intentional threshold](endpoint-contrast.test.mjs)
+can also leave the write alone but change another decision.
+
+```sh
+node --test 04-bench/automatic/endpoint-contrast.test.mjs 04-bench/automatic/sibling-contrast.test.mjs
+```
+
+Look for `endpointContrast` and `siblingContrast` under `evidence`
+or use `review --decisions`. Each example uses three fresh SQLite
+starts with simulated services. [The driver](../../compiler/bin/model/direct-contrast-run.mjs)
+checks the committed inputs and any final write handed to the adapter.
+It allows earlier reads, at most twelve inputs, no deferred replay
+and no earlier writes. No claim about the recipient follows.

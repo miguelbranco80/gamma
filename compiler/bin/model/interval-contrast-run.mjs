@@ -1,14 +1,14 @@
 // Try the nearest nonempty and empty intervals by varying one launch
 // argument. Never supply a reply without its real, live SQLite claim.
-import {ContractError} from "../../../runtime/src/index.ts";
-import {checkEarly as check,decideEarly,replayEarly} from "./early-input-run.mjs";
+import {directTrace} from "./direct-contrast-run.mjs";
+import {checkEarly as check,replayEarly} from "./early-input-run.mjs";
 import {bounds,width} from "./interval-contrast-proof.mjs";
 import {inspectFact,observed} from "./invariant-samples.mjs";
 import {requireThat,same} from "./load.mjs";
-import {fault,substitute,valid} from "./source-inputs.mjs";
+import {substitute} from "./source-inputs.mjs";
 
-const start=(input,key)=>observed({start:input.init},key);
-const replace=(input,key,value)=>({...input,init:substitute(input.init,{[key]:value},["start"])});
+export const start=(input,key)=>observed({start:input.init},key);
+export const replace=(input,key,value)=>({...input,init:substitute(input.init,{[key]:value},["start"])});
 const fieldAt=(pair,tag)=>pair.states.find(x=>x.tag===tag)?.field;
 
 function* changes(pair,input) {
@@ -40,26 +40,7 @@ function audit(pair,input,state) {
 }
 
 function trace(p,pair,inputs,explored) {
-  const path=[];
-  for (const input of structuredClone(inputs)) {
-    const prior=path.at(-1), event=input.event;
-    if (prior?.observation.done || input.claimAtMs!==undefined || event?.timerId ||
-      event && /::(TimedOut|Expired|UncertainCrash)$/.test(event.kind) ||
-      !Number.isSafeInteger(input.atMs) || input.atMs<(prior?.frame.now??0) || !valid(p,input)) return;
-    requireThat(explored.decisions<bounds.decisions,"Decision budget");
-    explored.decisions++;
-    let s;
-    try { s=decideEarly(p,prior?.frame,input); }
-    catch (err) {
-      if (fault(err) || err instanceof ContractError) return;
-      throw err;
-    }
-    if (s?.steps.length!==1 || s.steps[0].ignored || s.steps[0].deferred ||
-        s.frame.deferred.length || s.observation.emits.length || s.queued[0].some(c=>!c.readonly)) return;
-    audit(pair,inputs[0],s.frame.state);
-    path.push(s);
-  }
-  return path;
+  return directTrace(p,inputs,explored,{onState:state=>audit(pair,inputs[0],state)});
 }
 
 export function trial(p,pair,example,explored,aligned) {

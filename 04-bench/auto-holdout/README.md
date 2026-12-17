@@ -131,6 +131,14 @@ about divisibility under `emptyMultiple`. All 25 depot versions
 allow a range without a multiple, including the six controls.
 Neither count measures how many bugs can be diagnosed automatically.
 
+[Varying one value](../automatic/README.md#which-value-changes-the-call)
+adds three examples involving two fields and two examples of writing
+six when the maximum is five. One program already had an example.
+The ten comparisons gave examples on 42 of 96 faulty edits on the
+same 11 roots, with none on the other 85 analyzed programs. These
+programs helped us design the searches. The separate gallery memo
+and print threshold controls both give legitimate examples.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

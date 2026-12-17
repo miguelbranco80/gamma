@@ -13,7 +13,7 @@ function summary({lower,upper,reached,blocked}) {
 function line(row) {
   const {lower,upper,key,field,reached,blocked}=row;
   const target=reached.states.at(-1).tag;
-  return summary(row)+" "+target+" requires "+label(lower.key)+(lower.op===">"?" < ":" ≤ ")+
+  return summary(row).replace(/^SQLite entered /,"Entered ")+" "+target+" requires "+label(lower.key)+(lower.op===">"?" < ":" ≤ ")+
     field+(upper.op==="<"?" < ":" ≤ ")+label(upper.key)+". Changing only "+label(key)+
     " to "+value(reached,key)+" reached "+target+" instead of "+blocked.states.at(-1).tag+" with the same later inputs.";
 }
