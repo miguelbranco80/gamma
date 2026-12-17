@@ -1,5 +1,6 @@
 // Each short line stands on its own and includes every reply of the
 // operation in that state. Never clip a label or a late exception.
+import {same} from "./load.mjs";
 import {labeledCases} from "./decision-formula-text.mjs";
 import { checkedTables } from "./reply-table-run.mjs";
 
@@ -54,6 +55,25 @@ export function tableLines(report,digest,brief=false) {
     if (report.truncated) lines.push("Other reply fields remain open at the review limit.");
     const open=report.rows.find(r=>r.reason);
     if (open) lines.push("Public replies in "+open.state+" remain open for "+open.operation+". "+open.reason+".");
+  }
+  return lines;
+}
+
+// A table that cannot fit may still have a complete two-way answer
+// for one named reply. Show every comparison and both public outcomes.
+export function matchLines(report,digest) {
+  const lines=[];
+  for (const claim of checkedTables(report,digest)) {
+    if (summarize(claim,true).length) continue;
+    const {state,field}=claim, key=[field.view,...field.to].join(".");
+    for (const {event,cells} of claim.entries) {
+      const [yes,no]=cells,tests=yes?.condition?.all;
+      if (cells.length!==2 || !tests?.length || !same(no.condition?.otherwise,[tests]) ||
+          !tests.every(t=>t.op==="==" && /^input\.\w+$/.test(t.left) && t.right==="saved"+t.left.slice(5))) continue;
+      const names=tests.map(t=>t.left.slice(6)).join(", ");
+      const line=state+" · "+event+" → "+key+" · if "+names+(tests.length===1?" matches":" match")+" saved → "+answer(yes)+". Else "+answer(no)+".";
+      if (line.length<=126 && line.trim().replace(/\s+/g," ")===line) lines.push(line);
+    }
   }
   return lines;
 }

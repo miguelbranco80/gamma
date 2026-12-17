@@ -626,3 +626,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 554. [A request can be impossible without an if](2026-12-17-no-branch-required.md) the input type can contradict a service guard on a straight path.
 555. [A timeout can be on the graph and still be missing](2026-12-17-initial-timeout-in-the-graph.md) the first step matters even when every ending has been visited.
 556. [Two admissible requests can block a transaction](2026-12-17-joint-request-guards.md) separate service checks share the exact same caller inputs.
+557. [A short report that starts at the first decision](2026-12-17-read-the-first-decision.md) fit the opening rule and the consequences of a second signature into the same eight highlights.

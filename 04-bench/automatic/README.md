@@ -154,6 +154,14 @@ Look for `evidence.startRules`. The [startup check](../../compiler/bin/model/sta
 
 The [audit](start-rules-audit.mjs) found four branching starts in 48 programs at `db7eb13`. All eight cases had SQLite examples. They queued four requests across the examples, including two separate subtitle lanes. The scheduler's saved deadline and outgoing cutoff are now [checked calculations](#what-value-did-the-calculation-save). The [controls](start-rules.test.mjs) check 440 creations against a separate station rule, change the boundary and the second request, and alter the saved context, timer and outbox.
 
+### Who can sign or withdraw?
+
+Run `compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief`. In [the original desk](../aircheck/desk.gamma), the second signer must differ from both the producer and the saved signer. If the test fails, `stay` leaves the first name alone. Another version prints `stay and set saved = input.dj`. The next attempt now compares against the latest name, even though the screen still asks for another DJ.
+
+[The short summary](../../compiler/bin/model/caller-brief.mjs) combines checked starts and small caller tables. Read `Open/Signed + Pull` as the same choice in both states. `Signed(input.dj)` saves the supplied name. `Sign → Sending` describes the paths in the listed caller states. The saved and queued record can share one line only if every assignment agrees. Each conditional path must have a committed SQLite example. A fixed timeout and direct copies from like-named starting fields may stay in the detailed report. Long or incomplete groups stay there in full.
+
+When a whole reply table would overflow, one [named reply](../../compiler/bin/model/reply-table-text.mjs) can still show every equality and both public answers. The [controls](caller-brief.test.mjs) change a signer, the allowed role, a length, only one copy of a record and a stored name. Try `node --test 04-bench/automatic/caller-brief.test.mjs`.
+
 ### What exactly triggers the camera?
 
 [The wildlife survey](../wildlife/BRIEF.md) waits for another beam reading. A second signal from the same side, a signal from another station and an alarm due at exactly four seconds have different implications. A reviewer needs the exact rule that queues the camera and the values in the command.

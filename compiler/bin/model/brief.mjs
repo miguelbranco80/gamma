@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
@@ -12,7 +13,7 @@ import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
 import { displayProofLines } from "./display-proof.mjs";
-import { tableLines } from "./reply-table-text.mjs";
+import { tableLines, matchLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { launchLines } from "./launch-fields.mjs";
@@ -309,7 +310,7 @@ function fieldLines(source) {
     (same(read.handle,w.handle) ? " All fields matched." : "")];
 }
 
-function notable(e,r,add,remaining,callerLines) {
+function notable(e,r,add,remaining,callerLines,detail=add) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
@@ -371,7 +372,7 @@ function notable(e,r,add,remaining,callerLines) {
   for (const line of textChoiceShort(e.textChoices)) add(line);
   const exact=e.rounding?.digest===e.currentInduction?.digest && roundShort(e.rounding).length===2 &&
     e.rounding?.rows.find(row=>row.status==="proved");
-  for (const line of shortRequestLimits(e.currentInduction,exact)) add(line);
+  for (const line of shortRequestLimits(e.currentInduction,exact)) detail(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of shortRequestDates(e.requestDates)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
@@ -401,9 +402,9 @@ function notable(e,r,add,remaining,callerLines) {
   const watch = e.timeoutLoops?.rows?.find(x=>x.status==="proved");
   if (watch && e.timeoutLoops.status==="analyzed") {
     const [a,b] = watch.sample.boundaries;
-    add("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
+    detail("If only timeouts keep arriving and commits succeed, "+watch.operation+" can repeat every "+when(b.atMs-a.atMs)+" in "+watch.from+".");
   }
-  if (answer?.rank===2) add(reply(answer));
+  if (answer?.rank===2) detail(reply(answer));
   for (const line of carryLines(e.displayCarry,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   const early=earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest);
   for (const line of callerLines.length && early.length ? callerLines : early) add(line);
@@ -640,11 +641,26 @@ export function brief(r,out) {
   if (!pair) for (const line of influenceLines(e.readInfluence,value,true)) if (short(line)===line) add(line);
   if (pair) comparison(r,e,add,()=>limit-lines.length);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
-    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines);
+    const digest=e.currentExecutions.program?.digest;
+    const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
+    const choices=canShow ? callerChoices(e,digest) : [], later=[];
+    const firstChoice=lines.length;
+    const detail=s=>{ later.push(short(s)); add(s); };
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length ? detail : add);
     recovery(e,r,add);
     tables.forEach(add);
-    if (!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements)
-      eventLines = addEventRules(e,e.currentExecutions.program?.digest,lines,limit);
+    // Reserve space for concrete discrepancies and complete reply
+    // tables. Present a whole decision group in execution order.
+    const keep=choices.length && lines.filter((s,i)=>i<firstChoice || !later.includes(s));
+    if (keep && keep.length+choices.length<=limit) {
+      eventLines=choices;
+      lines.splice(firstChoice,lines.length-firstChoice,...choices,...keep.slice(firstChoice));
+      const matches=matchLines(e.replyTables,digest);
+      matches.forEach(add);
+      tables.push(...matches);
+      later.forEach(add);
+    }
+    if (canShow && !eventLines.length) eventLines=addEventRules(e,digest,lines,limit);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);
