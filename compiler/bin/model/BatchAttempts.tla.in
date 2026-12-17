@@ -1,0 +1,40 @@
+------------------------- MODULE BatchAttempts -------------------------
+EXTENDS Naturals
+
+\* State and reply numbers start at one. See names.json.
+@TABLE@
+
+\* Each position denotes one live attempt, even with identical payloads.
+\* watch=0 can mark any live position on the next step. A positive mark
+\* follows that attempt. A new send never inherits a retired mark.
+VARIABLES pc, pending, watch, slot, reply, entry, turn, served
+vars == <<pc, pending, watch, slot, reply, entry, turn, served>>
+
+Init == /\ pc = Start /\ pending = Launch
+        /\ watch \in 0..pending
+        /\ slot = 0 /\ reply = 0 /\ entry = 0 /\ turn = 0 /\ served = 0
+
+Commit(i, r) ==
+    LET size == (IF r.enter=1 THEN 0 ELSE pending-1) + r.sends
+    IN /\ pc' = r.dest /\ pending' = size
+       /\ slot' = i /\ reply' = r.answer /\ entry' = r.enter
+       \* Count a successful decision even on an otherwise identical retry.
+       /\ turn' = 1-turn
+       /\ served' = IF AnyReply \/ i=1 \/ r.enter=1 THEN 1 ELSE 0
+       /\ IF watch=0 THEN watch' \in 0..size
+          ELSE watch' = IF r.enter=1 \/ i=watch THEN 0
+                        ELSE IF i<watch THEN watch-1 ELSE watch
+
+Next ==
+    \/ \E i \in 1..pending, r \in Rules : r.src=pc /\ Commit(i,r)
+    \/ pc \in Done /\ UNCHANGED vars
+
+\* Head service includes a reply that retires the whole queue.
+\* Where no younger replacement can repeat, any reply suffices.
+Service == Next /\ served'=1
+Spec == Init /\ [][Next]_vars /\ WF_vars(Service)
+
+Bound == pending \in 0..MaxPending /\ watch \in 0..pending
+         /\ (pc \in Done => pending=0)
+EveryAttempt == [](watch # 0 => <> (watch=0))
+========================================================================

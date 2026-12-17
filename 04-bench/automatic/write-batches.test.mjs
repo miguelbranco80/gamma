@@ -297,8 +297,12 @@ test("default verification and declared contracts still refuse overlapping write
   const short = run(2,"review",file,"--brief");
   assert.match(short,/E0804/);
   assert.match(short,/Every successful start queues 3 writes.*At most 3/);
+  assert.match(short,/Without fair service in Three, TimedOut can repeat on position 2/);
   assert.match(short,/Every fresh run reaching Aboard received Loaded for a request with stamp = "amber"/);
   assert.deepEqual(c.origins.required,[0]);
+  const check = evidence.writeBatches.attempts;
+  assert.equal(check.status,"checked",check.reason);
+  assert.deepEqual([check.graph.states,check.graph.transitions],[112,1238]);
   assert.match(short,/Both runs reached "Loaded".*no ordinary reply committed for .*coral/);
   assert.match(short,/reply for .*amber.*closed .*coral.*line/);
   const text = run(2,"review",file);
@@ -306,6 +310,8 @@ test("default verification and declared contracts still refuse overlapping write
   assert.match(text,/All successful starts queue 3 writes.*At most 3/);
   assert.match(text,/Checked 4 state and queue sizes, 18 slot and reply choices/);
   assert.match(text,/Tracked request arguments across 19 snapshots and 87 reply choices/);
+  assert.match(text,/TLC followed an arbitrary live attempt across 112 states and 1238 transitions/);
+  assert.match(text,/Assumption .*oldest or a state entry cancels it/);
   assert.match(text,/Loaded #1 .*amber.*Loaded #5 .*blue.*Loaded #6 .*amber/);
   assert.match(text,/No ordinary reply committed for .*coral.*may already have taken effect/);
 });

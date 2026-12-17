@@ -459,14 +459,24 @@ function issues(r,e,add,remaining) {
     if (d) add([d.code,d.line ? "line "+d.line : "",d.message].filter(Boolean).join(" "));
   }
   const batch = e.writeBatches;
+  if (batch?.attempts?.status==="idle")
+    add("TLC can reach "+batch.attempts.idle.tag+" with no pending requests before completion.");
   if (batch?.pair) {
     const [,other] = batch.pair;
     const reply = other.answers[0], close = reply.closes[0];
     const views = Object.values(other.views);
     const ending = views.length===1 ? value(views[0]) : other.terminal.tag;
-    add("Both runs reached "+ending+". In one, no ordinary reply committed for "+value(other.unanswered[0])+".");
-    if (close) add("The reply for "+value(reply.body)+" closed "+value(close.handle)+" at line "+close.line+".");
-    add("One example launch. A cancelled write may already have taken effect.");
+    const outcome = "Both runs reached "+ending+". In one, no ordinary reply committed for "+value(other.unanswered[0])+".";
+    const detail = close ? "The reply for "+value(reply.body)+" closed "+value(close.handle)+" at line "+close.line+". " : "";
+    const example = "One example launch. ", caution = "A cancelled write may already have taken effect.";
+    if (short(example+outcome)===example+outcome && short(detail+caution)===detail+caution) {
+      add(example+outcome);
+      add(detail+caution);
+    } else {
+      add(outcome);
+      if (detail) add(detail);
+      add(example+caution);
+    }
   }
   const stop = e.deadlock;
   if (stop?.status==="replayed") {
@@ -541,6 +551,12 @@ function issues(r,e,add,remaining) {
     for (const line of requiredAnswers(control)) if (remaining()>0 && short(line)===line) add(line);
     if (remaining()>0) add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
       " are pending after any committed reply.");
+    const a = batch.attempts;
+    if (remaining()>0 && a?.status==="checked" && a.starvation) {
+      const {tag,repeat} = a.starvation;
+      add("Without fair service in "+tag+", "+repeat.reply+" can repeat on position "+(repeat.slot+1)+
+        " while the oldest request waits.");
+    }
   }
 }
 

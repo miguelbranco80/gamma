@@ -245,7 +245,7 @@ The check accepts one remote write operation, two to four requests at launch, at
 
 [Does every start have the same queue rules?](../parallel-replies/README.md#does-every-start-have-the-same-queue-rules) Look at `evidence.writeBatches.control`. When every branch agrees on entry, destination and number of sends, review derives a bound for all successful fresh starts and reply decisions. [Direct argument sources](../parallel-replies/README.md#which-request-always-gets-a-reply-before-completion) can also be followed through the whole queue, even when the two launch values match. A changed payload can still matter to the recipient.
 
-[Which attempt makes progress?](../parallel-replies/README.md) Requiring *some* reply over and over can still leave the oldest request waiting forever. A separate TLA+ check marks one pending attempt at a time and follows its position through retries and cancellations. Run `node --test 04-bench/parallel-replies/replies.test.mjs`.
+[Which attempt makes progress?](../parallel-replies/README.md) Requiring *some* reply over and over can still leave the oldest request waiting forever. [Review follows an arbitrary attempt](../parallel-replies/README.md#what-does-review-check-with-tlc) through retries and cancellations. It spells out the service assumption. Run `node --test 04-bench/parallel-replies/batch-attempts.test.mjs`. The separate single-launch model also tracks the command bodies.
 
 ### How far can an outgoing value move?
 

@@ -114,6 +114,20 @@ function printWriteBatch(batch) {
       console.log("    This tracks values through retries, including equal inputs. Completion and recipient effects remain open.");
     } else if (g) console.log("    Argument sources remain open.",g.reason);
   } else if (c) console.log("  No general queue claim.",c.reason);
+  const a = batch.attempts;
+  if (a?.status==="checked") {
+    console.log("  TLC followed an arbitrary live attempt across",a.graph.states,"states and",a.graph.transitions,"transitions.");
+    if (a.starvation) {
+      const {tag,repeat} = a.starvation;
+      console.log("    Without fair service in",tag,"the model can keep answering position",repeat.slot+1,"with",repeat.reply,
+        "while the oldest attempt waits.");
+    }
+    console.log("    Assumption ·",a.assumption);
+    console.log("    Each attempt then settles or is cancelled. Completion is a separate question.");
+  } else if (a?.status==="idle") {
+    console.log("  TLC can reach",a.idle.tag,"with no pending requests before completion.");
+    console.log("    Model path ·",a.idle.prefix.map(e=>e.reply+" at position "+(e.slot+1)).join(" → "));
+  } else if (a) console.log("  Attempt retirement remains open.",a.reason);
   if (!batch.pair) return;
   const [first,second] = batch.pair;
   const shown = Object.keys(first.views).length ? " with "+value(first.views) : "";

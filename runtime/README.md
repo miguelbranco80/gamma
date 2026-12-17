@@ -15,6 +15,8 @@ Zero external runtime dependencies; requires Node.js >= 24.
 
 A managed client races each send against its declared timeout even if the adapter ignores `AbortSignal`. A late answer cannot dispatch a second event. Closing the client instead leaves the active claim for restart recovery. The provider can still finish a request after the local timeout, so a write may need reconciliation.
 
+[Two pending calls](../04-bench/parallel-replies/README.md#what-does-review-check-with-tlc) illustrate how a stalled low-level adapter can hold one request indefinitely while newer ones time out. The managed client sets its own deadlines. A timeout resolves an attempt locally. The machine may still retry.
+
 ### When is a claim recoverable?
 
 Runners sharing one `SqliteGammaStore` [reserve the whole group](src/execution.ts) before calling any adapter. Each reservation identifies one instance, attempt and generation. While a call is live, neither `wake()` nor a manual `pump()` treats its lease as abandoned. Other eligible work remains visible. `Blocked` can therefore mean a local call is the only outstanding work. The runner releases each reservation after reply handling or rejection. A failed call without a recorded answer can then be recovered at lease expiry. A raw runner needs a bounded transport lifetime.

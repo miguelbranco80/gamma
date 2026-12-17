@@ -46,6 +46,7 @@ import { lossLookups } from "./model/lost-replies.mjs";
 import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
+import { batchAttempts } from "./model/batch-attempts.mjs";
 import { batchControl } from "./model/batch-control.mjs";
 import { writeBatches } from "./model/write-batches.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
@@ -209,7 +210,8 @@ async function review(files, recover, peer) {
   if (e.current.diagnostics.some(d=>d.code==="E0804")) {
     const batch = e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
     if (batch.status==="explored") batch.control = await batchControl(compiler,candidate,batch);
-    const conflict = [batch,batch.control].find(c=>c?.status==="disagreement");
+    if (batch.control?.status==="proved") batch.attempts = batchAttempts(batch,out && join(out,"current"));
+    const conflict = [batch,batch.control,batch.attempts].find(c=>c?.status==="disagreement");
     if (conflict) {
       report.error = conflict.reason;
       return "failed";

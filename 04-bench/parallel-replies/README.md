@@ -75,7 +75,22 @@ Let the service keep answering *some* request instead. TLC finds a cycle where t
 
 Even with the first assumption, timeouts can go on forever. TLC also finds a completed batch missing an ordinary answer for a distinct starting body. The [SQLite comparison](../automatic/README.md#which-requests-received-an-answer) reproduces two completion paths. Cancellation does not undo work at the recipient.
 
-## Where the evidence comes from
+## What does review check with TLC?
+
+For [supported queues](#does-every-start-have-the-same-queue-rules), `gamma review` also runs a [TLA+ model](../../compiler/bin/model/BatchAttempts.tla.in) derived from the handler rules. It applies to all successful fresh launches. It retains the tag, queue length and a marked position. An attempt can be marked when it appears. The mark moves with that attempt or disappears when the attempt settles or is cancelled. Changing a bit on each decision distinguishes a repeated retry from inactivity.
+
+`evidence.writeBatches.attempts` records the result. A `checked` result needs every [initial marking and transition](../../compiler/bin/model/batch-attempts-graph.mjs) to agree with the ordered survivors, including which actions count as service. If a younger request can replace itself, the stated assumption requires service of the oldest or cancellation through entry. Otherwise any continued service suffices because answering younger requests without retiring the oldest shrinks the queue.
+
+| All starts | Marked states | Transitions |
+| --- | ---: | ---: |
+| Returns | 45 | 318 |
+| Crates | 112 | 1,238 |
+
+An `idle` result gives a path to a nonterminal queue with no work. It carries no progress guarantee. An `open` result can indicate a tool or graph limit. `E0804` remains visible in every case. With `--out`, inspect `current/batch-attempts/` for the module, configuration, number-to-name table, TLC log and graph. Human text and the model count positions from one. JSON slot indices start at zero.
+
+Run `node --test 04-bench/parallel-replies/batch-attempts.test.mjs`. The [controls](batch-attempts.test.mjs) change the assumption, lose a position, require eventual completion and remove a retry. A low-level SQLite runner also holds attempt 1 open while 64 younger requests time out under overlapping pump calls. A 500 ms lease cannot recover a reserved local call. In the generated managed client the three-second deadline retires attempt 1, even with 64 shorter timeouts in the meantime. A late answer has no effect. Both tests use simulated clocks. The managed client still needs timers to run and commits to succeed.
+
+## Where the single-launch evidence comes from
 
 1. [Build decisions](model.mjs) from the ordinary and close-observing builds. Each row gives a saved state, reply tag, destination, entry flag, new commands and observed closes. Commands with the same body can have different timeouts.
 2. [TLA+](Replies.tla) chooses a position and applies the row, removes the answered attempt, cancels siblings on entry and appends new requests. The model records the action, changes a bit even on an identical retry and counts sends up to five.
