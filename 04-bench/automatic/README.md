@@ -472,6 +472,35 @@ Run `node --test --test-name-pattern='one expiry' 04-bench/automatic/recovery.te
 
 We reversed the order. The write was already in the adapter before the expiry. Both programs stopped with a cancelled write row, but only this second one had an effect. The test also kills the process after creation and compares both recipient histories on restart.
 
+### Can the same answer mean two different things?
+
+An upload screen offers a `Close` button. In `Open` it returns
+`"View closed"` before any upload. In `Sending` it returns exactly
+that string after the adapter has started `Shelf.add`. Both answers
+meet a promise to close the view. A promise to prevent the upload
+would be false.
+
+Run `node --test 04-bench/automatic/stop-contrast.test.mjs`.
+[This check](../../compiler/bin/model/stop-contrast.mjs)
+takes a caller that finishes in the same terminal state before and
+after one write. It tries the identical event, including its ID,
+payload and time, on both paths. Both must have the same public
+answer, including every view and any public task result.
+
+[Four fresh SQLite runs](../../compiler/bin/model/stop-contrast-replay.mjs)
+check the early answer, the queue, and two handoffs. A separate test
+database records the payload once or stays empty. In both handoffs the
+stop must retire the live write or a single read following a timeout.
+A [separate test](stop-contrast.test.mjs) also releases a late reply
+and checks the resulting view. Altering SQLite's payload or retirement
+status breaks the comparison.
+
+This samples up to eight histories of at most twelve inputs spanning
+one simulated day. There must be no earlier write, restart, alarm
+firing or deferred replay in the common history. The alarm itself
+can trigger the write. Silence leaves the question open. See
+[the retrospective count](../auto-holdout/README.md#can-we-observe-a-difference-without-the-earlier-program).
+
 ### Can a caller finish while a write is unresolved?
 
 Run `node --test 04-bench/automatic/write-outcomes.test.mjs`. The [controls](write-outcomes.test.mjs) move a caller handler into each of two payout states. In `Paying` the caller retires a write that already reached the adapter. In `Reconciling` it retires a read after losing the write reply. Either handler can give the same terminal answer with zero or one payment recorded at a test recipient. Original payout ignores that caller in both states.

@@ -9,6 +9,7 @@ import { readResultLines } from "./read-results.mjs";
 import { coverageLines } from "./reply-coverage.mjs";
 import { variantSummary } from "./reply-variants.mjs";
 import { followupLines,openFollowups } from "./followup-admission.mjs";
+import { stopContrastLines } from "./stop-contrast-text.mjs";
 import { clockContrastLines } from "./clock-contrast-text.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
 import { remoteLines } from "./remote-rule-text.mjs";
@@ -874,6 +875,8 @@ export function printReview(r, out) {
     }
     if (r.status==="analyzed")
       for (const line of recordAgreementLines(e,e.currentInduction?.digest)) console.log("  "+line);
+    if (r.status==="analyzed")
+      for (const line of stopContrastLines(e.stopContrast,e.currentInduction?.digest)) console.log("  SQLite · "+line);
     const clocks=clockContrastLines(e.clockContrast,e.currentInduction?.digest);
     if (clocks.length) {
       console.log("  Fresh SQLite examples at the alarm · simulated clocks and services.");

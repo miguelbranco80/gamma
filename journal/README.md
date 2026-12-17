@@ -747,3 +747,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 675. [Does any lower number work?](2026-12-17-does-any-lower-number-work.md) A sufficient call at every quiet Recall checkpoint below the ceiling. Check overflow before accepting the payload.
 676. [The last move before a match](2026-12-17-last-move-before-a-match.md) One proof tracks the queue. Another follows the order fields from the latest replacement to the first qualifying input.
 677. [One millisecond either way](2026-12-17-one-millisecond-either-way.md) The same clock reading can permit a request and prevent its dispatch. New examples change the order at the boundary.
+678. [Closing the view while an upload continues](2026-12-17-close-the-view.md) The same answer before and after handoff can meet a local promise. Six earlier edits now have a matched early stop.

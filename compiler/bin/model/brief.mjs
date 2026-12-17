@@ -8,6 +8,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { clockTies } from "./clock-contrast-text.mjs";
+import { shortStop } from "./stop-contrast-text.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
 import { messagePairLines } from "./event-message.mjs";
 import { workExclusionLines } from "./work-exclusion.mjs";
@@ -321,7 +322,7 @@ function cutoff(e,add) {
   for (const {bounds} of origins) bounds.forEach(add);
 }
 
-function terminal(e,add) {
+function terminal(e,add,stop) {
   const w = e.writeOutcomes;
   if (w?.status!=="sampled") return;
   const a = w.callers[0], b = w.answers[0];
@@ -331,7 +332,8 @@ function terminal(e,add) {
     const [[name,result]]=views;
     return name+" "+value(result);
   };
-  if (a) {
+  if (a && !(stop && a.write.kind===stop.write.kind && same(a.ending,stop.ending) &&
+      same(a.recorded.inputs,stop.recorded.inputs))) {
     const events = a.recorded.inputs.map(i=>i.event.kind).join(" → ");
     add("After handoff · "+events+" ended in "+shown(a.ending)+" with either zero or one "+a.write.kind+" record.");
   }
@@ -420,7 +422,7 @@ function fieldLines(source) {
     (same(read.handle,w.handle) ? " All fields matched." : "")];
 }
 
-function notable(e,r,add,remaining,callerLines,detail=add) {
+function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
@@ -492,7 +494,7 @@ function notable(e,r,add,remaining,callerLines,detail=add) {
   for (const line of shortRequestDates(e.requestDates)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
-  terminal(e,add);
+  terminal(e,add,stop);
   lossFields(e,add);
   unused(e,add);
   timerChange(e,add);
@@ -828,6 +830,9 @@ export function brief(r,out) {
       difference.forEach(add);
     if (canShow) for (const line of clockTies(e.clockContrast,digest))
       if (lines.length<limit && short(line)===line) add(line);
+    const stop=canShow && shortStop(e.stopContrast,digest);
+    const shown=stop && lines.length<limit && short(stop.line)===stop.line;
+    if (shown) add(stop.line);
     if (canShow && !lines.length && e.eventOpening) {
       const block=calculated(r,out,digest);
       if (block) return block;
@@ -844,7 +849,7 @@ export function brief(r,out) {
       .find(group=>group.every(s=>short(s)===s)) : undefined;
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
-    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add);
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length || block.length ? detail : add,shown && stop.row);
     const beforeRestart=lines.length;
     recovery(e,r,add);
     // Asking for restart trials should not discard an entire sequence

@@ -81,6 +81,21 @@ the older reports already described the relevant guard or timer.
 The new examples connect them to a committed outcome. Deliberately
 allowing check-in at the last millisecond gives the same contrast.
 
+The [stop comparison](../automatic/README.md#can-the-same-answer-mean-two-different-things)
+found six eligible faulty edits on six roots. All six gave the
+same public answer before and after a write. One policy was
+eligible and had no such example. No control was eligible.
+Together the two checks produced examples for 22 of 96 edits
+on eight of 15 roots. There was no overlap between the two sets
+of edits.
+
+All six older full reports already showed a handoff with either
+zero or one record. Four briefs did too. The new information is
+the matched early stop at the same time. A screen that promises
+only to close a local view deliberately produces this pattern
+in the tests. These counts measure example coverage. They cannot
+estimate a false alarm rate.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

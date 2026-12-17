@@ -5,6 +5,8 @@ import {readFileSync} from "node:fs";
 import {join,resolve} from "node:path";
 import {clockContrast} from "../../compiler/bin/model/clock-contrast.mjs";
 import {clockContrastLines} from "../../compiler/bin/model/clock-contrast-text.mjs";
+import {stopContrast} from "../../compiler/bin/model/stop-contrast.mjs";
+import {stopContrastLines} from "../../compiler/bin/model/stop-contrast-text.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 
 const dir=process.argv[2];
@@ -13,7 +15,7 @@ const json=file=>JSON.parse(readFileSync(file));
 const manifest=json(join(dir,"manifest.json"));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 const compiler=resolve(import.meta.dirname,"../../compiler/bin/gamma");
-const checks={clock:[clockContrast,clockContrastLines]};
+const checks={clock:[clockContrast,clockContrastLines],stop:[stopContrast,stopContrastLines]};
 const rows=[];
 for (const {app,id,group,sourceSHA256,previousSHA256} of manifest) {
   const cwd=join(dir,"single",app,id), file=join(cwd,"app.gamma");
