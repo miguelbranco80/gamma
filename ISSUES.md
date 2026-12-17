@@ -136,7 +136,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **Does the offer survive until dispatch?** [Exact quantities](04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits) cover entry to the offer state. Connect that result to every later write, including a scan already waiting in the queue. A stock reading can still be wrong and a recipient can still reserve the wrong amount.
 
-- [ ] **Which returned values matter?** [Changing one reply field](04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision) can now show a missed match on a typed record, including after a lost acknowledgement. A sample keeping the same exit can still change a saved value. A matching service record, a valid business identity and a justified decision to accept it are separate questions.
+- [ ] **Which returned values matter?** [Changing one reply field](04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision) can now show a missed match on a typed record, including after a lost acknowledgement. [A checked condition](04-bench/automatic/README.md#what-makes-a-receipt-count) can also explain exactly when one particular result follows. A sample keeping the same exit can still change another saved value. A matching service record, a valid business identity and a justified decision to accept it are separate questions.
 
 - [ ] **Which clock limits handoff?** [Moving the caller](04-bench/automatic/README.md#can-the-caller-move-the-deadline) separates a fixed date from a renewed cutoff. The proof currently needs fixed offsets on entry and a date preserved across all decisions in that state. It misses variable grants and renewals that deliberately move the saved date.
 

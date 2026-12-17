@@ -794,6 +794,33 @@ of queued work. Saved values may differ. Read `evidence.replyContrasts`
 for the two records. A different revision can quite legitimately be
 accepted. No requirement about revisions follows from the experiment.
 
+### What makes a receipt count?
+
+In the [crew example](../exp12-transfer/README.md#how-much-must-the-reader-recompute)
+a direct permit and a lookup can both make the screen show `Held`.
+When does that happen? Run `review --decisions` and look for
+`exactly when` after the receipt names.
+
+```sh
+node --test 04-bench/automatic/receipt-criteria.test.mjs
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --decisions
+```
+
+The [summary](../../compiler/bin/model/receipt-criteria.mjs) uses
+the checked cases of each named, committed reply. It picks a final
+state or constant result of exactly one case. Every other case must
+give a different result. It retains all comparisons in the guard.
+An omitted field is absent from this test. Other outputs may use it.
+
+The two routes can share a line only for identical tests with the same
+result. On the second route the loss handler must queue the specified
+read and preserve all compared saved fields. Assume consecutive
+decisions, with repeated read timeouts allowed only when shown to
+reissue the read and preserve those fields. A retry can still change
+the key it requests. The test excludes peer, guarded, fresh-only
+and replay-dependent decisions. It does not establish which reply
+the service returns, or that the lookup ever finishes.
+
 ### Can a recovered receipt change the answer?
 
 Run `node --test 04-bench/automatic/receipt-paths.test.mjs` after building the compiler, with Node 24, Z3 and TLC. For a complete example, [prepare the locker programs](../auto-holdout/field/README.md#reproduce) and run `compiler/bin/gamma review "$out/pickup/p14.gamma"` from the root.

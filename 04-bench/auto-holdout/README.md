@@ -199,6 +199,16 @@ scalar comparison. Only one of those five reversed the intended test.
 All counts come from running the read check again on the 181 analyzed
 programs. They measure which comparisons ran.
 
+Running [the receipt check](../automatic/README.md#what-makes-a-receipt-count)
+over the same 181 archived programs gave 89 exact tests in 87 programs.
+Of these, 63 tests combine an immediate receipt and a later lookup.
+Four tests name omitted fields. B84 omits the lease, A120 keeps only
+the track, A147 keeps only the transfer and B168 omits the order.
+A120 and A147 concern the lookup after loss. A direct receipt and a
+lookup can have different rules. The omitted field is absent from
+the test for the stated result. A separate field of the result may
+still use it.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after

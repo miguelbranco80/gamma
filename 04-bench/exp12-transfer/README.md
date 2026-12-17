@@ -149,6 +149,14 @@ the original reads `saved.bikes`. The equivalent `m05` reads
 `input.order.bikes`. These are equal on that branch. The failure
 branch reads zero in both. Verify with `node --test 04-bench/exp12-transfer/reply.test.mjs`.
 
+The [receipt condition](../automatic/README.md#what-makes-a-receipt-count)
+asks just when a committed `Issued` or a subsequent lookup's `Found`
+produces `Held`. The original needs a nonempty code and equality on
+bikes, dock, job, revision and van. In `m04` the job alone and a
+nonempty code suffice on either route. In another edit the test stays
+the same but the retry looks up the van. The receipt test and the key
+requested from the fleet are different parts of the decision.
+
 ## What if the inspector gives a different answer on retry?
 
 Run `compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --recover`.

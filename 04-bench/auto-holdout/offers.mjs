@@ -7,6 +7,7 @@ import {hash} from "../../compiler/bin/model/load.mjs";
 import {quantities,checkedQuantities} from "../../compiler/bin/model/quantity.mjs";
 import {replyContrasts,checkedReplyContrasts} from "../../compiler/bin/model/reply-contrasts.mjs";
 import {remoteRules,checkedRemoteRules} from "../../compiler/bin/model/remote-rules.mjs";
+import {receiptCriteria} from "../../compiler/bin/model/receipt-criteria.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {solve} from "../../compiler/bin/model/source-prefix.mjs";
 import {quantityCertificate,limits} from "../../compiler/bin/model/quantity-proof.mjs";
@@ -16,6 +17,7 @@ assert(dir,"Pass a directory produced by history.mjs plan and single");
 const manifest=JSON.parse(readFileSync(join(dir,"manifest.json")));
 assert.equal(hash(JSON.stringify(manifest)),"332af93179f76d7aa5e7e55e051fa088e5ae01ca0171d8b8734347c342849154");
 
+const receipts={programs:0,criteria:0,joined:0,omissions:0};
 const comparisons={programs:0,rows:0,stores:0,mixed:0,scalar:0};
 const total={analyzed:0,withReply:0,proposed:0,proved:0,stores:0};
 for (const {id,app,sourceSHA256} of manifest) {
@@ -30,6 +32,14 @@ for (const {id,app,sourceSHA256} of manifest) {
   const digest=report.evidence.currentInduction.digest;
   const e={remoteRules:await remoteRules(gamma,file,digest)};
   if (checkedRemoteRules(e.remoteRules,digest).length) total.withReply++;
+  const answers=receiptCriteria(e.remoteRules,digest);
+  if (answers.length) receipts.programs++;
+  for (const a of answers) {
+    receipts.criteria++;
+    if (a.joined) receipts.joined++;
+    if (a.omissions) receipts.omissions++;
+    console.log(app,id,"criterion",a.title,a.body);
+  }
   const changes=await replyContrasts(gamma,file,digest,e.remoteRules);
   if (changes) {
     assert.ok(["sampled","unobserved"].includes(changes.status),changes.error);
@@ -62,4 +72,4 @@ for (const {id,app,sourceSHA256} of manifest) {
   }
   console.log(app,id,r.status,JSON.stringify(rows.map(row=>row.claim)));
 }
-console.log(total,comparisons);
+console.log(total,comparisons,receipts);
