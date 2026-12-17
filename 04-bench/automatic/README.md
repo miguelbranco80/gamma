@@ -897,6 +897,22 @@ Read the meter group from the top. `Missing/TimedOut` share a result. Under `For
 
 The [formatter](../../compiler/bin/model/reply-blocks.mjs) uses the complete checked table on a read-only path. It can group several constant answers and one branching reply. When two cases share tests and differ by the exact opposite final test, the remaining case is the failure of those shared tests. The short review must have room for all replies and the issuing read rules together. Concrete discrepancies and restart findings keep their places. This is a selection of evidence about committed decisions. Open checks and further details remain in the full report.
 
+### How many answers did we forget to ask about?
+
+Take [the race](../sprint/README.md). Four replies can arrive from the board. For each, ask what the status, attempt and time will say. That gives twelve questions. The first table proved the status for all four replies. A count of one table proved out of one proposed hides the other eight questions.
+
+The [inventory](../../compiler/bin/model/reply-inventory.mjs) starts with [declared return types and operations](../../compiler/src/refine/scalar/induction/reply_schema.rs). It checks the type layout, dispatch and pending operations against the generated application and the decision plan. For every state that receives a send, handles a reply or explicitly ignores one, expand all reply tags for that operation. An entry cancels the previous attempts and a stay keeps the same state tag. Include dead handlers, missing tags, local delivery and unsupported fields. A nested record contributes its leaves. An optional value or named variant counts once, including its payload. An input without a public view has no field to count.
+
+Use the compiler, Node 24 and Z3 at the repository root. These commands run the [audit](reply-inventory-audit.mjs) and the [tests](reply-inventory.test.mjs). The first list pins the 49 programs before the sprint desk. For a different revision use the corresponding source files.
+
+```sh
+node --test 04-bench/automatic/reply-inventory.test.mjs
+node 04-bench/automatic/reply-inventory-audit.mjs $(git grep -lE '^(machine|task) ' 34a1eb3 -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^34a1eb3://')
+node 04-bench/automatic/reply-inventory-audit.mjs 04-bench/sprint/packet/baseline.gamma
+```
+
+The original 49 include 34 with public views and 43 with reply inputs. Just 28 have both. Of 343 reply inputs, 102 had no view. The rest gave 454 questions, including 12 local and 11 returning a named variant. Group by state, operation and public field to get 144 possible tables. The original decision-table search proposed 65, proved 63 and covered **216 of 454 questions**. The count requires every declared tag and the correct source lines in a proved table. Other checks may know something about the remaining fields. This is coverage by one method. It measures neither program correctness nor the fraction of reachable states.
+
 ### What does the screen say after each reply?
 
 In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run

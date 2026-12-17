@@ -9,6 +9,7 @@ mod evaluations;
 mod expressions;
 pub(crate) mod launch;
 mod observations;
+mod reply_schema;
 mod returns;
 mod snapshots;
 mod text;
@@ -734,7 +735,7 @@ fn build(
     Ok(format!(
         concat!(
             r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
+            r#""viewCopies":{},"viewConstants":{},"viewText":{},"viewOptions":{},"replySchema":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         comparisons,
         string(&source),
@@ -746,6 +747,7 @@ fn build(
         crate::verify::view_constants(p),
         crate::verify::view_text(p),
         crate::verify::view_options(p),
+        reply_schema::read(p, machine.decl),
         coverage::inventory(machine),
         strings(&callers),
         timers.join(","),
