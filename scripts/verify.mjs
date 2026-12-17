@@ -612,6 +612,7 @@ const checks = {
       "04-bench/attempts.test.mjs", "04-bench/windows.test.mjs", "04-bench/automatic/timing.test.mjs", "04-bench/counts.test.mjs", "04-bench/deadlines.test.mjs", "04-bench/resources.test.mjs", "04-bench/observations.test.mjs", "04-bench/public-views.test.mjs", "04-bench/reply-flags.test.mjs", "04-bench/send-rules.test.mjs", "04-bench/modules.test.mjs", "04-bench/policy.test.mjs", "04-bench/policy-preservation.test.mjs", "04-bench/progress.test.mjs", "04-bench/timers.test.mjs", "04-bench/deferred-timers.test.mjs",
       "04-bench/authority.test.mjs", "04-bench/restore.test.mjs", "04-bench/rounds.test.mjs", "scripts/evidence.test.mjs", "scripts/witness-evidence.test.mjs", "scripts/compare.test.mjs", "scripts/prepare-tlc.test.mjs", "scripts/starter.test.mjs");
     gate("Delivery decisions, SQLite rows and adapter calls", process.execPath, "--test",
+      "04-bench/litter/phone-copy.test.mjs",
       "04-bench/delivery-audit/audit.test.mjs", "04-bench/delivery-audit/delays.test.mjs",
       "04-bench/delivery-audit/disputes.test.mjs", "04-bench/delivery-audit/orders.test.mjs");
     gate("TLC mutations and trace replay", "npm", "run", "verify:tla");

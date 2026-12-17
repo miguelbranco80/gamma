@@ -129,3 +129,35 @@ From this directory run
 versions and execute every admitted count with both routes on SQLite.
 The [controls](../automatic/helper-arguments.test.mjs) change operands,
 reuse a variable name, and add an evaluated division that can fail.
+
+## Does the phone save the queued count?
+
+After `npm ci` and `npm run build:compiler` at the repository root, run
+
+```sh
+node --test 04-bench/litter/phone-copy.test.mjs
+GAMMA_PHONE_SWEEP=1 node --test 04-bench/litter/phone-copy.test.mjs
+node 04-bench/litter/phone-replay.mjs
+```
+
+[The test](phone-copy.test.mjs) takes the start, a desk reply and a
+route choice from `gamma recover`. It uses the [delivery observer](../delivery-audit/capture.mjs)
+and the actual SQLite adapters. With the generated input, both versions
+queue 50 teams. Both have identical local histories. The phone saves 50
+in one and 51 in the other.
+
+[The check](phone-copy.mjs) makes one explicit promise. When this call
+leaves a row, `messages.teams` must equal the queued `Phone.text.teams`.
+The test owns a fresh database per run and trusts the association with
+this caller. It takes separate read-only snapshots before and after,
+including after a lost reply and restart. Missing evidence, an empty result,
+an old row, repeated requests or multiple rows leave the comparison
+inconclusive. A matching copy could preserve a miscalculation. A shared
+recipient would need independent attribution.
+
+The sweep varies the positive count, route and five provider behaviours.
+It finds 720 changed saves and 480 pairs without a visible save. The
+[replay](phone-replay.mjs) runs all 4,864 original scenarios, consulting
+the frozen results only after recording the comparisons. It finds 4,424
+matches and 246 differences, all in h03. There are 155 runs without a
+call, 38 without a visible commit and one with two calls and two rows.
