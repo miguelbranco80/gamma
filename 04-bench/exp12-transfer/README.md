@@ -130,6 +130,14 @@ do
 done
 ```
 
+In the [worker check](../automatic/README.md#can-the-caller-move-the-deadline)
+the same scan arrived at 0 and at 89,999 ms. The original set both
+cutoffs to 90,000 ms. For `m07` they were 90,000 and 179,999 ms.
+At 90,000 ms the second `m07` job still called the adapter. It even
+did so at 179,998 ms. Pausing that claim for one millisecond caused
+expiry without a call. Only the equation for the queued cutoff is
+proved. The worker runs use specific schedules.
+
 ## How much must the reader recompute?
 
 The older decision table repeated the complete permit test inside the

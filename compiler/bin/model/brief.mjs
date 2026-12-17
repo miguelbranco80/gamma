@@ -56,6 +56,7 @@ import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { cutoffSummary } from "./cutoff-pair.mjs";
 import { limitReplay } from "./bound-replay-text.mjs";
 import {shortReplyContrast} from "./reply-contrasts-text.mjs";
+import {shortClaimExample} from "./claim-contrast.mjs";
 import {matchRuleLines} from "./match-contrast.mjs";
 import { quantityLines } from "./quantity-text.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
@@ -509,6 +510,8 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   if (r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements) {
     const replyChange=shortReplyContrast(e.replyContrasts,e.currentInduction?.digest,e.remoteRules);
     if (replyChange && short(replyChange)===replyChange) detail(replyChange);
+    const dispatch=shortClaimExample(e.claimContrast,e.currentInduction?.digest);
+    if (dispatch && short(dispatch)===dispatch) detail(dispatch);
     const amounts=quantityLines(e,e.currentInduction?.digest,true);
     if (amounts.length<=remaining() && amounts.every(line=>short(line)===line)) amounts.forEach(add);
     for (const rule of matchRuleLines(e.matchContrast,e.currentInduction?.digest,true))

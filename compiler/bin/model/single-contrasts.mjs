@@ -2,6 +2,7 @@
 // command, the failure checks, both long views and the corpus audit on
 // the same list. A missing example cannot supply a positive answer.
 import {endpointContrast,endpointContrastLines} from "./endpoint-contrast.mjs";
+import {claimContrast,claimContrastLines} from "./claim-contrast.mjs";
 import {matchContrast,matchContrastLines} from "./match-contrast.mjs";
 import {siblingContrast,siblingContrastLines} from "./sibling-contrast.mjs";
 import {intervalContrast} from "./interval-contrast.mjs";
@@ -19,6 +20,7 @@ import {retryContrastLines} from "./retry-contrast-text.mjs";
 
 export const singleContrasts=[
   {key:"endpoint",check:endpointContrast,lines:endpointContrastLines},
+  {key:"claim",check:claimContrast,lines:claimContrastLines},
   {key:"match",check:matchContrast,lines:matchContrastLines},
   {key:"sibling",check:siblingContrast,lines:siblingContrastLines},
   {key:"interval",check:intervalContrast,lines:intervalContrastLines},

@@ -4638,6 +4638,37 @@ as a fact about successful decisions. The actual handoffs are examples.
 They do not establish delivery. The proof and the scan examples can
 both describe an intentional policy.
 
+## Can the caller move the deadline?
+
+The same scan can arrive at the beginning or the end of an offer.
+Some programs keep the saved date. Others give the adapter another
+90 seconds from the scan. Run the original and the edit in
+[the bike study](../exp12-transfer/README.md#why-does-the-same-scan-finish-differently).
+
+```sh
+node --test 04-bench/automatic/claim-contrast.test.mjs
+```
+
+For a caller with a saved instant and one timed write, the
+[check](../../compiler/bin/model/claim-contrast-proof.mjs) tries an
+equation relating the cutoff to that instant or to queue time. It
+checks the date on every entry from a different state, including
+initialization, and checks preservation on every step staying in that
+state, even one that replaces an alarm. Then it checks every successful
+queue of that operation by the handler, including deferred calls, from
+a fresh start with ordered clocks. A different handler can have its
+own rule. A variable window or unrelated date can leave the question
+open.
+
+The [worker experiment](../../compiler/bin/model/claim-contrast-run.mjs)
+keeps the input, earlier history and outgoing command apart from its
+cutoff fixed. It compares an early and a late queue. Each gets a fresh
+SQLite run just before the saved date and at that date. It also tests
+the later queue around its own cutoff and pauses a live claim for one
+millisecond across that cutoff. `evidence.claimContrast` holds the
+solver checks and the observed calls. Expiry at handoff says nothing
+about arrival at the recipient or which date the business intended.
+
 ## Which value changes the call?
 
 A warehouse accepts a count with a badge and bin number. In one
