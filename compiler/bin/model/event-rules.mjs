@@ -8,6 +8,7 @@ import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
+import { computed, formulaErrors } from "./event-formulas.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
 
@@ -52,11 +53,11 @@ function inventory(plan,p,h) {
 
 // A partial account of assigned fields is explicit. In particular an
 // unsupported expression cannot look like an instruction to keep a value.
-function describe(plan,h,r,read,timers,omitted) {
+function describe(plan,h,r,read,timers,omitted,calculate) {
   const dest=plan.states.find(s=>s.tag===r.to), [s]=r.sends;
   const values=[], unknown=[...omitted.get(r)];
   function suggest(field,type,term) {
-    const x=read(term,type) ?? optionRead(h,term,type);
+    const x=read(term,type) ?? optionRead(h,term,type) ?? calculate(r,term,type);
     if (x) values.push({field,type,value:x});
     else unknown.push(field);
   }
@@ -111,7 +112,8 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     for (const {field,type,value} of c.values) {
       const term=actual(r,field);
       requireThat(term,"Missing field on this exit");
-      if (value.key?.includes(".#Some")) differences.push(...readErrors(h,value,type,term));
+      if (value.formula) differences.push(...formulaErrors(h,plan.strings,value,type,term));
+      else if (value.key?.includes(".#Some")) differences.push(...readErrors(h,value,type,term));
       else differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
     }
     wrong.push(and([terms[i],or(differences)]));
@@ -142,12 +144,12 @@ export function decisionCases(plan,p,h,{timer,timers,omitted}) {
   };
   const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
   const parts=conditionalParts(plan,distinct,used,check);
-  const read=suggestValues(plan,h);
+  const read=suggestValues(plan,h), calculate=computed(plan,h,check);
   const scope=eventBoundary(p);
   const cells=parts.map(({to:index,condition})=>{
     const route=h.routes[index];
     const values=scope.boundary ? branchReads(h,route,read,check) : read;
-    return {index,...condition && {condition},...describe(plan,h,route,values,timers,omitted)};
+    return {index,...condition && {condition},...describe(plan,h,route,values,timers,omitted,calculate)};
   });
   for (const cell of cells) {
     const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);

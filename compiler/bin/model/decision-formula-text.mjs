@@ -6,7 +6,7 @@ const compare={"=":"=",distinct:"≠",">":">","<":"<",">=":"≥","<=":"≤"};
 const inverse={"=":"≠",distinct:"=",">":"≤","<":"≥",">=":"<","<=":">"};
 const math={"+":"+","-":"−","*":"×"};
 
-function show(x,negated=false,inside="") {
+export function show(x,negated=false,inside="") {
   const not=negated ? "not " : "";
   if (!Array.isArray(x)) return typeof x==="boolean" ? String(x!==negated) : JSON.stringify(x);
   const [op,a,b,c]=x;
@@ -31,6 +31,8 @@ function show(x,negated=false,inside="") {
     // A checked selection of either compared operand.
     if (Array.isArray(a) && ["<","<=",">",">="].includes(a[0]) && same(a[1],b) && same(a[2],c))
       return (a[0][0]==="<"?"min":"max")+"("+term(b)+", "+term(c)+")";
+    if (Array.isArray(a) && ["<","<=",">",">="].includes(a[0]) && same(a[1],c) && same(a[2],b))
+      return (a[0][0]==="<"?"max":"min")+"("+term(c)+", "+term(b)+")";
     if (Array.isArray(b) && Array.isArray(c) && compare[b[0]] && b[0]===c[0] && same(b[1],c[1]))
       return term(b[1])+" "+(negated?inverse:compare)[b[0]]+" ("+show(b[2])+" if "+show(a)+", else "+show(c[2])+")";
     return not+"("+show(b)+" if "+show(a)+", else "+show(c)+")";

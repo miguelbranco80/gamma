@@ -621,3 +621,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 549. [What can see the entry marker?](2026-12-17-entering-open-again.md) a display proof covers idle reentry while the release stays in review.
 550. [Could any caller get through this branch?](2026-12-17-impossible-caller-request.md) a real rejection and a separate contradiction can stop CI without an owner file.
 551. [The first choice can end the whole program](2026-12-17-first-choice.md) startup conditions, ordered requests and replayed SQLite creations on 48 programs.
+552. [Knowing the branch left the amount unexplained](2026-12-17-calculated-fields.md) the same arithmetic can explain which branch ran and which value the program saved.

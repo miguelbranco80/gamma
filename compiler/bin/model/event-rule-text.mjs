@@ -1,4 +1,4 @@
-import {labeledCases} from "./decision-formula-text.mjs";
+import {labeledCases,show} from "./decision-formula-text.mjs";
 import {checkedRefusals} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 
@@ -8,6 +8,7 @@ export function duration(ms) {
   return ms && ms%1000===0 ? ms/1000+"s" : ms+"ms";
 }
 export function valueText(v,type) {
+  if (v.formula) return show(v.formula);
   if (v.word) return v.word[2].map(x=>typeof x==="string"?label(x):x[1]).join(" + ");
   if (v.flag) {
     const branch=x=>x.flag ? "("+valueText(x,type)+")" : valueText(x,type);

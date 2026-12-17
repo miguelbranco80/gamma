@@ -185,6 +185,14 @@ test("the scheduler can cross the largest representable cutoff with an optional 
       assert.equal(requests.length+emits.length+timers.length,0);
       assert.equal(state.value,"window_out_of_range");
     } else {
+      const saved=c.values.find(v=>v.field==="saved.safe_until_ms").value;
+      const sent=c.requests[0].values.find(v=>v.field==="safeUntil").value;
+      assert.deepEqual(c.unknown,[]);
+      assert.deepEqual(c.requests[0].unknown,[]);
+      assert.ok(saved.formula);
+      assert.deepEqual(sent,saved);
+      assert.equal(valueAt(saved,{start:args,now}),Number.MAX_SAFE_INTEGER);
+      assert.equal(valueAt(sent,{start:args,now:now+1}),undefined);
       assert.equal(state.value.safeUntilMs,Number.MAX_SAFE_INTEGER);
       assert.equal(requests[0].safe_until_ms,Number.MAX_SAFE_INTEGER);
       assert.deepEqual(JSON.parse(requests[0].payload_json),{taskId:"one",childId:"two"});

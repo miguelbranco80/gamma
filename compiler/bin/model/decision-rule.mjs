@@ -24,8 +24,23 @@ function activate(active,test,truth) {
 }
 
 export function ruleTerm(h,rule,strings) {
+  return expressionTerm(h,["and",...rule],strings)[1];
+}
+
+// A computed output needs extra checks. Collect any missing payload or
+// unsafe intermediate on the paths where the expression would use it.
+// A condition still requires a syntactically guarded optional read.
+export function expressionTerm(h,expression,strings,errors) {
   let left=192;
-  function emit(expr,active) {
+  function emit(expr,active,path) {
+    function ensure(test) {
+      const bad="(not "+test+")";
+      errors.push(path.length ? "(and "+path.join(" ")+" "+bad+")" : bad);
+    }
+    function number(term) {
+      if (errors) ensure("(<= (- 9007199254740991) "+term+" 9007199254740991)");
+      return ["number",term];
+    }
     valid(--left>=0);
     if (typeof expr==="boolean") return ["boolean",String(expr)];
     if (typeof expr==="string") {
@@ -45,22 +60,29 @@ export function ruleTerm(h,rule,strings) {
       const [key,type]=args;
       valid(args.length===2 && typeof key==="string" && fieldType(h,key)===type && /^x\d+$/.test(h.vars[key]));
       const owner=key.split(".#Some");
-      valid(owner.length===1 || active.has(owner[0]+".#isSome"));
+      if (owner.length>1) {
+        const marker=owner[0]+".#isSome";
+        valid(h.slots[marker]==="Bool" && /^x\d+$/.test(h.vars[marker]));
+        if (errors) ensure(h.vars[marker]);
+        else valid(active.has(marker));
+      }
       return [type,h.vars[key]];
     }
     if (op==="and" || op==="or") {
       const scope=new Set(active);
       valid(args.length);
-      const terms=args.map(x=>{
-        const [type,term]=emit(x,scope);
+      const terms=[], prior=[...path];
+      for (const x of args) {
+        const [type,term]=emit(x,scope,prior);
         valid(type==="boolean");
         activate(scope,x,op==="and");
-        return term;
-      });
+        terms.push(term);
+        if (errors) prior.push(op==="and" ? term : "(not "+term+")");
+      }
       return ["boolean","("+op+" "+terms.join(" ")+")"];
     }
     const [a,b,c]=args;
-    const [ta,x]=emit(a,active);
+    const [ta,x]=emit(a,active,path);
     if (op==="not") {
       valid(args.length===1 && ta==="boolean");
       return ["boolean","(not "+x+")"];
@@ -70,30 +92,35 @@ export function ruleTerm(h,rule,strings) {
       const arm=(expr,truth)=>{
         const scope=new Set(active);
         activate(scope,a,truth);
-        return emit(expr,scope);
+        return emit(expr,scope,errors ? [...path,truth ? x : "(not "+x+")"] : path);
       };
       const [ty,y]=arm(b,true),[tz,z]=arm(c,false);
       valid(ty===tz && ty!=="string");
       return [ty,"(ite "+x+" "+y+" "+z+")"];
     }
-    const [tb,y]=emit(b,active);
+    const [tb,y]=emit(b,active,path);
     valid(args.length===2 && ta===tb);
     if (op==="/") {
       valid(ta==="number" && Number.isSafeInteger(b) && b>0);
       // Bind the numerator once. Inlining it three times would make
       // the query grow exponentially for nested divisions.
-      return ["number","(let ((n "+x+")) (ite (< n 0) (- (div (- n) "+y+")) (div n "+y+")))"];
+      return number("(let ((n "+x+")) (ite (< n 0) (- (div (- n) "+y+")) (div n "+y+")))");
     }
     valid(op==="=" || op==="distinct" || ta==="number" && [...arithmetic,...comparisons].includes(op));
-    return [arithmetic.includes(op) ? "number" : "boolean","("+op+" "+x+" "+y+")"];
+    const term="("+op+" "+x+" "+y+")";
+    return arithmetic.includes(op) ? number(term) : ["boolean",term];
   }
-  return emit(["and",...rule],new Set())[1];
+  return emit(expression,new Set(),[]);
 }
 
 // Evaluate the actual values independently, including lazy conditions.
 // A missing active input or unsafe intermediate never selects a branch,
 // even under negation. A rule says nothing about commits on such inputs.
 export function matchesRule(rule,vars) {
+  return evaluate(["and",...rule],vars)===true;
+}
+
+export function evaluate(expression,vars) {
   const missing=Symbol();
   const integer=x=>{
     if (!Number.isSafeInteger(Number(x))) throw missing;
@@ -121,6 +148,8 @@ export function matchesRule(rule,vars) {
       return {"=":x===y,distinct:x!==y,"<":x<y,">":x>y,"<=":x<=y,">=":x>=y}[op];
     throw missing;
   }
-  try { return rule.every(run); }
-  catch (e) { if (e!==missing) throw e; return false; }
+  try {
+    const result=run(expression);
+    return typeof result==="bigint" ? Number(result) : result;
+  } catch (e) { if (e!==missing) throw e; }
 }

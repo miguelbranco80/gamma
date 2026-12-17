@@ -8,6 +8,7 @@ import {fixture,gamma} from "./choice-cases.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkedRules,eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {eventJobs,eventRule,proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {valueAt} from "../../compiler/bin/model/event-values.mjs";
 import {optionsMatch} from "../../compiler/bin/model/event-options.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {compile,hash} from "../../compiler/bin/model/load.mjs";
@@ -83,6 +84,12 @@ function cell(c,vars) {
   const cases=c.cells.filter(x=>!x.condition || matchesCondition(x.condition,vars));
   assert.equal(cases.length,1);
   return cases[0];
+}
+
+function calculated(cell,field,vars) {
+  const {value}=cell.values.find(v=>v.field===field);
+  assert.ok(value.formula,field);
+  return valueAt(value,vars);
 }
 
 const none={tag:"None"}, some=value=>({tag:"Some",value});
@@ -271,6 +278,7 @@ test("Stock separates a missing quantity from zero at both the stock and time li
             {tag:"Waiting",value:90100} : available.value<needed ? {tag:"Short"} : {tag:"Ready",value:needed};
           runner.dispatch(id,{kind:"Stock",payload:input});
           assert.equal(c.to,expected.tag);
+          if (expected.tag==="Ready") assert.equal(calculated(c,"saved",{start}),needed);
           assert.deepEqual(runner.getState(id).state,expected);
         }
       for (const available of [undefined,{tag:"Some"}]) {
@@ -321,6 +329,10 @@ test("Offer keeps or replaces a cut, and Take reads its track only if present",a
         }
         const cue={station:"east",slot:"A",track:best.value.track,seconds:Math.min(25,best.value.seconds),
           fade:best.value.seconds>25};
+        for (const prefix of ["saved.","sent.cue."]) for (const name of ["fade","seconds"]) {
+          assert.equal(calculated(next,prefix+name,{saved:best,start}),cue[name]);
+          assert.equal(calculated(next,prefix+name,{saved:none,start}),undefined);
+        }
         assert.equal(request.kind,next.queue.operation);
         assert.equal(request.safe_until_ms,5000);
         assert.equal(request.timeout_ms,3000);

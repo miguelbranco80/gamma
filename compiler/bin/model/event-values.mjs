@@ -1,6 +1,7 @@
 // Suggest readable scalar assignments from the names and terms of one
 // handler. They are candidates only. The event proof rebuilds each term
 // independently and checks all exits. An unknown assignment stays unknown.
+import { evaluate } from "./decision-rule.mjs";
 import { numeric } from "./induction-logic.mjs";
 import { observed } from "./invariant-samples.mjs";
 import { requireThat, same } from "./load.mjs";
@@ -86,6 +87,7 @@ export function valueTerm(x,t,h,strings) {
 }
 
 export function valueAt(x,vars) {
+  if (x.formula) return evaluate(x.formula,vars);
   if (x.word) {
     const parts=x.word[2].map(v=>typeof v==="string"?v:observed(vars,v[1]));
     return parts.every(v=>typeof v==="string") ? parts.join("") : undefined;

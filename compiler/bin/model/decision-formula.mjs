@@ -39,7 +39,7 @@ function quotient(test,yes,no,body) {
       same(test,["=",["<",a,"0"],["<",b,"0"]]) && same(no,["-",yes])) return [a,b];
 }
 
-export function decisionFormulas(plan,h,check) {
+export function formulaReader(plan,h) {
   const names=new Map(Object.entries(h.vars).map(([key,x])=>[x,key]));
   const defs=new Map(), parsed=new Map();
   for (const line of plan.smt.split("\n")) {
@@ -86,11 +86,17 @@ export function decisionFormulas(plan,h,check) {
     }
     return [op,...parts];
   }
+  return {term:raw=>read(parse(raw)),path:when=>{
+    const term=parse(when);
+    return (term[0]==="and" ? term.slice(1) : [term]).map(t=>read(t));
+  }};
+}
+
+export function decisionFormulas(plan,h,check) {
+  const reader=formulaReader(plan,h);
   const live=check(h.routes.map(r=>r.when));
   return h.routes.flatMap(({to,when},i)=>{
     if (!live[i]) return [];
-    const term=parse(when);
-    const rule=(term[0]==="and" ? term.slice(1) : [term]).map(t=>read(t));
-    return [{to,condition:{rule}}];
+    return [{to,condition:{rule:reader.path(when)}}];
   });
 }
