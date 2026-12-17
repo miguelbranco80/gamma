@@ -20,6 +20,7 @@ import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadShort } from "./after-read-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyShort } from "./empty-slots.mjs";
+import { shortDispatchWindows } from "./issue-text.mjs";
 import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
@@ -235,7 +236,7 @@ function highlightedOrder(e) {
   return orders.find(x=>x.kind==="reply-reply") ?? orders[0];
 }
 
-function ordering(e,add) {
+function ordering(e,add,remaining) {
   const order = highlightedOrder(e);
   if (!order) return;
   const names = order.before.map(x=>x.event.kind);
@@ -243,12 +244,13 @@ function ordering(e,add) {
   const what = difference(order.change);
   const who = names.join(" / ");
   if (head.length+who.length+what.length>112) {
+    if (remaining()<2) return;
     add(head+"Swap "+who+".");
     add(what);
   } else add(head+"Reversing "+who+" · "+what);
 }
 
-function notable(e,r,add) {
+function notable(e,r,add,remaining) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
@@ -274,6 +276,7 @@ function notable(e,r,add) {
     add("After a lost reply, "+l.write+" used "+x.from+" "+value(x.example.sent)+". "+l.read+" used "+x.to+" "+value(x.example.asked)+".");
   }
   for (const line of ticketLookupLines(e.ticketLookups)) add(line);
+  for (const line of shortDispatchWindows(e.currentCutoffs)) add(line);
   const w = e.releaseWitnesses?.witnesses?.[0];
   if (w) add(w.reply+" sent "+value(w.issued)+". At the close on line "+w.closeLine+" the value was "+value(w.closed)+".");
   const late = e.ownership?.status === "sampled" && e.ownership.sites.find(s => s.sample?.introduced);
@@ -316,7 +319,7 @@ function notable(e,r,add) {
   lossFields(e,add);
   unused(e,add);
   timerChange(e,add);
-  ordering(e,add);
+  ordering(e,add,remaining);
   cutoff(e,add);
   const cycle = e.recurrence;
   if (cycle?.timed && cycle.status==="replayed") {
@@ -498,7 +501,7 @@ export function brief(r,out) {
   issues(r,e,add,()=>limit-lines.length);
   if (pair) comparison(r,e,add);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
-    if (!pair) notable(e,r,add);
+    if (!pair) notable(e,r,add,()=>limit-lines.length);
     recovery(e,r,add);
     if (!pair) facts(e,r,add);
   }

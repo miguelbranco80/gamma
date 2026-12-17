@@ -288,6 +288,8 @@ When ordinary comparison sees no difference and the decision proof is inconclusi
 
 **One file with an outbound write.** [Compare two test recipients](../04-bench/automatic/README.md#can-a-caller-finish-while-a-write-is-unresolved). One keeps no record, the other keeps one. Under `evidence.writeOutcomes` look for a caller that can finish with the same answer either way. A distinct trial compares an ordinary reply with the loss of a reply to a recorded write. Real providers can impose further constraints.
 
+[The first dispatch window](../04-bench/automatic/README.md#when-does-the-dispatch-window-start) can be inferred without supplying a duration. `evidence.currentCutoffs.windows` checks whether each later `safe_until` still equals the clock at the first queueing decision plus that duration, including across lanes.
+
 **One file with `safe_until`.** Check [the clock at each issue](../04-bench/automatic/README.md#is-the-request-already-expired) in `evidence.currentCutoffs`. A send can set its cutoff later than the stored deadline or queue at expiry. These facts describe the program. They don't establish which date should govern a handoff.
 
 When a missing write reply directly causes a read, [`lossLookups`](bin/model/lost-replies.mjs) compares the fields used to write and to look up the result. `arg.order` and `arg.person` show different sources. They could still have the same value. With `--recover`, a single outstanding write and the next read can supply an actual pair of values. Only the recipient can say which fields it uses to identify an order.

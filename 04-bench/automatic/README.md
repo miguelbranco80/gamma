@@ -241,6 +241,14 @@ Sometimes the first public difference takes another event. Run `node --test 04-b
 
 For equal unfinished observations with different stored data, the sampler tries up to 16 follow-ups per program. It requires matching claimed requests and timer identities. It compares each fresh run with its original pair before applying the new input. The report keeps the immediate observation alongside the later change. In the stripped corpus 63 of the 68 comparisons differed immediately. The other five supplied no additional witness here.
 
+### When does the dispatch window start?
+
+In the [payout experiment](dispatch-windows.test.mjs), the machine starts at 11 ms. Approval arrives at 20 ms but the checks only finish at 700 ms. Gamma handles the deferred approval and first queues payment at 700 ms. The adapter runs at 900 ms. The cutoff on every attempt is **700 ms plus six days**. Change the literal to eight days and both the proof and the execution change.
+
+[Infer the window](../../compiler/bin/model/dispatch-windows.mjs) from a confirmed first issue, grouping all lanes of one operation. Track whether any request has already been queued. On the first issue check every active send against the decision clock plus the proposed delay. After that point, prove preservation of the saved copies through every possible handler and compare all later deadlines with the first. A fresh read of the clock on retry can lose the proof. The offset is inferred for successful decisions from fresh starts. A queued request may already have expired by the time the adapter could run.
+
+Run `node --test 04-bench/automatic/dispatch-windows.test.mjs`. Find the inferred delay, potential first and later sites, proof hash and sample in `evidence.currentCutoffs.windows`. With `--out DIR` run `z3 DIR/current/dispatch-window-0.smt2`. A proved row gives `sat` for a possible first issue and `unsat` for any violation of the induction. A one-millisecond shift, another lane and a mutable delay are separate controls. Use `--fixed-window` on `verify` to require a particular duration. An actual recipient's retention period needs its own evidence.
+
 ### Is the request already expired?
 
 A printer accepts a job before a saved closing time. With `safe_until: end` the worker cannot start it at closing time. With `safe_until: now + 2s` a job queued one millisecond after opening can still start at closing time. Changing `now >= end` to `now > end` in the rejection branch can queue a job with no time left. The [tests](issue-cutoffs.test.mjs) check these cases with a real SQLite runner and a test adapter.

@@ -100,6 +100,8 @@ test("a local guard of five can coexist with six identical SQLite handoffs",asyn
   const base = stripped("04-bench/exp2-payout/payout.gamma");
   for (const reset of [false,true]) {
     const {file,dir,e,text} = review(t,reset ? base.replace("p.attempts + 1","1") : base,true);
+    assert.match(text,/Bank.bank_payout.*6d.*Approve/);
+    assert.doesNotMatch(text,/Swap [^\n]+\n  Examples use/);
     const {rows,induction,gaps} = e.afterRead.retryCounts;
     assert.deepEqual(gaps,[]);
     assert.equal(rows.length,1);

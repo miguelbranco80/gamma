@@ -2,6 +2,24 @@ const subject = r => r.operation + (r.event ? " on " + r.event + " in " + r.stat
 const label = k => k === "safe_until" ? "its cutoff" : k === "saved" ? "the saved instant" : k;
 const exact = f => f.status === "proved" && f.possible.length === 1 ? f.possible[0] : undefined;
 
+export function shortDispatchWindows(report) {
+  const windows = report?.windows;
+  if (report?.status!=="analyzed" || !windows?.digest || windows.digest!==report.program?.digest) return [];
+  for (const row of windows.rows) {
+    if (row.status!=="proved" || !row.laterSites.length || !row.proof?.digest ||
+        row.proof.expected?.join(" ")!=="sat unsat" || !Number.isSafeInteger(row.offsetMs) ||
+        row.offsetMs<=0 || row.example?.safeUntilMs-row.example?.atMs!==row.offsetMs) continue;
+    const events = new Set(row.firstSites.map(s=>s.event ?? "init"));
+    const origin = events.size===1 ? " ("+[...events][0]+")" : "";
+    const [scale,unit] = [[86400000,"d"],[3600000,"h"],[60000,"min"],[1000,"s"],[1,"ms"]]
+      .find(([scale])=>row.offsetMs%scale===0);
+    const line = row.operation+" · All sends share a cutoff per fresh start, "+row.offsetMs/scale+unit+
+      " after the first queueing decision";
+    if (line.length<126) return [line+(line.length+origin.length<126 ? origin : "")+"."];
+  }
+  return [];
+}
+
 function phrase(f,zone,example) {
   const distance = example && BigInt(example.leftMs)-BigInt(example.rightMs);
   const delta = distance ? (distance < 0n ? -distance : distance) + " ms " : "";
@@ -27,6 +45,7 @@ export function printIssueCutoffs(report) {
     return;
   }
   console.log("  Dispatch cutoffs at queue time · handoff can be later");
+  for (const line of shortDispatchWindows(report)) console.log("    Proved · "+line);
   const risk = r => r.relations.some(f => f.left === "now" ? f.examples.after || f.examples.at : f.examples.after);
   const rows = report.sends.toSorted((a,b) => Number(risk(b))-Number(risk(a)));
   for (const row of rows.slice(0,4)) {
