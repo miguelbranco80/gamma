@@ -566,3 +566,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 494. [Does the worker reproduce the lost match?](2026-12-17-lost-match-on-disk.md) require the same handle to lose its guarantee on a timed SQLite run.
 495. [What can a dispatcher recover from the report?](2026-12-17-indistinguishable-at-the-yard.md) freeze a new intake exercise before review and measure what two readers missed.
 496. [Can two writes share a handler and still get a model?](2026-12-17-ordered-writes-in-automatic.md) keep each queue position in automatic verification and check whether fair runs must end.
+497. [Why does service of the oldest cover every attempt?](2026-12-17-service-of-the-oldest.md) prove the queue rule without a retry bound and check both mistaken alternatives.

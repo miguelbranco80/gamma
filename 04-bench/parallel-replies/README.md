@@ -38,7 +38,9 @@ cargo test --manifest-path compiler/Cargo.toml ordered_mutants -- --ignored
 | [Terminating example](ordered-automatic.test.mjs) | 10 | 12 | 2 | At most three | Yes |
 
 Here service means the oldest pending attempt eventually gets a reply or
-is cancelled by entry. It can be a timeout. Every attempt can leave the
+is cancelled by entry. It can be a timeout. [Lean checks the equivalence](lean/README.md)
+between this assumption and eventual retirement of every attempt,
+including arbitrarily many fresh retries. Every attempt can leave the
 queue and the whole job can still run forever. To see the difference,
 inspect `automatic.orderedWrites`, `automatic.fairActiveLoop` and the
 request counts. `ANALYZED` means the automatic checks ran. It does not

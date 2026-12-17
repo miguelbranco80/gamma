@@ -547,6 +547,7 @@ const checks = {
     gate("View preservation under a state split", process.execPath, "--test",
       "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs");
     gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
+    gate("Lean proof of ordered attempt retirement", process.execPath, "04-bench/parallel-replies/lean/audit.mjs");
     gate("Ordered automatic writes and service assumptions", process.execPath, "--test",
       "04-bench/parallel-replies/ordered-automatic.test.mjs", "04-bench/parallel-replies/ordered-fairness.test.mjs");
     gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/parallel-replies/batch-control.test.mjs", "04-bench/parallel-replies/origins.test.mjs", "04-bench/parallel-replies/batch-origins.test.mjs", "04-bench/parallel-replies/batch-attempts.test.mjs", "04-bench/parallel-replies/batch-idle.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
