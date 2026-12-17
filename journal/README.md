@@ -651,3 +651,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 579. [What did the table count leave out?](2026-12-17-more-questions-than-tables.md) count declared replies and public fields before asking the proof search.
 580. [The label was right. Why did we retint?](2026-12-17-right-label-wrong-reading.md) follow a reply through a state assignment to the displayed value.
 581. [Did we count that field twice?](2026-12-17-one-question-one-answer.md) the first combined audit finds 55 unanswered questions in seven programs.
+582. [What’s inside Ready?](2026-12-17-the-whole-recipe.md) check the selected result and every field it carries.

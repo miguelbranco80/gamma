@@ -953,6 +953,28 @@ On the original set, decision tables accounted for 216 questions, assignments fo
 
 The sprint desk adds twelve questions. Four concern status. Two concern the values shown after `Saved`, where even a mismatch must show zero. The other six are the zeros shown on refusal, timeout and a lost acknowledgment. An edit that always displays attempt one can also have full coverage. Compare the answers with the owner's rules or with a previous version.
 
+### Did the photo result keep the whole recipe?
+
+[The photo program](../auto-holdout/pocket/pocket-copy.gamma) returns a named variant. The answer `Ready` contains a file and a four-field recipe. With the same build and tools as the reply audit, run
+
+```sh
+node --test 04-bench/automatic/reply-variants.test.mjs
+dir=$(mktemp -d)
+compiler/bin/gamma review 04-bench/auto-holdout/pocket/pocket-copy.gamma --out "$dir/photo"
+z3 "$dir/photo/current/reply-variant-3.smt2"
+```
+
+```text
+Rendering · Album.save::Saved → Finished · v1 = Ready(file = input, recipe = saved).
+LookingUp · Album.find::Found → Finished · v1 = Ready(file = input, recipe = saved).
+```
+
+[The proof](../../compiler/bin/model/reply-variant-proof.mjs) checks every possible constructor and every active leaf. It compares projected results with the actual assignment to the saved sum or the explicit constructor in the checked view. The wire type supplies a separate list of all the required fields. Dropping a number from both projections must fail.
+
+[The replay](../../compiler/bin/model/reply-variant-run.mjs) varies the file and an earlier image dimension independently. [The tests](reply-variants.test.mjs) compute rotation, size and format from the initial photo and image inputs. All eleven replies have a proof and an example. The 15 SQLite histories include four one-field controls and a real reopen after the write loses its acknowledgment. A second program returns two different constructors in the same state. An unsupported nested payload keeps the entire affected reply open.
+
+These eleven answers bring the first 49 programs to 410 of 454, in 110 complete groups. `evidence.replyVariants` describes the result on the matching commit and a successful read. It does not say that the recipe was computed correctly before the write.
+
 ### What does the screen say after each reply?
 
 In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run

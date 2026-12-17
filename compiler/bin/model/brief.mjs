@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { launchIntervalLines } from "./launch-intervals.mjs";
+import { variantSummary } from "./reply-variants.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
@@ -695,7 +696,8 @@ export function brief(r,out) {
       options.forEach(add);
       start.forEach(add);
     }
-    if (canShow) savedLines=assignmentSummary(e.replyAssignments,digest,true).filter(s=>short(s)===s);
+    if (canShow) savedLines=[...assignmentSummary(e.replyAssignments,digest,true),
+      ...variantSummary(e.replyVariants,digest,true)].filter(s=>short(s)===s);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);

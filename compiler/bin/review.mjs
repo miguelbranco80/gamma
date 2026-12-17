@@ -36,6 +36,7 @@ import { timerPaths } from "./model/timer-paths.mjs";
 import { timerRenewal } from "./model/timer-renewal.mjs";
 import { timerBoundaries } from "./model/timer-boundaries.mjs";
 import { replyCoverage } from "./model/reply-coverage.mjs";
+import { replyVariants } from "./model/reply-variants.mjs";
 import { replyAssignments } from "./model/reply-assignments.mjs";
 import { replyTables } from "./model/reply-table-run.mjs";
 import { replyRegions } from "./model/reply-regions.mjs";
@@ -202,6 +203,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (tables) report.evidence.replyTables = tables;
       const saved = await replyAssignments(compiler,file,facts.digest,result.projection,tables,out && dir);
       if (saved) report.evidence.replyAssignments = saved;
+      const variants = await replyVariants(compiler,file,facts.digest,result.projection,out && dir);
+      if (variants) report.evidence.replyVariants = variants;
       const coverage = await replyCoverage(compiler,file,facts.digest,report.evidence);
       if (coverage) report.evidence.replyCoverage = coverage;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
@@ -433,6 +436,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.replyVariants?.status==="disagreement") {
+    report.error = e.replyVariants.error;
     return "failed";
   }
   if (e.replyCoverage?.status==="disagreement") {
