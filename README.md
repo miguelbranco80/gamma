@@ -166,6 +166,7 @@ TLC, the TLA+ model checker, found a path back to `Paying` with a second payment
 ## What we broke
 
 - **Same model, different behavior.** In the [larger payout experiment](04-bench/safety-attribution.md), the mock bank paid 100 after compliance checked 1. All 20 tests at the time passed. The TLA+ models were byte-for-byte identical. We'd modeled whether the check passed and left out what it checked. [We now check the amount at every compliance request](04-bench/verification-results.md).
+- **Same review, different rules.** In the [radio experiment](04-bench/aircheck/README.md#first-reading-at-830de3c), six mistakes and five matching edits printed exactly the same short report. Comparing each program with the previous release caught all eleven mistakes in the trial.
 - **Same behavior, different model.** In a [five-release trial with coding agents](04-bench/agent-maintenance.md), all three agents working in Gamma extracted a helper function. The running code still handled a failed check correctly. Our exporter lost the rejection path and TLC reported a possible hang.
 
 Gamma [checks the transitions TLC explored](scripts/README.md) and [tests actual executions against those paths](04-bench/automatic/README.md#can-the-model-follow-the-real-program). Every passing `--policy` run also checks [whether observing more changed the choices available to the program](compiler/README.md#keeping-a-public-policy-outside-the-implementation). CI repeats that comparison [independently on five programs](scripts/README.md#does-adding-a-policy-change-the-program).

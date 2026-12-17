@@ -613,3 +613,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 541. [What if the final score earns an oral slot?](2026-12-17-which-case-wins.md) check ordered alternatives over sums, optional data and conditional expressions.
 542. [Did we send the offer we kept?](2026-12-17-keep-and-send-one-offer.md) check both records against one present offer across every field.
 543. [Where did the hidden counter go?](2026-12-17-a-list-of-missing-values.md) name fields omitted by the solver even when all branches replay.
+544. [Six mistakes look just like five matching edits](2026-12-17-radio-review-collisions.md) the next blind test reaches a hard limit on what a short report can tell a reader.

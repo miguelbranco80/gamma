@@ -1,0 +1,102 @@
+# Gull FM excerpt desk
+
+[The station brief](BRIEF.md) describes this fictional radio service. The
+[Gamma machine](desk.gamma) handles sign-off, withdrawal, cue conflicts and
+recovery. No network services or proof tools are involved.
+
+From a Gamma checkout with the workspace installed, Node 24 and Rust available,
+run the following commands.
+
+```sh
+npm run build:compiler
+export PATH="$PWD/compiler/bin:$PATH"
+cd 04-bench/aircheck
+out=$(mktemp -d)
+gamma check desk.gamma
+gamma build desk.gamma "$out/generated.ts" --local
+node run.mjs "$out/generated.ts"
+rm "$out/generated.ts"
+rmdir "$out"
+```
+
+Expect `18 histories passed`. [The examples](histories.mjs) specify each
+public answer, command and resulting playout row independently of the machine.
+[The driver](run.mjs) runs the generated client with one SQLite file for Gamma
+and another for playout. Each history starts from fresh files.
+
+A step drives one worker sweep. A restart closes and reopens both databases.
+The crash case exits a child process in the write adapter after insertion
+and before returning a reply. Other steps simulate transport loss, including
+a write that reaches playout after a read has already found the cue absent.
+
+Reissuing the order is safe here because playout enforces a unique, immutable
+row per cue. The examples assume a single recovery owner and trusted staff
+identities. They give concrete executions and leave arbitrary sequences,
+permanent outages and simultaneous workers unchecked.
+
+## First reading at 830de3c
+
+A different agent wrote the brief first, used the public docs to build the machine and
+froze the [edits](edits.json), inputs and expected answers before seeing the review
+output. We ran the reviewer on anonymous files without an owner policy or a copy
+of the brief. Two new AI readers each saw only the brief and the 18 individual
+short reports in the same order. Their judgments and all three sets of reports
+were saved before opening the key. This measures two readings of one application.
+It gives no estimate of human review time.
+
+| Observation | 11 edits that changed a history | 7 edits that matched every history |
+| --- | --- | --- |
+| One file | 11 analyzed | 7 analyzed |
+| One file with recovery | 11 analyzed | 7 analyzed |
+| Each reader | 4 violations, 7 unknown | 7 unknown |
+| Against the original | 11 changed | 4 preserved, 2 review, 1 unverified |
+
+The readers spotted a conflict shown as pending, a partial comparison with the
+stored cut, a changed length on retry and a read by reel instead of cue.
+They couldn't see who could sign or withdraw, or tell whether the length
+included the station ID.
+
+**Six mistakes and five matching edits printed exactly the same report.** A reader
+making the same decision for identical text could flag at most five of eleven
+mistakes without also flagging a matching edit. Enabling recovery left the same
+collision. Even distinguishing all the programs would still leave the station
+to say whether a live cut needs two DJs.
+
+A matching history means the screens, calls and playout rows agreed at all 82
+steps across the 18 histories. It leaves other inputs and internal differences
+open. For example, `d2cc497d18b5` reenters `Open` on a producer's signature.
+It changes the decision's `entered` flag even though our observations agree.
+A comparison can reasonably ask for review.
+
+## Reproduce
+
+From this directory after building the compiler, run
+
+```sh
+node --disable-warning=ExperimentalWarning replay.mjs
+node --disable-warning=ExperimentalWarning host-controls.mjs
+python3 -B score.py
+```
+
+[Replay](replay.mjs) reconstructs each anonymous program from the [source hashes](index.json) and edits. It compares every step to the station examples,
+checks [which histories differed](traces.json) and checks the original digest
+of all 342 traces. Expect 33 differing histories. [Two host controls](host-controls.mjs)
+replace a conflicting row and change the lookup key. Both must break an example.
+
+[Scoring](score.py) expands the [archived reports](830de3c.json), checks their
+original hashes, exit codes and ballots, and groups byte-identical output.
+To collect a new set with the current compiler, use [the capture script](observe.py).
+
+```sh
+dir=$(mktemp -d)
+for mode in brief pair recover
+do
+  python3 -B observe.py "$mode" "$dir/$mode"
+done
+python3 -B score.py "$dir/brief" "$dir/pair" "$dir/recover"
+```
+
+Give fresh readers only `$dir/brief/packet`. Ask them to report `violates`,
+`meets` or `unknown` for each file and explain the evidence. Keep old votes
+attached to the original reports. Once we've used the results to improve the
+tool, another reading on this desk tests those improvements on a known case.

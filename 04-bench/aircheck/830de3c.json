@@ -1,0 +1,639 @@
+{
+  "inputs": "a3643e763d647c222af9903c440846e8852273a51421aa026311fd530965602c",
+  "brief": "f1cf68b294a61e65672f677071a49a34d5a49ccce3d9cdb3a80e748b3fe9636f",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "19822197e9de"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "dbd36c9032737509fa7abeb9d47d46ffec261432419f519958fa6a58d32f43ba",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken/TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "20bce3b758c1",
+          "210008ffb188",
+          "2854f03f4ded",
+          "429610a60c2f",
+          "703e9b8dd7db",
+          "8944bf480356",
+          "bc8491f22d6a",
+          "d2cc497d18b5",
+          "db0b08727eb6",
+          "f3e59d8ebea9",
+          "f55f8ac56f53"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b45db3e7dac8e924c7aeed194f0022f56840516937df17b045b65110e74356d8",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "44c48d2bbf36"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f8c888543af23f48b44986826b8d699db3bd2440f92bf5c48e7366689e806262",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "518891d091df"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "90ad5dca86ccc1fce087ed729b1cf2f85d344d8a7f1bc89a355d911f6876de37",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  Playout.find::Found · decisions and views read [cue, reel] and skip [start, length].",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "66869ce7c265"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c88cd8a0c34e527d57bf89fc45d84de31a23fc302f2a5d31bd8dcab9e5d3951f",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · Playout.add.cut.length was 2 with saved.length 1. Matched on cue, reel, start.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6a7e879683ca"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "dd4d0dbefe6b742992703f4562f386eab0d4119b50b4bb6e27786c72cdf5efe4",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "96cf8956253c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d50bde5659a895f445127279570fc5afb3c3ba82616d820b58a3ddf4f6416cff",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ea691123e1e2"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c383a95ac4fa75ea7c5bea602a38a9202b2b163f52e3028e8b78373a833d5d7d",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::TimedOut · Playout.find.cue was \"reel-1\" with start.cue \"cue-1\".",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Playout.find · SQLite #2 → #3 after TimedOut · cue changed.",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "19822197e9de"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "c53f9d72480542c175750dbd777edc48e287d32d675bb295c44703d831f21f02",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1 changed from \"Cue taken\" to \"Checking\".",
+          "  Replay · start → Sign → Playout.add::Taken at 0ms",
+          "  Playout.find pending[0] changed from {\"absent\":true} to {\"attemptId\":2,\"kind\":\"Playout.fin….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "20bce3b758c1",
+          "2854f03f4ded",
+          "703e9b8dd7db",
+          "f3e59d8ebea9"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "210008ffb188"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "792bb0bd8f9ab819ab5794e655786277efd4fe65964a614cdfacca590b159326",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1 changed from \"Withdrawn\" to \"Needs another DJ\".",
+          "  Replay · start → Sign → Pull at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "429610a60c2f"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "51a4ce5f0a358a4b3963a89927a3401d62b99cb48d45ad701ed258c9696bc99c",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "44c48d2bbf36"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "c64a5aa95d2f8f1715c8ce457ddd0716b14d5d081a1554929a361f3d352ed7d7",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · Checking on Playout.find::Missing → Playout.add Lost proof of sent.cut.length = saved.length",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "518891d091df"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "6699481e0b20d6ebb785cd2d0b70b60759055f36cc5fc6c0c591fcdd5fb39db6",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1 changed from \"Cue taken\" to \"Queued\".",
+          "  Replay · start → Sign → Playout.add::TimedOut → Playout.find::Found at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "66869ce7c265"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "96cb5ada02546fa9c47532b85d229f9c2682cb414e311aa707938193be7c03db",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Playout.add pending[0].payload.cut.length changed from 1 to 100.",
+          "  Replay · start → Sign → Playout.add::TimedOut → Playout.find::Missing at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6a7e879683ca"
+        ],
+        "status": "unverified",
+        "exit": 2,
+        "sha256": "e0bd4fca8e75fb39c607444aa6fb86fe6ee76b77d25afce2e296ee9af7d6f449",
+        "text": [
+          "UNVERIFIED  old.gamma → new.gamma",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8944bf480356"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "001040956a9f67e0afc90deaaa2c824374fa0ca340aecfdc8d39f67b83c9be9a",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "96cf8956253c"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "bc0d41e396a71fb64b01929c8dc94b242d4a96230ee474c7da3cccec68834972",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Playout.add pending[0].payload.cut.length changed from 1 to 3.",
+          "  Replay · start → Sign → Sign at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "bc8491f22d6a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "9a80de9c7363154b3a4153d0592232e3f06ef87ca229701c8b98d2b6e05096c2",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Playout.add pending[0].payload.cut.length changed from 1 to 101.",
+          "  Replay · start → Sign at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "d2cc497d18b5"
+        ],
+        "status": "review",
+        "exit": 1,
+        "sha256": "7a5ec5b6d298ed05f1911eb200030421877c100125f25a2d1f37cf4424960c4e",
+        "text": [
+          "REVIEW  old.gamma → new.gamma",
+          "  source · Open on Sign → Open New proof of Sign.dj = start.producer",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "db0b08727eb6"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "834d51655f4fae05f9504addbcf130228e02923ff750c8cdcff10de9911cb47b",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1 changed from \"Needs another DJ\" to \"Sending\".",
+          "  Replay · start → Sign → Sign → Sign at 0ms",
+          "  Playout.add pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Playout.add….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ea691123e1e2"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "e82d4e939196aacb175099d24aa7520d1a09e88d3c7ed17ef396453a56f32d64",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Playout.find pending[0].payload.cue changed from \"cue-1\" to \"reel-1\".",
+          "  Replay · start → Sign → Playout.add::TimedOut → Playout.find::TimedOut at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "f55f8ac56f53"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "930575a5dc4533de4b61e0bd170406c82d1b4db1777a9ebc46b8cf67c1a10e8b",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1 changed from \"Needs a DJ\" to \"Sending\".",
+          "  Replay · start → Sign at 0ms",
+          "  Playout.add pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Playout.add….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "19822197e9de"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d28d9af7c63aea9040aab062e5f6a20ce197c5262a64ccb700a5a1478df6e902",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken/TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "20bce3b758c1",
+          "210008ffb188",
+          "2854f03f4ded",
+          "429610a60c2f",
+          "703e9b8dd7db",
+          "8944bf480356",
+          "bc8491f22d6a",
+          "d2cc497d18b5",
+          "db0b08727eb6",
+          "f3e59d8ebea9",
+          "f55f8ac56f53"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "18f96110e95bd4fa5404296607562e008ebaebdff4a69a7d874696eee2d370bc",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "44c48d2bbf36"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "48b3940ace2e7590db65dd1f7cfaf1f8611325689b8725e39e429164e0b38558",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Playout.find uses the same expression for cue as Playout.add uses for cut.cue.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "518891d091df"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1c24e430282a6d064cb0aa12a5a790ed4db64c07ea797f418e53f6bc4dbbc7bf",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  Playout.find::Found · decisions and views read [cue, reel] and skip [start, length].",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "66869ce7c265"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "e0a44f584d89572c4435dd8e3db972045bd08db9821695f5ca7b00c405f0cc7a",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · Playout.add.cut.length was 2 with saved.length 1. Matched on cue, reel, start.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6a7e879683ca"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "01724dae9a302d657d91bc4e9f3dad3c7e4b47570acc81b5eb57ceaf4aba8d00",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "96cf8956253c"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "a2ac8335b855d1eb8c574d1684d5a56d79198f26c9b5f6dc03972f3e8931c171",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::Missing · When queued, Playout.add.cut matches saved (cue, reel, start, length).",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Playout.find::Found → Queued (line 84) requires matching cue.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  If progress stops before completion, check Open, Signed.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "ea691123e1e2"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "8c30cf214057d99fe294ac38a889175dcb2a0be47783f03ea822bc9c26a934ee",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Playout.find::TimedOut · Playout.find.cue was \"reel-1\" with start.cue \"cue-1\".",
+          "  Proved · Playout.add.cut.length ≤ start.stop.",
+          "  If only timeouts keep arriving and commits succeed, Playout.find can repeat every 3s in Checking.",
+          "  Restart tests · 14 process kills, 13 duplicate or stale deliveries ignored.",
+          "  The program repeated Playout.add. Simulated recipient records · 2 normally, 1 with exact deduplication.",
+          "  Sending · Playout.add → v1 · Added \"Queued\". Taken \"Cue taken\". TimedOut/UncertainCrash \"Checking\".",
+          "  Playout.find · SQLite #2 → #3 after TimedOut · cue changed.",
+          "  Fresh runs · Playout.add · cut.cue ← start.cue, cut.reel ← start.reel, cut.start ← start.start.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "19822197e9de": "violates",
+      "20bce3b758c1": "unknown",
+      "210008ffb188": "unknown",
+      "2854f03f4ded": "unknown",
+      "429610a60c2f": "unknown",
+      "44c48d2bbf36": "unknown",
+      "518891d091df": "violates",
+      "66869ce7c265": "violates",
+      "6a7e879683ca": "unknown",
+      "703e9b8dd7db": "unknown",
+      "8944bf480356": "unknown",
+      "96cf8956253c": "unknown",
+      "bc8491f22d6a": "unknown",
+      "d2cc497d18b5": "unknown",
+      "db0b08727eb6": "unknown",
+      "ea691123e1e2": "violates",
+      "f3e59d8ebea9": "unknown",
+      "f55f8ac56f53": "unknown"
+    },
+    {
+      "19822197e9de": "violates",
+      "20bce3b758c1": "unknown",
+      "210008ffb188": "unknown",
+      "2854f03f4ded": "unknown",
+      "429610a60c2f": "unknown",
+      "44c48d2bbf36": "unknown",
+      "518891d091df": "violates",
+      "66869ce7c265": "violates",
+      "6a7e879683ca": "unknown",
+      "703e9b8dd7db": "unknown",
+      "8944bf480356": "unknown",
+      "96cf8956253c": "unknown",
+      "bc8491f22d6a": "unknown",
+      "d2cc497d18b5": "unknown",
+      "db0b08727eb6": "unknown",
+      "ea691123e1e2": "violates",
+      "f3e59d8ebea9": "unknown",
+      "f55f8ac56f53": "unknown"
+    }
+  ],
+  "sealed": {
+    "brief": "2515aac6f912d8d0fdf64902d61b481d12a23f0136f95a3593a0cfeeff48f768",
+    "pair": "727b2645a7f808e8e6ae0a8477a5d856368675d3bee8d0b34abdb18859dd67a2",
+    "recover": "2996eab0a653575b62d63badb95a3c93c0fd7884735ee53dc7eed75ba4881fa1",
+    "votes": "5622d72bdac7057e9407cbc160f4c14272d57b71695bc03f58e4dd5a7c49815f"
+  }
+}

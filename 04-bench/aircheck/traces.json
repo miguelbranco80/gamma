@@ -1,0 +1,118 @@
+{
+  "19822197e9de": {
+    "differingHistories": [
+      "cue already in use"
+    ],
+    "tracesSha256": "07153ab00647143d3e141ecb669cb3c7c90cdcbdba37fb2dc6d9ec98af2deb16"
+  },
+  "20bce3b758c1": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "210008ffb188": {
+    "differingHistories": [
+      "withdraw between signatures"
+    ],
+    "tracesSha256": "78f2ff1686b763c3bcddd67bdd8b9411f65c8508e4909ed62acd9a6879d70274"
+  },
+  "2854f03f4ded": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "429610a60c2f": {
+    "differingHistories": [
+      "last second",
+      "studio, exact fit",
+      "withdraw between signatures",
+      "live, two other people",
+      "same cut already there",
+      "cue already in use",
+      "lost acknowledgement and slow read",
+      "worker dies after insert",
+      "original arrives after missing read",
+      "lost conflict on start",
+      "lost conflict on length",
+      "lost conflict on reel"
+    ],
+    "tracesSha256": "035fc357012792eaf24bd83ffed6013769853640e0d7a176029c0e6c3e58ca4f"
+  },
+  "44c48d2bbf36": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "518891d091df": {
+    "differingHistories": [
+      "lost conflict on start",
+      "lost conflict on length"
+    ],
+    "tracesSha256": "ed2b4236a89ad973350e59f9477cef22a0b5ef92f1385cd359716ed2e4db6336"
+  },
+  "66869ce7c265": {
+    "differingHistories": [
+      "original request never arrived"
+    ],
+    "tracesSha256": "cad54726ce693f2ac6b2fa55e6b1886b39be5199d201129c994b2ca8783caee5"
+  },
+  "6a7e879683ca": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "703e9b8dd7db": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "8944bf480356": {
+    "differingHistories": [
+      "empty"
+    ],
+    "tracesSha256": "83a70c8fca5507b16644d0e1b864aba2063228026815c79680be7afa23d8c122"
+  },
+  "96cf8956253c": {
+    "differingHistories": [
+      "live, two other people",
+      "original arrives after missing read"
+    ],
+    "tracesSha256": "9d4d5dfe42800b00cefc30acd984536b971c79e1c53ea814406c834123864bfb"
+  },
+  "bc8491f22d6a": {
+    "differingHistories": [
+      "last second",
+      "studio, exact fit",
+      "same cut already there",
+      "cue already in use",
+      "lost acknowledgement and slow read",
+      "worker dies after insert",
+      "original request never arrived",
+      "lost conflict on start",
+      "lost conflict on length",
+      "lost conflict on reel"
+    ],
+    "tracesSha256": "471e6fa2dc8e4df8251097b494ac9195f74c555a88bd3309b9944fccb1cd06da"
+  },
+  "d2cc497d18b5": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "db0b08727eb6": {
+    "differingHistories": [
+      "live, two other people"
+    ],
+    "tracesSha256": "2e52619ee6981a77f3c5c915ead3dc87e6cc015da00555a65b58d74f9a3c5dcb"
+  },
+  "ea691123e1e2": {
+    "differingHistories": [
+      "lost acknowledgement and slow read"
+    ],
+    "tracesSha256": "28f381078bf051ff5ca5420f37e3ff85b24073b286d80c870b953b05794d20ba"
+  },
+  "f3e59d8ebea9": {
+    "differingHistories": [],
+    "tracesSha256": "136c71c560658072c334b0de26dcfd1fd43293bee3e316a3a405e90df2ac06b6"
+  },
+  "f55f8ac56f53": {
+    "differingHistories": [
+      "studio, exact fit"
+    ],
+    "tracesSha256": "38e7d73dba55ffe4bcb700468cefbec64660a6b5a1fb48d1d48cd4766f815180"
+  }
+}

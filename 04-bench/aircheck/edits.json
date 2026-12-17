@@ -1,0 +1,182 @@
+[
+  {
+    "id": "19822197e9de",
+    "file": "19822197e9de.gamma",
+    "sha256": "44a4608c1f129077b3c3ccc29e164b291a6ba51ba80e9cbec273c61af76b678c",
+    "line": 73,
+    "before": "    on Playout.add::Taken => { enter Taken }",
+    "after": "    on Playout.add::Taken => { send Playout.find(cut.cue, timeout: 3s) enter Checking(cut) }",
+    "expected": "changed",
+    "reason": "A definite conflict becomes a pending read. This is visible even when the eventual answer agrees."
+  },
+  {
+    "id": "20bce3b758c1",
+    "file": "20bce3b758c1.gamma",
+    "sha256": "8027f180a8fa617502380385878c24b71c84eef352290bc5428c8788e350b802",
+    "line": 8,
+    "before": "  stop > start && stop - start + 2 <= budget",
+    "after": "  start + 1 <= stop && stop + 2 <= budget + start",
+    "expected": "same",
+    "reason": "Integer seconds make the strict lower bound equivalent. Moving start to the other side preserves the inequality. The largest sum is 172800."
+  },
+  {
+    "id": "210008ffb188",
+    "file": "210008ffb188.gamma",
+    "sha256": "54cfa3478d27cff21295404cd082d674b914c0166857f829b952c3907fd2fe3a",
+    "line": 57,
+    "before": "      if e.by == producer { enter Withdrawn } else { stay Signed(first) }",
+    "after": "      if e.by == first { enter Withdrawn } else { stay Signed(first) }",
+    "expected": "changed",
+    "reason": "Grants withdrawal to the first DJ instead of the producer."
+  },
+  {
+    "id": "2854f03f4ded",
+    "file": "2854f03f4ded.gamma",
+    "sha256": "ca2330e6053ad077a3aa75d9e73fc77487ace15aa6bc4b55596d727a1332ce19",
+    "line": 60,
+    "before": "      if e.dj == producer || e.dj == first { stay Signed(first) }",
+    "after": "      if !(e.dj != first && producer != e.dj) { stay Signed(first) }",
+    "expected": "same",
+    "reason": "De Morgan's law on total string comparisons preserves the guard and the saved DJ."
+  },
+  {
+    "id": "429610a60c2f",
+    "file": "429610a60c2f.gamma",
+    "sha256": "74eb5fbbcfb75f95475d26df423a85e0a71083a82827e412f2f869b3f8bbe586",
+    "line": 8,
+    "before": "  stop > start && stop - start + 2 <= budget",
+    "after": "  stop > start && stop - start + 2 < budget",
+    "expected": "changed",
+    "reason": "Loses an exact fit."
+  },
+  {
+    "id": "44c48d2bbf36",
+    "file": "44c48d2bbf36.gamma",
+    "sha256": "46c0517c3ece9c69310e22f5aec3df15c1de0fe360f959d27a71a2f3c2d974f3",
+    "line": 87,
+    "before": "      send Playout.add(cut, timeout: 3s)",
+    "after": "      send Playout.add(Cut { cue: cue, reel: reel, start: start, length: stop - start }, timeout: 3s)",
+    "expected": "same",
+    "reason": "Only admitted cuts enter Sending. Both branches use this exact record from immutable arguments. Every recovery step retains it and subtraction is defined."
+  },
+  {
+    "id": "518891d091df",
+    "file": "518891d091df.gamma",
+    "sha256": "27713499bb36ab6d6bb3e096d56e7253684ec53b771239eedaff38662aef86fc",
+    "line": 84,
+    "before": "      if saved == cut { enter Queued } else { enter Taken }",
+    "after": "      if saved.cue == cut.cue && saved.reel == cut.reel { enter Queued } else { enter Taken }",
+    "expected": "changed",
+    "reason": "An existing excerpt on the same reel can start or end elsewhere."
+  },
+  {
+    "id": "66869ce7c265",
+    "file": "66869ce7c265.gamma",
+    "sha256": "107f71dcb9647b4978acb26660a4b0fb77f6e90bbae7eb7f222f30ac90e9a8ef",
+    "line": 87,
+    "before": "      send Playout.add(cut, timeout: 3s)",
+    "after": "      send Playout.add(cut with { length: budget - 2 }, timeout: 3s)",
+    "expected": "changed",
+    "reason": "A retry fills unused space even when the requested cut was shorter."
+  },
+  {
+    "id": "6a7e879683ca",
+    "file": "6a7e879683ca.gamma",
+    "sha256": "a0e88ea56b5ec33b7a8bf4ba2fcff843dd89521c514da4e4c2bbcd19f25ece81",
+    "line": 75,
+    "before": "      send Playout.find(cut.cue, timeout: 3s)",
+    "after": "      send Playout.find(cue, timeout: 3s)",
+    "expected": "same",
+    "reason": "Both clearing paths build the cue from immutable input. Checking and resending retain it."
+  },
+  {
+    "id": "703e9b8dd7db",
+    "file": "703e9b8dd7db.gamma",
+    "sha256": "7d9dc8644a4a80c97b8da1a877dbc6526a7d97a7083b66cf138273ee77904d67",
+    "line": 57,
+    "before": "      if e.by == producer { enter Withdrawn } else { stay Signed(first) }",
+    "after": "      if producer != e.by { stay Signed(first) } else { enter Withdrawn }",
+    "expected": "same",
+    "reason": "Reverses both branches and negates the same string comparison."
+  },
+  {
+    "id": "8944bf480356",
+    "file": "8944bf480356.gamma",
+    "sha256": "c1c56b45998bf38b7f2869982625c8847743ac98cf16656a68a36a4bc22f3fb4",
+    "line": 8,
+    "before": "  stop > start && stop - start + 2 <= budget",
+    "after": "  stop >= start && stop - start + 2 <= budget",
+    "expected": "changed",
+    "reason": "Accepts a zero-length cut."
+  },
+  {
+    "id": "96cf8956253c",
+    "file": "96cf8956253c.gamma",
+    "sha256": "4f3f5bf12f7ad0573e27fd7df0ad0b8e9e2436fee0cdb08b23243cdf1bdb646b",
+    "line": 62,
+    "before": "        let cut = Cut { cue: cue, reel: reel, start: start, length: stop - start }",
+    "after": "        let cut = Cut { cue: cue, reel: reel, start: start, length: stop - start + 2 }",
+    "expected": "changed",
+    "reason": "The live order includes the station ID in the playing length."
+  },
+  {
+    "id": "bc8491f22d6a",
+    "file": "bc8491f22d6a.gamma",
+    "sha256": "66f31d4b23ca35d26308a5e47ed4af5ec6c0cabd2add15abdc099dd9fb45ac33",
+    "line": 48,
+    "before": "        let cut = Cut { cue: cue, reel: reel, start: start, length: stop - start }",
+    "after": "        let cut = Cut { cue: cue, reel: reel, start: start, length: stop }",
+    "expected": "changed",
+    "reason": "A studio order sends the absolute out point as its duration."
+  },
+  {
+    "id": "d2cc497d18b5",
+    "file": "d2cc497d18b5.gamma",
+    "sha256": "b8ad34a5eb7cb8b802e04029874719f7da6c5bf8890df9adf2a4351dee8bd8fd",
+    "line": 45,
+    "before": "      if e.dj == producer { stay Open }",
+    "after": "      if e.dj == producer { enter Open }",
+    "expected": "same",
+    "reason": "Open has no timer, sends or deferred inputs. Reentering it retains exactly the same work and answer."
+  },
+  {
+    "id": "db0b08727eb6",
+    "file": "db0b08727eb6.gamma",
+    "sha256": "4e08ac126f24f3d84766b21633649a4aca582030fa7c52097541a487682df62c",
+    "line": 60,
+    "before": "      if e.dj == producer || e.dj == first { stay Signed(first) }",
+    "after": "      if e.dj == producer || e.dj == first { stay Signed(e.dj) }",
+    "expected": "changed",
+    "reason": "A rejected producer replaces the saved DJ, allowing that DJ to sign twice."
+  },
+  {
+    "id": "ea691123e1e2",
+    "file": "ea691123e1e2.gamma",
+    "sha256": "01f51ca862253137721772a0b5cb6379f8855f17934859ae7a11e73fc5e53cbb",
+    "line": 91,
+    "before": "      send Playout.find(cut.cue, timeout: 3s)",
+    "after": "      send Playout.find(cut.reel, timeout: 3s)",
+    "expected": "changed",
+    "reason": "A timed-out read retries with the reel instead of the cue."
+  },
+  {
+    "id": "f3e59d8ebea9",
+    "file": "f3e59d8ebea9.gamma",
+    "sha256": "84b25c0c1e5625caef5ce7d14271202152722ae5699d4fa82b7fe66130db6336",
+    "line": 84,
+    "before": "      if saved == cut { enter Queued } else { enter Taken }",
+    "after": "      if saved.cue == cut.cue && saved.reel == cut.reel && saved.start == cut.start && saved.length == cut.length { enter Queued } else { enter Taken }",
+    "expected": "same",
+    "reason": "These are exactly the four plain scalar fields of Cut. Record equality compares all four."
+  },
+  {
+    "id": "f55f8ac56f53",
+    "file": "f55f8ac56f53.gamma",
+    "sha256": "5731ebdd946d1b3338cf550fd00494659835c11d97e628ed9ab5b1ce1879214c",
+    "line": 45,
+    "before": "      if e.dj == producer { stay Open }",
+    "after": "      if e.dj == producer && live { stay Open }",
+    "expected": "changed",
+    "reason": "The producer can clear their own studio cut."
+  }
+]

@@ -23,6 +23,8 @@ For each proposed check, use controls that should succeed, edits with known cons
 
 [The wildlife camera](../wildlife/README.md#first-reading-at-4f729ec) gave two fresh readers just two of fourteen Gamma departures. Comparing with the original exposed all fourteen. The host saved the wrong episode in a separate control with identical Gamma input.
 
+[The radio station](../aircheck/README.md#first-reading-at-830de3c) tested the reviewer that exposed every Gamma departure on the second camera reading. Here both readers found four of eleven. Six mistakes shared the very same report with five matching edits. Comparing releases exposed all eleven.
+
 ## Reading a review
 
 Try the [parcel desk edit](../../FIRST_15_MINUTES.md#minutes-610--make-a-mistake) with `--brief`. A fresh comparison can prove two decisions equal even if both reject the caller. The comparison leaves external policy and outcome files to `verify`. A guarded SQLite failure names the step that failed. The line that suggested the test can be a different expression in that step. A sampled decision can also fail with guards omitted, before any SQLite check.

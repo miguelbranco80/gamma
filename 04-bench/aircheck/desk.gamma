@@ -1,0 +1,106 @@
+module Aircheck
+version 1
+
+type Second = Nat where self <= 86400
+type Cut { cue: String, reel: String, start: Second, length: Second }
+
+fn fits(start: Second, stop: Second, budget: Second) -> Bool {
+  stop > start && stop - start + 2 <= budget
+}
+
+external Playout {
+  send add(cut: Cut, timeout: Duration) -> Added | Taken | TimedOut | UncertainCrash
+  send readonly find(cue: String, timeout: Duration) -> Found(Cut) | Missing | TimedOut
+}
+
+event {
+  Sign { dj: String }
+  Pull { by: String }
+}
+
+states v1 {
+  Open
+  Signed(String)
+  Sending(Cut)
+  Checking(Cut)
+  terminal Rejected
+  terminal Withdrawn
+  terminal Queued
+  terminal Taken
+}
+
+machine Desk(
+  cue: String, producer: String, reel: String,
+  start: Second, stop: Second, budget: Second, live: Bool
+) uses Playout {
+  init() => {
+    if fits(start, stop, budget) { enter Open } else { enter Rejected }
+  }
+
+  state Open {
+    on Pull(e) => {
+      if e.by == producer { enter Withdrawn } else { stay Open }
+    }
+    on Sign(e) => {
+      if e.dj == producer { stay Open }
+      else if live { enter Signed(e.dj) }
+      else {
+        let cut = Cut { cue: cue, reel: reel, start: start, length: stop - start }
+        send Playout.add(cut, timeout: 3s)
+        enter Sending(cut)
+      }
+    }
+  }
+
+  state Signed(first) {
+    on Pull(e) => {
+      if e.by == producer { enter Withdrawn } else { stay Signed(first) }
+    }
+    on Sign(e) => {
+      if e.dj == producer || e.dj == first { stay Signed(first) }
+      else {
+        let cut = Cut { cue: cue, reel: reel, start: start, length: stop - start }
+        send Playout.add(cut, timeout: 3s)
+        enter Sending(cut)
+      }
+    }
+  }
+
+  state Sending(cut) {
+    ignore Pull
+    ignore Sign
+    on Playout.add::Added => { enter Queued }
+    on Playout.add::Taken => { enter Taken }
+    on Playout.add::{TimedOut | UncertainCrash} => {
+      send Playout.find(cut.cue, timeout: 3s)
+      enter Checking(cut)
+    }
+  }
+
+  state Checking(cut) {
+    ignore Pull
+    ignore Sign
+    on Playout.find::Found(saved) => {
+      if saved == cut { enter Queued } else { enter Taken }
+    }
+    on Playout.find::Missing => {
+      send Playout.add(cut, timeout: 3s)
+      enter Sending(cut)
+    }
+    on Playout.find::TimedOut => {
+      send Playout.find(cut.cue, timeout: 3s)
+      enter Checking(cut)
+    }
+  }
+}
+
+view v1 -> String {
+  Open => "Needs a DJ"
+  Signed => "Needs another DJ"
+  Rejected => "Doesn't fit"
+  Withdrawn => "Withdrawn"
+  Sending => "Sending"
+  Checking => "Checking"
+  Queued => "Queued"
+  Taken => "Cue taken"
+}
