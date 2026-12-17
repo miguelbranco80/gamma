@@ -533,3 +533,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 461. [Replay the reads before selection](2026-12-17-replay-the-reads-before-selection.md) reach two more bookings inside the same recovery limits and reproduce a duplicate one millisecond before expiry.
 462. [How long does one solver call get?](2026-12-17-budget-the-endpoint-search.md) keep the total deadline and distinguish an unfinished search from an incorrect bound.
 463. [Did the update fail or the read?](2026-12-17-which-part-failed.md) retain the view name through replay and make the short comparison report what a caller could read.
+464. [One for compliance, a hundred for the bank](2026-12-17-one-for-compliance.md) show an amount split on the same simulated order with no owner predicate.

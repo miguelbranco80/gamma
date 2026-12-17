@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { requestValueLines } from "./request-values.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
@@ -297,6 +298,7 @@ function notable(e,r,add) {
   for (const line of emptyShort(e.emptySlots)) add(line);
   for (const line of choiceShort(e.choices)) add(line);
   for (const line of recordShort(e.requestRecords)) add(line);
+  for (const line of requestValueLines(e)) if (short(line)===line) add(line);
   for (const line of shortEqualArguments(e.currentInduction)) if (short(line)===line) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);

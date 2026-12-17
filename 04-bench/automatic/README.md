@@ -313,6 +313,18 @@ The [museum](../auto-holdout/museum/README.md) starts with a borrower and a lend
 
 Run `node --test 04-bench/automatic/induction.test.mjs`. The tests include a deliberate store discrepancy, split histories, blocked paths and a full report with no room in the summary. Equality alone cannot establish where the value came from, whether a transfer was authorized, or what an existing instance will do after migration.
 
+### Did the two services see the same amount?
+
+Take [payout](../exp2-payout/payout.gamma) without its contract. Change `Checks.run_compliance(req, amount, …)` to pass `1` as the amount. A single-file review can now show
+
+```text
+SQLite replay · same start.req · Checks.run_compliance.amount = 1, then Bank.bank_payout.amount = 100 (start.amount).
+```
+
+[The reader](../../compiler/bin/model/request-values.mjs) uses one existing SQLite execution that links a settled request to a later write. The two payloads must share a nonempty string equal to the same starting field, backed by the operation-wide proofs. One numeric field is a stable integer literal. The other has the same field path and a proved equality to a launch argument. The observed numbers have to differ. A shared field can be a label instead of an order identifier.
+
+Run `node --test 04-bench/automatic/request-values.test.mjs`. It independently claims the requests for amounts 1 and 347. A print shop that always orders two proof sheets before a batch can give the same observation deliberately. The [owner rule](../verification-results.md#try-that-edit) blocks the payout mistake even if no simulation reaches the bank. Neither arithmetic transformations nor differently named fields are covered by this short comparison.
+
 ### Did we send the same value twice?
 
 The [museum desk](../auto-holdout/museum/README.md) checks a work of art back in. An edit changes `Lab.lookup(accession, e.receipt, …)` to `Lab.lookup(accession, accession, …)`. Both strings are valid. In the single-file summary the two fields now appear together.

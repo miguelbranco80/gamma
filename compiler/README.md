@@ -246,6 +246,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Caller updates](../04-bench/automatic/README.md#can-the-caller-raise-the-budget) compare the prior number, the proposal and what survived the commit. `evidence.numericUpdates` also reports what happened to the current alarm and pending calls in the examples. Reentering a state can replace its alarm even when the number stays the same.
 
+[Different amounts](../04-bench/automatic/README.md#did-the-two-services-see-the-same-amount) can stand out inside one SQLite replay even without an owner rule. Look in `evidence.currentExchanges` for the two actual requests, `currentInduction.outgoing` for starting field equalities and `current.requestSources` for the literal.
+
 [Who holds the item](../04-bench/automatic/README.md#who-is-holding-the-item-now) can change across states. `evidence.currentExecutions.stateInputs` groups a saved field by the starting values it provably equals on fresh runs and gives guarded SQLite examples with distinct inputs. Read the state names to tell where the switch occurs.
 
 [Matching a saved record to a request](../04-bench/automatic/README.md#which-parts-of-the-saved-order-reach-the-booking) uses the existing induction and outgoing certificates. `evidence.requestRecords` groups direct equalities, including nested fields, and records differences seen in fresh SQLite runs. Each match is conditional on issuing the request from the named handler. Matching names only suggest comparisons.

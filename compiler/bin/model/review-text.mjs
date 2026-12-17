@@ -1,3 +1,4 @@
+import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { viewProofLines } from "./view-proof-text.mjs";
 import { guardLines } from "./guard-at-source-text.mjs";
@@ -702,6 +703,7 @@ export function printReview(r, out) {
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
     printExchanges(e.currentExchanges);
+    for (const line of requestValueLines(e)) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);
     for (const line of receiptActionLines(e)) console.log("  "+line);
     for (const line of retryLines(e.retryHandoffs,e.afterRead)) console.log("  "+line);
