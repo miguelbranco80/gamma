@@ -502,7 +502,7 @@ const checks = {
     gate("Retained command and reply admission", process.execPath, "--test", "04-bench/automatic/upgrade-guards/admission.test.mjs",
       "04-bench/automatic/refused-replies.test.mjs", "04-bench/automatic/upgrade-guards/own.test.mjs", "04-bench/automatic/upgrade-guards/provenance.test.mjs", "04-bench/automatic/upgrade-guards/issued-matrix.test.mjs",
       "04-bench/automatic/upgrade-guards/caller.test.mjs", "04-bench/automatic/upgrade-guards/records.test.mjs", "04-bench/automatic/upgrade-guards/queue.test.mjs", "04-bench/automatic/upgrade-guards/queue-proof.test.mjs", "04-bench/automatic/upgrade-guards/writer.test.mjs", "04-bench/automatic/upgrade-guards/history.test.mjs", "04-bench/automatic/upgrade-guards/joins.test.mjs");
-    gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
+    gate("Saved instance comparisons", process.execPath, "--test", "04-bench/automatic/public-result.test.mjs", "04-bench/automatic/upgrade.test.mjs", "04-bench/automatic/validator-upgrade.test.mjs",
       "04-bench/automatic/ignored-upgrade.test.mjs", "04-bench/automatic/upgrade-matrix.test.mjs",
       "04-bench/automatic/validator-evidence.test.mjs", "04-bench/automatic/validator-history.test.mjs");
     gate("Independent application traces", process.execPath, "--test", "04-bench/auto-holdout/replay.test.mjs",

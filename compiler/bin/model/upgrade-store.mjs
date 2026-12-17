@@ -1,7 +1,7 @@
 // A single generated machine in a disposable database. No application
 // service, transport or production store is loaded. Retain runtime guards.
 import { createRunner, SqliteGammaStore } from "../../../runtime/src/index.ts";
-import { compile, requireThat, same } from "./load.mjs";
+import { publicResult, compile, requireThat, same } from "./load.mjs";
 import { layoutOf } from "./recover-runtime.mjs";
 import { answers } from "./recovery.mjs";
 import { accepts, examples, hints } from "./sample-values.mjs";
@@ -83,7 +83,7 @@ export function session(p, dbPath, start, gaps) {
     const deferred = store.db.prepare("SELECT event_json FROM deferred_inbox WHERE instance_id=? ORDER BY seq")
       .all(id).map(row => JSON.parse(row.event_json));
     const done = machine.terminalTags.has(state.tag);
-    const result = done && (!views.length || state.tag === "Returned") ? state : undefined;
+    const result = publicResult(machine, state, views);
     return {
       ...effects, views: Object.fromEntries(views.map(name => [name, p.views[name](state)])),
       done, ...(result && { result }), pending, timers, deferred, wake: runner.wake(id),

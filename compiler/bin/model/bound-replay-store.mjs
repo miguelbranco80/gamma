@@ -3,7 +3,7 @@
 // shows that a recipient applied six payments.
 import { scriptedRun } from "./scripted-run.mjs";
 import { commitStep, decision } from "./guided-replay.mjs";
-import { requireThat, same } from "./load.mjs";
+import { publicResult, requireThat, same } from "./load.mjs";
 import { delta } from "./compare.mjs";
 
 import { checkCommands, outbox } from "./replay-commands.mjs";
@@ -15,7 +15,7 @@ async function record(p, run, step, expected, operation) {
     .map(({ kind, payload, readonly, timeoutMs, safeUntilMs }) => ({ kind, payload, readonly, timeoutMs, safeUntilMs }));
   const state = run.state(), done = p.machine.terminalTags.has(state.tag);
   const views = Object.fromEntries(Object.entries(p.views).map(([name, view]) => [name, view(state)]));
-  const result = done && (!Object.keys(views).length || state.tag === "Returned") ? state : undefined;
+  const result = publicResult(p.machine, state, views);
   const timers = run.store.db.prepare("SELECT name, due_at_ms AS dueAtMs FROM timers WHERE status='Active' ORDER BY timer_id").all();
   const observation = { done, views, ...(result && { result }), requests, emits: run.emits.slice(),
     timers, deferred: step.steps[0].deferred };

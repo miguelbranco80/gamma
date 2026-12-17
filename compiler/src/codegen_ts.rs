@@ -433,7 +433,12 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
 
     // Persisted work must still have a real handler in the destination state.
     // Also expose these exact source locations to external model checks.
-    let _ = writeln!(out, "  source: {{ file: {source_filename:?}, init: {}, states: {{", machine.init.line);
+    let task = if machine.is_task { "task: true, " } else { "" };
+    let _ = writeln!(
+        out,
+        "  source: {{ file: {source_filename:?}, init: {}, {task}states: {{",
+        machine.init.line
+    );
     for state in &plan.states {
         let sb = state.source;
         let timer = sb.timer.as_ref().map(|t| {

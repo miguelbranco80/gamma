@@ -20,6 +20,13 @@ export const wireKey = name => name.replace(/_+([^_]?)/g, (_, c) => c.toUpperCas
 export const methodOf = route => route.split(".").slice(0, 2).join(".");
 export const option = value => value === undefined ? { tag: "None" } : { tag: "Some", value };
 
+// A task's return value remains public alongside its views. A raw
+// machine exposes the terminal state only when no views are compared.
+export function publicResult(machine, state, views) {
+  if (machine.terminalTags.has(state.tag) &&
+      (machine.source?.task === true || Object.keys(views).length === 0)) return state;
+}
+
 export function requireThat(condition, message) {
   if (!condition) throw new Error(message);
 }

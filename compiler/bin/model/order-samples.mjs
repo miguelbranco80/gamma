@@ -2,7 +2,7 @@
 // Generated decisions propose prefixes. Only two real SQLite runs can
 // supply a difference. An absent difference carries no universal claim.
 import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "../../../runtime/src/index.ts";
-import { same, requireThat } from "./load.mjs";
+import { publicResult, same, requireThat } from "./load.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { delta } from "./compare.mjs";
@@ -95,7 +95,7 @@ function observe(p, run, pending = live(run)) {
   const state = run.state();
   const done = p.machine.terminalTags.has(state.tag);
   const views = Object.fromEntries(Object.entries(p.views).map(([name, view]) => [name, view(state)]));
-  const result = done && (!Object.keys(views).length || state.tag === "Returned") ? state : undefined;
+  const result = publicResult(p.machine, state, views);
   const requests = pending.map(({ kind, timeoutMs, safeUntilMs, payload }) => ({ kind, timeoutMs, safeUntilMs, payload }));
   return { views, ...(result && { result }), done, requests, emits: run.emits.slice() };
 }

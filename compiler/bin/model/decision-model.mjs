@@ -1,7 +1,7 @@
 // Differential tests exercise compiler-generated decisions, not an adapter,
 // storage engine or recovery worker. The environment supplies typed replies.
 import { arithmetic } from "../../../runtime/src/index.ts";
-import { requireThat } from "./load.mjs";
+import { publicResult, requireThat } from "./load.mjs";
 import { accepts, distinct, examples } from "./sample-values.mjs";
 
 function values(pair, shape, limit, references = []) {
@@ -159,9 +159,8 @@ export function advance(program, previous, input, cover = () => {}, onViewError)
   const observation = {
     accepted: true, deferred: first.deferred, pending, timers, emits, transfers, done, views: projection,
   };
-  // Views hide private state. A task also has a returned result. Without
-  // views a raw machine's terminal tag and data are its visible result.
-  if (done && (!Object.keys(views).length || state.tag === "Returned")) observation.result = state;
+  const result = publicResult(machine, state, views);
+  if (result) observation.result = result;
   return { observation, frame: { context, state, next, now, pending, timers, waiting, deferred } };
 }
 

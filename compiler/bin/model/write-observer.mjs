@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { commitStep } from "./guided-replay.mjs";
-import { methodOf,requireThat,same } from "./load.mjs";
+import { publicResult, methodOf,requireThat,same } from "./load.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 
 function receive(file,call,record) {
@@ -30,8 +30,8 @@ function records(file,command,record) {
 export function terminal(p,state) {
   requireThat(p.machine.terminalTags.has(state.tag),"The machine has not finished");
   const views = Object.fromEntries(Object.entries(p.views).map(([k,view]) => [k,view(state)]));
-  const raw = !Object.keys(views).length || state.tag === "Returned";
-  return { tag:state.tag,views,...(raw && { result:state }) };
+  const result = publicResult(p.machine, state, views);
+  return { tag:state.tag,views,...(result && { result }) };
 }
 
 function row(store,c) {

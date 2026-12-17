@@ -118,6 +118,8 @@ export interface MachineDefinition<
   readonly source?: {
     readonly file: string;
     readonly init: number;
+    /** A task exposes its return value even when it also declares views. */
+    readonly task?: true;
     readonly states: Readonly<Record<string, {
       readonly line: number;
       readonly timer?: string;

@@ -725,6 +725,22 @@ A timer firing can occupy the same FIFO as a caller. Run `node --test 04-bench/a
 
 An earlier [incorrect two-state graph](../../journal/2026-12-16-one-none-too-many.md) had a valid zero-send certificate. Input seven refuted that translation. The repaired graph admits all 24 samples including both a write and a no-write path. The [controls](crosscheck.test.mjs) also change the payment recipient while keeping state names fixed, report a wrong reply origin, lower two bounds and break arithmetic.
 
+### Is Returned a public result?
+
+A machine keeps a note, either `"blue"` or `"red"`, in a terminal
+state called `Returned`. Its only view says `"done"`. The [controls](public-result.test.mjs)
+read the actual note in SQLite. They also compare the public answers
+of two releases. Changing the note alone gives no difference on that
+surface. Let the view display it, remove the view, or make the program
+a task returning the note. Each of those three comparisons finds the
+changed value.
+
+Run `node --test 04-bench/automatic/public-result.test.mjs`. A compiled
+task declares its role in `machine.source.task`. State names alone never
+give a machine a separate return channel. An unverified comparison leaves
+equivalence open. Lower-level access to [raw worker state](view-split/README.md)
+can reveal differences even when every declared view agrees.
+
 ### What will the caller actually see?
 
 Both a successful Git publication and a conflict end in `Returned`. The same `Catalog.publish::Decided` answer cannot justify either result at will. [The comparison](../../compiler/bin/model/public-answers.mjs) now keeps the deciding Boolean, result constructor and **all** visible fields on one shared set of matching TLC vertices. Only the final state after deferred replay is public. A computed or missing mapping remains open at the affected state. A business requirement written against a public field still needs a complete supported projection.
