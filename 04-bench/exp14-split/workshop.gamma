@@ -1,0 +1,43 @@
+module Workshop
+version 1
+
+type Seats = Nat where self <= 6
+type Kits = Nat where self <= 12
+type Signups = Nat where self <= 16
+type Roster { status: String, window: Nat, aisle: Nat, waiting: Nat }
+
+fn fewer(a: Nat, b: Nat) -> Nat { if a < b { a } else { b } }
+
+event {
+  Seat { signups: Signups }
+}
+
+states v1 {
+  Open
+  terminal Closed(Roster)
+}
+
+machine Workshop(windowSeats: Seats, aisleSeats: Seats, kits: Kits) {
+  init() => { enter Open }
+
+  state Open {
+    on Seat(group) => {
+      let places = fewer(windowSeats + aisleSeats, kits)
+      let seated = fewer(group.signups, places)
+
+      // Give the window table the odd seat. Either table can take the other's overflow.
+      let aisleGoal = seated / 2
+      let desiredWindow = seated - fewer(aisleSeats, aisleGoal)
+      let window = fewer(windowSeats, desiredWindow)
+      let aisle = seated - window
+      let waiting = group.signups - seated
+      let status = if waiting == 0 { "Seated" } else { "Waitlist" }
+      enter Closed(Roster { status: status, window: window, aisle: aisle, waiting: waiting })
+    }
+  }
+}
+
+view v1 -> Roster {
+  Open => Roster { status: "Open", window: 0, aisle: 0, waiting: 0 }
+  Closed(roster) => roster
+}
