@@ -686,3 +686,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 614. [What did the alarm see when the queue opened?](2026-12-17-the-alarm-was-second-in-line.md) release time, FIFO order and two distinct alarm generations checked against SQLite.
 615. [Did the Writer keep the second caller?](2026-12-17-who-supplied-the-writers-arguments.md) actual queue assignments complete the 51 startup checks, including a pair in each order.
 616. [Who counted the missing parts?](2026-12-17-three-counts-two-agree.md) 414 executions of a new stock-counting application, including a false witness and two host mistakes.
+617. [Which submission supplied the witness?](2026-12-17-a-badge-is-not-a-vote.md) two of fourteen faults with short reviews, thirteen with full reviews and fourteen behavior changes against an earlier version.

@@ -13,6 +13,8 @@ Track restart and redelivery separately. Test the host and recipient as well as 
 
 For each proposed check, use controls that should succeed, edits with known consequences, and examples withheld while writing the analysis. Keep the first result before tuning. A useful result tells the reader where to look, which assumptions mattered and how to reproduce it. Check independent owner files in the ordinary verification job.
 
+[Three stock counts](../depot/README.md#which-vote-did-four-readers-miss) exposed a wrong witness. Both short readers flagged two of fourteen faulty versions. With full reports both new readers flagged thirteen. Even the full report gave the same bytes for a false witness and four matching rewrites.
+
 [Which lane finished first?](timing/README.md) compares a first review of a sprint timing service with a review against its previous version. It also shows why [excluding every matching state](witness-source.test.mjs) is stronger than eliminating one bounded trace.
 
 [Can a state split preserve the public view?](view-split/README.md) tests a refactor where two different recovery states still show the same answer. See the failed upgrade of a saved row before drawing a release conclusion.

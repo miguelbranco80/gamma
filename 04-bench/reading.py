@@ -116,3 +116,20 @@ def tally(outputs, readers, cases, differences):
         flagged = {k for k in keys if votes[k] == "violates"}
         print("Reader", i, "departures flagged", len(flagged & changed), "of", len(changed),
               "other flags", sorted(flagged & same), "unknown", list(votes.values()).count("unknown"))
+
+
+def score_full(archive, inputs, brief, cases, differences):
+    # The first long-form trial sealed a per-file hash, exit code, verdict and line count.
+    # Keep each line once and check the original bytes of each report during scoring.
+    data = json.loads(archive.read_bytes())
+    assert (data["inputs"], data["brief"]) == (inputs, brief)
+    for key in ("metadata", "votes"):
+        check(data[key], data["sealed"][key])
+    assert set(data["rows"]) == set(data["metadata"]) == set(cases)
+    reports = {}
+    for key, row in data["metadata"].items():
+        indices = data["rows"][key]
+        assert len(indices) == row["lines"]
+        assert all(type(i) is int and 0 <= i < len(data["lines"]) for i in indices)
+        reports[key] = {**row, "text": [data["lines"][i] for i in indices]}
+    tally({"full": reports}, data["votes"], cases, differences)

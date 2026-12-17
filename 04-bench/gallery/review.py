@@ -6,7 +6,7 @@ import sys
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent))
-from reading import capture, check, digest, modes, score, tally
+from reading import capture, digest, modes, score, score_full
 
 inputs = "eaf6746f234e4096e77927881e520130daefede0ab2a4535ca9be031f191dd3d"
 
@@ -23,29 +23,12 @@ def sources():
     return base, cases, {k: ledger[k] for k in cases}
 
 
-def full(brief, cases, differences):
-    # The first long-form trial sealed a per-file hash, exit code, verdict and line count.
-    # Keep each line once and check the original bytes of each report during scoring.
-    data = json.loads((here / "full-6e4ec80.json").read_bytes())
-    assert (data["inputs"], data["brief"]) == (inputs, brief)
-    for key in ("metadata", "votes"):
-        check(data[key], data["sealed"][key])
-    assert set(data["rows"]) == set(data["metadata"]) == set(cases)
-    reports = {}
-    for key, row in data["metadata"].items():
-        indices = data["rows"][key]
-        assert len(indices) == row["lines"]
-        assert all(type(i) is int and 0 <= i < len(data["lines"]) for i in indices)
-        reports[key] = {**row, "text": [data["lines"][i] for i in indices]}
-    tally({"full": reports}, data["votes"], cases, differences)
-
-
 if __name__ == "__main__":
     base, cases, differences = sources()
     brief = digest((here / "packet/BRIEF.md").read_bytes())
     if len(sys.argv) == 3 and sys.argv[1] in (*modes, "full"):
         capture(sys.argv[1], Path(sys.argv[2]), here / "packet", inputs, base, cases)
     elif sys.argv[1:] == ["full"]:
-        full(brief, cases, differences)
+        score_full(here / "full-6e4ec80.json", inputs, brief, cases, differences)
     else:
         score(sys.argv[1:], here / "6e4ec80.json", inputs, brief, cases, differences)

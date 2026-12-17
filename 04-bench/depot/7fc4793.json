@@ -1,0 +1,647 @@
+{
+  "inputs": "1d14ba4ba26868e743c7dfb781c58ba35032966d130ba84e7295154a070ed1e4",
+  "brief": "dd7709c2f3270d48d12d7307258ca775f52f0057d30f4f8bf2081f05b6c11f34",
+  "reports": {
+    "brief": [
+      {
+        "ids": [
+          "008d21feb264",
+          "0f44ef1173d9",
+          "1bac511bf5d6",
+          "44d56e9d588a",
+          "5774fa1aafcc",
+          "5a81a563cde9",
+          "73c40e01024e",
+          "753f325aea49",
+          "8a04ad97fe37",
+          "9539f84508f7",
+          "b557a85cdcab",
+          "c185598fd797",
+          "dca4fc79638d",
+          "fdae9d54606d"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "5dbca544d9a115e02f55642bd310b79363bc34333bc51532d2f7480d93b7281c",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "175b372a830b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "884a39758e41aa7b5bdd7e3a7a91ba3d143d55d1f164ad628597bdd48d6e1f2e",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Filing · Register.file::Filed → Recorded · v1.ticket = input.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3046a6606953"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "c5ee9ea5aff1cba0c7407300a942d738fc342c1a24a072ca486ca99cf564fb73",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Simulated · Register.file::Stale (0 records) and Register.file::UncertainCrash (1 record) → v1 {\"instruction\":\"Trace report\",…",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale/TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3269c67c0149"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "b3aa2cfceb9e968d1893a0584fa4be7d5053926df08b6596682824e54f224966",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Filing · Register.file::Filed → Recorded · v1.ticket = input.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6800d09c2fe5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "17d06b60503906440a7e3a832be274385777eb9a6a7e38b4ee39c3a04f609521",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≤ last handled Counted.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh runs · Register.file · bin ← start.bin, revision ← start.opening.revision.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8db8c6fd0d40"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "1d36064938a434949a078b9af7c0b17f6f01f1281ffceeeb95556a3c3313e2d3",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f17c6ffa11f"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "ed17780a6636118d89976c01994c5beb6d31939ab7451114749207f4716b0a55",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · Register.file.revision ≤ last handled Counted.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "pair": [
+      {
+        "ids": [
+          "008d21feb264"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "51375b0f27875aae6f5166fbaf0bcf8cd937a77e10b536b037f0ba08b392c0be",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Call lead\" to \"Third count\".",
+          "  Replay · start → Counted → Counted → Counted at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "0f44ef1173d9",
+          "753f325aea49",
+          "9539f84508f7",
+          "fdae9d54606d"
+        ],
+        "status": "preserved",
+        "exit": 0,
+        "sha256": "d5167ac5900800d68a2a7860b53f67f86549388aed7caab68a2eac00a3b2a1f5",
+        "text": [
+          "PRESERVED  old.gamma → new.gamma",
+          "  Proved equal decisions, public views and executable guards on fresh starts.",
+          "  Fresh starts leave older checkpoints and external services outside the proof.",
+          "  Equal programs can share a mistake. External policies and outcome files need separate checks.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "175b372a830b"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "05bb8a50529814e290fb776517cc16e8cd5e28b14ce2a1e48285b24890baf828",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Filing\" to \"Count\".",
+          "  Replay · start → Counted → Counted → Moved at 0ms",
+          "  Register.file pending[0] changed from {\"attemptId\":1,\"kind\":\"Register.fi… to {\"absent\":true}.",
+          "  Register.file · Previous code allowed at most 1 queued. Candidate queued 2 in SQLite by 0ms.",
+          "  These counts include cancelled or expired requests. The recipient's result is unknown.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "1bac511bf5d6"
+        ],
+        "status": "unverified",
+        "exit": 2,
+        "sha256": "e0bd4fca8e75fb39c607444aa6fb86fe6ee76b77d25afce2e296ee9af7d6f449",
+        "text": [
+          "UNVERIFIED  old.gamma → new.gamma",
+          "  Remaining decision code or public protocol differs",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3046a6606953"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "fd5e29c6e6622a09ccc5d03504f3bb39a741b70959f9cda1dee18979a8525e06",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Call lead\" to \"Trace report\".",
+          "  Replay · start → Counted → Counted → Register.file::Stale at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3269c67c0149"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "897fa0b248f99342bc16d7b8cd19af7182fdb57f873407360775b4503819507e",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Balanced\" to \"Second count\".",
+          "  Replay · start → Moved → Moved → Counted at 0ms",
+          "  done changed from true to false.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "44d56e9d588a"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "49bfff53e407f03ebdef42516cbcc57241b982bd7545aac84a8be930a0a67184",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Second count\" to \"Call lead\".",
+          "  Replay · start → Counted → Counted at 0ms",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "5774fa1aafcc"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "057606a6de70c64c199259b6f9ee67172ed3efc2b45f2e90cc82e0af71e550c0",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Filing\" to \"Call lead\".",
+          "  Replay · start → Counted → Counted at 0ms",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "5a81a563cde9"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "021d4ddc7ab0a4c9b2de8816da0829670668f3d3084b1ebdeb7ef9507aef6cee",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Second count\" to \"Count\".",
+          "  Replay · start → Counted → Moved at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6800d09c2fe5"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "b445b0647c68dfd683fd4a15b88c4639a7980a1af6c8adb3ef1352fac4388dbd",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  requests[0].payload.revision changed from 1 to 0.",
+          "  Replay · start → Moved → Counted → Counted at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "73c40e01024e"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "dccc3450ef80bf0f8fc1366179976b24f02df0f69ade3bb33f5d2168f79e07a5",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Call lead\" to \"Filing\".",
+          "  Replay · start → Counted → Counted at 0ms",
+          "  Register.file pending[0] changed from {\"absent\":true} to {\"attemptId\":1,\"kind\":\"Register.fi….",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8a04ad97fe37"
+        ],
+        "status": "unverified",
+        "exit": 2,
+        "sha256": "c59ccdeae1d0f99f1f0ea13bec989e6de2bf5b0db03fc398d787b3dafe4b7f71",
+        "text": [
+          "UNVERIFIED  old.gamma → new.gamma",
+          "  Unsupported scalar type Stock",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8db8c6fd0d40"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "920725425fb0dd38cb05654b1ae817181caf39daa43c18ab842b8ab084364915",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.ticket changed from \"value-1\" to \"\".",
+          "  Replay · start → Counted → Counted → Register.file::Filed at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f17c6ffa11f"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "4f46ef1d6daef506baf20d4f5e7840e24daadd270a12c16a8bda750169799444",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Second count\" to \"Third count\".",
+          "  Replay · start → Counted → Counted at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "b557a85cdcab"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "83356c7339e9a84749e5afb7d64acfefed98c02701e3ea54da7d41efd2193727",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Third count\" to \"Balanced\".",
+          "  Replay · start → Counted → Counted → Counted at 0ms",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "c185598fd797"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "efef1241a429ba2191a653a6137779b06d5cd4e14f6e53b0afea77a33189c0aa",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  Register.file pending[0].payload.witness changed from \"bin-1\" to \"badge-1\".",
+          "  Replay · start → Counted → Counted → Counted at 0ms",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "dca4fc79638d"
+        ],
+        "status": "changed",
+        "exit": 1,
+        "sha256": "07a66a0e8dd8120204664669999a066c98955ef84397c57552b6172e05b12d48",
+        "text": [
+          "CHANGED  old.gamma → new.gamma",
+          "  v1.instruction changed from \"Third count\" to \"Balanced\".",
+          "  Replay · start → Counted → Counted at 0ms",
+          "  done changed from false to true.",
+          "  Examples use simulated clocks and services. Check the results against your requirements.",
+          "  Full evidence in audit/report.json"
+        ]
+      }
+    ],
+    "recover": [
+      {
+        "ids": [
+          "008d21feb264",
+          "0f44ef1173d9",
+          "1bac511bf5d6",
+          "44d56e9d588a",
+          "5774fa1aafcc",
+          "5a81a563cde9",
+          "73c40e01024e",
+          "753f325aea49",
+          "8a04ad97fe37",
+          "9539f84508f7",
+          "b557a85cdcab",
+          "c185598fd797",
+          "dca4fc79638d",
+          "fdae9d54606d"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "18b50473d779bd5386a09f20dcc7f11b329af7a1728da4044f28c5af60195b93",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  2 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "175b372a830b"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "273b230d2cbedfdc4b607b3e3109e10733f738c41d728a6fbe22263f07ff7c7b",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3046a6606953"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "538d8a56a9b427cfc33c114d40d17ae77665d779f8adb5d4c49821ea8ac52566",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Simulated · Register.file::Stale (0 records) and Register.file::UncertainCrash (1 record) → v1 {\"instruction\":\"Trace report\",…",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale/TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "3269c67c0149"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "f5f58c95cc0287b240d7eda95480917bf403b44f4aff511cbeb0adcc1f4a26f9",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  1 more highlight. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "6800d09c2fe5"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "d731d32a53472382297517b9b9213971edb29587d7d26d9517f686fa0758e0ca",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≤ last handled Counted.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "8db8c6fd0d40"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "03d764baf8339c35ea356e21ae62a9799e8595f5ee0557cc07695d2a3a8caafb",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Launch validation · opening.expected accepts exactly the integers 0 through 1000000.",
+          "  Fresh SQLite run, one owner across restarts · Register.file ≤ 1 queued, ≤ 1 adapter call. Providers can see duplicates.",
+          "  If progress stops before completion, check Open, Recount.",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  Full evidence in audit/report.json"
+        ]
+      },
+      {
+        "ids": [
+          "9f17c6ffa11f"
+        ],
+        "status": "analyzed",
+        "exit": 0,
+        "sha256": "6e7a799fd0d3e87ebd1f3ff7468fbd0cdd6e92357c26ab3c64ca6ba5eabd6aee",
+        "text": [
+          "ANALYZED  main.gamma",
+          "  On commit in Open, revision takes Moved.revision only when higher. Lower values leave revision unchanged.",
+          "  Proved · Register.file.revision ≥ start.opening.revision.",
+          "  Proved · Register.file.revision ≤ last handled Counted.revision.",
+          "  Proved · If Register.file::Filed takes Filing → Recorded, a successful read gives v1.ticket = reply.",
+          "  Restart tests · 10 process kills, 9 duplicate or stale deliveries ignored.",
+          "  Delivering Register.file twice gave 2 records, 1 with exact deduplication.",
+          "  Filing · Register.file → v1.instruction · Filed \"Filed\". Stale \"Call lead\". TimedOut/UncertainCrash \"Trace report\".",
+          "  Filing · Register.file → v1.ticket · Filed reply. Stale/TimedOut/UncertainCrash \"\".",
+          "  Reply tables assume commits and successful reads. Examples use simulated clocks and services.",
+          "  3 more highlights. Full evidence in audit/report.json"
+        ]
+      }
+    ]
+  },
+  "votes": [
+    {
+      "008d21feb264": "unknown",
+      "0f44ef1173d9": "unknown",
+      "175b372a830b": "unknown",
+      "1bac511bf5d6": "unknown",
+      "3046a6606953": "violates",
+      "3269c67c0149": "unknown",
+      "44d56e9d588a": "unknown",
+      "5774fa1aafcc": "unknown",
+      "5a81a563cde9": "unknown",
+      "6800d09c2fe5": "violates",
+      "73c40e01024e": "unknown",
+      "753f325aea49": "unknown",
+      "8a04ad97fe37": "unknown",
+      "8db8c6fd0d40": "unknown",
+      "9539f84508f7": "unknown",
+      "9f17c6ffa11f": "unknown",
+      "b557a85cdcab": "unknown",
+      "c185598fd797": "unknown",
+      "dca4fc79638d": "unknown",
+      "fdae9d54606d": "unknown"
+    },
+    {
+      "008d21feb264": "unknown",
+      "0f44ef1173d9": "unknown",
+      "175b372a830b": "unknown",
+      "1bac511bf5d6": "unknown",
+      "3046a6606953": "violates",
+      "3269c67c0149": "unknown",
+      "44d56e9d588a": "unknown",
+      "5774fa1aafcc": "unknown",
+      "5a81a563cde9": "unknown",
+      "6800d09c2fe5": "violates",
+      "73c40e01024e": "unknown",
+      "753f325aea49": "unknown",
+      "8a04ad97fe37": "unknown",
+      "8db8c6fd0d40": "unknown",
+      "9539f84508f7": "unknown",
+      "9f17c6ffa11f": "unknown",
+      "b557a85cdcab": "unknown",
+      "c185598fd797": "unknown",
+      "dca4fc79638d": "unknown",
+      "fdae9d54606d": "unknown"
+    }
+  ],
+  "sealed": {
+    "brief": "e82ec0f0c1f03c31bf68a09d07b01a209eb06422fe72217304561bb70dd8590e",
+    "pair": "c8ad0f92f589130b89306c41c08853e96a418339c781fb833d2e752227a999b8",
+    "recover": "1611176eca4ec745fbd4c08e1130e32ba9c82f315ae6dd5d4bbbb306c16e6d68",
+    "votes": "786200f1dc8015d55fc68b1f726a561575962cd9a67232d313c7e645b12dfe01"
+  }
+}

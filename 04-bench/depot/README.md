@@ -38,3 +38,28 @@ An independent agent wrote this app from the documentation. It sealed the brief,
 Each of 23 configurations runs 18 histories across five database opens. The [record](observations.json) contains the names of histories that first differed on an observed input, request, register row or display. The baseline and six rewrites agreed throughout. Fourteen source edits produced differences on 24 histories. That is evidence about these inputs. It cannot establish equivalence on other histories.
 
 Two further changes leave the Gamma file untouched. One register inserts twice on one request. Another returns `VR-999` after saving `VR-S101`. The interruption case throws after insertion and reopens the worker and recipient in the same process. It tests a particular interruption point and a simulated recipient.
+
+## Which vote did four readers miss?
+
+Four new AI readers got the [brief](packet/BRIEF.md) and anonymous reports from `7fc4793`. Two got 9–11 lines, two got 175–186. They could label a program as violating a requirement, meeting all of them or unknown. They had no implementation, edit key, history results or feedback. The two groups worked independently. Votes were recorded before scoring. These are model judgments on this one exercise. They give no human accuracy or reading time estimate.
+
+| What was available | Programs where a known departure was identified | Six matching rewrites |
+| --- | --- | --- |
+| Short report, either reader | 2 of 14 | 6 unknown |
+| Full report, either reader | 13 of 14 | 6 unknown |
+| Earlier implementation as well, automatic comparison | 14 of 14 changed | 4 preserved, 2 unverified |
+
+Each short reader caught a stale answer being shown as “Trace report” and a request using the opening revision. One byte-identical report covered eight departures and all six matching rewrites. Adding recovery still grouped eight departures with six rewrites. A report saying `analyzed` was compatible with every fault in the exercise.
+
+The full report still gave exactly the same bytes for four matching rewrites and the wrong witness, `c185598fd797`. It identified `Counted.badge` but left both the saved second vote and the choice of witness unresolved. Neither reader could tell which earlier badge was sent. Improving the wording alone cannot distinguish those programs.
+
+The automatic comparison has a different job. It can flag a changed filing request without knowing which badge is correct. It left a local name for the same stock record and an inverted test with exchanged arms unverified. Only the supplied requirements or another independent observation says which behavior to prefer.
+
+### Recheck the results
+
+```sh
+python3 -B 04-bench/depot/review.py
+python3 -B 04-bench/depot/review.py full
+```
+
+The [scorer](review.py) reconstructs every source. It checks hashes for the [short, paired and recovery reports](7fc4793.json) and the [long reports](full-7fc4793.json), including each group's recorded votes. To collect a new packet, pass `brief`, `full`, `pair` or `recover` and a new output directory. Only show a new reader the generated `packet/` directory. Reusing reader judgments for changed text would invalidate the comparison.
