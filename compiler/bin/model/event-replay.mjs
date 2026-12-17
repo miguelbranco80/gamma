@@ -5,6 +5,7 @@ import {join} from "node:path";
 import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
+import {inspectActivations} from "./event-activation-run.mjs";
 import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./event-admission.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
@@ -86,7 +87,7 @@ export async function replayEvent(p,path,claim,position=0) {
 }
 
 async function confirm(plan,p,verified,h,claim,explored,gaps) {
-  const single=h.routes.length===1;
+  const single=h.routes.length===1 || !!claim.group;
   const targets=single ? [{h,goal:claim.active??h.routes[0].when,target:{i:0}}] : goals(plan,eventWords(plan,h),claim);
   const found=new Map(), search={explored:{assignments:0}};
   const paths=[], blocked=new Map();
@@ -110,7 +111,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
       let next;
       try {
         if (last && claim.group) {
-          const trial=jointTrial(p,frame,input,claim.group);
+          const trial=jointTrial(p,frame,input,claim.group,claim.matches);
           if (trial) blocked.set(target,{path,input,...trial});
           continue;
         }
@@ -267,10 +268,11 @@ export async function eventRules(compiler,file,digest,out) {
     const candidates=singleCandidates(plan,checks);
     if (candidates.length) await inspectSingles(report,plan,await program(),verified,candidates,checks,out);
     if (!jobs.length && !report.singleExits) return;
+    await inspectActivations(report,plan,program,verified,checks,out,confirm);
   } catch (e) {
     report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
     report.error=e.message.slice(0,185);
-    for (const r of rows) r.status="open";
+    for (const r of [...rows,...(report.singleExits??[])]) r.status="open";
   }
   return report;
 }

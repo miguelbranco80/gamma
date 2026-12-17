@@ -101,6 +101,15 @@ function conflictLine(row,conflict,brief) {
   if (conflict.sites) {
     const where=row.state+" + "+row.event+" · ";
     const names=conflict.sites.map(s=>s.operation+" L"+s.line).join(", ");
+    if (conflict.activation) {
+      const {index,line,inactive}=conflict.activation;
+      const scope=where+"exit "+(index+1)+" L"+line+" · ";
+      const body=scope+"Only "+names+" active. The guards cannot all pass.";
+      if (brief) return body.length<=126 ? body :
+        "One request combination at handler L"+row.line+", exit "+(index+1)+" cannot pass. See the full report.";
+      const skipped=inactive.map(s=>s.operation+" L"+s.line).join(", ");
+      return body+(skipped?" Inactive · "+skipped+".":"")+" Other combinations or exits may pass.";
+    }
     const full=where+names+" cannot pass their guards together.";
     if (!brief && conflict.conditional)
       return full+" This applies when all listed requests are active. A smaller group may pass.";

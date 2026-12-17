@@ -270,6 +270,14 @@ The trial first defers an approval. The failed cancellation leaves the caller's 
 
 Run `node --test 04-bench/automatic/event-requests.test.mjs 04-bench/automatic/event-request-lengths.test.mjs`. The [controls](event-request-lengths.test.mjs) make two guards refer to the same word using different literal numbering. Each can accept an input alone. They cannot both require a positive increase in length in opposite directions.
 
+### Which requests actually ran together?
+
+A dispatch always calls `audit(n)`. With an input mode it also calls `red(n)`. Without one it calls `blue(n)`. Both audit and blue require `n ≤ 0`, while red requires `n > 0`. Every guard can pass on its own. All three calls can never occur together. The useful finding is narrower. The audit and red pair can never pass together. At zero the audit and blue pair succeeds.
+
+The [search](../../compiler/bin/model/event-activations.mjs) tries the exact list of sends on a single caller exit. For every omitted send the solver must establish that it is inactive in that case. It checks that one exit is selected, the active requests can be constructed together and their combined guards cannot pass. The [replay](../../compiler/bin/model/event-activation-run.mjs) must also reach this selection, identify the actual guard and check the rollback in SQLite. Only the combination of both results warrants `REVIEW`. See `evidence.eventRules.activationExplored` and `refusal.conflict.activation`, which lists the inactive sites. Additional examples appear under `additionalRefusals`.
+
+Run `node --test 04-bench/automatic/event-activations.test.mjs`. All eight choices of guard direction, two modes and three values give 48 independent dispatch tests. The search tries at most 24 selections from exits with at most eight sends and handlers with at most eight exits. It applies only to open rows without a previous refusal and requires distinct operation names with a guard for each active send. It can miss other selections, including a second error on a previously reported row.
+
 ### Does the name fit?
 
 A caller chooses `"west"`. The guard accepts `n + "-lane" == "east-lane"`. The lengths agree. [Checking the actual letters](../../compiler/bin/model/guard-words.mjs) rules out a successful request. Change the caller to allow any name except `"west"`. A failed trial can still appear, but `"east"` prevents a claim that every request fails. Run `node --test 04-bench/automatic/event-refusal.test.mjs`.

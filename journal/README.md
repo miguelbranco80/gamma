@@ -647,3 +647,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 575. [Who gets the tie?](2026-12-17-one-millisecond-and-two-databases.md) a fresh scoring app fixes its expected results before the review.
 576. [Can a reader decide a race?](2026-12-17-a-report-cannot-pick-a-winner.md) thirteen anonymous programs produced one identical report.
 577. [What does an empty answer mean?](2026-12-17-zero-on-a-stocked-shelf.md) check the condition that hides an optional value and the arithmetic that calculates it.
+578. [Which two checks have to pass together?](2026-12-17-which-two-requests.md) nine more contradictions once the solver accounts for the calls that stay off.

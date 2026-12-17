@@ -14,6 +14,33 @@ const bin=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass Gamma programs");
 const singles={callers:0,noSend:0,oneSend:0,multiple:0,guarded:0,open:0,conflicts:0};
 const totals={files:0,candidates:0,open:0,proved:0,branches:0,examples:0,fifo:0,complete:0,resolved:0,unresolvedFields:0};
+// Compare the ordered active list and every excluded site with a
+// separate traversal of the exact source exit, including alternatives.
+function auditConflict({state,event,line,refusal},coverage,dir) {
+  const {proof,sites,activation,failed}=refusal.conflict;
+  const path=join(dir,proof.file);
+  assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
+  const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
+  assert.deepEqual(answers,proof.expected);
+  if (!sites) return assert.deepEqual(answers.slice(-3),["sat","sat","unsat"]);
+  const handlers=coverage.filter(([s,e,l])=>s===state && e===event && l===line);
+  assert.equal(handlers.length,1);
+  const [, ,at,calls]=handlers[0][5][activation?.index??0];
+  const omitted=new Set(activation?.inactive.map(s=>s.operation));
+  const all=calls.map(([operation,,line])=>({operation,line}));
+  assert.deepEqual(sites.map(({operation,line})=>({operation,line})),all.filter(s=>!omitted.has(s.operation)));
+  assert.deepEqual(refusal.commands.map(c=>c.kind),sites.map(s=>s.operation));
+  assert.equal(refusal.rule.operation,sites[failed].operation);
+  const response=["sat","sat",...sites.map(s=>s.alone),"unsat"];
+  if (activation) {
+    assert.equal(activation.line,at);
+    assert.deepEqual(activation.inactive,all.filter(s=>omitted.has(s.operation)));
+    assert.ok(calls.every(([operation,,,conditional])=>!omitted.has(operation) || conditional));
+    assert.deepEqual(answers,["unsat",...response,"unsat","sat"]);
+  } else assert.deepEqual(answers,[...response,"sat"]);
+}
+
+let activations=0;
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
@@ -44,6 +71,11 @@ for (const file of process.argv.slice(2)) {
     singles.guarded+=expected.length;
     const actual=run?.singleExits??[];
     assert.deepEqual(actual.map(({state,event,line,sends})=>({state,event,line,sends})),expected,file);
+    const refusals=run ? checkedRefusals(JSON.parse(JSON.stringify(run)),digest) : [];
+    for (const x of refusals) if (x.refusal.conflict?.activation) {
+      auditConflict(x,p.coverage,dir);
+      activations++;
+    }
     for (const row of actual) {
       if (row.status==="open") {
         singles.open++;
@@ -51,17 +83,9 @@ for (const file of process.argv.slice(2)) {
         continue;
       }
       assert.equal(row.status,"conflict");
-      const copy=JSON.parse(JSON.stringify(run));
-      const x=checkedRefusals(copy,digest).find(x=>x.state===row.state && x.event===row.event);
-      const {proof}=x.refusal.conflict, path=join(dir,proof.file);
-      assert.equal(hash(readFileSync(path,"utf8")),proof.digest);
-      const answers=execFileSync("z3",[path],{encoding:"utf8"}).trim().split("\n");
-      assert.deepEqual(answers,proof.expected);
-      const {sites}=x.refusal.conflict;
-      if (sites) {
-        assert.deepEqual(sites.map(({operation,line})=>({operation,line})),row.sends);
-        assert.deepEqual(answers,["sat","sat",...sites.map(s=>s.alone),"unsat","sat"]);
-      } else assert.deepEqual(answers.slice(-3),["sat","sat","unsat"]);
+      const matches=refusals.filter(x=>x.state===row.state && x.event===row.event);
+      assert.equal(matches.length,1+(row.additionalRefusals?.length??0));
+      for (const x of matches) if (!x.refusal.conflict.activation) auditConflict(x,p.coverage,dir);
       singles.conflicts++;
     }
     if (!jobs.length && !expected.length) {assert.equal(run,undefined);continue;}
@@ -108,5 +132,6 @@ for (const file of process.argv.slice(2)) {
 }
 assert.equal(totals.proved+totals.open,totals.candidates);
 assert.equal(singles.conflicts+singles.open,singles.guarded);
+if (activations) console.log(JSON.stringify({activations}));
 console.log(JSON.stringify({singleExits:singles}));
 console.log(JSON.stringify(totals));

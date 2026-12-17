@@ -1,23 +1,26 @@
 // A single refused caller in a fresh SQLite store can explain an open
 // branch. It cannot establish that all callers or that branch are blocked.
-import {ContractError} from "../../../runtime/src/index.ts";
+import {ContractError,sameValue} from "../../../runtime/src/index.ts";
 import {checkEarly,replayEarly} from "./early-input-run.mjs";
 import {hash,same} from "./load.mjs";
 
-const tables=["envelopes","consumed_events","outbox","timers","deferred_inbox"];
+const tables=["envelopes","consumed_events","outbox","timers","deferred_inbox","machine_owners"];
 function snapshot({store,trace,emits,claims,calls}) {
   checkEarly(!store.db.isTransaction,"Unclosed caller transaction");
   const rows=tables.map(name=>store.db.prepare("SELECT * FROM "+name+" ORDER BY rowid").all());
   return structuredClone({rows,trace,emits,claims,calls});
 }
 
-export async function confirmRefusal(fresh,{path,input,rule,commands}) {
-  let observed;
+export async function confirmRefusal(fresh,{path,input,rule,commands,decision}) {
+  let observed,called;
   if (commands) {
     const m=fresh.machine, protocol=m.protocol;
-    fresh={...fresh,machine:{...m,protocol:{...protocol,decision(...args) {
+    fresh={...fresh,machine:{...m,step(...args) {
+      if (observed) called.push(structuredClone([args[0],args[1],args[3],args[4]]));
+      return m.step(...args);
+    },protocol:{...protocol,decision(...args) {
       if (!observed) return protocol.decision(...args);
-      const trial={commands:structuredClone(args[1].outboxCmds)};
+      const trial={commands:structuredClone(args[1].outboxCmds),decision:structuredClone(args[1])};
       observed.push(trial);
       try { return protocol.decision(...args); }
       catch (e) { trial.error=e; throw e; }
@@ -28,12 +31,15 @@ export async function confirmRefusal(fresh,{path,input,rule,commands}) {
   async function after(run) {
     const before=snapshot(run);
     let error;
-    if (commands) observed=[];
+    const expected=commands && structuredClone([run.state(),input.event,input.atMs,run.store.getContext("sample")]);
+    if (commands) { observed=[]; called=[]; }
     try { await run.step(input); } catch (e) { error=e; }
     checkEarly(error instanceof ContractError && same(rule,fresh.checks.failure(error)),
       "SQLite did not reproduce the same refused caller");
     if (commands) checkEarly(observed.length===1 && observed[0].error===error &&
       same(commands,observed[0].commands),"Different direct requests in SQLite");
+    if (commands) checkEarly(sameValue(called,[expected]) && sameValue(observed[0].decision,decision),
+      "Different deciding input, state or direct decision in SQLite");
     checkEarly(same(before,snapshot(run)),"Refused caller changed durable work or observations");
   }
   const {commits}=await replayEarly(fresh,path,undefined,{after});
