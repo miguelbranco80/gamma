@@ -76,6 +76,20 @@ export function requestTerms(query,send,context,strings,limit,index,joined=false
     .replace(/\b(oldTyped|oldAccepts|newAccepts|appendText|fitsText|textLength|textWord|wordAtom)\b/g,name=>name+"_"+index);
   const fields=new Map([...cells("request",send.shape,send.fields),...context]);
   const part=guardTerms(query,fields,strings,limit,local,joined);
-  const typed=and([...part.bind(fields).tests,local("oldTyped")]);
-  return {...part,typed,joined};
+  const bindings=part.bind(fields).tests;
+  const typed=and([...bindings,local("oldTyped")]);
+  // This is a failure query on a built command. Assume only the
+  // bindings, so a payload refinement remains an obligation.
+  const denied=and([...bindings,local("(not (and oldTyped oldAccepts))")]);
+  // A prior, successfully stored append can be repeated on precisely
+  // the same operands. Translate the guard atoms before comparing them
+  // with the source. No assumption about a new join or regrouping.
+  function repeated(joins) {
+    if (!joined) return [];
+    const atom=t=>local("(wordAtom "+t+")");
+    return query.joins.flatMap(([out,x,y])=>joins.map(([result,a,b])=>
+      "(=> (and (= "+atom(x)+" "+a+") (= "+atom(y)+" "+b+")) "+
+      "(and "+local("(fitsText "+x+" "+y+")")+" (= "+atom(out)+" "+result+")))"));
+  }
+  return {...part,typed,denied,joined,repeated};
 }

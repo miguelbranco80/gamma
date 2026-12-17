@@ -697,3 +697,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 625. [Could a new reader now find the missing witness?](2026-12-17-the-missing-witness-in-the-full-report.md) repeat the same blind depot trial and keep separate counts for fresh proofs and actual replays.
 626. [Does a pending request survive another message?](2026-12-17-the-next-caller-after-filing.md) follow conditional sends, alarm handoff and a worker restart to 141 simple caller decisions.
 627. [Do two failing calls really get different inputs?](2026-12-17-repeated-reads-and-first-errors.md) connect shared fields and follow validation into nested helpers without weakening the rejected-value check.
+628. [Can both cancellations always pass their guards?](2026-12-17-both-live-cancellations.md) prove admission from the executable launch and all routes back into Checking, then change one rare owner.

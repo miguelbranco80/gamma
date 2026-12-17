@@ -6,8 +6,10 @@ import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {evaluate} from "./decision-rule.mjs";
 import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
+import {requestChecks} from "./event-admission.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
 import {transferExamples} from "./event-deferred.mjs";
+import {multipleAdmission} from "./event-multiple-admission.mjs";
 import {multipleProof} from "./event-multiple-proof.mjs";
 import {optionsMatch} from "./event-options.mjs";
 import {alarmEvidence,deferredTrial,eventTransaction} from "./event-transaction.mjs";
@@ -23,7 +25,7 @@ import {prefixLimits,proposals} from "./source-prefix.mjs";
 
 const limits={...prefixLimits,steps:8,perGoal:8,paths:32,assignments:24,decisions:320,stores:32,rows:8};
 const stamp=(digest,r)=>hash(JSON.stringify([digest,r.state,r.event,r.line,r.claim,r.proof.digest,
-  r.proof.expected,r.proof.file,r.complete,r.targets,r.examples,r.replays]));
+  r.proof.expected,r.proof.file,r.complete,r.targets,r.examples,r.replays,r.admission]));
 const before=(prior,context,input,now)=>({saved:prior.value,start:context,input:input.payload,now});
 function maskAt(c,vars) {
   return c.requests.reduce((mask,{when},i)=>{
@@ -36,7 +38,7 @@ function maskAt(c,vars) {
 export async function replayMultiple(p,path,claim,mask,position=0) {
   const [c]=claim.cells;
   check(same(eventBoundary(p).boundary,claim.boundary),"Changed event boundary");
-  const {commits,selected,batch,requests}=await eventTransaction(p,path,position);
+  const {commits,selected,batch,requests}=await eventTransaction(p,path,position,{validation:claim.boundary?.guarded});
   const {prior,context,input,atMs,n,step,out}=selected, last=commits.at(-1);
   const vars=before(prior,context,input,atMs), next=step.state;
   check(prior.tag===claim.state && input.kind===claim.event && !!input.timerId===claim.timer &&
@@ -143,13 +145,15 @@ export async function eventMultiple(compiler,file,digest,out) {
   const rows=[], explored={decisions:0,stores:0};
   const report={status:"analyzed",digest,rows,explored,limits,
     scope:"Ordered active requests, timing and saved values at one committed caller or alarm decision. A deferred alarm keeps its fired ID and due time. Later FIFO replays can change the state and requests. Fresh exclusions apply only from init in this version, without migration or restored state.",
-    assumptions:"Trust the checked projection, Z3 and runtime. Arithmetic failures or guards may block the whole transaction. SQLite checks emissions and joint admission on examples only. No delivery or progress guarantee."};
+    assumptions:"Trust the checked projection, Z3 and runtime. An admission proof, where present, covers the payload and immutable context checks of active requests built on fresh runs, excluding migration and restoration. Other checks, evaluation errors or later FIFO decisions can still prevent commit. Emissions are sampled. No delivery or progress guarantee."};
   try {
     const plan=inductionPlan(compiler,file,digest,{events:true});
     const jobs=plan.handlers.filter(h=>h.routes.length===1 && h.routes[0].sends.length>1 &&
       (plan.callers.includes(h.event) || plan.timers.some(t=>t.event===h.event)));
     if (!jobs.length) return;
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
+    const guarded=new Set(p.layout.rules?.filter(g=>!g.reply && !g.from).map(g=>g.operation));
+    let checks;
     for (const h of jobs) {
       if (rows.length>=limits.rows) { report.truncated=true; break; }
       const row={state:h.from,event:h.event,line:h.line,status:"open"};
@@ -164,6 +168,15 @@ export async function eventMultiple(compiler,file,digest,out) {
           writeFileSync(join(out,proof.file),rule.script,{flag:"wx"});
         }
         Object.assign(row,{status:"proved",claim:rule.claim,proof,...samples});
+        // A successful example for each combination is independent
+        // of the stronger question about *all* valid decisions.
+        if (h.routes[0].sends.some(s=>guarded.has(s.operation))) try {
+          checks??=requestChecks(compiler,file,plan);
+          row.admission=multipleAdmission(plan,p,h,checks,samples,out,rows.length);
+        } catch (e) {
+          if (e instanceof RequestMismatch) throw e;
+          row.admission={status:"open",reason:e.message.slice(0,180)};
+        }
         proof.evidence=stamp(digest,row);
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;
@@ -174,7 +187,10 @@ export async function eventMultiple(compiler,file,digest,out) {
   } catch (e) {
     report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
     report.error=e.message.slice(0,185);
-    for (const row of rows) row.status="open";
+    for (const row of rows) {
+      row.status="open";
+      if (row.admission) row.admission={status:"open",reason:report.error};
+    }
   }
   return report;
 }

@@ -19,9 +19,8 @@ const ask=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 const answers=text=>solve(text,{bytes:4<<20}).split("\n");
 
 // Use trial values only in the final replay checks, never as premises
-// of the guard contradiction. Match the send order, values and first
-// refused request in the direct decision.
-function pins(h,{inputs,context,prior,commands},strings,group=[]) {
+// of an admission or conflict proof. Keep the chosen send order.
+export function requestPins(h,{inputs,context,prior,commands},strings,group=[]) {
   const {event,atMs:now}=inputs.at(-1);
   const terms=[];
   function bind(term,x) {
@@ -96,12 +95,12 @@ export function jointAdmission(p,plan,h,checks,selection) {
     "Incomplete joint guard comparison");
   const sites=group.map(({operation,line},i)=>({operation,line,linked:parts[i].linked,alone:result[i+2]}));
   if (result[0]!=="sat" || result[1]!=="sat" || result.at(-1)!=="unsat")
-    return {reason:result.at(-1)==="sat" ? "The projection permits joint admission. Reachability is unknown." :
+    return {reason:result.at(-1)==="sat" ? "The projection permits joint admission. See eventMultiple for any verified passing histories." :
       "No simultaneous typed requests established for this exact set"};
   const claim={cells:[{index}],boundary,group,active};
   if (selection) claim.matches=(frame,input,step)=>{
     if (step.nextState.tag!==r.to || step.entered!==r.entered) return false;
-    const {decision}=pins(h,{inputs:[input],context:frame.context,prior:frame.state},[...strings]);
+    const {decision}=requestPins(h,{inputs:[input],context:frame.context,prior:frame.state},[...strings]);
     const domain=and([h.domain,h.valid,decision]);
     return same(answers(header+ask(domain)+ask(and([domain,"(not "+active+")"]))),["sat","unsat"]);
   };
@@ -112,7 +111,7 @@ export function jointAdmission(p,plan,h,checks,selection) {
       h.from===refusal.prior.tag && h.event===refusal.inputs.at(-1).event.kind &&
       p.layout.rules.some(g=>g.name===name && g.line===line && g.operation===operation && !g.reply && !g.from),
       "Unmatched blocking guard");
-    const bound=pins(h,refusal,[...strings],group);
+    const bound=requestPins(h,refusal,[...strings],group);
     const trial=and([typed,bound.all,...accepted.slice(0,failed),"(not "+accepted[failed]+")"]);
     const pin=selection ? "; Can the same deciding input choose another activation?\n"+
       ask(and([h.domain,h.valid,bound.decision,"(not "+active+")"])) : "";

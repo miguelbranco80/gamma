@@ -475,6 +475,24 @@ The [replay](../../compiler/bin/model/event-multiple.mjs) requires a joint SQLit
 
 [Dispatch](../auto-holdout/dispatch/dispatch.gamma) adds a third decision with two sites. Together they bring the 50-source audit to 112 of 115, 167 direct examples and 14 FIFO trials. These checks establish queue order on committed decisions. They make no promise about the order of delivery.
 
+### Will every active cancellation pass its guards?
+
+In the [payout](../exp2-payout/payout.gamma) a customer can cancel before either check replies, or after just one reply. The 30-second alarm has the same three possibilities. If an earlier approval is waiting in the queue, it can run again inside the transaction.
+
+```sh
+npm run build:compiler
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out /tmp/check-admission
+node --test 04-bench/automatic/event-multiple-admission.test.mjs
+z3 /tmp/check-admission/current/event-admission-1.smt2
+z3 /tmp/check-admission/current/event-admission-2.smt2
+```
+
+The [proof](../../compiler/bin/model/event-multiple-admission.mjs) starts at launch and checks all six later routes back to `Checking`. Whenever present, the budget ID equals `start.req + ":budget"` and the compliance ID equals `start.req + ":compliance"`. For each trigger, try to violate any active request's payload validation or guard. Passing the other request is never assumed. Read `evidence.eventMultiple.rows[].admission`. The earlier question in `eventRules.singleExits` only looks for a contradiction that rules out every passing request.
+
+The [controls](event-multiple-admission.test.mjs) exercise the three combinations, then repeat each with an earlier queued input. A guard rejecting just `rare-☕` leaves all twelve positive examples intact while both universal checks stay open. The [validation replay](../../compiler/bin/model/event-transaction.mjs) also rejects a host that checks only the first command and writes the correct rows anyway.
+
+Both positive results concern these handlers on a fresh run. Another sender of the same operation can have a different answer. Other evaluation errors, later decisions in the transaction, database failures or upgrades can invalidate a larger claim. The proof stops before delivery.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.

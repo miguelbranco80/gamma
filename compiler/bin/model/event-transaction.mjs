@@ -49,15 +49,39 @@ function advanceAlarms(alarms,{input,out,atMs},replay) {
   }
 }
 
-export async function eventTransaction(p,path,position) {
+// A store can persist the right outbox after presenting only part of
+// a decision to the validator. Compare at the validation boundary too,
+// on the runner's build only, including startup and every FIFO attempt.
+function observeValidation(machine) {
+  const {protocol}=machine, pending=[];
+  for (const [name,at] of [["init",3],["step",4]]) {
+    const decide=machine[name];
+    machine[name]=(...args)=>{
+      const out=decide(...args);
+      pending.push(structuredClone([machine.version,out,args[at]]));
+      return out;
+    };
+  }
+  machine.protocol={...protocol,decision(...args) {
+    checkEarly(pending.length===1 && same(pending[0],args.slice(0,3)),"Different decision presented to validation");
+    const result=protocol.decision(...args);
+    pending.pop();
+    return result;
+  }};
+  return ()=>checkEarly(!pending.length,"SQLite committed without decision validation");
+}
+
+export async function eventTransaction(p,path,position,{validation=false}={}) {
   const actual=[];
   const machine={...p.machine,step(...args) {
     const out=p.machine.step(...args);
     actual.push(call(args[0],args[1],args[3],args[4],out));
     return out;
   }};
+  const verified=validation && observeValidation(machine);
   const history=[];
   function onCommit(db) {
+    if (verified) verified();
     const alarms=db.prepare("SELECT timer_id AS id,instance_id AS owner,name,due_at_ms AS due,status FROM timers ORDER BY timer_id").all();
     history.push({count:actual.length,alarms});
   }
