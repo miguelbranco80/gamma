@@ -105,3 +105,11 @@ node "$app/sweep.mjs" "$out/grid"
 [Have Lean check the limit](../bounds/README.md#can-a-later-queue-still-be-dispatched) using the program and the review report. The proof explicitly allows later queues and out-of-order handoffs. No owner-written theorem is needed.
 
 The separate [sweep](sweep.mjs) compiles 96 deadline and timer combinations. Across 2,016 fresh SQLite schedules, each reached every integer from zero through the derived maximum. The test obtains the actual endpoints before asking the verifier for its answer.
+
+### Can the worker enforce the clock assumption?
+
+A ticket with a 12 ms deadline can queue at 0, 4, 8, 12 and later. If the clock always reads 11 at the final check, all eight test requests can leave the worker. Opt into [ordered decisions](../../../runtime/README.md#ordering-decisions-and-deadline-checks) at creation. The worker refuses the last five checks. A claim at 12 and a final reading of 11 also fail for earlier work, even if the decision that queued it happened at zero.
+
+After building, run `node --test runtime/tests/clock-order.test.ts 04-bench/automatic/handoff/clock.test.mjs`. The [ticket tests](clock.test.mjs) use a separate provider and real worker exits. An exit between the first claim and handoff permits calls at 4 and 8. Exiting after the first save permits calls at 0, 4 and 8. Moving the cutoff forward on retry permits eight calls with ordered clocks. Removing the last check also lets all eight through with a stale reading.
+
+The saved time concerns committed decisions for this instance. It cannot detect a clock that advances too slowly in real time. A refused final reading can leave a claim whose adapter never ran. Recovering a write can then report `UncertainCrash`. A clock that cannot catch up may stop progress.

@@ -76,11 +76,25 @@ Run `node --test runtime/tests/driver.test.ts` from the repo root on Node 24. Th
 
 ### Choosing the next action
 
-The store's `nowMs` callback must return a safe integer in milliseconds. Fractional values, infinities and values outside the JavaScript safe integer range raise `ProtocolError` before a decision uses them. Generated `init` and `step` functions enforce the same rule when called directly. Choose the clock and conversion in the host. Gamma does not round, establish monotonicity or synchronize clocks.
+The store's `nowMs` callback must return a safe integer in milliseconds. Fractional values, infinities and values outside the JavaScript safe integer range raise `ProtocolError` before a decision uses them. Generated `init` and `step` functions enforce the same rule when called directly. Choose the clock and conversion in the host. By default Gamma accepts clock regressions. It does not round or synchronize clocks.
 
 `wake(id)` reports the first eligible phase of `pump(id)`. Recovery of abandoned attempts comes first, then due timers, then pending commands. Previously the reason string preferred pending commands even if a timer would cancel them. Use `kind` to decide whether to pump. A reason describes a snapshot and grants no right to execute a particular request.
 
 The [store](src/sqlite-store.ts) shares the row conditions for wake advice and execution. Each phase selects again and checks the appropriate row identity when taking work. At equal future deadlines a timer name wins the display tie. At actual expiry the pump checks recovery first. Run `node --test runtime/tests/eligibility.test.ts` for the 72 combinations and a timer that cancels a pending write.
+
+### Ordering decisions and deadline checks
+
+Set `enforceClockOrder: true` when opening a generated client with a path, a keyed service or a `SqliteGammaStore`. For shared stores, set it on the store. Each new instance saves one integer, its latest committed decision time. A rollback discards that update. Reopening the instance with this runtime still enforces the check even if the option is omitted. Older instances lack that history and remain usable under the default. Opting in refuses to drive or upgrade them. Use a fresh instance to rely on ordered decisions.
+
+A decision clock may tie the last one. A batch containing a cutoff must be claimed at or after the last decision. The fresh sample for each such request must also be at or after the batch claim and the latest decision by the time the gate runs. Equality at the cutoff still delivers `Expired`. A regression raises `ClockRegressionError` with `phase`, `observedMs` and `minimumMs`. The runner does not change the sample.
+
+A stale decision rolls back the whole decision. A stale claim leaves the batch pending. A stale handoff or a rejected reply leaves its claim dispatched. Standard recovery may later report `UncertainCrash` on a write, even when the adapter never ran. A stopped or repeatedly regressing clock can block progress. Wake advice, unrelated instances and actual provider time remain independent. Use one recovery owner and the same runtime throughout.
+
+Run the [store checks](tests/clock-order.test.ts) and the [generated ticket experiment](../04-bench/automatic/handoff/clock.test.mjs) from the repository root after building the compiler.
+
+```sh
+node --test runtime/tests/clock-order.test.ts 04-bench/automatic/handoff/clock.test.mjs
+```
 
 ### Reading after a timer is due
 

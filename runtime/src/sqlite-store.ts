@@ -90,6 +90,21 @@ export interface TraceStep {
   readonly stateValue?: unknown;
 }
 
+/** The clock sample is genuine but would break the required order. */
+export class ClockRegressionError extends Error {
+  readonly phase: "decision" | "claim" | "handoff";
+  readonly observedMs: number;
+  readonly minimumMs: number;
+
+  constructor(phase: ClockRegressionError["phase"], observedMs: number, minimumMs: number) {
+    super(`Clock at ${phase} (${observedMs} ms) precedes the required minimum (${minimumMs} ms)`);
+    this.name = "ClockRegressionError";
+    this.phase = phase;
+    this.observedMs = observedMs;
+    this.minimumMs = minimumMs;
+  }
+}
+
 export interface SqliteStoreOptions {
   /** Path to SQLite database file (or ":memory:" for in-memory tests). */
   readonly dbPath: string;
@@ -97,6 +112,8 @@ export interface SqliteStoreOptions {
   readonly bootId: string;
   /** Clock in safe integer milliseconds, injectable for deterministic tests. */
   readonly nowMs?: () => number;
+  /** Require ordered decisions and cutoff checks from creation. Sticks to each new instance. */
+  readonly enforceClockOrder?: boolean;
   /** Default lease duration in ms for claimed Dispatched outbox rows. */
   readonly leaseDurationMs?: number;
   /** Optional observer receiving every committed SQLite transition for TLA+ trace validation (B_impl <= B_spec). */
@@ -133,6 +150,8 @@ export class SqliteGammaStore {
   readonly #needsVerifier: StatementSync;
   readonly #requireVerifier: StatementSync;
   readonly #currentClaim: StatementSync;
+  readonly #enforceClockOrder: boolean;
+  readonly #advanceClock: StatementSync;
   readonly #nextAttempt: StatementSync;
   #queue?: LocalQueue;
   private transactionDepth = 0;
@@ -142,6 +161,10 @@ export class SqliteGammaStore {
 
   constructor(opts: SqliteStoreOptions) {
     this.bootId = opts.bootId;
+    if (opts.enforceClockOrder !== undefined && typeof opts.enforceClockOrder !== "boolean") {
+      throw new TypeError("Expected a boolean enforceClockOrder");
+    }
+    this.#enforceClockOrder = opts.enforceClockOrder ?? false;
     const clock = opts.nowMs ?? (() => Date.now());
     this.nowMs = () => {
       const value = clock.call(this);
@@ -159,12 +182,27 @@ export class SqliteGammaStore {
     this.initPragmasAndSchema();
     this.#needsVerifier = this.db.prepare("SELECT 1 FROM runtime_requirements WHERE feature = 'verifyContext'");
     this.#requireVerifier = this.db.prepare("INSERT OR IGNORE INTO runtime_requirements (feature) VALUES ('verifyContext')");
-    this.#nextAttempt = this.db.prepare(`SELECT next_attempt_id, EXISTS (
+    this.#advanceClock = this.db.prepare(`UPDATE envelopes SET last_decision_ms = ?
+      WHERE id = ? AND last_decision_ms <= ?`);
+    this.#nextAttempt = this.db.prepare(`SELECT next_attempt_id, last_decision_ms, EXISTS (
         SELECT 1 FROM outbox WHERE instance_id = envelopes.id AND attempt_id >= next_attempt_id
       ) AS reused FROM envelopes WHERE id = ?`);
-    this.#currentClaim = this.db.prepare(`SELECT 1 FROM outbox
+    this.#currentClaim = this.db.prepare(`SELECT last_decision_ms FROM outbox JOIN envelopes ON id = instance_id
       WHERE instance_id = ? AND attempt_id = ? AND status = 'Dispatched'
         AND claim_gen = ? AND boot_id = ? AND kind = ?`);
+  }
+
+  // A NULL clock has no proven history. Never guess it from a lease, a
+  // deadline or the time at which an older database happens to reopen.
+  #checkClock(last: unknown, now: number, phase: ClockRegressionError["phase"], claimedAt?: number): boolean {
+    if (last === null) return false;
+    if (typeof last !== "number" || !Number.isSafeInteger(last))
+      throw new ProtocolError("envelopes.last_decision_ms", "Instant");
+    if (!Number.isSafeInteger(now)) throw new ProtocolError("now", "Instant");
+    const minimum = Math.max(last, claimedAt ?? last);
+    if (!Number.isSafeInteger(minimum)) throw new ProtocolError("claim clock", "Instant");
+    if (now < minimum) throw new ClockRegressionError(phase, now, minimum);
+    return true;
   }
 
   #checkConfiguration(): void {
@@ -298,7 +336,8 @@ export class SqliteGammaStore {
         context_json    TEXT NOT NULL DEFAULT '{}',
         state_json      TEXT NOT NULL,
         is_terminal     INTEGER NOT NULL,
-        ignored_json    TEXT
+        ignored_json    TEXT,
+        last_decision_ms INTEGER
       );
 
       -- Old single-machine databases have no owner row. Keep them readable.
@@ -348,13 +387,14 @@ export class SqliteGammaStore {
         event_json  TEXT NOT NULL
       );
     `);
-    // Existing rows have no evidence of earlier explicit ignores. Do
-    // not backfill them from the very release we are trying to validate.
-    const legacy = () => !this.db.prepare("SELECT 1 FROM pragma_table_info('envelopes') WHERE name='ignored_json'").get();
-    if (legacy()) {
+    // Legacy envelopes lack evidence of earlier ignores and decision times.
+    // Both columns must remain NULL until there is evidence for them.
+    const missing = (column: string) => !this.db.prepare("SELECT 1 FROM pragma_table_info('envelopes') WHERE name=?").get(column);
+    if (missing("ignored_json") || missing("last_decision_ms")) {
       this.db.exec("BEGIN IMMEDIATE");
       try {
-        if (legacy()) this.db.exec("ALTER TABLE envelopes ADD COLUMN ignored_json TEXT");
+        if (missing("ignored_json")) this.db.exec("ALTER TABLE envelopes ADD COLUMN ignored_json TEXT");
+        if (missing("last_decision_ms")) this.db.exec("ALTER TABLE envelopes ADD COLUMN last_decision_ms INTEGER");
         this.db.exec("COMMIT");
       } catch (error) {
         this.db.exec("ROLLBACK");
@@ -517,10 +557,11 @@ export class SqliteGammaStore {
     if (expectedVer === null) {
       this.db
         .prepare(
-          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json)
-           VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
+          `INSERT INTO envelopes (id, schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json, last_decision_ms)
+           VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(instanceId, schemaVer, nextAttemptId, contextJson ?? "{}", stateJson, isTerminal ? 1 : 0, ignored);
+        .run(instanceId, schemaVer, nextAttemptId, contextJson ?? "{}", stateJson, isTerminal ? 1 : 0, ignored,
+          this.#enforceClockOrder ? now : null);
     } else {
       const info = this.db
         .prepare(
@@ -681,10 +722,13 @@ export class SqliteGammaStore {
   // A valid-looking id can already have been spent. Check against
   // the indexed outbox, including cancelled and settled attempts,
   // before handing work to the adapter. Gaps in the sequence are OK.
-  #checkNextAttempt(id: string): void {
+  #checkEnvelope(id: string, cutoffClaimAt?: number): void {
     const row = this.#nextAttempt.get(id);
     if (!row) throw new InstanceNotFoundError(id);
     counter("envelopes.next_attempt_id", row.next_attempt_id);
+    if (this.#enforceClockOrder && row.last_decision_ms === null)
+      throw new Error("Instance created without enforceClockOrder");
+    if (cutoffClaimAt !== undefined) this.#checkClock(row.last_decision_ms, cutoffClaimAt, "claim");
     if (row.reused) throw new ProtocolError("envelopes.next_attempt_id", "greater than every saved attempt");
   }
 
@@ -767,7 +811,7 @@ export class SqliteGammaStore {
         unavailable("active batch");
       }
     }
-    this.#checkNextAttempt(id);
+    this.#checkEnvelope(id);
     const next = ignoredAt(id, machine.source, state.tag, machine.version, revision);
     if (version !== machine.version) this.db.prepare("UPDATE envelopes SET schema_ver = ?, state_json = ?, is_terminal = ?, ignored_json = ? WHERE id = ?")
       .run(machine.version, JSON.stringify(state), terminal ? 1 : 0, next, id);
@@ -801,11 +845,11 @@ export class SqliteGammaStore {
     return this.withTransaction(() => {
       const row = this.db
         .prepare(
-          `SELECT schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json
+          `SELECT schema_ver, ver, next_attempt_id, context_json, state_json, is_terminal, ignored_json, last_decision_ms
            FROM envelopes WHERE id = ?`,
         )
         .get(instanceId) as
-        | { schema_ver: number; ver: number; next_attempt_id: number; context_json: string; state_json: string; is_terminal: number; ignored_json: string | null }
+        | { schema_ver: number; ver: number; next_attempt_id: number; context_json: string; state_json: string; is_terminal: number; ignored_json: string | null; last_decision_ms: number | null }
         | undefined;
 
       if (!row) {
@@ -821,7 +865,7 @@ export class SqliteGammaStore {
 
       const ignores = ignoredAt(instanceId, machine.source, curState.tag, machine.version, curVer);
       if (row.schema_ver === machine.version && (row.ignored_json ?? "[]") === ignores) {
-        this.#checkNextAttempt(instanceId);
+        this.#checkEnvelope(instanceId);
         machine.protocol?.context(ctx);
         this.#checkContext(instanceId, ctx);
         machine.protocol?.state(machine.version, curState);
@@ -945,6 +989,12 @@ export class SqliteGammaStore {
           request = { kind: kind!, attemptId: event.attemptId, claimGen: event.claimGen!, payload };
         }
       }
+      // Check only a real decision. A duplicate or early timer above must
+      // not advance the clock. Deferrals count too, even without a revision.
+      if (this.#checkClock(row.last_decision_ms, now, "decision") &&
+          !this.#advanceClock.run(now, instanceId, now).changes) {
+        throw new Error("Decision clock changed during delivery");
+      }
       const res = request
         ? machine.step(curState, event, alloc, now, ctx, request)
         : machine.step(curState, event, alloc, now, ctx);
@@ -1066,7 +1116,7 @@ export class SqliteGammaStore {
       attempt_id: number; claim_gen: number; kind: string; readonly: number;
       boot_id: string; lease_until_ms: number; lost: number;
     }>;
-    if (rows.length) this.#checkNextAttempt(instanceId);
+    if (rows.length) this.#checkEnvelope(instanceId);
     const abandoned: AbandonedClaim[] = [];
     let due: number | undefined;
     for (const row of rows) {
@@ -1140,7 +1190,8 @@ export class SqliteGammaStore {
 
       const claims: OutboxClaim[] = [];
       if (!pending.length) return claims;
-      this.#checkNextAttempt(instanceId);
+      // A clock already behind at claim time must leave these rows Pending.
+      this.#checkEnvelope(instanceId, pending.some(row => row.safe_until_ms !== null) ? now : undefined);
       const leaseUntil = arithmetic("+", now, this.leaseDurationMs);
       const updateStmt = this.db.prepare(
         `UPDATE outbox
@@ -1179,7 +1230,20 @@ export class SqliteGammaStore {
   /** A sibling can settle or cancel a claim before its adapter starts.
    * A live reservation still owns its generation past lease expiry. */
   ownsClaim(claim: OutboxClaim): boolean {
-    return !!this.#currentClaim.get(claim.instanceId, claim.attemptId, claim.claimGen, this.bootId, claim.kind);
+    return !!this.#current(claim);
+  }
+
+  #current(claim: OutboxClaim) {
+    return this.#currentClaim.get(claim.instanceId, claim.attemptId, claim.claimGen, this.bootId, claim.kind);
+  }
+
+  /** Sample first. A reentrant callback can cancel a sibling or advance
+   * the decision clock after the claim was committed. */
+  checkHandoff(claim: OutboxClaim, claimedAt: number, sendNow: number): boolean {
+    const row = this.#current(claim);
+    if (!row) return false;
+    if (claim.safeUntilMs !== null) this.#checkClock(row.last_decision_ms, sendNow, "handoff", claimedAt);
+    return true;
   }
 
   /** Query all Active timers whose deadline is due at `now`. */

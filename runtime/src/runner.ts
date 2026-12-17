@@ -66,11 +66,11 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
     return emitAll(store.dispatchEvent(machine, instanceId, event));
   }
 
-  async function executeClaim(claim: OutboxClaim): Promise<"dispatched" | "expired" | "inactive"> {
+  async function executeClaim(claim: OutboxClaim, claimedAt: number): Promise<"dispatched" | "expired" | "inactive"> {
     // Re-sample time after claiming. Earlier expiries, adapters or even the
     // clock callback can synchronously cancel a sibling before handoff.
     const sendNow = store.nowMs();
-    if (!store.ownsClaim(claim)) return "inactive";
+    if (!store.checkHandoff(claim, claimedAt, sendNow)) return "inactive";
     if (claim.safeUntilMs !== null && sendNow >= claim.safeUntilMs) {
       dispatch(claim.instanceId, {
         kind: `${claim.kind}::Expired`,
@@ -136,12 +136,13 @@ export function createRunner<S extends StateTag, InitArgs, OldS extends StateTag
 
     // 3. Claim Pending outbox intents (incrementing claimGen) and dispatch them concurrently
     //    so multi-send states (e.g. parallel Budget + Compliance) never head-of-line block each other.
-    const claims = store.claimPendingOutbox(instanceId, store.nowMs(), machine.protocol?.command);
+    const claimedAt = store.nowMs();
+    const claims = store.claimPendingOutbox(instanceId, claimedAt, machine.protocol?.command);
     // Keep ownership of the round for close(), but release each reservation
     // as soon as its own call and reply handling finish, even on rejection.
     const release = claims.map(claim => reserve(store, claim));
     const results = await Promise.allSettled(claims.map((claim, i) =>
-      executeClaim(claim).finally(release[i]!)));
+      executeClaim(claim, claimedAt).finally(release[i]!)));
     for (const result of results) {
       if (result.status === "rejected") throw result.reason;
       if (result.value === "expired") intentsExpired += 1;

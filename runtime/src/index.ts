@@ -5,7 +5,7 @@ export { createManagedMachine } from "./client.ts";
 export type { MachineClientOptions, ManagedMachineRuntime } from "./client.ts";
 export { createRunner } from "./runner.ts";
 export type { GammaRunner } from "./runner.ts";
-export { SqliteGammaStore } from "./sqlite-store.ts";
+export { ClockRegressionError, SqliteGammaStore } from "./sqlite-store.ts";
 export type {
   AbandonedClaim,
   DueTimer,

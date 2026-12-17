@@ -610,6 +610,8 @@ const checks = {
       "04-bench/automatic/handoff/claims.mjs");
     gate("Committed requests at the adapter boundary", process.execPath, "--test",
       "04-bench/automatic/handoff/commit.test.mjs", "04-bench/automatic/handoff/write-starts.test.mjs");
+    gate("Ordered deadline checks across a worker restart", process.execPath, "--test",
+      "04-bench/automatic/handoff/clock.test.mjs");
     gate("Managed timer, lease and reply schedules", process.execPath, "04-bench/exp7-pi/driver/probe.mjs");
     gate("Managed worker restart histories", process.execPath, "04-bench/exp7-pi/driver/restart.mjs",
       path.join(out, "managed-restarts.json"));

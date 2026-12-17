@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 export const id = "opening-night";
 const seat = "Stalls C7";
 const method = "BoxOffice.hold";
-export async function open(folder, build, mode, start = 0, reboot = false) {
+export async function open(folder, build, mode, start = 0, reboot = false, enforceClockOrder) {
   const { createTicket } = await import(pathToFileURL(resolve(build,"ticket.ts")).href);
   const provider = new DatabaseSync(join(folder,"provider.sqlite"));
   provider.exec(`
@@ -50,6 +50,10 @@ export async function open(folder, build, mode, start = 0, reboot = false) {
       ctx.signal.addEventListener("abort", () => { clock.now += ctx.timeoutMs; }, {once:true});
       return new Promise(()=>{});
     }
+    if (mode === "rewindReply") {
+      clock.now -= 4;
+      return {tag:"Occupied"};
+    }
     if (mode === "busy" || mode === "skew" || mode === "tie") return {tag:"Occupied"};
     if (mode === "late") deferred.push(commit);
     else if (mode === "dedup") uniqueSeat.run(n, clock.now, requested, requested);
@@ -60,8 +64,8 @@ export async function open(folder, build, mode, start = 0, reboot = false) {
     return {tag:"TimedOut"};
   };
   client = createTicket({
-    db:join(folder,"worker.sqlite"), bootId:reboot ? "new-boot" : "first-boot",
-    nowMs, leaseDurationMs:100,
+    db:join(folder,"worker.sqlite"), bootId:typeof reboot === "string" ? reboot : reboot ? "new-boot" : "first-boot",
+    nowMs, leaseDurationMs:100, enforceClockOrder,
     onTrace: s => trace.run(s.eventKind,s.stateTag,s.nowMs),
     externals:{BoxOffice:{hold}},
   });
@@ -90,7 +94,7 @@ export async function open(folder, build, mode, start = 0, reboot = false) {
 }
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const [folder,build,mode] = process.argv.slice(2);
-  const run = await open(folder, build, mode);
+  const run = await open(folder, build, mode, 0, false, process.argv[5] === "ordered" ? true : undefined);
   await run.client.runner.pump(id);
   throw Error("Expected a process exit at an active claim");
 }

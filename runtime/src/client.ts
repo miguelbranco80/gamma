@@ -26,6 +26,8 @@ export interface MachineClientOptions<Externals> {
   readonly bootId?: string;
   /** Optional clock override (ms) for deterministic tests. */
   readonly nowMs?: () => number;
+  /** Configure a shared store directly. */
+  readonly enforceClockOrder?: SqliteStoreOptions["enforceClockOrder"];
   /** Optional lease duration override (ms) for claimed Dispatched outbox rows. */
   readonly leaseDurationMs?: number;
   /** Optional observer for TLA+ runtime trace validation (`B_impl <= B_spec`). */
@@ -70,12 +72,16 @@ export function createManagedMachine<
   if (!ownsStore && opts.verifyContext !== undefined) {
     throw new TypeError("Configure verifyContext on the shared store");
   }
+  if (!ownsStore && opts.enforceClockOrder !== undefined) {
+    throw new TypeError("Configure enforceClockOrder on the shared store");
+  }
   const store =
     typeof opts.db === "string"
       ? new SqliteGammaStore({
           dbPath: opts.db,
           bootId: opts.bootId ?? `boot-${crypto.randomUUID().slice(0, 8)}`,
           nowMs: opts.nowMs,
+          enforceClockOrder: opts.enforceClockOrder,
           leaseDurationMs: opts.leaseDurationMs,
           onTrace: opts.onTrace,
           verifyContext: opts.verifyContext,

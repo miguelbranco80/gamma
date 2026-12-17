@@ -26,6 +26,7 @@ export interface ServiceOptions<E> {
   readonly externals: E;
   readonly onTrace?: (trace: Omit<TraceStep, "stateValue">) => void;
   readonly verifyContext?: SqliteStoreOptions["verifyContext"];
+  readonly enforceClockOrder?: SqliteStoreOptions["enforceClockOrder"];
   readonly onError?: (error: unknown) => void;
   readonly pollMs?: number;
 }
@@ -136,6 +137,7 @@ export function openTaskService<
   const store = new SqliteGammaStore({
     dbPath: options.db, bootId: randomUUID(), onTraceError: problem,
     verifyContext: options.verifyContext,
+    enforceClockOrder: options.enforceClockOrder,
     onTrace: options.onTrace && (({ stateValue: _, ...event }) => options.onTrace?.(event)),
   });
   let lock: DatabaseSync | undefined;
