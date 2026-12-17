@@ -113,7 +113,11 @@ test("a failing payment guard rolls back both approvals, the trigger and the new
   const source=payout.replace("approval.req == req","approval.req != req");
   const {plan,p,rows,report,text}=await fixture(t,source);
   assert.deepEqual(rows,[]);
-  assert.equal(text,"");
+  assert.match(text,/Open · WaitingApproval · Approve .*one SQLite trial, authorized_payment .*blocked Bank.bank_payout/);
+  assert.doesNotMatch(text,/Proved/);
+  const stale=structuredClone(report);
+  stale.rows[0].refusal.inputs.pop();
+  assert.deepEqual(eventRuleLines(stale,plan.digest),[]);
   assert.ok(report.rows.every(r=>r.status==="open" && r.gaps.includes("ContractError")));
   for (const changed of [
     {...p,checks:{...p.checks,rows:p.checks.rows.slice(1)}},

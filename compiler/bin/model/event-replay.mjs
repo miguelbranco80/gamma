@@ -6,6 +6,7 @@ import {ContractError} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly,decideEarly,replayEarly} from "./early-input-run.mjs";
 import {alarmSamples,eventBoundary} from "./event-boundary.mjs";
+import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
 import {deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
 import {eventJobs,eventRule,guard} from "./event-rules.mjs";
@@ -84,7 +85,7 @@ export async function replayEvent(p,path,claim,position=0) {
 
 async function confirm(plan,p,fresh,h,claim,explored,gaps) {
   const targets=goals(plan,eventWords(plan,h),claim), found=new Map(), search={explored:{assignments:0}};
-  const paths=[];
+  const paths=[], blocked=new Map();
   const full=()=>explored.decisions>=limits.decisions || explored.stores>=limits.stores;
   async function visit(steps,target,path=[],frame) {
     const step=steps[path.length], last=path.length===steps.length-1;
@@ -106,6 +107,8 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
       try { next=decideEarly(p,frame,input); }
       catch (e) {
         if (!(fault(e) || e instanceof ContractError)) throw e;
+        if (last && !claim.timer && e instanceof ContractError && !blocked.has(target))
+          blocked.set(target,{path,input,rule:p.checks.failure(e)});
         gaps.add(e.name);
         continue;
       }
@@ -135,6 +138,11 @@ async function confirm(plan,p,fresh,h,claim,explored,gaps) {
   }
   const examples=[...found.values()], complete=found.size===targets.length, replays=[];
   if (claim.boundary) {
+    const missing=targets.find(t=>!found.has(t.target) && blocked.has(t.target));
+    if (missing && explored.stores<limits.stores) {
+      explored.stores++;
+      return {refusal:await confirmRefusal(fresh,blocked.get(missing.target))};
+    }
     requireThat(complete,"Missing committed examples under runtime guards or deferred work");
     if (claim.boundary.deferred.length) for (const [i,path] of paths.entries()) {
       const trial=deferredTrial(p,claim,path,paths,()=>{
@@ -170,15 +178,20 @@ export async function eventRules(compiler,file,digest,out) {
         p??=await enforcedProgram(compiler,file);
         const {claim,script,expected}=eventRule(plan,p,h);
         fresh??=await enforcedProgram(compiler,file,p);
-        const fileName="event-rule-"+rows.length+".smt2";
-        const proof={digest:hash(script),expected};
-        if (out) {
-          writeFileSync(join(out,fileName),script,{flag:"wx"});
-          proof.file=fileName;
-        }
         const histories=await confirm(plan,p,fresh,h,claim,explored,gaps);
-        Object.assign(row,{status:"proved",claim,proof,...histories});
-        proof.evidence=stamp(digest,row);
+        if (histories.refusal) {
+          row.refusal=histories.refusal;
+          row.refusalEvidence=refusalStamp(digest,row);
+          row.reason="A caller trial was rejected by "+row.refusal.rule.name;
+        } else {
+          const proof={digest:hash(script),expected};
+          if (out) {
+            proof.file="event-rule-"+rows.length+".smt2";
+            writeFileSync(join(out,proof.file),script,{flag:"wx"});
+          }
+          Object.assign(row,{status:"proved",claim,proof,...histories});
+          proof.evidence=stamp(digest,row);
+        }
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;
         row.reason=e.message.slice(0,180);

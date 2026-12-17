@@ -1,4 +1,5 @@
 import {labeledCases} from "./decision-formula-text.mjs";
+import {refusalLines} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
@@ -58,7 +59,8 @@ function describe(c) {
 
 export function eventRuleLines(report,digest) {
   const rows=checkedRules(report,digest);
-  if (!rows.length) return [];
+  const refusals=refusalLines(report,digest);
+  if (!rows.length) return refusals;
   const lines=["Proved for committed decisions · input is this event, saved is the state before it, next is the state after it.",
     "  A queued request can expire or be cancelled before the adapter starts. Some branches may be unreachable."];
   if (rows.some(r=>r.claim.boundary?.deferred.length))
@@ -84,5 +86,5 @@ export function eventRuleLines(report,digest) {
       lines.push("    SQLite example · "+steps.join(", then ")+". Committed state · "+state.tag+".");
     }
   }
-  return lines;
+  return [...lines,...refusals];
 }

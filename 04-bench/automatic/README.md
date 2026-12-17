@@ -177,6 +177,14 @@ In `evidence.eventRules.rows` compare `examples`, `replays` and `batch.order`. T
 
 [The controls](event-transaction.test.mjs) reverse, drop or repeat buffered payloads. One gallery input starts a print job and its timer. The next cancels both in the same transaction. Deleting the cancelled timer still fails the trial even when no active timer remains. The payment and scheduler examples try two buffered inputs at a time. They give no bound on the length of a real inbox.
 
+### Which caller did the guard refuse?
+
+In [the rail example](event-refusal.test.mjs) the program sends a positive lane number. The sign's guard wants a negative one. On an attempted `Route` the short review now reports the input, `direction` and the rollback. It keeps the table open. Read `evidence.eventRules.rows[].refusal` for the input sequence, prior state and source line. Reproducing one refusal is evidence about that attempt. A guard may deliberately reject some inputs.
+
+Run `node --test 04-bench/automatic/event-refusal.test.mjs 04-bench/automatic/event-clocks.test.mjs`. [The trial](../../compiler/bin/model/event-refusal.mjs) compares two builds and snapshots a fresh store before and after the refusal. The same guard must reject the caller. No committed state, ID, work, timer or observation may change. A store that swallows the error, shifts a timer or consumes the input contradicts the evidence.
+
+[Independent schedules](event-clocks.test.mjs) include 150 pairs of early approvals with both orders of the two checks. Of these, 118 committed and 32 rolled back on deadline overflow. Another 25 child retries cover both sides of the cutoff and a timer overflow. With a payout retry alarm days late, a second adapter call starts one millisecond before cutoff, and none starts at cutoff or one millisecond after. These 178 runs exercise a single owner and simulated clocks.
+
 ### Which optional fields did the event save?
 
 Run `node --test 04-bench/automatic/event-options.test.mjs` or inspect `compiler/bin/gamma review 04-bench/auto-holdout/radio/app.gamma`. A radio slot can be empty or carry data when the producer chooses `Take`. To follow a copy through this decision the [checker](../../compiler/bin/model/event-options.mjs) reconstructs the layout from the generated wire types. It checks the presence tag first. A payload equation must hold when the value is present. An unconditional read requires proof of presence on that branch.

@@ -615,3 +615,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 543. [Where did the hidden counter go?](2026-12-17-a-list-of-missing-values.md) name fields omitted by the solver even when all branches replay.
 544. [Six mistakes look just like five matching edits](2026-12-17-radio-review-collisions.md) the next blind test reaches a hard limit on what a short report can tell a reader.
 545. [What happened between two approvals?](2026-12-17-decisions-before-commit.md) replay buffered inputs in order and separate a decision from the state at commit.
+546. [Which rule refused the call?](2026-12-17-one-refused-caller.md) reproduce a refusal with the same guard and check the SQLite rollback.

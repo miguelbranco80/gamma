@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { addEventRules } from "./event-brief.mjs";
+import { refusalLines as eventRefusals } from "./event-refusal.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
@@ -494,6 +495,8 @@ function issues(r,e,add,remaining) {
     add("Recovery "+h.status+" · "+(h.message ?? h.error ?? "See recovery details."));
   }
   for (const line of guardLines(e.guardDomain,true)) add(line);
+  if (r.files.length===1) for (const line of eventRefusals(e.eventRules,e.currentExecutions?.program?.digest,true))
+    if (short(line)===line) add(line);
   if (e.guardDomain?.blockedStart && e.proof?.status==="proved" && e.proof.enforcement==="included")
     add("The two releases make equal fresh decisions. They share this startup failure.");
   for (const part of [e.compatibility,e.currentContract,e.current,e.previous]) {
