@@ -306,6 +306,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Before and after a write](../04-bench/automatic/README.md#can-the-same-answer-mean-two-different-things), `evidence.stopContrast` tries the same caller at the same time in fresh SQLite stores. It shows when the answer is identical with no write, a handoff to a test adapter and either zero or one record at a simulated recipient. The owner decides which promise the answer makes.
 
+[A retry with the same saved data](../04-bench/automatic/README.md#which-field-changes-on-retry) can use a different argument. `evidence.retryContrast` checks a second start where the calls agree and records any earlier request that also changed. Replies are simulated. A different fallback address can be intentional.
+
 [At the alarm](../04-bench/automatic/README.md#what-happens-at-exactly-the-deadline), `evidence.clockContrast` compares the same input in fresh SQLite runs. The full and decision views distinguish a command queued at the deadline from a worker actually calling the adapter then. The brief can show two different outcomes at equality.
 
 [Opening dates and inputs](../04-bench/automatic/README.md#when-does-the-wait-end) separate the saved clock from the alarm due date on a committed start without requests. For a [wait across restarts](../04-bench/automatic/README.md#does-a-stray-input-restart-the-clock), `evidence.fixedAlarm` distinguishes replacement of the original timer from a change to its saved cutoff. `evidence.eventOpening` gives exact integer validation sets for supported launch and event records. An integer in range can still cause an arithmetic failure in the program.

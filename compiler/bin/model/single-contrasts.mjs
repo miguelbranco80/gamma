@@ -7,8 +7,11 @@ import {stopContrast} from "./stop-contrast.mjs";
 import {stopContrastLines} from "./stop-contrast-text.mjs";
 import {orderingContrast} from "./ordering-contrast.mjs";
 import {orderingContrastLines} from "./ordering-contrast-text.mjs";
+import {retryContrast} from "./retry-contrast.mjs";
+import {retryContrastLines} from "./retry-contrast-text.mjs";
 
 export const singleContrasts=[
+  {key:"retry",check:retryContrast,lines:retryContrastLines},
   {key:"stop",check:stopContrast,lines:stopContrastLines},
   {key:"ordering",check:orderingContrast,lines:orderingContrastLines},
   {key:"clock",check:clockContrast,lines:clockContrastLines,

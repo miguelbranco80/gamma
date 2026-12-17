@@ -104,6 +104,14 @@ inputs supplied no eligible pair. Recomputing handler inputs for
 all 24 programs gave the same outcomes. A deliberate first-wins
 rule in the tests also produces a difference.
 
+[Trying a different start on retry](../automatic/README.md#which-field-changes-on-retry)
+gave four examples on three roots. Both loan returns changed the
+code on the second write. The supply and photo programs used a
+different key on the second lookup. In those two, an earlier
+request also varied. The replay held replies fixed. Another 73
+programs had an eligible timeout without such a pair. The
+remaining 104 supplied no eligible history.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

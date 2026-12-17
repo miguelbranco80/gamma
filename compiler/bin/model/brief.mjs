@@ -8,6 +8,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
 import { clockTies } from "./clock-contrast-text.mjs";
+import { shortRetry } from "./retry-contrast-text.mjs";
 import { shortOrdering } from "./ordering-contrast-text.mjs";
 import { shortStop } from "./stop-contrast-text.mjs";
 import { recordAgreementLines } from "./record-agreement.mjs";
@@ -903,6 +904,8 @@ export function brief(r,out) {
     // about swapping a pair of callers.
     const order=canShow && shortOrdering(e.orderingContrast,digest);
     if (order && lines.length<limit && short(order)===order) add(order);
+    const retry=canShow && shortRetry(e.retryContrast,digest);
+    if (retry && lines.length<limit && short(retry.line)===retry.line) add(retry.line);
     if (canShow) savedLines=[...assignmentSummary(e.replyAssignments,digest,true),
       ...variantSummary(e.replyVariants,digest,true)].filter(s=>short(s)===s);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);

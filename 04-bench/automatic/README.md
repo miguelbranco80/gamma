@@ -1326,6 +1326,33 @@ node --test 04-bench/automatic/retry-handoffs.test.mjs
 node 04-bench/automatic/reply-paths.mjs --retries "$out/reviews"
 ```
 
+### Which field changes on retry?
+
+The first lookup uses a transfer number. A timeout and a timer later,
+the same lookup uses the origin instead. Give those inputs equal
+values and the difference disappears.
+
+For one program [the check](../../compiler/bin/model/retry-contrast.mjs)
+looks for two calls to the same operation, with the same state and
+saved data at both handoffs. It tries a second start differing in
+one scalar. The two argument records must differ in one scalar in one
+run and match in the other. The second call stays fixed. Both runs
+must reach the adapter through SQLite with the same timing, events
+and simulated replies. If an earlier request also changed, the full
+report says so. Real replies to that request could differ.
+
+Look under `evidence.retryContrast` for both runs. The search takes up
+to 24 schedules, 512 decisions and eight stores. It starts from
+ordinary timeout examples, requires a single live attempt and allows
+one intervening alarm or caller. It omits crashes and concurrent
+requests. A switch can be deliberate, as the backup pager in the
+[tests](retry-contrast.test.mjs) illustrates. Silence leaves other
+inputs and paths open.
+
+```sh
+node --test 04-bench/automatic/retry-contrast.test.mjs
+```
+
 ### Can the caller still check again?
 
 Suppose a save times out. A lookup says `Missing`. Does that end the request? [Compare the two answers](../auto-holdout/pocket/README.md#when-a-record-is-missing). Single-file review tries the data-free answers to a lookup after both timeout and worker replacement. It reports the resulting state, whether it is final and what happens on a further caller action, timer or immediate request. If the worker sends another write instead, look for a second handoff. That shows what reached the adapter. Only the recipient can say what it committed.
