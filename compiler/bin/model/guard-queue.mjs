@@ -128,6 +128,6 @@ export function queueCertificate(plan, { query, operation, readonly }, at) {
     assigned: { operation: query.queue, aliases: facts, advances, sends: offers.length },
     // Before the decision only. The issuance formula above may refer to
     // an advanced queue, conditional on a local answer committing.
-    ...at && { queue, before: invariant(byState.get(at.from), at.vars, queue) },
+    ...at && { queue, before: invariant(byState.get(at.from), at.vars, queue), remaining: advance(queue) },
   };
 }

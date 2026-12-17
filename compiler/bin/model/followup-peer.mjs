@@ -1,8 +1,10 @@
 // An assigned local call is neither a remote outbox row nor a reply.
-// Check an ordinary paired replay, then stop before any local answer.
+// A task history ends at assignment. Only the linked store can deliver
+// a Writer's answer and resume the first caller in a Writer history.
 import {sameValue as same} from "../../../runtime/src/index.ts";
 import {enforcedProgram} from "./compare-rules.mjs";
 import {checkEarly as check} from "./early-input-run.mjs";
+import {observing} from "./followup-replay.mjs";
 import {option,requireThat} from "./load.mjs";
 import {observingInputs} from "./receipt-run.mjs";
 import {load} from "./recovery.mjs";
@@ -85,7 +87,29 @@ export async function followupPeer(compiler,file,p,fresh,peerFile) {
       }
       return caller(prefix);
     });
-    const bound={...ordinary,writer:observed,local};
-    return {actual:await replayPeerWriter(bound,callers,path,claim,target)};
+    const expected=[],seen=[];
+    if (example.resumed) {
+      // Predict the nested decision on the actual first subject. The
+      // paired replay then checks atomic delivery, owner and answer.
+      const last=path.at(-1), prior=callers[0].at(-1).frame;
+      const [answer]=last.observation.transfers;
+      check(answer?.kind==="reply" && answer.operation===operation && same(answer.subject,prior.waiting.subject) &&
+        same(answer.value,last.input.event.payload),"Different proposed answer for the first caller");
+      const result={tag:reply.split("::")[1],value:answer.value};
+      p.machine.protocol.exchange(operation,answer.subject,last.frame.context,result);
+      const input={atMs:last.input.atMs,event:{kind:reply,payload:answer.value}};
+      expected.push(["exchange",operation,answer.subject,prior.context,result],["event",input.event]);
+      const resume=directReplyStep({...partner,machine:observing(partner.machine,expected)},prior,input,new Set());
+      requireThat(resume?.observation.done && !resume.frame.pending.length && !resume.frame.timers.length &&
+        !resume.observation.transfers.length && !resume.observation.emits.length,"No complete nested caller decision");
+      last.resume=resume;
+    }
+    const machine=observing(ordinary.machine,seen,true);
+    const actual=await replayPeerWriter({...ordinary,machine,writer:observed,local},callers,path,claim,target);
+    // The task's validator uses the original caller context. A local
+    // exchange without an answer is only a queue read before delivery.
+    const at=seen.findIndex(([phase,op,,,result])=>phase==="exchange" && op===operation && result);
+    check(same(at<0?[]:seen.slice(at),expected),"Different nested caller validation in SQLite");
+    return {actual};
   }};
 }

@@ -35,10 +35,22 @@ export function singleCandidates(plan,checks) {
   return callers.filter(h=>h.routes[0].sends.some(s=>remote.has(s.operation)));
 }
 
+// Optional numeric fields can have a fixed model value when absent.
+// Drop only those normalizations on the hidden tail. Quantifying over
+// arbitrary unused numbers makes a denial harder to rule out.
+function queuedQuery(q) {
+  const present=q.variables.find(v=>v.field==="queue.tail.#isSome" && v.type==="boolean");
+  requireThat(present,"Missing assigned tail discriminator");
+  const hidden=new Set(q.variables.filter(v=>/^queue\.tail\.#Some(?:\.|$)/.test(v.field) && v.type==="number")
+    .map(v=>"(assert (=> (not "+present.id+") (= "+v.id+" 0)))"));
+  return {...q,smt:q.smt.split("\n").filter(line=>!hidden.has(line)).join("\n")};
+}
+
 export function linkedRequest(checks,s,context,strings,index,assignment) {
   const check=checks.find(v=>v.operation===s.operation && v.reply===null);
   const q=check?.query;
   const joined=!!q?.joins?.length;
+  requireThat(!(q?.queue && assignment && joined),"Unsupported assigned guard with text joins");
   const queued=q?.queue && q.queue===assignment?.operation && !joined;
   requireThat(q && (!q.queue || queued) && s.kind===(check.local?"local":check.readonly?"read":"write") &&
     (queued || joined || same(q.smt.split("\n").filter(x=>x.startsWith("(assert ")),["(assert true)"])),
@@ -46,7 +58,7 @@ export function linkedRequest(checks,s,context,strings,index,assignment) {
   requireThat(q.variables.every((v,i)=>v.id==="x"+i) &&
     new Set(q.variables.map(v=>v.field)).size===q.variables.length,"Ambiguous caller guard fields");
   const inputs=queued?new Map([...context,...assignment.fields]):context;
-  const part=requestTerms(q,s,inputs,strings,128,index,joined);
+  const part=requestTerms(queued?queuedQuery(q):q,s,inputs,strings,128,index,joined);
   requireThat(part.linked.length===q.variables.length,"Incomplete caller guard fields");
   return part;
 }

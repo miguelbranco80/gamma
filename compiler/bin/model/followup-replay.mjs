@@ -8,7 +8,7 @@ import {replayRemote} from "./remote-replay.mjs";
 import {directReplyStep} from "./reply-prefixes.mjs";
 import {queuedWriter} from "./writer-exchanges.mjs";
 
-function observing(m,seen,sqlite=false) {
+export function observing(m,seen,sqlite=false) {
   const writer=m.local?.role==="writer";
   return {...m,step(...args) {
     seen.push(["step",args[1].kind]);
@@ -18,7 +18,7 @@ function observing(m,seen,sqlite=false) {
     seen.push(["reply",kind,structuredClone(result)]);
   },event(event) {
     m.protocol.event(event);
-    if (sqlite && event.attemptId) seen.push(["event",structuredClone(event)]);
+    if (sqlite && (event.attemptId || event.kind===m.local?.reply)) seen.push(["event",structuredClone(event)]);
   },exchange(...args) {
     const result=m.protocol.exchange(...args);
     seen.push(["exchange",...structuredClone(args.slice(0,writer?5:4))]);
@@ -37,10 +37,13 @@ export async function followupReplay(p,fresh,row,link) {
     const expected=[],seen=[],path=[];
     const {head,tail}=example.inputs[0].init;
     const queue=example.assigned && {operation:link.peer.operation,head,tail};
+    if (example.resumed) requireThat(queue && tail.tag==="Some" && example.assigned.length===2,
+      "Expected a remaining caller for a queued request");
+    const remaining=example.resumed && {operation:queue.operation,head:tail.value,tail:{tag:"None"}};
     const original={...p,machine:observing(p.machine,expected)};
     // The direct model has no queue. For a Writer, check the exchange
     // below with the assigned prefix, and validate the decision with it.
-    const direct=queue?queuedWriter({...original,checks:undefined},queue):original;
+    const direct=queue?queuedWriter({...original,checks:undefined},queue,remaining):original;
     for (const input of structuredClone(example.inputs)) {
       const prior=path.at(-1)?.frame, event=input.event;
       // directReplyStep validates the exchange in the original program.
@@ -60,7 +63,9 @@ export async function followupReplay(p,fresh,row,link) {
       }
       const step=directReplyStep(direct,prior,input,new Set());
       requireThat(step,"Could not reconstruct the direct reply prefix");
-      requireThat(!queue || !step.observation.transfers.length,"Queue advance in follow-up history");
+      const advance=!!remaining && path.length===example.inputs.length-1;
+      requireThat(!queue || step.observation.transfers.length===Number(advance),
+        "Unexpected queue advance in follow-up history");
       path.push(step);
     }
     const observed={...fresh,machine:observing(fresh.machine,seen,true)};
@@ -79,7 +84,8 @@ export async function followupReplay(p,fresh,row,link) {
     const commands=actual.requests??[actual.request??actual.caller?.waiting];
     const active=row.claim.cells[target.i].sites??commands.map((_,i)=>i);
     samples.push({target,index,active,source,inputs,context,prior,commands,nextAttemptId:schedule.nextAttemptId,
-      ...handoff && {handoff},...queue && {queue,assigned:actual.assigned}});
+      ...handoff && {handoff},...queue && {queue,assigned:actual.assigned},
+      ...remaining && {remaining,resumed:actual.resumed}});
   }
   return samples;
 }

@@ -33,19 +33,26 @@ function wireFields(layout,role,shape,values) {
 function writerQueue(plan,h,p,checks) {
   const sends=h.routes.flatMap(r=>r.sends);
   const [check,extra]=checks.filter(c=>!c.reply && c.query?.queue && sends.some(s=>s.operation===c.operation));
-  requireThat(check && !extra && check.query.queue===p.machine.local.operation &&
-    h.routes.every(r=>!r.localReplies.length),"Need a single unchanged assignment");
-  const {queue,before,header,assigned}=queueCertificate(plan,check,h);
-  const init=plan.handlers.find(k=>k.from===null), fields=new Map(), slots={};
+  requireThat(check && !extra && check.query.queue===p.machine.local.operation,
+    "Need a single assigned request operation");
+  const {queue,before,header,assigned,remaining}=queueCertificate(plan,check,h);
+  const init=plan.handlers.find(k=>k.from===null), fields=new Map(), after=new Map(), slots={};
+  let script=header;
   for (const k of Object.keys(init.vars).filter(k=>k.startsWith("init."))) {
     const key=["queue",...k.split(".").slice(1).map(wireKey)].join(".");
     const type=init.shape[k]??init.slots[k];
     requireThat(queue[key] && type && !fields.has(key),"Missing assigned subject field");
     fields.set(key,{type,term:queue[key]});
     slots[key]=type;
+    const empty=remaining[key]===undefined, term=empty?"unused"+after.size:remaining[key];
+    if (empty) {
+      requireThat(key.startsWith("queue.tail.#Some"),"Missing advanced queue projection");
+      script+="(declare-const "+term+" "+(type==="Bool"?"Bool":"Int")+")\n";
+    }
+    after.set(key,{type,term});
   }
-  return {fields:[],joins:[],incoming:[],before,script:header,expected:["sat","unsat"],
-    assigned,assignment:{operation:assigned.operation,fields},
+  return {fields:[],joins:[],incoming:[],before,script,expected:["sat","unsat"],tail:queue["queue.tail.#isSome"],
+    assigned,assignment:{operation:assigned.operation,fields},remaining:{operation:assigned.operation,fields:after},
     trial:{...h,vars:{...h.vars,...queue},slots:{...h.slots,...slots}}};
 }
 
@@ -77,13 +84,13 @@ function trial(h,launch,parts,sample,strings) {
 }
 
 export function followupProof(plan,h,p,checks,samples) {
+  const writer=p.machine.local?.role==="writer";
   requireThat(h.domain && h.valid && !h.ambient.bind && !h.ambient.cancel &&
-    h.routes.length<=16 && h.routes.every(r=>r.when && !r.localReplies.length),
+    h.routes.length<=16 && h.routes.every(r=>r.when && (writer || !r.localReplies.length)),
     "Incomplete follow-up decision");
   const context=cells("context",plan.context,h.vars);
   wireFields(p.layout,"context",["record",p.layout.context],context);
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
-  const writer=p.machine.local?.role==="writer";
   const launch=writer?writerQueue(plan,h,p,checks):launchValues(plan,h);
   const {layout}=argumentsOf(p,h);
   const sites=[],active=[],failures=[],headers=[];
@@ -95,13 +102,23 @@ export function followupProof(plan,h,p,checks,samples) {
       !Object.keys(s.slots).length && same(Object.keys(s.fields).sort(),Object.keys(s.shape).sort()),
       "Missing or unsupported request projection");
     wireFields(p.layout,"request",op.payload,cells("request",s.shape,s.fields));
-    const q=linkedRequest(checks,s,context,strings,sites.length,launch.assignment);
+    const advances=r.localReplies.length===1;
+    const q=linkedRequest(checks,s,context,strings,sites.length,advances?launch.remaining:launch.assignment);
     const rules=p.layout.rules.filter(g=>!g.reply && g.operation===operation)
       .map(({name,line})=>({name,line}));
     const queued=p.layout.rules.some(g=>g.from && g.operation===operation);
     requireThat(q.linked.length===context.size+Object.keys(s.shape).length+
       (queued?launch.assignment.fields.size:0),"Missing request inputs");
-    const site={index,position,operation,line,rules,linked:q.linked,...local && {local:true}};
+    // Validation of a Writer decision skips the caller it is answering.
+    // Prove there is a second caller here. Do not assume an advance
+    // would commit, nor use its successful guard as a precondition.
+    if (advances) {
+      requireThat(queued && launch.tail && r.entered && same(r.localReplies,["true"]),
+        "Conditional or unbound advance in a Writer decision");
+      q.denied=or([no(launch.tail),q.denied]);
+      q.condition=and([launch.tail,q.condition]);
+    }
+    const site={index,position,operation,line,rules,linked:q.linked,...local && {local:true},...advances && {advances}};
     sites.push(site);
     joined||=q.joined;
     headers.push("; "+JSON.stringify(site)+"\n"+q.header+

@@ -33,8 +33,10 @@ function validate(r,digest) {
     "Incomplete follow-up proof");
   for (const e of r.examples) {
     const {event}=e.inputs.at(-1);
-    const {queue,assigned,handoff}=e;
-    requireThat(writer===!!queue && writer===!!assigned && !!handoff===e.commands.some(c=>c.kind==="call"),
+    const {queue,assigned,handoff,remaining,resumed}=e;
+    const advances=r.sites.some(s=>s.advances && s.index===e.index && e.active.includes(s.position));
+    requireThat(writer===!!queue && writer===!!assigned && !!handoff===e.commands.some(c=>c.kind==="call") &&
+      advances===!!remaining && advances===!!resumed && (!advances || writer),
       "Different follow-up assignment");
     if (writer) {
       const {head,tail,batch}=e.inputs[0].init;
@@ -44,6 +46,11 @@ function validate(r,digest) {
         same(head,assigned[0].subject) &&
         same(tail,assigned.length===1?{tag:"None"}:{tag:"Some",value:assigned[1].subject}),
         "Different Writer prefix");
+      if (advances) requireThat(assigned.length===2 && assigned[0].owner!==assigned[1].owner &&
+        resumed.owner===assigned[0].owner && resumed.attemptId===assigned[0].attemptId &&
+        resumed.event===peer.reply && same(resumed.answer,event.payload) &&
+        same(remaining,{operation:peer.operation,head:assigned[1].subject,tail:{tag:"None"}}),
+        "Different nested caller or remaining assignment");
     }
     function matches(q,i) {
       const site=r.sites.find(s=>s.index===e.index && s.position===e.active[i]);
@@ -71,7 +78,7 @@ export async function followupAdmission(compiler,file,digest,out,remote,peerFile
     if (!raw.handlers.some(h=>ordinary(h) && h.routes.some(r=>r.sends.length))) return;
     const p=await enforcedProgram(compiler,file), m=p.machine;
     replyInventory(raw,p);
-    const guarded=new Set(p.layout.rules?.filter(g=>!g.reply && !g.from).map(g=>g.operation));
+    const guarded=new Set(p.layout.rules?.filter(g=>!g.reply).map(g=>g.operation));
     for (const [handler,h] of raw.handlers.entries()) {
       if (ordinary(h) && m.inputs.replies.has(h.event) && h.routes.some(r=>r.sends.some(s=>guarded.has(s.operation))))
         rows.push({handler,state:h.from,event:h.event,line:h.line,requests:h.routes.map(r=>r.sends.length),status:"open"});
@@ -95,7 +102,10 @@ export async function followupAdmission(compiler,file,digest,out,remote,peerFile
         requireThat(prior.line===h.line && same(prior.requests,row.requests) && !!prior.claim.peer===!!m.local,
           "Different reply inventory");
         const reply=admitted?.evidence.sites.find(s=>s.handler===row.handler);
-        requireThat(reply || !p.layout.rules.some(g=>g.reply && g.operation+"::"+g.reply===h.event),
+        // Writer proofs use the unmodified input domain. A check on the
+        // incoming receipt is observed on replay, never assumed in SMT.
+        requireThat(reply || m.local?.role==="writer" ||
+          !p.layout.rules.some(g=>g.reply && g.operation+"::"+g.reply===h.event),
           "Unsupported incoming exchange");
         fresh??=await enforcedProgram(compiler,file,p);
         requireThat(same(fresh.machine.source,m.source) && same(fresh.machine.inputs,m.inputs),
@@ -120,8 +130,8 @@ export async function followupAdmission(compiler,file,digest,out,remote,peerFile
     }
     const report={status:"analyzed",digest,rows,
       scope:"Fresh instances only. After a matching ordinary reply passes admission, every active request of this decision satisfies its payload checks and executable request guards if its argument expressions evaluate.",
-      limits:"Only handlers with a direct request guard. Assumes the compiler projection and Z3. SQLite examples use simulated adapters. No migrated or imported data, timeout checks, replayed callers, successful commit, delivery or progress."+
-        (m.local?" The selected peers start fresh. A Writer needs a valid assignment and keeps its current head on this decision. Task admission covers the local subject. Assignment and Writer startup are examples only. No local answer is inferred.":"")};
+      limits:"Only handlers with a request guard, including guards on assigned calls. Assumes the compiler projection and Z3. SQLite examples use simulated adapters. No migrated or imported data, timeout checks, deferred input replay, successful commit, delivery or progress."+
+        (m.local?" Peers start fresh. A Writer uses its actual assignment, skipping the first caller if answering it. No incoming Writer guard is assumed. Task admission covers the local subject. Assignment, startup, verifier approval and nested caller decisions are examples only.":"")};
     return {...report,evidence:stamp(report)};
   } catch (e) {
     const disagreement=e instanceof CoverageError || e instanceof RequestMismatch;
@@ -156,11 +166,12 @@ export function followupLines(report,digest) {
   return rows.length ? [
     "After an admitted reply on a fresh instance, if the arguments evaluate,",
     "every request made here passes its payload checks and request guards.",
-    ...(rows[0].peer?["  A local call covers its subject only. A Writer uses its current assigned queue."]:[]),
+    ...(rows[0].peer?["  A local call covers its subject only. A Writer uses the queue remaining after any answer."]:[]),
     ...rows.flatMap(r=>["  "+r.state+" + "+r.event+" L"+r.line,
       ...r.sites.map(s=>"    "+s.operation+" L"+s.line+
         (r.sites.length>1?" · exit "+(s.index+1)+", request "+(s.position+1):"")+
-        (s.rules.length?" · "+s.rules.map(g=>g.name).join(", "):""))]),
+        (s.rules.length?" · "+s.rules.map(g=>g.name).join(", "):"")+
+        (s.advances?" · for the second caller":""))]),
     "Timeouts, later caller replay and commit remain separate checks.",
   ] : [];
 }

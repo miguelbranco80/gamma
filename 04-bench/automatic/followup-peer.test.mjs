@@ -117,14 +117,14 @@ async function ordinary(file) {
 
 // A deliberately independent oracle. Use different caller IDs, channel
 // names, revisions and blobs. On refusal compare every durable row.
-async function bound(t,files) {
+async function bound(t,files,approve=true) {
   const task=await ordinary(files.task), writer=await ordinary(files.writer);
   const dbPath=join(scratch(t),"pair.db");
   let store,binding;
   function open(bootId) {
     store?.close();
     store=new SqliteGammaStore({dbPath,bootId,nowMs:()=>111});
-    binding=store.linkWriter(task,writer,(subject,value)=>subject.operation===value.change.operation);
+    binding=store.linkWriter(task,writer,(subject,value)=>approve && subject.operation===value.change.operation);
   }
   open("first");
   t.after(()=>store.close());
@@ -162,7 +162,9 @@ async function bound(t,files) {
     assert.throws(f,why);
     assert.deepEqual(image(),before);
   }
-  return {submit,batch,rollback,open};
+  return {submit,batch,rollback,open,
+    start(id,args) { store.createInstance(task,id,args); return ()=>claim(task,id); },
+    flush() { const id=binding.flush(); return ()=>claim(writer,id); }};
 }
 
 test("after a real two-item assignment, retry and advance, the current head changes",async t=>{
@@ -216,8 +218,9 @@ test("one observed head is insufficient for a conditional comparison, two assign
   for (const [i,writer] of cases.entries()) {
     const files=pair(t,{writer}),{rows,remote,report}=await inspect(t,files.writer);
     assert.equal(remote.rows.find(r=>r.event==="Repository.current::Head")?.status,"proved");
-    assert.deepEqual(rows,[]);
-    assert.match(report.rows[0].reason,i===2?/preserve assigned subjects/:/failed payload check or guard/);
+    assert.ok(!rows.some(r=>r.event==="Repository.current::Head"));
+    assert.match(report.rows.find(r=>r.event==="Repository.current::Head").reason,
+      i===2?/preserve assigned subjects/:/failed payload check or guard/);
     const db=await bound(t,files),{next}=db.batch("one","two");
     if (i===2) { next().answer("Head","base/one"); next().answer("Moved"); }
     const {answer}=next();
@@ -231,8 +234,9 @@ test("a supported retry is distinct from a decision answering and advancing the 
   const {report,rows}=await inspect(t,files.writer);
   assert.ok(rows.some(x=>x.event==="Repository.apply::Moved"));
   const advanced=report.rows.find(r=>r.event==="Repository.find::Known");
-  assert.equal(advanced.status,"open");
-  assert.match(advanced.reason,/Unsupported incoming exchange|Queue advance|assignment/);
+  assert.equal(advanced.status,"proved");
+  assert.equal(advanced.sites[0].advances,true);
+  assert.equal(rows.find(x=>x.event==="Repository.apply::Moved").sites[0].advances,undefined);
   const stale=await baseline(files.writer);
   stale.rows.find(r=>r.event==="Repository.current::Head").examples[0].assigned.pop();
   const invalid=await followupAdmission(gamma,files.writer,stale.digest,undefined,stale);
@@ -276,5 +280,139 @@ test("lose all credit for a changed "+mode,async t=>{
   assert.ok(hits>0);
   assert.equal(report.status,"disagreement",report.error);
   assert.match(report.error,["exchange","prefix","assignment validator"].includes(mode)?/validation/:/assignment|ticket|subject/);
+  assert.deepEqual(checkedFollowups(report,remote.digest),[]);
+});
+
+test("the six queue-only handlers include a retry and two advances to a real second caller",async t=>{
+  const payments=await inspect(t,source("writer")), publication=await inspect(t,source("indexer"));
+  assert.deepEqual(payments.rows.map(x=>x.event),["Storage.write::Submitted","Storage.watch::Confirmed"]);
+  assert.deepEqual(publication.rows.map(x=>x.event),["Repository.current::Head","Repository.apply::Moved",
+    "Repository.apply::Stored","Repository.find::Known","Repository.find::Absent"]);
+  const [posted,confirmed]=payments.rows,known=publication.rows.find(r=>r.event==="Repository.find::Known");
+  assert.deepEqual(confirmed.requests,[1,0,1]);
+  assert.deepEqual(known.requests,[1,0]);
+  assert.deepEqual(confirmed.sites.map(s=>!!s.advances),[true,false]);
+  assert.ok(posted.sites[0].linked.includes("queue.tail.#Some.payment.net"));
+  assert.ok(confirmed.examples.some(e=>!e.remaining && e.index===2));
+  for (const r of [known,confirmed]) {
+    const e=r.examples.find(x=>x.remaining);
+    assert.equal(e.resumed.owner,e.assigned[0].owner);
+    assert.equal(e.resumed.attemptId,e.assigned[0].attemptId);
+    assert.deepEqual(e.resumed.answer,e.inputs.at(-1).event.payload);
+    assert.notEqual(e.assigned[0].owner,e.assigned[1].owner);
+    assert.deepEqual(e.remaining.head,e.assigned[1].subject);
+    assert.deepEqual(e.remaining.tail,{tag:"None"});
+    assert.deepEqual(e.commands[0].payload[r===known?"edit":"item"],e.remaining.head);
+    assert.notDeepEqual(e.remaining.head,e.queue.head);
+  }
+  for (const mutate of [e=>delete e.resumed,e=>e.remaining.head=e.queue.head,
+    e=>e.resumed.owner=e.assigned[1].owner,e=>e.assigned.reverse()]) {
+    const report=json(payments.report);
+    mutate(report.rows[1].examples.find(e=>e.remaining));
+    assert.deepEqual(checkedFollowups(report,report.digest),[]);
+  }
+});
+
+const knownEvent="Repository.find::Known";
+const waiting=(db,...ids)=>{
+  const {edits:[first],next}=db.batch(...ids);
+  next().answer("Head",first.base);
+  next().answer("Stored");
+  const {answer}=next();
+  return ()=>answer("Known",{change:first,accepted:true,previous:first.base,revision:"rev1"});
+};
+
+test("a rejected second subject rolls back both calls, even with passing samples",async t=>{
+  const writer=indexer.replace("from Catalog.publish(first) => edit == first",
+    'from Catalog.publish(first) => edit == first && edit.blob != "blob/two"');
+  const files=pair(t,{writer}),{remote,report,rows}=await inspect(t,files.writer);
+  assert.equal(remote.rows.find(r=>r.event===knownEvent).status,"proved");
+  assert.match(report.rows.find(r=>r.event===knownEvent).reason,/failed payload check or guard/);
+  assert.ok(!rows.some(r=>r.event===knownEvent));
+  const db=await bound(t,files);
+  db.rollback(waiting(db,"one","two"),/read_queued/);
+});
+
+test("a fabricated saved tail cannot justify sending after answering a lone caller",async t=>{
+  const writer=indexer.replace("enter Looking { head: s.head, tail: s.tail }",
+    'enter Looking { head: s.head, tail: if s.head.blob == "blob/one" { Some(s.head) } else { s.tail } }');
+  const files=pair(t,{writer}),{remote,report,rows}=await inspect(t,files.writer);
+  assert.equal(remote.rows.find(r=>r.event===knownEvent).status,"proved");
+  assert.match(report.rows.find(r=>r.event===knownEvent).reason,/preserve assigned subjects/);
+  assert.deepEqual(rows,[]);
+  const db=await bound(t,files);
+  db.rollback(waiting(db,"one"),/read_queued|queue|assignment/i);
+});
+
+test("a numeric guard on a real second payment is checked before settling the first",async t=>{
+  const dir=scratch(t),files={task:join(dir,"payout.gamma"),writer:join(dir,"writer.gamma")};
+  writeFileSync(files.task,read(source("payout-v2")));
+  writeFileSync(join(dir,"protocol.gamma"),read(join(dirname(source("writer")),"protocol.gamma")));
+  writeFileSync(files.writer,read(source("writer")).replace("id == batch && item == first",
+    "id == batch && item == first && item.payment.gross != 9973"));
+  const {rows,report,remote}=await inspect(t,files.writer);
+  assert.deepEqual(rows,[]);
+  assert.equal(report.rows.length,2);
+  for (const row of report.rows) {
+    assert.equal(remote.rows.find(r=>r.event===row.event).status,"proved");
+    assert.match(row.reason,/failed payload check or guard/);
+  }
+  const db=await bound(t,files,false);
+  for (const [operation,gross] of [["first",1123],["second",9973]]) {
+    const next=db.start(operation,{operation,gross,payee:"merchant/"+operation,currency:"CHF"});
+    next().answer("Granted","permit");
+    next().answer("Posted","posting/"+operation);
+  }
+  const next=db.flush(), write=next();
+  assert.equal(write.cmd.payload.tail.value.payment.gross,9973);
+  write.answer("Submitted");
+  const watch=next();
+  assert.equal(watch.cmd.payload.item.payment.gross,1123);
+  db.rollback(()=>watch.answer("Confirmed",{operation:"first",posting:"posting/first",entry:"sealed"}),/queued_item/);
+});
+
+test("proof of request admission survives an independent verifier veto, but the transaction does not",async t=>{
+  const files=pair(t),{rows}=await inspect(t,files.writer);
+  assert.ok(rows.find(r=>r.event===knownEvent).sites[0].advances);
+  const db=await bound(t,files,false);
+  db.rollback(waiting(db,"one","two"),/Unconfirmed local evidence/);
+});
+
+test("a queue guard requiring an unsupported append stays open",async t=>{
+  const writer=indexer.replace("from Catalog.publish(first) => edit == first",
+    "from Catalog.publish(first) => edit == first && edit.blob + edit.base == first.blob + first.base");
+  const files=pair(t,{writer}),{remote,report,rows}=await inspect(t,files.writer);
+  assert.equal(remote.rows.find(r=>r.event===knownEvent).status,"proved");
+  assert.match(report.rows.find(r=>r.event===knownEvent).reason,/Unsupported.*guard/);
+  assert.ok(!rows.some(r=>r.event===knownEvent));
+});
+
+for (const fault of ["old prefix","nested exchange","stored answer"]) test("a changed "+fault+" invalidates advancement",async t=>{
+  const file=source("indexer"),remote=await baseline(file),proto=SqliteGammaStore.prototype;
+  const {linkWriter,dispatchEvent}=proto;
+  let hits=0;
+  if (fault==="nested exchange") t.mock.method(proto,"linkWriter",function(task,...args) {
+    const exchange=(op,request,context,result,...rest)=>{
+      if (op==="Catalog.publish" && result) { hits++; return; }
+      return task.protocol.exchange(op,request,context,result,...rest);
+    };
+    return linkWriter.call(this,{...task,protocol:{...task.protocol,exchange}},...args);
+  });
+  else t.mock.method(proto,"dispatchEvent",function(m,id,event,...args) {
+    if (event.kind!==knownEvent) return dispatchEvent.call(this,m,id,event,...args);
+    const protocol={...m.protocol};
+    if (fault==="old prefix") protocol.decision=(v,s,c,q)=>{
+      hits++;
+      return m.protocol.decision(v,s,c,{...q,head:event.payload.change});
+    };
+    const r=dispatchEvent.call(this,{...m,protocol},id,event,...args);
+    if (fault==="stored answer")
+      hits+=this.db.prepare("UPDATE local_calls SET answer_json='{}' WHERE answer_json IS NOT NULL").run().changes;
+    return r;
+  });
+  const report=await followupAdmission(gamma,file,remote.digest,undefined,remote);
+  assert.ok(hits>0);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.match(report.error,/read_queued|nested caller validation|nested answer/);
   assert.deepEqual(checkedFollowups(report,remote.digest),[]);
 });

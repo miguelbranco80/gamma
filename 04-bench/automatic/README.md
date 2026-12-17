@@ -985,9 +985,36 @@ On a local call the check covers the actual subject, such as a
 payment and a bank posting. The [paired replay](../../compiler/bin/model/followup-peer.mjs)
 also checks who is waiting and what the Writer queues on startup.
 Those steps are examples. For a Writer retry the proof needs the
-current assigned head on every route. A rule that only checks
-against the queue, or a decision that advances the queue, still
-needs separate treatment.
+current assigned head on every route.
+
+### Which caller owns the next write?
+
+[The payment Writer](../exp4-payments/writer.gamma) can receive
+`Storage.watch::Confirmed`, answer one caller and start watching
+the next. The incoming answer is about the first payment. The new
+request must match the second one.
+
+`compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma --recover --peer 04-bench/exp4-payments/payout-v2.gamma`
+marks this request `for the second caller`. The
+[proof](../../compiler/bin/model/followup-proof.mjs) checks
+that a second caller exists whenever this branch sends. It then
+checks the new request against the remaining queue. It cannot
+assume the reply commits or that the outgoing guard already passed.
+A fresh SQLite replay checks the first owner's stored answer, the
+nested validation calls and the second owner's waiting request.
+
+Including `from` guards adds six handlers whose only outgoing rules
+read the queue. In the [55-program count](remote-audit.mjs) all 24
+eligible handlers across nine programs have proofs. They cover 25
+request sites including two advances, with 26 fresh examples and 143
+independently rechecked solver answers.
+
+Run `node --test 04-bench/automatic/followup-peer.test.mjs`.
+An extra guard refusing gross amount 9,973 leaves the ordinary
+examples intact. The proof stays open and SQLite rolls back the
+whole decision for that second payment. A fabricated second caller
+also loses the proof. A separate verifier can veto the transaction
+even when these request checks pass.
 
 Fresh instances only. Timeouts, later deferred callers, other reasons
 for rollback and actual delivery are separate questions.

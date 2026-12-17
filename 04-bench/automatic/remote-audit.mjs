@@ -27,6 +27,7 @@ else {
 const totals={programs:files.length,withReplies:0,handlers:0,complete:0,withoutViews:0,exits:0,excluded:0,
   cases:0,examples:0,buffered:0,certificates:0,reads:0,writes:0,alarms:0,fresh:0,reopens:0,abandoned:0,
   finalCommits:0,extended:0,bufferedRestarts:0,unreachable:0,followups:0,provedFollowups:0,peerFollowups:0,
+  followupPrograms:0,queueOnly:0,followupSites:0,followupExamples:0,followupAnswers:0,advanceSites:0,
   prefixes:0,replacements:0,folds:0};
 function verify(dir,proof) {
   const q=readFileSync(join(dir,proof.file),"utf8");
@@ -60,14 +61,24 @@ for (const [i,file] of files.entries()) {
   assert.ok(coverage,file+" "+report?.error);
   assert.deepEqual(keys(coverage.rows),keys(expected),file);
   const valid=checkedRemoteRules(report,digest);
-  // Count guarded reply handlers from the independent dispatch inventory.
-  const guarded=new Set(p.layout.rules?.filter(g=>!g.reply && !g.from).map(g=>g.operation));
-  if (guarded.size) {
+  // Build this denominator independently of the handler proof. Only
+  // ordinary remote answers count. Include guards on the assigned queue.
+  const guards=(p.layout.rules??[]).filter(g=>!g.reply);
+  if (guards.length) {
     const raw=JSON.parse(execFileSync(gamma,["__event-plan",file],{maxBuffer:16<<20}));
     assert.equal(hash(raw.source),digest);
-    const candidates=raw.coverage.filter(([,event,,,,exits])=>p.machine.inputs.replies.has(event) &&
-      !/::(Expired|TimedOut|UncertainCrash)$/.test(event) &&
-      exits.some(x=>x[3].some(([op])=>guarded.has(op)))).map(([state,event,line])=>({state,event,line}));
+    const ordinary=new Set(raw.replySchema.operations.filter(op=>["read","write"].includes(op.mode))
+      .flatMap(op=>op.tags.filter(t=>!["Expired","TimedOut","UncertainCrash"].includes(t)).map(t=>op.operation+"::"+t)));
+    const candidates=[];
+    for (const [state,event,line,,,exits] of raw.coverage) {
+      if (!ordinary.has(event)) continue;
+      const sites=exits.flatMap(x=>x[3]);
+      const rules=guards.filter(g=>sites.some(([op])=>op===g.operation));
+      if (!rules.length) continue;
+      if (rules.every(g=>g.from)) totals.queueOnly++;
+      candidates.push({state,event,line,requests:exits.map(x=>x[3].length)});
+    }
+    totals.followupPrograms+=Number(!!candidates.length);
     if (!mode) {
       const result=await followupAdmission(gamma,file,digest,out,report);
       if (result) {
@@ -81,7 +92,15 @@ for (const [i,file] of files.entries()) {
     totals.followups+=candidates.length;
     totals.provedFollowups+=admitted.length;
     if (p.machine.local) totals.peerFollowups+=candidates.length;
-    for (const row of admitted) verify(out,row.proof);
+    for (const row of admitted) {
+      const source=candidates.find(c=>c.line===row.line && c.event===row.event && c.state===row.state);
+      assert.deepEqual(row.requests,source.requests,file);
+      verify(out,row.proof);
+      totals.followupAnswers+=row.proof.expected.length;
+      totals.followupExamples+=row.examples.length;
+      totals.followupSites+=row.sites.length;
+      totals.advanceSites+=row.sites.filter(s=>s.advances).length;
+    }
   }
   totals.withReplies++;
   for (const k of ["handlers","complete","exits","examples","alarms","excluded"]) totals[k]+=coverage.totals[k];
