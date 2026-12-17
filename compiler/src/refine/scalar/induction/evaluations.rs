@@ -69,23 +69,34 @@ impl Plan<'_> {
         ));
     }
 
-    // The core proof admits every value of the base type. For evaluation
-    // error checks, also use scalar refinements validated by the protocol
-    // on the actual incoming data. Omit any unsupported refinement.
-    pub(super) fn validated(&mut self, types: &super::Shape, vars: &Env) -> String {
+    // Evaluation checks can use all validated fields. For induction keep
+    // only projected Int/Nat event leaves with a translatable alias chain
+    // and every enclosing selector. Each is necessary for an accepted
+    // payload. A parent predicate can still reject the complete record.
+    // Launch arguments and saved values never supply this extra premise.
+    pub(super) fn validated(&mut self, types: &super::Shape, vars: &Env) -> (String, Vec<String>) {
         let mut extra = vec![];
+        let mut numbers = vec![];
         for (name, ty) in types {
-            if ty != aliases::base(self.p, ty) {
-                if let Ok(condition) = self.q.admitted(self.p, ty, &vars[name]) {
-                    if !name.contains('#') {
-                        extra.push(condition);
-                    } else if let Some(active) = super::variants::active(vars, name) {
-                        extra.push(format!("(=> {active} {condition})"));
-                    }
-                }
+            let base = aliases::base(self.p, ty);
+            if ty == base {
+                continue;
             }
+            let Ok(mut condition) = self.q.admitted(self.p, ty, &vars[name]) else {
+                continue;
+            };
+            if name.contains('#') {
+                let Some(active) = super::variants::active(vars, name) else {
+                    continue;
+                };
+                condition = format!("(=> {active} {condition})");
+            }
+            if (name == "input" || name.starts_with("input.")) && matches!(base, "Int" | "Nat") {
+                numbers.push(condition.clone());
+            }
+            extra.push(condition);
         }
-        and(&extra)
+        (and(&extra), numbers)
     }
 
     fn fields_at(

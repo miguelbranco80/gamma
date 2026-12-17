@@ -3771,6 +3771,45 @@ On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 re
 
 The [independent reader and Lean proofs](bounds/README.md) recompute which actions add work from the raw graph and generated model. Lean checks a path attaining each finite maximum and proves that every path respects it. For an unbounded operation, Lean proves there is a path exceeding any given count. The model can admit impossible input values, so a repeatable loop here still needs a concrete explanation.
 
+### Could a saved track have zero duration?
+
+The radio program accepts lengths from 12 through 1,200. A model that
+allows every natural number as a caller input loses the lower bound.
+It can even give a negative capacity to a track that must have two
+seconds left for solo audio.
+
+The [compiler](../../compiler/src/refine/scalar/induction/evaluations.rs)
+keeps the necessary integer conditions on a validated caller payload
+in `inputNumbers`. The [store](../../runtime/src/sqlite-store.ts)
+validates incoming events, including those replayed from the deferred
+queue. A nested value contributes its condition only when all its
+enclosing selectors are active. Unsupported predicates are omitted.
+A reply, timer, launch, earlier state or parent record predicate
+supplies no extra premise here.
+
+The [final proof](../../compiler/bin/model/induction.mjs) separately
+asks if a valid input could violate the proposed premise, without
+assuming a previous state fact or a particular exit. Saved bounds
+have to follow from **every write**, including initialization. The
+[threshold search](../../compiler/bin/model/numeric-thresholds.mjs)
+can use spare objectives to suggest large endpoints. An optimizer
+result alone adds no fact.
+
+```sh
+npm run build:compiler
+node --test 04-bench/automatic/induction-inputs.test.mjs
+node 04-bench/automatic/induction-input-audit.mjs
+```
+
+The [audit](induction-input-audit.mjs) reruns the 17 certificates,
+compares 459 length probes against the actual admissions and submits
+459 publications. Every version proves both duration endpoints for
+all three cuts and that each fade is between zero and ten. The
+[negative controls](induction-inputs.test.mjs) change the suggested
+premise, bypass the validator in a test host, and send a missing
+option containing a type with no valid value. The result relies on
+the ordinary generated validator being used.
+
 ### How can a weaker bound survive?
 
 Fill a twelve-place window by pushing one number at a time. Each push

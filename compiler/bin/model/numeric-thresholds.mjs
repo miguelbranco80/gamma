@@ -45,7 +45,25 @@ function probe(plan, solve, stats, found, all, prior) {
       for (const term of values) job.terms.add(term);
     }
   }
-  let query = "(set-option :opt.priority box)\n" + plan.smt;
+  optimize(plan.smt, jobs, solve, stats, found, all);
+  if (!prior) return;
+
+  // A copied input can have a large bound even when the handler never
+  // compares it. Spend only leftover objectives on these proposals.
+  // Keep them separate so a timeout cannot erase earlier answers.
+  const inputs = new Map();
+  for (const h of plan.handlers) {
+    if (!h.inputNumbers) continue;
+    const fields = used(h, [h.inputNumbers]).filter(([,type]) => numeric(type));
+    if (fields.length > cap.fields) stats.truncated++;
+    const terms = new Set(fields.slice(0, cap.fields).map(([k]) => h.vars[k]));
+    if (terms.size) inputs.set(h.inputNumbers, { terms, routes: [], caller: true });
+  }
+  if (inputs.size) optimize(plan.smt, inputs, solve, stats, found, all);
+}
+
+function optimize(header, jobs, solve, stats, found, all) {
+  let query = "(set-option :opt.priority box)\n" + header;
   const keys = [];
   for (const [condition, job] of jobs) {
     if (stats.objectives + 2 * job.terms.size > cap.objectives || query.length >= cap.bytes) { stats.skipped++; continue; }
@@ -77,6 +95,7 @@ function probe(plan, solve, stats, found, all, prior) {
         if (value.includes("oo")) continue; // no finite endpoint
         const n = Number(value.replace(/^\(- (\d+)\)$/,"-$1"));
         if (!Number.isSafeInteger(n)) { stats.truncated++; continue; }
+        if (keys[i].caller && Math.abs(n) === Number.MAX_SAFE_INTEGER) continue;
         all.add(n);
         for (const r of keys[i].routes) {
           if (!found.has(r)) found.set(r,new Set());
@@ -112,7 +131,7 @@ export function thresholds(plan, known, solve) {
       if (state && !state.excluded && state.facts.some(f => numeric(h.shape[f.a])))
         prior.set(h,invariant(state,pre));
     }
-    if (!prior.size) return [];
+    if (!prior.size && !plan.handlers.some(h => h.inputNumbers)) return [];
     if (remaining < cap.objectives - stats.objectives) { stats.skipped++; return []; }
     const seen = new Set([...known, ...all]);
     probe({ ...plan,smt:model.header },solve,stats,found,all,prior);

@@ -815,3 +815,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 743. [An unfamiliar field in the ordered checker](2026-12-18-a-map-of-names-is-not-an-effect.md) Adding calculation names to the projection blocked every ordered-write example. Keep the exact schema check and validate the new data.
 744. [One second short and still ready](2026-12-18-one-second-short-and-ready.md) The labels stayed the same. Their cutoffs changed.
 745. [Only the kits changed](2026-12-18-only-the-kits-changed.md) The constraint disappeared. The solver could still prove optimality, and could now prove that kits had stopped mattering.
+746. [Twelve seconds is a real bound](2026-12-18-twelve-seconds-is-a-real-bound.md) A stored value can have a tighter range than its type. The event validator narrows one step, and induction must carry that through all updates.

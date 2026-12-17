@@ -619,12 +619,14 @@ struct Entry<'a> {
     source: &'a Shape,
     pat: &'a EventPattern,
     payload: Option<&'a VariantPayload>,
+    caller: bool,
 }
 
 impl Plan<'_> {
     fn handler(&mut self, context: &Shape, event: Option<Entry>, line: usize, d: &Decision) -> Check<()> {
         let mut inputs = context.clone();
         let payload = event.as_ref().and_then(|e| e.payload);
+        let caller = event.as_ref().is_some_and(|e| e.caller);
         let mut route = Route::default();
         let mut bindings = vec![];
         for f in &self.p.machine.as_ref().unwrap().params {
@@ -660,7 +662,17 @@ impl Plan<'_> {
         let mut routes = vec![];
         self.sites.clear();
         self.names.clear();
-        let mut valid = self.validated(&inputs, &env);
+        let (mut valid, numbers) = self.validated(&inputs, &env);
+        let input_numbers = if caller
+            && !numbers.is_empty()
+            && matches!(
+                self.projection,
+                Projection::Standard | Projection::Witnesses
+            ) {
+            format!(r#""inputNumbers":{},"#, string(&and(&numbers)))
+        } else {
+            String::new()
+        };
         if let Some(payload) = payload {
             let mut tests = self.input_records(payload, &env);
             if !tests.is_empty() {
@@ -673,7 +685,7 @@ impl Plan<'_> {
         domain.extend_from_slice(&self.word_tests[start..]);
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},{input_numbers}"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
             string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), object(self.names.iter()), ambient::reads(d)
         ));
         Ok(())
@@ -723,6 +735,21 @@ fn build(
     let context = initial.iter().filter(|(k, _)| k.starts_with("start."))
         .map(|(k, v)| (k.clone(), v.clone())).collect::<Shape>();
     let mut events: BTreeMap<_, _> = p.events.iter().map(|e| (e.tag.clone(), &e.payload)).collect();
+    // Only caller events cross the ordinary event validator on both
+    // delivery and deferred replay. Timer firings use their stored time.
+    // Keep replies, including local ones, out of this projection.
+    let mut validated_callers = p
+        .events
+        .iter()
+        .map(|e| &e.tag)
+        .collect::<std::collections::BTreeSet<_>>();
+    for timer in machine
+        .states
+        .iter()
+        .filter_map(|s| s.source.timer.as_ref())
+    {
+        validated_callers.remove(&timer.event_name);
+    }
     for ext in &p.externals {
         for op in &ext.ops {
             if let ExternalOp::Send { name, replies, .. } = op {
@@ -764,6 +791,7 @@ fn build(
                     source,
                     pat,
                     payload: events.get(&pat.event_key).copied(),
+                    caller: validated_callers.contains(&pat.event_key),
                 };
                 plan.handler(&context, Some(entry), r.line, &r.body)?;
             }

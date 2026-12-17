@@ -151,7 +151,7 @@ impl Plan<'_> {
         // A successful fresh write checked the chosen state payload.
         // Keep these predicates separate from arbitrary snapshot reads.
         let committed = if context.is_none() {
-            let fields = self.validated(&inputs, &source);
+            let (fields, _) = self.validated(&inputs, &source);
             match saved.and_then(|r| r.check(&mut self.q, &source, "saved")) {
                 Some(rule) => and(&[fields, rule]),
                 None => fields,

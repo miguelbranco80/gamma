@@ -191,6 +191,9 @@ function prepare(plan) {
     const pre = { ...h.vars }, post = { ...r.updates };
     for (const k of Object.keys(plan.context)) post[k] = h.vars[k];
     const assumptions = [h.domain, r.when];
+    // Only caller payloads can supply this condition. The full validator
+    // also uses context and saved fields. Derive saved bounds from writes.
+    if (h.inputNumbers) assumptions.push(h.inputNumbers);
     for (const [i, { operation, used }] of operations.entries()) {
       if (used) {
         const key = handled(operation), old = h.from === null ? "0" : "h" + i;
@@ -207,7 +210,10 @@ function prepare(plan) {
     }
     Object.assign(step, { pre, post, guard: and(assumptions), id: "s" + j });
   }
-  return { header, states, steps, operations, numbers, guesses, hints, skippedTags,
+  const admissions = plan.handlers.filter(h => h.inputNumbers);
+  requireThat(admissions.every(h => h.from !== null && plan.callers.includes(h.event) &&
+    !plan.timers.some(t => t.event === h.event) && h.valid), "Expected a validated caller payload");
+  return { header, states, steps, operations, numbers, guesses, hints, skippedTags, admissions,
     terminals: new Set(plan.states.filter(s => s.terminal).map(s => s.tag)) };
 }
 
@@ -271,6 +277,11 @@ function certificate(model) {
       "\n(and " + guard + "\n     " + invariant(states.get(h.from), pre) +
       "\n     (not " + and(facts) + "))";
   });
+  // No old state fact or chosen exit may justify a restriction on the
+  // incoming event. Check each one against the full validator alone.
+  for (const h of model.admissions ?? [])
+    refutations.push("; Can a valid " + h.event + " violate its numeric premise at L" + h.line + "?\n" +
+      and([h.domain, h.valid, "(not " + h.inputNumbers + ")"]));
   const counters = operations.map(({ operation, used }, i) => "; n" + i + " = " + count(operation) +
     (used ? ", h" + i + " = " + handled(operation) : "")).join("\n");
   return header + counters + "\n; Is there an abstract initial decision? Expect sat.\n" +
@@ -375,6 +386,7 @@ export function induct(plan, out, { statesOnly = false } = {}) {
     limits: [
       "The compiler, scalar translation and Z3 are trusted. No migration, host delivery or recipient commit is proved.",
       "The initial domain can include invalid values and failed decisions. Existence of an actual start or path is not proved.",
+      ...model.admissions.length ? ["Numeric conditions on caller data rely on the generated event validator at delivery and deferred replay."] : [],
       "Prerequisites are necessary only in the indicated handler. They can be incomplete and never establish sufficiency.",
       "Numeric bounds are necessary. They can be loose. Reaching an endpoint requires separate evidence.",
       "A missing bound is inconclusive. A finite upper bound need not be tight. The withSingleReply bound assumes at most one handled reply per queued request on its trigger. Repetition results list their own assumptions.",
