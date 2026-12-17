@@ -17,11 +17,11 @@ const run = session(p, {
         info.instanceId === target.instanceId &&
         (!cut.endsWith("-write") || target.slot===undefined || info.sibling===target.slot),
       "Different crash point on replay");
-    if (target.fromReply!==undefined) requireThat(same(target.claim,info.claim),
-      "Reply path changed the interrupted claim");
+    const source = target.fromReply!==undefined ? "Reply" : target.fromCaller!==undefined ? "Caller" : null;
+    if (source) requireThat(same(target.claim,info.claim),source+" path changed the interrupted claim");
     const image = before ?? run.snapshot();
-    if (target.fromReply!==undefined) requireThat(hash(JSON.stringify(image))===target.checkpoint,
-      "Reply path changed the saved rows or execution before the crash");
+    if (source) requireThat(hash(JSON.stringify(image))===target.checkpoint,
+      source+" path changed the saved rows or execution before the crash");
     const data = { cut, ...info, ...image };
     function kill() {
       writeFileSync(join(dir, "checkpoint.json"), JSON.stringify(data));

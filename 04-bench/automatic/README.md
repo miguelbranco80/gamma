@@ -1595,6 +1595,14 @@ Run `node --test 04-bench/automatic/recovery-settlements.test.mjs`. The [example
 
 The [observer](../../compiler/bin/model/recovery-dispatch.mjs) captures the attempt, claim generation and incoming answer before each generated step. At commit it requires exactly one matching new settled row in the same instance. A [second pass](../../compiler/bin/model/recovery-settlements.mjs) checks the serialized history against its checkpoint and its own branch of adapter calls. Expiry and uncertain crash come from the runner. Local replies use the existing participant check. A saved trace cannot replace the SQLite observation on the live run.
 
+### What if the worker needs two people to agree?
+
+Run `compiler/bin/gamma review 04-bench/auto-holdout/fresh/warehouse/app.gamma --recover` and `node --test 04-bench/automatic/caller-crashes.test.mjs`. The [stocktake](../auto-holdout/fresh/warehouse/README.md) needs two counts from different badges for the same bin, with matching units, before expiry. Other inputs can easily reach cancellation or manual review without issuing anything.
+
+After ordinary, reply and timer cases, [one more search](../../compiler/bin/model/caller-crashes.mjs) targets operations that still lack a send interruption. It solves for startup and caller inputs together. A fresh store enforces every rule. Only a single pending command without a due timer or buffered input qualifies. Each selected worker must reproduce the exact claim and checkpoint before dying. A write needs room for both sides of the simulated recipient commit. See `discovery.callerPaths` and the corresponding `fromCaller` cases.
+
+The [frozen exercise](../auto-holdout/fresh/README.md) includes 13 warehouse variants. At `832867c` the worker interrupted this operation in just one, where a repeated badge was enough. Retesting the same sources reached all 13. Only `resend` repeated the write in the tested restart schedules. The machine cannot tell if an actual recipient deduplicates those requests.
+
 ### Can the worker reach the write?
 
 Run `compiler/bin/gamma review 04-bench/auto-holdout/supply/app.gamma --recover` and `node --test 04-bench/automatic/reply-crashes.test.mjs`. With the original input sampler the worker never issued the move. The new search replays [solver suggestions](../../compiler/bin/model/reply-crashes.mjs) through normal caller and adapter interfaces. During discovery it saves a digest of every selected checkpoint. A separate process must reproduce the trace, claims and both databases before dying. Requests still have to agree with equations about the independently recorded starting arguments. The test also changes one argument, claim, reply, attempt and checkpoint separately.

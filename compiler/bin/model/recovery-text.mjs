@@ -63,6 +63,13 @@ function printDispatch(r) {
 }
 
 function printExtra(report) {
+  const shown = new Set();
+  for (const {caseIndex,operation} of report.discovery?.callerPaths?.added ?? []) {
+    if (shown.has(operation)) continue;
+    shown.add(operation);
+    const inputs = report.cases[caseIndex].prefix.filter(t=>t.input).map(({input})=>input.kind);
+    console.log("  Extra caller inputs ·",inputs.join(" → "),"→ interrupted",operation+".");
+  }
   const added = report.discovery?.replyPaths?.added;
   if (!added?.length) return;
   const sent = added.filter(x=>x.cut.endsWith("-write") || x.cut==="read-in-flight");

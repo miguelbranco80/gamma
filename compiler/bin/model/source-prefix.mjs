@@ -97,8 +97,10 @@ export function query(path, plan, bounds) {
   }
   // Prefer a small witness when a routine error and a safe-integer
   // overflow both satisfy the target. Full-domain checks remain first.
+  const size = bounds.exampleMagnitude ?? 1000000;
+  requireThat(Number.isSafeInteger(size) && size>=0, "Invalid example magnitude");
   const small = variables.filter(v => v.type === "number" && !v.field.endsWith(":now"))
-    .map(({ id }) => "(<= (- 1000000) " + id + " 1000000)");
+    .map(({ id }) => "(<= (- " + size + ") " + id + " " + size + ")");
   return { path, variables, strings: plan.strings, test: and(clauses), immediate: and(immediate), small: and(small) };
 }
 

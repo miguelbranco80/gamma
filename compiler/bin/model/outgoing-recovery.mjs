@@ -8,8 +8,12 @@ import { outgoingMessages } from "./outgoing-text.mjs";
 export function checkOriginal(recovery,c) {
   // Extra examples have their own independently recorded start. Even
   // another valid start from this run cannot substitute for that one.
-  const original = c.fromReply===undefined ? recovery.arguments.some(a => same(a,c.args)) :
-    recovery.discovery?.replyPaths?.starts?.some(a => a.id===c.fromReply && same(a.args,c.args));
+  requireThat(c.fromReply===undefined || c.fromCaller===undefined,"Ambiguous original recovery input");
+  const original = c.fromCaller!==undefined ?
+    recovery.discovery?.callerPaths?.starts?.some(a => a.id===c.fromCaller && same(a.args,c.args)) :
+    c.fromReply!==undefined ?
+    recovery.discovery?.replyPaths?.starts?.some(a => a.id===c.fromReply && same(a.args,c.args)) :
+    recovery.arguments.some(a => same(a,c.args));
   requireThat(original, "Missing the original recovery input");
 }
 
