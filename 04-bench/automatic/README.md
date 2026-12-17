@@ -49,6 +49,44 @@ In the first report, the approval and the bank receive the same order, the permi
 
 Use [two releases](../../compiler/README.md#reviewing-a-program) to see which of these facts changed. The [controls](review.test.mjs) omit a prerequisite, change a payment field, invert a guard, change a deadline, remove a bound, swap two saved fields and exercise an equivalent calculation. A sample without a difference cannot pass as proof. See the receipts and declared limits in `--json`.
 
+### What happened to the second notice?
+
+In the [equipment recall trial](../exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2),
+the older release deferred a notice. The new release stopped deferring.
+The important question is whether it handled the notice immediately or
+ignored it. To see both, compare `65c1` and `8db1` with the original.
+
+```sh
+tmp=$(mktemp -d)
+node 04-bench/exp9-field-recalls/recipe.mjs export "$tmp/app"
+for id in 65c1 8db1 a43e; do
+  compiler/bin/gamma review "$tmp/app/original.gamma" "$tmp/app/$id.gamma" --brief || test "$?" = 1
+done
+node --test 04-bench/automatic/paired-brief.test.mjs
+```
+
+For a replayed difference in deferral, `--brief` names what the first
+decision did with the public event on each side. The comparison checks
+the generated handler table at the previous state. The short trace can
+show small caller payloads. If the sequence does not fit, only the event
+names appear. This is a fresh decision comparison with simulated replies.
+The [tests](paired-brief.test.mjs) run the histories separately through
+SQLite, including the reply that releases the queue.
+
+In `65c1` the first difference used notice 100 twice. A second replay
+shows that the shop also ignores 101 while searching for 100. In
+`a43e` the first example uses zero, which is valid Gamma data. A
+second replay starts with 1, supplies a crew response and repeats 1.
+Only the new version has a second pending order.
+
+The [search](../../compiler/bin/model/compare.mjs) retains the first
+difference. It can spend one remaining revisit and up to five more paired
+decisions on a nearby number. It tries splitting a repeat while waiting
+or repeating a nonzero value after a reply when the first change was at
+zero. A fresh build must reproduce the second difference independently.
+An omitted example says nothing about whether such an input exists.
+Neither replay decides which numbers a shop actually accepts.
+
 ### Which decision produced that answer?
 
 From the repository root with the [review tools](../../scripts/README.md#tools), try the parts counter.

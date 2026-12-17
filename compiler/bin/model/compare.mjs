@@ -2,11 +2,11 @@
 // No temporal abstraction or language equivalence claim is made here.
 import { ArithmeticError, ProtocolError, RefinementError, sameValue } from "../../../runtime/src/index.ts";
 import { callerCombinations } from "./caller-values.mjs";
-import { candidates } from "./compare-probe.mjs";
+import { candidates, substitutions } from "./compare-probe.mjs";
 import { revisions, revisit } from "./compare-revisit.mjs";
 import { decision, enforcedProgram, supported } from "./compare-rules.mjs";
 import { describe } from "./compare-runtime.mjs";
-import { compile, requireThat } from "./load.mjs";
+import { compile, hash, requireThat } from "./load.mjs";
 import { hints } from "./sample-values.mjs";
 import { actions, advance, starts } from "./decision-model.mjs";
 
@@ -140,6 +140,19 @@ function run(pair, frames, input, trackers) {
     ? delta({ ...a.observation, views: null }, { ...b.observation, views: null }) ?? read
     : delta(a.observation, b.observation);
   if (change) {
+    // For a public caller, every live state must handle, defer or ignore
+    // the event. Match the first decision to its generated source table,
+    // before any state entry or FIFO replay. Timers and replies can be
+    // silently out of scope and do not have this exhaustiveness guarantee.
+    if (change.path === "deferred" && pair.every(p => p.machine.inputs.events.has(input.event.kind))) {
+      const event = input.event.kind;
+      const [before, after] = pair.map(({ machine }, i) => {
+        const state = frames[i].state.tag, source = machine.source.states[state];
+        const action = results[i].observation.deferred ? "deferred" : Object.hasOwn(source.on, event) ? "handled" : "ignored";
+        return { state, action };
+      });
+      change.caller = { event, before, after };
+    }
     // A machine going terminal is less informative than the two answers
     // its callers actually receive. Retain the original difference too.
     if (!change.path.startsWith("views.") && a.observation.views && b.observation.views) {
@@ -168,6 +181,60 @@ function replay(pair, trace) {
     if (next.change) return next.change;
     frames = next.frames;
   }
+}
+
+// Try one nearby caller value. Separate two identical arrivals, or
+// repeat a positive value after a shared reply when zero differs first.
+// Neither the initial counterexample nor the verdict depends on this.
+function repeatCaller(pair, plain, found, bounds, explored) {
+  const last = found.trace.at(-1), event = last.event;
+  if (!event || !pair[0].machine.inputs.events.has(event.kind)) return;
+  const separate = found.caller && found.trace.slice(1, -1).some(x => sameValue(x.event, event));
+  if (!separate && !(found.trace.length === 2 && found.path === "pending[0]")) return;
+  const length = separate ? found.trace.length : 4;
+  if (length > 5 || length - 1 > bounds.depth || explored.steps + length > bounds.limit) return;
+  const values = event.payload && typeof event.payload === "object" ? Object.values(event.payload) : [event.payload];
+  const hints = new Map(values.filter(n => Number.isSafeInteger(n) && n < Number.MAX_SAFE_INTEGER && (separate || n === 0))
+    .map(n => [n, [n + 1]]));
+  const input = substitutions(pair, last, hints).next().value;
+  if (!input) return;
+  const trace = [];
+  let frames = [];
+  function take(next) {
+    explored.steps++;
+    explored.repeatSteps = (explored.repeatSteps ?? 0) + 1;
+    if (!trace.length) {
+      explored.starts++;
+      explored.revisits++;
+    }
+    explored.revisitSteps++;
+    explored.elapsedMs = Math.max(explored.elapsedMs, next.atMs);
+    explored.depth = Math.max(explored.depth, trace.length);
+    trace.push(next);
+    const r = run(pair, frames, next);
+    if (r.blocked) explored.bothRejected++;
+    frames = r.frames;
+    return r;
+  }
+  function shared(next) {
+    const r = take(next);
+    return r.frames && !r.change && !r.done;
+  }
+  for (const step of found.trace.slice(0, -1)) if (!shared(step)) return;
+  if (!separate) {
+    if (frames[0].pending.length || !shared(input) || frames[0].pending.length !== 1 ||
+        frames[0].pending[0].kind !== found.operation) return;
+    const reply = actions(pair, frames, bounds, new Set()).take(16).find(x => x.event.attemptId && x.atMs === input.atMs &&
+      !/::(Expired|UncertainCrash|TimedOut)$/.test(x.event.kind));
+    if (!reply || !shared(reply) || frames[0].pending.length) return;
+  }
+  const { change } = take(input);
+  if (change?.path !== found.path || change.operation !== found.operation ||
+      change.before.absent !== found.before.absent || !sameValue(change.caller, found.caller)) return;
+  const copy = JSON.parse(JSON.stringify(trace));
+  const checked = revisit(plain, bounds, copy, (frames, next) => run(plain, frames, next));
+  if (checked.trace?.length === trace.length && sameValue(change, checked.change))
+    return { ...change, trace: copy, kind: "decision", replayed: true };
 }
 
 function search(pair, bounds, trackers, explored, truncated) {
@@ -255,7 +322,7 @@ export async function compare(compiler, files, bounds = defaults, required = [],
   const explored = { starts: 0, steps: 0, depth: 0, elapsedMs: 0, probes: 0, revisits: 0, revisitSteps: 0, unavailable: 0 };
   if (enforced) explored.bothRejected = 0;
   const truncated = new Set();
-  let change, error;
+  let change, repeat, error;
   try {
     if (enforced) supported(pair);
     const found = search(pair, bounds, trackers, explored, truncated);
@@ -270,6 +337,10 @@ export async function compare(compiler, files, bounds = defaults, required = [],
       requireThat(repeated.trace?.length === trace.length && sameValue(expected, repeated.change),
         "A changed decision failed to replay");
       found.replayed = true;
+      if (enforced && bounds.probes && explored.revisits < bounds.revisits) {
+        try { repeat = repeatCaller(pair, plain, found, bounds, explored); }
+        catch { explored.repeatUnavailable = true; }
+      }
     }
     change = found;
   } catch (e) { error = e.message; }
@@ -304,6 +375,10 @@ export async function compare(compiler, files, bounds = defaults, required = [],
       "Recovery means typed crash and expiry replies. Local transfers have synthetic peers."],
     bounds, explored, proven: [], sampled,
     uncovered: { before, after, bounds: [...truncated], required: missing },
-    ...(change && { change }), ...(error && { error }),
+    ...(change && { change }), ...(repeat && { repeat }), ...(error && { error }),
+    ...(enforced && change?.replayed && {
+      replayDigest: hash(JSON.stringify([pair[0].info.digest, pair[1].info.digest, change])),
+      ...(repeat && { repeatDigest: hash(JSON.stringify([change, repeat])) }),
+    }),
   };
 }

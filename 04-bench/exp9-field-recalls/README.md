@@ -94,7 +94,7 @@ and are outside this comparison.
 **A replay can answer the wrong question.** The shop only uses positive
 numbers. The first difference for `a43e`, changing `>` to `>=`,
 came from notice zero. The `rounds` history catches it with a repeated
-positive notice. In `48bf` and `65c1`, notice 100 was already in flight
+positive notice. A [later comparison](../automatic/README.md#what-happened-to-the-second-notice) keeps the zero and adds a repeat of one. In `48bf` and `65c1`, notice 100 was already in flight
 when the comparison observed a change in deferral of another 100.
 Losing a *newer* recall is what hurts the shop. See the
 [stored traces and votes](readers-b61e3e2.json).

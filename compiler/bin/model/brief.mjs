@@ -70,7 +70,7 @@ import { calculationBrief } from "./calculation-brief.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
 import { dispatchLines } from "./ownership-dispatch.mjs";
-import { same,wireKey } from "./load.mjs";
+import { hash,same,wireKey } from "./load.mjs";
 
 const short = (s,n=126) => {
   const t = String(s).replace(/\s+/g," ").trim();
@@ -101,26 +101,93 @@ function difference(d) {
     (a===b ? " differs. See the full values in the report." : " changed from "+a+" to "+b+".");
 }
 
+const callerEvent = event => event?.kind && !event.kind.includes("::") &&
+  event.attemptId==null && event.timerId==null && event.claimGen==null;
+
+// The absent deferred flag alone cannot distinguish handling from
+// ignoring. Use only the action recorded on both runs of this decision.
+function pairedAction(d) {
+  const {caller:c, before, after, operation} = d;
+  const event=last(d.trace)?.event;
+  if (d.path==="deferred" && callerEvent(event) && c?.event===event.kind && (before===true)!==(after===true)) {
+    const matches=(side,flag)=>side?.state && (side.action==="deferred" ? flag===true :
+      ["handled","ignored"].includes(side.action) && same(flag,{absent:true}));
+    if (!matches(c.before,before) || !matches(c.after,after)) return;
+    const line=c.before.state===c.after.state ?
+      "In "+c.before.state+", the previous version "+c.before.action+" "+c.event+". The new version "+c.after.action+" it." :
+      c.event+" · previously "+c.before.action+" in "+c.before.state+", now "+c.after.action+" in "+c.after.state+".";
+    if (short(line)===line) return line;
+  }
+  if (/^pending\[\d+\]$/.test(d.path) && operation) {
+    const added=same(before,{absent:true}), request=added ? after : before;
+    if ((added || same(after,{absent:true})) && request?.kind===operation && Number.isSafeInteger(request.attemptId)) {
+      const line="Only the "+(added?"new":"previous")+" version had "+operation+" #"+request.attemptId+" pending.";
+      if (short(line)===line) return line;
+    }
+  }
+}
+
+// Caller data is useful when the same event occurs more than once.
+// Either show the complete short sequence or keep the names alone.
+function callerReplay(trace,title="Replay") {
+  if (!trace?.[0]?.init || trace.length>5 || !Number.isSafeInteger(last(trace).atMs)) return;
+  const steps=["start"];
+  for (const {event} of trace.slice(1)) {
+    if (!event?.kind) return;
+    const data=callerEvent(event) && event.payload!==undefined ? JSON.stringify(event.payload) : "";
+    if (short(data,35)!==data) return;
+    steps.push(event.kind+(data?" "+data:""));
+  }
+  const line=title+" · "+steps.join(" → ")+" at "+when(last(trace).atMs);
+  if (short(line)===line) return line;
+}
+
+function anotherReplay(d,repeat) {
+  if (repeat?.kind!=="decision" || repeat.replayed!==true || repeat.path!==d.path ||
+      repeat.operation!==d.operation || !same(d.caller,repeat.caller) || !repeat.trace?.length) return [];
+  const action=pairedAction(repeat);
+  if (!action || !pairedAction(d)) return [];
+  if (d.caller) {
+    if (!same(d.trace.slice(0,-1),repeat.trace.slice(0,-1))) return [];
+    const line=callerReplay(repeat.trace,"Same handling on replay");
+    return line ? [line] : [];
+  }
+  const [start,input,answer,again]=repeat.trace;
+  if (d.trace?.length!==2 || repeat.trace.length!==4 || !same(start,d.trace[0]) || !same(input,again) ||
+      !callerEvent(input?.event) || input.event.kind!==d.trace[1]?.event?.kind || repeat.before.absent!==d.before.absent ||
+      answer?.event?.claimGen!==1 || !answer.event.attemptId || !answer.event.kind?.startsWith(d.operation+"::")) return [];
+  const line=callerReplay(repeat.trace,"Another replay");
+  return line ? [line,action] : [];
+}
+
 function comparison(r,e,add,remaining) {
   const d = e.migrationHistory?.change ?? e.upgrade?.change ?? e.sourceReplay?.change ??
     e.proof?.change ?? e.search?.change ?? e.boundReplay?.trials?.find(t=>t.change)?.change;
   const counts = r.status==="changed" && limitReplay(e,when);
   const summary = r.status==="changed" && cutoffSummary(e,when);
   const timed = summary && summary.lines.length<=remaining() ? summary : undefined;
+  const paired=d && d===e.search?.change && e.search.status==="changed" && e.search.enforcement==="included" &&
+    d.kind==="decision" && d.replayed===true &&
+    e.search.replayDigest===hash(JSON.stringify([e.search.before?.digest,e.search.after?.digest,d])) &&
+    [["previous","before"],["current","after"]].every(([side,key])=>{
+      const digest=e[side+"Executions"]?.program?.digest ?? e[side+"Induction"]?.digest;
+      return !digest || digest===e.search[key]?.digest;
+    });
   if (d && d!==counts?.explained && d!==timed?.explained) {
     const old = d===e.migrationHistory?.change || d===e.upgrade?.change;
     const events = d.inputs ?? d.trace ?? d.suffix;
     const answer = reply => reply.tag + (reply.value===undefined ? "" : "("+value(reply.value)+")");
     const steps = events?.map(x => old && x.replies?.length ? x.replies.map(answer).join(" + ") :
       x.event?.kind ?? (x.init ? "start" : x.claimAtMs!=null ? "dispatch" : "pump"));
-    add((old?"On reopening saved work, ":"")+difference(d.publicChange ?? d));
+    const change=(paired && pairedAction(d)) || difference(d);
+    add((old?"On reopening saved work, ":"")+(d.publicChange ? difference(d.publicChange) : change));
     if (old && last(d.prefix)?.partial) {
       const { settled, reply, outstanding } = last(d.prefix).partial;
       add("Before upgrade, "+settled.kind+" returned "+answer(reply)+" while "+outstanding.kind+" was outstanding.");
     }
-    if (steps?.length) add("Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
+    if (steps?.length) add((paired && callerReplay(d.trace)) || "Replay · "+(steps.length>5 ? "… → " : "")+steps.slice(-5).join(" → ")+
       (last(events).atMs!=null ? " at "+when(last(events).atMs) : ""));
-    if (d.publicChange) add(difference(d));
+    if (d.publicChange) add(change);
     if (d.event && d.rolledBack) {
       add(d.event.kind+" · both transactions rolled back. The caller got different errors.");
       add("Before · "+d.before.message);
@@ -149,6 +216,9 @@ function comparison(r,e,add,remaining) {
     const loss = e.guardAdmission.checks.find(x=>x.status==="loss");
     if (loss) add("A "+loss.operation+" rule rejects a previously allowed value. The old program might never issue it.");
   }
+  const extra=paired && e.search.repeat && e.search.repeatDigest===hash(JSON.stringify([d,e.search.repeat])) &&
+    anotherReplay(d,e.search.repeat);
+  if (extra && extra.length<=remaining()) extra.forEach(add);
   if (r.status==="preserved") {
     add("Proved equal decisions, public views and executable guards on fresh starts.");
     if (e.proof.equalBounds?.length) add("The integer ranges agree. Rejected inputs can show different predicate text.");

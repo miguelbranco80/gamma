@@ -547,6 +547,13 @@ A later decision can test an earlier input. For example, add `&& parcel != "rare
 
 For a failed equality, [the probe](bin/model/value-probe.mjs) can work backwards through up to 32 observed operations. If `amount * 7 + 2` should equal `86417`, try `12345` for the amount. It can also remove a matching string prefix or suffix. It holds one operand fixed and uses at most 64 backward steps per decision. Shared values can suggest unrelated substitutions. Only a successful fresh replay can demonstrate a change.
 
+An enforced comparison can keep its first changed decision and show
+[a second caller example](../04-bench/automatic/README.md#what-happened-to-the-second-notice)
+in `--brief`. See `evidence.search.repeat` when reviewing two files.
+This uses one available revisit after finding a difference. It can
+separate two equal arrivals or try a repeated positive input after a
+difference at zero. It has no effect on the verdict.
+
 Both modes first run the ordinary search. `--revisits N` then allows up to 32 revised traces by default (0 disables, maximum 128). Each step counts against `--limit`. If suggestions overflow, the search tries distinct pairs of source and triggering input kinds before repeats. `explored.unavailable` counts schedules that no longer apply. On a difference, `change.revisit` gives the original trace positions of the edit and the comparison, starting at zero. Each revised run stops by the time it reaches that comparison. It can miss arithmetic conditions, combinations of edits and later branches.
 
 A second [caller search](bin/model/caller-values.mjs) combines string identities, Booleans and numbers near literal comparisons from both programs. It starts when a caller has a flat record with two to four fields of type `Int`, `Nat`, `Bool` or `String`, including simple refinements. It samples one starting point at time zero and up to three successive caller events, stopping at a pending request, deferred input or local wait. Each event uses up to 16 choices per field and 192 combinations. It takes at most 6,000 decisions out of the remaining overall budget. `explored.combinations` shows attempts and limits. A successful comparison still provides samples only.
