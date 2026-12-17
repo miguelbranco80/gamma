@@ -69,7 +69,7 @@ impl Clause {
 impl<'a> Pass<'a, '_> {
     // Normalize only total comparisons in the decision itself. In
     // particular, short-circuiting may hide a failing call or arithmetic.
-    pub(super) fn guard(&self, env: &Env<'a>, e: &Expr) -> Option<Expr> {
+    pub(super) fn guard(&self, env: &Env<'a>, e: &Expr) -> Option<(Expr, bool)> {
         if !self.total_test(env, e) {
             return None;
         }
@@ -77,9 +77,12 @@ impl<'a> Pass<'a, '_> {
             guard: true,
             ..Clause::default()
         };
-        self.clause(env, e, false, &mut c)?;
+        // Leading negations have already swapped the arms. Give both
+        // A || B and !(!A && !B) the same conjunction and arm order.
+        let reverse = matches!(e, Expr::BinOp { op, .. } if op == "||");
+        self.clause(env, e, reverse, &mut c)?;
         let normal = c.finish()?;
-        (code(e) != code(&normal)).then_some(normal)
+        (reverse || code(e) != code(&normal)).then_some((normal, reverse))
     }
 
     pub(super) fn total_test(&self, env: &Env<'a>, e: &Expr) -> bool {
@@ -204,6 +207,20 @@ impl<'a> Pass<'a, '_> {
                     lhs: a.clone(),
                     rhs: b.clone(),
                     line: *line,
+                });
+                Some(())
+            }
+            // A validated Bool (including a local bound to a total test)
+            // is already a value. Do not move a call or the binding itself.
+            _ if c.guard && matches!(self.read(env, e), Shape::Scalar("Bool")) => {
+                c.terms.push(if negate {
+                    Expr::UnaryOp {
+                        op: "!".into(),
+                        expr: Box::new(e.clone()),
+                        line: e.line(),
+                    }
+                } else {
+                    e.clone()
                 });
                 Some(())
             }

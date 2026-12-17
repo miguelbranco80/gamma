@@ -495,7 +495,8 @@ const checks = {
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs",
       "scripts/refine-reactions.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/helper-arguments.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
-      "04-bench/automatic/refine-bounds.test.mjs", "04-bench/automatic/refine-first-errors.test.mjs");
+      "04-bench/automatic/refine-bounds.test.mjs", "04-bench/automatic/refine-first-errors.test.mjs",
+      "04-bench/automatic/refine-decisions.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
       "04-bench/automatic/enforced.test.mjs", "04-bench/automatic/revisit.test.mjs",
       "04-bench/automatic/inverse.test.mjs", "04-bench/automatic/caller-values.test.mjs");

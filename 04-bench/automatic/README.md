@@ -1934,6 +1934,12 @@ Run `node --test scripts/refine-reactions.test.mjs` with Z3 installed. In the [w
 
 The [controls](../../scripts/refine-reactions.test.mjs) compare compiled results with a separate table for all 32 combinations of two small numbers and a flag, across six rewrites. A short-circuit test keeps a division by zero out of one computation. Evaluating the division before the test loses the proof. When the first test itself changes, the solver can find a disagreement for inputs that never occur. A changed result still requires a real execution from a fresh start.
 
+### Which rewrites preserve a decision?
+
+The [camera](../wildlife/crossing.gamma) uses `if west { "east" } else { "west" }`. Negating the test and swapping the answers can preserve the decision even when evaluating the test might fail. Both versions evaluate it once and leave the unselected answer alone. Reordering tests inside a conjunction takes a stronger argument. Moving division before the test for a zero denominator can turn a successful decision into a failure.
+
+Run `node --test 04-bench/automatic/refine-decisions.test.mjs`. The [controls](refine-decisions.test.mjs) also calculate a record field from integer literals. Compare `1 + 2` with `3`, then try a calculation with an out-of-range intermediate and a small final result. Each step must succeed in the runtime's integer range. The [comparison](../../compiler/src/refine/normalize.rs) works on private copies of the programs and rechecks both. It leaves the TypeScript used in production unchanged. A missing proof still leaves execution search available.
+
 ## Which answers will the program accept?
 
 [Check a program against its own rules](upgrade-guards/README.md#can-the-application-pass-its-own-rules). An executable guard can refuse a request on every possible start. Gamma combines a proof about every send with a real SQLite refusal before reporting that the program cannot start. A filter that only admits an unusual input can look just as broken on samples.

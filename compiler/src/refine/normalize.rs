@@ -72,6 +72,31 @@ impl Shape<'_> {
 type Env<'a> = BTreeMap<String, Shape<'a>>;
 type Rules = BTreeSet<&'static str>;
 
+const MAX: u64 = 9_007_199_254_740_991;
+
+// Match the safe integer check at each operation in runtime/src/arithmetic.ts.
+// An unsafe intermediate stays an operation and blocks its parent too.
+// Integer division truncates toward zero. Never fold string concatenation.
+fn arithmetic(e: &Expr) -> Option<i64> {
+    let literal = |arg: &Expr| match arg {
+        Expr::IntLit(n, _) if n.unsigned_abs() <= MAX => Some(*n),
+        _ => None,
+    };
+    let (op, a, b) = match e {
+        Expr::UnaryOp { op, expr, .. } if op == "-" => ("-", 0, literal(expr)?),
+        Expr::BinOp { op, lhs, rhs, .. } => (op.as_str(), literal(lhs)?, literal(rhs)?),
+        _ => return None,
+    };
+    let n = match op {
+        "+" => a.checked_add(b),
+        "-" => a.checked_sub(b),
+        "*" => a.checked_mul(b),
+        "/" => a.checked_div(b),
+        _ => None,
+    }?;
+    (n.unsigned_abs() <= MAX).then_some(n)
+}
+
 struct Pass<'a, 'r> {
     p: &'a Program,
     task: bool,
@@ -161,7 +186,7 @@ impl<'a> Pass<'a, '_> {
             }
             Expr::BoolLit(..) => Shape::Scalar("Bool"),
             Expr::StrLit(..) => Shape::Scalar("String"),
-            Expr::IntLit(n, _) if n.unsigned_abs() <= 9_007_199_254_740_991 => Shape::Scalar("Int"),
+            Expr::IntLit(n, _) if n.unsigned_abs() <= MAX => Shape::Scalar("Int"),
             _ => Shape::Unknown,
         }
     }
@@ -228,7 +253,15 @@ impl<'a> Pass<'a, '_> {
 
     fn expr(&mut self, env: &Env<'a>, e: &mut Expr) {
         match e {
-            Expr::UnaryOp { op, expr, .. } if op == "!" => self.expr(env, expr),
+            Expr::UnaryOp { expr, .. } => self.expr(env, expr),
+            Expr::RecordLit { fields, .. }
+            | Expr::RecordWith {
+                updates: fields, ..
+            } => {
+                for (_, value) in fields {
+                    self.expr(env, value);
+                }
+            }
             Expr::Call {
                 module: None,
                 callee,
@@ -280,11 +313,46 @@ impl<'a> Pass<'a, '_> {
                 else_expr,
                 ..
             } => {
-                self.expr(env, cond);
+                self.choice(env, cond, then_expr, else_expr);
                 self.expr(env, then_expr);
                 self.expr(env, else_expr);
             }
             _ => {}
+        }
+        if let Some(n) = arithmetic(e) {
+            self.rules.insert("checked integer arithmetic on literals");
+            *e = Expr::IntLit(n, e.line());
+        }
+    }
+
+    // Both expressions and transitions evaluate the condition once and
+    // only evaluate the chosen arm. Swapping arms can preserve a partial
+    // test too. Reordering within the test still requires total operands.
+    fn choice<T>(&mut self, env: &Env<'a>, cond: &mut Expr, yes: &mut T, no: &mut T) {
+        self.expr(env, cond);
+        while let Expr::UnaryOp { op, expr, .. } = cond {
+            if op != "!" {
+                break;
+            }
+            // Move out the operand once per negation, even for a partial test.
+            *cond = std::mem::replace(expr.as_mut(), Expr::BoolLit(false, 0));
+            std::mem::swap(yes, no);
+            self.rules.insert("a negated test with swapped branches");
+        }
+        if let Some((normal, reversed)) = self.guard(env, cond) {
+            *cond = normal;
+            if reversed {
+                std::mem::swap(yes, no);
+            }
+            self.rules
+                .insert("the order or negation of total comparisons");
+        }
+        if let Expr::BinOp { op, .. } = cond {
+            if op == "!=" {
+                *op = "==".into();
+                std::mem::swap(yes, no);
+                self.rules.insert("an inverted equality branch");
+            }
         }
     }
 
@@ -347,20 +415,7 @@ impl<'a> Pass<'a, '_> {
                 else_block,
                 ..
             } => {
-                self.expr(&env, cond);
-                if let Some(normal) = self.guard(&env, cond) {
-                    *cond = normal;
-                    self.rules.insert("the order or negation of total comparisons");
-                }
-                if let Expr::BinOp { op, .. } = cond {
-                    if op == "!=" {
-                        // Same two operand evaluations and same call to
-                        // sameValue, only the selected branch is inverted.
-                        *op = "==".into();
-                        std::mem::swap(then_block, else_block);
-                        self.rules.insert("an inverted equality branch");
-                    }
-                }
+                self.choice(&env, cond, then_block, else_block);
                 self.block(env.clone(), then_block);
                 self.block(env, else_block);
                 if let Expr::BoolLit(t, _) = cond {
