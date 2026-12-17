@@ -790,3 +790,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 718. [When the receipt counts](2026-12-17-when-the-receipt-counts.md) Explain exactly which returned fields can give a particular result on each route.
 719. [The send that vanished after checking](2026-12-17-the-vanishing-send.md) Keep the projection intact between checking branch coverage and using its terms.
 720. [Same branch, different revision](2026-12-17-same-branch-different-revision.md) Prove which data a caller may change while the earlier scans drain.
+721. [What the new rule displaced](2026-12-17-what-the-new-rule-displaced.md) Give a changed lookup key and a repeating worker path room in the short review.

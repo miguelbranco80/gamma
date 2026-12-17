@@ -353,6 +353,16 @@ function terminal(e,add,stop) {
   }
 }
 
+function timedCycle(e,add) {
+  const cycle = e.recurrence;
+  if (cycle?.timed && cycle.status==="replayed") {
+    const word = cycle.trace.slice(cycle.start+1,cycle.start+cycle.period+1).map(t=>t.event);
+    add("Twice in SQLite · "+first(word)+" over "+when(cycle.periodMs)+" per turn.");
+    if (cycle.timedIteration.status==="proved")
+      add("This can keep repeating if those replies arrive immediately, timers fire when due and no one intervenes.");
+  }
+}
+
 function lossFields(e,add) {
   if (e.afterLoss?.status!=="analyzed") return;
   const leaf = path=>last(path.split("."));
@@ -508,11 +518,23 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   const exact=e.rounding?.digest===e.currentInduction?.digest && roundShort(e.rounding).length===2 &&
     e.rounding?.rows.find(row=>row.status==="proved");
   if (r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements) {
+    // Keep the first lookup and its later key together. A new offer
+    // rule must not displace either half of a recurring worker path
+    // or the limits proved for the actual outgoing request.
+    const amounts=quantityLines(e,e.currentInduction?.digest,true);
+    if (amounts.length) {
+      const later=[];
+      lossFields(e,s=>later.push(s));
+      timedCycle(e,s=>later.push(s));
+      if (later.length) {
+        later.forEach(add);
+        for (const line of shortRequestLimits(e.currentInduction,exact)) detail(line);
+      }
+    }
     const replyChange=shortReplyContrast(e.replyContrasts,e.currentInduction?.digest,e.remoteRules);
     if (replyChange && short(replyChange)===replyChange) detail(replyChange);
     const dispatch=shortClaimExample(e.claimContrast,e.currentInduction?.digest);
     if (dispatch && short(dispatch)===dispatch) detail(dispatch);
-    const amounts=quantityLines(e,e.currentInduction?.digest,true);
     if (amounts.length<=remaining() && amounts.every(line=>short(line)===line)) amounts.forEach(add);
     for (const rule of matchRuleLines(e.matchContrast,e.currentInduction?.digest,true))
       if (remaining()>0 && short(rule)===rule) detail(rule);
@@ -537,13 +559,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
       " leaves an active "+fixed.event+" due at the same time ("+when(fixed.delayMs)+" after entry).";
     if (short(msg)===msg) add(msg);
   }
-  const cycle = e.recurrence;
-  if (cycle?.timed && cycle.status==="replayed") {
-    const word = cycle.trace.slice(cycle.start+1,cycle.start+cycle.period+1).map(t=>t.event);
-    add("Twice in SQLite · "+first(word)+" over "+when(cycle.periodMs)+" per turn.");
-    if (cycle.timedIteration.status==="proved")
-      add("This can keep repeating if those replies arrive immediately, timers fire when due and no one intervenes.");
-  }
+  timedCycle(e,add);
   const watch = e.timeoutLoops?.rows?.find(x=>x.status==="proved");
   if (watch && e.timeoutLoops.status==="analyzed") {
     const [a,b] = watch.sample.boundaries;
