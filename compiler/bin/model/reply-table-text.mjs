@@ -22,7 +22,8 @@ function band(c) {
 function answer(c) {
   if (!c.text) return JSON.stringify(c.value);
   const {prefix,suffix,source}=c.text;
-  return [prefix && JSON.stringify(prefix),"reply"+source.slice(5),suffix && JSON.stringify(suffix)]
+  const from=source.startsWith("start.") ? source : "reply"+source.slice(5);
+  return [prefix && JSON.stringify(prefix),from,suffix && JSON.stringify(suffix)]
     .filter(Boolean).join(" + ");
 }
 
@@ -46,11 +47,19 @@ function summarize({state,operation,field,entries},brief) {
 
 export function tableLines(report,digest,brief=false) {
   const claims=checkedTables(report,digest);
-  if (brief) return claims.flatMap(c=>summarize(c,true)).slice(0,2);
+  const launch=c=>c.text?.source.startsWith("start.");
+  const uses=(claim,test)=>claim.entries.some(e=>e.cells.some(test));
+  if (brief) {
+    // Keep space for direct reply values before launch or literal returns.
+    const later=c=>Number(uses(c,v=>v.returned || launch(v)));
+    return claims.sort((a,b)=>later(a)-later(b)).flatMap(c=>summarize(c,true)).slice(0,2);
+  }
   const lines=claims.length ? ["Proved on committed replies and successful reads. Some inputs may be unreachable.",
     ...claims.flatMap(c=>summarize(c,false))] : [];
-  if (claims.some(c=>c.entries.some(e=>e.cells.some(c=>c.text))))
-    lines.push("Here reply means the payload. SQLite varied each copied field while keeping the preceding steps fixed.");
+  if (claims.some(c=>uses(c,v=>v.text && !launch(v))))
+    lines.push("Here reply means the payload. SQLite varied each copied reply field while keeping the preceding steps fixed.");
+  if (claims.some(c=>uses(c,launch)))
+    lines.push("Here start means the launch arguments. SQLite varied each copied argument with the same later inputs.");
   if (report?.digest===digest && digest) {
     if (report.truncated) lines.push("Other reply fields remain open at the review limit.");
     const open=report.rows.find(r=>r.reason);

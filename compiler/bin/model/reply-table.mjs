@@ -3,7 +3,7 @@
 // Compute candidate intervals first. Throw the optimizer results away
 // as assumptions and prove the complete table from the checked branches.
 import { and, holds, numeric, or } from "./induction-logic.mjs";
-import { checkTextSites,copiedReply,replyText } from "./reply-text-value.mjs";
+import { checkTextSites,copiedReply,replyValues,savedTerm } from "./reply-text-value.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
@@ -29,11 +29,11 @@ function output(plan,m,h,field,state) {
   if (!rows.length) {
     const read=decorated[0] ?? copies[0];
     requireThat(terminal && read.variant==null,"Conditional or non-final reply text in "+state);
-    return {state,terminal,line:read.line,text:replyText(plan,h,read)};
+    return replyValues(plan,h,read).map(v=>({state,terminal,line:read.line,...v}));
   }
   const [{value,line}]=rows;
   requireThat(["string","boolean"].includes(typeof value) || Number.isSafeInteger(value),"Invalid answer in "+state);
-  return {state,terminal,value,line};
+  return [{state,terminal,value,line}];
 }
 
 // Every admissible route has a finite integer minimum and maximum.
@@ -101,8 +101,21 @@ function propose(plan,h,run) {
   return cells;
 }
 
+// A single waiting label can be paired with one or more literal values
+// returned through the terminal payload. Only propose a complete set of
+// readable outputs. The ordinary table check still proves every cell.
+function returnedLabels(plan,p,{field,hs}) {
+  try {
+    const entries=hs.map(h=>({event:h.event,cells:[...new Set(h.routes.map(r=>r.to))]
+      .flatMap(to=>output(plan,p.machine,h,field,to))}));
+    const cells=entries.flatMap(e=>e.cells);
+    return cells.some(c=>c.returned) && new Set(cells.map(c=>c.value)).size>1 &&
+      checkTextSites(plan,hs,entries,field,p.layout);
+  } catch { return false; }
+}
+
 export function* tableJobs(plan,p) {
-  const extra=[];
+  const extra=[],returns=[];
   const groups=Map.groupBy(plan.handlers.filter(h=>p.machine.inputs.replies.has(h.event)),
     h=>JSON.stringify([h.from,h.event.split("::")[0]]));
   for (const hs of groups.values()) {
@@ -118,11 +131,13 @@ export function* tableJobs(plan,p) {
         const match=r=>destinations.has(r.state) && r.view===view && same(r.to,to);
         if (plan.viewText.some(match) || plan.viewCopies.some(r=>match(r) && copiedReply(plan,hs,r)))
           extra.push(job);
+        else if (plan.viewCopies.some(match)) returns.push(job);
       }
     }
   }
   // A new one-literal candidate must not consume an existing row's budget.
   yield* extra;
+  for (const job of returns) if (returnedLabels(plan,p,job)) yield job;
 }
 
 export function certifyTable(plan,p,{state,operation,field,hs}) {
@@ -147,23 +162,30 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   let proof="; "+state+" "+operation+" "+[field.view,...field.to].join(".")+"\n";
   for (const h of hs) {
     const parts=propose(plan,h,run);
-    requireThat(parts.length && expected.length+parts.length<=limits.cells,"Missing or oversized table");
-    const cells=parts.map(({to,...part})=>({...part,...output(plan,m,h,field,to)}));
+    const cells=parts.flatMap(({to,...part})=>output(plan,m,h,field,to).map(value=>({...part,...value})));
+    requireThat(cells.length && expected.length+cells.length<=limits.cells,"Missing or oversized table");
     entries.push({event:h.event,line:h.line,cells});
     const terms=cells.map(c=>membership(h,c,plan.strings));
     proof+="; "+h.event+" at L"+h.line+" · "+Object.entries(h.vars).map(([k,v])=>k+"="+v).join(", ")+"\n";
     for (const [i,c] of cells.entries()) {
-      proof+="; "+c.state+" at L"+c.line+(c.text ? " via "+JSON.stringify(c.text) : "")+"\n"+tests(h,[terms[i]]);
+      const via=c.text ?? (c.returned && {stored:c.returned,literal:c.value});
+      proof+="; "+c.state+" at L"+c.line+(via ? " via "+JSON.stringify(via) : "")+"\n"+tests(h,[terms[i]]);
       expected.push("sat");
     }
     // Include all exits from the decision inventory, even the ones that
     // had no satisfiable proposal. Each validated input has one case and
     // one destination. Eligibility for delivery is a separate question.
-    const wrong=h.routes.map(r=>and([r.when,no(or(terms.filter((_,i)=>cells[i].state===r.to)))]));
+    const wrong=h.routes.map(r=>{
+      const matching=cells.flatMap((c,i)=>{
+        if (c.state!==r.to) return [];
+        return [c.text || c.returned ? and([terms[i],savedTerm(plan,h,r,c)]) : terms[i]];
+      });
+      return and([r.when,no(or(matching))]);
+    });
     conflicts.push(and([admitted(h),or([no(once(terms)),no(once(h.routes.map(r=>r.when))),...wrong])]));
   }
-  if (checkTextSites(plan,hs,entries,field)) {
-    proof+="; Also check projected evaluations on the handlers for copied text.\n";
+  if (checkTextSites(plan,hs,entries,field,p.layout)) {
+    proof+="; Also check projected evaluations on the handlers for terminal text.\n";
     for (const h of hs) for (const site of h.sites)
       conflicts.push(and([admitted(h),site.when,no(site.safe)]));
   }

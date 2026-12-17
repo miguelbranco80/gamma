@@ -908,6 +908,14 @@ A field may also combine literal answers with [one direct copy](../../compiler/b
 
 A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, local peers and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
 
+### Same final state, different text
+
+Run `node --test 04-bench/automatic/reply-terminal-values.test.mjs` and `compiler/bin/gamma review 04-bench/exp6-first-use/print/main.gamma --out print-check`. In `evidence.replyTables` compare `Checking`, `Submitting` and `Reconciling`. The print spool can return an existing job. A matching key with different content must still give `"Conflict"` to meet this application's examples. Both that string and `"Queued"` travel through `Returned`.
+
+The [text check](../../compiler/bin/model/reply-text-value.mjs) follows a public read into the saved result. On each exit the solver must agree about the assigned value as well as the case and state. It can check a literal, a choice of two literals in a single return, or a direct copy from a plain String. For the [room service](../exp6-first-use/rooms/main.gamma), `start.room` identifies the requested room. Replaying two starts with just that field changed keeps every subsequent input fixed. Swapping it with `start.customer` changes the rule and the public answers.
+
+A refinement on a different field need not interfere with a plain copy. A refinement on the copied source itself, a change of source between paths, or a computed return outside this fragment can leave that table open. The owner still decides which value to display.
+
 ### What if the answer depends on a sum?
 
 A second reviewer gives a paper the highest possible score. Can it still be declined? Run these from the root.

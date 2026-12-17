@@ -13,7 +13,7 @@ import { hash,requireThat,same } from "./load.mjs";
 import { observingInputs } from "./receipt-run.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
 import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
-import { agrees,alternatives } from "./reply-text-value.mjs";
+import { agrees,alternatives,launchPair,withKey } from "./reply-text-value.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { matchesCondition } from "./reply-conditions.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
@@ -74,8 +74,9 @@ export async function replayTable(fresh,path,claim,target) {
         "Different committed inputs, states or worker replacements");
       const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
       const {cell}=target;
-      check(last.from===claim.state && endpoint(last,target,prior,run.store.getContext("sample")) && state.tag===cell.state &&
-        machine.terminalTags.has(state.tag)===cell.terminal && agrees(cell,last,state,shown),
+      const context=run.store.getContext("sample");
+      check(last.from===claim.state && endpoint(last,target,prior,context) && state.tag===cell.state &&
+        machine.terminalTags.has(state.tag)===cell.terminal && agrees(cell,last,state,shown,trace[0].init,context),
         "The committed reply or public value disagrees with the decision table");
       return {trace,reboots:witness.reboots,state:state.tag,shown};
     },{witness});
@@ -110,12 +111,15 @@ async function samples(plan,p,fresh,job,claim,explored) {
   const goals=targets(claim,job.hs,plan.strings), found=new Map(), gaps=new Set();
   const search={explored:{assignments:0}};
   const full=()=>explored.stores>=bounds.stores || explored.decisions>=bounds.decisions;
-  async function visit(steps,target,path=[],frame) {
+  async function visit(steps,target,path=[],frame,pair) {
     const step=steps[path.length], last=path.length+1===steps.length;
     if ((frame?.state.tag??null)!==step.from) return;
     const seeds=rebootInputs(p,step,frame,gaps);
-    for (const {input,checks} of alternatives(seeds,last && target.cell.text)) {
-      if (found.has(target) || full()) return;
+    const {cell}=target, launch=cell.text?.source.startsWith("start."), before=pair?.length;
+    const vary=(launch ? !path.length : last) && cell.text;
+    for (const {input,checks:local} of alternatives(seeds,vary,p.key)) {
+      if (found.has(target) || full() || pair?.length!==before) return;
+      const checks=pair ?? local;
       if (!valid(p,input) || last && !endpoint(input,target,frame?.state,frame?.context)) continue;
       explored.decisions++;
       let next;
@@ -128,15 +132,16 @@ async function samples(plan,p,fresh,job,claim,explored) {
       if (!next.frame || next.steps.length!==1 || next.steps[0].ignored || next.steps[0].deferred) continue;
       const prefix=[...path,{input,...next}];
       if (!last) {
-        if (next.frame.state.tag===step.to) await visit(steps,target,prefix,next.frame);
+        if (next.frame.state.tag===step.to) await visit(steps,target,prefix,next.frame,launch ? checks : undefined);
         continue;
       }
-      const {cell}=target, state=next.frame.state;
-      check(state.tag===cell.state && agrees(cell,input,state,reading(p,state,claim.field)),
+      const {state,context}=next.frame;
+      check(state.tag===cell.state && agrees(cell,input,state,reading(p,state,claim.field),prefix[0].input.init,context),
         "Generated reply differs from the proposed decision table");
       explored.stores++;
       try {
         const sample=await replayTable(fresh,prefix,claim,target);
+        if (launch && checks.length && !launchPair(checks[0],sample,cell.text.source)) continue;
         check(!checks.length || sample.shown!==checks[0].shown,"Changing the copied field did not change the public value");
         checks.push(sample);
         if (checks.length===(cell.text ? 2 : 1)) found.set(target,checks);
@@ -148,6 +153,11 @@ async function samples(plan,p,fresh,job,claim,explored) {
   }
   for (const {steps,target} of proposals(plan,goals,search,gaps,bounds,beforeCutoff)) {
     if (!found.has(target)) await visit(steps,target);
+    if (!found.has(target) && !full() && p.key && target.cell.returned && target.cell.condition) {
+      const actual=rebootInputs(p,steps[0],undefined,gaps)[0]?.init?.[p.key];
+      const aligned=withKey(steps,p.key,actual);
+      if (aligned) await visit(aligned,target);
+    }
     if (found.size===goals.length || full()) break;
   }
   const open=goals.find(g=>!found.has(g.target));

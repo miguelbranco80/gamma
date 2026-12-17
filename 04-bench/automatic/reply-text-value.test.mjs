@@ -98,6 +98,38 @@ test("a different copy changes the answer and one label plus a copy still makes 
   }
 });
 
+test("a launch copy between literal strings changes only with the visitor, never the reply",async t=>{
+  const {plan,run}=build(t,source.replace("r.ticket_id","visitor"));
+  const result=await run(),[row]=result.rows;
+  assert.equal(row.status,"proved",row.reason);
+  assert.deepEqual(row.claim.entries[0].cells[0].text,{
+    source:"start.visitor",stored:"saved.code",prefix:"pass ",suffix:"!"
+  });
+  const [a,b]=row.samples;
+  assert.notEqual(a.trace[0].init.visitor,b.trace[0].init.visitor);
+  assert.deepEqual(a.trace.slice(1),b.trace.slice(1));
+  for (const sample of [a,b]) assert.equal(sample.shown,"pass "+sample.trace[0].init.visitor+"!");
+  assert.deepEqual(tableLines(result,plan.digest,true),[
+    'Waiting · Desk.lookup → v1.pass_text · Found "pass " + start.visitor + "!". Closed "later". TimedOut "ask".'
+  ]);
+  assert.doesNotMatch(tableLines(result,plan.digest).join("\n"),/Here reply means/);
+  row.claim.entries[0].cells[0].text.source="input.ticket_id";
+  assert.deepEqual(checkedTables(result,plan.digest),[]);
+});
+
+test("a different stored visitor after the final commit rejects the launch claim",async t=>{
+  const {plan,run}=build(t,source.replace("r.ticket_id","visitor"));
+  const read=SqliteGammaStore.prototype.getContext;
+  t.mock.method(SqliteGammaStore.prototype,"getContext",function(id) {
+    const context=read.call(this,id);
+    return this.getState(id)?.state.tag==="Ready" ? {...context,visitor:context.visitor+"!"} : context;
+  });
+  const report=await run();
+  assert.equal(report.status,"disagreement");
+  assert.match(report.error,/SQLite stored a different state or launch context/);
+  assert.deepEqual(checkedTables(report,plan.digest),[]);
+});
+
 test("computed lookalikes, changing origins and unsafe evaluations leave the table open",async t=>{
   const refined='type Label = String where self != ""\n';
   const typed=source.replace("type Receipt",refined+"type Receipt");
@@ -107,7 +139,9 @@ test("computed lookalikes, changing origins and unsafe evaluations leave the tab
     twoReads:show("t.code + t.code"),
     arithmetic:show('if 1 / 0 == 2 { "none" } else { "pass " + t.code }'),
     helper:show('format(t.code)').replace("external Desk",'fn format(s: String) -> String { "pass " + s }\nexternal Desk'),
-    visitor:source.replace("r.ticket_id","visitor"),
+    mixed:source.replace("r.ticket_id",'if r.note == "switch" { visitor } else { r.ticket_id }'),
+    launch:typed.replace("r.ticket_id","visitor").replace("machine Museum(visitor: String)","machine Museum(visitor: Label)"),
+    fixed:source.replace("r.ticket_id","visitor")+'\ncontract { enforce fixed on Desk.lookup(v) => v == "only" }',
     conditional:source.replace("r.ticket_id",'if r.note == "switch" { r.note } else { r.ticket_id }'),
     branch:source.replace(enter,'if r.note == "switch" { enter Ready(Ticket { code: r.note }) } else { '+enter+' }'),
     discarded:source.replace(enter,'let hidden = if r.note == "rare" { 1 / 0 } else { 3 } '+enter),
