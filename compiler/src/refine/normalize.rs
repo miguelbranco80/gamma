@@ -330,15 +330,7 @@ impl<'a> Pass<'a, '_> {
     // test too. Reordering within the test still requires total operands.
     fn choice<T>(&mut self, env: &Env<'a>, cond: &mut Expr, yes: &mut T, no: &mut T) {
         self.expr(env, cond);
-        while let Expr::UnaryOp { op, expr, .. } = cond {
-            if op != "!" {
-                break;
-            }
-            // Move out the operand once per negation, even for a partial test.
-            *cond = std::mem::replace(expr.as_mut(), Expr::BoolLit(false, 0));
-            std::mem::swap(yes, no);
-            self.rules.insert("a negated test with swapped branches");
-        }
+        orient(cond, yes, no, self.rules);
         if let Some((normal, reversed)) = self.guard(env, cond) {
             *cond = normal;
             if reversed {
@@ -346,13 +338,6 @@ impl<'a> Pass<'a, '_> {
             }
             self.rules
                 .insert("the order or negation of total comparisons");
-        }
-        if let Expr::BinOp { op, .. } = cond {
-            if op == "!=" {
-                *op = "==".into();
-                std::mem::swap(yes, no);
-                self.rules.insert("an inverted equality branch");
-            }
         }
     }
 
@@ -380,7 +365,7 @@ impl<'a> Pass<'a, '_> {
                         && annotation.is_none()
                         && matches!(shape, Shape::Scalar(_) | Shape::Fields(_, Some(_)))
                     {
-                        aliases.push(index);
+                        aliases.push((index, matches!(shape, Shape::Fields(_, Some(_)))));
                     }
                 }
                 Stmt::Send { args, .. } | Stmt::Emit { args, .. } => {
@@ -396,12 +381,12 @@ impl<'a> Pass<'a, '_> {
         }
         // Work back from simplified calls, so a copy through an identity
         // helper (or another local copy) still has a direct consumer.
-        for i in aliases.into_iter().rev() {
+        for (i, record) in aliases.into_iter().rev() {
             let (before, rest) = block.stmts.split_at_mut(i + 1);
             let Stmt::Let { name, value, .. } = &before[i] else {
                 unreachable!()
             };
-            if adjacent(name, value, rest, &mut block.tail) {
+            if adjacent(name, value, record, rest, &mut block.tail) {
                 if !reads::remaining(name, rest, &block.tail) {
                     block.stmts.remove(i);
                 }
@@ -531,6 +516,27 @@ impl<'a> Pass<'a, '_> {
     }
 }
 
+// A conditional reads the same test once and executes only one arm.
+// Both equality operators compile to $same(lhs, rhs) in this order.
+// The operands and either arm may be partial. Never commute them.
+fn orient<T>(cond: &mut Expr, yes: &mut T, no: &mut T, rules: &mut Rules) {
+    while let Expr::UnaryOp { op, expr, .. } = cond {
+        if op != "!" {
+            break;
+        }
+        *cond = std::mem::replace(expr.as_mut(), Expr::BoolLit(false, 0));
+        std::mem::swap(yes, no);
+        rules.insert("a negated test with swapped branches");
+    }
+    if let Expr::BinOp { op, .. } = cond {
+        if op == "!=" {
+            *op = "==".into();
+            std::mem::swap(yes, no);
+            rules.insert("an inverted equality branch");
+        }
+    }
+}
+
 fn different_dispatch(a: &StateBlock, b: &StateBlock) -> bool {
     a.ons.len() != b.ons.len()
         || a.ons.iter().zip(&b.ons).any(|(x, y)| {
@@ -592,8 +598,22 @@ fn path(e: &Expr) -> Option<String> {
 
 // Replace direct reads only, stopping at any binder. All copies are
 // total reads. Keep the binding if a later occurrence still needs it.
-fn adjacent(name: &str, value: &Expr, rest: &mut [Stmt], tail: &mut Transition) -> bool {
-    let direct = |expr: &mut Expr| {
+fn adjacent(
+    name: &str,
+    value: &Expr,
+    record: bool,
+    rest: &mut [Stmt],
+    tail: &mut Transition,
+) -> bool {
+    let direct = |mut expr: &mut Expr| {
+        // For a validated ordinary record, substitute the base of a
+        // projection. Keep each selected field in place. Never descend
+        // into a computation, conditional expression or binder.
+        if record {
+            while let Expr::Field { base, .. } = expr {
+                expr = base;
+            }
+        }
         if matches!(expr, Expr::Ident { name: use_name, .. } if use_name == name) {
             *expr = value.clone();
             true

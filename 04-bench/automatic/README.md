@@ -2595,6 +2595,18 @@ The [camera](../wildlife/crossing.gamma) uses `if west { "east" } else { "west" 
 
 Run `node --test 04-bench/automatic/refine-decisions.test.mjs`. The [controls](refine-decisions.test.mjs) also calculate a record field from integer literals. Compare `1 + 2` with `3`, then try a calculation with an out-of-range intermediate and a small final result. Each step must succeed in the runtime's integer range. The [comparison](../../compiler/src/refine/normalize.rs) works on private copies of the programs and rechecks both. It leaves the TypeScript used in production unchanged. A missing proof still leaves execution search available.
 
+### Can I name the stock record before sending it?
+
+The [parts depot](../depot/README.md) has two matching edits that used to leave comparison open. In one, `let stock = d.stock` precedes a request using `stock.revision` and `stock.expected`. The [pass](../../compiler/src/refine/normalize.rs) can substitute the original validated record path under the selected fields. It stops at a new binder, keeps aliases that have other uses and leaves checked annotations intact.
+
+In the other edit the helper uses `!=` and exchanges the returned alternatives. [Helper normalization](../../compiler/src/refine/normalize/predicates.rs) retains the original input and output checks and the order of both operands. A caller can receive a tagged value with a payload. The unselected arm may still fail if evaluated.
+
+```sh
+node --test 04-bench/automatic/refine-{alias-choices,structured}.test.mjs
+```
+
+The [parcel controls](refine-alias-choices.test.mjs) include a second binding with the same name, a changed recipient, different first failures and a division by zero in an inactive branch. A separate [nested option control](refine-structured.test.mjs) checks both the direct branch proof and an equivalent expression that still needs the solver. Fresh equivalence does not cover a changed database migration or a different adapter.
+
 ### Can a retry safely rebuild the order?
 
 [Aircheck](../aircheck/desk.gamma) stores the cut in `Sending` and carries it through `Checking`. A retry can send the saved cut or compute another one from the same immutable reel, cue and interval. It matters whether any other path could have replaced that cut. Two records of the same type can carry different orders.

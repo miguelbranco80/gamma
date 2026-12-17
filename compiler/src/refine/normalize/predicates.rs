@@ -135,6 +135,8 @@ impl<'a> Pass<'a, '_> {
             if let Some(expr) = self.comparison(source).and_then(Clause::finish) {
                 f.body = expr;
                 self.rules.insert("a helper comparing validated fields");
+            } else {
+                helper_choices(&mut f.body, self.rules);
             }
         }
     }
@@ -226,6 +228,77 @@ impl<'a> Pass<'a, '_> {
             }
             _ => None,
         }
+    }
+}
+
+// Orient each conditional in its original scope. Keep the function's
+// input and result validators, let order, patterns and payload bindings.
+// No assumption about a name bound inside a match or a block is needed.
+fn helper_choices(e: &mut Expr, rules: &mut super::Rules) {
+    match e {
+        Expr::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            super::orient(cond, then_expr, else_expr, rules);
+            helper_choices(cond, rules);
+            helper_choices(then_expr, rules);
+            helper_choices(else_expr, rules);
+        }
+        Expr::Match {
+            scrutinee, arms, ..
+        } => {
+            helper_choices(scrutinee, rules);
+            for arm in arms {
+                helper_choices(&mut arm.body, rules);
+            }
+        }
+        Expr::Block { lets, tail, .. } => {
+            for item in lets {
+                helper_choices(&mut item.value, rules);
+            }
+            helper_choices(tail, rules);
+        }
+        Expr::Field { base, .. } | Expr::UnaryOp { expr: base, .. } => helper_choices(base, rules),
+        Expr::BinOp { lhs, rhs, .. } => {
+            helper_choices(lhs, rules);
+            helper_choices(rhs, rules);
+        }
+        Expr::Call { args, .. } => {
+            for arg in args {
+                helper_choices(arg, rules);
+            }
+        }
+        Expr::RecordWith { base, updates, .. } => {
+            helper_choices(base, rules);
+            for (_, value) in updates {
+                helper_choices(value, rules);
+            }
+        }
+        Expr::RecordLit { fields, .. }
+        | Expr::Variant {
+            payload: TransitionPayload::Fields(fields),
+            ..
+        } => {
+            for (_, value) in fields {
+                helper_choices(value, rules);
+            }
+        }
+        Expr::Variant {
+            payload: TransitionPayload::Expr(x),
+            ..
+        } => helper_choices(x, rules),
+        Expr::Variant {
+            payload: TransitionPayload::Unit,
+            ..
+        }
+        | Expr::Ident { .. }
+        | Expr::IntLit(..)
+        | Expr::BoolLit(..)
+        | Expr::StrLit(..)
+        | Expr::SendExpr { .. } => {}
     }
 }
 

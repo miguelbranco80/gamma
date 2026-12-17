@@ -59,6 +59,11 @@ function compare(a, b, status, options = {}) {
     }
     if (options.gap) assert.match(report.error, options.gap);
     if (status !== "proved") continue;
+    if (options.structural) {
+      assert.ok(report.normalizations.includes(options.structural));
+      assert.deepEqual(report.obligations, []);
+      continue;
+    }
     assert.deepEqual(report.obligations.map(o => [o.label, o.status]), [["choose", "proved"]]);
     if (options.replay) {
       const script = readFileSync(join(out, item.file), "utf8");
@@ -161,11 +166,15 @@ test("None hides the inner tag, but two present results still distinguish Ok and
   }`);
   const a = route("if x.tracked { Some(Ok(x)) } else { None }");
   const b = route("if !x.tracked { None } else { Some(Ok(x)) }");
+  // Swapping an explicitly negated branch is now structural. Keep an
+  // independent nested-tag solver control and replay both emitted scripts.
+  const c = route("if x.tracked == false { None } else { Some(Ok(x)) }");
   const bad = route("if x.tracked { Some(Err(false)) } else { None }");
-  compare(a, b, "proved");
+  compare(a, b, "proved", { structural: "a negated test with swapped branches" });
+  compare(a, c, "proved", { replay: true });
   compare(a, bad, "unverified", { model: true });
   const input = some({ tag: "Ok", value: parcel });
-  for (const file of [a, b, bad]) {
+  for (const file of [a, b, c, bad]) {
     const dispatch = await open(t, file);
     assert.deepEqual(dispatch(input), file === bad ? some({ tag: "Err", value: false }) : input);
     assert.deepEqual(dispatch(some({ tag: "Ok", value: { ...parcel, tracked: false } })), none);
