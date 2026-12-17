@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
@@ -248,6 +249,7 @@ function ordering(e,add) {
 }
 
 function notable(e,r,add) {
+  for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);

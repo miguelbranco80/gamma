@@ -1,3 +1,4 @@
+import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { viewProofLines } from "./view-proof-text.mjs";
@@ -585,6 +586,11 @@ function printSamples(r, e, failures) {
       const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
         (runs.truncated.includes("limit") ? " Input limit reached." : "");
       console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+      const lines = decisionLines(runs);
+      if (lines.length) {
+        console.log("    Proved terminal states or result tags. A public view can display other text.");
+        for (const line of lines) console.log("    "+line);
+      }
       const more = x.replyPaths?.additionalEndings;
       if (more?.length) console.log("    Replaying guarded reply examples in the model also reached", list(more)+".");
       const only = runs.terminalCoverage?.modeledOnly ?? [];

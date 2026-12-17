@@ -593,6 +593,18 @@ Run `node --test 04-bench/automatic/booleans.test.mjs 04-bench/automatic/saved-r
 
 Invert the flag during execution. The graph still offers both destinations and the same number of requests. Following the selected answer exposes the mismatch. Another control overwrites the saved flag in SQLite. The store control uses the actual answer as its independent expectation. A separate test gives two concurrent reads all four pairs of answers, in both orders. A policy observing a different field still has to preserve the ordinary model.
 
+### What does a refused reply return?
+
+Remove the owner rules from the [publisher](../exp5-publish/publish.gamma) and reverse its last condition. A one-file review can report
+
+```text
+If Catalog.publish::Decided commits in Committing · accepted=false → Published, accepted=true → Conflict.
+```
+
+The [graph reader](../../compiler/bin/model/reply-decisions.mjs) groups incoming Boolean values by handler. All combinations must have a single immediate terminal state or result tag each. Then it checks each combination against every route for that handler in the compiler's scalar projection, leaving saved values and other inputs free. A possible input must exist in that projection. A different result must be impossible. A real service may never return that reply and a guard may refuse it. The public view can display other text.
+
+Run `node --test 04-bench/automatic/direct-replies.test.mjs`. The controls swap the branch, erase a relevant second flag, supply a wrong table and stop short of completion. The brief report uses only complete one-flag tables. Inspect `currentExecutions.replyDecisions` in the evidence for larger tables. With `--out DIR` rerun `z3 DIR/current/reply-decisions.smt2`. For each proved row the two answers per combination are `sat` then `unsat`. Limits are four modeled flags per reply, 64 combinations across the report and 8 MiB of solver text.
+
 ### Can one answer disagree with itself?
 
 Run `node --test 04-bench/automatic/direct-replies.test.mjs 04-bench/policy-preservation.test.mjs`. [A second read](../policy-preservation.test.mjs) of the same availability bit once yielded the opposite value. The ordinary model now selects that field even when the answer is used immediately. The seats model kept its 19 states and went from 55 to 46 edges. Both fairness groups survived comparison with the owner's policy. A reply can carry [up to four selected bits](#what-if-several-flags-come-from-one-answer). An observation that drops an available alternative still fails `E0826`.

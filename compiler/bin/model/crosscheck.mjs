@@ -6,6 +6,7 @@ import { requireThat, same, wireKey } from "./load.mjs";
 import { checkFailures,limits as failureLimits } from "./failure-guards.mjs";
 import { callerCombinations } from "./caller-values.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
+import { replyDecisions } from "./reply-decisions.mjs";
 import { publicCoverage, publicStep } from "./public-answers.mjs";
 import { publicCopies } from "./public-copies.mjs";
 import { counterStep } from "./saved-counters.mjs";
@@ -343,6 +344,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     }
   }
   if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
+  if (g.replyFields.size) report.replyDecisions = replyDecisions(compiler,file,p,g,out);
   return "sampled";
 }
 
