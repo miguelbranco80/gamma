@@ -622,3 +622,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 550. [Could any caller get through this branch?](2026-12-17-impossible-caller-request.md) a real rejection and a separate contradiction can stop CI without an owner file.
 551. [The first choice can end the whole program](2026-12-17-first-choice.md) startup conditions, ordered requests and replayed SQLite creations on 48 programs.
 552. [Knowing the branch left the amount unexplained](2026-12-17-calculated-fields.md) the same arithmetic can explain which branch ran and which value the program saved.
+553. [The last unexplained field was already being checked](2026-12-17-selected-quote-cutoff.md) the date rule for a winning offer now travels with the decision that queued it.

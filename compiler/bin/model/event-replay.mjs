@@ -77,7 +77,7 @@ export async function replayEvent(p,path,claim,position=0) {
   for (const {field,value} of c.values) {
     const actual=field==="timeout" ? request.timeoutMs : field==="safeUntil" ? request.safeUntilMs :
       observed({saved:next.value,sent:request?.payload},field);
-    checkEarly(actual!==undefined && actual===valueAt(value,vars),"Event rule disagrees on "+field);
+    checkEarly(actual!==undefined && actual===valueAt(value,{...vars,sent:request?.payload}),"Event rule disagrees on "+field);
   }
   return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
     state:last.state,timers:last.timers,views:last.views,...request && {request},

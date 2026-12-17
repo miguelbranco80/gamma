@@ -2,6 +2,7 @@
 // just a field until someone supplies its intended meaning.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { dateFields, dateLaw } from "./date-equation.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { and, or } from "./induction-logic.mjs";
 import { hash, requireThat } from "./load.mjs";
@@ -21,8 +22,7 @@ function inventory(plan) {
   const key = ({ h,s }) => JSON.stringify([h.from,h.event,s.operation]);
   for (const group of Map.groupBy(sites,key).values()) {
     const { h,s } = group[0];
-    const fields = Object.entries(s.shape).filter(([k,t]) => t === "Instant" &&
-      /^sent(?:\.\w+)+$/.test(k)).map(([k]) => k);
+    const fields = dateFields(s);
     if (fields.length < 2 || !group.some(x => Object.hasOwn(x.s,"safeUntil"))) continue;
     requireThat(fields.length <= bounds.fields && group.length <= bounds.sites,"Too many request dates");
     rows.push({ group,row:{ state:h.from,event:h.event,operation:s.operation,fields,
@@ -41,14 +41,10 @@ function prove(plan,items,out) {
     for (const name of ["possible","minimum","maximum",...fields]) {
       const cases = group.map(({ h,r,s }) => {
         const active = and([h.domain,r.when,s.when]);
-        const c = s.safeUntil;
-        const terms = fields.map(k => s.shape[k] === "Instant" && s.fields[k]);
         // An unknown term cannot exclude a violating request.
-        if (name === "possible" || !c || !terms.every(Boolean)) return active;
-        const eq = t => "(= " + c + " " + t + ")";
-        const op = name === "minimum" ? "<=" : ">=";
-        const property = fields.includes(name) ? eq(s.fields[name]) :
-          and([or(terms.map(eq)),...terms.map(t => "(" + op + " " + c + " " + t + ")")]);
+        if (name === "possible") return active;
+        const property = dateLaw(s,fields,name);
+        if (!property) return active;
         return and([active,"(not " + property + ")"]);
       });
       script += "(push 1)\n(assert " + or(cases) + ")\n(check-sat)\n(pop 1)\n";

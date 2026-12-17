@@ -29,7 +29,7 @@ function values(part,input,output,request) {
   for (const {field,value} of part.values) {
     const actual=field==="timeout" ? request?.timeoutMs : field==="safeUntil" ? request?.safeUntilMs :
       observed(output,field);
-    checkEarly(actual!==undefined && actual===valueAt(value,vars(input)),"Different start value for "+field);
+    checkEarly(actual!==undefined && actual===valueAt(value,{...vars(input),sent:request?.payload}),"Different start value for "+field);
   }
 }
 

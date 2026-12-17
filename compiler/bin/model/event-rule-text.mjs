@@ -8,6 +8,8 @@ export function duration(ms) {
   return ms && ms%1000===0 ? ms/1000+"s" : ms+"ms";
 }
 export function valueText(v,type) {
+  if (v.date) return v.fields.includes(v.date) ? v.date :
+    (v.date==="minimum"?"min":"max")+"("+v.fields.join(", ")+")";
   if (v.formula) return show(v.formula);
   if (v.word) return v.word[2].map(x=>typeof x==="string"?label(x):x[1]).join(" + ");
   if (v.flag) {

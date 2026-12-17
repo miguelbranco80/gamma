@@ -8,6 +8,7 @@ import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 import {eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
+import { cutoffError, cutoffValue } from "./date-equation.mjs";
 import { computed, formulaErrors } from "./event-formulas.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
@@ -112,7 +113,10 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     for (const {field,type,value} of c.values) {
       const term=actual(r,field);
       requireThat(term,"Missing field on this exit");
-      if (value.formula) differences.push(...formulaErrors(h,plan.strings,value,type,term));
+      if (value.date) {
+        requireThat(field==="safeUntil" && s && type==="Instant","Wrong cutoff field");
+        differences.push(cutoffError(s,value));
+      } else if (value.formula) differences.push(...formulaErrors(h,plan.strings,value,type,term));
       else if (value.key?.includes(".#Some")) differences.push(...readErrors(h,value,type,term));
       else differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
     }
@@ -153,6 +157,13 @@ export function decisionCases(plan,p,h,{timer,timers,omitted}) {
   });
   for (const cell of cells) {
     const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
+    if (cell.unknown.includes("safeUntil")) {
+      const value=cutoffValue(r,check);
+      if (value) {
+        cell.values.push({field:"safeUntil",type:"Instant",value});
+        cell.unknown=cell.unknown.filter(k=>k!=="safeUntil");
+      }
+    }
     if (!pick || !pick.fields.every(k=>cell.unknown.includes(k))) continue;
     if (check([and([r.when,pick.bad])])[0]) continue;
     cell.selection=pick.claim;

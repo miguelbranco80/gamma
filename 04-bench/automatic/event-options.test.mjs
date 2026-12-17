@@ -8,6 +8,7 @@ import {fixture,gamma} from "./choice-cases.mjs";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkedRules,eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {eventJobs,eventRule,proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {valueText} from "../../compiler/bin/model/event-rule-text.mjs";
 import {valueAt} from "../../compiler/bin/model/event-values.mjs";
 import {optionsMatch} from "../../compiler/bin/model/event-options.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
@@ -350,7 +351,11 @@ test("Select stores and queues the same whole offer, with no choice inferred fro
   assert.deepEqual(book.selection.inputs,["saved.hill","saved.pier"]);
   assert.deepEqual(book.selection.outputs,["saved","sent.quote"]);
   assert.equal(book.selection.leaves.length,7);
-  assert.deepEqual(book.unknown,["safeUntil"]);
+  assert.deepEqual(book.unknown,[]);
+  const cutoff=book.values.find(v=>v.field==="safeUntil").value;
+  assert.deepEqual(cutoff,{date:"minimum",fields:["sent.quote.expires","sent.quote.ready"]});
+  assert.equal(valueText(cutoff,"Instant"),"min(sent.quote.expires, sent.quote.ready)");
+  assert.equal(valueAt(cutoff,{sent:{quote:{expires:14}}}),undefined);
   const run={artwork:"tree",copies:2}, start={order:"print",due:20200};
   const pier={press:"Pier",run,ticket:"p",cents:7,ready:16000,expires:15000};
   const hill={...pier,press:"Hill",ticket:"h"};
@@ -389,6 +394,9 @@ test("Select stores and queues the same whole offer, with no choice inferred fro
       const sends=calls.filter(x=>x.kind==="Press.book");
       assert.deepEqual(sends.map(x=>x.payload),winner?[{order:"print",quote:winner}]:[]);
       if (winner) {
+        const expected=Math.min(winner.expires,winner.ready);
+        assert.equal(valueAt(cutoff,{sent:sends[0].payload}),expected);
+        assert.equal(db.db.prepare("SELECT safe_until_ms AS ms FROM outbox WHERE instance_id=? AND kind='Press.book'").get(id).ms,expected);
         assert.deepEqual(steps[0].stateValue,winner);
         assert.ok(optionsMatch(c,{saved},{saved:steps[0].stateValue,sent:sends[0].payload}));
       }
@@ -414,4 +422,45 @@ test("Select stores and queues the same whole offer, with no choice inferred fro
   const changed=(await inspect(t,replacement)).claim("Select").cells.find(c=>c.queue);
   assert.equal(changed.selection,undefined);
   assert.ok(changed.unknown.includes("saved.cents") && changed.unknown.includes("sent.quote.cents"));
+});
+
+test("a cutoff needs membership, the correct ordering and the full set of dates",async t=>{
+  const app=held("dispatch/dispatch"), {plan,handler,claim}=await inspect(t,app);
+  const h=handler("Select"), {cells}=claim("Select");
+  const named=rows=>rows.find(c=>c.queue).values.find(v=>v.field==="safeUntil").value;
+  const sent=h=>h.routes[cells.find(c=>c.queue).index].sends[0];
+  const missing=structuredClone(cells);
+  named(missing).fields.pop();
+  assert.throws(()=>proveCases(plan,h,missing),/Changed outgoing dates/);
+  const beforeBoth=structuredClone(h), s=sent(beforeBoth);
+  s.safeUntil="(- "+s.safeUntil+" 1)";
+  assert.throws(()=>proveCases(plan,beforeBoth,cells),/conflicting/);
+  const unsupported=structuredClone(h);
+  delete sent(unsupported).fields["sent.quote.ready"];
+  assert.throws(()=>proveCases(plan,unsupported,cells),/selection|Missing/);
+  for (const [body,expected] of [
+    ["if q.expires > q.ready { q.expires } else { q.ready }","maximum"],
+    ["q.expires","sent.quote.expires"],["q.ready","sent.quote.ready"]
+  ]) {
+    const changed=structuredClone(cells);
+    named(changed).date=expected;
+    assert.throws(()=>proveCases(plan,h,changed),/conflicting/);
+    const edit=app.replace("if q.expires < q.ready { q.expires } else { q.ready }",body);
+    const row=(await inspect(t,edit)).claim("Select");
+    assert.equal(named(row.cells).date,expected);
+  }
+});
+
+test("the actual date of the selected quote must survive a timer claim",async t=>{
+  const {file}=fixture(t,held("dispatch/dispatch"));
+  const original=SqliteGammaStore.prototype.claimPendingOutbox;
+  let changed=0;
+  t.mock.method(SqliteGammaStore.prototype,"claimPendingOutbox",function(...args){
+    changed+=this.db.prepare("UPDATE outbox SET safe_until_ms=safe_until_ms-1 WHERE kind='Press.book'").run().changes;
+    return original.apply(this,args);
+  });
+  const digest=inductionPlan(gamma,file).digest, report=await eventRules(gamma,file,digest);
+  assert.ok(changed);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.deepEqual(checkedRules(report,digest),[]);
 });

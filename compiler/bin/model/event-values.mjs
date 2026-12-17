@@ -87,6 +87,11 @@ export function valueTerm(x,t,h,strings) {
 }
 
 export function valueAt(x,vars) {
+  if (x.date) {
+    const dates=x.fields.map(k=>observed(vars,k));
+    if (!dates.every(Number.isSafeInteger)) return;
+    return x.date==="minimum" ? Math.min(...dates) : x.date==="maximum" ? Math.max(...dates) : dates[x.fields.indexOf(x.date)];
+  }
   if (x.formula) return evaluate(x.formula,vars);
   if (x.word) {
     const parts=x.word[2].map(v=>typeof v==="string"?v:observed(vars,v[1]));
