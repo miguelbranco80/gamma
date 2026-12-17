@@ -117,6 +117,13 @@ async function histories(plan,p,fresh,{claim,targets},explored,gaps) {
       shape["saved"+k.slice(5)]===shape[k]).map(k=>"(distinct "+vars[k]+" "+vars["saved"+k.slice(5)]+")");
     return {...t,goal:and([t.goal,"(> "+vars.now+" 0)",...changed])};
   }) : [];
+  // The default zero can already fail an argument assertion. Keep
+  // the original masks and also try a value that reaches the sends.
+  const {h}=targets[0];
+  const fields=h.sites.filter(s=>s.kind==="value" && s.safe &&
+    h.routes[0].sends.some(q=>s.label.startsWith(q.operation+".")));
+  if (fields.length) for (const t of targets.slice(0,limits.goals-targets.length-hints.length))
+    hints.push({...t,goal:and([t.goal,...fields.map(s=>"(=> "+s.when+" "+s.safe+")")])});
   const search={explored:{assignments:0}};
   if (!claim.outside) for (const {steps,target} of proposals(plan,[...hints,...targets],search,gaps,limits)) {
     if (!found.has(target)) await visit(steps,target);

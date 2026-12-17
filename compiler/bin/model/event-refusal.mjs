@@ -10,6 +10,7 @@ function snapshot({store,trace,emits,claims,calls}) {
   const rows=tables.map(name=>store.db.prepare("SELECT * FROM "+name+" ORDER BY rowid").all());
   return structuredClone({rows,trace,emits,claims,calls});
 }
+export {snapshot as refusalSnapshot};
 
 export async function confirmRefusal(fresh,{path,input,rule,commands,decision}) {
   let observed,called;

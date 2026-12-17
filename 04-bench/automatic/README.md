@@ -584,6 +584,18 @@ For a single exit with several guarded requests, the [bounded search](../../comp
 
 An `open` result can survive the search. Regrouping nested joins in the parcel test confuses the proof but reproduces no failure. We keep these cases separate from `refused`. The examples do not establish that the guard always fails, or that a caller already in the deferred queue behaves the same.
 
+### Which send rejected the argument?
+
+The [Printer test](event-multiple-payload.test.mjs) calls `Recorder.mark` twice on one line. Both arguments come from a legal caller. A `mark` label must differ from 713. Put 713 in just the second field and both request IDs are allocated before argument construction fails. The transaction rolls back. Neither request is handed off.
+
+```sh
+node --test 04-bench/automatic/event-multiple-payload.test.mjs
+```
+
+In `evidence.eventMultiple.rows[].admission.refusals`, `site` is the zero-based source position, `allocated` the IDs observed during construction and `field` the failed argument. An inactive earlier site consumes no ID. An ordinary guard refusal has fully constructed commands. An argument failure has no such list. Each [argument check](../../compiler/bin/model/event-multiple-payload.mjs) needs an unambiguous field, a legal input, proof of the first failing evaluation and a fresh SQLite rollback. A separate `replay` means an earlier caller really stayed buffered after the step releasing it rolled back.
+
+The direct and buffered examples concern the same value. Changing the caller type to reject 713 makes it an invalid input before either send. A guard rejecting 714 instead can coexist with the argument failure. The search currently needs guards on the whole group, a successful example of every required activation and at most one immediately deferred caller for this extra replay.
+
 ### Can both requests pass together?
 
 A rail switch sends `turn(n)` and `align(n)` in one decision. The first accepts `n ≤ 0` and the second `n > 0`. Test them separately and both pass. The transaction can never commit. `gamma review` can now stop on this inconsistency with no external specification.

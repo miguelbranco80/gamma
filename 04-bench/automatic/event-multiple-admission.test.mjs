@@ -27,12 +27,15 @@ async function inspect(t,source=payout) {
     const {admission,state,event,examples,replays=[]}=row;
     if (admission?.status==="refused") {
       assert.ok(admission.refusals.length);
-      for (const {proof,inputs,commands,active,mask} of admission.refusals) {
+      for (const {proof,inputs,commands,active,mask,rule,allocated,site} of admission.refusals) {
         const script=readFileSync(join(dir,proof.file),"utf8");
         assert.equal(hash(script),proof.digest);
-        assert.deepEqual(solve(script),["sat"]);
+        assert.deepEqual(solve(script),rule.error==="RefinementError"?["sat","unsat","sat"]:["sat"]);
         assert.equal(inputs.at(-1).event.kind,event);
-        assert.equal(active.length,commands.length);
+        if (rule.error==="RefinementError") {
+          assert.equal(commands,undefined);
+          assert.equal(active[allocated.length-1],site);
+        } else assert.equal(active.length,commands.length);
         assert.equal(mask,active.reduce((a,i)=>a|(1<<i),0));
       }
     }
@@ -290,7 +293,7 @@ test("a payload refinement is an obligation, including on a replayed caller",asy
   for (const typed of [true,false]) {
     const {file,rows}=await inspect(t,typed?dual.replace("Send(Int)","Send(Allowed)"):dual);
     const [row]=rows;
-    assert.equal(row.admission.status,typed?"proved":"open",row.admission.reason);
+    assert.equal(row.admission.status,typed?"proved":"refused",row.admission.reason);
     assert.equal(row.replays[0].decision,1);
     const {machine}=await enforcedProgram(gamma,file);
     storeFor(machine,{},({send,rows,snapshot})=>{
@@ -311,7 +314,7 @@ test("two calls to one guarded operation use independent request values",async t
   const pair=dual.replace("send Recorder.scan(n,","send Recorder.mark(2,");
   for (const typed of [true,false]) {
     const {rows:[row]}=await inspect(t,typed?pair.replace("Send(Int)","Send(Allowed)"):pair);
-    assert.equal(row.admission.status,typed?"proved":"open",row.admission.reason);
+    assert.equal(row.admission.status,typed?"proved":"refused",row.admission.reason);
     const {requests,batch,decision}=row.replays[0];
     assert.deepEqual(requests.map(q=>[q.kind,q.payload.label]),
       [["Recorder.mark",2],["Recorder.mark",batch.order[decision].input.payload]]);

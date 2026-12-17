@@ -9,7 +9,15 @@ function atLaunch(value) {
 
 function rollback(lines,refusal,names) {
   const {inputs,mask,rule}=refusal;
-  lines.push("    SQLite · "+rule.name+" L"+rule.line+" rejected "+rule.operation+" with "+names(mask)+" active.");
+  if (rule.error==="RefinementError") {
+    lines.push("    SQLite · request "+(refusal.site+1)+" "+rule.operation+" L"+rule.line+
+      " failed the "+rule.name+" check on "+refusal.field+".");
+    if (refusal.replay) lines.push("      The same caller also failed on FIFO replay. "+
+      refusal.replay.inputs.at(-1).event.kind+" rolled back and left it buffered.");
+  } else {
+    const site=refusal.site===undefined ? "" : " (request "+(refusal.site+1)+")";
+    lines.push("    SQLite · "+rule.name+" L"+rule.line+" rejected "+rule.operation+site+" with "+names(mask)+" active.");
+  }
   for (const {atMs,init,event} of inputs) {
     const data=init??event?.payload;
     const step="      At "+atMs+" ms · "+(init?"start":event.kind);
