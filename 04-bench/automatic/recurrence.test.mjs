@@ -275,8 +275,9 @@ test("a stale adapter delivery cannot be mistaken for a newly issued request", a
   assert.match(skipped.reason, /Expected one new claim/);
   // Even if the runner misses a stale generation at handoff, the
   // verifier still needs the newly issued attempt at the adapter.
-  t.mock.method(owner, "ownsClaim", () => true);
+  const bypass = t.mock.method(owner, "checkHandoff", () => true);
   const r = await trial(poll, report);
   assert.equal(r.status, "unverified");
+  assert.ok(bypass.mock.callCount() >= 2, "reach the second handoff with the stale attempt");
   assert.match(r.reason, /stale claim/);
 });
