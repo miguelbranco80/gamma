@@ -824,3 +824,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 752. [The same compiler at two counters](2026-12-18-four-answers-away-from-the-mix-desk.md) The revised brief answered all sixteen familiar questions. It let readers judge four of the unseen ones.
 753. [One exit can have three answers](2026-12-18-count-the-result-labels.md) The public label is a choice inside an exit. Audit all three feasibility checks and the counterexample query.
 754. [What the refusal search left open](2026-12-18-only-asked-about-refusal.md) The other check had a proof and three histories for the same cancellation.
+755. [The printer already has it](2026-12-18-the-printer-already-has-it.md) Hold a request in the adapter through the edit. Then reply to the old generation and check what actually changed.

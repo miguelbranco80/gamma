@@ -6,6 +6,7 @@ import {equationText} from "./shared-calculation.mjs";
 import {disagreementLines,splitLines} from "./split-text.mjs";
 import {outcomeLines} from "./calculated-outcomes.mjs";
 import {bandLine} from "./result-bands.mjs";
+import {workLines} from "./event-work-text.mjs";
 import {inputEffectLines} from "./input-effect.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
@@ -183,6 +184,7 @@ export function eventRuleLines(report,digest) {
       if (cell.split) lines.push("      Proved over all integer pairs within these limits.",
         ...splitLines(cell.split).map(x=>"        "+x));
       if (cell.bands) lines.push("      "+bandLine(cell)+".");
+      lines.push(...workLines(c,cell,examples).map(x=>"      "+x));
       lines.push(...outcomeLines(cell,examples));
       lines.push(...disagreementLines(cell,examples).map(x=>"      "+x));
     }

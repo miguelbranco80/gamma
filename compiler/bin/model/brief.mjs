@@ -50,6 +50,7 @@ import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { launchLines } from "./launch-fields.mjs";
 import { requestValueLines } from "./request-values.mjs";
+import { lostRequestLine } from "./event-work-text.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
 import { allRefused,refusalLines } from "./failure-guards.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
@@ -451,6 +452,8 @@ function fieldLines(e) {
 function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
+  const lost=lostRequestLine(e,e.currentInduction?.digest);
+  if (lost) add(lost);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
   for (const line of receiptActionLines(e)) add(line);
   for (const r of [e.receiptPaths,e.reopenedReceipts]) if (r?.status==="sampled") {

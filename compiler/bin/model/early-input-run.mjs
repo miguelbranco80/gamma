@@ -125,7 +125,7 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map(),restartFile,recovery}={}) {
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map(),restartFile,recovery,claimBefore}={}) {
   const witness={states:[],...restartFile && {dbPath:restartFile,reboots:[]}};
   return scriptedRun(p,async run=>{
     const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit,fired};
@@ -138,6 +138,18 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
       if (i===recovery?.start) await handoff(run,path[i-1].frame,path.at(-1).input,ledger.sent);
       if (trigger && i===path.length-2) await handoff(run,path[i-1].frame,trigger,ledger.sent);
       else if (i && (!trigger || i<path.length-2)) await handoff(run,path[i-1].frame,step.input,ledger.sent);
+      if (i===claimBefore) {
+        const frame=path[i-1].frame;
+        checkEarly(!trigger && !recovery && !step.input.event?.attemptId && !step.input.event?.timerId &&
+          frame.pending.length===1 && !ledger.sent.has(frame.pending[0].attemptId) &&
+          frame.now===step.input.atMs,"Expected one queued request before this caller");
+        const cmd=frame.pending[0];
+        checkEarly(!(await run.pumpAt(frame.now)).length,"Unexpected decision before the caller");
+        ledger.sent.set(cmd.attemptId,frame.now);
+        const claim=run.claims.at(-1);
+        checkEarly(claim?.attemptId===cmd.attemptId && run.store.ownsClaim(claim) &&
+          run.calls.at(-1)?.attemptId===cmd.attemptId,"Missing live handoff before the caller");
+      }
       const alarm=step.input.event?.timerId;
       // The same pump that fires the timer starts surviving work. Do
       // not invent a separate later claim for a timer-triggered write.

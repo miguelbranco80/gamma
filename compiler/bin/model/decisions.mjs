@@ -1,6 +1,7 @@
 import {brief,issues} from "./brief.mjs";
 import {bandLine} from "./result-bands.mjs";
 import {disagreementLines,splitLines} from "./split-text.mjs";
+import {workLines} from "./event-work-text.mjs";
 import {inputEffectLines} from "./input-effect.mjs";
 import {deferralRows} from "./caller-deferrals.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
@@ -67,6 +68,7 @@ export function decisionLines(report) {
   for (const g of calculationGroups(e.eventRules,d)) {
     const group=complete.filter(c=>c.state===g.state && (c.event===g.event || c.event===g.timer));
     if (group.length!==1+Number(!!g.timer) || group.some(c=>printed.has(c))) continue;
+    if (rows.some(r=>group.includes(r.claim) && r.examples?.some(x=>x.work?.requests.length))) continue;
     add(g.state,...g.lines.map(s=>"  "+s));
     group.forEach(c=>printed.add(c));
   }
@@ -75,6 +77,7 @@ export function decisionLines(report) {
     if (!printed.has(c)) {
       const row=rows.find(r=>r.claim===c);
       const detail=x=>[
+        ...workLines(c,x,row.examples??[]),
         ...x.split?["Proved for all competing integer pairs.",...splitLines(x.split)]:[],
         ...x.bands?[bandLine(x)+"."]:[],
         ...disagreementLines(x,row.examples??[]),

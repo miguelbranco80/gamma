@@ -1067,6 +1067,46 @@ Run `compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief`. In [the or
 
 When a whole reply table would overflow, one [named reply](../../compiler/bin/model/reply-table-text.mjs) can still show every equality and both public answers. The [controls](caller-brief.test.mjs) change a signer, the allowed role, a length, only one copy of a record and a stored name. Try `node --test 04-bench/automatic/caller-brief.test.mjs`. When `--recover` adds restart findings, a complete caller sequence may use [up to two additional lines](../aircheck/README.md#what-does-recovery-add).
 
+### Does a pickup change cancel the print job?
+
+In the [choir counter](../exp15-counter/reading.md), an order moves to
+`Printing` with one pending request. A singer can nominate someone
+else to collect it. The new pickup name is saved on both branches
+below. Consider what happens when the room replies.
+
+| Nonempty name | Before the room gets the order | While the room has it | Later `Refused` |
+| --- | --- | --- | --- |
+| `stay Printing(...)` | Still queued | Claim still live | Finishes as `declined` |
+| `enter Printing(...)` | Cancelled | Claim cancelled locally | No effect on the order |
+
+On a committed entry the [store](../../runtime/src/sqlite-store.ts)
+cancels outstanding work from the previous visit before inserting new
+work. Repeating the same state name, arguments or deadline does not
+preserve an old request or timer. A room that has already received an
+order can still print it.
+
+```sh
+compiler/bin/gamma review 04-bench/exp15-counter/original.gamma --decisions
+node --test 04-bench/automatic/event-work.test.mjs 04-bench/exp15-counter/counter.test.mjs
+```
+
+For an ordinary caller example, inspect `examples[].work` in the
+[checked event rows](../../compiler/bin/model/event-replay.mjs). The
+[second execution](../../compiler/bin/model/event-work.mjs) starts
+from scratch. It takes the same inputs and hands the only pending
+request to the adapter just before the last call, at the same clock
+reading. It checks the exact request ID and generation. When possible
+it supplies a payload-free reply or a timeout. A cancelled reply must
+leave the trace, emissions and six SQLite tables unchanged. A live
+settlement must reproduce the decisions and stored values.
+
+This extra execution requires a direct caller with no deferred replay,
+one dispatchable pending request, no due timer and no intervening clock
+advance. The ordinary example can still show several old requests and
+their dispositions. The displayed histories describe particular runs.
+The separate idle-state proof asks whether **any** further caller can
+get the machine moving again.
+
 ### What exactly triggers the camera?
 
 [The wildlife survey](../wildlife/BRIEF.md) waits for another beam reading. A second signal from the same side, a signal from another station and an alarm due at exactly four seconds have different implications. A reviewer needs the exact rule that queues the camera and the values in the command.

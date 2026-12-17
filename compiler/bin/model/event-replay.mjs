@@ -18,6 +18,7 @@ import {observedOutcome,outcomeTerms,outcomePreference} from "./calculated-outco
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
+import {previousWork,trackWork} from "./event-work.mjs";
 import {alarmEvidence,deferredExample,deferredTrial,eventTransaction} from "./event-transaction.mjs";
 import {savedExamples,savedPreference} from "./event-witnesses.mjs";
 import {eventSamples,eventWords} from "./event-words.mjs";
@@ -84,15 +85,16 @@ function trials(plan,h,claim,targets) {
 
 // Compare the selected decision with the rule and keep the state,
 // views and active timers at transaction end separately.
-export async function replayEvent(p,path,claim,position=0) {
+export async function replayEvent(p,path,claim,position=0,explored) {
   checkEarly(same(eventBoundary(p).boundary,claim.boundary),"Changed decision boundary");
   if (claim.taskStop) {
     const {replayTaskStop}=await import("./event-task-stop.mjs");
     return replayTaskStop(p,path,claim,position);
   }
   const end=path.at(-1), previous=path.at(-2).frame;
+  const watch=trackWork(claim,previous);
   const {commits,requests,selected,batch}=claim.boundary ?
-    await eventTransaction(p,path,position,{validation:true}) : await replayEarly(p,path,undefined,{observeExpiry:true});
+    await eventTransaction(p,path,position,{validation:true}) : await replayEarly(p,path,undefined,{observeExpiry:true,onCommit:watch?.onCommit});
   const last=commits.at(-1), step=last.decisions[position];
   checkEarly(selected || last.decisions.length===1 && position===0,"Unexpected replay");
   const prior=selected?.prior??previous.state, context=selected?.context??previous.context;
@@ -134,7 +136,8 @@ export async function replayEvent(p,path,claim,position=0) {
   }
   if (c.split) checkEarly(splitMatches(c.split,vars,next.value),"Stored amounts differ from the optimal split");
   if (c.bands) checkEarly(bandMatches(c,next.value),"Stored label disagrees with the result range");
-  return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
+  const work=await previousWork(p,path,watch,commits,c,explored);
+  return {index:c.index,inputs:commits.map(x=>x.input),prior,context,...work && {work},
     state:last.state,timers:last.timers,views:last.views,...request && {request},
     ...selected && {decision:selected.n,batch,...alarmEvidence(claim,selected,commits,path)},
     ...last.afterPump && {afterPump:last.afterPump}};
@@ -204,7 +207,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps,questions) {
       if (!observedOutcome(target,next.frame.state)) continue;
       explored.stores++;
       try {
-        const run=await replayEvent(await verified(),more,claim);
+        const run=await replayEvent(await verified(),more,claim,0,explored);
         checkEarly(observedOutcome(target,run.state),"Different calculated result in SQLite");
         checkEarly(run.index===claim.cells[target.i].index,"Direct input reached a different branch");
         const question=questions?.get(target.i);
