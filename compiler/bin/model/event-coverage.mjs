@@ -22,17 +22,22 @@ function inventory(plan,p) {
       const caller=m.inputs.events.has(event),timer=m.inputs.timers.has(event);
       if (!caller && !timer) continue;
       const id=key(state,event);
-      check(caller!==timer && (!timer || s.timer===event) && !expected.has(id),id);
-      expected.set(id,{state,event,line,timer});
+      check(caller!==timer && !expected.has(id),id);
+      // A timer name can have an explicit handler outside the state
+      // that armed it. Deferred delivery has no fresh delay there.
+      const outside=timer && s.timer!==event;
+      expected.set(id,{state,event,line,timer,...outside && {outside:true}});
     }
   }
   // inductionPlan also checks all lowered route and effect sites against
   // an independent source traversal, before removing its temporary index.
   for (const h of plan.handlers) {
     const timer=plan.timers.find(t=>t.state===h.from && t.event===h.event);
-    if (!timer && !plan.callers.includes(h.event)) continue;
+    const alarm=plan.timers.some(t=>t.event===h.event), caller=plan.callers.includes(h.event);
+    if (!alarm && !caller) continue;
     const id=key(h.from,h.event), row=expected.get(id);
-    check(!known.has(id) && row?.line===h.line && row.timer===!!timer && h.routes.length,id);
+    check(alarm!==caller && !known.has(id) && row?.line===h.line && h.routes.length &&
+      row.timer===alarm && !!timer===(alarm && !row.outside),id);
     known.add(id);
     row.exits=h.routes.length;
     row.requests=h.routes.map(r=>r.sends.length);
@@ -56,10 +61,16 @@ export function countEvents(plan,p,e) {
   }
   for (const r of [...checkedRules(singles,digest,{direct:true}),...checkedMultiple(groups,digest)]) {
     const id=key(r.state,r.event), row=source.get(id), c=r.claim;
+    const routes=plan.handlers.find(h=>h.from===r.state && h.event===r.event).routes;
+    const excluded=c.excluded??[];
+    const indices=[...c.cells,...excluded].map(x=>x.index).sort((a,b)=>a-b);
     check(tried.get(id)===r && c.state===row.state && c.event===row.event && c.line===row.line &&
-      c.timer===row.timer && c.delayMs===row.delayMs && c.cells.length===row.exits &&
-      same(c.cells.map(x=>x.index).toSorted((a,b)=>a-b),Array.from({length:row.exits},(_,i)=>i)) &&
-      c.cells.every(x=>(x.requests?.length??Number(!!x.queue))===row.requests[x.index]),
+      c.timer===row.timer && c.delayMs===row.delayMs && !row.outside && c.cells.length>0 &&
+      same(indices,Array.from({length:row.exits},(_,i)=>i)) &&
+      (!excluded.length || same(r.proof.expected.slice(-1-excluded.length),Array(excluded.length+1).fill("unsat"))) &&
+      excluded.every(x=>x.line===routes[x.index].line) &&
+      c.cells.every(x=>x.to===routes[x.index].to && x.line===routes[x.index].line &&
+        (x.requests?.length??Number(!!x.queue))===row.requests[x.index]),
       id+" incomplete exit inventory");
     proofs.set(id,r);
   }
@@ -74,11 +85,12 @@ export function countEvents(plan,p,e) {
       const trial=tried.get(id);
       const group=row.exits===1 && row.requests[0]>1;
       const report=group ? groups : singles;
-      row.reason=trial?.reason??(trial ? "Missing or changed proof" :
+      row.reason=row.outside ? "Alarm handled outside its arming state" : trial?.reason??(trial ? "Missing or changed proof" :
         report?.digest && digest!==report.digest ? "Different program" :
         report?.error??(report?.truncated || report?.directTruncated ? "Handler budget reached" : "Outside this check"));
       continue;
     }
+    if (r.claim.excluded) row.excluded=r.claim.excluded;
     const unknown=r.claim.cells.flatMap(c=>c.unknown.map(field=>({line:c.line,field})));
     const examples=r.examples.length,fifo=r.replays?.length??0;
     const replayed=!!r.complete && examples===r.targets && examples>0;
@@ -119,7 +131,10 @@ export function eventCoverageLines(e,digest) {
   const lines=["Explicit caller and alarm handlers · "+t.handlers+" with "+t.exits+" exits. "+t.proved+" proved rules.",
     "  "+t.resolved+" with all fields accounted for. "+t.replayed+" with all requested examples. "+
     t.examples+" SQLite histories and "+t.fifo+" FIFO trials."];
-  for (const row of r.rows) if (row.status!=="complete") {
+  for (const row of r.rows) {
+    for (const {index,line} of row.excluded??[]) lines.push("  "+row.state+" + "+row.event+
+      " · exit "+(index+1)+" L"+line+" excluded by the decision conditions.");
+    if (row.status==="complete") continue;
     const prefix="  Open · "+row.state+" + "+row.event+" L"+row.line+". ";
     if (row.reason) lines.push(prefix+row.reason);
     else {

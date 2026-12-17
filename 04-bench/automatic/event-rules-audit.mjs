@@ -50,8 +50,10 @@ for (const file of process.argv.slice(2)) {
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
   // Count all source handlers, including jobs that the projection,
   // selection or budget omitted. Neither init nor implicit ignore is a handler.
-  const jobs=p.coverage.filter(([from,event])=>p.callers.includes(event) ||
-    p.timers.some(t=>t.state===from && t.event===event));
+  const jobs=p.coverage.filter(([,event])=>p.callers.includes(event) ||
+    p.timers.some(t=>t.event===event));
+  const outside=([state,event])=>p.timers.some(t=>t.event===event) &&
+    !p.timers.some(t=>t.state===state && t.event===event);
   for (const [from,event,,,,routes] of jobs) {
     assert.ok(routes.length);
     if (routes.length!==1) { extra.forks++; continue; }
@@ -59,7 +61,7 @@ for (const file of process.argv.slice(2)) {
     if (!n) extra.noSend++;
     else if (n===1) extra.oneSend++;
     else extra.multiple++;
-    if (p.timers.some(t=>t.state===from && t.event===event)) extra.timers++;
+    if (p.timers.some(t=>t.event===event)) extra.timers++;
   }
   const dir=mkdtempSync(join(tmpdir(),"gamma-rules-"));
   try {
@@ -115,7 +117,7 @@ for (const file of process.argv.slice(2)) {
     const known=new Set(jobs.map(names));
     assert.equal(new Set(actualKeys).size,actualKeys.length);
     for (const key of actualKeys) assert.ok(known.has(key),file+" · "+key);
-    for (const row of jobs) if (!actualKeys.includes(names(row)) && row[5].length===1 &&
+    for (const row of jobs) if (!outside(row) && !actualKeys.includes(names(row)) && row[5].length===1 &&
         !multi?.truncated && !run?.truncated && !run?.directTruncated)
       assert.fail(file+" · missing handler "+names(row));
     extra.submitted+=submitted.filter(r=>jobs.some(j=>j[5].length===1 && j[0]===r.state && j[1]===r.event)).length;
@@ -130,7 +132,7 @@ for (const file of process.argv.slice(2)) {
       const find=r=>r.state===state && r.event===event;
       const row=rows.find(find);
       if (!row) {
-        console.log(file,state,event,"open",submitted.find(find)?.reason ?? (exits[0][3].length>1?"multiple sends":"budget"));
+        console.log(file,state,event,"open",covered.rows.find(find)?.reason ?? "missing");
         totals.open++;
         continue;
       }
@@ -157,8 +159,12 @@ for (const file of process.argv.slice(2)) {
         assert.deepEqual(examples.map(e=>e.mask).sort((a,b)=>a-b),required.map(x=>x.mask));
         for (const e of [...examples,...(row.replays??[])])
           assert.deepEqual(e.requests.map(q=>q.kind),claim.activations[e.mask].sites.map(i=>sites[i][0]));
-      } else assert.deepEqual(answers,
-        [...claim.cells.flatMap(c=>c.calculation?c.calculation.cases.map(()=>"sat"):["sat"]),"unsat"]);
+      } else {
+        const excluded=exits.flatMap((x,index)=>claim.cells.some(c=>c.index===index)?[]:[{index,line:x[2]}]);
+        assert.deepEqual(claim.excluded??[],excluded);
+        assert.deepEqual(answers,[...claim.cells.flatMap(c=>c.calculation?c.calculation.cases.map(()=>"sat"):["sat"]),
+          ...excluded.map(()=>"unsat"),"unsat"]);
+      }
       for (const c of claim.cells) {
         const sites=c.requests ?? (c.queue?[c.queue]:[]);
         assert.deepEqual([c.to,c.entered,c.line,sites.map(q=>[q.operation,q.kind,q.line,!!q.when]),

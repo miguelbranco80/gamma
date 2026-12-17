@@ -100,3 +100,76 @@ test("a checked rule can lack any committed example",async t=>{
   assert.equal(r.totals.complete,0);
   assert.match(eventCoverageLines(e,d).join("\n"),/0 of 1 requested examples/);
 });
+
+test("each excluded exit has an independent unsatisfiable query on the original guard",async t=>{
+  const text=`module Scale
+version 1
+event { Enter { amount: Int } }
+states v1 { Open terminal Paid terminal Review }
+machine Scale() {
+  init() => enter Open
+  state Open {
+    on Enter(e) => if e.amount / 2 * 2 == 1 {
+      enter Review
+    } else {
+      enter Paid
+    }
+  }
+}`;
+  const {file,dir}=temp(t,text);
+  const {d,plan,p}=await review(file);
+  const event=await eventRules(bin,file,d,dir,{direct:true});
+  const [rule]=event.rows;
+  assert.deepEqual(rule.claim.excluded,[{index:0,line:9}]);
+  assert.deepEqual(rule.claim.cells.map(c=>c.index),[1]);
+  const script=join(dir,rule.proof.file);
+  const actual=execFileSync("z3",[script],{encoding:"utf8"}).trim().split("\n");
+  assert.deepEqual(actual,["sat","unsat","unsat"]);
+  assert.deepEqual(actual,rule.proof.expected);
+  const e={eventRules:event};
+  e.eventCoverage=countEvents(plan,p,e);
+  const r=checkedEvents(archive(e),d);
+  assert.equal(r.totals.exits,2);
+  assert.equal(r.totals.examples,1);
+  assert.match(eventCoverageLines(e,d).join("\n"),/exit 1 L9 excluded/);
+  const changed=structuredClone(plan);
+  changed.handlers.find(h=>h.event==="Enter").routes[0].line++;
+  assert.throws(()=>countEvents(changed,p,e),/mismatch/);
+  rule.claim.excluded.pop();
+  assert.equal(checkedEvents(e,d),undefined);
+  assert.equal(countEvents(plan,p,e).totals.proved,0);
+  writeFileSync(file,text.replace("== 1","== 2"));
+  const live=await review(file);
+  assert.equal(live.e.eventCoverage.rows[0].excluded,undefined);
+  assert.equal(live.e.eventRules.rows[0].claim.cells.length,2);
+});
+
+test("count a deferred alarm handler in its receiving state without giving it another due date",async t=>{
+  const {file}=temp(t,`module Batch
+version 1
+event { Add Publish }
+states v1 { Waiting Held terminal Done(String) }
+machine Batch() {
+  init() => enter Waiting
+  state Waiting after 0ms => Alarm {
+    defer Add, Alarm
+    on Publish => enter Held
+  }
+  state Held {
+    on Add => enter Done("add")
+    on Alarm => enter Done("alarm")
+    ignore Publish
+  }
+}`);
+  const {e,d,plan,p}=await review(file);
+  const r=checkedEvents(e,d);
+  assert.equal(r.totals.handlers,3);
+  assert.equal(r.totals.alarms,1);
+  const a=r.rows.find(x=>x.timer);
+  assert.deepEqual([a.state,a.event,a.outside,a.delayMs],["Held","Alarm",true,undefined]);
+  assert.equal(a.status,"open");
+  assert.match(a.reason,/outside its arming state/);
+  const changed=structuredClone(plan);
+  changed.timers=[];
+  assert.throws(()=>countEvents(changed,p,e),/mismatch/);
+});

@@ -671,3 +671,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 599. [Do the clock in the state and the alarm agree?](2026-12-17-two-dates-at-the-start.md) check both start dates and the accepted integers on both sides of a timed choice.
 600. [Which number does the customer actually see?](2026-12-17-a-valid-number-can-still-be-wrong.md) derive 209 complete display expressions and compare them with generated answers on 936 validated states.
 601. [Did the posted score keep the winning attempt?](2026-12-17-the-score-at-both-ends.md) connect the two inputs, saved cutoff, queued score, reply and public display before repeating the reading trial.
+602. [How can a complete rule have fewer exits than its source?](2026-12-17-two-exits-one-possible.md) check each excluded path and count deferred alarm handlers outside the state that armed the timer.

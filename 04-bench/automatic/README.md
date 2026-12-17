@@ -248,6 +248,8 @@ compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma
 * **Which have all their fields?** A [list in an outgoing record](event-schema.test.mjs) can stay unknown even when both exits have SQLite examples.
 * **Which have examples?** Two handlers in a program that starts in a terminal state retain their conditional rules and get zero concrete examples.
 
+Count all source exits, even ones the solver can exclude. Under a valid decision, twice an integer cannot be one. The [proof](../../compiler/bin/model/event-rules.mjs) reruns the excluded guard as its own query, alongside the check of the remaining assignment. Change one to two and both exits need a live rule again. An alarm can have an explicit handler in a later state. Count that handler there without borrowing the original state's delay. The rule for a replayed firing can still be open.
+
 The 115 handlers above pass all three questions. The accounts concern committed decisions. They do not prove that a request passes its guards, reaches a recipient or satisfies the intended business rule.
 
 ### Which code releases the batch?

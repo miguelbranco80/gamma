@@ -146,15 +146,20 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
   }
   const head=plan.smt+"; "+(h.from===null ? "init" : h.from+" on "+h.event)+" L"+h.line+"\n; "+
     Object.entries(h.vars).map(([k,v])=>k+"="+v).join(" ")+"\n(assert "+and([h.domain,h.valid])+")\n";
+  // An exit can disappear during simplification. Ask the solver about
+  // its original condition separately, in the same checked domain.
+  const excluded=h.routes.flatMap((r,index)=>cells.some(c=>c.index===index)?[]:[{index,line:r.line}]);
   const script=head+live.map(({line,term})=>"; L"+line+"\n"+query(term)).join("")+
+    excluded.map(({index,line})=>"; Excluded exit "+index+" L"+line+" possible?\n"+query(paths[index])).join("")+
     "; Uncovered, overlapping, wrong exit or mismatched assignment?\n"+query(or(wrong));
-  const expected=[...live.map(()=>"sat"),"unsat"];
+  const expected=[...live.map(()=>"sat"),...excluded.map(()=>"unsat"),"unsat"];
   requireThat(solve(script,limits)===expected.join("\n"),"Incomplete or conflicting event rule");
-  return {script,expected};
+  return {script,expected,...excluded.length && {excluded}};
 }
 
 export function eventRule(plan,p,h) {
   const result=decisionCases(plan,p,h,inventory(plan,p,h));
+  if (result.excluded) result.claim.excluded=result.excluded;
   if (p.machine.local) result.claim.taskStop=p.machine.local.operation;
   return result;
 }
