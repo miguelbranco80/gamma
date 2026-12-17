@@ -4520,6 +4520,36 @@ integer interval. All 25 admitted a range with integers but no multiple,
 including six controls. The [audit](../auto-holdout/contrasts.mjs)
 counts these separately under `emptyMultiple`.
 
+## Which identifiers have to match?
+
+A van scans a dock and a vehicle. Test all four combinations, including
+a valid dock with a different van and a valid van with a different dock.
+Keeping both or neither equal would miss the change from requiring
+both to accepting either. Run these from the repository root.
+
+```sh
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --decisions
+node --test 04-bench/automatic/match-contrast.test.mjs
+```
+
+[The proof](../../compiler/bin/model/match-contrast-proof.mjs) derives
+one to four comparisons with start or saved fields from a checked caller
+rule. It tests the original source projection on every pattern for both
+the presence and absence of a particular write or state transition. One
+must be possible and the opposite impossible. If a clock test is needed,
+the action must also be impossible outside that window. An additional
+condition such as signal strength can prevent a conclusion. The
+display supports one exceptional pattern, either way round, and the
+two-field tests for exactly one match or agreement of the tests.
+
+[The executions](../../compiler/bin/model/match-contrast-run.mjs) use
+the same start, earlier reads, direct caller and instant. Only the
+selected fields vary. Every pattern must run in a fresh store. A
+write needs a real handoff to the test adapter. Read the queue rule
+as a fact about successful decisions. The actual handoffs are examples.
+They do not establish delivery. The proof and the scan examples can
+both describe an intentional policy.
+
 ## Which value changes the call?
 
 A warehouse accepts a count with a badge and bin number. In one

@@ -218,3 +218,31 @@ if (extra) {
   eq(sorted(entries.filter(c=>c.cls==="A" && !hits.has(c.n)).map(c=>c.n)),[26,83,91,97,160,167,170]);
   console.log("Ten comparisons, 45 examples on 42 programs. Rows 23 and 46 each have two checks. Row 105 has two lanes.");
 }
+
+// Count caller matches separately. An unchanged test on an edited
+// program is useful context, but cannot explain that edit on its own.
+if (extra) {
+  const lines=new Map();
+  for (const line of readFileSync(extra,"utf8").trim().split("\n")) {
+    const [app,id,k,...rest]=line.split(" ");
+    if (k!=="match") continue;
+    const name=app+"/"+id;
+    if (!lines.has(name)) lines.set(name,[]);
+    lines.get(name).push(rest.join(" "));
+  }
+  if (lines.size) {
+    const byHash=new Map(manifest.map(r=>[r.sourceSHA256,r]));
+    const names=manifest.filter(r=>lines.has(key(r)));
+    assert.equal(names.length,lines.size);
+    const counts=Object.fromEntries(Object.entries(Object.groupBy(names,r=>r.group)).map(([k,rs])=>[k,rs.length]));
+    const text=r=>JSON.stringify(lines.get(key(r))??[]);
+    const changed=manifest.flatMap((r,i)=>text(r)!==text(byHash.get(r.previousSHA256))?[i+1]:[]);
+    const both=changed.filter(i=>lines.has(key(manifest[i-1])) &&
+      lines.has(key(byHash.get(manifest[i-1].previousSHA256))));
+    console.log("Caller matches",names.length,"programs,",[...lines.values()].flat().length,"examples.",counts);
+    for (const [label,ns] of [["Different lines",changed],["With examples on both sides",both]]) {
+      console.log(label,"on faults",ns.filter(i=>manifest[i-1].group==="fault").join(", "),
+        "and other edits",ns.filter(i=>manifest[i-1].group!=="fault").join(", "));
+    }
+  }
+}

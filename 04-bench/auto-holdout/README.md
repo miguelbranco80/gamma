@@ -144,6 +144,24 @@ leaves open. The inventory checks all 460 archived runs. A separate
 [SQLite driver](case-replays.mjs) exercises six of the cases outside
 the ten comparisons, including the original alongside each edit.
 
+### What happens if only one identifier matches?
+
+[All combinations](../automatic/README.md#which-identifiers-have-to-match)
+produced 93 examples across 71 programs using the archived `2fd36b2`
+inputs. There were 43 programs with faults, 20 good versions and
+eight intentional policies. Together with the older ten checks, 62 of
+the 96 faulty programs have at least one example.
+
+**That is a measure of coverage.** Most examples describe a rule
+that survived the edit. [The inventory check](cases.mjs) finds just
+seven faulty and four policy edits where the new example lines differ
+from the original, including one in each group with no example left.
+Some differences involve timing or which inputs the search reached.
+Two useful single-program cases are 35, where a different patron
+can take the loan, and 131, where matching the load alone suffices
+at the wrong dock. Run [the inventory commands](cases.md#reproduce-the-checks)
+to check both the old and new counts.
+
 ### Will it offer every load that fits?
 
 Run `node 04-bench/auto-holdout/offers.mjs "$out"` after `plan` and

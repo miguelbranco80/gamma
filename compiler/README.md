@@ -302,6 +302,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Integer ranges at creation](../04-bench/automatic/README.md#which-integers-can-i-give-the-program) give exact admitted sets for selected required fields under `evidence.launchIntervals`. With `--out` rerun the `current/launch-intervals-*.smt2` files individually. A successful argument check can still lead to a failed start.
 
+[Which identifiers have to match?](../04-bench/automatic/README.md#which-identifiers-have-to-match) The decision view separates the proved rule for queuing a write from the adapter calls observed in SQLite. In the bike example four scans distinguish checking both identifiers, either identifier or exactly one of them.
+
 [Changing a single value](../04-bench/automatic/README.md#which-value-changes-the-call) can reveal that the same quantity reaches the adapter even after the maximum drops. Other examples compare changing two fields of one message, one at a time.
 
 [Does the program choose the largest amount that fits?](../04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits) A review can now derive an exact offer rule on a read reply. It checks a larger alternative and a refusal as well as the offered amount. The rule applies before queued events run.

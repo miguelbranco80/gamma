@@ -781,3 +781,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 709. [A later write can belong to the next round](2026-12-17-writes-after-a-refusal.md) Check a new write separately from an old one surviving.
 710. [One bike also fits](2026-12-17-one-bike-also-fits.md) A ceiling alone cannot say whether the crew gets the full available load.
 711. [Two callers then a crash](2026-12-17-two-callers-then-a-crash.md) Compare the cold run with the answer that actually won.
+712. [Neither and both miss the difference](2026-12-17-neither-or-both.md) Vary each caller identifier independently and test the whole rule.

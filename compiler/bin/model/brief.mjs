@@ -55,6 +55,7 @@ import { guardLines } from "./guard-at-source-text.mjs";
 import { ticketLookupLines } from "./ticket-lookups.mjs";
 import { cutoffSummary } from "./cutoff-pair.mjs";
 import { limitReplay } from "./bound-replay-text.mjs";
+import {matchRuleLines} from "./match-contrast.mjs";
 import { quantityLines } from "./quantity-text.mjs";
 import { shortRequestLimits, shortLimitChange } from "./request-limit-text.mjs";
 import { shortReplyWindows } from "./reply-window-text.mjs";
@@ -507,6 +508,8 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
   if (r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements) {
     const amounts=quantityLines(e,e.currentInduction?.digest,true);
     if (amounts.length<=remaining() && amounts.every(line=>short(line)===line)) amounts.forEach(add);
+    for (const rule of matchRuleLines(e.matchContrast,e.currentInduction?.digest,true))
+      if (remaining()>0 && short(rule)===rule) detail(rule);
   }
   for (const line of shortRequestLimits(e.currentInduction,exact)) detail(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
