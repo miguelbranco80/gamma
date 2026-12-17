@@ -3,6 +3,7 @@
 // never an attempt ID or an identity inferred from an argument.
 import { sameValue } from "../../../runtime/src/index.ts";
 import { starts } from "./decision-model.mjs";
+import { CoverageError } from "./decision-coverage.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { compile, methodOf, requireThat, same } from "./load.mjs";
 import { Unsupported } from "./recover-local.mjs";
@@ -177,6 +178,6 @@ export async function writeBatches(compiler,file,digest) {
     if (pair) result.pair = await confirmBatch({plain,observed,views,closes},data,pair);
     return {...result,status:"explored",...data};
   } catch (e) {
-    return {...result,status:e instanceof Unsupported ? "unsupported" : "open",reason:e.message.slice(0,200)};
+    return {...result,status:e instanceof Unsupported ? "unsupported" : e instanceof CoverageError ? "disagreement" : "open",reason:e.message.slice(0,200)};
   }
 }

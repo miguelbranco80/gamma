@@ -531,6 +531,10 @@ function issues(r,e,add,remaining) {
     if (!batch?.pair && lines.length>1) lines.push("A cancelled write may already have taken effect.");
     if (lines.length<=remaining() && lines.every(line=>short(line)===line)) lines.forEach(add);
   }
+  const control = batch?.control;
+  if (r.files.length===1 && control?.status==="proved" && remaining()>0)
+    add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
+      " are pending after any committed reply.");
 }
 
 export function brief(r,out) {

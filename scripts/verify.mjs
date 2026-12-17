@@ -537,7 +537,7 @@ const checks = {
     gate("View preservation under a state split", process.execPath, "--test",
       "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs");
     gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
-    gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
+    gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/parallel-replies/batch-control.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
     gate("Request fields and their own answers", process.execPath, "--test",
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");

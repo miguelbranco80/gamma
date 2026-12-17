@@ -99,6 +99,14 @@ function printWriteBatch(batch) {
   }
   console.log("  One example launch of",batch.operation,"·",batch.nodes.length,"snapshots and",batch.edges,
     "reply choices, including hypothetical timeouts and crash tags. E0804 still applies.");
+  const c = batch.control;
+  if (c?.status==="proved") {
+    console.log("  All successful starts queue",c.initial.sends,"writes. At most",c.maxPending,
+      "are pending together after any committed reply.");
+    console.log("    Checked",c.nodes.length,"state and queue sizes,",c.edges,
+      "slot and reply choices. This counts live requests. It says nothing about their contents or delivery.");
+    for (const i of c.idle) console.log("    The graph allows",c.nodes[i].tag,"with no pending request.");
+  } else if (c) console.log("  No general queue claim.",c.reason);
   if (!batch.pair) return;
   const [first,second] = batch.pair;
   const shown = Object.keys(first.views).length ? " with "+value(first.views) : "";

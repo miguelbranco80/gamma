@@ -20,6 +20,23 @@ The [test](replies.test.mjs) writes disposable modules and checks the full label
 | Returns | 7 | 24 | 141 | 1,004 |
 | Crates | 19 | 87 | 484 | 5,292 |
 
+## Does every start have the same queue rules?
+
+Run these from the root with the [review tools](../../scripts/README.md#tools). The second command exits 2 because `E0804` still applies.
+
+```sh
+node --test 04-bench/parallel-replies/batch-control.test.mjs
+compiler/bin/gamma review 04-bench/automatic/crates.gamma --out gamma-reports/crates
+```
+
+Every successful crates launch queues three requests. When either timeout or crash commits, the other requests stay in order and one new request goes to the back. Any `Loaded` answer retires all siblings. The next state starts over with one fewer request. There can never be more than three live at once in a fresh run. The total number of sends can keep growing.
+
+Look at `evidence.writeBatches.control` in `report.json`. For a [small class of programs](../automatic/README.md#which-requests-received-an-answer), [review](../../compiler/bin/model/batch-control.mjs) compares **all** exits from each handler. Their state, entry versus stay, and number of sends have to agree. A stay consumes one live slot and adds at most one. An entry drops all outstanding attempts before queuing up to four. This gives a finite graph even if data values vary without bound. For every reachable tag and queue length it tries each position and reply tag. A node may be idle without being terminal.
+
+Returns has three nodes and nine choices. Crates has four nodes and eighteen choices. Review checks each concrete decision in the sampled graph above against these rules, including the order of surviving commands. The [tests](batch-control.test.mjs) also run SQLite with repeated and distinct arguments. Deleting a branch only exercised on another input must break the proof.
+
+Only successful launches and committed decisions count. The graph allows hypothetical decisions. It supplies an upper bound even if some replies can never arrive. It does not identify the body that was retried, guarantee that a commit succeeds, or say how many writes reached a recipient.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

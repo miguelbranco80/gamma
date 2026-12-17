@@ -46,6 +46,7 @@ import { lossLookups } from "./model/lost-replies.mjs";
 import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
+import { batchControl } from "./model/batch-control.mjs";
 import { writeBatches } from "./model/write-batches.mjs";
 import { orderSamples } from "./model/order-samples.mjs";
 import { reviewLoop } from "./model/recurrence.mjs";
@@ -203,9 +204,16 @@ async function review(files, recover, peer) {
       model?.operations.filter(o => !o.local).length > 1 || e.current.diagnostics.some(d => ["E0807", "E0804"].includes(d.code))) {
     e.orders = await orderSamples(compiler, candidate, out && join(out,"current"));
   }
-  // This narrower decision check never changes the model verdict.
+  // A narrower decision check cannot lift E0804. An internal
+  // disagreement between projections is a failure of the review.
   if (e.current.diagnostics.some(d=>d.code==="E0804")) {
-    e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
+    const batch = e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
+    if (batch.status==="explored") batch.control = await batchControl(compiler,candidate,batch);
+    const conflict = [batch,batch.control].find(c=>c?.status==="disagreement");
+    if (conflict) {
+      report.error = conflict.reason;
+      return "failed";
+    }
   }
   if (e.currentExecutions?.status === "sampled") {
     e.repeatedCallers = await repeatedCallers(compiler, candidate, e.current, e.currentExecutions.program.digest);

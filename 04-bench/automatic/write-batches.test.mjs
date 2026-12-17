@@ -291,12 +291,18 @@ test("default verification and declared contracts still refuse overlapping write
   assert.equal(evidence.currentContract.status,"unverified");
   assert.equal(evidence.writeBatches.status,"explored");
   assert.equal(evidence.writeBatches.pair.length,2);
+  const c = evidence.writeBatches.control;
+  assert.equal(c.status,"proved");
+  assert.deepEqual([c.initial.sends,c.maxPending,c.edges],[3,3,18]);
   const short = run(2,"review",file,"--brief");
   assert.match(short,/E0804/);
+  assert.match(short,/Every successful start queues 3 writes.*At most 3/);
   assert.match(short,/Both runs reached "Loaded".*no ordinary reply committed for .*coral/);
   assert.match(short,/reply for .*amber.*closed .*coral.*line/);
   const text = run(2,"review",file);
   assert.match(text,/E0804 still applies/);
+  assert.match(text,/All successful starts queue 3 writes.*At most 3/);
+  assert.match(text,/Checked 4 state and queue sizes, 18 slot and reply choices/);
   assert.match(text,/Loaded #1 .*amber.*Loaded #5 .*blue.*Loaded #6 .*amber/);
   assert.match(text,/No ordinary reply committed for .*coral.*may already have taken effect/);
 });
