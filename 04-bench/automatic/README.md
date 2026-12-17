@@ -233,6 +233,23 @@ This check covers a single unconditional terminal caller decision without handof
 
 Across [the audited 50 programs](event-rules-audit.mjs), all 115 explicit handlers for caller events and alarms now have checked decisions. Those cover 156 exits, 170 direct SQLite examples and 14 additional FIFO trials. The count excludes implicit ignores, deferrals, launch and replies. There are no missing field equations in those reports. The check assumes a committed decision. It cannot conclude that every input commits or that the result is right for the business.
 
+### Did every handler get an answer?
+
+Read `evidence.eventCoverage` or the full `gamma review`. The [count](../../compiler/bin/model/event-coverage.mjs) starts with the generated program's explicit caller and alarm handlers. Check this list against the compiler's separate traversal, including source lines, exits and alarms. Match single and grouped requests by state, event and source location. The report names uncovered decisions and fields. A stale report cannot borrow another program's counts.
+
+```sh
+node --test 04-bench/automatic/event-{coverage,schema}.test.mjs
+compiler/bin/gamma review 04-bench/auto-holdout/dispatch/dispatch.gamma
+```
+
+[Controls](event-coverage.test.mjs) exercise three independent questions.
+
+* **Which decisions have rules?** Nine single exits exhaust an allowance of eight. The report names the ninth.
+* **Which have all their fields?** A [list in an outgoing record](event-schema.test.mjs) can stay unknown even when both exits have SQLite examples.
+* **Which have examples?** Two handlers in a program that starts in a terminal state retain their conditional rules and get zero concrete examples.
+
+The 115 handlers above pass all three questions. The accounts concern committed decisions. They do not prove that a request passes its guards, reaches a recipient or satisfies the intended business rule.
+
 ### Which code releases the batch?
 
 Run `node --test 04-bench/automatic/event-brief.test.mjs`. In the [paint shop](../tint/README.md), pass the order code instead of the chip code to `Release`. Both versions keep the chip and worst reading. One finishes the sale.

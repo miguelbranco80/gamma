@@ -11,6 +11,7 @@ import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
 import { messagePairLines } from "./event-message.mjs";
+import { eventCoverageLines } from "./event-coverage.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
@@ -904,6 +905,7 @@ export function printReview(r, out) {
       console.log("  Choices on committed events. saved is the prior payload. A queued request can still expire.");
       for (const line of calculations) console.log("    "+line);
     }
+    for (const line of eventCoverageLines(e,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of eventRuleLines(e.eventRules,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of multipleLines(e.eventMultiple,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);

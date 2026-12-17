@@ -5,6 +5,7 @@ import { launchIntervals } from "./model/launch-intervals.mjs";
 import { displayOptions } from "./model/display-options.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
 import { messagePairs } from "./model/event-message.mjs";
+import { eventCoverage } from "./model/event-coverage.mjs";
 import { eventMultiple } from "./model/event-multiple.mjs";
 import { eventRules } from "./model/event-replay.mjs";
 import { checkedRefusals } from "./model/event-refusal.mjs";
@@ -201,6 +202,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (messages) report.evidence.messagePairs = messages;
       const multiple = await eventMultiple(compiler,file,facts.digest,out && dir);
       if (multiple) report.evidence.eventMultiple = multiple;
+      const handlers = await eventCoverage(compiler,file,facts.digest,report.evidence);
+      if (handlers) report.evidence.eventCoverage = handlers;
       const reads = await readSafety(compiler,file,facts.digest,out && dir);
       if (reads) report.evidence.readSafety = reads;
       const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
@@ -457,7 +460,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs]) {
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";

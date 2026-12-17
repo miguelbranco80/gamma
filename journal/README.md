@@ -666,3 +666,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 594. [What if the task stops before contacting its Writer?](2026-12-17-before-the-writer.md) bind the real Writer and inspect the caller ticket, its remote request and the unused local queue.
 595. [Can Gamma find the pair without being told where to look?](2026-12-17-moving-the-comma.md) search checked string equations for two concrete histories with the same request.
 596. [Can a correct field still leave a customer without an answer?](2026-12-17-a-phase-is-not-a-card.md) check every operation and validator needed to read the whole view and match the result to reply coverage.
+597. [How many handlers did the checker skip?](2026-12-17-count-before-search.md) start each review from the program's handler list and separate proved rules, complete fields and concrete examples.

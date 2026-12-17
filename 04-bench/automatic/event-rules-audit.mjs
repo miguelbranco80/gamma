@@ -7,6 +7,8 @@ import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {checkedRefusals} from "../../compiler/bin/model/event-refusal.mjs";
+import {countEvents,checkedEvents} from "../../compiler/bin/model/event-coverage.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {eventMultiple,checkedMultiple} from "../../compiler/bin/model/event-multiple.mjs";
 import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
@@ -102,6 +104,11 @@ for (const file of process.argv.slice(2)) {
     }
     const multi=await eventMultiple(bin,file,digest,dir);
     if (multi) assert.equal(multi.status,"analyzed",file+" "+multi.error);
+    const e={eventRules:run,eventMultiple:multi};
+    e.eventCoverage=countEvents(inductionPlan(bin,file,digest,{events:true}),await enforcedProgram(bin,file),e);
+    const covered=checkedEvents(JSON.parse(JSON.stringify(e)),digest);
+    assert.equal(covered.totals.handlers,jobs.length);
+    assert.equal(covered.totals.exits,jobs.reduce((n,r)=>n+r[5].length,0));
     const submitted=[...(run?.rows??[]),...(run?.direct??[]),...(multi?.rows??[])];
     const names=([s,e,l])=>JSON.stringify([s,e,l]);
     const actualKeys=submitted.map(r=>names([r.state,r.event,r.line]));
@@ -117,6 +124,8 @@ for (const file of process.argv.slice(2)) {
     if (run) assert.equal(run.status,"analyzed",file+" "+run.error);
     const rows=run ? checkedRules(JSON.parse(JSON.stringify(run)),digest,{direct:true}) : [];
     if (multi) rows.push(...checkedMultiple(JSON.parse(JSON.stringify(multi)),digest));
+    assert.equal(covered.totals.proved,rows.length);
+    assert.equal(covered.totals.complete,rows.filter(r=>r.complete && r.claim.cells.every(c=>!c.unknown.length)).length);
     for (const [state,event,line,,,exits] of jobs) {
       const find=r=>r.state===state && r.event===event;
       const row=rows.find(find);
