@@ -37,6 +37,20 @@ Returns has three nodes and nine choices. Crates has four nodes and eighteen cho
 
 Only successful launches and committed decisions count. The graph allows hypothetical decisions. It supplies an upper bound even if some replies can never arrive. It does not identify the body that was retried, guarantee that a commit succeeds, or say how many writes reached a recipient.
 
+## What happens when both loans have the same code?
+
+Run `node --test 04-bench/parallel-replies/origins.test.mjs`. Call the original loans A and B, or the crate labels amber (A), blue (B) and coral (C). Give the second loan a `Filed` reply first. The machine closes A, cancels the request for A and sends another request using B. Give that one a `Filed` too. Both loans are closed even though only requests from B received ordinary answers.
+
+| Program | Positions and reply choices tried | Which origins can have ordinary answers at completion? |
+| --- | ---: | --- |
+| Returns | 24 | AB or B |
+| Swap the saved loans after timeout or crash | 36 | AB, A or B |
+| Crates | 87 | ABC, AB, AC or A |
+
+The [independent test](origins.test.mjs) follows hand-written rules. It starts a fresh SQLite instance for a shortest path to each situation, followed by each possible slot and reply. It checks payloads, saved values, timeout lengths, attempt settlement, cancellation and the remaining queue. A second ordinary build adds a label when each resource is created and reports that label on sends and closes. These extra fields let us see equal-valued loans separately.
+
+Across the plain and labelled programs, 414 runs agreed with the rules. A deliberate change to the retried loan was invisible with equal codes alone. Distinct codes and the labelled build exposed it. Delivering to the wrong slot instead was visible even with equal codes in the plain build. The replies are injected. The experiment leaves timing, real crashes and recipient outcomes open.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

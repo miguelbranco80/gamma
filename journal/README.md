@@ -547,3 +547,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 475. [Did a branch disappear before the proof?](2026-12-17-branches-before-proofs.md) compare the full list of commits and effects with a second walk of the executable decisions.
 476. [How many requests can stay live?](2026-12-17-same-queue-rules.md) derive a bound for every start and check it against every decision in a concrete launch.
 477. [When do the two amounts disagree?](2026-12-17-two-queued-amounts.md) check the exact condition across all queue sites and exercise it with 144 independent launches.
+478. [What can equal arguments hide after a retry?](2026-12-17-labels-on-identical-loans.md) follow ordered claims and each original loan through SQLite, including a version that swaps the saved loans.
