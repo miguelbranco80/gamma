@@ -180,6 +180,35 @@ test("a local call needs a real compatible peer. Libraries and ambiguous sibling
   assert.equal(run(remote, ["--json", "--peer", file], 1).status, "unsupported");
 });
 
+test("review explains a missing local partner and can select a recovery peer outside the candidate folder", t => {
+  const dir = scratch(t), peer = scratch(t);
+  const app = join(dir, "app.gamma"), partner = join(peer, "indexer.gamma");
+  writeFileSync(app, stripped(publishing + "/publish.gamma"));
+  for (const folder of [dir, peer]) writeFileSync(join(folder, "protocol.gamma"), stripped(publishing + "/protocol.gamma"));
+  writeFileSync(partner, stripped(publishing + "/indexer.gamma"));
+  function check(status, ...args) {
+    const r = spawnSync(gamma, ["review", app, "--brief", ...args],
+      { cwd: repo, encoding:"utf8", timeout:120000, maxBuffer:8<<20 });
+    assert.ifError(r.error);
+    assert.equal(r.status, status, r.stderr + r.stdout);
+    return r.stdout;
+  }
+  assert.match(check(2,"--peer",partner), /Use --recover with --peer/);
+  const blocked = check(2,"--recover");
+  assert.match(blocked, /UNVERIFIED/);
+  assert.match(blocked, /Recovery unsupported .*No matching local peer.*--peer/);
+  assert.doesNotMatch(blocked, /Restart tests/);
+  assert.match(check(2,"--recover","--peer",payments+"/writer.gamma"), /same local interface/);
+  const kept = join(dir, "audit");
+  const paired = check(0,app,"--recover","--peer",partner,"--out",kept);
+  assert.match(paired, /PRESERVED/);
+  assert.match(paired, /matched the uninterrupted run through 6 extra process kills/);
+  const result = JSON.parse(readFileSync(join(kept,"report.json"),"utf8"));
+  assert.equal(result.evidence.recovery.local.selection, "explicit");
+  assert.equal(result.evidence.recovery.local.writer.file, partner);
+  assert.deepEqual(result.files, [app, app]);
+});
+
 test("the real Indexer loses a write reply, reclaims a read and resumes exactly one waiting publisher", t => {
   const dir = join(scratch(t), "trial");
   const text = run(publishing + "/indexer.gamma", ["--out", dir]);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkBodies } from "../../compiler/bin/model/recovery-bodies.mjs";
+import { checkBodies, requireSampledBodies } from "../../compiler/bin/model/recovery-bodies.mjs";
 import { stripped } from "./bare.mjs";
 import { fixture } from "./recovery-fixture.mjs";
 
@@ -39,6 +39,12 @@ test("a complete mailed record survives the kill, including its optional note", 
   const r = run();
   assert.equal(r.bodies.status, "sampled");
   assert.deepEqual(r.bodies, checkBodies(r.cases));
+  requireSampledBodies(r);
+  assert.throws(()=>requireSampledBodies({cases:[],bodies:checkBodies([])}),/No request body/);
+  assert.throws(()=>requireSampledBodies({cases:[],bodies:r.bodies}),/Incomplete recovery body/);
+  const altered = structuredClone(r.cases);
+  altered.find(c=>c.cut==="after-write").saved.writes[0].ordinary++;
+  assert.throws(()=>requireSampledBodies({cases:altered,bodies:checkBodies(altered)}),/mismatch at recipient/);
   const c = r.cases.find(c => c.cut === "after-write");
   const expected = { letter:{ id:c.args.id, note:{ tag:"Some", value:"café" } } };
   assert.deepEqual(c.prefix[0].issued[0].payload, expected);

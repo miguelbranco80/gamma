@@ -173,7 +173,7 @@ async function inspect(name, file, observeWrite) {
   if (views) report.evidence[name + "Views"] = views;
 }
 
-async function review(files, recover) {
+async function review(files, recover, peer) {
   const e = report.evidence;
   const both = files.length === 2;
   const candidate = files.at(-1);
@@ -264,7 +264,7 @@ async function review(files, recover) {
     }
   }
   if (recover) {
-    check("recovery", "recover", [candidate]);
+    check("recovery", "recover", [candidate, ...(peer === undefined ? [] : ["--peer", peer])]);
     if (e.recovery.local) e.batchRecovery = await batchRecovery(compiler, e.recovery);
     e.recoveryEquations = recoveryEquations(e.currentInduction, e.recovery);
     e.recoveryRequestLimits = recoveryRequestLimits(e.currentInduction, e.recovery);
@@ -440,12 +440,14 @@ async function review(files, recover) {
 try {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: {
     brief: { type: "boolean" }, json: { type: "boolean" }, out: { type: "string" }, recover: { type: "boolean" },
+    peer: { type: "string" },
   } });
   requireThat([1, 2].includes(positionals.length), "Expected gamma review <program.gamma> or gamma review <before.gamma> <after.gamma>");
   report.files = positionals;
+  requireThat(values.peer === undefined || values.recover, "Use --recover with --peer to select a local recovery partner.");
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
-  report.status = await review(positionals, values.recover);
+  report.status = await review(positionals, values.recover, values.peer);
 } catch (error) { report.error = error.message; }
 finally { if (temporary) rmSync(temporary, { recursive: true, force: true }); }
 if (out) {

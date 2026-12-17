@@ -2,10 +2,10 @@
 // Branches of a cold image never share subsequent calls or state changes.
 import { sameValue } from "../../../runtime/src/index.ts";
 import { needsPeer,observeAnswer } from "./answer-replay.mjs";
-import { requireThat, same } from "./load.mjs";
+import { requireThat } from "./load.mjs";
 import { recoveryRole } from "./outgoing-recovery.mjs";
 import { validateSettlements } from "./recovery-settlements.mjs";
-import { checkBodies } from "./recovery-bodies.mjs";
+import { requireSampledBodies } from "./recovery-bodies.mjs";
 
 function branch(prefix) {
   return {states:new Map(prefix?.states),claims:new Map(prefix?.claims)};
@@ -21,8 +21,7 @@ export function recoveredAnswers(source,recovery) {
   try {
     audit.role = recoveryRole(result,recovery);
     validateSettlements(recovery);
-    const bodies = checkBodies(recovery.cases);
-    requireThat(bodies.status==="sampled" && same(bodies,recovery.bodies),"Incomplete recovery body comparisons");
+    requireSampledBodies(recovery);
     const events = Map.groupBy(result.rows,r=>r.event);
     function inspect({states,claims},steps,position) {
       for (const [stepIndex,t] of steps.entries()) {

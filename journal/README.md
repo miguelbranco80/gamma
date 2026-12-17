@@ -529,3 +529,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 457. [Who has the painting?](2026-12-17-who-has-the-painting.md) test an unfamiliar loan desk before tuning the checker.
 458. [Why did the lab never see the receipt?](2026-12-17-sending-the-accession-twice.md) surface repeated command values without guessing the business rule.
 459. [Who has the work after check-in?](2026-12-17-who-has-the-work-after-check-in.md) group a saved value by the starting fields it matches in different states.
+460. [Which answer was expected?](2026-12-17-which-answer-was-expected.md) name the uninterrupted execution and make recovery partners selectable from review.

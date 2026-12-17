@@ -4,7 +4,7 @@
 // reclaimed read as a new request or attribute an already queued sibling.
 import { requireThat, same } from "./load.mjs";
 import { recoveryRole } from "./outgoing-recovery.mjs";
-import { checkBodies } from "./recovery-bodies.mjs";
+import { requireSampledBodies } from "./recovery-bodies.mjs";
 
 function at(body,name) {
   const value = name.split(".").reduce((x,k) => x != null && Object.hasOwn(x,k) ? x[k] : undefined,body);
@@ -32,8 +32,7 @@ function compare(row, first, next, beforeReply) {
 
 export function observeLoss(result,recovery) {
   const role = recoveryRole(result,recovery);
-  const checked = checkBodies(recovery.cases);
-  requireThat(checked.status === "sampled" && same(checked,recovery.bodies), "Incomplete recovery body comparisons");
+  requireSampledBodies(recovery);
   const samples = result.samples = {role, observations:0, skippedConcurrent:[],
     concurrent:{observations:0,matchedCases:[],cancelled:[]}, limits:
     "Cold restarts after one simulated write commit. Counts include shared prefixes. Receipts are hypothetical. Order does not imply intent."};

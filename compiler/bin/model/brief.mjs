@@ -322,7 +322,7 @@ function recovery(e,r,add) {
   add("Restart tests · "+h.crashes+" process kills, "+h.redeliveries+" duplicate or stale deliveries ignored.");
   const a = e.batchRecovery;
   if (a?.writeGap) add("One caller got a simulated reply without its record in an earlier Writer write.");
-  else if (a?.status==="sampled") add("Both callers kept the expected answers through "+a.cases.length+" extra process kills.");
+  else if (a?.status==="sampled") add("Both callers matched the uninterrupted run through "+a.cases.length+" extra process kills.");
   const lookups = new Set(r.lossLookups?.map(x=>x.write));
   const repeat = h.programRepeats.find(x=>lookups.has(x.operation)) ?? h.programRepeats[0];
   if (repeat) {
@@ -390,6 +390,10 @@ function arithmeticReplay(f,room) {
 
 function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
+  if (e.recovery && e.recovery.status!=="sampled") {
+    const h=e.recovery;
+    add("Recovery "+h.status+" · "+(h.message ?? h.error ?? "See recovery details."));
+  }
   for (const line of guardLines(e.guardDomain,true)) add(line);
   if (e.guardDomain?.blockedStart && e.proof?.status==="proved" && e.proof.enforcement==="included")
     add("The two releases make equal fresh decisions. They share this startup failure.");
@@ -459,9 +463,10 @@ function issues(r,e,add,remaining) {
     } else if (c.status==="bounded") add("Declared checks passed in the bounded model.");
     else add("Declared checks · "+c.status);
   }
-  for (const x of [e.currentExecutions,e.previousExecutions,e.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {
+  for (const x of [e.currentExecutions,e.previousExecutions,e.recoveryEquations,e.recoveryRequestLimits,
+      e.currentAnswers?.recovery,e.batchRecovery,e.receiptPaths,e.reopenedReceipts,e.afterRead,e.retryHandoffs,e.afterLoss?.samples]) {
     if (!["unverified","failed","disagreement"].includes(x?.status)) continue;
-    const message = x.error ?? x.disagreement?.error ?? x.disagreement?.reason ?? x.failure?.message;
+    const message = x.error ?? x.message ?? x.disagreement?.error ?? x.disagreement?.reason ?? x.failure?.message;
     if (message) add(message);
   }
 }

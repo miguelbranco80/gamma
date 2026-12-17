@@ -45,7 +45,7 @@ export async function pair(entry, peerFile, compile) {
       if (matches(entry.machine, peer?.machine)) peers.push(peer);
     }
     if (!peers.length) throw new Unsupported("No matching local peer for " + port.operation +
-      ". Put the other machine alongside this file or use --peer <file.gamma>");
+      ". Use --peer <file.gamma> or put it alongside this file.");
     peers.sort((a, b) => b.machine.version - a.machine.version);
     if (new Set(peers.map(p => p.machine.name)).size !== 1 ||
         new Set(peers.map(p => p.machine.version)).size !== peers.length)

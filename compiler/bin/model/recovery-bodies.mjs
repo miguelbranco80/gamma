@@ -102,3 +102,10 @@ export function checkBodies(cases) {
   if (result.status === "unobserved" && result.comparisons) result.status = "sampled";
   return result;
 }
+
+export function requireSampledBodies(recovery) {
+  const checked = checkBodies(recovery.cases);
+  requireThat(same(checked,recovery.bodies),"Incomplete recovery body comparisons");
+  requireThat(checked.status !== "unobserved","No request body reached a comparison during recovery.");
+  requireThat(checked.status === "sampled","Recovery body mismatch at "+checked.firstMismatch?.boundary);
+}

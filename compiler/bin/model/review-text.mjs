@@ -62,7 +62,7 @@ function printBatch(batch) {
     return;
   }
   console.log("  Shared Writer, " + batch.tickets.length + " callers. Both tickets matched after " +
-    batch.cases.length + " process kills. Each stale reply was rejected.");
+    batch.cases.length + " process kills. The comparison uses the same program without a crash. Each stale reply was rejected.");
   for (const [i, t] of batch.tickets.entries()) {
     console.log("    Caller " + (i+1) + " waited on " + t.claim.kind + " #" + t.claim.attemptId + ". " +
       (t.writerWrites.length ? "Earlier writes for this caller included #" + t.writerWrites.join(", #") :
