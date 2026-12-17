@@ -3,7 +3,7 @@ import {append,branches,wrap} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 
-function commitLines({claim,commit}) {
+function commitLines({claim,commit,fifoExclusions}) {
   if (!commit) return [];
   if (commit.status!=="proved") return ["      Final FIFO effects open · "+commit.reason];
   const {possible}=claim.fifo;
@@ -20,6 +20,7 @@ function commitLines({claim,commit}) {
     if (!start.length) add("no new requests");
     for (const q of start) add(q.operation+" pending");
     for (const r of exits(g)) {
+      if (fifoExclusions?.destinations.includes(r.to)) continue;
       const first=canStay(g)?"first "+r.caller+" to enter "+r.to:"first "+r.caller;
       lines.push("        "+c.to+" · "+first+" → commit "+r.to);
       if (c.arm) add(c.arm.event+" cancelled");
@@ -44,6 +45,11 @@ export function remoteBranches(label,row) {
   const {claim:c,buffered}=row;
   if (!c.fifo?.decision) return branches(label,c);
   const lines=branches(label+" (before caller replay)",c);
+  if (row.fifoExclusions) {
+    const tags=row.fifoExclusions.destinations.join(" or ");
+    lines.push("      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");
+    lines.push("      Excludes migration, restored or imported state and earlier releases.");
+  }
   lines.push(...commitLines(row));
   const mixed=!!c.fifo.mixed;
   lines.push(mixed?"      SQLite examples with earlier callers in arrival order":

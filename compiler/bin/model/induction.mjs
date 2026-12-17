@@ -294,6 +294,10 @@ export function inductRelations(model, out, file) {
   return { stats, proof: certify(model, version, out, file) };
 }
 
+// A relation may be certified together with its enclosing rule. Archive
+// the same final conjunction the independent induction pass checked.
+export { candidates as relationCandidates, certificate as relationCertificate };
+
 export function induct(plan, out, { statesOnly = false } = {}) {
   const model = prepare(plan);
   const { states, operations, guesses, steps } = model;

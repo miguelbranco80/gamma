@@ -17,6 +17,7 @@ import {RequestMismatch} from "./replay-commands.mjs";
 import {textChoice} from "./reply-assignments.mjs";
 import {replyInventory} from "./reply-inventory.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
+import {solve} from "./source-prefix.mjs";
 
 const id=(state,event)=>JSON.stringify([state,event]);
 const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
@@ -24,7 +25,7 @@ const proved=r=>r.status==="proved";
 const requests=c=>c.requests?.length??Number(!!c.queue);
 const answers=c=>[...c.fresh?.liveFlag?["sat","unsat"]:[],...(c.fresh?.absent??[]).flatMap(()=>["sat","unsat"]),
   ...c.cells.flatMap(x=>x.calculation?x.calculation.cases.map(()=>"sat"):["sat"]),
-  ...(c.excluded??[]).map(()=>"unsat"),"unsat"];
+  ...(c.excluded??[]).map(()=>"unsat"),"unsat",...c.fresh?.fifo?["sat","unsat"]:[]];
 
 function inventory(plan,p) {
   const {inputs}=replyInventory(plan,p);
@@ -99,7 +100,7 @@ function validate(row,digest) {
     else checkRemoteExample(c,e);
     requireThat(e.source.readonly===(row.mode==="read"),"Different source operation mode");
   }
-  checkBuffered(row);
+  checkBuffered(row,digest);
   checkCommit(row,digest);
 }
 
@@ -113,7 +114,7 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
     if (!jobs.length) return;
     const rows=jobs.map(j=>j.row);
     const report={status:"analyzed",digest,rows,explored,bounds:remoteBounds,
-      scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migrations, imported state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
+      scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migration, imported, restored or replaced state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
       limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. A local peer requires a matched build and a fresh assignment. The host verifier is simulated. Keyed replies remain open. Reply decisions precede caller replay. A separate FIFO induction, where proved, covers the final tag and new work at commit for any finite queue of the listed caller kinds, including which positions remain buffered. It assumes ordinary FIFO dispatch and atomic entry cancellation."};
     const search={explored,cache:[],traces:suggestions(hints,digest)};
     let fresh,link;
@@ -131,7 +132,8 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
         let partition=bound ? bound.rule(h) : remoteRule(plan,p,h,undefined,{standalone:true});
         if (!bound && partition.claim.cells.some(c=>c.unknown.length))
           partition=remoteRule(plan,p,h,(plan,h,cells)=>textChoice(plan,h,cells,true),{standalone:true});
-        const {claim,script,expected,excluded}=partition;
+        const {claim,expected,excluded}=partition;
+        let {script}=partition;
         if (excluded) claim.excluded=excluded;
         const unknown=claim.cells.flatMap(c=>c.unknown.map(field=>({field,line:c.line})));
         if (unknown.length) {
@@ -146,9 +148,18 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
             throw new CoverageError("Changed generated dispatch in fresh reply build");
         }
         const examples=bound ? await bound.examples(h,claim,gaps) : await remoteExamples(plan,p,fresh,h,claim,search,gaps);
-        const buffered=await bufferedExamples(plan,p,fresh,claim,examples,explored,remoteBounds,gaps);
+        const fifo=await bufferedExamples(plan,p,fresh,claim,examples,explored,remoteBounds,gaps);
+        const {buffered,fifoExclusions}=fifo;
+        if (fifoExclusions) {
+          claim.fresh={...claim.fresh,fifo:true};
+          script+=fifo.script;
+          expected.push(...fifoExclusions.proof.expected);
+          requireThat(solve(script,remoteBounds)===expected.join("\n"),"Incomplete fresh FIFO proof");
+        }
         const proof={digest:hash(script),expected};
-        const result={...row,status:"proved",claim,examples,...buffered && {buffered},targets:examples.length,complete:true,proof};
+        if (fifoExclusions) proof.fifo=hash(proof.digest+fifo.key);
+        const result={...row,status:"proved",claim,examples,...buffered && {buffered},
+          ...fifoExclusions && {fifoExclusions},targets:examples.length,complete:true,proof};
         validate(result,digest);
         if (out) {
           proof.file="remote-rule-"+(i+1)+".smt2";

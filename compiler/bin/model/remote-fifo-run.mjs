@@ -8,6 +8,7 @@ import {eventTransaction} from "./event-transaction.mjs";
 import {eventSamples} from "./event-words.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {requireThat} from "./load.mjs";
+import {checkedExclusions,excludeDestinations} from "./remote-fifo-exclusions.mjs";
 import {checkMixed,mixedPairs} from "./remote-mixed.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault,inputsFor,substitute,valid} from "./source-inputs.mjs";
@@ -64,10 +65,20 @@ export function compareCallers(claim,e,trial,count) {
     "Different caller order, retained inbox or committed state");
 }
 
-export function checkBuffered({claim,examples,buffered}) {
+export function checkBuffered(row,digest=row.fifoExclusions?.digest) {
+  const {claim,examples,buffered}=row;
+  const excluded=checkedExclusions(row,digest);
   if (!claim.fifo?.decision) return check(!buffered && !claim.fifo?.closure,"Unexpected FIFO trial");
-  const targets=examples.flatMap((e,i)=>pairs(claim,e).flatMap(({order,tags})=>tags.map(tag=>[i,order,tag])));
+  const targets=[], goals=[];
+  for (const [example,e] of examples.entries()) for (const {order,tags} of pairs(claim,e)) {
+    check(tags.some(tag=>!excluded.includes(tag)),"Missing concrete FIFO pair");
+    for (const tag of tags) {
+      if (excluded.includes(tag)) goals.push({example,order,tag});
+      else targets.push([example,order,tag]);
+    }
+  }
   check(claim.fifo.possible.length===(claim.fifo.mixed?2:1) && buffered?.length===targets.length &&
+    same(goals,row.fifoExclusions?.goals??[]) &&
     same(buffered.map(t=>[t.example,t.batch.before.map(x=>x.kind),t.state.tag]),targets),
     "Missing or repeated buffered example");
   for (const t of buffered) compareCallers(claim,examples[t.example],t,2);
@@ -154,8 +165,8 @@ function alternatives(a,events) {
 }
 
 export async function bufferedExamples(plan,p,fresh,claim,examples,explored,bounds,gaps) {
-  if (!claim.fifo?.decision) return;
-  const trials=[];
+  if (!claim.fifo?.decision) return {};
+  const buffered=[], goals=[];
   function decide(frame,input) {
     requireThat(explored.decisions<bounds.decisions,"FIFO decision budget reached");
     explored.decisions++;
@@ -208,9 +219,14 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
         }
       }
       const missing=needed.filter(tag=>!found.has(tag));
-      requireThat(!missing.length,"No FIFO witness for "+missing.join(", "));
-      trials.push(...needed.map(tag=>found.get(tag)));
+      // Even a proof of unreachability cannot replace the last real
+      // SQLite trial of an ordered pair, or any single-kind obligation.
+      requireThat(found.size && (!missing.length || claim.fifo.mixed),"No FIFO witness for "+missing.join(", "));
+      for (const tag of needed) {
+        if (found.has(tag)) buffered.push(found.get(tag));
+        else goals.push({example,order:[left,right],tag});
+      }
     }
   }
-  return trials;
+  return {buffered,...goals.length && excludeDestinations(plan,claim,goals)};
 }

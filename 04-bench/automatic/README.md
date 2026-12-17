@@ -220,11 +220,31 @@ remote decisions, 440 direct histories and 22 with earlier pairs. All 365
 decision certificates ran again in Z3. The two new rules establish the
 reply assignments **before** the queue runs. They need a successful
 commit, two payload-bearing caller kinds and at most one visit per item.
-A missing destination example leaves the row open. The `7f9c` edit,
-limiting the compressor to one order for life, illustrates the cost.
-A second order is a syntactic destination yet the examples cannot
-produce one. A replay can also encounter a rejected request or a restart.
-The mixed trials exclude those prefixes.
+A missing destination example leaves the row open unless a separate
+proof rules out that destination. A replay can encounter a rejected
+request or a restart. These ordinary mixed trials exclude such prefixes.
+
+### Why did no second order appear?
+
+In [edit 7f9c](../exp9-field-recalls/README.md) the crew takes a new
+order only while the recorded notice is zero. Every dispatched notice
+is positive. Both successful replies store it. Earlier callers may
+move the crew but they cannot reset that number, so none can queue a
+second dispatch while replaying.
+
+The [fresh proof](../../compiler/bin/model/remote-fifo-exclusions.mjs)
+checks every route before the selected reply, including any earlier
+copy of that reply, then allows any finite sequence of the deferred
+caller kinds. A destination excluded in this second phase can be
+omitted from the requested examples. Every ordered pair still needs
+a committed SQLite example. The original conditional branches remain
+in the report. See `fifoExclusions` and the extra solver block in
+`remote-rule-*.smt2`. This applies only to fresh starts with this
+program. Migrated, restored or replaced snapshots need separate checks.
+
+```sh
+node --test 04-bench/automatic/remote-fifo-exclusions.test.mjs
+```
 
 ### What stays in a mixed inbox?
 
