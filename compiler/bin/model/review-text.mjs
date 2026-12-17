@@ -7,6 +7,7 @@ import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
+import { displayProofLines } from "./display-proof.mjs";
 import { tableLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -567,7 +568,13 @@ function compare(r, e) {
   if (!c && e.search && !e.sourceReplay?.change && e.cutoffPair?.status!=="changed" && !e.boundReplay?.trials.some(t => t.change) &&
       e.guardHistories?.status !== "changed" && e.validatorHistories?.status !== "changed" && !e.migrationHistory?.change) {
     if (e.sourceReplay?.error) console.log("  Paired search unavailable.", e.sourceReplay.error);
-    if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
+    if (e.displayProof?.status === "proved") {
+      for (const line of displayProofLines(e.displayProof)) console.log(" ", line);
+      const omitted = e.displayProof.omittedTerminalValues;
+      const fields = omitted.slice(0, 6).map(x => x.includes(".") ? x : x + " payload");
+      if (omitted.length) console.log("  Terminal data outside the proof ·", list(fields) + (omitted.length > 6 ? ", …" : ""));
+      console.log("  No difference found in the sample. Full decision equivalence remains unproved.");
+    } else if (e.search.status === "sampled") console.log("  No differing execution found in the sample. Equivalence remains unproved.");
     else console.log("  Search", e.search.status + ".", e.search.error ?? "See --json for limits.");
   }
   if (!c && !e.sourceReplay?.change && e.search?.uncovered) {

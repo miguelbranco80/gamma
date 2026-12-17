@@ -77,6 +77,7 @@ import { guardsAtSource } from "./model/guard-at-source.mjs";
 import { compareGuards } from "./model/guard-review.mjs";
 import { validatorEvidence } from "./model/validator-evidence.mjs";
 import { brief } from "./model/brief.mjs";
+import { displayProof } from "./model/display-proof.mjs";
 import { printReview } from "./model/review-text.mjs";
 
 const [compiler, ...args] = process.argv.slice(2);
@@ -574,6 +575,11 @@ try {
   if (values.out !== undefined) { mkdirSync(values.out); out = values.out; }
   else temporary = mkdtempSync(join(tmpdir(), "gamma-review-"));
   report.status = await review(positionals, values.recover, values.peer);
+  // A fact about displayed answers can never change the release verdict.
+  if (["unverified", "incompatible", "review"].includes(report.status)) {
+    const displays = displayProof(compiler, positionals, report.evidence);
+    if (displays) report.evidence.displayProof = displays;
+  }
   const starts = workerCalls(report);
   if (starts) report.evidence.workerCalls = starts;
 } catch (error) { report.error = error.message; }

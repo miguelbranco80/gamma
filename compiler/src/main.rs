@@ -92,8 +92,8 @@ fn main() {
         println!("Created {dir}. Open main.gamma and run npm start or npm test inside the project.");
         return;
     }
-    if cmd == "__projected-plan" && args.len() == 4 {
-        match refine::projected_plan(input_path, &args[3]) {
+    if matches!(cmd, "__projected-plan" | "__display-plan") && args.len() == 4 {
+        match refine::projected_plan(input_path, &args[3], cmd == "__display-plan") {
             Ok(text) => println!("{text}"),
             Err(reason) => { eprintln!("{reason}"); process::exit(2); }
         }

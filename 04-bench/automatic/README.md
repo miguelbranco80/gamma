@@ -839,9 +839,10 @@ changed value.
 
 Run `node --test 04-bench/automatic/public-result.test.mjs`. A compiled
 task declares its role in `machine.source.task`. State names alone never
-give a machine a separate return channel. An unverified comparison leaves
-equivalence open. Lower-level access to [raw worker state](view-split/README.md)
-can reveal differences even when every declared view agrees.
+give a machine a separate return channel. The [display proof](view-split/README.md#what-if-the-view-hides-a-terminal-note)
+can establish that the two views always agree for a fresh instance even
+when the stronger decision comparison stays unverified. Lower-level access
+to [raw worker state](view-split/README.md) can reveal differences.
 
 ### What will the caller actually see?
 

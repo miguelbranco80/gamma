@@ -544,8 +544,9 @@ const checks = {
     gate("Museum loans and host control", process.execPath, "04-bench/auto-holdout/museum/run.mjs", "check");
     gate("Warehouse and conference proofs and differences", process.execPath, "--test",
       "04-bench/auto-holdout/fresh/regressions.test.mjs");
-    gate("View preservation under a state split", process.execPath, "--test",
-      "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs");
+    gate("View preservation under a state split or hidden terminal edit", process.execPath, "--test",
+      "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs",
+      "04-bench/automatic/view-split/displays.test.mjs", "04-bench/automatic/view-split/display-review.test.mjs");
     gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
     gate("Lean proof of ordered attempt retirement", process.execPath, "04-bench/parallel-replies/lean/audit.mjs");
     gate("Ordered automatic writes and service assumptions", process.execPath, "--test",

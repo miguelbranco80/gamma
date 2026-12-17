@@ -41,3 +41,23 @@ An incorrect cancellation handler illustrates why matching a display once is ins
 The [small machine test](machines.test.mjs) checks the compiler plan directly. It compares a fixed two-state machine with every fully reachable three-state transition table on two inputs under two ways of labeling the views. Six state pairs are possible. A shortest input that distinguishes the views visits no pair twice, so checking all prefixes through length five suffices. On these 864 comparisons the independent answers agreed with all 444 proofs and 420 refusals. A separate pair of cycles used 110 pairs. A concealed terminal value change blocked that comparison.
 
 This first check accepts explicit v1 machines with views. It excludes tasks, keyed services, imports and local ports. Missing partners, more than 128 pairs, unsupported dispatch groups and unmatched code leave the comparison unverified. A failed proof can reflect a conservative restriction. The argument trusts the compiler and these transformations. It makes no claim about raw nonterminal tags, migrations, traces, direct helper callers, static contracts, eventual progress or what an external recipient actually did.
+
+## What if the view hides a terminal note?
+
+A desk records a reference and a private note. The receipt shows the reference. Replacing the note with a constant leaves both declared views and the emitted notice unchanged. The acknowledgment, `client.get()`, `runner.getState()` and the SQLite row all expose the new note.
+
+With [Java, TLC and Z3](../../../scripts/README.md#tools) available, run from the root after building the compiler.
+
+```sh
+bench=04-bench/automatic/view-split
+node --test "$bench/displays.test.mjs" "$bench/display-review.test.mjs"
+compiler/bin/gamma review 04-bench/auto-holdout/field/pickup/app.gamma "$bench/pickup.gamma" --brief
+```
+
+The locker comparison still exits 1 with `INCOMPATIBLE`. The [review tests](display-review.test.mjs) also check that changing just a hidden note leaves the stronger decision comparison `UNVERIFIED`. Look for `freshDisplayEquivalence` in `evidence.displayProof`. This [separate result](../../../compiler/bin/model/display-proof.mjs) cannot authorize an upgrade or earn `PRESERVED`.
+
+The [additional rule](../../../compiler/src/refine/normalize/projected/display.rs) applies only to explicit v1 machines. Terminal states have no handlers. Every view must ignore a value before the proof can omit it. A view may read other fields directly. Passing the whole record to a helper blocks the rule. Only safe literals and direct reads of validated inputs or state qualify, with a plain `Bool`, `String`, `Int` or `Nat` destination. Arithmetic and refinements can prevent a commit even when the screen hides the result.
+
+The two checked copies must still agree on completion status, terminal tags, all declared views, ordered work, timers, cancellation, deferral and executable guards. Assume identical valid inputs, deliveries, clocks and attempt IDs, with enough resources to serialize and store the values. Both programs can fail. No path or eventual completion is established.
+
+The [SQLite controls](displays.test.mjs) vary the sources of two fields and an emission, then choose which fields to display. Across 108 pairs with nine inputs per pair, all 16 proofs agreed with the observations. Each of the 92 refusals had a concrete difference in this matrix.

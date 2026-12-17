@@ -1,6 +1,7 @@
-//! Opt-in experiment. Compare views and effects under a relation on
-//! nonterminal tags. Raw snapshots, worker APIs and upgrades stay outside
-//! the claim. This is never a reason to approve a release.
+//! Compare views and effects under a relation on nonterminal tags. The
+//! original experiment also requires every terminal payload to agree.
+//! Neither relation establishes raw decision or upgrade equivalence.
+mod display;
 use super::split_cases;
 use crate::{
     ast::*,
@@ -148,9 +149,19 @@ fn copy_state(source: &Program, output: &mut Program, tag: &str, i: usize) -> Ch
     Ok(handler)
 }
 
-pub(crate) fn plan(before: &str, after: &str) -> Check<String> {
-    let first_input = prepare(before)?;
-    let second_input = prepare(after)?;
+pub(crate) fn plan(before: &str, after: &str, displays_only: bool) -> Check<String> {
+    let mut first_input = prepare(before)?;
+    let mut second_input = prepare(after)?;
+    let omitted = if displays_only {
+        let mut paths = display::erase(&mut first_input)?;
+        paths.extend(display::erase(&mut second_input)?);
+        format!(
+            r#","omitted":[{}]"#,
+            json::strings(&paths.into_iter().collect::<Vec<_>>())
+        )
+    } else {
+        String::new()
+    };
     let (a, b) = (&first_input.program, &second_input.program);
     ensure(
         a.machine.as_ref().unwrap().name == b.machine.as_ref().unwrap().name,
@@ -200,7 +211,7 @@ pub(crate) fn plan(before: &str, after: &str) -> Check<String> {
         .collect::<Vec<_>>()
         .join(",");
     Ok(format!(
-        r#"{{"before":{},"after":{},"common":{},"pairs":[{}]}}"#,
+        r#"{{"before":{},"after":{},"common":{},"pairs":[{}]{omitted}}}"#,
         json::string(&first_input.source),
         json::string(&second_input.source),
         json::string(&common),

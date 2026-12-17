@@ -9,6 +9,7 @@ import { influenceLines } from "./read-influence-text.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
+import { displayProofLines } from "./display-proof.mjs";
 import { tableLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
@@ -639,6 +640,8 @@ export function brief(r,out) {
     if (matches.every(s=>short(s)===s)) matches.forEach(add);
   }
   if (lines.length<limit && e.currentExecutions?.status==="sampled") callerLines.forEach(add);
+  // Keep the scope beside the proof and leave existing warnings first.
+  if (pair && lines.length<=limit-2) displayProofLines(e.displayProof).forEach(add);
   const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :
     "Read the detailed report for the reason behind this verdict.");

@@ -48,7 +48,7 @@ fn data(name: &str, payload: &TransitionPayload) -> bool {
     }
 }
 
-fn read(name: &str, expr: &Expr) -> bool {
+pub(super) fn read(name: &str, expr: &Expr) -> bool {
     let used = |e: &Expr| read(name, e);
     match expr {
         Expr::Ident { name: id, .. } => name == id,
