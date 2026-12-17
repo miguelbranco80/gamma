@@ -789,6 +789,9 @@ function calculated(r,out,digest) {
   const body=calculationBrief(r,digest);
   if (!body.length) return;
   const e=r.evidence, witness=answerExamples(e.currentAnswers)[0];
+  // A concrete mismatch supplements the complete rule explaining it.
+  const [example]=recordAgreementLines(e,digest,{compact:true});
+  if (example && short(example)===example) body.push(example);
   const alarm=fixedAlarmLines(e.fixedAlarm,digest)[0];
   if (alarm && short(alarm)===alarm) body.splice(1,0,alarm);
   if (witness?.rank<=1) {
@@ -825,9 +828,6 @@ export function brief(r,out) {
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     const digest=e.currentExecutions.program?.digest;
     const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
-    const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
-    if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))
-      difference.forEach(add);
     if (canShow) for (const line of clockTies(e.clockContrast,digest))
       if (lines.length<limit && short(line)===line) add(line);
     const stop=canShow && shortStop(e.stopContrast,digest);
@@ -837,6 +837,9 @@ export function brief(r,out) {
       const block=calculated(r,out,digest);
       if (block) return block;
     }
+    const difference=canShow ? recordAgreementLines(e,digest,{first:true}) : [];
+    if (lines.length+difference.length<=limit && difference.every(s=>short(s)===s.trim()))
+      difference.forEach(add);
     const messages=canShow ? messagePairLines(e.messagePairs,digest).slice(0,2) : [];
     if (lines.length+messages.length<=limit && messages.every(s=>short(s)===s)) messages.forEach(add);
     const choices=canShow ? callerChoices(e,digest) : [], later=[];

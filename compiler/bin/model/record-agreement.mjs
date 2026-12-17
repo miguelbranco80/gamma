@@ -126,7 +126,7 @@ export function checkedRecordAgreements(e,digest) {
   } catch { return []; }
 }
 
-export function recordAgreementLines(e,digest,{first=false}={}) {
+export function recordAgreementLines(e,digest,{first=false,compact=false}={}) {
   const lines=[];
   for (const row of checkedRecordAgreements(e,digest)) {
     if (row.status!=="different") continue;
@@ -134,8 +134,10 @@ export function recordAgreementLines(e,digest,{first=false}={}) {
     const start=row.example.assigned ? "Assigned batch" : "Start";
     lines.push(row.state+" + "+row.event+" · "+row.record+" values differed in one SQLite history.",
       "  "+start+" → "+path+" → "+row.to+" · request #"+row.example.request.attemptId+" at L"+row.site);
-    for (const c of changes) lines.push("  "+row.next+"."+c.path+" = "+JSON.stringify(c.next)+
+    const values=changes.map(c=>row.next+"."+c.path+" = "+JSON.stringify(c.next)+
       " · "+row.operation+row.sent.slice(4)+"."+c.path+" = "+JSON.stringify(c.sent));
+    if (compact) return ["SQLite example · "+values[0]+(values.length>1?" · more differences in full review":"")];
+    for (const value of values) lines.push("  "+value);
     if (first) break;
   }
   return lines;

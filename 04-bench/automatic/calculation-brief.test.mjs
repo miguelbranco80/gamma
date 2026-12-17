@@ -77,11 +77,15 @@ test("a narrower range, missed comparison, fixed value and wrong label remain vi
 
 test("different saved and queued answers survive renaming the method and the alarm",t=>{
   const {before,after}=edits.find(x=>x.id==="6096ab7fda49");
-  const {text}=review(t,source.replace(before,after).replaceAll("Board","Book").replaceAll("post","put")
+  const {r,text}=review(t,source.replace(before,after).replaceAll("Board","Book").replaceAll("post","put")
     .replaceAll("Finish","Stop").replaceAll("Second","Next").replace("after 90s","after 87s"));
   assert.match(text,/saved = start time \+ 90s/);
   assert.match(text,/On match save \(2, B\)/);
   assert.match(text,/On match queue \(1, A\).*Stop alarm 87s/);
   assert.match(text,/ignores Next. Book.put/);
   assert.doesNotMatch(text,/Both save and queue/);
+  assert.match(text,/SQLite example · next\.attempt = 2 · Book\.put\.score\.attempt = 1/);
+  r.evidence.recordAgreement.rows.find(x=>x.status==="different").example.changes[0].sent++;
+  assert.doesNotMatch(brief(r),/SQLite example · next\.attempt/);
+  assert.match(brief(r),/On match queue \(1, A\).*Stop alarm 87s/);
 });
