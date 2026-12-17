@@ -17,6 +17,7 @@ import { computed, formulaErrors } from "./event-formulas.mjs";
 import { calculations, equationError } from "./shared-calculation.mjs";
 import { selectSplit, splitError, splitHeader } from "./split-proof.mjs";
 import { outcomeTerms, suggestOutcomes } from "./calculated-outcomes.mjs";
+import { bandError, resultBands } from "./result-bands.mjs";
 import { calculation, calculationProof, conditionalRequest } from "./event-calculations.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
@@ -202,6 +203,10 @@ export function proveCases(plan,h,cells,omitted=new Map(),local) {
     requireThat(!c.outcomes || c.equations && !c.calculation,"Unexpected result alternatives");
     const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) :
       c.outcomes ? outcomeTerms(c,r,plan.strings) : [];
+    if (c.bands) {
+      requireThat(c.outcomes,"Missing result labels");
+      differences.push(bandError(c,r,tests));
+    }
     if (tests.length) {
       differences.push(no(once(tests)));
       for (const test of tests) live.push({line:c.line,term:and([terms[i],test])});
@@ -326,6 +331,11 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
       if (choices && choices.values.length-1<=available) {
         c.outcomes=choices;
         available-=choices.values.length-1;
+        try {
+          const r=h.routes[c.index];
+          const bands=resultBands(c,r,outcomeTerms(c,r,plan.strings),check);
+          if (bands) c.bands=bands;
+        } catch { /* Keep the original labels. */ }
       }
     }
   }

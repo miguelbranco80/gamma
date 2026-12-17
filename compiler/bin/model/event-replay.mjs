@@ -13,6 +13,7 @@ import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {recordPreference} from "./event-record-choice.mjs";
 import {calculationMatches} from "./shared-calculation.mjs";
 import {splitDisagreement,splitMatches} from "./split-replay.mjs";
+import {bandMatches,bandPreference} from "./result-bands.mjs";
 import {observedOutcome,outcomeTerms,outcomePreference} from "./calculated-outcomes.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
@@ -51,9 +52,10 @@ function goals(plan,h,claim,questions) {
     }
     if (c.outcomes) {
       const r=h.routes[c.index], {field,values}=c.outcomes;
-      const preference=questions?.get(i)?.term??outcomePreference(c,r);
+      const preference=outcomePreference(c,r);
       for (const [n,term] of outcomeTerms(c,r,plan.strings).entries()) {
-        list.push({h,goal:and([when,term]),target:{i,outcome:{field,value:values[n]}},prefer:preference});
+        const prefer=questions?.get(i)?.term??bandPreference(c,r,values[n])??preference;
+        list.push({h,goal:and([when,term]),target:{i,outcome:{field,value:values[n]}},prefer});
       }
     } else if (!flags.size && !c.calculation) list.push({h,goal:when,target:{i},prefer:questions?.get(i)?.term??prefer?.(c)});
     for (const flag of flags) for (const value of [true,false]) {
@@ -129,6 +131,7 @@ export async function replayEvent(p,path,claim,position=0) {
     checkEarly(actual!==undefined && actual===valueAt(value,{...vars,sent:request?.payload}),"Event rule disagrees on "+field);
   }
   if (c.split) checkEarly(splitMatches(c.split,vars,next.value),"Stored amounts differ from the optimal split");
+  if (c.bands) checkEarly(bandMatches(c,next.value),"Stored label disagrees with the result range");
   return {index:c.index,inputs:commits.map(x=>x.input),prior,context,
     state:last.state,timers:last.timers,views:last.views,...request && {request},
     ...selected && {decision:selected.n,batch,...alarmEvidence(claim,selected,commits,path)},

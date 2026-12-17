@@ -5,6 +5,7 @@ import {recordText} from "./event-record-choice.mjs";
 import {equationText} from "./shared-calculation.mjs";
 import {disagreementLines,splitLines} from "./split-text.mjs";
 import {outcomeLines} from "./calculated-outcomes.mjs";
+import {bandLine} from "./result-bands.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
 const label=v=>JSON.stringify(v);
@@ -179,6 +180,7 @@ export function eventRuleLines(report,digest) {
       lines.push("    "+when+separator+first,...more.map(s=>"      "+s));
       if (cell.split) lines.push("      Proved over all integer pairs within these limits.",
         ...splitLines(cell.split).map(x=>"        "+x));
+      if (cell.bands) lines.push("      "+bandLine(cell)+".");
       lines.push(...outcomeLines(cell,examples));
       lines.push(...disagreementLines(cell,examples).map(x=>"      "+x));
     }

@@ -12,6 +12,7 @@ import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 import {calculationMatches,equationText} from "../../compiler/bin/model/shared-calculation.mjs";
 import {programs} from "../exp13-radio/edits.mjs";
 import {expected} from "../exp13-radio/oracle.mjs";
+import {bandMatches,bandLine} from "../../compiler/bin/model/result-bands.mjs";
 import {applyEdit,edits} from "../exp14-split/edits.mjs";
 import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
 
@@ -35,7 +36,20 @@ test("all radio edits have a checked calculation and a real publication",async t
     assert.equal(coverage.status,"complete",id);
     rerunProof(row,dir,["sat","sat","sat","sat","unsat"]);
     assert.deepEqual(new Set(cell.outcomes.values),new Set(["Short","Long","Ready"]));
-    const {equations,split}=cell;
+    const {equations,split,bands}=cell;
+    const edge=id==="m07"?-1:0;
+    assert.deepEqual(bands,{field:"saved.drift",intervals:[
+      {lo:null,hi:edge-1,value:"Short"},{lo:edge,hi:0,value:"Ready"},{lo:1,hi:null,value:"Long"},
+    ]},id);
+    for (let drift=-15;drift<=15;drift++) {
+      const status=drift<edge?"Short":drift>0?"Long":"Ready";
+      assert.ok(bandMatches(cell,{drift,status}));
+      assert.ok(!bandMatches(cell,{drift,status:status==="Ready"?"Long":"Ready"}));
+    }
+    if (id==="m07") {
+      assert.equal(row.examples.find(x=>x.state.value.status==="Ready").state.value.drift,-1);
+      assert.match(bandLine(cell),/-1 to 0 → "Ready"/);
+    }
     if (id==="m06") assert.equal(split,undefined);
     else {
       assert.equal(split.order,id==="m12"?"first":"balanced-first",id);
@@ -123,6 +137,19 @@ test("the final query rechecks every name, safe intermediate, output and text ch
     edit(cells.find(c=>c.terminal).outcomes);
     assert.throws(()=>proveCases(plan,h,cells));
   }
+  for (const edit of [
+    x=>x.intervals.pop(),
+    x=>x.intervals[0].hi=0,
+    x=>{x.intervals[0].hi=-2; x.intervals[1].lo=-1;},
+    x=>x.intervals.reverse(),
+    x=>x.field="saved.first",
+    x=>x.intervals[1].hi=0.5,
+    x=>x.intervals[1].value="Else",
+  ]) {
+    const cells=structuredClone(row.claim.cells);
+    edit(cells.find(c=>c.terminal).bands);
+    assert.throws(()=>proveCases(plan,h,cells),undefined,String(edit));
+  }
   const changed=structuredClone(report);
   changed.rows[0].claim.cells.find(c=>c.terminal).equations.lets[0].formula=1;
   assert.ok(!checkedRules(changed,plan.digest).some(x=>x.event==="Publish"));
@@ -176,6 +203,9 @@ test("repeated arithmetic stays linear in depth and cannot conceal a possible ov
   assert.equal(coverage.status,"complete");
   assert.equal(cell.equations.lets.length,8);
   assert.deepEqual(cell.outcomes.values,["empty","full"]);
+  assert.deepEqual(cell.bands,{field:"saved.pieces",intervals:[
+    {lo:0,hi:0,value:"empty"},{lo:256,hi:null,value:"full"},
+  ]});
   assert.equal(coverage.examples,2);
   for (const n of [0,1,2,120,2999,3000]) {
     const result={pieces:n*256,size:n?"full":"empty"};
@@ -216,6 +246,11 @@ test("share long proven outputs when the shorter equations still explain both la
     assert.deepEqual(new Set(row.examples.map(e=>e.state.value.status)),new Set(["Seated","Waitlist"]));
     assert.equal(cell.equations.lets.length,7);
     const id=edit?.[0];
+    const edge=id==="hide-one"?1:0;
+    assert.deepEqual(cell.bands,{field:"saved.waiting",intervals:[
+      {lo:0,hi:edge,value:"Seated"},{lo:edge+1,hi:null,value:"Waitlist"},
+    ]},id);
+    if (id==="hide-one") assert.equal(row.examples.find(e=>e.state.value.status==="Seated").state.value.waiting,1);
     const differences=row.examples.filter(x=>x.comparison);
     assert.equal(!!differences.length,["miscount","drop-overflow"].includes(id),id);
     for (const e of differences) {
@@ -260,4 +295,12 @@ test("share long proven outputs when the shorter equations still explain both la
       assert.ok(lines.join("\n").length<branches("Seat",inline.claim).join("\n").length);
     }
   }
+});
+
+test("a label recurring in separated ranges cannot be printed as one interval",async t=>{
+  const code=packing.replace("total < 256","total == 256");
+  const {row,cell,dir}=await open(t,code,"Pack");
+  assert.ok(cell.outcomes);
+  assert.equal(cell.bands,undefined);
+  rerunProof(row,dir,["sat","sat","unsat"]);
 });

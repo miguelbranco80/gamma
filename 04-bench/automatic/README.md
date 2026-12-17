@@ -4591,6 +4591,27 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Can a short mix count as ready?
+
+Run `node --test 04-bench/automatic/shared-calculation.test.mjs`.
+The [radio edit](../exp13-radio/edits.mjs) accepts a one-second gap.
+Both programs produce the same three words. Only one can say `"Ready"`
+when `drift = -1`. A fresh SQLite run reaches that edge. The same
+check shows a workshop that reports `"Seated"` with one waiting.
+
+The [range check](../../compiler/bin/model/result-bands.mjs) tries
+cuts at integer constants in the label expression and their successors.
+For each interval, ask which labels can coincide with it. A candidate
+has to give each label one interval. The final decision query compares
+membership in each interval with the original output label, in both
+directions. See `bands` on the event cell and rerun its `.smt2` file.
+
+Read a range as a test on the numbers that are produced. Packing
+produces multiples of 256. A threshold at 256 says nothing about the
+possibility of producing 257. If one label appears in disjoint ranges,
+keep the formula. This check also cannot guarantee that `drift` itself
+is the right subtraction. Compare the [separate allocation check](#could-any-other-pair-do-better).
+
 ### Could any other pair do better?
 
 ```sh
