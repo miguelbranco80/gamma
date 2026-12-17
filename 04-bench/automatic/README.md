@@ -906,7 +906,15 @@ The compiler supplies the state flags and direct view literals. The [replay](../
 
 A field may also combine literal answers with [one direct copy](../../compiler/bin/model/reply-text-value.mjs) of a reply String. For the camera, `Saved "saved " + reply` means that the displayed text includes the exact receipt. Every path from that handler to the terminal state must copy the same input field. The view must read it once, with optional literal text on either side. Two SQLite runs vary just that field. A calculation that happens to return the same example cannot replace the structural check.
 
-A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, local peers and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
+A row says what a successful read returns immediately after the matching reply commits. It cannot certify admission or reachability for an entire interval. Deferral, delivery from a local peer and keyed replies stay outside this check. Z3 checks the case split and destination. The text comes from the source projection. The service owner decides which field the caller ought to see.
+
+### Has the bank posted or has the ledger confirmed?
+
+Run `compiler/bin/gamma review 04-bench/exp4-payments/payout.gamma --brief` and `node --test 04-bench/automatic/reply-table-local.test.mjs`. After a matching bank post, a successful read of the caller's `v2.status` shows `"Posted"`. A ledger entry still has to come back. In [the example](../exp4-payments/payout.gamma) its later verified delivery makes the ticket say `"Paid"`.
+
+The [check](../../compiler/bin/model/reply-table-local.mjs) stops at the transaction that commits the remote reply. For a task it binds the matching Writer, uses the actual scoped ticket and verifies the stored request and pending local call, including the subject and waiting state. In `evidence.replyTables` a claim marked `callerCommit` refers to that snapshot. A later step can run in the same pump. There is no promise that polling will see the intermediate value.
+
+These rules cover matching remote answers before any local delivery. They exclude an incoming local reply, jointly committed changes to caller and Writer, and keyed replies. Missing or ambiguous partners leave the rows open. When using `--recover --peer <file.gamma>` the caller replay uses the same selection.
 
 ### Same final state, different text
 

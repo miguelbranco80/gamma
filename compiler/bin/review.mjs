@@ -131,7 +131,7 @@ async function checkBatch(name,file,dir) {
   return batch;
 }
 
-async function inspect(name, file, observeWrite) {
+async function inspect(name, file, observeWrite, peer) {
   const result = check(name, "verify", [file, "--automatic"]);
   if (result.status === "invalid") return;
   if (declared(check, name, file, result.automatic)?.status === "invalid") return;
@@ -196,7 +196,7 @@ async function inspect(name, file, observeWrite) {
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
       if (carry) report.evidence.displayCarry = carry;
-      const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir);
+      const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir,peer);
       if (tables) report.evidence.replyTables = tables;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
       if (actions) report.evidence.callerActions = actions;
@@ -251,7 +251,7 @@ async function review(files, recover, peer) {
     if (e.compatibility.status === "invalid") return "invalid";
   }
   const writes = writeSeeds();
-  await inspect("current", candidate, writes.observe);
+  await inspect("current", candidate, writes.observe, peer);
   if (e.current.status === "invalid" || e.currentContract?.status === "invalid") return "invalid";
   if (e.readInfluence?.status==="disagreement") {
     report.error = e.readInfluence.error;

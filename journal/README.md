@@ -642,3 +642,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 570. [Which side gets the exact match?](2026-12-17-the-equality-on-the-board.md) keep every answer with its condition and reuse difficult reply examples.
 571. [What comes back from Returned?](2026-12-17-returned-is-not-a-receipt.md) check the saved answer even when several results share a state tag.
 572. [Can readers find the other six?](2026-12-17-a-second-look-at-the-meter.md) repeat the twenty anonymous reviews and separate storage from the board.
+573. [When did Posted become Paid?](2026-12-17-posted-before-paid.md) check a caller at the bank commit and observe the later ledger reply separately.

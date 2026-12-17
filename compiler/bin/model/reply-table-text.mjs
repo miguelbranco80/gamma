@@ -27,7 +27,7 @@ function answer(c) {
     .filter(Boolean).join(" + ");
 }
 
-function summarize({state,operation,field,entries},brief) {
+function summarize({state,operation,field,entries,callerCommit},brief) {
   const key=[field.view,...field.to].join(".");
   const groups=new Map();
   for (const {event,cells} of entries) {
@@ -40,7 +40,7 @@ function summarize({state,operation,field,entries},brief) {
   }
   const parts=[...groups].map(([text,tags])=>tags.join("/")+" "+text+".");
   if (!brief) return ["After "+operation+" in "+state+" read "+key+".",...parts.map(s=>"  "+s)];
-  const line=state+" · "+operation+" → "+key+" · "+parts.join(" ");
+  const line=(callerCommit?"At caller commit · ":"")+state+" · "+operation+" → "+key+" · "+parts.join(" ");
   if (line.length<=126 && line.replace(/\s+/g," ")===line) return [line];
   return [];
 }
@@ -56,6 +56,8 @@ export function tableLines(report,digest,brief=false) {
   }
   const lines=claims.length ? ["Proved on committed replies and successful reads. Some inputs may be unreachable.",
     ...claims.flatMap(c=>summarize(c,false))] : [];
+  if (claims.some(c=>c.callerCommit))
+    lines.push("These are caller snapshots at the remote reply commit. A later local reply can change the ticket.");
   if (claims.some(c=>uses(c,v=>v.text && !launch(v))))
     lines.push("Here reply means the payload. SQLite varied each copied reply field while keeping the preceding steps fixed.");
   if (claims.some(c=>uses(c,launch)))
@@ -73,7 +75,7 @@ export function tableLines(report,digest,brief=false) {
 export function matchLines(report,digest) {
   const lines=[];
   for (const claim of checkedTables(report,digest)) {
-    if (summarize(claim,true).length) continue;
+    if (claim.callerCommit || summarize(claim,true).length) continue;
     const {state,field}=claim, key=[field.view,...field.to].join(".");
     for (const {event,cells} of claim.entries) {
       const [yes,no]=cells,tests=yes?.condition?.all;

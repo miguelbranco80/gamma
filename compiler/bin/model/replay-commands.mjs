@@ -24,7 +24,7 @@ export function outbox(run) {
       ({ ...r, readonly: [0,1].includes(readonly) ? !!readonly : null, payload: JSON.parse(payload_json) }));
 }
 
-export function checkCommands(run,expected,step) {
+export function checkCommands(run,expected,step,id="sample") {
   expected.push(...step.queued.flat().map(command));
   const rows = outbox(run);
   check(rows.every(r=>typeof r.readonly==="boolean") && same(rows.map(command),expected),
@@ -36,7 +36,7 @@ export function checkCommands(run,expected,step) {
     for (const call of group) {
       const row = issued.get(call.attemptId);
       check(row && !seen.has(call.attemptId) && row.claimGen===1 && call.claimGen===1 &&
-        call.instanceId==="sample" && row.readonly===call.readonly && same(row.payload,call.payload) &&
+        call.instanceId===id && row.readonly===call.readonly && same(row.payload,call.payload) &&
         call.safeUntilMs===row.safeUntilMs && same(command(call),command(row)),message);
       seen.add(call.attemptId);
     }

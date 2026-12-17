@@ -5,9 +5,9 @@ import { setImmediate } from "node:timers/promises";
 import { SqliteGammaStore, createRunner } from "../../../runtime/src/index.ts";
 import { requireThat } from "./load.mjs";
 
-export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness, pause } = {}) {
+export async function scriptedRun({ machine, replayWriter }, script, { startMs = 0, witness, pause, id = "sample" } = {}) {
   requireThat(Number.isSafeInteger(startMs) && startMs >= 0, "Invalid simulation start");
-  const id = "sample", trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
+  const trace = [], calls = [], claims = [], emits = [], rounds = [], outstanding = new Map();
   // The runner can retire a claimed sibling before handing it off.
   // Retain the group as returned by SQLite, distinct from execSend.
   class ObservedStore extends SqliteGammaStore {

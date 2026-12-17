@@ -7,6 +7,7 @@ import { checkTextSites,copiedReply,replyValues,savedTerm } from "./reply-text-v
 import { dependencies } from "./numeric-thresholds.mjs";
 import { requireThat, same } from "./load.mjs";
 import { solve } from "./source-prefix.mjs";
+import { remoteCaller } from "./reply-table-local.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
 
 const limits={bytes:4<<20,events:12,branches:12,cells:32,ms:3500};
@@ -142,7 +143,7 @@ export function* tableJobs(plan,p) {
 
 export function certifyTable(plan,p,{state,operation,field,hs}) {
   const m=p.machine, from=m.source.states[state], op=p.layout.operations[operation];
-  requireThat(!plan.gaps.length && !m.local && !m.keyedReplies?.size &&
+  requireThat(!plan.gaps.length && remoteCaller(p,operation,hs) && !m.keyedReplies?.size &&
     Object.values(m.source.states).every(s=>!s.defer.length) && typeof p.views[field.view]==="function",
     "Incomplete decisions, local peer, keyed reply, deferred replay or missing view");
   requireThat(from && op && ["read","write"].includes(op.mode),"Unsupported reply operation");
@@ -192,5 +193,5 @@ export function certifyTable(plan,p,{state,operation,field,hs}) {
   proof+="; Any uncovered input, overlapping cases or disagreeing exit?\n"+query(or(conflicts));
   expected.push("unsat");
   requireThat(run(proof)===expected.join("\n"),"Incomplete proof of public replies");
-  return {claim:{state,operation,field,entries},script:plan.smt+proof,expected};
+  return {claim:{state,operation,field,entries,...(m.local && {callerCommit:true})},script:plan.smt+proof,expected};
 }

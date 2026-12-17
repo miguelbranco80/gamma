@@ -14,6 +14,8 @@ import { observingInputs } from "./receipt-run.mjs";
 import { checkCommands,RequestMismatch } from "./replay-commands.mjs";
 import { certifyTable,membership,tableJobs } from "./reply-table.mjs";
 import { agrees,alternatives,launchPair,withKey } from "./reply-text-value.mjs";
+import { beforeHandoff } from "./scripted-peer.mjs";
+import { callerId,callerSnapshot } from "./reply-table-local.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
 import { matchesCondition } from "./reply-conditions.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
@@ -52,6 +54,7 @@ function endpoint(input,{event,cell,value},state,context) {
 }
 
 export async function replayTable(fresh,path,claim,target) {
+  const id=callerId(fresh,path);
   const dir=path.some(crash) && mkdtempSync(join(tmpdir(),"gamma-answers-"));
   const witness={states:[],reboots:[],...(dir && {dbPath:join(dir,"run.db")})};
   const received=[], machine=observingInputs(fresh.machine,received);
@@ -64,9 +67,9 @@ export async function replayTable(fresh,path,claim,target) {
         prior=trace.length ? run.state() : undefined;
         const from=prior?.tag ?? null;
         const delivered=await commitStep(run,step,check);
-        check(sameValue(run.state(),frame.state) && sameValue(run.store.getContext("sample"),frame.context),
+        check(sameValue(run.state(),frame.state) && sameValue(run.store.getContext(id),frame.context),
           "SQLite stored a different state or launch context");
-        checkCommands(run,issued,step);
+        checkCommands(run,issued,step,id);
         trace.push({from,atMs:input.atMs,...delivered});
       }
       check(received.length===path.length && received.every((r,i)=>sameValue(r,path[i].input)) &&
@@ -74,12 +77,13 @@ export async function replayTable(fresh,path,claim,target) {
         "Different committed inputs, states or worker replacements");
       const last=trace.at(-1), state=run.state(), shown=reading(fresh,state,claim.field);
       const {cell}=target;
-      const context=run.store.getContext("sample");
+      const context=run.store.getContext(id);
       check(last.from===claim.state && endpoint(last,target,prior,context) && state.tag===cell.state &&
         machine.terminalTags.has(state.tag)===cell.terminal && agrees(cell,last,state,shown,trace[0].init,context),
         "The committed reply or public value disagrees with the decision table");
-      return {trace,reboots:witness.reboots,state:state.tag,shown};
-    },{witness});
+      const caller=callerSnapshot(fresh,id,run,path);
+      return {trace,reboots:witness.reboots,state:state.tag,shown,...(caller && {caller})};
+    },{witness,id});
   } finally {
     if (dir) rmSync(dir,{recursive:true,force:true});
   }
@@ -165,7 +169,7 @@ async function samples(plan,p,fresh,job,claim,explored) {
   return goals.flatMap(({target})=>found.get(target));
 }
 
-export async function replyTables(compiler,file,digest,projection,out) {
+export async function replyTables(compiler,file,digest,projection,out,peer) {
   if (!projection?.viewConstants?.length) return;
   const rows=[], explored={decisions:0,stores:0};
   const report={status:"analyzed",rows,explored,bounds,
@@ -179,6 +183,10 @@ export async function replyTables(compiler,file,digest,projection,out) {
       "Changed source view metadata");
     const p=await enforcedProgram(compiler,file);
     requireThat(p.info.digest===plan.digest,"Different executable for reply analysis");
+    if (p.machine.local?.role==="task") {
+      report.scope="A successful read of the caller snapshot at the direct commit of a matching remote reply, before any further decision.";
+      report.limits="Bound SQLite replays use fresh tickets, executable guards and simulated remote services. No keyed replies, deferrals, combined host transactions, local delivery, later ticket status or reachability guarantee.";
+    }
     let fresh;
     for (const job of tableJobs(plan,p)) {
       if (rows.length>=bounds.rows) { report.truncated=true; break; }
@@ -186,7 +194,7 @@ export async function replyTables(compiler,file,digest,projection,out) {
       rows.push(row);
       try {
         const {claim,script,expected}=certifyTable(plan,p,job);
-        fresh??=await enforcedProgram(compiler,file,p);
+        fresh??=await beforeHandoff(compiler,file,await enforcedProgram(compiler,file,p),peer);
         const checks=await samples(plan,p,fresh,job,claim,explored);
         const proof={digest:hash(script),expected};
         if (out) {
