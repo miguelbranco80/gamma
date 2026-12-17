@@ -1,6 +1,7 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
 import { earlyInputLines } from "./early-inputs.mjs";
+import { callerActionLines } from "./caller-action-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -298,7 +299,7 @@ function fieldLines(source) {
     (same(read.handle,w.handle) ? " All fields matched." : "")];
 }
 
-function notable(e,r,add,remaining) {
+function notable(e,r,add,remaining,callerLines) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
   for (const line of ambiguityLines(e.currentExecutions,value)) add(line);
@@ -394,7 +395,8 @@ function notable(e,r,add,remaining) {
   }
   if (answer?.rank===2) add(reply(answer));
   for (const line of carryLines(e.displayCarry,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
-  for (const line of earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest)) add(line);
+  const early=earlyInputLines(e.earlyInputs,e.currentExecutions.program?.digest);
+  for (const line of callerLines.length && early.length ? callerLines : early) add(line);
   for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   // Keep concrete loss and recurrence evidence. A multi-line decision
   // table can use the space left over only when the whole table fits.
@@ -617,13 +619,15 @@ export function brief(r,out) {
   const e = r.evidence, pair = r.files.length===2;
   const limit = 8;
   const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
+  const callerLines = !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements ?
+    callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
   if (!pair) for (const line of influenceLines(e.readInfluence,value,true)) if (short(line)===line) add(line);
   if (pair) comparison(r,e,add,()=>limit-lines.length);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
-    if (!pair) notable(e,r,add,()=>limit-lines.length);
+    if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines);
     recovery(e,r,add);
     tables.forEach(add);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
@@ -634,6 +638,7 @@ export function brief(r,out) {
     const matches = stateInputLines(e.currentInduction,e.currentExecutions);
     if (matches.every(s=>short(s)===s)) matches.forEach(add);
   }
+  if (lines.length<limit && e.currentExecutions?.status==="sampled") callerLines.forEach(add);
   const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :
     "Read the detailed report for the reason behind this verdict.");
@@ -645,6 +650,8 @@ export function brief(r,out) {
   } else if (r.status!=="invalid" && e.current) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
     body.push(omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
+      body.some(s=>callerLines.includes(s)) ?
+      "Fresh runs. Caller and reply tables assume commits and successful reads. Writes are queued. Simulated clocks and services." :
       body.some(s=>tables.includes(s)) ?
       "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");

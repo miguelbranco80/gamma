@@ -1,0 +1,127 @@
+// Confirm the rows with ordinary generated bindings and real SQLite
+// commits. The search never decides whether a source route is possible.
+import { ContractError, sameValue as same } from "../../../runtime/src/index.ts";
+import { callerTable } from "./caller-actions.mjs";
+import { candidates } from "./compare-probe.mjs";
+import { enforcedProgram } from "./compare-rules.mjs";
+import { actions, starts } from "./decision-model.mjs";
+import { checkEarly, decideEarly, replayEarly } from "./early-input-run.mjs";
+import { inductionPlan } from "./induction.mjs";
+import { hash, requireThat, wireKey } from "./load.mjs";
+import { RequestMismatch } from "./replay-commands.mjs";
+import { fault, inputsFor, valid } from "./source-inputs.mjs";
+
+const bounds={arguments:3,payloads:4,replay:0,elapsedMs:86400000,steps:9,decisions:384,stores:24,probes:4};
+const stamp=({digest,claim,samples})=>hash(JSON.stringify([digest,claim,samples]));
+
+function* seeds(p,frame,gaps,index) {
+  if (!frame) return yield* starts([p],bounds);
+  // Include ignored events. They are deliberately absent from actions().
+  for (const event of p.machine.inputs.events) {
+    const step={event,fields:{now:frame.now}};
+    for (const input of inputsFor(p,step,frame,gaps))
+      yield {...input,event:{...input.event,eventId:"action-"+index}};
+  }
+  for (const input of actions([p],[frame],bounds,gaps)) {
+    const e=input.event;
+    if (e.timerId || (e.attemptId && !/::(Expired|UncertainCrash)$/.test(e.kind) &&
+        (!e.kind.endsWith("::TimedOut") || input.atMs>frame.now))) yield input;
+  }
+}
+
+function checkSample(claim,row,path,history) {
+  const {commits,requests}=history, last=commits.at(-1), prior=commits.at(-2);
+  const input=last.input.event, step=last.decisions[0];
+  checkEarly(prior.state.tag===row.state && input.kind===row.event && last.decisions.length===1 &&
+    !step.deferred && step.ignored===(row.kind==="ignore") && !last.emits.length,
+    "Caller action differs from the decision inventory");
+  const writes=requests.filter(c=>!c.readonly);
+  if (claim.noPriorWrites.includes(row.state)) checkEarly(writes.every(c=>step.queued.includes(c.attemptId)),
+    "A write predates the caller action");
+  if (row.kind==="ignore") {
+    checkEarly(!step.queued.length && same(path.at(-2).frame,path.at(-1).frame),
+      "An ignored caller input changed the machine");
+  } else if (row.kind==="stop") {
+    checkEarly(last.state.tag===row.to && !step.queued.length && !last.timers.length &&
+      !last.inbox.length && last.attempts.every(a=>["Cancelled","Settled"].includes(a.status)),
+      "A terminal caller action left live work");
+    for (const d of claim.displays.filter(v=>v.state===row.to)) {
+      const shown=d.to.reduce((o,k)=>o?.[wireKey(k)],last.views[d.view]);
+      checkEarly(shown===d.value,"Terminal view differs from the caller table");
+    }
+  } else if (row.kind==="queue") {
+    checkEarly(last.state.tag===row.to && step.queued.length===1 &&
+      writes.some(c=>c.attemptId===step.queued[0] && c.kind===row.operation && c.status==="Pending"),
+      "Caller did not queue the expected write");
+  }
+  return {inputs:commits.map(c=>c.input),result:last.state,views:last.views,
+    attempts:last.attempts,timers:last.timers,writes:writes.map(c=>c.kind)};
+}
+
+// One prefix per live tag and list of pending operations. Two replies
+// can pass through the same state before a caller acts. Only complete tables
+// with every active cell exercised get the compact presentation.
+async function sample(p,fresh,report,gaps) {
+  const {claim,explored,samples}=report;
+  const seen=new Set(), pending=[[]];
+  const goal=claim.rows.filter(r=>r.kind!=="handler").length;
+  for (const path of pending) {
+    if (path.length>=bounds.steps) { gaps.add("steps"); continue; }
+    const frame=path.at(-1)?.frame, state=frame?.state.tag;
+    for (const {input,execute} of candidates([p],seeds(p,frame,gaps,path.length),bounds.probes)) {
+      if (samples.length===goal) return;
+      if (explored.decisions>=bounds.decisions || explored.stores>=bounds.stores) {gaps.add("budget");return;}
+      if (!valid(p,input)) continue;
+      explored.decisions++;
+      let next;
+      try { next=execute(()=>decideEarly(p,frame,input)); }
+      catch (e) {
+        if (!(e instanceof ContractError) && !fault(e)) throw e;
+        gaps.add(e.name);
+        continue;
+      }
+      if (!next) continue;
+      const more=[...path,next], key=JSON.stringify([next.frame.state.tag,next.frame.pending.map(c=>c.kind)]);
+      if (!next.observation.done && !seen.has(key)) {seen.add(key);pending.push(more);}
+      const cell=claim.rows.findIndex(r=>r.state===state && r.event===input.event?.kind);
+      if (cell<0 || claim.rows[cell].kind==="handler" || samples.some(s=>s.cell===cell)) continue;
+      explored.stores++;
+      try {
+        const history=await replayEarly(fresh,more);
+        samples.push({cell,...checkSample(claim,claim.rows[cell],more,history)});
+      } catch (e) {
+        if (e instanceof RequestMismatch) throw e;
+        gaps.add(e.message.slice(0,120));
+      }
+    }
+  }
+}
+
+export async function callerActions(compiler,file,digest,projection) {
+  const report={status:"unverified",digest,bounds,explored:{decisions:0,stores:0},samples:[],
+    scope:"For a fresh instance of this version, if a new caller input commits in the named active state. View constants require a successful read.",
+    limits:"All handler exits, including infeasible ones. No claim of reachability or successful delivery. Reads are assumed read-only. An ignored input may still consume an ID. Samples use simulated services and clocks."};
+  const gaps=new Set();
+  try {
+    const plan=inductionPlan(compiler,file,digest);
+    if (!plan.callers.length || !plan.handlers.some(h=>h.routes.some(r=>r.sends.some(s=>s.kind==="write")))) return;
+    requireThat(same(projection?.viewConstants,plan.viewConstants),"Changed source view metadata");
+    const p=await enforcedProgram(compiler,file);
+    const claim=callerTable(plan,p);
+    if (!claim.rows.some(r=>r.kind==="stop" || r.kind==="queue")) return;
+    report.claim=claim;
+    const fresh=await enforcedProgram(compiler,file,p);
+    await sample(p,fresh,report,gaps);
+    report.status="proved";
+    report.evidence=stamp(report);
+  } catch (e) {
+    report.status=e instanceof RequestMismatch ? "disagreement" : "unverified";
+    report.error=e.message.slice(0,185);
+  }
+  return {...report,gaps:[...gaps]};
+}
+
+export function checkedActions(report,digest) {
+  if (digest && report?.digest===digest && report.status==="proved" && report.claim?.rows?.length &&
+      report.evidence===stamp(report)) return report.claim;
+}

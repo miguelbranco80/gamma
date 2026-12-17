@@ -31,7 +31,16 @@ test("the short review reads both histories and fails when SQLite drops the call
     assert.equal(s.code,0,s.text);
     assert.equal(s.result.status,"sampled");
   }
-  assert.match(a.text,/ignored Choose.*another run/);
+  assert.match(a.text,/Choose · Counting ignores it, Choosing queues Phone.text/);
+  assert.match(a.text,/Cancel stops both before writes \("Cancelled"\)[.] Texting ignores both/);
+  // A handled stay prevents that entire compact table. The brief must
+  // retain the original two SQLite runs when this stronger claim is absent.
+  const stay=app.replace("ignore Choose\n    ignore Cancel",
+    "on Choose(other) => stay Texting(teams)\n    ignore Cancel");
+  const fallback=run(stay,"fallback");
+  assert.equal(fallback.code,0,fallback.text);
+  assert.match(fallback.text,/ignored Choose.*another run/);
+  assert.doesNotMatch(fallback.text,/Texting ignores both/);
   assert.match(b.text,/saved Choose.*replayed.*queued write Phone.text/);
   const fault=join(dir,"lost.mjs");
   writeFileSync(fault,`

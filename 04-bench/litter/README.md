@@ -249,6 +249,18 @@ the input. When the desk replies, the same commit uses that choice
 and queues a text. At this point there is no phone call yet. Only
 the organiser can tell whether the app should remember the choice.
 
+## Is cancellation still possible?
+
+The [caller table](../automatic/README.md#can-the-organiser-still-cancel)
+proves both early cancellations stop before any write. Once the
+choice commits while choosing, the only write is already queued.
+The board ignores a cancellation during texting. Run
+`../../compiler/bin/gamma review cleanup.gamma --brief` here.
+
+For [one recovery owner](../automatic/handoff/README.md#can-a-restart-send-the-same-text-twice),
+that one queued write can start at most one phone call across restarts
+of the same SQLite history. A call can still save two messages.
+
 ## One volunteer
 
 The normal board shows **Choose route** for one through 120 volunteers.

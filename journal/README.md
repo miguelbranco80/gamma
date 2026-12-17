@@ -596,3 +596,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 524. [Did the playout request ever reach the console?](2026-12-17-before-airtime.md) choose startup values that allow a dated handoff. A reply can still arrive later.
 525. [Can a fresh run call the adapter twice?](2026-12-17-one-write-before-and-after-restart.md) the worker rule transfers 28 source limits to adapter calls across restarts.
 526. [Can a new attempt duplicate a live one?](2026-12-17-two-owners-one-phone.md) two recovery owners can turn a slow success into a second message.
+527. [When can cancellation still prevent a write?](2026-12-17-cancel-while-choosing.md) the full caller table separates a clean stop, one new command, a handled input and an ignored one.

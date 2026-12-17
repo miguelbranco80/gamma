@@ -90,11 +90,21 @@ export async function replayEarly(p,path,trigger) {
     for (const [i,step] of path.entries()) {
       // Hand off the same read or write at the same instant in both runs,
       // before either of the final two inputs can commit.
-      if (i===path.length-2) await handoff(run,path[i-1].frame,trigger,ledger.sent);
-      else if (i<path.length-2 && i) await handoff(run,path[i-1].frame,step.input,ledger.sent);
-      try { await commitStep(run,step); }
+      // A single ordinary path has no paired trigger.
+      if (trigger && i===path.length-2) await handoff(run,path[i-1].frame,trigger,ledger.sent);
+      else if (i && (!trigger || i<path.length-2)) await handoff(run,path[i-1].frame,step.input,ledger.sent);
+      const alarm=step.input.event?.timerId;
+      // The same pump that fires the timer starts surviving work. Do
+      // not invent a separate later claim for a timer-triggered write.
+      if (alarm) for (const c of step.frame.pending) if (!ledger.sent.has(c.attemptId)) {
+        requireThat(c.safeUntilMs==null || step.input.atMs<c.safeUntilMs,"Expiry in the timer round");
+        ledger.sent.set(c.attemptId,step.input.atMs);
+      }
+      let delivered;
+      try { delivered=await commitStep(run,step); }
       catch (e) { throw new RequestMismatch(e.message); }
-      commits.push(checkpoint(p,run,step,witness,ledger));
+      const actual=alarm ? {...step,input:{...step.input,...delivered}} : step;
+      commits.push(checkpoint(p,run,actual,witness,ledger));
     }
     return {commits,calls:run.calls.slice(),requests:outbox(run)};
   },{witness});

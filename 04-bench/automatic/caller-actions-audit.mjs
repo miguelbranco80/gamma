@@ -1,0 +1,71 @@
+// An independent check of each inductive set using the compiler's complete
+// decision inventory. This does not rely on the closure implementation.
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {resolve} from "node:path";
+import {callerActions,checkedActions} from "../../compiler/bin/model/caller-action-run.mjs";
+import {callerActionLines} from "../../compiler/bin/model/caller-action-text.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
+const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
+assert(process.argv.length>2,"Pass one or more Gamma sources");
+const totals={files:0,outside:0,unverified:0,proved:0,cells:0,stop:0,queue:0,ignore:0,handler:0,
+  cleanStops:0,once:0,edges:0,samples:0,complete:0,compact:0};
+for (const file of process.argv.slice(2)) {
+  totals.files++;
+  const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20})), plan=inductionPlan(gamma,file);
+  const report=await callerActions(gamma,file,plan.digest,plan);
+  if (!report) {totals.outside++;continue;}
+  if (report.status==="unverified") {
+    totals.unverified++;
+    console.log(file,report.status,report.error);
+    continue;
+  }
+  assert.equal(report.status,"proved",file+" "+report.error);
+  const c=checkedActions(JSON.parse(JSON.stringify(report)),plan.digest);
+  assert.ok(c);
+  totals.proved++;
+  const before=new Set(c.noPriorWrites),after=new Set(c.noFutureWrites);
+  for (const [from,,,,,exits] of raw.coverage) {
+    for (const [to,,,commands] of exits) {
+      const write=commands.some(([,kind])=>kind==="write");
+      if (before.has(to)) assert.ok((from===null || before.has(from)) && !write);
+      if (after.has(from)) assert.ok(after.has(to) && !write);
+      totals.edges++;
+    }
+  }
+  const terminal=raw.states.filter(s=>s.terminal).map(s=>s.tag).sort();
+  assert.deepEqual(c.finals.slice().sort(),terminal);
+  assert.deepEqual(c.callers,raw.callers);
+  const n=(raw.states.length-terminal.length)*raw.callers.length;
+  assert.equal(n,c.rows.length);
+  totals.cells+=n;
+  for (const {tag} of raw.states.filter(s=>!s.terminal)) for (const event of raw.callers) {
+    const r=c.rows.find(x=>x.state===tag && x.event===event);
+    assert.ok(r);
+    totals[r.kind]++;
+    const parts=raw.coverage.filter(([s,e])=>s===tag && e===event);
+    assert.equal(parts.length,Number(r.kind!=="ignore"));
+    if (r.kind==="ignore") continue;
+    const [[,,line,,,exits]]=parts;
+    assert.equal(r.line,line);
+    if (r.kind==="handler") continue;
+    if (r.kind==="stop") {
+      assert.ok(terminal.includes(r.to));
+      if (before.has(tag)) totals.cleanStops++;
+    } else if (before.has(tag) && after.has(r.to)) totals.once++;
+    for (const [to,entered,,requests,local] of exits) {
+      assert.ok(entered && to===r.to && !local.length);
+      assert.deepEqual(requests.map(([k,m,,guarded])=>[k,m,guarded]),
+        r.kind==="stop" ? [] : [[r.operation,"write",false]]);
+    }
+  }
+  assert.equal(report.samples.length,new Set(report.samples.map(s=>s.cell)).size);
+  const confirmed=report.samples.length;
+  totals.samples+=confirmed;
+  totals.complete+=Number(confirmed===n);
+  const compact=callerActionLines(report,plan.digest,true);
+  totals.compact+=Number(!!compact.length);
+  if (compact.length) assert.equal(confirmed,n);
+  console.log(file,confirmed+"/"+n,c.rows.map(r=>r.kind[0]).join(""),compact[0]??"");
+}
+console.log(JSON.stringify(totals));

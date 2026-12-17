@@ -136,6 +136,24 @@ Run `node --test 04-bench/automatic/early-inputs.test.mjs 04-bench/automatic/ear
 
 The [search](../../compiler/bin/model/early-inputs.mjs) looks for adjacent decisions on a fresh execution. A caller event ignored or deferred in one state has a handler in the next. Both orderings must be legal. The [paired runs](../../compiler/bin/model/early-input-run.mjs) keep the same prefix and handoff, check the order of decisions and compare the SQLite inbox, timers, emitted values, requests and public reads. The outcome can be a pending write with no adapter call yet. Look for `evidence.earlyInputs`. A missing example leaves the question open. A disagreement with the generated decisions fails the review. This search samples ordinary callers and replies. Enabling the input by a timer or worker replacement remains outside it.
 
+### Can the organiser still cancel?
+
+In [the cleanup program](../litter/cleanup.gamma), cancel while the desk is counting volunteers or while the organiser is choosing a route. If the input commits, it stops the plan. No write can have been queued for that instance. Choose the route first and it queues exactly one text. Further choices and cancellations are ignored.
+
+Run from the repository root after building the compiler. The last command checks each set of states against a second inventory of handler exits.
+
+```sh
+compiler/bin/gamma review 04-bench/litter/cleanup.gamma --brief
+node --test 04-bench/automatic/caller-actions.test.mjs 04-bench/automatic/early-input-review.test.mjs
+node 04-bench/automatic/caller-actions-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+The [proof](../../compiler/bin/model/caller-actions.mjs) includes every branch, including any that cannot run. Start with states entered by a write and mark everything reachable from them. The remaining states have no previous writes. Reverse the walk to find states with no possible future writes. This works across any number of timer firings, replies or retries. A handler which sometimes queues a command needs a closer look. Reaching a terminal alone cannot rule out an earlier write.
+
+The [audit](caller-actions-audit.mjs) found 16 tables in 46 programs. Among 93 active combinations of states and inputs, 19 stop before any write, 59 ignore the input, four queue a write and 11 have other handlers. [SQLite](../../compiler/bin/model/caller-action-run.mjs) confirmed 64 examples. The short form requires a complete set of examples and a classification for every active combination. The full form distinguishes a handled stay from an ignored input. Either can consume the input ID.
+
+This applies to fresh instances, new committed inputs and successful reads. See `evidence.callerActions` for individual histories. The table excludes deferrals, local peers, keyed replies and emissions. A [control](caller-actions.test.mjs) saves a message in a declared read. Even a proof of zero queued writes cannot rule that out.
+
 ### What can happen on the second wait?
 
 [North Yard](../grain/README.md#two-lab-requests) waits in the same state for both lab tests. A timeout can queue one more test on the first visit. A timeout on the second goes to Hold. A missing result goes to Hold either time. Withdrawal can cancel either request.

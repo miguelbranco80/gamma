@@ -1,6 +1,7 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
 import { earlyInputs } from "./model/early-inputs.mjs";
+import { callerActions } from "./model/caller-action-run.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -175,6 +176,8 @@ async function inspect(name, file, observeWrite) {
     if (report.files.length===1) {
       const early = await earlyInputs(compiler,file,facts.digest);
       if (early) report.evidence.earlyInputs = early;
+      const actions = await callerActions(compiler,file,facts.digest,result.projection);
+      if (actions) report.evidence.callerActions = actions;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
@@ -411,6 +414,10 @@ async function review(files, recover, peer) {
   }
   if (e.replyTables?.status==="disagreement") {
     report.error = e.replyTables.error;
+    return "failed";
+  }
+  if (e.callerActions?.status==="disagreement") {
+    report.error = e.callerActions.error;
     return "failed";
   }
   if (e.earlyInputs?.status==="disagreement") {
