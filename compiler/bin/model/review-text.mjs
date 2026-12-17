@@ -30,6 +30,7 @@ import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { launchLines } from "./launch-fields.mjs";
 import { startRuleLines } from "./start-rule-text.mjs";
+import { writerCompletionLines } from "./writer-completion.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
 import { viewProofLines } from "./view-proof-text.mjs";
@@ -900,6 +901,7 @@ export function printReview(r, out) {
       console.log("  Launch validation left open · "+row.name+". "+row.reason);
     for (const line of openingLines(e.eventOpening,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of startRuleLines(e)) console.log("  "+line);
+    for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) console.log("  "+line);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of optionLines(e.displayOptions,e.currentInduction?.digest)) console.log("  "+line);
     const openOptions=e.displayOptions?.rows.filter(row=>row.status==="open");

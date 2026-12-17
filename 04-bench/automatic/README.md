@@ -227,6 +227,22 @@ On the same 51 programs, four branching and all 47 direct starts now have checke
 
 The rule covers every valid start that commits. An exact copy of the optional second item is a statement about the assignment. The examples use scripted replies and short queues. The graph abstracts fields and omits executable guards. Eventual completion still depends on future decisions and the outside world.
 
+### Did the Writer answer the last caller?
+
+SQLite requires two things to happen in the same decision. A Writer must finish when it answers the last item and continue while a caller is still waiting. That rule follows from the local queue protocol.
+
+In the payment [Writer](../exp4-payments/writer.gamma), change the initial state assignment to `tail: None` and leave the outgoing write alone. The write still contains both items. The store accepts the batch. On the first matching confirmation the Writer tries to finish. The second caller is still waiting, so SQLite rolls back the whole reply, including the first caller’s answer. Both remain suspended. The test ledger has two durable entries. The same mistake in the [Indexer](../exp5-publish/indexer.gamma) leaves one repository change in place.
+
+```sh
+compiler/bin/gamma review 04-bench/exp4-payments/writer.gamma
+compiler/bin/gamma review 04-bench/exp5-publish/indexer.gamma
+node --test 04-bench/automatic/writer-completion.test.mjs
+```
+
+For a single file with an [assigned start](#who-supplied-the-second-item), [review](../../compiler/bin/model/writer-completion.mjs) tries one caller and two in both orders. It uses ordinary replies at the starting clock, a single pending request at each step, up to ten rounds, 48 positions and eight replies per position. The verifier accepts evidence returned by a request that contains the assigned subject. The [replay](../../compiler/bin/model/writer-completion-run.mjs) checks the claim, nested answer and every stored row after rejection and again on reopening. Separate tests use a stateful ledger and repository.
+
+`evidence.writerCompletion` says `blocked` for a confirmed protocol veto and the review exits 1. The request was already dispatched. `sampled` means all three example batches finished. `open` leaves the question unresolved. A mismatch between the replay and observation is a separate checker failure. These runs cannot prove that every caller eventually gets a reply.
+
 ### Who can sign or withdraw?
 
 Run `compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief`. In [the original desk](../aircheck/desk.gamma), the second signer must differ from both the producer and the saved signer. If the test fails, `stay` leaves the first name alone. Another version prints `stay and set saved = input.dj`. The next attempt now compares against the latest name, even though the screen still asks for another DJ.

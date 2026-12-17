@@ -29,6 +29,7 @@ import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { launchFields } from "./model/launch-fields.mjs";
 import { startRules } from "./model/start-replay.mjs";
+import { writerCompletion } from "./model/writer-completion.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { readInfluence } from "./model/read-influence.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
@@ -249,6 +250,9 @@ async function inspect(name, file, observeWrite, peer) {
       const launch = await launchFields(compiler,file,facts);
       if (launch) report.evidence.launchFields = launch;
       if (start) report.evidence.startRules = start;
+      if (start?.claim?.assignment) {
+        report.evidence.writerCompletion = await writerCompletion(compiler,file,facts.digest,report.evidence,peer);
+      }
       const records = await requestRecords(compiler,file,facts);
       if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
@@ -467,7 +471,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
-    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges]) {
+    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";
@@ -476,6 +480,11 @@ async function review(files, recover, peer) {
   if (e.eventRules?.writer && [e.replyTaskReads?.writer,e.replyCoverage?.writer,e.recovery?.local?.writer?.compiled]
       .some(writer=>writer && writer!==e.eventRules.writer)) {
     report.error = "The terminal event and the task review used different Writer builds.";
+    return "failed";
+  }
+  if (e.startRules?.claim?.assignment && e.recovery?.local?.task &&
+      e.startRules.claim.assignment.caller!==e.recovery.local.task.compiled) {
+    report.error = "Recovery and the Writer review used different caller builds.";
     return "failed";
   }
   if (e.replyCoverage?.writer && e.recovery?.local?.writer &&
@@ -582,7 +591,8 @@ async function review(files, recover, peer) {
     (e.currentContract?.status === "counterexample" && e.currentContract.claims.some(c => c.status === "violated"));
   if (e.recovery?.status === "failed" || e.batchRecovery?.status === "failed" ||
       e.recoveryEquations?.status === "disagreement" || e.recoveryRequestLimits?.status === "disagreement" ||
-      failure || claimed || e.writeBatches?.attempts?.execution?.status==="replayed" ||
+      failure || claimed || e.writerCompletion?.status==="blocked" ||
+      e.writeBatches?.attempts?.execution?.status==="replayed" ||
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || (r?.status === "failed" && !allRefused(r)))) return "failed";

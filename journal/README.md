@@ -689,3 +689,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 617. [Which submission supplied the witness?](2026-12-17-a-badge-is-not-a-vote.md) two of fourteen faults with short reviews, thirteen with full reviews and fourteen behavior changes against an earlier version.
 618. [Can Gamma say which badge was sent?](2026-12-17-recover-the-second-count.md) derive a constructed optional record and a checked conditional text choice, including both real filing paths.
 619. [Can a shorter condition change the answer?](2026-12-17-read-the-third-count-in-order.md) 147 printed guards parsed independently, with missing payloads, unsafe arithmetic and five altered labels.
+620. [Why did both callers lose their answer?](2026-12-17-when-the-second-caller-blocks-the-first.md) a single-file review now fails on an observed mismatch between Writer completion and the assigned queue.
