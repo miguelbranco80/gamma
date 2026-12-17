@@ -574,6 +574,8 @@ const checks = {
       "04-bench/automatic/initial.test.mjs");
     gate("Lean repetition of the recorded service decisions", process.execPath, "--test",
       "04-bench/automatic/iteration-lean.test.mjs");
+    gate("Lean queue limits from relative timers and a shared deadline", process.execPath, "--test",
+      "04-bench/automatic/bounds/elapsed.test.mjs");
     gate("Lean request bounds from bare programs", process.execPath,
       "04-bench/automatic/bounds/corpus.mjs", path.join(out, "automatic-bounds"));
     gate("Necessary missing replies on recurrent paths", process.execPath,

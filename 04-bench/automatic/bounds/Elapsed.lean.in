@@ -1,0 +1,86 @@
+-- Milliseconds since the first issue, on the entry clock of a state.
+-- A movement can take any nonnegative time over its guaranteed minimum.
+-- Stays that never issue need no step. The entry clock survives a stay.
+set_option maxRecDepth 8192
+set_option maxHeartbeats 3000000
+
+structure Edge where
+  src : Nat
+  dst : Nat
+  delay : Nat
+  sends : Bool
+
+structure Plan where
+  edges : List Edge
+  live : Nat → Bool
+  credit : Nat → Nat
+  spacing : Nat
+  cutoff : Nat
+  inclusive : Bool
+
+def latest (p : Plan) : Nat := if p.inclusive then p.cutoff else p.cutoff - 1
+
+-- Start at any issue destination. A possible send may also be skipped.
+-- Only a later send needs to fit the original dispatch window.
+inductive Run (p : Plan) : Nat → Nat → Nat → Prop where
+  | first {e : Edge} (mem : e ∈ p.edges) (issues : e.sends = true) : Run p e.dst 0 0
+  | move {e : Edge} {age next n : Nat} (prev : Run p e.src age n)
+      (mem : e ∈ p.edges) (time : age + e.delay ≤ next) : Run p e.dst next n
+  | again {e : Edge} {age next n : Nat} (prev : Run p e.src age n)
+      (mem : e ∈ p.edges) (time : age + e.delay ≤ next)
+      (issues : e.sends = true) (allowed : next ≤ latest p) : Run p e.dst next (n + 1)
+
+def valid (p : Plan) (e : Edge) : Bool :=
+  decide ((e.sends = true → p.live e.dst = true ∧ p.credit e.dst = 0) ∧
+    (p.live e.src = true → p.live e.dst = true ∧ p.credit e.dst ≤ p.credit e.src + e.delay ∧
+      (e.sends = true → p.spacing ≤ p.credit e.src + e.delay)))
+
+private theorem each {e : Edge} {es : List Edge} {test : Edge → Bool}
+    (h : es.all test = true) (mem : e ∈ es) : test e = true := by
+  induction mem with
+  | head tail =>
+    change (test e && tail.all test) = true at h
+    cases p : test e with
+    | false => rw [p] at h; contradiction
+    | true => rfl
+  | tail a _ ih =>
+    apply ih
+    unfold List.all at h
+    cases p : test a <;> rw [p] at h
+    · contradiction
+    · exact h
+
+-- After n retries the elapsed time pays for all n minimum intervals,
+-- plus any delay already earned on the way to a further retry.
+private theorem counted {p : Plan} {s age n cap : Nat}
+    (all : p.edges.all (valid p) = true) (positive : 0 < cap)
+    (endOfWindow : latest p < cap * p.spacing) (path : Run p s age n) :
+    p.live s = true ∧ n * p.spacing + p.credit s ≤ age ∧ n + 1 ≤ cap := by
+  induction path with
+  | @first e mem issues =>
+    have h := each (test := valid p) all mem
+    unfold valid at h
+    obtain ⟨live, zero⟩ := (of_decide_eq_true h).1 issues
+    exact ⟨live, by rw [zero, Nat.zero_mul]; exact Nat.le_refl _, positive⟩
+  | @move e age next n _ mem time ih =>
+    have h := each (test := valid p) all mem
+    unfold valid at h
+    obtain ⟨live, le, _⟩ := (of_decide_eq_true h).2 ih.1
+    refine ⟨live, Nat.le_trans (Nat.add_le_add_left le _) ?_, ih.2.2⟩
+    rw [← Nat.add_assoc]
+    exact Nat.le_trans (Nat.add_le_add_right ih.2.1 e.delay) time
+  | @again e age next n _ mem time issues allowed ih =>
+    have h := each (test := valid p) all mem
+    unfold valid at h
+    obtain ⟨live, zero⟩ := (of_decide_eq_true h).1 issues
+    have enough := ((of_decide_eq_true h).2 ih.1).2.2 issues
+    have paid : (n + 1) * p.spacing ≤ next := by
+      rw [Nat.succ_mul]
+      apply Nat.le_trans (Nat.add_le_add_left enough _)
+      rw [← Nat.add_assoc]
+      exact Nat.le_trans (Nat.add_le_add_right ih.2.1 e.delay) time
+    refine ⟨live, by rw [zero, Nat.add_zero]; exact paid, ?_⟩
+    have lt := Nat.lt_of_le_of_lt (Nat.le_trans paid allowed) endOfWindow
+    exact Nat.lt_of_not_ge fun ge => Nat.not_le_of_lt lt (Nat.mul_le_mul_right p.spacing ge)
+
+/- INSTANCES -/

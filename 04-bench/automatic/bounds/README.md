@@ -34,6 +34,26 @@ The independent [source repetition check](../README.md#can-the-handler-keep-runn
 
 The driver also checks [sample executions](../README.md#can-the-model-follow-the-real-program) before running Lean. See `model-*/executions.json`. The separate `check.mjs` command still needs only the archive. Reading a certificate by itself does not run the source.
 
+## What if the deadline is the only limit?
+
+[elapsed.mjs](elapsed.mjs) takes a [review](../README.md#does-the-deadline-limit-retries-if-the-counter-breaks) and the **program itself**. It needs Z3 and Lean in addition to the built compiler. No application theorem is required.
+
+```sh
+out=$(mktemp -d)
+app=04-bench/exp2-payout/payout.gamma
+compiler/bin/gamma review "$app" --out "$out/review"
+node 04-bench/automatic/bounds/elapsed.mjs "$app" "$out/review/report.json" "$out/proof"
+node --test 04-bench/automatic/bounds/elapsed.test.mjs
+```
+
+The ordinary payout has a tighter counter limit of five. The independent clock argument still permits **103,680** queued payments. The [broken counter experiment](../README.md#can-the-six-day-bound-actually-be-reached) reaches that many. In both builds, the first issue opens six days, every later issue must precede expiry and every path back to the issue site costs at least five seconds.
+
+The report suggests the numbers, saved date fields and time already spent at each state entry. The reader recompiles, checks every proposed timer against the entry instructions and excludes caller or deferred firings. It constructs a **new** Z3 query for each method in `dates-0.smt2` and so on. Every possible first issue must set the original cutoff. Every subsequent route must preserve the proposed saved copies. Every later issue must satisfy the claimed strict or inclusive comparison with that original date, even after a change of lane. This check can decline a claim. It never loads saved solver commands or answers.
+
+Read `graph-0.json` alongside [the theorem](Elapsed.lean.in). Its paths start at any first issue, include all entry alternatives and allow any additional delay. A stay without an issue leaves the entry clock alone. After `n` retries, the elapsed time covers `n` minimum intervals plus the time already earned toward the next retry. Lean checks the proposed credits at every edge and the resulting limit for paths of any finite length. Each generated `queued` theorem counts the first issue too. Check `Elapsed.lean`, `lean.log` and `report.json` for the statements, axiom audits and input hashes.
+
+The result relies on the compiler's route and scalar projection, the reader, Z3, nondecreasing integer millisecond clocks across restarts and faithful durable timers. It applies to a fresh instance in one build. Writes count at queue time, even if later cancelled or expired. A maximum the business wants, delivery and recipient effects require separate evidence.
+
 ## What gets checked
 
 1. [The importer](../../../compiler/bin/model/control-archive.mjs) checks a successful TLC run with at least one initial state, an empty final queue and matching state and edge totals. It reads raw labelled edges so parallel actions survive. It orders snapshots by signed 64-bit fingerprint, checks reachability and follows each action's TLA+ state and outbox updates. It counts every occurrence in the list of fresh additions at initialization, assignment and set union. The kernel also checks this multiplicity, so duplicating a request in an action while keeping its old bound fails. A reply can remove an operation and immediately add it back.

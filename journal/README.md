@@ -554,3 +554,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 482. [Can the example reach 103,680 payments?](2026-12-17-six-days-of-immediate-losses.md) run the entire decision sequence, reopen SQLite on smaller windows and cross-check the distance calculation.
 483. [What if a newer reply keeps winning?](2026-12-17-oldest-live-request.md) generate the attempt model during review, check every marked step and compare low-level and managed scheduling.
 484. [Can the running machine stop with both loans still open?](2026-12-17-same-stop-different-order.md) replay the reported slots and deadlines in SQLite, accounting for a restart that settles several abandoned claims.
+485. [Who has to write the retry theorem?](2026-12-17-what-lean-counts.md) check a proposed clock bound again from ordinary code, including the broken counter.

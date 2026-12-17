@@ -1,7 +1,7 @@
 // Independent consumer of one archived "gamma verify --automatic" run.
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { audit } from "./audit.mjs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { graph, limits, readArchive, sha } from "./archive.mjs";
 import { certificates } from "./certificates.mjs";
@@ -9,28 +9,6 @@ import { render } from "./render.mjs";
 
 const json = data => JSON.stringify(data, null, 2) + "\n";
 const pin = "c1a2501a68ebb067dcbc442f606b2be92f3897453f1fcfdf397a21217fa28a7f";
-const local = resolve(import.meta.dirname, "../../../tools/lean-4.22.0/bin/lean");
-const binary = process.env.LEAN ?? (existsSync(local) ? local : "lean");
-const lean = binary.includes("/") ? resolve(binary) : binary;
-
-function prove(out, code, names) {
-  const version = spawnSync(lean, ["--short-version"], { encoding: "utf8", timeout: 10000 });
-  assert.ifError(version.error);
-  assert.equal(version.status, 0);
-  assert.equal(version.stdout.trim(), "4.22.0", "expected Lean 4.22.0");
-  assert.doesNotMatch(code, /\b(?:axiom|unsafe|sorry|native_decide|admit|assume)\b/);
-  writeFileSync(join(out, "Bounds.lean"), code);
-  const call = spawnSync(lean, ["-DwarningAsError=true", "-j1", "Bounds.lean"],
-    { cwd: out, encoding: "utf8", timeout: 60000, maxBuffer: 1024 * 1024 });
-  const log = call.stdout + call.stderr;
-  writeFileSync(join(out, "lean.log"), log);
-  assert.ifError(call.error);
-  assert.equal(call.status, 0, "Lean rejected the certificate. See lean.log");
-  assert.deepEqual(log.trim().split(/\r?\n/), names.map(n => "'" + n + "' does not depend on any axioms"),
-    "unexpected axiom audit");
-  return { lean: "4.22.0", source: sha(code), template: pin, axioms: [] };
-}
-
 function check() {
   assert.equal(process.argv.length, 4, "usage: node check.mjs ARCHIVE NEW_DIRECTORY");
   const out = resolve(process.argv[3]);
@@ -42,10 +20,10 @@ function check() {
   const { code, requests, graph: data } = render(template, g, checked);
   const translated = json({ ...data, certificates: checked });
   writeFileSync(join(out, "graph.json"), translated);
-  const audit = requests.length ? prove(out, code, requests.flatMap(r => r.proved)) : {};
+  const result = requests.length ? audit(out, "Bounds.lean", code, requests.flatMap(r => r.proved), pin) : {};
   const report = {
     schema: 1, status: requests.length ? "proved" : "no-requests", file: input.report.file,
-    states: g.vertices.length, edges: g.edges.length, requests, ...audit,
+    states: g.vertices.length, edges: g.edges.length, requests, ...result,
     inputs: input.hashes, graph: sha(translated), limits, openGuards: input.report.inputCoverage.openGuards,
   };
   writeFileSync(join(out, "report.json"), json(report));

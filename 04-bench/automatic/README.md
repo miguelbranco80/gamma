@@ -135,6 +135,8 @@ Find the shortest delay on **any** path from a write to the next. Each issue mus
 
 Inspect `evidence.currentCutoffs.elapsed`. Run `node --test 04-bench/automatic/elapsed-counts.test.mjs`. A file-backed shelf reservation reached three queues at 0, 5 and 10 ms. Allowing the exact cutoff gave a fourth at 15 ms which expired before the adapter ran. Rolling the clock back or shortening the stored delay also broke the strict limit. This bounds queued commands, including cancelled ones. It gives no bound on recipient actions.
 
+[Recheck this limit with Lean](bounds/README.md#what-if-the-deadline-is-the-only-limit). The reader recompiles, rebuilds a separate date argument with Z3 and checks every entry edge. The author supplies no theorem. The timing and compiler assumptions still matter.
+
 #### Can the six-day bound actually be reached?
 
 Run `node --test 04-bench/automatic/retry-clock.test.mjs`. With the counter reset, let each payment immediately report `UncertainCrash`, answer its lookup with `NotFound` at the same instant and fire the retry timer exactly on time. The ordinary generated machine queued 103,680 payments in 311,044 decisions. The last was five seconds before the cutoff. On the cutoff the machine entered `NeedsReconciliation` without another send. These are simulated inputs to executable decisions.
