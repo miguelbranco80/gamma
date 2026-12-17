@@ -6,8 +6,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { ArithmeticError, SqliteGammaStore } from "@gamma/runtime";
+import { compile } from "../../compiler/bin/model/load.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
 import { subjects } from "../auto-holdout/subjects.mjs";
+import { variants } from "../auto-holdout/fresh/conference/variants.mjs";
 
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 function inspect(t,id,flags=[]) {
@@ -144,4 +147,57 @@ test("a long predicate cannot hide the value that was actually rejected",()=>{
   const text=brief({status:"failed",files:["app.gamma"],evidence:{currentExpressions:{firstFailure:failure}}});
   assert.match(text,/Units · received 0/);
   assert.match(text,/Input at 1s · .*1601.*width/);
+});
+
+test("the conference overflow reproduces from the short report alone",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"gamma-brief-replay-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file=join(dir,"app.gamma");
+  writeFileSync(file,variants.find(v=>v.id==="overwrite-mark").source);
+  const {status,stdout}=spawnSync(gamma,["review",file,"--brief"],{encoding:"utf8",timeout:95000});
+  assert.equal(status,1,stdout);
+  assert.match(stdout,/outside the safe integer range/);
+  const inputs=[...stdout.matchAll(/Replay (\d)\/4 · (\d+)ms (start|Review) (.+)$/gm)]
+    .map(([,n,time,kind,data])=>({n:Number(n),time:Number(time),kind,data:JSON.parse(data)}));
+  assert.deepEqual(inputs.map(x=>x.n),[1,2,3,4]);
+  assert.deepEqual(inputs.map(x=>x.kind),["start","Review","Review","Review"]);
+  const [start,first,replacement,final]=inputs;
+  assert.ok(!Number.isSafeInteger(replacement.data.score+final.data.score));
+  const {bindings:{submissionMachine:m}}=await compile(gamma,file);
+  let now=start.time;
+  const db=new SqliteGammaStore({dbPath:":memory:",bootId:"test",nowMs:()=>now});
+  t.after(()=>db.close());
+  // Zero is also outside the accepted scale but cannot overflow the sum.
+  for (const [id,score] of [["printed",replacement.data.score],["control",0]]) {
+    now=start.time;
+    db.createInstance(m,id,start.data);
+    const submit=({time,kind,data})=>{
+      now=time;
+      return db.dispatchEvent(m,id,{kind,payload:data});
+    };
+    submit(first);
+    submit({...replacement,data:{...replacement.data,score}});
+    const saved=db.getState(id);
+    assert.equal(saved.state.value.score,score);
+    if (id==="printed") {
+      assert.throws(()=>submit(final),ArithmeticError);
+      assert.deepEqual(db.getState(id),saved);
+    } else assert.ok(submit(final).accepted);
+  }
+});
+
+test("omit a long replay as a whole and keep unconfirmed traces out",()=>{
+  const event={atMs:0,event:{kind:"Lock",payload:1}};
+  const f={replayed:true,name:"ArithmeticError",from:"Waiting",event:"Lock",step:2,
+    message:"division by zero",target:{line:4,label:"let x"},
+    trace:[{atMs:0,init:{id:"a".repeat(200)}},event,event]};
+  const show=()=>brief({files:["app.gamma"],status:"failed",evidence:{currentExpressions:{firstFailure:f}}});
+  assert.match(show(),/Last input at 0ms · 1 · earlier steps omitted/);
+  assert.doesNotMatch(show(),/aaaa|Replay/);
+  f.trace[0].init.id="two  spaces";
+  assert.doesNotMatch(show(),/two spaces/);
+  f.trace[0].init.id="short";
+  assert.match(show(),/Lock 1 → 0ms Lock 1/);
+  f.replayed=false;
+  assert.doesNotMatch(show(),/short|Replay/);
 });

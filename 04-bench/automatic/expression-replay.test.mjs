@@ -9,6 +9,7 @@ import { ArithmeticError, SqliteGammaStore } from "../../runtime/src/index.ts";
 import { compile } from "../../compiler/bin/model/load.mjs";
 import { inductionPlan, sourceFacts } from "../../compiler/bin/model/induction.mjs";
 import { expressionReplay } from "../../compiler/bin/model/expression-replay.mjs";
+import { brief } from "../../compiler/bin/model/brief.mjs";
 import { proposals, prefixLimits } from "../../compiler/bin/model/source-prefix.mjs";
 import { model } from "../../compiler/bin/model/solver-values.mjs";
 import { invoke, stripped } from "./bare.mjs";
@@ -72,6 +73,7 @@ test("derive two coordinated caller values missed by ordinary sampling, reproduc
   const [{ init }, a, b] = trace;
   assert.ok(init.x > 12000 && init.x < 12346);
   assert.deepEqual([a.event,b.event], [{ kind:"SetWeight",payload:35434 },{ kind:"Lock",payload:34567 }]);
+  assert.match(brief(JSON.parse(r.stdout)), /Replay · .*start .*SetWeight 35434 → .*Lock 34567/);
   assert.equal(proof.digest, e.currentExpressions.program.digest);
   const text = review().stdout;
   assert.match(text, /^FAILED.*\n.*division by zero during Second on Lock/);

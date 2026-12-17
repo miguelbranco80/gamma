@@ -353,7 +353,37 @@ function facts(e,r,add) {
   }
 }
 
-function issues(r,e,add) {
+// A small last input can overflow together with a much earlier value.
+// Keep the actual order, including repeated events. No individual field
+// or source location is identified as the cause by this replay.
+function arithmeticReplay(f,room) {
+  const { trace } = f;
+  if (f.name!=="ArithmeticError" || !f.replayed || !trace?.[0]?.init ||
+      trace.length<2 || f.step!==trace.length-1) return;
+  if (room<1) return [];
+  if (trace.length===2 && !trace[0].atMs && !Object.keys(trace[0].init).length) return;
+  if (trace.length<=4) {
+    const steps = trace.map(({init,event,atMs})=>{
+      const input = init ?? event.payload;
+      const action = init ? "start" : event.timerId ? "timer "+event.kind :
+        event.attemptId ? "reply #"+event.attemptId+" "+event.kind : event.kind;
+      return when(atMs)+" "+action+(input===undefined ? "" : " "+JSON.stringify(input));
+    });
+    const one = "Replay · "+steps.join(" → ");
+    if (short(one)===one) return [one];
+    const rows = steps.map((s,i)=>"Replay "+(i+1)+"/"+steps.length+" · "+s);
+    // Never silently cut off the failing step or change a quoted input.
+    if (rows.length<=room && rows.every(s=>short(s)===s)) return rows;
+  }
+  const { atMs, event } = last(trace);
+  if (event.payload!==undefined) {
+    const end = "Last input at "+when(atMs)+" · "+JSON.stringify(event.payload)+" · earlier steps omitted.";
+    if (short(end)===end) return [end];
+  }
+  return ["See the full review for the "+trace.length+" replay steps."];
+}
+
+function issues(r,e,add,remaining) {
   if (r.error || r.blocked) add(r.error ?? r.blocked);
   for (const line of guardLines(e.guardDomain,true)) add(line);
   if (e.guardDomain?.blockedStart && e.proof?.status==="proved" && e.proof.enforcement==="included")
@@ -387,7 +417,9 @@ function issues(r,e,add) {
       const data = input?.init ?? input?.event?.payload;
       const error = checked.message.replace(/ \(where .*\): received /," · received ");
       add(prefix+"SQLite with guards · "+at+" · "+error);
-      if (data!==undefined) add("Input at "+when(input.atMs)+" · "+JSON.stringify(data));
+      const replay = !prefix && arithmeticReplay(checked,remaining()-1);
+      if (replay) replay.forEach(add);
+      else if (data!==undefined) add("Input at "+when(input.atMs)+" · "+JSON.stringify(data));
       // Finding an input for one expression can expose an earlier error
       // in the same step. The line is only the origin of the search.
       add("Search started at line "+checked.target.line+" · "+checked.target.label+".");
@@ -431,8 +463,9 @@ function issues(r,e,add) {
 
 export function brief(r,out) {
   const e = r.evidence, pair = r.files.length===2;
+  const limit = 8;
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
-  issues(r,e,add);
+  issues(r,e,add,()=>limit-lines.length);
   if (pair) comparison(r,e,add);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     if (!pair) notable(e,r,add);
@@ -442,7 +475,6 @@ export function brief(r,out) {
   const heading = r.status.toUpperCase()+"  "+short(r.files.join(" → "),96);
   if (!lines.length) add(r.status==="analyzed" ? "Read the full inspection for coverage and open checks." :
     "Read the detailed report for the reason behind this verdict.");
-  const limit = 8;
   const body = lines.slice(0,limit);
   if (r.status==="preserved") {
     const scope = e.currentExecutions?.program?.ignoredEnforcements
