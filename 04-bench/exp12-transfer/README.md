@@ -1,0 +1,110 @@
+# Can the van take two bikes?
+
+A crew wants four bikes. Nine are available above the dock's minimum
+stock and the van has two empty racks. The [crew](owner.txt) wants an
+offer for two. One [edit](edits.mjs) offers four. Another says that
+nothing fits. The first is a mistake. The second is a deliberate
+all-or-nothing rule. Both change the job.
+
+An independent agent wrote this local exercise from the language and
+runtime documentation. The [program](original.gamma) starts an inspection,
+queues early scans, limits the handoff to 90 seconds and looks up a
+possibly committed hold after a lost answer. It contains no verification
+clauses. The [fleet](fleet.mjs) reserves bikes and racks in one transaction
+in its own SQLite database. The [driver](drive.mjs) can stop before or
+after that transaction and reopen the worker. Interruptions and clocks
+are scripted. No fleet service or physical equipment is involved.
+
+## Run it
+
+Use Node 24, npm, Rust and [Z3](../../scripts/README.md#tools) from
+the repository root. Set `TLC_JAR` for the full review.
+
+```sh
+npm ci
+npm run build:compiler
+d=04-bench/exp12-transfer
+node "$d/trial.mjs" test
+node "$d/trial.mjs" key
+node --test "$d/refine.test.mjs"
+node "$d/reading.mjs" score "$d/readers-7e6d9f4.json"
+scratch=$(mktemp -d)
+node "$d/trial.mjs" export "$scratch/crew"
+compiler/bin/gamma review "$d/original.gamma" --decisions
+# The next command should exit 1 and show a different offer.
+compiler/bin/gamma review "$d/original.gamma" "$scratch/crew/sources/m08.gamma" --brief
+```
+
+The [26 trips](cases.mjs) list the expected quantity, calls and outcomes
+by hand. A [separate check](oracle.mjs) looks at both inventories, the
+permit log, the actual calls and the panel after every step. All 494 runs
+gave the expected verdict across 17 programs and two adapter edits. Both
+adapter errors survive a source-only check by construction. One reserves
+a single rack for a larger load. The other looks for the order in the
+wrong column. The original and four equivalent rewrites passed every
+trip. Each of the other 12 programs failed at least its named trip.
+
+## First reading at 7e6d9f4
+
+The [plan](../../journal/2026-12-17-before-the-next-key.md) locked the anonymous export before
+the review. All ten readers returned their votes before the application,
+labels, compiler answers or votes were examined together. No reader got
+another reader's answers. Each saw the crew's instructions and just one
+of the following formats across 16 edits. The compiler got only source.
+In the last row readers knew the older version met the brief.
+
+| Format | Lines for all edits | Distinct texts | Correct out of 16 by reader | Unknown by reader |
+| --- | ---: | ---: | ---: | ---: |
+| Source | 1,870 | 16 | 16, 16 | 0, 0 |
+| Short report | 176 | 11 | 7, 6 | 9, 10 |
+| Decisions | 1,010 | 8 | 6, 6 | 10, 10 |
+| Full report | 3,720 | 15 | 10, 10 | 6, 6 |
+| Short release comparison | 88 | 12 | 16, 16 | 0, 0 |
+
+[All votes and reasons](readers-7e6d9f4.json) are frozen. There were
+no wrong definite answers. Policy changes count as violations of the
+original brief. Each pair of agent readers saw the same edits. This
+measures neither human reading time nor the rate of mistakes in the wild.
+
+Gamma analyzed all 17 versions and sampled recovery on each. Comparing
+with the original replayed the eight mistakes and four policy changes.
+One of those changes also broke migration by dropping a deferred scan.
+The four controls proved equivalent for fresh decisions, views and
+executable guards. The [two-way test](refine.test.mjs) repeats the
+checks in both directions. Changing the order of the minimum calculation
+and reading from an equal permit need solver proofs. A local name and a
+negated comparison normalize to the same decision.
+
+The comparison shows *what changed*. Correctness of the original is
+extra information. The single-program reports had a different problem.
+One short report served both an either-ID scan and four good rewrites.
+The decision table omitted the successful inspection and the scan test.
+Even the full reports left the exact load and those two exits unclear.
+A bound of at most four bikes is consistent with refusing all partial
+loads. Read this result before tuning the reports on the exercise.
+
+## Reproduce the original evidence
+
+Use the current repository root and [review tools](../../scripts/README.md#tools).
+The compiler and report renderers must come from the indicated revision.
+Use a new directory each time.
+
+```sh
+d=04-bench/exp12-transfer
+scratch=$(mktemp -d)
+mkdir "$scratch/version"
+git archive 7e6d9f4 | tar -x -C "$scratch/version"
+(cd "$scratch/version" && npm ci && npm run build:compiler)
+export GAMMA_ROOT="$scratch/version"
+node "$d/reading.mjs" collect "$scratch/run"
+node "$d/reading.mjs" prepare "$scratch/run"
+node "$d/reading.mjs" compare "$scratch/run" "$d/readers-7e6d9f4.json"
+```
+
+[The driver](reading.mjs) reconstructs the locked manifest. The
+[shared scorer](../automatic/reader-trial.mjs) checks the instructions,
+rendered texts, proof outcomes and changed traces. To repeat the reading,
+give each reader their own copy of just one `reader-<format>` directory.
+Collect `votes1.json` and `votes2.json` in each, keyed by edit ID with
+`vote` and `reason`. Use `node "$d/reading.mjs" freeze "$scratch/run" 7e6d9f4 "$scratch/new.json"`
+to store a separate set of answers.

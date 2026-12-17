@@ -1,0 +1,117 @@
+module Rebalance
+version 1
+
+type Target = Nat where self > 0 && self <= 24
+type Supply { ready: Nat, floor: Nat, spaces: Nat, revision: Nat }
+type Order { job: String, dock: String, van: String, bikes: Nat, revision: Nat }
+type Offer { order: Order, deadline: Instant }
+type Permit { order: Order, code: String }
+type Panel { status: String, bikes: Nat, code: String }
+
+fn smaller(a: Nat, b: Nat) -> Nat { if a < b { a } else { b } }
+
+fn quantity(s: Supply, target: Target) -> Nat {
+  if s.ready <= s.floor { 0 }
+  else { smaller(s.ready - s.floor, smaller(target, s.spaces)) }
+}
+
+fn display(status: String, bikes: Nat) -> Panel {
+  Panel { status: status, bikes: bikes, code: "" }
+}
+
+fn confirmation(order: Order, permit: Permit) -> Panel {
+  if permit.order == order && permit.code != "" {
+    Panel { status: "Held", bikes: order.bikes, code: permit.code }
+  } else { display("Call dispatch", 0) }
+}
+
+event {
+  Scan { dock: String, van: String }
+  Cancel
+}
+
+external Fleet {
+  send readonly inspect(dock: String, van: String, timeout: Duration) -> Open(Supply) | Closed | TimedOut
+  send hold(order: Order, timeout: Duration, safe_until: Instant) -> Issued(Permit) | Stale | TimedOut | UncertainCrash | Expired
+  send readonly lookup(job: String, timeout: Duration) -> Found(Permit) | Missing | TimedOut
+}
+
+states v1 {
+  Checking
+  Scanning(Offer)
+  Reserving(Order)
+  Reconciling(Order)
+  terminal Finished(Panel)
+}
+
+machine Rebalance(job: String, dock: String, van: String, target: Target) uses Fleet {
+  init() => {
+    send Fleet.inspect(dock, van, timeout: 5s)
+    enter Checking
+  }
+
+  state Checking {
+    defer Scan
+    on Cancel => { enter Finished(display("Cancelled", 0)) }
+    on Fleet.inspect::Closed => { enter Finished(display("Closed", 0)) }
+    on Fleet.inspect::TimedOut => {
+      send Fleet.inspect(dock, van, timeout: 5s)
+      stay Checking
+    }
+    on Fleet.inspect::Open(s) => {
+      let bikes = quantity(s, target)
+      if bikes == 0 {
+        enter Finished(display("No capacity", 0))
+      } else {
+        let order = Order { job: job, dock: dock, van: van, bikes: bikes, revision: s.revision }
+        enter Scanning(Offer { order: order, deadline: now + 90s })
+      }
+    }
+  }
+
+  state Scanning(offer) after 90s => WindowClosed {
+    on WindowClosed => { enter Finished(display("Expired", 0)) }
+    on Cancel => { enter Finished(display("Cancelled", 0)) }
+    on Scan(scan) => {
+      if now >= offer.deadline {
+        enter Finished(display("Expired", 0))
+      } else {
+        if scan.dock == dock && scan.van == van {
+          send Fleet.hold(offer.order, timeout: 5s, safe_until: offer.deadline)
+          enter Reserving(offer.order)
+        } else { stay Scanning(offer) }
+      }
+    }
+  }
+
+  state Reserving(order) {
+    ignore Scan
+    ignore Cancel
+    on Fleet.hold::Stale => { enter Finished(display("Stale", 0)) }
+    on Fleet.hold::Expired => { enter Finished(display("Expired", 0)) }
+    on Fleet.hold::Issued(permit) => { enter Finished(confirmation(order, permit)) }
+    on Fleet.hold::{TimedOut | UncertainCrash} => {
+      send Fleet.lookup(order.job, timeout: 5s)
+      enter Reconciling(order)
+    }
+  }
+
+  state Reconciling(order) {
+    ignore Scan
+    ignore Cancel
+    on Fleet.lookup::Found(permit) => { enter Finished(confirmation(order, permit)) }
+    on Fleet.lookup::Missing => { enter Finished(display("Call dispatch", 0)) }
+    on Fleet.lookup::TimedOut => {
+      send Fleet.lookup(order.job, timeout: 5s)
+      stay Reconciling(order)
+    }
+  }
+}
+
+view v1 -> Panel {
+  Checking => display("Checking", 0)
+  Scanning(offer) => display("Scan", offer.order.bikes)
+  Reserving(order) => display("Reserving", order.bikes)
+  Reconciling(order) => display("Reconciling", order.bikes)
+  Finished(answer) => answer
+}

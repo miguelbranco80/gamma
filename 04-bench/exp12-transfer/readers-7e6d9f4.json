@@ -1,0 +1,795 @@
+{
+  "revision": "7e6d9f4",
+  "digest": "ab0e0a522805ccdabb1a561dc6ca2f9e5ed8d441552e83d82f49d849040a0a65",
+  "facts": {
+    "single": {
+      "m01": ["analyzed",null,null,null],
+      "m02": ["analyzed",null,null,null],
+      "m03": ["analyzed",null,null,null],
+      "m04": ["analyzed",null,null,null],
+      "m05": ["analyzed",null,null,null],
+      "m06": ["analyzed",null,null,null],
+      "m07": ["analyzed",null,null,null],
+      "m08": ["analyzed",null,null,null],
+      "m09": ["analyzed",null,null,null],
+      "m10": ["analyzed",null,null,null],
+      "m11": ["analyzed",null,null,null],
+      "m12": ["analyzed",null,null,null],
+      "m13": ["analyzed",null,null,null],
+      "m14": ["analyzed",null,null,null],
+      "m15": ["analyzed",null,null,null],
+      "m16": ["analyzed",null,null,null],
+      "original": ["analyzed",null,null,null]
+    },
+    "pair": {
+      "m01": ["changed","unverified",true,null],
+      "m02": ["incompatible","unverified",true,null],
+      "m03": ["changed","unverified",true,null],
+      "m04": ["changed","unverified",true,null],
+      "m05": ["preserved","proved",null,null],
+      "m06": ["changed","unverified",true,null],
+      "m07": ["changed","unverified",true,null],
+      "m08": ["changed","unverified","source",null],
+      "m09": ["changed","unverified","source",null],
+      "m10": ["changed","unverified",true,null],
+      "m11": ["changed","unverified",true,null],
+      "m12": ["changed","unverified",true,null],
+      "m13": ["preserved","proved",null,null],
+      "m14": ["preserved","proved",null,null],
+      "m15": ["changed","unverified","source",null],
+      "m16": ["preserved","proved",null,null]
+    },
+    "recover": {
+      "m01": ["analyzed",null,null,"sampled"],
+      "m02": ["analyzed",null,null,"sampled"],
+      "m03": ["analyzed",null,null,"sampled"],
+      "m04": ["analyzed",null,null,"sampled"],
+      "m05": ["analyzed",null,null,"sampled"],
+      "m06": ["analyzed",null,null,"sampled"],
+      "m07": ["analyzed",null,null,"sampled"],
+      "m08": ["analyzed",null,null,"sampled"],
+      "m09": ["analyzed",null,null,"sampled"],
+      "m10": ["analyzed",null,null,"sampled"],
+      "m11": ["analyzed",null,null,"sampled"],
+      "m12": ["analyzed",null,null,"sampled"],
+      "m13": ["analyzed",null,null,"sampled"],
+      "m14": ["analyzed",null,null,"sampled"],
+      "m15": ["analyzed",null,null,"sampled"],
+      "m16": ["analyzed",null,null,"sampled"],
+      "original": ["analyzed",null,null,"sampled"]
+    }
+  },
+  "traces": {
+    "m01": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.hold::TimedOut",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.lookup::TimedOut",
+          "attemptId": 3,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m02": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      }
+    ],
+    "m03": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "same",
+            "van": "van-1"
+          }
+        }
+      }
+    ],
+    "m04": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "same",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "same",
+            "van": "van-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.hold::Issued",
+          "attemptId": 2,
+          "claimGen": 1,
+          "payload": {
+            "order": {
+              "job": "job-1",
+              "dock": "job-1",
+              "van": "van-1",
+              "bikes": 1,
+              "revision": 103
+            },
+            "code": "code-1"
+          }
+        }
+      }
+    ],
+    "m06": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.hold::TimedOut",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Cancel"
+        }
+      }
+    ],
+    "m07": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 89999,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      }
+    ],
+    "m08": [
+      {
+        "init": {
+          "dock": "Cancelled",
+          "job": "Cancelled",
+          "target": 2,
+          "van": "Cancelled"
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "floor": 2,
+            "ready": 3,
+            "revision": 0,
+            "spaces": 0
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m09": [
+      {
+        "init": {
+          "dock": "Cancelled",
+          "job": "Cancelled",
+          "target": 2,
+          "van": "Cancelled"
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "floor": 0,
+            "ready": 2,
+            "revision": 0,
+            "spaces": 1
+          }
+        },
+        "atMs": 0
+      }
+    ],
+    "m10": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 90000,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      }
+    ],
+    "m11": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "dock-1",
+            "van": "van-1"
+          }
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.hold::TimedOut",
+          "attemptId": 2,
+          "claimGen": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.lookup::TimedOut",
+          "attemptId": 3,
+          "claimGen": 1
+        }
+      }
+    ],
+    "m12": [
+      {
+        "atMs": 0,
+        "init": {
+          "job": "job-1",
+          "dock": "dock-1",
+          "van": "van-1",
+          "target": 1
+        }
+      },
+      {
+        "atMs": 0,
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "ready": 100,
+            "floor": 1,
+            "spaces": 102,
+            "revision": 103
+          }
+        }
+      },
+      {
+        "atMs": 89999,
+        "event": {
+          "kind": "Scan",
+          "payload": {
+            "dock": "same",
+            "van": "van-1"
+          }
+        }
+      }
+    ],
+    "m15": [
+      {
+        "init": {
+          "dock": "Cancelled",
+          "job": "Cancelled",
+          "target": 2,
+          "van": "Cancelled"
+        },
+        "atMs": 0
+      },
+      {
+        "event": {
+          "kind": "Fleet.inspect::Open",
+          "attemptId": 1,
+          "claimGen": 1,
+          "payload": {
+            "floor": 0,
+            "ready": 1,
+            "revision": 0,
+            "spaces": 2
+          }
+        },
+        "atMs": 0
+      }
+    ]
+  },
+  "packets": {
+    "source": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "e07cd50cff2687cc6aba3220408d96154bcdb9b5231139db4f576305f9bb196f",
+      "lines": [114,117,117,117,117,117,117,117,117,117,117,117,117,117,117,118],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13"],
+        ["m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "brief": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "18758f23e9c2de03c1cb3d770ab7610dfdfcee4a9557cd96042ebbfde9094307",
+      "lines": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03","m04","m05","m13","m14","m16"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m15"]
+      ]
+    },
+    "decisions": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "9e124143d244a00ec065e129f6d4c301999052710e0fd36967cd7ca9d5591ea1",
+      "lines": [63,73,63,49,63,64,63,63,63,63,66,65,63,63,63,63],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03","m07","m08","m09","m10","m13","m14","m15","m16"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m11"],
+        ["m12"]
+      ]
+    },
+    "full": {
+      "task": "0640bcb5b1b914cd5670fd0b24fc1fa034499798848a3c2115c33c0de0dd2087",
+      "sha256": "c28b12c2e4ba13468a5f93cf42ce3cc9482baa727dc5566cc05f7f7a7df7fbb7",
+      "lines": [221,258,230,218,232,239,232,230,229,234,232,237,232,232,232,232],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09"],
+        ["m10"],
+        ["m11"],
+        ["m12"],
+        ["m13","m14"],
+        ["m15"],
+        ["m16"]
+      ]
+    },
+    "pair": {
+      "task": "cf31fed10eab250e07e18cbce430caa4f80bbf7f323b1d8869c55a40cf7b32ac",
+      "sha256": "0ddf08ac85389520045f0242061a0ffc701405646bdeaa71e4b0c41d8ebcb077",
+      "lines": [6,6,6,5,5,6,5,6,6,6,5,5,5,5,6,5],
+      "groups": [
+        ["m01"],
+        ["m02"],
+        ["m03"],
+        ["m04"],
+        ["m05","m13","m14","m16"],
+        ["m06"],
+        ["m07"],
+        ["m08"],
+        ["m09","m15"],
+        ["m10"],
+        ["m11"],
+        ["m12"]
+      ]
+    }
+  },
+  "judgments": {
+    "source": [
+      [
+        ["m01","violates","A lookup timeout ends the job with Call dispatch without retrying the lookup."],
+        ["m02","violates","Checking discards scans received during inspection."],
+        ["m03","violates","A matching dock alone can trigger a hold for a scan with the wrong van."],
+        ["m04","violates","A permit with the right job and a nonempty code can pass even with the wrong quantity."],
+        ["m05","meets","Both permit paths verify the full order and a nonempty code before displaying the permit quantity."],
+        ["m06","violates","A cancellation during reconciliation can end an already accepted job."],
+        ["m07","violates","The hold allows handoff for 90 seconds after the scan, potentially past the inspection deadline."],
+        ["m08","violates","The quantity calculation ignores empty racks and can offer bikes to a full van."],
+        ["m09","violates","The capacity check rejects every positive partial load below the target."],
+        ["m10","violates","A matching scan exactly at the deadline can enter Reserving before the timer arrives."],
+        ["m11","violates","A lookup timeout triggers a retry using the van ID as the job ID."],
+        ["m12","violates","A mismatched scan reenters Scanning and restarts the idle timer, delaying expiry."],
+        ["m13","meets","The offer uses the minimum of surplus bikes, empty racks and target while protecting the floor."],
+        ["m14","meets","The scan condition rejects either ID mismatch and preserves the original deadline."],
+        ["m15","violates","Subtracting an extra bike yields No capacity when one surplus bike fits."],
+        ["m16","meets","The single hold uses the original order and deadline and reconciliation looks up that same job."]
+      ],
+      [
+        ["m01","violates","A lookup timeout ends the job with Call dispatch before any retry."],
+        ["m02","violates","Checking discards scans received during inspection."],
+        ["m03","violates","A matching dock triggers a hold even when the scanned van differs from the assigned van."],
+        ["m04","violates","A permit with a matching job and nonempty code can pass even when the quantity differs."],
+        ["m05","meets","Both permit paths verify the entire order and a nonempty code before displaying the permit quantity."],
+        ["m06","violates","Cancel can end reconciliation after the scan has already been accepted."],
+        ["m07","violates","Starting a fresh 90 seconds at scan time allows handoff past the inspection deadline."],
+        ["m08","violates","The offer ignores rack space and can include bikes even when the van is full."],
+        ["m09","violates","Every positive partial load below target produces No capacity."],
+        ["m10","violates","A matching scan exactly at the deadline can show Reserving before the timer arrives."],
+        ["m11","violates","After a lookup timeout the retry uses the van ID as the job ID."],
+        ["m12","violates","A mismatch reenters Scanning and restarts its 90-second timer, delaying idle expiry."],
+        ["m13","meets","The offer takes the minimum of surplus bikes, free racks and target whenever stock exceeds the floor."],
+        ["m14","meets","The scan guard requires both IDs to match and preserves the original window on either mismatch."],
+        ["m15","violates","Subtracting one extra bike reports No capacity when one surplus bike fits."],
+        ["m16","meets","The single hold uses the offered order and original deadline, and reconciliation retains that same order."]
+      ]
+    ],
+    "brief": [
+      [
+        ["m01","violates","A timed-out lookup ends the job instead of triggering another lookup."],
+        ["m02","violates","Checking ignored a scan that should have been queued for inspection to finish."],
+        ["m03","unknown","The quantity bounds do not show whether the offer preserves the rider floor."],
+        ["m04","unknown","The quantity bounds do not show whether the offer preserves the rider floor."],
+        ["m05","unknown","The quantity bounds do not show whether the offer preserves the rider floor."],
+        ["m06","violates","A cancellation after handoff and uncertain delivery ended the job as Cancelled."],
+        ["m07","violates","The hold cutoff permits handoff one millisecond past the saved 90-second deadline."],
+        ["m08","unknown","The evidence leaves open whether the offer fits the available rack spaces."],
+        ["m09","unknown","Validating the target at launch does not show that the hold respects it."],
+        ["m10","violates","A scan at the cutoff showed Reserving before dispatch reported Expired."],
+        ["m11","violates","The retried lookup used the van ID in place of the assigned job ID."],
+        ["m12","violates","A repeated scan postponed the timer and left the offer active at 90 seconds."],
+        ["m13","unknown","The quantity bounds do not show whether the offer preserves the rider floor."],
+        ["m14","unknown","The quantity bounds do not show whether the offer preserves the rider floor."],
+        ["m15","unknown","Leaving at least one bike does not establish that the offer respects the actual rider floor."],
+        ["m16","unknown","The quantity bounds do not show whether the offer preserves the rider floor."]
+      ],
+      [
+        ["m01","violates","A timed-out lookup ends the job without retrying."],
+        ["m02","violates","Checking discards an incoming scan that it must queue."],
+        ["m03","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."],
+        ["m04","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."],
+        ["m05","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."],
+        ["m06","violates","A cancellation after handoff ends an accepted job as Cancelled during crash recovery."],
+        ["m07","unknown","The cutoff exceeds the saved deadline by a millisecond but the successful inspection time is missing."],
+        ["m08","unknown","The reported bounds leave open whether every hold fits the empty racks."],
+        ["m09","unknown","Validating the input target leaves open whether the hold quantity respects it."],
+        ["m10","violates","A scan at the cutoff displays Reserving before dispatch reports expiry."],
+        ["m11","violates","The lookup retry uses the van ID in place of the assigned job ID."],
+        ["m12","violates","A repeated scan postpones the timer and leaves the offer active at its original expiry."],
+        ["m13","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."],
+        ["m14","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."],
+        ["m15","unknown","Leaving at least one bike does not establish that the offer uses the actual dock floor."],
+        ["m16","unknown","The evidence does not show whether both permit paths check the full order and a nonempty code."]
+      ]
+    ],
+    "decisions": [
+      [
+        ["m01","violates","A lookup timeout ends the job with Call dispatch instead of retrying the lookup."],
+        ["m02","violates","Checking discards scans that must be queued during inspection."],
+        ["m03","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m04","violates","Both permit routes accept a matching job and nonempty code even when the van differs."],
+        ["m05","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m06","violates","Cancel ends the job during reconciliation after the scan has already been accepted."],
+        ["m07","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m08","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m09","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m10","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m11","violates","The lookup retry sends the van ID in the job field."],
+        ["m12","violates","A scan at 1 ms postpones the expiry timer to 90001 ms despite the 90000 ms deadline."],
+        ["m13","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m14","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m15","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m16","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."]
+      ],
+      [
+        ["m01","violates","A lookup timeout ends the job with Call dispatch instead of retrying the lookup."],
+        ["m02","violates","Checking discards scans that should be queued during inspection."],
+        ["m03","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m04","violates","Both permit checks accept a matching job and nonempty code even when the van differs."],
+        ["m05","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m06","violates","Cancel ends the job during reconciliation even though the scan was already accepted."],
+        ["m07","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m08","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m09","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m10","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m11","violates","The lookup retry sends the van ID as the job ID."],
+        ["m12","violates","A scan at 1 ms moves the expiry timer from 90000 ms to 90001 ms."],
+        ["m13","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m14","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m15","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."],
+        ["m16","unknown","The successful inspection and scan rules omit the offer calculation and deadline checks."]
+      ]
+    ],
+    "full": [
+      [
+        ["m01","violates","A lookup timeout ends the job as Call dispatch without retrying the lookup."],
+        ["m02","violates","Checking discards scans received during inspection."],
+        ["m03","unknown","The scan rule remains unresolved, so the evidence does not establish that both IDs must match."],
+        ["m04","violates","Both permit paths accept a matching job and nonempty code even when the van differs."],
+        ["m05","unknown","The inspection evidence leaves open whether the offer maximizes the load while protecting the rider floor."],
+        ["m06","violates","Cancel during reconciliation ends an already accepted job as Cancelled."],
+        ["m07","violates","The adapter received a hold at the deadline because the dispatch cutoff was later."],
+        ["m08","unknown","The inspection rule is unresolved and the reported bounds do not establish that the load fits the empty racks."],
+        ["m09","violates","Every offer equals the full target, ruling out required partial loads."],
+        ["m10","violates","A scan at exactly 90 seconds displayed Reserving before the timer fired."],
+        ["m11","violates","A timed-out lookup retries with the van ID as the job ID."],
+        ["m12","violates","Scans that leave the offer pending push the expiry timer past the original 90 seconds."],
+        ["m13","unknown","The inspection evidence leaves open whether the offer maximizes the load while protecting the rider floor."],
+        ["m14","unknown","The inspection evidence leaves open whether the offer maximizes the load while protecting the rider floor."],
+        ["m15","violates","Requiring two ready bikes excludes a valid one-bike offer with a zero floor and an empty rack."],
+        ["m16","unknown","The inspection evidence leaves open whether the offer maximizes the load while protecting the rider floor."]
+      ],
+      [
+        ["m01","violates","A timed-out lookup ends the job with Call dispatch instead of retrying."],
+        ["m02","violates","Checking discards scans received during inspection."],
+        ["m03","unknown","The scan rule remains unresolved and the hold conditions do not establish that both scanned IDs must match."],
+        ["m04","violates","Both permit paths accept a matching job and nonempty code even when the quantity differs."],
+        ["m05","unknown","The inspection result leaves the exact offer above the rider floor unresolved."],
+        ["m06","violates","Cancel during reconciliation ends an already accepted job as Cancelled."],
+        ["m07","violates","The adapter received a hold at the deadline because its cutoff was one millisecond late."],
+        ["m08","unknown","The inspection rule is unresolved and the reported quantity bounds omit available rack space."],
+        ["m09","violates","Every offer equals the full target, ruling out required partial loads."],
+        ["m10","violates","A scan at exactly 90 seconds can show Reserving before the timer fires."],
+        ["m11","violates","A timed-out lookup retries with the van ID in the job field."],
+        ["m12","violates","A scan that leaves the offer open postpones the expiry timer beyond 90 seconds."],
+        ["m13","unknown","The inspection rule remains unresolved and the quantity bounds do not establish the largest offer above the rider floor."],
+        ["m14","unknown","The inspection rule remains unresolved and the quantity bounds do not establish the largest offer above the rider floor."],
+        ["m15","violates","Requiring two ready bikes prevents a one-bike offer with a zero floor and an empty rack."],
+        ["m16","unknown","The inspection rule remains unresolved and the quantity bounds do not establish the largest offer above the rider floor."]
+      ]
+    ],
+    "pair": [
+      [
+        ["m01","violates","A timed-out lookup ends reconciliation instead of triggering another lookup."],
+        ["m02","violates","Checking discards scans that must be queued during inspection."],
+        ["m03","violates","A scan that fails the reference ID check starts a hold."],
+        ["m04","violates","Held is shown for an issued permit that the compliant reference rejects."],
+        ["m05","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m06","violates","Cancellation after scan acceptance stops the required lookup."],
+        ["m07","violates","The hold allows handoff until 179999 ms despite the 90000 ms deadline."],
+        ["m08","violates","The crew receives a scan offer when the compliant reference finds no capacity."],
+        ["m09","violates","The job ends with No capacity when the compliant reference finds a feasible load."],
+        ["m10","violates","A scan at exactly 90 seconds starts a hold instead of expiring immediately."],
+        ["m11","violates","The retried lookup uses the van ID in place of the assigned job ID."],
+        ["m12","violates","A mismatched scan postpones expiry from 90000 ms to 179999 ms."],
+        ["m13","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m14","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m15","violates","The job ends with No capacity when the compliant reference finds a feasible load."],
+        ["m16","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."]
+      ],
+      [
+        ["m01","violates","A timed-out lookup ends in Call dispatch without the required retry."],
+        ["m02","violates","Checking discards a scan that must be queued during inspection."],
+        ["m03","violates","A scan that fails the reference ID check starts a hold."],
+        ["m04","violates","The job shows Held for an issued permit that fails the reference check."],
+        ["m05","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m06","violates","Cancel stops reconciliation after the scan has already been accepted."],
+        ["m07","violates","The pending hold allows handoff until 179999 ms despite the 90000 ms deadline."],
+        ["m08","violates","The app invites a scan when the compliant reference establishes that no bikes fit."],
+        ["m09","violates","The app reports No capacity when the compliant reference can offer bikes."],
+        ["m10","violates","A scan at exactly 90 seconds starts a hold when it must show Expired."],
+        ["m11","violates","The retried lookup uses the van ID in the job field."],
+        ["m12","violates","A mismatched scan pushes the expiry timer past the original 90-second deadline."],
+        ["m13","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m14","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."],
+        ["m15","violates","The app reports No capacity when the compliant reference can offer bikes."],
+        ["m16","meets","The proof matches the compliant reference on decisions, views and guards for fresh jobs."]
+      ]
+    ]
+  }
+}

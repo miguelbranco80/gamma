@@ -549,6 +549,12 @@ const checks = {
     gate("Depot cycle counts, voting and register observations", process.execPath, "04-bench/depot/replay.mjs");
     gate("Paired census, confirmations and independent atlas rows", process.execPath, "04-bench/field-trial/replay.mjs");
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
+    gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,
+      "04-bench/exp12-transfer/trial.mjs", "test");
+    gate("City bike rewrites in both directions", process.execPath, "--test",
+      "04-bench/exp12-transfer/refine.test.mjs");
+    gate("Blind readings of the bike crew rules", process.execPath, "04-bench/exp12-transfer/reading.mjs",
+      "score", "04-bench/exp12-transfer/readers-7e6d9f4.json");
     gate("Playlist bookings, late corrections and lost replies", "env", "GAMMA="+path.resolve(gamma),
       process.execPath, "04-bench/exp11-encore/trial.mjs", "test");
     gate("Radio poll rewrites and changed station decisions", process.execPath, "--test",

@@ -1,0 +1,13 @@
+A city bike crew reserves bikes at one dock for one van. Dispatch assigns a fresh job ID and a target of 1–24 bikes. The hold commits stock and rack space. A driver may start loading only with a permit.
+
+Display Checking while inspecting that dock and van. Retry a timed-out inspection. Report Closed on closure. Protect the dock's floor for riders. Offer as many ready bikes above that floor as fit the van's empty racks, up to target. Partial loads are welcome. Report No capacity if none fit.
+
+Display Scan with the offer. Queue scans received during inspection. Accept the first scan matching both IDs. Ignore mismatches without extending the window. Cancel ends the job as Cancelled while Checking or awaiting a scan. Ignore scans and cancellations after acceptance.
+
+Allow 90 seconds from a successful inspection until fleet handoff. At or beyond that instant a scan must show Expired immediately, even before timer delivery. The timer also ends an idle offer as Expired. Never hand off a late hold. A hold already sent can still succeed.
+
+Display Reserving with the quantity after acceptance. Request one hold for the assigned job, dock, van, quantity and inspected revision. Report Stale if the fleet rejects the outdated request. A successful hold must reserve exactly those bikes and rack spaces once.
+
+After timeout or uncertain delivery, show Reconciling with the quantity and look up that job. Repeat timed-out lookups. Never repeat a write. Report Call dispatch if missing. On either route a permit must echo the entire order and have a nonempty code. Show Held with the quantity and returned code on a match, Call dispatch otherwise.
+
+Only Held displays a code. Unspecified quantities read zero. Keep these decisions across restarts.
