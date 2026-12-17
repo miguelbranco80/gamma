@@ -732,3 +732,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 660. [Does the second example still change the decision?](2026-12-17-another-recall.md) keep the zero case, repeat a positive notice and show when waiting callers are ignored.
 661. [Can a rejected argument keep a worker awake forever?](2026-12-17-before-the-command-list.md) follow the timer through argument checks and rollback, then contrast a permanent refusal with a one-millisecond window.
 662. [Which inputs stay queued after one reply?](2026-12-17-one-position-in-a-queue.md) track a position through any finite mix of callers, even when later moves are ignored and notices deferred.
+663. [Where did my second call go?](2026-12-17-a-call-while-it-waits.md) reconcile the generated switch with the caller inventory and a real SQLite delivery for each waiting state.

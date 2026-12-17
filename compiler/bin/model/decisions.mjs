@@ -1,4 +1,5 @@
 import {brief,issues} from "./brief.mjs";
+import {deferralRows} from "./caller-deferrals.mjs";
 import {checkedActions} from "./caller-action-run.mjs";
 import {checkedChoices} from "./choice-law.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
@@ -28,12 +29,14 @@ export function decisionLines(report) {
   const start=checkedStart(e.startRules,d)?.claim;
   const coverage=checkedEvents(e,d);
   const action=checkedActions(e.callerActions,d);
+  const deferred=!action && deferralRows(e.callerDeferrals,d);
+  const inventory=action || deferred || undefined;
   const answers=checkedAnswers(e.readSafety,d);
   const replies=replyRows(e,d,answers);
   const rows=coverage ? [...checkedRules(e.eventRules,d,{direct:true}),...checkedMultiple(e.eventMultiple,d)] : [];
   const complete=rows.map(r=>r.claim).filter(c=>coverage.rows.some(x=>
     x.status==="complete" && x.state===c.state && x.event===c.event));
-  if (!start && !complete.length && !replies.byState.size && !answers.length) return [];
+  if (!start && !complete.length && !replies.byState.size && !answers.length && !deferred?.byState?.size) return [];
   const body=[],states=new Map(),gaps=[],caveats=[];
   const add=(state,...lines)=>{
     if (!states.has(state)) states.set(state,[]);
@@ -44,7 +47,7 @@ export function decisionLines(report) {
     else body.push(...branches("Start",start));
     for (const c of start.cells) add(c.to);
   } else gaps.push("Startup");
-  for (const state of action?.live??[]) add(state);
+  for (const state of inventory?.live??[]) add(state);
   const choices=checkedChoices(e.choices,d);
   const showChoice=c=>{
     for (const x of choices) if (x.state===c.state && x.event===c.event && x.line===c.line)
@@ -67,6 +70,9 @@ export function decisionLines(report) {
       const ignored=action.rows.filter(x=>x.state===state && x.kind==="ignore");
       if (ignored.length) add(state,"  "+ignored.map(x=>x.event).join(", ")+" → ignored");
     }
+  } else if (deferred) {
+    for (const [state,lines] of deferred.byState) add(state,...lines);
+    if (deferred.open.some(r=>r.kind!=="handler")) gaps.push("some implicit ignores and deferrals");
   } else gaps.push("implicit ignores and deferrals");
   for (const row of coverage?.rows??[]) if (row.status!=="complete") {
     // The ranking theorem has its own witnesses. It can survive a gap
@@ -82,10 +88,10 @@ export function decisionLines(report) {
   }
   if (!replies.covered) gaps.push("reply inventory");
   if (!answers.length || answers.length!==e.readSafety?.versions?.length) gaps.push("one or more read formulas");
-  for (const state of action?.finals??[]) add(state);
+  for (const state of inventory?.finals??[]) add(state);
   for (const {arms} of answers) for (const a of arms) add(a.state);
   for (const [state,lines] of states) {
-    const heading=[state+(action?.finals.includes(state)?" (final)":"")];
+    const heading=[state+(inventory?.finals.includes(state)?" (final)":"")];
     for (const {view,arms} of answers) {
       const arm=arms.find(x=>x.state===state);
       if (arm) append(heading,view+" = "+answerText(arm.evidence.formula),"  ");
@@ -104,6 +110,8 @@ export function decisionLines(report) {
   const all=[start,...complete,...(remote?.rows??[]).map(r=>r.claim)].filter(Boolean);
   if (all.some(c=>c.boundary?.deferred?.length))
     caveats.push("A deferred event can change the state, requests and alarms again before commit.");
+  if (deferred?.rows?.some(x=>x.kind==="defer"))
+    caveats.push("Entry can defer an input again. Terminal entry stops replay.");
   if (all.some(c=>c.boundary?.emits)) caveats.push("Host emissions are sampled only.");
   if (all.some(c=>c.peer)) caveats.push("Local handoffs use a compiled peer. Examples simulate the host verifier.");
   if (all.some(c=>c.taskStop)) caveats.push("See the full review for work retired when a task stops.");

@@ -107,6 +107,29 @@ On 52 existing programs at `5d383be`, the [audit](decision-audit.mjs) compared t
 
 In a [blind census trial](../field-trial/README.md#could-a-reader-spot-the-wrong-count), each of two AI readers using this view flagged all fourteen departures from a written brief. Each reader with just `--brief` flagged six. The reports supplied the checked decisions. The brief supplied which count the atlas should keep.
 
+### What happens if I call while it waits?
+
+```sh
+compiler/bin/gamma review 04-bench/exp9-field-recalls/main.gamma --decisions
+node --test 04-bench/automatic/caller-deferrals.test.mjs
+```
+
+In `Sending` and `Checking` both `Move` and `Notice` wait for the next
+entry. In [edit 65c1](../exp9-field-recalls/README.md) a notice in
+`Checking` disappears. Both deliveries can return `accepted` with the
+same state. An ignored input advances the revision. A deferred input
+joins the queue without advancing the revision. An explicit handler
+that stays in place gets its own decision rule.
+
+For standalone machines the [direct input check](../../compiler/bin/model/caller-deferrals.mjs)
+compares the source inventory with the generated dispatch switch and
+its metadata. It recognizes the current generated form only. A credited
+cell also needs a fresh SQLite history with a new caller ID, committed
+response, receipt, inbox, work and a duplicate delivery. Unreached
+cells stay open. This covers valid, committed direct calls in a live
+state. Entry can defer a buffered input again, and terminal entry
+stops replay. It says nothing about eventual service.
+
 ### What exactly happened on a remote reply?
 
 A [census](../field-trial/packet/baseline.gamma) submits a bird count. After an interrupted write the field desk looks up the original survey and species. Does the lookup get a new five-second timeout? In the [reading trial](../field-trial/README.md#could-a-reader-spot-the-wrong-count) the long report showed the submission timeout alone. Both readers withheld judgment.

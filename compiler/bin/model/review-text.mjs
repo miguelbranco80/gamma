@@ -11,6 +11,7 @@ import { variantSummary } from "./reply-variants.mjs";
 import { remoteLines } from "./remote-rule-text.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
+import { deferralLines } from "./caller-deferrals.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
 import { messagePairLines } from "./event-message.mjs";
@@ -926,6 +927,7 @@ export function printReview(r, out) {
     for (const line of fixedAlarmLines(e.fixedAlarm,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of writerCompletionLines(e.writerCompletion,e.currentInduction?.digest,e.startRules)) console.log("  "+line);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of deferralLines(e.callerDeferrals,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of optionLines(e.displayOptions,e.currentInduction?.digest)) console.log("  "+line);
     const openOptions=e.displayOptions?.rows.filter(row=>row.status==="open");
     if (openOptions?.length) console.log("  Optional view fields left open · "+openOptions.length+". First · "+

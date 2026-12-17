@@ -5,6 +5,7 @@ import { inputRanges } from "./model/input-ranges.mjs";
 import { launchIntervals } from "./model/launch-intervals.mjs";
 import { displayOptions } from "./model/display-options.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
+import { callerDeferrals } from "./model/caller-deferrals.mjs";
 import { messagePairs } from "./model/event-message.mjs";
 import { eventOpening } from "./model/event-opening.mjs";
 import { eventCoverage } from "./model/event-coverage.mjs";
@@ -263,6 +264,10 @@ async function inspect(name, file, observeWrite, peer) {
       if (coverage) report.evidence.replyCoverage = coverage;
       const actions = await callerActions(compiler,file,facts.digest,result.projection,rules,out && dir,tables);
       if (actions) report.evidence.callerActions = actions;
+      if (actions?.status!=="proved") {
+        const direct = await callerDeferrals(compiler,file,facts.digest);
+        if (direct) report.evidence.callerDeferrals = direct;
+      }
       const regions = replyRegions(compiler,file,facts.digest,out && dir);
       if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
@@ -555,8 +560,8 @@ async function review(files, recover, peer) {
     report.error = "Recovery and the caller review used different Writer builds.";
     return "failed";
   }
-  if (e.callerActions?.status==="disagreement") {
-    report.error = e.callerActions.error;
+  for (const table of [e.callerActions,e.callerDeferrals]) if (table?.status==="disagreement") {
+    report.error = table.error;
     return "failed";
   }
   if (e.earlyInputs?.status==="disagreement") {

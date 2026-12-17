@@ -300,6 +300,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Caller actions](../04-bench/automatic/README.md#can-the-organiser-still-cancel) list when a new input stops a fresh instance before any write, queues a read or write, or is ignored. The [next caller after a conditional request](../04-bench/automatic/README.md#what-happens-to-the-next-caller) can also arrive after an alarm or worker restart. A [discard during a read](../04-bench/automatic/README.md#can-we-discard-during-a-read) can differ from a discard before or after it. `evidence.callerActions` checks all exits, then tries each outcome on SQLite. For [direct reads](../04-bench/automatic/README.md#what-does-a-new-scan-actually-ask-for) compare the saved value, request and timeout under `claim.rows[].read`. A later cancellation cannot retract a previous handoff. The table assumes committed inputs, successful reads and honest read-only declarations.
 
+[Direct caller inputs](../04-bench/automatic/README.md#what-happens-if-i-call-while-it-waits) distinguish deferring and ignoring a new call from handling it and staying in place. The decision view needs both the generated dispatch rule and a matching SQLite history.
+
 [Early caller inputs](../04-bench/automatic/README.md#what-if-the-choice-arrives-too-soon) compare the same input just before and just after it becomes usable. `evidence.earlyInputs` records the committed histories, including the FIFO and the request created on replay.
 
 [Initial wait and retry](../04-bench/automatic/README.md#what-can-happen-on-the-second-wait) compares the same input on both visits, even in a single state. `evidence.repeatEntry` includes SQLite histories before and after handoff.
