@@ -316,6 +316,36 @@ proofs and 122 longer histories. Six missing destinations were
 [excluded by proof](#why-did-no-second-order-appear). The counts reuse
 many similar programs. They measure coverage of these edits.
 
+### Which edit resets the alarm?
+
+Suppose two gestures arrive while the player is still loading the
+[recording](../exp10-cue-meter/original.gamma). Seeking to frame 9
+and moving back 2 frames leaves the cursor at 7 on a ten-frame
+recording. In the other order the cursor ends at 9. A count of
+processed gestures or a list of destination states loses this fact.
+
+```sh
+compiler/bin/gamma review 04-bench/exp10-cue-meter/original.gamma --decisions
+node --test 04-bench/automatic/remote-fold.test.mjs
+```
+
+Read the new values from the previous step. The reply gives a
+fixed length and starts the cursor at zero. Seek replaces the
+position, Jog adds to it, and each clamps the result. These
+[equations](../../compiler/bin/model/remote-fold-proof.mjs) hold
+after **every finite prefix**. Only the most recent entry owns the
+alarm. A stay keeps the previous generation. The transaction uses
+the reply clock for every replayed edit.
+
+This check needs one unconditional timed destination, numeric
+values, unconditional callers that stay or reenter, and no new
+requests. It assumes a successful transaction with a representable
+alarm deadline. It makes no promise about when a worker fires it.
+`commit.fold` contains the calculation. The proof script checks an
+arbitrary position, each field and the last timer. The longer
+[SQLite histories](remote-fold.test.mjs) compare intermediate
+values too, including values that a later seek overwrites.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

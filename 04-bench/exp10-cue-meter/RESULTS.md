@@ -69,6 +69,23 @@ also check that changed migrations remain a separate question.
 node --test 04-bench/exp10-cue-meter/refine.test.mjs
 ```
 
+## What survives a queue of gestures?
+
+A [subsequent check](../automatic/README.md#which-edit-resets-the-alarm)
+proves the step-by-step cursor calculation through any finite list of
+buffered gestures on the original program. At commit the cursor stays
+between zero and the returned length. Only the last entry's timer
+survives, due 300 ms after the reply. A separate SQLite test with 113
+gestures observed 113 cancellations and one active timer.
+
+The repeat audit checked all 96 reply handlers across the original and
+15 edits. All 16 opening replies have a queue proof, with 61 two-gesture
+examples and 61 longer histories in total. **Those calculations differ.**
+Removing the upper clamp loses the upper bound. Keeping the old timer
+changes its generation even if the deadline is unchanged. The review
+describes the code. The [owner brief](README.md#owner-brief) tell us which
+behavior we wanted.
+
 ## Repeat from the repository root
 
 Use the prerequisites in [the application guide](README.md) plus Z3.

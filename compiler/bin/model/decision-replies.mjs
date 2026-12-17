@@ -52,7 +52,7 @@ export function replyRows(e,digest,answers) {
   const beforeReplay=new Set();
   for (const {row,events,label} of replyGroups(proved)) {
     const {state,fifo}=row.claim;
-    add(state,...remoteBranches("  "+label,row));
+    add(state,...remoteBranches("  "+label,row,{compact:true}));
     for (const event of events) {
       const k=key(state,event);
       if (fifo?.decision) beforeReplay.add(k);

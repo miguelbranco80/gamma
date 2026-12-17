@@ -7,6 +7,8 @@ import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
 import {hash,requireThat} from "./load.mjs";
 import {commitGraph,commitProof,exits,issued} from "./remote-commit-proof.mjs";
 import {compareCallers,replayCallers} from "./remote-fifo-run.mjs";
+import {foldPlan,foldProof} from "./remote-fold-proof.mjs";
+import {checkFold,foldSuffix} from "./remote-fold-run.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault} from "./source-inputs.mjs";
 import {solve} from "./source-prefix.mjs";
@@ -51,12 +53,13 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
 }
 
 // A pair can exhibit the first entry without showing the remaining
-// suffix. Append that same pair with new IDs and run the whole prefix
-// again. This exercises the sink. No inbox bound enters the proof.
+// suffix. Repeat that pair to exercise the sink. For a repeated entry
+// try numeric boundaries too. No inbox bound enters either proof.
 const sinks=row=>row.buffered.filter(t=>!t.terminal && t.batch.order.slice(1).some(d=>d.entered));
-async function longer(p,fresh,row,t,explored,bounds) {
+async function longer(p,fresh,row,t,explored,bounds,fold) {
   const {example}=t, e=row.examples[example], finish=e.inputs.at(-1);
-  const more=t.inputs.slice(-3,-1).map(({event,atMs},i)=>({event:{...event,eventId:"early-"+(2+i)},atMs}));
+  const more=fold?foldSuffix(p,e,t,fold):
+    t.inputs.slice(-3,-1).map(({event,atMs},i)=>({event:{...event,eventId:"early-"+(2+i)},atMs}));
   const path=[], inputs=[...t.inputs.slice(0,-1),...more,finish];
   requireThat(inputs.length<=bounds.steps && explored.decisions+inputs.length<=bounds.decisions &&
     explored.stores<bounds.stores,"Longer FIFO example exceeds budget");
@@ -67,7 +70,7 @@ async function longer(p,fresh,row,t,explored,bounds) {
     path.push(step);
   }
   explored.stores++;
-  try { return await replayCallers(fresh,row.claim,e,example,path,4); }
+  try { return await replayCallers(fresh,row.claim,e,example,path,2+more.length); }
   catch (err) {
     if (fault(err) || err instanceof ContractError || err instanceof SyntaxError)
       throw new RequestMismatch("SQLite rejected a longer FIFO history · "+err.message);
@@ -78,12 +81,14 @@ async function longer(p,fresh,row,t,explored,bounds) {
 export async function finalCommit(plan,p,fresh,h,row,explored,bounds,out,number) {
   if (!row.claim.fifo?.decision) return;
   try {
-    const graph=commitGraph(plan,p,h,row.claim);
-    const {script,expected}=commitProof(plan.digest,row.claim,graph);
+    const repeated=foldPlan(plan,p,h,row.claim,bounds);
+    const graph=repeated?.graph??commitGraph(plan,p,h,row.claim);
+    const fold=repeated?.fold;
+    const {script,expected}=fold?foldProof(plan.digest,row.claim,graph,fold):commitProof(plan.digest,row.claim,graph);
     requireThat(solve(script,bounds)===expected.join("\n"),"FIFO induction did not hold");
     const proof={digest:hash(script),expected}, extended=[];
-    for (const t of sinks(row)) extended.push(await longer(p,fresh,row,t,explored,bounds));
-    const commit={status:"proved",graph,proof,extended};
+    for (const t of fold?row.buffered:sinks(row)) extended.push(await longer(p,fresh,row,t,explored,bounds,fold));
+    const commit={status:"proved",graph,proof,extended,...fold && {fold}};
     checkCommit({...row,commit},plan.digest);
     if (out) {
       proof.file="remote-commit-"+number+".smt2";
@@ -99,6 +104,7 @@ export async function finalCommit(plan,p,fresh,h,row,explored,bounds,out,number)
 export function checkCommit(row,digest) {
   const {commit,claim,examples,buffered}=row;
   if (!commit || commit.status==="open") return;
+  if (commit.fold || commit.graph?.some(g=>g.fold)) return checkFold(row,digest);
   const {proof,graph,extended}=commit, required=sinks(row);
   check(claim.fifo?.decision && commit.status==="proved" && graph.length===claim.cells.length &&
     extended.length===required.length,"Incomplete FIFO induction evidence");
