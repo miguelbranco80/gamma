@@ -3703,6 +3703,43 @@ The [camera](../wildlife/crossing.gamma) uses `if west { "east" } else { "west" 
 
 Run `node --test 04-bench/automatic/refine-decisions.test.mjs`. The [controls](refine-decisions.test.mjs) also calculate a record field from integer literals. Compare `1 + 2` with `3`, then try a calculation with an out-of-range intermediate and a small final result. Each step must succeed in the runtime's integer range. The [comparison](../../compiler/src/refine/normalize.rs) works on private copies of the programs and rechecks both. It leaves the TypeScript used in production unchanged. A missing proof still leaves execution search available.
 
+### Can the winner and total be calculated another way?
+
+At the bell, give a tie to the defending song. Compare these expressions.
+
+```gamma
+let winner = if away > home { challenger } else { defender }
+```
+
+```gamma
+let winner = if home >= away { defender } else { challenger }
+```
+
+The [whole handler check](../../compiler/src/refine/scalar/reactions.rs)
+can compare a branching handler for the state's own alarm when the
+handler does not bind the alarm payload. It quantifies the clock,
+including late firings, and checks the same activation or retirement
+of timers, requests and saved data. Grouping the four bounded
+counts by channel instead of song also passes. Every intermediate
+sum must fit. With stock allowed to reach the maximum safe integer,
+adding one then subtracting one can fail at the first addition.
+
+A new pure helper used inside a changed branch can also be compared.
+The proof uses both original bodies. Removing the helper from the
+common program must leave **all other code** checked and identical,
+including reattached executable guards. A remaining use outside the
+compared handlers can block this proof. A solver example may involve
+a state unreachable from a real start. Use `review` to look for
+an executable trace.
+
+With Node 24, a release compiler and Z3, run the [warehouse controls](refine-alarm.test.mjs)
+and the [original poll](../exp11-encore/README.md#can-we-prove-the-three-rewrites).
+
+```sh
+node --test 04-bench/automatic/refine-alarm.test.mjs scripts/refine-normalization.test.mjs
+node --test 04-bench/exp11-encore/refine.test.mjs
+```
+
 ### Can I extract the order constructor?
 
 The [recall experiment](../exp9-field-recalls/README.md#what-a-reader-could-tell-at-b61e3e2)

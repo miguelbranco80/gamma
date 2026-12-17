@@ -760,3 +760,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 688. [One minute to pick an encore](2026-12-17-one-minute-to-pick-an-encore.md) Ten fresh readers, an unchanged compiler and an independent playlist database.
 689. [Only the third bell should ring](2026-12-17-the-third-bell.md) Separate the model’s active timer number from the durable ID without losing evidence.
 690. [The cursor the listener sees](2026-12-17-the-cursor-the-listener-sees.md) Join the queue calculation to a public read of the final committed state.
+691. [Reversing the winner test](2026-12-17-reversing-the-winner.md) Check the full alarm decision and pure helpers private to a changed branch.

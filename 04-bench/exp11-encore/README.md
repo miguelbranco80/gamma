@@ -134,6 +134,23 @@ and without `--recover` gave `ANALYZED`. Both receipt routes observed
 ID 2 and the report still showed the later bell. The [test](../automatic/receipt-contrast.test.mjs)
 has two replacements with identical deadlines. Only ID 3 should fire.
 
+### Can we prove the three rewrites?
+
+After expanding the [branch comparison](../automatic/README.md#can-the-winner-and-total-be-calculated-another-way),
+`gamma refine` proved all three in both directions. This covers the
+shared revision helper, reversing the winner calculation without
+changing ties, and totaling by channel. All 26 directions of the
+other 13 candidates remained unverified by `refine`. Their executable
+differences were already visible in `review`.
+
+With a release build and Z3, run
+`node --test 04-bench/exp11-encore/refine.test.mjs`.
+The test uses the same frozen edits. It imposes no limit on the
+number of votes or corrections beyond the existing program and
+runtime bounds. The claim concerns fresh decisions, with executable
+guards included. Equivalence after migrating an in-flight instance
+and the scheduler's behavior are separate questions.
+
 ### Reproduce the reading
 
 Run `node 04-bench/exp11-encore/reading.mjs score 04-bench/exp11-encore/readers-7652e42.json`

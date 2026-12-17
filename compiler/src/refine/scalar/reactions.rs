@@ -201,7 +201,12 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
     }
     let left = Module::lower(a).ok()?.machine?;
     let right = Module::lower(b).ok()?.machine?;
-    let mut candidate = b.clone();
+    // A new private helper may only be needed in the rewritten
+    // branches. Keep the smaller set of helpers in the common program.
+    // The query still compares both original handlers in source order.
+    let reverse = a.functions.len() > b.functions.len();
+    let (anchor, other) = if reverse { (b, a) } else { (a, b) };
+    let mut candidate = other.clone();
     let mut queries = vec![];
     let states = &mut candidate.machine.as_mut()?.handlers;
     for ((s, t), copy) in left.states.iter().zip(&right.states).zip(states) {
@@ -231,20 +236,31 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
             let ys = inputs(b, t.source, y, true).ok()?;
             queries
                 .push(Query::handler_decisions(a, b, &xs, &ys, &old.body, &new.body, &label).ok()?);
-            copy.ons.get_mut(i)?.body = s.source.ons.get(i)?.body.clone();
+            let original = if reverse { t } else { s };
+            copy.ons.get_mut(i)?.body = original.source.ons.get(i)?.body.clone();
         }
     }
     if queries.is_empty() {
         return None;
     }
-    let source = emitted(a).ok()?;
+    // Removing a helper leaves every other use to be rejected by
+    // rechecking, including uses in views and reattached enforcement.
+    candidate
+        .functions
+        .retain(|f| anchor.functions.iter().any(|g| f.name == g.name));
+    let source = emitted(anchor).ok()?;
     if emitted(&candidate).ok()? != source {
         return None;
     }
+    let (left, right) = if reverse {
+        (candidate, anchor.clone())
+    } else {
+        (anchor.clone(), candidate)
+    };
     Some((
         Common {
-            left: a.clone(),
-            right: candidate,
+            left,
+            right,
             source,
             rules: vec![],
         },
@@ -256,6 +272,15 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
 // comparisons need all fields and the enclosing record's type.
 fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern, whole: bool) -> Check<Vec<FieldDecl>> {
     let caller = p.events.iter().find(|e| e.tag == pat.event_key).map(|e| &e.payload);
+    // An unbound alarm exposes no payload to the handler. The whole
+    // decision query quantifies the clock independently of the deadline
+    // and checks entry, timer changes and queued work on both paths.
+    let alarm = whole
+        && pat.binding.is_none()
+        && state
+            .timer
+            .as_ref()
+            .is_some_and(|t| t.event_name == pat.event_key);
     let payload = caller
         .or_else(|| {
             for ext in &p.externals {
@@ -271,6 +296,7 @@ fn inputs(p: &Program, state: &StateBlock, pat: &EventPattern, whole: bool) -> C
             }
             None
         })
+        .or(alarm.then_some(&VariantPayload::Unit))
         .ok_or("Unsupported event")?;
     let source = p.state_versions[0]
         .states

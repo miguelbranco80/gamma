@@ -214,10 +214,20 @@ test("two read calls in reverse order change the subjects assigned to attempt ID
   assert.deepEqual((await execute(b)).requests, [[1, "Desk.find", "other"], [2, "Desk.find", "A"]]);
 });
 
-test("a new helper still needed after comparison is a proof limit, both originals are valid", t => {
+test("compare the helper inside a branch and reject any unmatched use outside it", async t => {
   const changed = base.replace("machine Delivery", "fn copy(x: String) -> String { x }\nmachine Delivery")
     .replace(request, request.replace("saved.stamp.label", "copy(other)"));
-  const proof = inspect("unverified", program(t, base), program(t, changed));
+  const before = program(t, base), after = program(t, changed);
+  const result = inspect("unverified", before, after);
+  assert.equal(result.obligations[0].label, "Open on Submit");
+  assert.equal(result.obligations[0].status, "model");
+  assert.equal(result.obligations[0].bothDefined, true);
+  assert.doesNotMatch(result.error, /E0101/);
+  assert.deepEqual((await execute(before)).requests, [[1, "Desk.find", "A"]]);
+  assert.deepEqual((await execute(after)).requests, [[1, "Desk.find", "other"]]);
+
+  const outside = changed.replace("enter Delivered(id)", "enter Delivered(copy(id))");
+  const proof = inspect("unverified", before, program(t, outside));
   assert.match(proof.error, /unmatched helper/);
   assert.doesNotMatch(proof.error, /E0101/);
 });

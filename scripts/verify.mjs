@@ -494,7 +494,7 @@ const checks = {
     process.env.GAMMA_REFINE_EVIDENCE = path.resolve(out, "fee-equivalence");
     gate("Fresh decisions, scalar rewrites and saved payloads", process.execPath, "--test",
       "scripts/refine.test.mjs", "scripts/refine-migration.test.mjs", "scripts/refine-normalization.test.mjs",
-      "scripts/refine-reactions.test.mjs", "04-bench/automatic/release-aliases.test.mjs", "04-bench/automatic/refine-launch.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-nested.test.mjs", "04-bench/automatic/refine-requests.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-alias-choices.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/helper-arguments.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
+      "scripts/refine-reactions.test.mjs", "04-bench/automatic/release-aliases.test.mjs", "04-bench/automatic/refine-launch.test.mjs", "04-bench/automatic/refine-total-guards.test.mjs", "04-bench/automatic/refine-nested.test.mjs", "04-bench/automatic/refine-requests.test.mjs", "04-bench/automatic/refine-alarm.test.mjs", "04-bench/automatic/refine-commits.test.mjs", "04-bench/automatic/refine-alias-choices.test.mjs", "04-bench/automatic/refine-structured.test.mjs", "04-bench/automatic/helper-arguments.test.mjs", "04-bench/automatic/refine-cases.test.mjs",
       "04-bench/automatic/refine-bounds.test.mjs", "04-bench/automatic/refine-first-errors.test.mjs",
       "04-bench/automatic/refine-decisions.test.mjs");
     gate("Runtime guard comparisons and earlier input revisions", process.execPath, "--test",
@@ -551,6 +551,8 @@ const checks = {
     gate("Cue meter against PCM samples, restart and adapter fault", process.execPath, "04-bench/exp10-cue-meter/trial.mjs", "test");
     gate("Playlist bookings, late corrections and lost replies", "env", "GAMMA="+path.resolve(gamma),
       process.execPath, "04-bench/exp11-encore/trial.mjs", "test");
+    gate("Radio poll rewrites and changed station decisions", process.execPath, "--test",
+      "04-bench/exp11-encore/refine.test.mjs");
     gate("Blind readings of the radio poll", process.execPath, "04-bench/exp11-encore/reading.mjs",
       "score", "04-bench/exp11-encore/readers-7652e42.json");
     gate("Fresh cue decisions across both directions of all edits", process.execPath, "--test", "04-bench/exp10-cue-meter/refine.test.mjs");
