@@ -9,6 +9,7 @@ import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { calculationLines } from "./event-calculation-text.mjs";
+import { messagePairLines } from "./event-message.mjs";
 import { multipleLines } from "./event-multiple-text.mjs";
 import { eventRuleLines } from "./event-rule-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
@@ -895,6 +896,7 @@ export function printReview(r, out) {
     const openOptions=e.displayOptions?.rows.filter(row=>row.status==="open");
     if (openOptions?.length) console.log("  Optional view fields left open · "+openOptions.length+". First · "+
       openOptions[0].field+". "+openOptions[0].reason+".");
+    for (const line of messagePairLines(e.messagePairs,e.currentInduction?.digest)) console.log("  "+line);
     const calculations=calculationLines(e.eventRules,e.currentInduction?.digest);
     if (calculations.length) {
       console.log("  Choices on committed events. saved is the prior payload. A queued request can still expire.");

@@ -664,3 +664,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 592. [Did the job ID replace the reason?](2026-12-17-where-the-reason-goes.md) follow the chosen result into storage even when other variants have payloads.
 593. [Can both cancellations be absent?](2026-12-17-zero-one-or-both.md) separate typed combinations from fresh executions and require a joint commit for each surviving case.
 594. [What if the task stops before contacting its Writer?](2026-12-17-before-the-writer.md) bind the real Writer and inspect the caller ticket, its remote request and the unused local queue.
+595. [Can Gamma find the pair without being told where to look?](2026-12-17-moving-the-comma.md) search checked string equations for two concrete histories with the same request.

@@ -7,6 +7,7 @@ import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerChoices } from "./caller-brief.mjs";
 import { addEventRules } from "./event-brief.mjs";
+import { messagePairLines } from "./event-message.mjs";
 import { refusalLines as eventRefusals } from "./event-rule-text.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines, readGroups } from "./caller-action-text.mjs";
@@ -655,6 +656,8 @@ export function brief(r,out) {
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     const digest=e.currentExecutions.program?.digest;
     const canShow=!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements;
+    const messages=canShow ? messagePairLines(e.messagePairs,digest).slice(0,2) : [];
+    if (lines.length+messages.length<=limit && messages.every(s=>short(s)===s)) messages.forEach(add);
     const choices=canShow ? callerChoices(e,digest) : [], later=[];
     const reads=canShow ? readGroups(e.callerActions,digest) : [];
     readLines=reads.flat();

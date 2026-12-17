@@ -270,6 +270,17 @@ Run `node --test 04-bench/automatic/event-transaction.test.mjs`. In [Proposal](.
 
 For a committed event, [the compiler](../../compiler/src/refine/scalar/induction/expressions.rs) exposes the specific append returned by a helper. The [consumer](../../compiler/bin/model/event-words.mjs) must trace every part in order to a literal or a handler field. A choice between two joins stays open. Changing a separator in the proposed formula or altering the queued text invalidates the evidence. With this change all 37 selected decisions above have equations for every projected field and no reported omissions. The example shows why the equation alone cannot guarantee unique identifiers.
 
+A fresh review can now discover this pair on its own.
+
+```sh
+compiler/bin/gamma review 04-bench/exp7-pi/proposal.gamma --brief
+node --test 04-bench/automatic/event-message.test.mjs
+```
+
+[Search](../../compiler/bin/model/event-message.mjs) starts with a checked text equation containing two distinct fields from the saved state or current input. Try moving a literal separator, or shifting the boundary between adjacent strings. [Replay](../../compiler/bin/model/event-message-history.mjs) two fresh histories through the normal guards and compare the whole queued request, including other arguments, timeouts and cutoffs. The examples must also agree on context, schedule, earlier requests and the remaining input fields. If another argument distinguishes them, there is no pair.
+
+Look for `evidence.messagePairs`. The limits are four rules, 16 proposed input assignments, eight steps per history and eight SQLite stores. One of the 50 programs had an eligible join. Its two stores produced the Pi example. An unsuccessful search says nothing about uniqueness.
+
 ### What if the next decision happens before commit?
 
 In [payout](../exp2-payout/payout.gamma) submit two approvals before the checks finish. An invalid signature leaves the machine waiting. The next approval can pass, so the transaction commits in `Paying`. Reverse the approvals and the second is ignored. The final payment looks identical. The events which caused it are different.
