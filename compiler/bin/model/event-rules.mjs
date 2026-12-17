@@ -46,15 +46,14 @@ function inventory(plan,p,h) {
         s.when==="true"),
       "Unsupported destination, conditional send or overlapping effects");
   }
-  checkOptions(plan,p,h);
-  return {timer,timers};
+  return {timer,timers,omitted:checkOptions(plan,p,h)};
 }
 
 // A partial account of assigned fields is explicit. In particular an
 // unsupported expression cannot look like an instruction to keep a value.
-function describe(plan,h,r,read,timers) {
+function describe(plan,h,r,read,timers,omitted) {
   const dest=plan.states.find(s=>s.tag===r.to), [s]=r.sends;
-  const values=[], unknown=[];
+  const values=[], unknown=[...omitted.get(r)];
   function suggest(field,type,term) {
     const x=read(term,type) ?? optionRead(h,term,type);
     if (x) values.push({field,type,value:x});
@@ -83,7 +82,7 @@ function actual(r,k) {
 
 // Check the proposed public rules without trusting proposal order,
 // simplification, sample values or optimizer results.
-export function proveCases(plan,h,cells) {
+export function proveCases(plan,h,cells,omitted=new Map()) {
   for (const c of cells) optionTests(h,c.condition);
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
   const wrong=[no(once(terms)),no(once(paths))];
@@ -101,7 +100,9 @@ export function proveCases(plan,h,cells) {
     const pick=c.selection && selection(state,h,r);
     requireThat(!c.selection || (pick && same(pick.claim,c.selection)),"Changed event selection");
     const known=[...c.values.map(v=>v.field),...(pick?.fields ?? [])];
-    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
+    const hidden=omitted.get(r) ?? [];
+    requireThat(hidden.every(k=>c.unknown.includes(k)) &&
+      same(sorted([...Object.keys(fields),...hidden]),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
     const differences=[no(r.when),...optionErrors(state,h,r,c)];
     if (pick) differences.push(pick.bad);
@@ -123,7 +124,7 @@ export function proveCases(plan,h,cells) {
 }
 
 export function eventRule(plan,p,h) {
-  const {timer,timers}=inventory(plan,p,h);
+  const {timer,timers,omitted}=inventory(plan,p,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
   const check=terms=>{
     if (!terms.length) return [];
@@ -135,7 +136,7 @@ export function eventRule(plan,p,h) {
   const parts=conditionalParts(plan,distinct,used,check);
   const read=suggestValues(plan,h);
   const cells=parts.map(({to:index,condition})=>({index,...condition && {condition},
-    ...describe(plan,h,h.routes[index],read,timers)}));
+    ...describe(plan,h,h.routes[index],read,timers,omitted)}));
   for (const cell of cells) {
     const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
     if (!pick || !pick.fields.every(k=>cell.unknown.includes(k))) continue;
@@ -144,5 +145,5 @@ export function eventRule(plan,p,h) {
     cell.unknown=cell.unknown.filter(k=>!pick.fields.includes(k));
   }
   const claim={state:h.from,event:h.event,timer,line:h.line,cells};
-  return {claim,...proveCases(plan,h,cells)};
+  return {claim,...proveCases(plan,h,cells,omitted)};
 }

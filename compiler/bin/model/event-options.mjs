@@ -15,7 +15,8 @@ const below=(shape,base)=>sorted(Object.entries(shape).filter(([k])=>k===base ||
 
 function layoutCheck(layout,row,roots,whole=false) {
   const fields=[];
-  let work=512, empty=false;
+  let work=512;
+  const empty=[];
   function visit(t,k,depth=0) {
     requireThat(--work>=0 && depth<=12 && fields.length<=128,"Event schema too large");
     if (typeof t==="string" && Object.hasOwn(layout.types,t)) visit(layout.types[t],k,depth+1);
@@ -24,23 +25,28 @@ function layoutCheck(layout,row,roots,whole=false) {
       // A nested {} is a real property with no scalar leaves. A root
       // can be an empty context or an event with no arguments.
       const entries=Object.entries(t[1]);
-      if (!entries.length && k.includes(".")) empty=true;
+      if (!entries.length && k.includes(".")) empty.push(k);
       for (const [name,v] of entries) visit(v,k+"."+name,depth+1);
     } else if (t?.[0]==="Option" && !k.includes("#")) {
       fields.push([marker(k),"Bool"]);
       visit(t[1],payload(k),depth+1);
-    } else {
-      requireThat(primitive(t),"Unsupported event payload at "+k);
-      fields.push([k,t]);
-    }
+    } else fields.push([k,t]);
   }
   for (const [role,t] of Object.entries(roots)) if (t!=null) visit(t,role);
   const keys=Object.keys(row.slots);
-  if (!whole && !keys.length && !fields.some(([k])=>k.includes("#"))) return;
-  requireThat(!empty,"Empty record in optional projection");
+  const projected=sorted(Object.entries({...row.shape,...row.slots}).map(([k,t])=>[label(k),t]));
+  // A regular field assignment can still be useful when another value
+  // is outside the scalar fragment. Keep every omitted wire path visible.
+  if (!whole && !keys.length && !fields.some(([k])=>k.includes("#"))) {
+    const names=new Set(projected.map(([k])=>k));
+    requireThat(same(sorted(fields.filter(([k])=>names.has(k))),projected),"Ambiguous event projection");
+    return [...empty,...fields.filter(([k])=>!names.has(k)).map(([k])=>k)];
+  }
+  requireThat(fields.every(([,t])=>primitive(t)),"Unsupported event payload");
+  requireThat(!empty.length,"Empty record in optional projection");
   requireThat(keys.every(k=>k.includes("#")) && Object.keys(row.shape).every(k=>!k.includes("#")) &&
-    same(sorted(fields),sorted(Object.entries({...row.shape,...row.slots}).map(([k,t])=>[label(k),t]))),
-    "Incomplete or ambiguous optional projection");
+    same(sorted(fields),projected),"Incomplete or ambiguous optional projection");
+  return [];
 }
 
 export function checkOptions(plan,{layout,machine},h) {
@@ -51,10 +57,13 @@ export function checkOptions(plan,{layout,machine},h) {
     start:["record",layout.context],now:"Instant"},wrap);
   requireThat(Object.keys(h.slots).every(k=>h.vars[k]),"Missing optional input term");
   const pair=optionRoots(h.slots).length===2;
+  const omitted=new Map();
   for (const r of h.routes) {
-    layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair);
-    for (const s of r.sends) layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair);
+    const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair);
+    for (const s of r.sends) paths.push(...layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair));
+    omitted.set(r,paths);
   }
+  return omitted;
 }
 
 export const optionRoots=slots=>Object.keys(slots).filter(k=>k.endsWith(".#isSome")).map(k=>k.slice(0,-8));
