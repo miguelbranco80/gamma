@@ -229,6 +229,8 @@ Trace events omit state values. Event metadata still includes operation identifi
 
 The [decoder tests](tests/protocol.test.ts) corrupt the second of two pending commands. Neither is sent. A malformed external reply leaves the original claim dispatched so its existing recovery policy applies. A malformed record throws `ProtocolError` with the failing field path. Predicates can also raise `RefinementError`. Shape and type checks cannot establish the authenticity of well-formed evidence. Raw database writes, hand-built machines without protocols and direct calls to pure machine methods bypass some or all of these checks.
 
+A `RefinementError` keeps the rejected value in `.value`. Its message prints record fields in sorted order at every level. Two records with the same fields can come from different branches and still give the caller the same diagnostic. List order is preserved. This formatting applies to the message only. An adapter that relies on the byte order of serialized fields needs an explicit encoding.
+
 ## Checking a provider's claim
 
 Use `checkedSend(transport, { authorize, verify })` when an adapter has an independent way to validate requests and replies. Pass the resulting function as the generated external method. `authorize(request, attempt)` runs before sending. `verify(request, reply, attempt)` checks a response against the original detached request. Both must return exactly `true` synchronously. The attempt contains the original `instanceId`, `attemptId` and `claimGen`. Neither check changes the payload. [Tests](tests/checked-send.test.ts) cover accidental mutations and a promise supplied as evidence.

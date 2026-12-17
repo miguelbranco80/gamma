@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  assertClose, createRunner, defineProtocol, ProtocolError, SqliteGammaStore, type MachineDefinition,
+  assertClose, createRunner, defineProtocol, ProtocolError, RefinementError, SqliteGammaStore, type MachineDefinition,
 } from "../src/index.ts";
 
 const schema = defineProtocol({
@@ -235,4 +235,20 @@ test("a release needs the subject of this exact claim", () => {
     assert.throws(() => assertClose(event, { ...claim, payload: { target: id } }, { id }, "id", "target"), ProtocolError);
   }
   assert.throws(() => assertClose(event, { ...claim, payload: {} }, {}, "id", "target"), ProtocolError);
+});
+
+test("reordered record fields keep the first refinement message, list order and original value", () => {
+  const item = { limit: 5, code: "P" };
+  const input = { owner: "S", items: [item, item, { limit: 4, code: "B" }] };
+  const label = { code: "P", limit: 5 };
+  const copy = { items: [label, label, { code: "B", limit: 4 }], owner: "S" };
+  const failure = (value: unknown) => new RefinementError("Permit", "allowed", value);
+  const first = failure(input);
+  assert.equal(first.message, failure(copy).message);
+  assert.equal(first.message, "Refinement check failed for Permit (where allowed): received " + JSON.stringify(copy));
+  assert.notEqual(first.message, failure({ ...input, items: input.items.toReversed() }).message);
+  assert.equal(first.value, input);
+  assert.deepEqual(Object.keys(input), ["owner", "items"]);
+  assert.deepEqual(Object.keys(item), ["limit", "code"]);
+  assert.equal(failure(0).message, "Refinement check failed for Permit (where allowed): received 0");
 });

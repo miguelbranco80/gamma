@@ -233,12 +233,31 @@ export class ShutdownAbortError extends Error {
   }
 }
 
+// Two Gamma records with equal fields can have different JavaScript
+// insertion order. Keep that order out of the public failure message.
+// Preserve arrays and the original error value, including shared objects.
+function rejectedValue(value: unknown): string | undefined {
+  if (!value || typeof value !== "object") return JSON.stringify(value);
+  const ordered = new WeakMap<object, object>();
+  return JSON.stringify(value, (_, item: unknown) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return item;
+    const prototype = Object.getPrototypeOf(item);
+    if (prototype !== Object.prototype && prototype !== null) return item;
+    const known = ordered.get(item);
+    if (known) return known;
+    const fields = Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+    const record = Object.fromEntries(fields);
+    ordered.set(item, record);
+    return record;
+  });
+}
+
 export class RefinementError extends Error {
   readonly typeName: string;
   readonly predicate: string;
   readonly value: unknown;
   constructor(typeName: string, predicate: string, value: unknown) {
-    super(`Refinement check failed for ${typeName} (where ${predicate}): received ${JSON.stringify(value)}`);
+    super(`Refinement check failed for ${typeName} (where ${predicate}): received ${rejectedValue(value)}`);
     this.name = "RefinementError";
     this.typeName = typeName;
     this.predicate = predicate;
