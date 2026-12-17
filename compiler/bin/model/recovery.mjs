@@ -213,13 +213,15 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         requireThat(selected && now===restart.now && !round.calls.length && !round.confirmed && !round.echo,
           "Lookup receipt or live handoff changed on replay");
         choices = selected.replies;
-      } else if (round.confirmed || read) {
+      } else if (round.confirmed || read || round.reclaimed) {
         // This extra script came from a separate guarded execution. Do
         // not trust its values here. The live handoff owns the reply.
-        const expected = read ?? round.confirmed, answer = read?.reply ?? round.script[0];
-        requireThat(!restart && !p.writer && instanceId===id &&
+        const expected = read ?? round.confirmed ?? restart.claim, answer = read?.reply ?? round.script[0];
+        const cold = round.reclaimed && restart?.cut==="read-in-flight" && readonly &&
+          restart.claim.claimGen===1 && !round.confirmed && !read;
+        requireThat((cold || (!restart && !round.reclaimed)) && !p.writer && instanceId===id &&
           (read ? readonly && !read.gate : round.calls.length===0 && round.script.length===1) &&
-          kind===expected.kind && attemptId===expected.attemptId && claimGen===1 &&
+          kind===expected.kind && attemptId===expected.attemptId && claimGen===(cold?2:1) &&
           !["UncertainCrash","Expired"].includes(answer.tag),"A reply path used a different handoff");
         machine.protocol.reply(kind,answer);
         machine.protocol.exchange(kind,payload,store.getContext(instanceId),answer);
@@ -237,6 +239,19 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         "SELECT COUNT(*) AS n FROM outbox WHERE instance_id=? AND kind=? AND status='Dispatched' AND attempt_id<?"
       ).get(instanceId,kind,attemptId).n;
       const at = { ...scope(instanceId), state: last.get(instanceId), kind, claim, redeliver: [event], sibling };
+      if (round.earlier) {
+        // Both caller commits happen while this adapter is outstanding.
+        // The interruption must preserve their order and the open claim.
+        requireThat(!restart && readonly && round.confirmed && round.earlier.length===2,
+          "Expected two callers during a fresh read");
+        for (const input of round.earlier) {
+          trace.push({atMs:now,input});
+          const result=runner.dispatch(id,input);
+          requireThat(result.accepted && !result.duplicate && trace.at(-1).deferred &&
+            trace.at(-1).event===input.kind && last.get(id)===at.state && store.ownsClaim(claim),
+            "A caller did not defer under the interrupted read");
+        }
+      }
       round.calls.push({ choices, reply, event, claim, at, extra });
       hit?.(readonly ? "read-in-flight" : "before-write", at);
       held?.observe(claim, reply, trace.length);
@@ -443,7 +458,8 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
 
     const due = store.findDueTimers(target, now);
     round = { script: action.replies ?? [], calls: [], instanceId: target,
-      echo:action.echo, receipt:action.receipt, confirmed:action.confirmed, during };
+      echo:action.echo, receipt:action.receipt, confirmed:action.confirmed, during,
+      earlier:action.earlier, reclaimed:action.reclaimed };
     const recovering = stale && target === restart.claim.instanceId;
     const start = trace.length;
     const stats = await driver(target).pump(target);
@@ -454,6 +470,9 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     if (round.confirmed) requireThat(round.calls.length===1 && round.calls[0].seen &&
       stats.intentsDispatched===1 && !stats.timersFired && !stats.abandonedRecovered && !stats.intentsExpired,
       "Reply example did not commit one ordinary handoff");
+    if (round.reclaimed) requireThat(recovering && round.calls.length===1 && round.calls[0].seen &&
+      stats.intentsDispatched===1 && !stats.timersFired && stats.abandonedRecovered===1 && !stats.intentsExpired,
+      "Expected exactly one reclaimed read with buffered callers");
     if (target !== id) local.committed(target, round.verified, trace.slice(start));
     if (recovering) {
       requireThat(stats.abandonedRecovered > 0, "The interrupted claim did not recover");

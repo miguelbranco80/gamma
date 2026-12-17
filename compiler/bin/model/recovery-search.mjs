@@ -10,6 +10,7 @@ import { checkBodies } from "./recovery-bodies.mjs";
 import { retiredWrites } from "./retired-writes.mjs";
 import { extraCrashes } from "./reply-crashes.mjs";
 import { callerCrashes } from "./caller-crashes.mjs";
+import { fifoCrashes, recoverFifo } from "./recovery-fifo.mjs";
 import { dispatchSummary } from "./recovery-dispatch.mjs";
 
 export const bounds = { arguments: 3, prefixes: 96, depth: 8, crashes: 20, recoveryPrefixes: 96, recoveryDepth: 8, resumePrefixes: 16, echoPrefixes: 16, followPrefixes: 8 };
@@ -214,6 +215,13 @@ export async function experiment(compiler, file, report, peerFile) {
   if (more) report.discovery.replyPaths = more;
   const callers = await callerCrashes(compiler,file,p,cases,bounds,gaps);
   if (callers) report.discovery.callerPaths = callers;
+  const pairs = await fifoCrashes(compiler,file,p,cases,bounds,gaps);
+  if (pairs.length) {
+    report.discovery.bufferedReads = pairs.map(([{trial}],id)=>({
+      id,args:structuredClone(trial.inputs[0].init),earlier:trial.inputs.slice(1,3).map(i=>structuredClone(i.event)),
+    }));
+    report.limits?.push("Up to four spare interruptions during a single initial read with two callers deferred at time zero. Each cold copy stops after the first retry. Up to two simulated answers per pair.");
+  }
   report.cases = [];
   for (const target of cases) {
     const dir = mkdtempSync(join(tmpdir(), "gamma-recover-"));
@@ -221,12 +229,14 @@ export async function experiment(compiler, file, report, peerFile) {
       machine: target.machine, instanceId: target.instanceId };
     if (target.fromReply!==undefined) row.fromReply = target.fromReply;
     if (target.fromCaller!==undefined) row.fromCaller = target.fromCaller;
+    if (target.fromFifo!==undefined) row.fromFifo = target.fromFifo;
     report.cases.push(row);
     try {
       const restart = crash(compiler, file, p, dir, target);
       Object.assign(row, { prefix: restart.trace, saved: restart.saved, machineDigest: restart.machineDigest,
         interrupted: restart.claim });
-      row.recovery = await recover(p, dir, restart, gaps);
+      row.recovery = target.fromFifo===undefined ? await recover(p, dir, restart, gaps) :
+        await recoverFifo(p,dir,restart,pairs[target.fromFifo],copyImage);
       if (row.cut === "input-committed" || row.cut === "assigned") {
         const before = row.cut === "assigned" ? "before-assignment" : "before-input-commit";
         const rollback = report.cases.find(c => c.state === row.state && c.kind === row.kind && c.cut === before &&

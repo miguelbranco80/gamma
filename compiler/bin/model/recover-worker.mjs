@@ -17,7 +17,8 @@ const run = session(p, {
         info.instanceId === target.instanceId &&
         (!cut.endsWith("-write") || target.slot===undefined || info.sibling===target.slot),
       "Different crash point on replay");
-    const source = target.fromReply!==undefined ? "Reply" : target.fromCaller!==undefined ? "Caller" : null;
+    const source = target.fromReply!==undefined ? "Reply" : target.fromCaller!==undefined ? "Caller" :
+      target.fromFifo!==undefined ? "Deferred caller" : null;
     if (source) requireThat(same(target.claim,info.claim),source+" path changed the interrupted claim");
     const image = before ?? run.snapshot();
     if (source) requireThat(hash(JSON.stringify(image))===target.checkpoint,

@@ -63,6 +63,23 @@ function printDispatch(r) {
 }
 
 function printExtra(report) {
+  const pairs=report.cases.filter(c=>c.fromFifo!==undefined);
+  if (pairs.length) {
+    const trials=pairs.flatMap(c=>c.recovery.outcomes);
+    const changed=trials.filter(o=>!o.fifo.sameAnswer).length;
+    console.log("  Interrupted",pairs.length,pairs.length===1?"read":"reads","with two callers buffered.",
+      "After retry,",trials.length,trials.length===1?"commit matched":"commits matched",
+      "uninterrupted runs, including caller order, alarms and requests.");
+    if (changed) {
+      const c=pairs.find(c=>c.recovery.outcomes.some(o=>!o.fifo.sameAnswer));
+      const [first,other]=c.recovery.outcomes;
+      const inputs=c.prefix.filter(t=>t.input).map(t=>t.input.kind);
+      const state=o=>o.state.tag+(o.buffered?" ("+o.buffered+" still buffered)":"");
+      console.log("   ",changed,changed===1?"retry used":"retries used","a different answer. Stale replies were ignored.");
+      console.log("   ",inputs.join(" → "),"during",c.kind,"· same answer →",state(first),
+        "· different answer →",state(other));
+    }
+  }
   const shown = new Set();
   for (const {caseIndex,operation} of report.discovery?.callerPaths?.added ?? []) {
     if (shown.has(operation)) continue;
@@ -156,6 +173,7 @@ export function describeRecovery(report) {
   if (settled.length) console.log(report.discovery?.replyPaths?.timed ? "  Ignored on replay ·" :
     "  Already committed, ignored on replay ·", [...new Set(settled)].join(", "));
   for (const c of cuts("read-in-flight")) {
+    if (c.fromFifo!==undefined) continue;
     const gen = c.recovery.checks[0]?.activeGeneration;
     console.log(" ", c.state, "·", c.kind, "·", gen
       ? "read retried at generation " + gen + ", stale reply ignored" : "stale reply ignored");

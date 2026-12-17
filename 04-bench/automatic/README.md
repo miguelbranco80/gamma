@@ -479,6 +479,33 @@ earlier inputs check the actual outgoing arguments and saved tickets.
 The audit of 54 programs now includes six commit proofs and eight
 extended histories.
 
+### Can two waiting callers survive a crash?
+
+```sh
+compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --recover
+compiler/bin/gamma review 04-bench/exp10-cue-meter/original.gamma --recover
+node --test 04-bench/automatic/recovery-fifo.test.mjs
+```
+
+While the first read is outstanding, commit two different inputs in
+order and kill the worker. [Restart](../../compiler/bin/model/recovery-fifo.mjs)
+from a cold database. Reclaim the read, try the stale reply and use
+the new worker's answer. A second cold copy can try a different answer.
+Each must agree with its own uninterrupted run down to the order
+seen by the generated handler, the saved state, views, caller receipts,
+remaining inbox, timers and outbox. The expected claim generation
+changes from one to two.
+
+The original bike transfer used two interruptions and four cold runs.
+An open inspection consumed the scans and could queue a hold. A closed
+inspection left both scans stored. The [audio worker](../exp10-cue-meter/RESULTS.md#what-survives-a-queue-of-gestures)
+used four interruptions and eight runs. Reversing the seek and jog
+can change the final cursor. The check uses up to four spare slots
+within the usual twenty interruptions. It needs a single initial
+read and two callers deferred at time zero. It compares the first
+retry with at most two simulated answers. It does not exercise
+another interruption or simultaneous owners of the store.
+
 ### Which work survived a restart?
 
 In [edit 8db1](../exp9-field-recalls/README.md) a lookup handles a

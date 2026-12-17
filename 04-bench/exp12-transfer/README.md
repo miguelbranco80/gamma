@@ -141,6 +141,15 @@ the original reads `saved.bikes`. The equivalent `m05` reads
 `input.order.bikes`. These are equal on that branch. The failure
 branch reads zero in both. Verify with `node --test 04-bench/exp12-transfer/reply.test.mjs`.
 
+## What if the inspector gives a different answer on retry?
+
+Run `compiler/bin/gamma review 04-bench/exp12-transfer/original.gamma --recover`.
+[Two scans are waiting](../automatic/README.md#can-two-waiting-callers-survive-a-crash)
+when the worker is killed. An open inspection can queue a hold on
+replay. A closed inspection leaves both scans stored in a terminal
+job. Both answers match uninterrupted executions with those answers.
+An old worker's reply after the retry starts changes neither result.
+
 ## What fits in two racks?
 
 Later work uses the known edits to improve the review. Keep those

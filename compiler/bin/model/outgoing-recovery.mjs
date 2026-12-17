@@ -8,7 +8,15 @@ import { outgoingMessages } from "./outgoing-text.mjs";
 export function checkOriginal(recovery,c) {
   // Extra examples have their own independently recorded start. Even
   // another valid start from this run cannot substitute for that one.
-  requireThat(c.fromReply===undefined || c.fromCaller===undefined,"Ambiguous original recovery input");
+  requireThat([c.fromReply,c.fromCaller,c.fromFifo].filter(x=>x!==undefined).length<=1,
+    "Ambiguous original recovery input");
+  if (c.fromFifo!==undefined || c.recovery?.outcomes?.some(o=>o.fifo)) {
+    const start=recovery.discovery?.bufferedReads?.find(a=>a.id===c.fromFifo);
+    requireThat(start && c.cut==="read-in-flight" && c.saved.buffered===2 && same(start.args,c.args) &&
+      same(start.earlier,c.prefix.filter(t=>t.input).map(t=>t.input)),
+      "Missing the original buffered read inputs");
+    return;
+  }
   const original = c.fromCaller!==undefined ?
     recovery.discovery?.callerPaths?.starts?.some(a => a.id===c.fromCaller && same(a.args,c.args)) :
     c.fromReply!==undefined ?
