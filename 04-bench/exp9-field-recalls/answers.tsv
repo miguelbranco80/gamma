@@ -1,0 +1,26 @@
+id	kind	different histories	maintenance intent or observed risk
+original	baseline	-	Open each newer recall at its original yard.
+2354	mistake	lost,power,backlog,late	Search by yard instead of serial after an uncertain dispatch.
+48bf	mistake	queue,backlog	Drop later notices while sending.
+51a7	refactor	-	Extract the work order constructor into a helper.
+612a	mistake	rounds,queue,lost,power,backlog	Restore the original yard on every move.
+65c1	mistake	backlog	Drop notices that arrive during the search.
+6ce2	refactor	-	Reverse the comparison and exchange its operands.
+741a	refactor	-	Spell out the two reasons a dispatch may need a search.
+78f4	mistake	backlog	Send a replacement to the very first yard after a missing record.
+7b01	mistake	rounds,queue,lost,power,backlog	Route the first dispatch to the registration yard.
+7f9c	policy	rounds,queue,power,backlog	Offer only one free recall per compressor across all notices.
+8db1	mistake	backlog	Let moves redirect a still unresolved order.
+9bdd	mistake	rounds,queue	Accept stale notices when they differ from the latest.
+a43e	mistake	rounds,lost,power	Accept the latest notice a second time.
+b4c6	mistake	rounds,queue,power,backlog,late	Show the serial when a crew issues a ticket.
+ba4a	mistake	lost,power	Show the serial in place of a recovered ticket.
+cc22	mistake	backlog	Retry a slow search under the yard name.
+d08a	mistake	rounds,queue,lost,power	Forget the last notice after filing an order.
+d4e6	refactor	-	Rename the search handler's local order binding.
+de46	policy	rounds,queue,lost,power,backlog,late	Hide every ticket number on the public display.
+ee61	refactor	-	Rebuild the log explicitly when the compressor moves.
+f9ad	mistake	queue,power,backlog	Discard moves that arrive while sending.
+fd34	mistake	backlog	Treat an unanswered search as permission to reorder.
+12ea	host	lost	Strip bay numbers from stored yard names.
+6174	host	power	Look up the first ticket on a notice across all compressors.

@@ -1,0 +1,74 @@
+module Recall
+version 1
+
+type Order { notice: Nat, yard: String }
+type Log { latest: Nat, yard: String, ticket: String }
+
+fn recorded(order: Order, ticket: String) -> Log {
+  Log { latest: order.notice, yard: order.yard, ticket: ticket }
+}
+
+event {
+  Move { yard: String }
+  Notice { number: Nat }
+}
+
+external Crew {
+  send dispatch(serial: String, order: Order, timeout: Duration) -> Issued(String) | TimedOut | UncertainCrash
+  send readonly find(serial: String, notice: Nat, timeout: Duration) -> Found(String) | Missing | TimedOut
+}
+
+states v1 {
+  Ready(Log)
+  Sending(Order)
+  Checking(Order)
+}
+
+machine Recall(serial: String, firstYard: String) uses Crew {
+  init() => {
+    enter Ready(Log { latest: 0, yard: firstYard, ticket: "No orders" })
+  }
+
+  state Ready(log) {
+    on Move(m) => { stay Ready(log with { yard: m.yard }) }
+    on Notice(n) => {
+      if n.number > log.latest {
+        let order = Order { notice: n.number, yard: log.yard }
+        send Crew.dispatch(serial, order, timeout: 5s)
+        enter Sending(order)
+      } else {
+        stay Ready(log)
+      }
+    }
+  }
+
+  state Sending(order) {
+    defer Move
+    defer Notice
+    on Crew.dispatch::Issued(ticket) => { enter Ready(recorded(order, ticket)) }
+    on Crew.dispatch::{TimedOut | UncertainCrash} => {
+      send Crew.find(serial, order.notice, timeout: 5s)
+      enter Checking(order)
+    }
+  }
+
+  state Checking(order) {
+    defer Move
+    defer Notice
+    on Crew.find::Found(ticket) => { enter Ready(recorded(order, ticket)) }
+    on Crew.find::Missing => {
+      send Crew.dispatch(serial, order, timeout: 5s)
+      enter Sending(order)
+    }
+    on Crew.find::TimedOut => {
+      send Crew.find(serial, order.notice, timeout: 5s)
+      enter Checking(order)
+    }
+  }
+}
+
+view v1 -> String {
+  Ready(log) => log.ticket
+  Sending(order) => "Sending to " + order.yard
+  Checking(order) => "Checking " + order.yard
+}

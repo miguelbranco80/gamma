@@ -723,3 +723,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 651. [How many census edits can the release check settle?](2026-12-17-census-both-directions.md) replay 28 differences and prove all twelve matching directions on the sealed exercise.
 652. [Why did the parcel check roll back after Ready?](2026-12-17-a-valid-reply-that-cannot-commit.md) prove that a required follow-up can prevent every matching answer of one kind from committing.
 653. [Which call could actually move the program?](2026-12-17-which-call-can-move-a-wait.md) give a sufficient caller input for every covered fresh idle state and distinguish the results.
+654. [Which yard gets the next recall?](2026-12-17-recalls-between-yards.md) freeze an independent application with two deferred caller kinds and an actual worker exit.

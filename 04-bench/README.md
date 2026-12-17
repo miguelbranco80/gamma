@@ -10,6 +10,8 @@
 
 [North Yard](grain/README.md) asks two independent readers to judge grain intake from the same short reports. Try 16 frozen edits against 98 SQLite scenarios each.
 
+[Equipment recalls](exp9-field-recalls/README.md) follows a compressor between yards while orders are in flight. One worker exits after a crew saves a ticket in a second database.
+
 [The bird census](field-trial/README.md) checks 736 histories. Can a correct receipt hide the wrong pair of observers in the atlas?
 
 [The parts depot](depot/README.md) checks 414 histories. Two counters agreed on 38 parts. Did the register name both of them?
