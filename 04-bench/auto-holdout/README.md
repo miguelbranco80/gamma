@@ -218,6 +218,53 @@ program can choose 24 crates for 21 free spaces and send 24 unchanged.
 The history here includes no buffered writes. The [crew trials](../exp12-transfer/README.md#what-happens-between-offer-and-handoff)
 supply those.
 
+### Can a receipt confirm another request?
+
+After `plan` and `single` run the following at the repository root.
+
+```sh
+node 04-bench/auto-holdout/receipt-origins.mjs "$out"
+```
+
+[Regenerate the proofs](receipt-origins.mjs) from the sources,
+including all entries to the selected result. [Replay the examples](audit-origins.mjs)
+from their inputs using a separate SQLite driver. Compare all durable
+requests with the ones in the report. The driver closes and reopens
+the store for an abandoned claim. It uses the stored context in
+later decisions. An argument needed only during initialization
+need not be there.
+
+At `a15a7240` the [receipt check](../automatic/README.md#which-request-does-an-accepted-receipt-match)
+recognized a result in 87 of the 181 analyzed programs. The audit
+reran all 87 scripts and checked 1,267 solver answers. For all 87
+it excluded other routes to that result. This is a fact about the
+selected state and, where present, a particular constant in it.
+It says nothing about someone using a different state to display
+the same message.
+
+| Count | Finding |
+| ---: | --- |
+| 149 of 152 | Routes requiring exactly one earlier queue of the write |
+| 676 | Receipt fields proved equal to a field of that write |
+| 15 | Comparisons with a concrete difference in SQLite |
+| 11 | Comparisons left aside where uniqueness was unproved |
+
+The 15 differences occurred in six programs. Two come from a
+reversed owner comparison, two from an omitted lease, four from
+checking only a track on lookup and five from checking only a
+transfer on lookup. One print shop omits the order check. The other
+checks the starting order but sends the press ticket in its place.
+A change in the program can be intentional. The trial compared
+values and never consulted a fault label.
+
+The remaining three routes are in a locker that can release again
+and a printer that can book again. The replay used 159 fresh histories,
+435 claims, 413 replies including 70 timeouts, 23 alarms, 161 caller
+inputs and one restart. Repeated checks on actual data gave 710 equal
+pairs and 15 differences. The count of equal pairs in those examples
+differs from the number of general equalities because a comparison
+can run more than once.
+
 ### Can the input lead to another write?
 
 Use `node 04-bench/auto-holdout/later-writes.mjs "$out"` after
