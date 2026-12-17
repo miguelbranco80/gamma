@@ -687,3 +687,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 615. [Did the Writer keep the second caller?](2026-12-17-who-supplied-the-writers-arguments.md) actual queue assignments complete the 51 startup checks, including a pair in each order.
 616. [Who counted the missing parts?](2026-12-17-three-counts-two-agree.md) 414 executions of a new stock-counting application, including a false witness and two host mistakes.
 617. [Which submission supplied the witness?](2026-12-17-a-badge-is-not-a-vote.md) two of fourteen faults with short reviews, thirteen with full reviews and fourteen behavior changes against an earlier version.
+618. [Can Gamma say which badge was sent?](2026-12-17-recover-the-second-count.md) derive a constructed optional record and a checked conditional text choice, including both real filing paths.

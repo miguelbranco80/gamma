@@ -209,14 +209,27 @@ test("an incomplete projection never becomes None or evidence of a whole-record 
   }
   const changed=source.replace("Some(p.item)","Some(Item { item_code: p.item.item_code, units: p.item.units + 1 })");
   const put=(await inspect(t,changed)).claim("Put").cells[0];
-  assert.deepEqual(put.unknown,["saved"]);
-  assert.equal(put.options,undefined);
+  assert.deepEqual(put.unknown,[]);
+  assert.deepEqual(put.options,[{field:"saved",kind:"build",values:[
+    {suffix:".item_code",type:"String",value:{key:"input.item.item_code"}},
+    {suffix:".units",type:"Nat",value:{key:"input.item.units",delta:1}}
+  ]}]);
+  const item={itemCode:"run-1",units:7};
+  assert.ok(optionsMatch(put,{input:{item}},{saved:some({...item,units:8})}));
+  assert.ok(!optionsMatch(put,{input:{item}},{saved:some(item)}));
   const wider=source.replace("event {","type Offer { item_code: String, units: Nat, extra: Option<Nat> }\nevent {")
     .replace("item: Item, accept","item: Offer, accept")
     .replace("Some(p.item)","Some(Item { item_code: p.item.item_code, units: p.item.units })");
   const partial=(await inspect(t,wider)).claim("Put").cells[0];
-  assert.deepEqual(partial.unknown,["saved"]);
-  assert.equal(partial.options,undefined);
+  assert.deepEqual(partial.unknown,[]);
+  assert.deepEqual(partial.options,[{field:"saved",kind:"build",values:[
+    {suffix:".item_code",type:"String",value:{key:"input.item.item_code"}},
+    {suffix:".units",type:"Nat",value:{key:"input.item.units"}}
+  ]}]);
+  const input={item:{...item,extra:some(4)}};
+  assert.ok(optionsMatch(partial,{input},{saved:some(item)}));
+  assert.ok(!optionsMatch(partial,{input},{saved:some(input.item)}));
+  assert.ok(!optionsMatch(partial,{input},{saved:some({itemCode:item.itemCode})}));
 });
 
 test("an extra empty record is observable despite contributing no scalar fields",async t=>{

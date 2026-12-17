@@ -115,6 +115,8 @@ export function fixedTags(state,r,h) {
   return tags;
 }
 
+const constructs=h=>h.from===null ? h.routes.length===1 : !h.event.includes("::");
+
 export function suggestOptions(state,h,r,unknown,read) {
   const slots=schema(state,r), facts=[];
   for (const field of optionRoots(slots)) {
@@ -127,9 +129,10 @@ export function suggestOptions(state,h,r,unknown,read) {
         same(fields,below({...h.shape,...h.slots},from)) &&
         fields.every(([k])=>term(r,target+k) && term(r,target+k)===h.vars[from+k]))
       facts.push({field,kind:copy ? "copy" : "some",from:copy ?? from,leaves:fields});
-    else if (read && h.from===null && h.routes.length===1 && tag==="true" && fields.length) {
-      // An initial Some can construct a fresh payload instead of wrapping
-      // a supplied argument. Never retain only part of the construction.
+    else if (read && constructs(h) && tag==="true" && fields.length) {
+      // A new payload may project a subset of a larger input, combine
+      // different records or compute a value. Describe every output leaf
+      // explicitly. It would be wrong to call this a whole-record copy.
       const values=fields.map(([suffix,type])=>({suffix,type,value:read(term(r,target+suffix),type)}));
       if (values.every(v=>v.value)) facts.push({field,kind:"build",values});
       else unknown.push(field);
@@ -161,12 +164,12 @@ export function optionErrors(state,h,r,c,{separatePayloads=false,strings}={}) {
     if (kind==="none") { bad.push(tag); continue; }
     const copy=kind==="copy", target=payload(field), leaves=below(slots,target);
     if (kind==="build") {
-      requireThat(h.from===null && h.routes.length===1 && leaves.length &&
-        same(leaves,values.map(v=>[v.suffix,v.type])),"Incomplete initial Some");
+      requireThat(!separatePayloads && constructs(h) && leaves.length && same(leaves,values.map(v=>[v.suffix,v.type])),
+        "Incomplete optional construction");
       bad.push("(not "+tag+")");
       for (const {suffix,type,value} of values) {
         const x=term(r,target+suffix);
-        requireThat(x,"Missing initial Some field");
+        requireThat(x,"Missing optional constructor field");
         bad.push("(distinct "+x+" "+valueTerm(value,type,h,strings)+")");
       }
       continue;
@@ -217,6 +220,18 @@ function complete(value,leaves) {
   });
 }
 
+// Rebuild the whole wire value rather than accepting an output with
+// extra fields left over from the source record.
+function constructed(values,vars) {
+  const rows=values.map(({suffix,value})=>({path:suffix.split(".").slice(1).map(wireKey),x:valueAt(value,vars)}));
+  function build(at,rows) {
+    if (rows[0].path.length===at) return rows[0].x;
+    const parts=Map.groupBy(rows,r=>r.path[at]);
+    return Object.fromEntries([...parts].map(([key,part])=>[key,build(at+1,part)]));
+  }
+  return {tag:"Some",value:build(0,rows)};
+}
+
 export function optionsMatch(c,vars,output) {
   for (const {field,tag,from,leaves} of c.tags??[]) {
     const value=from && observed(vars,from);
@@ -233,10 +248,8 @@ export function optionsMatch(c,vars,output) {
   return (c.options ?? []).every(({field,kind,from,leaves,values})=>{
     const after=observed(output,field);
     if (kind==="none") return same(after,{tag:"None"});
-    if (kind==="build") return after?.tag==="Some" && values.every(({suffix,value})=>{
-      const x=observed(after,"value"+suffix);
-      return x!==undefined && x===valueAt(value,vars);
-    });
+    if (kind==="build") return after?.tag==="Some" && complete(after.value,values.map(v=>[v.suffix,v.type])) &&
+      same(after,constructed(values,vars));
     const before=observed(vars,from);
     if (before===undefined) return false;
     if (kind==="some") return complete(before,leaves) && same(after,{tag:"Some",value:before});

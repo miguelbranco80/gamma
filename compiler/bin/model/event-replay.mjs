@@ -116,6 +116,17 @@ export async function replayEvent(p,path,claim,position=0) {
     ...last.afterPump && {afterPump:last.afterPump}};
 }
 
+// A later choice can depend on a saved payload. Among equally short
+// prefixes, try creating it before spending the path budget on stays
+// that leave it absent. This ordering affects only sample generation.
+function preferPresent(plan,h) {
+  const tags=Object.keys(h.slots).filter(k=>k.startsWith("saved.") && k.endsWith(".#isSome"));
+  if (!tags.length) return plan;
+  const sets=r=>r?.to===h.from && tags.some(k=>r.updates[k]==="true");
+  const handlers=plan.handlers.map(row=>({...row,routes:row.routes.toSorted((a,b)=>sets(b)-sets(a))}));
+  return {...plan,handlers:handlers.sort((a,b)=>sets(b.routes[0])-sets(a.routes[0]))};
+}
+
 async function confirm(plan,p,verified,h,claim,explored,gaps) {
   // Direct refusals have one target. An ordinary one-exit handler can
   // still select several request values, including a plain Boolean flag.
@@ -173,7 +184,7 @@ async function confirm(plan,p,verified,h,claim,explored,gaps) {
     }
   }
   const bounds=claim.boundary ? {...limits,perGoal:Math.max(limits.perGoal,Math.floor(limits.paths/targets.length))}:limits;
-  if (!claim.outside) for (const {steps,target} of proposals(plan,trials(plan,h,claim,targets),search,gaps,bounds)) {
+  if (!claim.outside) for (const {steps,target} of proposals(preferPresent(plan,h),trials(plan,h,claim,targets),search,gaps,bounds)) {
     if (full() || found.size===targets.length) break;
     if (!found.has(target)) await visit(steps,target);
     if (claim.boundary && claim.timer && found.has(target))

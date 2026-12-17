@@ -481,6 +481,24 @@ The [tests](event-options.test.mjs) distinguish saving an item, leaving it alone
 
 The [print desk](../auto-holdout/dispatch/dispatch.gamma) can hold two offers. If `Select` queues a booking, does the next state keep the exact offer in the command? A single present offer has to match the entire new state and the entire request argument at the same time. Seven equalities picked independently from either offer could otherwise yield a price from one shop and a ticket from the other. The proof allows identical offers. It establishes the common value. It cannot identify a unique winner from that equality.
 
+### Which earlier vote did the request use?
+
+A counter submits a revision, a badge and a quantity. The [depot](../depot/README.md) remembers the last two fields of a second submission and can later choose a badge from either saved vote. An input field name leaves the choice ambiguous.
+
+```text
+next.second = Some({ badge = input.badge, units = input.units }).
+sent.witness = (saved.first.badge if input.units = saved.first.units, else saved.second.value.badge).
+```
+
+The first equation applies when a split is saved. The second applies on filing. The [constructor check](../../compiler/bin/model/event-options.mjs) covers every output field and reconstructs the complete record on SQLite examples. The [text check](../../compiler/bin/model/event-string.mjs) tries a constant choice or a single test with two results. It proves that the test can be evaluated on that exit, that each selected payload exists when read and that the resulting string matches the actual request. Placeholder numbers from inactive constructors cannot justify a string. Other cases stay unresolved.
+
+```sh
+compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma
+node --test 04-bench/automatic/event-{options,string}.test.mjs
+```
+
+The independent [assay test](event-string.test.mjs) makes the same choice for two laboratory instruments. It also changes the helper, the persisted record and the outgoing request. A valid equation can faithfully describe a wrong choice. Compare the named counter with the quantity they actually reported.
+
 ### Can the organiser still cancel?
 
 In [the cleanup program](../litter/cleanup.gamma), cancel while the desk is counting volunteers or while the organiser is choosing a route. If the input commits, it stops the plan. No write can have been queued for that instance. Choose the route first and it queues exactly one text. Further choices and cancellations are ignored.

@@ -63,3 +63,9 @@ python3 -B 04-bench/depot/review.py full
 ```
 
 The [scorer](review.py) reconstructs every source. It checks hashes for the [short, paired and recovery reports](7fc4793.json) and the [long reports](full-7fc4793.json), including each group's recorded votes. To collect a new packet, pass `brief`, `full`, `pair` or `recover` and a new output directory. Only show a new reader the generated `packet/` directory. Reusing reader judgments for changed text would invalidate the comparison.
+
+## Where did the wrong name come from?
+
+The [new equations](../automatic/README.md#which-earlier-vote-did-the-request-use) distinguish the two versions the first readers could not separate. In the original, the witness is the first badge when the confirming quantity matches the first count. Otherwise it is the saved second badge. In `c185598fd797`, filing always credits the first badge.
+
+The second quantity and badge now have checked assignments. Trying equally short histories that fill a missing field first gave SQLite examples for all eight original cases of `Recount + Counted`, including both witness choices. The changed helper has seven cases. The audit of all twenty edits found 81 explicit handlers, 281 exits and 300 examples. The application has no new annotation. These results describe behavior. They do not establish that a person can understand it from the summary.
