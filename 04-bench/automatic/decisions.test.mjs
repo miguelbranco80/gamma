@@ -86,8 +86,13 @@ test("read all exit conditions, stored values, ignored calls and the actual tick
   assert.doesNotMatch(edit(e=>e.eventRules.rows[0].claim.cells.reverse()),/sent\.witness/);
   assert.doesNotMatch(edit(e=>e.callerActions.claim.rows.pop()),/→ ignored/);
   assert.doesNotMatch(edit(e=>e.readSafety.versions[0].arms.pop()),/ticket = saved/);
-  assert.doesNotMatch(edit(e=>e.replyAssignments.rows[0].claim.cells[0].to="Trace"),/next = input/);
-  const missing=edit(e=>delete e.replyTables);
+  // Remote decisions are checked independently of view-driven assignments.
+  assert.match(edit(e=>e.replyAssignments.rows[0].claim.cells[0].to="Trace"),/next = input/);
+  assert.doesNotMatch(edit(e=>{
+    delete e.remoteRules;
+    e.replyAssignments.rows[0].claim.cells[0].to="Trace";
+  }),/next = input/);
+  const missing=edit(e=>{delete e.remoteRules;delete e.replyTables;});
   assert.doesNotMatch(missing,/Register.file::Stale →/);
   assert.match(missing,/Outside this view · other replies · Filing \+ Register.file::Stale/);
 });

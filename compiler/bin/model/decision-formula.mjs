@@ -31,15 +31,16 @@ function choice(test,yes,no) {
 
 // Recognize exactly the integer quotient emitted by the scalar projection.
 // SMT div alone would round negative values the wrong way.
-function quotient(test,yes,no,body) {
+function quotient(test,yes,no,body,variableDivisors) {
   const q=body(yes);
   if (q?.[0]!=="div" || q[1]?.[0]!=="abs" || q[2]?.[0]!=="abs") return;
   const a=q[1][1],b=q[2][1];
-  if (/^[1-9]\d*$/.test(b) && same(q,["div",["abs",a],["abs",b]]) &&
+  if ((/^[1-9]\d*$/.test(b) || variableDivisors && /^[tx]\d+$/.test(b)) &&
+      same(q,["div",["abs",a],["abs",b]]) &&
       same(test,["=",["<",a,"0"],["<",b,"0"]]) && same(no,["-",yes])) return [a,b];
 }
 
-export function formulaReader(plan,h) {
+export function formulaReader(plan,h,{variableDivisors=false}={}) {
   const names=new Map(Object.entries(h.vars).map(([key,x])=>[x,key]));
   const defs=new Map(), parsed=new Map();
   for (const line of plan.smt.split("\n")) {
@@ -71,7 +72,7 @@ export function formulaReader(plan,h) {
     const [op,...args]=x;
     const at=y=>read(y,facts,depth+1);
     if (op==="ite" && args.length===3) {
-      const [test,yes,no]=args, division=quotient(test,yes,no,body);
+      const [test,yes,no]=args, division=quotient(test,yes,no,body,variableDivisors);
       if (division) return ["/",...division.map(at)];
       // A choice can consult the same presence flag several times.
       const branch=(x,b)=>read(x,new Map(facts).set(test,b),depth+1);

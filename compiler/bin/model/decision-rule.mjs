@@ -101,6 +101,14 @@ export function expressionTerm(h,expression,strings,errors) {
     const [tb,y]=emit(b,active,path);
     valid(args.length===2 && ta===tb);
     if (op==="/") {
+      // A remote output equation can divide by a computed value only
+      // with a nonzero proof on each path where it is evaluated.
+      if (errors && h.event?.includes("::") && Array.isArray(b)) {
+        valid(ta==="number");
+        ensure("(distinct "+y+" 0)");
+        return number("(let ((n "+x+") (d "+y+")) (let ((q (div (abs n) (abs d)))) "+
+          "(ite (= (< n 0) (< d 0)) q (- q))))");
+      }
       valid(ta==="number" && Number.isSafeInteger(b) && b>0);
       // Bind the numerator once. Inlining it three times would make
       // the query grow exponentially for nested divisions.
@@ -143,7 +151,10 @@ export function evaluate(expression,vars) {
     if (op==="+") return integer(x+y);
     if (op==="-") return integer(x-y);
     if (op==="*") return integer(x*y);
-    if (op==="/") return integer(x/y);
+    if (op==="/") {
+      if (y===0n) throw missing;
+      return integer(x/y);
+    }
     if (op==="=" || op==="distinct" || comparisons.includes(op))
       return {"=":x===y,distinct:x!==y,"<":x<y,">":x>y,"<=":x<=y,">=":x>=y}[op];
     throw missing;

@@ -707,3 +707,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 635. [Could the readers tell which count got sent?](2026-12-17-the-missing-five-seconds.md) Each decision reader caught all fourteen departures. The longest report left the lookup duration implicit.
 636. [Where did the sixth send go?](2026-12-17-what-displaced-the-sixth-send.md) A new highlight hid a retry counter that stayed at one. Keep the count beside the cutoff.
 637. [Can every example pass and an alarm still fail?](2026-12-17-when-a-cancellation-rolls-back.md) A solver supplied the one payout ID that rolls back both cancellation paths. The store confirmed four refusals.
+638. [How long does the lookup get?](2026-12-17-a-new-clock-for-the-lookup.md) Both reports follow the request after a lost reply. The receiving atlas observed five seconds, then four after the edit.

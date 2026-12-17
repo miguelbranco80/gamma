@@ -5,6 +5,8 @@ import { and, or } from "./induction-logic.mjs";
 import { requireThat, same } from "./load.mjs";
 import { dependencies } from "./numeric-thresholds.mjs";
 import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
+import { replyBoundary } from "./reply-fifo.mjs";
+import {freshDomain,remoteSites} from "./remote-domain.mjs";
 import {alarmSources,eventBoundary} from "./event-boundary.mjs";
 import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
@@ -14,7 +16,7 @@ import { calculation, calculationProof, conditionalRequest } from "./event-calcu
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
 
-const limits={bytes:2<<20,branches:8,values:48};
+const limits={bytes:2<<20,branches:8,values:48,requests:4};
 const no=x=>"(not "+x+")";
 const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
@@ -31,7 +33,7 @@ export function eventJobs(plan) {
   return [...forks,...extra];
 }
 
-function inventory(plan,p,h,reply=false) {
+function inventory(plan,p,h,reply=false,standalone=false) {
   const m=p.machine, states=m.source.states, from=states[h.from];
   requireThat(plan.digest && p.info.digest===plan.digest && !plan.gaps.length &&
     plan.handlers.filter(k=>k.from===h.from && k.event===h.event).length===1 &&
@@ -46,7 +48,7 @@ function inventory(plan,p,h,reply=false) {
   if (reply) {
     const [operation,tag]=h.event.split("::"), op=p.layout.operations[operation];
     requireThat(m.inputs.replies.has(h.event) && !timer && !caller && ["read","write"].includes(op?.mode) &&
-      Object.hasOwn(op.replies,tag) && Object.values(states).every(s=>!s.defer.length),
+      Object.hasOwn(op.replies,tag) && (standalone || Object.values(states).every(s=>!s.defer.length)),
       "Expected a remote reply without deferred replay");
     input=op.replies[tag];
   } else requireThat(timer!==caller && (timer || plan.callers.includes(h.event)),"Unsupported event");
@@ -61,42 +63,58 @@ function inventory(plan,p,h,reply=false) {
     const dest=plan.states.find(s=>s.tag===r.to);
     requireThat(dest && dest.terminal===m.terminalTags.has(r.to) && (dest.terminal || Object.hasOwn(states,r.to)) &&
       (r.entered || r.to===h.from) && r.when &&
-      !r.localReplies.length && r.sends.length<=1 &&
+      !r.localReplies.length && r.sends.length<=(standalone?limits.requests:1) &&
       r.sends.every(s=>["read","write"].includes(s.kind) && p.layout.operations[s.operation]?.mode===s.kind &&
-        s.when==="true"),
+        (s.when==="true" || standalone && h.routes.length===1 && r.when==="true" && s.when)),
       "Unsupported destination, conditional send or overlapping effects");
+    if (r.sends.length>1 || r.sends.some(s=>s.when!=="true")) requireThat(r.sends.every(s=>!Object.keys(s.slots).length &&
+      same(sorted(Object.keys(s.shape)),sorted(Object.keys(s.fields)))),"Incomplete scalar request group");
   }
-  return {timer,timers,omitted:checkOptions(plan,p,h,input)};
+  return {timer,timers,omitted:checkOptions(plan,p,h,input,standalone)};
 }
 
 // A partial account of assigned fields is explicit. In particular an
 // unsupported expression cannot look like an instruction to keep a value.
+const site=({operation,kind,line})=>({operation,kind,line});
+function active(r,sites) {
+  if (!r.sends.some(s=>s.when!=="true")) {
+    requireThat(!sites,"Unexpected request mask");
+    return r;
+  }
+  requireThat(Array.isArray(sites) && sites.every((k,i)=>Number.isSafeInteger(k) && r.sends[k] &&
+    (!i || sites[i-1]<k)),"Missing or reordered conditional requests");
+  return {...r,sends:sites.map(k=>r.sends[k])};
+}
 function describe(plan,h,r,read,timers,omitted,calculate) {
-  const dest=plan.states.find(s=>s.tag===r.to), [s]=r.sends;
-  const values=[], unknown=[...omitted.get(r)];
-  function suggest(field,type,term) {
+  const dest=plan.states.find(s=>s.tag===r.to), many=r.sends.length>1;
+  const values=[], unknown=[...omitted];
+  function suggest(field,type,term,list=values) {
     const x=read(term,type) ?? optionRead(h,term,type) ?? calculate(r,term,type);
-    if (x) values.push({field,type,value:x});
+    if (x) list.push({field,type,value:x});
     else unknown.push(field);
   }
   for (const [field,t] of Object.entries(dest.shape)) suggest(field,t,r.updates[field]);
-  if (s) {
-    for (const [field,t] of Object.entries(s.shape)) suggest(field,t,s.fields[field]);
-    suggest("timeout","Duration",s.timeout);
-    if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
-  }
-  const options=suggestOptions(dest,h,r,unknown,read),tags=fixedTags(dest,r,h);
+  const requests=r.sends.map(s=>{
+    const list=many?[]:values;
+    for (const [field,t] of Object.entries(s.shape)) suggest(field,t,s.fields[field],list);
+    suggest("timeout","Duration",s.timeout,list);
+    if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil,list);
+    return {...site(s),...many && {values:list}};
+  });
+  const options=suggestOptions(dest,h,r,unknown,read),tags=fixedTags(dest,r,h,plan.strings);
   const count=options.reduce((n,o)=>n+(o.values?.length??1),0);
-  requireThat(values.length+unknown.length+count+tags.length<=limits.values,"Oversized event result");
+  const constructors=tags.reduce((n,t)=>n+(t.values?.length??1),0);
+  const sent=requests.reduce((n,q)=>n+(q.values?.length??0),0);
+  requireThat(!many || !unknown.length,"Incomplete assignments on a multiple-request exit");
+  requireThat(values.length+unknown.length+count+constructors+sent<=limits.values,"Oversized event result");
   const alarm=r.entered ? timers.get(r.to) : undefined;
   return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,
     ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}}),
-    ...(s && {queue:{operation:s.operation,kind:s.kind,line:s.line}}),values,unknown,
+    ...many ? {requests} : requests.length && {queue:requests[0]},values,unknown,
     ...(options.length && {options}),...(tags.length && {tags})};
 }
 
-function actual(r,k) {
-  const s=r.sends[0];
+function actual(r,s,k) {
   if (k==="timeout" || k==="safeUntil") return s?.[k];
   return k.startsWith("sent.") ? s?.fields[k] : r.updates[k];
 }
@@ -109,9 +127,12 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
   const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
   const wrong=[no(once(terms)),no(once(paths))], live=[];
   for (const [i,c] of cells.entries()) {
-    const r=h.routes[c.index], s=r?.sends[0];
+    const original=h.routes[c.index];
+    requireThat(original && (!c.sites || h.event?.includes("::")),"Changed event exit");
+    const r=active(original,c.sites), many=r.sends.length>1, s=many?undefined:r.sends[0];
     requireThat(r && r.to===c.to && r.entered===c.entered && r.line===c.line &&
-      s?.operation===c.queue?.operation && s?.kind===c.queue?.kind && s?.line===c.queue?.line,"Changed event exit");
+      same(s && site(s),c.queue) && (many ? h.event?.includes("::") && c.requests?.length===r.sends.length &&
+        !c.selection && !c.calculation && !c.unknown.length : !c.requests),"Changed event exit");
     const state=plan.states.find(x=>x.tag===r.to);
     const alarm=r.entered && plan.entryTimers.find(x=>x.state===r.to);
     requireThat(state && c.terminal===state.terminal && c.arm?.event===(alarm || {}).event &&
@@ -122,26 +143,39 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     const pick=c.selection && selection(state,h,r);
     requireThat(!c.selection || (pick && same(pick.claim,c.selection)),"Changed event selection");
     const known=[...c.values.map(v=>v.field),...(pick?.fields ?? [])];
-    const hidden=omitted.get(r) ?? [];
+    const hidden=omitted.get(original) ?? [];
     requireThat(hidden.every(k=>c.unknown.includes(k)) &&
       same(sorted([...Object.keys(fields),...hidden]),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
     const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
+    if (c.sites) for (const [j,s] of original.sends.entries())
+      differences.push(c.sites.includes(j)?no(s.when):s.when);
     const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) : [];
     if (tests.length) {
       differences.push(no(once(tests)));
       for (const test of tests) live.push({line:c.line,term:and([terms[i],test])});
     } else live.push({line:c.line,term:terms[i]});
     if (pick) differences.push(pick.bad);
-    for (const {field,type,value} of c.values) {
-      const term=actual(r,field);
+    function assignment(s,{field,type,value}) {
+      const term=actual(r,s,field);
       requireThat(term,"Missing field on this exit");
       if (value.date) {
         requireThat(field==="safeUntil" && s && type==="Instant","Wrong cutoff field");
         differences.push(cutoffError(s,value));
       } else if (value.formula) differences.push(...formulaErrors(h,plan.strings,value,type,term));
-      else if (value.key?.includes(".#Some")) differences.push(...readErrors(h,value,type,term));
+      else if (value.key?.includes(".#Some") || value.key?.includes(".#as_"))
+        differences.push(...readErrors(h,value,type,term));
       else differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
+    }
+    for (const v of c.values) assignment(s,v);
+    // The same operation can occur twice, with identical field names.
+    // Match the source ordinal before comparing any request equation.
+    if (many) for (const [j,send] of r.sends.entries()) {
+      const {values,...header}=c.requests[j];
+      const fields={...send.shape,timeout:"Duration",...send.safeUntil!==undefined && {safeUntil:"Instant"}};
+      requireThat((send.when==="true" || c.sites) && !Object.keys(send.slots).length && same(header,site(send)) &&
+        same(Object.entries(fields),values.map(v=>[v.field,v.type])),"Changed request order or assignments");
+      for (const v of values) assignment(send,v);
     }
     wrong.push(and([terms[i],or(differences)]));
   }
@@ -165,12 +199,28 @@ export function eventRule(plan,p,h) {
   return result;
 }
 
-export function remoteRule(plan,p,h,refine) {
-  return decisionCases(plan,p,h,{...inventory(plan,p,h,true),refine});
+export function remoteRule(plan,p,h,refine,{standalone=false}={}) {
+  if (standalone) requireThat(same(h,plan.handlers.find(k=>k.from===h.from && k.event===h.event)),
+    "Changed remote handler");
+  const inputs=inventory(plan,p,h,true,standalone);
+  // The standalone account may use the same FIFO check as the reply
+  // tables. A buffered handler that could run here keeps the rule open.
+  const fifo=standalone && replyBoundary(plan,p,h.from,[h]);
+  const domain=standalone && freshDomain(plan,h,limits);
+  const result=decisionCases(plan,p,domain?.handler??h,{...inputs,refine,variableDivisors:standalone});
+  if (domain) {
+    result.claim.fresh=domain.fresh;
+    result.script=plan.smt+domain.proof+"(reset)\n"+result.script;
+    result.expected.unshift(...domain.expected);
+    requireThat(solve(result.script,limits)===result.expected.join("\n"),"Incomplete fresh reply proof");
+  }
+  if (result.claim.cells.some(c=>c.sites)) result.claim.requestSites=h.routes[0].sends.map(site);
+  if (fifo) result.claim.fifo=fifo;
+  return result;
 }
 
 // Callers supply their independently checked handler and effects.
-export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
+export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivisors}) {
   const original=h;
   h=eventWords(plan,h);
   const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
@@ -181,16 +231,19 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine}) {
     return answers.map(x=>x==="sat");
   };
   const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
-  const parts=h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
-  const read=suggestValues(plan,h), calculate=computed(plan,h,check);
+  const conditional=h.routes.some(r=>r.sends.some(s=>s.when!=="true"));
+  const parts=conditional ? remoteSites(plan,h,check) :
+    h.routes.length===1 && h.routes[0].when==="true" ? [{to:0}] : conditionalParts(plan,distinct,used,check);
+  const read=suggestValues(plan,h), calculate=computed(plan,h,check,variableDivisors);
   const scope=eventBoundary(p,h.from===null && h.event===null && p.machine.local?.role==="writer");
-  const cells=parts.map(({to:index,condition})=>{
-    const route=h.routes[index];
+  const cells=parts.map(({to:index,condition,sites})=>{
+    const original=h.routes[index], route=active(original,sites);
     const values=scope.boundary ? branchReads(h,route,read,check) : read;
-    return {index,...condition && {condition},...describe(plan,h,route,values,timers,omitted,calculate)};
+    return {index,...condition && {condition},...sites && {sites},
+      ...describe(plan,h,route,values,timers,omitted.get(original),calculate)};
   });
   for (const cell of cells) {
-    const r=h.routes[cell.index], pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
+    const r=active(h.routes[cell.index],cell.sites), pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
     if (!refine && h.from!==null && !scope.boundary && cell.queue) {
       const choice=calculation(h,cell,plan.strings,r.when,check);
       if (choice) cell.calculation=choice;

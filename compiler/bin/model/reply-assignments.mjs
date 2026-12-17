@@ -22,14 +22,16 @@ const key=({state,event})=>JSON.stringify([state,event]);
 // A single return can use the same test to choose a status and detail.
 // Keep the exact source exit in both alternatives. The final query must
 // still prove the split, the string atoms and every other assignment.
-function textChoice(plan,h,cells) {
+export function textChoice(plan,h,cells,all=false) {
   if (cells.length!==1 || h.routes.length!==1) return;
   const [cell]=cells, dest=plan.states.find(s=>s.tag===cell.to);
-  const fields=cell.unknown.filter(k=>dest.shape[k]==="String" && plan.viewCopies.some(c=>
-    c.state===cell.to && c.variant===null && ["saved",...c.from].join(".")===k));
+  const route=h.routes[cell.index], send=route.sends[0];
+  const fields=cell.unknown.filter(k=>all ? (dest.shape[k]??send?.shape[k])==="String" :
+    dest.shape[k]==="String" && plan.viewCopies.some(c=>
+      c.state===cell.to && c.variant===null && ["saved",...c.from].join(".")===k));
   if (!fields.length) return;
   const read=formulaReader(plan,h);
-  const options=fields.map(k=>read.term(h.routes[cell.index].updates[k]));
+  const options=fields.map(k=>read.term(route.updates[k]??send?.fields[k]));
   const test=options[0]?.[1];
   if (!options.every(x=>x?.[0]==="ite" && same(x[1],test))) return;
   function suggest(x) {

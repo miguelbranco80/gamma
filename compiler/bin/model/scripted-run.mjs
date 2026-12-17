@@ -139,6 +139,28 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
     if (rejected) throw rejected;
     throw new Error("The alarm was not refused before the first handoff");
   }
+  // One adapter can fail while its siblings are still executing. Reject
+  // just that call. Recovery must discover exactly its abandoned write
+  // after the real SQLite lease expires, without restarting this worker.
+  async function abandonWrite(request,atMs) {
+    const {claim,sent:sentAtMs}=request, {attemptId,claimGen,kind}=claim;
+    const {leaseMs}=witness;
+    const held=[...outstanding.values()].filter(x=>x!==request && store.ownsClaim(x.claim));
+    const row=store.db.prepare("SELECT lease_until_ms AS due FROM outbox WHERE instance_id=? AND attempt_id=?")
+      .get(id,attemptId);
+    requireThat(held.length && !witness.abandoned && leaseMs>0 && row?.due===sentAtMs+leaseMs &&
+      row.due<=atMs && !store.findAbandonedDispatched(id,now).length,"Need a live sibling and a recoverable lease");
+    outstanding.delete(attemptId);
+    request.reject(stop);
+    await setImmediate();
+    check();
+    now=atMs;
+    const stale=store.findAbandonedDispatched(id,now);
+    requireThat(stale.length===1 && stale[0].attemptId===attemptId && stale[0].kind===kind &&
+      stale[0].claimGen===claimGen && !stale[0].readonly && held.every(x=>store.ownsClaim(x.claim)),
+      "Expected exactly one abandoned write");
+    witness.abandoned={attemptId,kind,claimGen,sentAtMs,atMs,leaseMs,boot,siblings:held.map(x=>x.claim.attemptId)};
+  }
   async function step(input) {
     const { atMs, event, init, claimAtMs } = input;
     requireThat(atMs >= now && (!init || atMs === startMs), "Unexpected simulated clock");
@@ -173,12 +195,15 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
       if (tag === "UncertainCrash") {
         requireThat(witness?.dbPath && !request.claim.readonly && store.ownsClaim(request.claim),
           "Need a durable claimed write for crash recovery");
-        now = atMs;
-        witness.reboots.push({ attemptId:event.attemptId, kind:request.claim.kind, atMs, boot });
-        await finish();
-        store.close();
-        store = undefined;
-        open();
+        if (event.attemptId===witness.abandonAttempt) await abandonWrite(request,atMs);
+        else {
+          now = atMs;
+          witness.reboots.push({ attemptId:event.attemptId, kind:request.claim.kind, atMs, boot });
+          await finish();
+          store.close();
+          store = undefined;
+          open();
+        }
         pump();
       } else {
         requireThat(tag === "TimedOut" ? elapsed === request.claim.timeoutMs : elapsed < request.claim.timeoutMs,

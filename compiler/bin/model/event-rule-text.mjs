@@ -16,14 +16,18 @@ export function valueText(v,type) {
     const branch=x=>x.flag ? "("+valueText(x,type)+")" : valueText(x,type);
     return branch(v.yes)+" if "+v.flag+", else "+branch(v.no);
   }
-  if (v.key) return v.key.replace(".#Some",".value")+(v.delta ? (v.delta<0?" − ":" + ")+
+  if (v.key) return v.key.replace(".#Some",".value").replace(/\.#as_\w+/,".value")+(v.delta ? (v.delta<0?" − ":" + ")+
     (type==="Instant" ? duration(Math.abs(v.delta)) : Math.abs(v.delta)) : "");
   return type==="Duration" ? duration(v.literal) : label(v.literal);
 }
 export function testText(a,short=false) {
   const field=x=>short?x.replace(/^input\./,""):x;
   const left=field(a.left), right=a.right ? field(a.right) : label(a.literal);
-  if (!a.right && left.endsWith(".#isSome")) return left.slice(0,-8)+(a.op==="==" ? " is present" : " is absent");
+  if (!a.right && typeof a.literal==="boolean" && ["==","!="].includes(a.op)) {
+    const yes=(a.op==="==")===a.literal;
+    if (left.endsWith(".#isSome")) return left.slice(0,-8)+(yes ? " is present" : " is absent");
+    if (left.includes(".#is_")) return left.replace(".#is_",yes ? " is " : " is not ");
+  }
   return left+" "+(ops[a.op]??a.op)+" "+right;
 }
 
@@ -42,8 +46,13 @@ function describe(c) {
 
 export function assignmentText(c) {
   const shown=c.values.map(assignment);
-  for (const {field,tag,from} of c.tags ?? [])
-    shown.push(field.replace(/^saved/,"next")+" = "+tag+(from?"("+from+")":""));
+  for (const {field,tag,from,values,carry} of c.tags ?? []) {
+    if (carry) { shown.push(field.replace(/^saved/,"next")+" = "+field); continue; }
+    const body=!values ? from : values[0].suffix ?
+      "{ "+values.map(v=>v.suffix.slice(1)+" = "+valueText(v.value,v.type)).join(", ")+" }" :
+      valueText(values[0].value,values[0].type);
+    shown.push(field.replace(/^saved/,"next")+" = "+tag+(body?"("+body+")":""));
+  }
   if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+
     c.selection.inputs.join(" or "));
   for (const {field,kind,from,values} of c.options ?? []) {

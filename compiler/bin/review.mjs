@@ -50,6 +50,7 @@ import { finalReads } from "./model/final-reads.mjs";
 import { readSafety } from "./model/read-safety.mjs";
 import { replyCoverage } from "./model/reply-coverage.mjs";
 import { replyVariants } from "./model/reply-variants.mjs";
+import { remoteRules } from "./model/remote-rules.mjs";
 import { replyAssignments } from "./model/reply-assignments.mjs";
 import { replyTables } from "./model/reply-table-run.mjs";
 import { replyRegions } from "./model/reply-regions.mjs";
@@ -229,6 +230,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (carry) report.evidence.displayCarry = carry;
       const tables = await replyTables(compiler,file,facts.digest,result.projection,out && dir,peer,rules);
       if (tables) report.evidence.replyTables = tables;
+      const remote = await remoteRules(compiler,file,facts.digest,out && dir,report.evidence);
+      if (remote) report.evidence.remoteRules = remote;
       const saved = await replyAssignments(compiler,file,facts.digest,result.projection,tables,out && dir);
       if (saved) report.evidence.replyAssignments = saved;
       const finals=await finalReads(compiler,file,facts.digest,report.evidence);
@@ -480,7 +483,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.fixedAlarm,e.finalReads]) {
     if (check?.status==="disagreement") {
       report.error = check.error;

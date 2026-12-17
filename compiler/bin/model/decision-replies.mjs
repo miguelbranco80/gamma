@@ -1,6 +1,7 @@
 import {cases,branches,append,arrow} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {answer} from "./reply-table-text.mjs";
+import {checkedRemoteCoverage} from "./remote-rules.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
 import {checkedCoverage} from "./reply-coverage.mjs";
@@ -45,9 +46,11 @@ export function replyRows(e,digest,answers) {
     if (!byEvent.has(k)) byEvent.set(k,[]);
     byEvent.get(k).push({entry,field:t.field,caller:t.callerCommit});
   }
-  for (const {claim:c} of checkedAssignments(e.replyAssignments,digest)) {
+  const remote=checkedRemoteCoverage(e.remoteRules,digest);
+  const proved=remote?.rows.filter(x=>x.status==="proved")??[];
+  for (const {claim:c} of [...proved,...checkedAssignments(e.replyAssignments,digest)]) {
     const k=key(c.state,c.event);
-    if (c.cells.some(x=>x.unknown.length)) continue;
+    if (written.has(k) || c.cells.some(x=>x.unknown.length)) continue;
     add(c.state,...branches("  "+c.event,c));
     written.add(k);
   }
@@ -74,5 +77,9 @@ export function replyRows(e,digest,answers) {
   const covered=checkedCoverage(e.replyCoverage,digest);
   const gaps=new Set(covered?.answers.filter(x=>!written.has(key(x.state,x.event)) &&
     !byEvent.has(key(x.state,x.event))).map(x=>x.state+" + "+x.event));
-  return {byState,visible:destinations.size>0,gaps:[...gaps],covered:!!covered};
+  for (const x of remote?.rows??[]) {
+    const k=key(x.state,x.event);
+    if (!written.has(k) && !byEvent.has(k)) gaps.add(x.state+" + "+x.event);
+  }
+  return {byState,visible:destinations.size>0,gaps:[...gaps],covered:!!covered,remote};
 }

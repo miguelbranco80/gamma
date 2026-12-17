@@ -57,18 +57,18 @@ export function layoutCheck(layout,row,roots,whole=false,variantValues=false) {
   return [];
 }
 
-export function checkOptions(plan,{layout,machine},h,input=layout.events[h.event]) {
+export function checkOptions(plan,{layout,machine},h,input=layout.events[h.event],standalone=false) {
   const states=layout.states[machine.version];
   const wrap=h.routes.some(r=>Object.keys(plan.states.find(s=>s.tag===r.to).slots).length ||
     r.sends.some(s=>Object.keys(s.slots).length));
   layoutCheck(layout,h,h.from===null ? {start:["record",layout.args],now:"Instant"} :
     {saved:states[h.from],input,
-    start:["record",layout.context],now:"Instant"},wrap);
+    start:["record",layout.context],now:"Instant"},wrap,standalone);
   requireThat(Object.keys(h.slots).every(k=>h.vars[k]),"Missing optional input term");
   const pair=optionRoots(h.slots).length===2;
   const omitted=new Map();
   for (const r of h.routes) {
-    const variants=h.from===null ? h.routes.length===1 : !h.event.includes("::");
+    const variants=h.from===null ? h.routes.length===1 : standalone || !h.event.includes("::");
     const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair,variants);
     for (const s of r.sends) paths.push(...layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair));
     omitted.set(r,paths);
@@ -83,10 +83,19 @@ const source=(h,x)=>Object.keys(h.vars).find(k=>h.vars[k]===x);
 
 // A fixed enum is stronger than a set of independent Boolean flags.
 // Require all projections, exactly one true, and no symbolic tag.
-export function activeTags(state,r) {
+export function activeTags(state,r,h) {
   const slots=Object.keys(state.slots).filter(k=>k.includes(".#is_"));
   const tags=[];
   for (const [field,keys] of Map.groupBy(slots,k=>k.split(".#is_")[0])) {
+    // The whole sum can survive a retry. Require identical constructors
+    // and every payload projection, including inactive arms, on this stay.
+    if (h?.event?.includes("::") && !r.entered && h.from===r.to && keys.every(k=>r.updates[k]===h.vars[k])) {
+      const leaves=below(state.slots,field);
+      requireThat(same(leaves,below(h.slots,field)) && leaves.every(([k])=>
+        h.vars[field+k] && r.updates[field+k]===h.vars[field+k]),"Incomplete retained variant");
+      tags.push({field,carry:true,leaves});
+      continue;
+    }
     const selected=keys.filter(k=>r.updates[k]==="true");
     requireThat(selected.length===1 && keys.every(k=>["true","false"].includes(r.updates[k])),
       "Missing or ambiguous enum result");
@@ -97,9 +106,11 @@ export function activeTags(state,r) {
 
 // Single requests record a whole copied payload here. The ordered
 // multi-request check proves its individual leaves with other fields.
-export function fixedTags(state,r,h) {
+export function fixedTags(state,r,h,strings) {
   const tags=[];
-  for (const {field,tag} of activeTags(state,r)) {
+  for (const entry of activeTags(state,r,h)) {
+    if (entry.carry) { tags.push(entry); continue; }
+    const {field,tag}=entry;
     const target=field+".#as_"+tag;
     const leaves=below(state.slots,target);
     if (!leaves.length) { tags.push({field,tag}); continue; }
@@ -108,9 +119,22 @@ export function fixedTags(state,r,h) {
     // another optional or variant tag.
     const suffix=leaves[0][0],first=source(h,r.updates[target+suffix]);
     const from=first?.endsWith(suffix) ? first.slice(0,first.length-suffix.length) : null;
-    requireThat(from && !from.includes("#") && same(leaves,below({...h.shape,...h.slots},from)) &&
-      leaves.every(([k])=>h.vars[from+k] && r.updates[target+k]===h.vars[from+k]),"Unknown variant payload");
-    tags.push({field,tag,from,leaves});
+    if (from && !from.includes("#") && same(leaves,below({...h.shape,...h.slots},from)) &&
+        leaves.every(([k])=>h.vars[from+k] && r.updates[target+k]===h.vars[from+k])) {
+      tags.push({field,tag,from,leaves});
+      continue;
+    }
+    // A reply can join its receipt to a saved record. Describe each
+    // active leaf. No inactive constructor supplies a value here.
+    requireThat(h.event?.includes("::"),"Unknown variant payload");
+    const values=leaves.map(([suffix,type])=>{
+      const term=r.updates[target+suffix],key=source(h,term);
+      if (type==="String" && /^\d+$/.test(term) && typeof strings?.[term]==="string")
+        return {suffix,type,value:{literal:strings[term]}};
+      requireThat(key && !key.includes("#") && h.shape[key]===type,"Unknown variant payload");
+      return {suffix,type,value:{key}};
+    });
+    tags.push({field,tag,values});
   }
   return tags;
 }
@@ -122,8 +146,11 @@ export function suggestOptions(state,h,r,unknown,read) {
   for (const field of optionRoots(slots)) {
     const tag=term(r,marker(field)), target=payload(field), fields=below(slots,target);
     if (tag==="false") { facts.push({field,kind:"none"}); continue; }
-    const copy=optionRoots(h.slots).find(k=>tag===h.vars[marker(k)]);
     const suffix=fields[0]?.[0], first=source(h,term(r,target+suffix));
+    // Rewrapping the payload on a Some branch may set the marker to
+    // literal true. The proof must still establish the source is Some.
+    const copy=optionRoots(h.slots).find(k=>tag===h.vars[marker(k)] ||
+      h.event?.includes("::") && tag==="true" && first===payload(k)+suffix);
     const from=copy ? payload(copy) : first?.endsWith(suffix) ? first.slice(0,first.length-suffix.length) : null;
     if (from && fields.length && (copy || (tag==="true" && !from.includes("#"))) &&
         same(fields,below({...h.shape,...h.slots},from)) &&
@@ -144,15 +171,21 @@ export function suggestOptions(state,h,r,unknown,read) {
 // Absence needs an explicit tag. A copied None may have completely
 // unrelated internal payload terms. Never compare those inactive terms.
 export function optionErrors(state,h,r,c,{separatePayloads=false,strings}={}) {
-  const tags=separatePayloads ? activeTags(state,r) : fixedTags(state,r,h);
+  const tags=separatePayloads ? activeTags(state,r) : fixedTags(state,r,h,strings);
   requireThat(same(c.tags??[],tags),"Changed enum result");
   const slots=schema(state,r), bad=[];
-  for (const {field,tag,from,leaves} of c.tags??[]) {
+  for (const {field,tag,from,leaves,values,carry} of c.tags??[]) {
+    if (carry) {
+      for (const [suffix] of leaves) bad.push("(distinct "+r.updates[field+suffix]+" "+h.vars[field+suffix]+")");
+      continue;
+    }
     const key=field+".#is_"+tag;
     for (const k of Object.keys(slots).filter(x=>x.startsWith(field+".#is_")))
       bad.push("(distinct "+r.updates[k]+" "+(k===key)+")");
     for (const [suffix] of leaves??[])
       bad.push("(distinct "+r.updates[field+".#as_"+tag+suffix]+" "+h.vars[from+suffix]+")");
+    for (const {suffix,type,value} of values??[])
+      bad.push("(distinct "+r.updates[field+".#as_"+tag+suffix]+" "+valueTerm(value,type,h,strings)+")");
   }
   const fields=optionRoots(slots);
   const options=c.options ?? [];
@@ -191,12 +224,15 @@ export function optionErrors(state,h,r,c,{separatePayloads=false,strings}={}) {
 
 export function optionRead(h,x,t) {
   const key=source(h,x);
-  return key?.includes(".#Some") && h.slots[key]===t ? {key} : undefined;
+  return (key?.includes(".#Some") || h.event?.includes("::") && key?.includes(".#as_")) &&
+    h.slots[key]===t ? {key} : undefined;
 }
 
 export function readErrors(h,value,type,actual) {
   const {key}=value;
-  const tag=marker(key.split(".#Some")[0]);
+  const [root,arm]=key.split(".#as_");
+  const tag=arm ? root+".#is_"+arm.split(".")[0] : marker(key.split(".#Some")[0]);
+  requireThat(!arm || h.event?.includes("::") && !root.includes("#"),"Unsupported variant read");
   requireThat(same(value,{key}) && h.slots[key]===type && h.vars[key] && h.slots[tag]==="Bool" && h.vars[tag],
     "Missing optional source");
   return ["(not "+h.vars[tag]+")","(distinct "+actual+" "+h.vars[key]+")"];
@@ -207,7 +243,8 @@ export function readErrors(h,value,type,actual) {
 export function optionTests(h,condition) {
   const atoms=condition?.all ?? condition?.otherwise?.flat() ?? [];
   for (const a of atoms) for (const key of [a.left,a.right]) if (key?.includes("#"))
-    requireThat(key.endsWith(".#isSome") && h.slots[key]==="Bool" && h.vars[key] &&
+    requireThat((key.endsWith(".#isSome") || h.event?.includes("::") && /^saved(?:\.\w+)*\.#is_\w+$/.test(key)) &&
+      h.slots[key]==="Bool" && h.vars[key] &&
       a.type==="Bool" && ["==","!="].includes(a.op) && (a.right || a.literal===true),
       "Unguarded optional predicate");
 }
@@ -222,18 +259,29 @@ function complete(value,leaves) {
 
 // Rebuild the whole wire value rather than accepting an output with
 // extra fields left over from the source record.
-function constructed(values,vars) {
+function constructed(values,vars,tag="Some") {
   const rows=values.map(({suffix,value})=>({path:suffix.split(".").slice(1).map(wireKey),x:valueAt(value,vars)}));
   function build(at,rows) {
     if (rows[0].path.length===at) return rows[0].x;
     const parts=Map.groupBy(rows,r=>r.path[at]);
     return Object.fromEntries([...parts].map(([key,part])=>[key,build(at+1,part)]));
   }
-  return {tag:"Some",value:build(0,rows)};
+  return {tag,value:build(0,rows)};
 }
 
 export function optionsMatch(c,vars,output) {
-  for (const {field,tag,from,leaves} of c.tags??[]) {
+  for (const {field,tag,from,leaves,values,carry} of c.tags??[]) {
+    if (carry) {
+      const old=observed(vars,field);
+      if (!old?.tag || !same(observed(output,field),old)) return false;
+      continue;
+    }
+    if (values) {
+      const result=observed(output,field);
+      if (!complete(result?.value,values.map(v=>[v.suffix,v.type])) ||
+          !same(result,constructed(values,vars,tag))) return false;
+      continue;
+    }
     const value=from && observed(vars,from);
     if (from && !complete(value,leaves)) return false;
     if (!same(observed(output,field),from ? {tag,value} : {tag})) return false;

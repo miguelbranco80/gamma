@@ -1,0 +1,175 @@
+// Account for explicit remote handlers even if no public field ever
+// copies their saved values. A rule needs all source exits, all their
+// assignments and a separate committed example for each live case.
+import {writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {enforcedProgram} from "./compare-rules.mjs";
+import {CoverageError} from "./decision-coverage.mjs";
+import {remoteRule} from "./event-rules.mjs";
+import {inductionPlan} from "./induction.mjs";
+import {hash,requireThat,same} from "./load.mjs";
+import {remoteBounds,remoteExamples,remoteTargets} from "./remote-examples.mjs";
+import {checkRemoteExample} from "./remote-replay.mjs";
+import {RequestMismatch} from "./replay-commands.mjs";
+import {textChoice} from "./reply-assignments.mjs";
+import {replyInventory} from "./reply-inventory.mjs";
+import {checkedTables} from "./reply-table-run.mjs";
+
+const id=(state,event)=>JSON.stringify([state,event]);
+const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
+const proved=r=>r.status==="proved";
+const requests=c=>c.requests?.length??Number(!!c.queue);
+const answers=c=>[...c.fresh?.liveFlag?["sat","unsat"]:[],...(c.fresh?.absent??[]).flatMap(()=>["sat","unsat"]),
+  ...c.cells.flatMap(x=>x.calculation?x.calculation.cases.map(()=>"sat"):["sat"]),
+  ...(c.excluded??[]).map(()=>"unsat"),"unsat"];
+
+function inventory(plan,p) {
+  const {inputs}=replyInventory(plan,p);
+  // A fresh invariant can use every incoming transition, including a
+  // caller, a timer or init. Cross-check those handler keys as well.
+  const {states,init}=p.machine.source;
+  const dispatch=Object.entries(states).flatMap(([state,b])=>
+    Object.entries(b.on).map(([event,line])=>[state,event,line]));
+  const ordered=xs=>xs.map(x=>JSON.stringify(x)).sort();
+  if (!same(ordered([[null,null,init],...dispatch]),ordered(plan.handlers.map(h=>[h.from,h.event,h.line]))))
+    throw new CoverageError("Different handler inventory in the generated dispatch");
+  const declared=inputs.filter(x=>x.handling==="on" && x.mode!=="local");
+  const source=new Map(declared.map(x=>[id(x.state,x.event),x]));
+  const jobs=[];
+  for (const h of plan.handlers) {
+    if (!p.machine.inputs.replies.has(h.event)) continue;
+    const k=id(h.from,h.event), input=source.get(k);
+    if (!input || input.line!==h.line || !h.routes.length) throw new CoverageError("Unlisted remote handler "+k);
+    source.delete(k);
+    jobs.push({h,row:{state:h.from,event:h.event,line:h.line,mode:input.mode,exits:h.routes.length,
+      requests:h.routes.map(r=>r.sends.length),status:"open"}});
+  }
+  if (source.size || jobs.length!==declared.length) throw new CoverageError("Missing remote handler");
+  return jobs;
+}
+
+// Only use the checked table's concrete inputs as suggestions. Both
+// the proof and the entire SQLite history are independent of this hint.
+function suggestions(hints,digest) {
+  try {
+    const tables=hints?.replyTables, checked=new Set(checkedTables(tables,digest));
+    return (tables?.rows??[]).filter(x=>checked.has(x.claim)).flatMap(x=>x.samples.map(s=>s.trace));
+  } catch { return []; }
+}
+
+function totals(rows) {
+  const result={handlers:rows.length,exits:0,complete:0,examples:0,excluded:0,queued:0,alarms:0};
+  for (const row of rows) {
+    result.exits+=row.exits;
+    if (!proved(row)) continue;
+    result.complete++;
+    result.examples+=row.examples.length;
+    result.excluded+=row.claim.excluded?.length??0;
+    result.queued+=row.claim.cells.reduce((n,c)=>n+requests(c),0);
+    result.alarms+=row.claim.cells.filter(c=>c.arm).length;
+  }
+  return result;
+}
+
+function validate(row) {
+  const {claim:c,proof,examples,exits}=row;
+  const targets=remoteTargets(c);
+  const indices=new Set(c.cells.map(x=>x.index));
+  const excluded=c.excluded??[];
+  function ordered(x) {
+    if (!c.requestSites) return !x.sites && row.requests[x.index]===requests(x);
+    const active=x.requests??(x.queue?[x.queue]:[]);
+    return row.requests[x.index]===c.requestSites.length && x.sites.length===active.length &&
+      x.sites.every((j,i)=>Number.isSafeInteger(j) && (!i || x.sites[i-1]<j) &&
+        same(c.requestSites[j],{operation:active[i].operation,kind:active[i].kind,line:active[i].line}));
+  }
+  requireThat(row.complete===true && c.state===row.state && c.event===row.event && c.line===row.line &&
+    c.timer===false && !!c.fifo===!!c.boundary?.deferred.length && targets.length && targets.length===row.targets &&
+    proof.digest && same(proof.expected,answers(c)) && same(examples.map(e=>e.target),targets),
+    "Incomplete reply proof or examples");
+  requireThat(row.requests.length===exits && same([...indices,...excluded.map(x=>x.index)].sort((a,b)=>a-b),
+    Array.from({length:exits},(_,i)=>i)) &&
+    c.cells.every(x=>!x.unknown.length && ordered(x)),
+    "Missing reply exit, field or request");
+  for (const e of examples) {
+    checkRemoteExample(c,e);
+    requireThat(e.source.readonly===(row.mode==="read"),"Different source operation mode");
+  }
+}
+
+export async function remoteRules(compiler,file,digest,out,hints) {
+  const explored={decisions:0,stores:0};
+  try {
+    const plan=inductionPlan(compiler,file,digest,{events:true});
+    digest=plan.digest;
+    if (!plan.replySchema.operations.some(op=>op.mode!=="local")) return;
+    const p=await enforcedProgram(compiler,file), jobs=inventory(plan,p);
+    if (!jobs.length) return;
+    const rows=jobs.map(j=>j.row);
+    const report={status:"analyzed",digest,rows,explored,bounds:remoteBounds,
+      scope:"Explicit remote handlers, conditional on a matching validated reply committing. Fresh rows require creation by this program and exclude migrations, imported state and prior versions. Saved values refer to the state before this decision. Queuing a request does not guarantee dispatch.",
+      limits:"Fresh SQLite examples with simulated adapters. Emissions are sampled. No claim about all reachable histories, delivery, progress or business intent. Excludes local peers, keyed replies and exits where a buffered handler could run."};
+    const search={explored,cache:[],traces:suggestions(hints,digest)};
+    let fresh;
+    for (const [i,{h,row}] of jobs.entries()) {
+      if (i>=remoteBounds.rows) {
+        row.reason="Handler budget reached";
+        report.truncated=true;
+        continue;
+      }
+      const gaps=new Set();
+      try {
+        let partition=remoteRule(plan,p,h,undefined,{standalone:true});
+        if (partition.claim.cells.some(c=>c.unknown.length))
+          partition=remoteRule(plan,p,h,(plan,h,cells)=>textChoice(plan,h,cells,true),{standalone:true});
+        const {claim,script,expected,excluded}=partition;
+        if (excluded) claim.excluded=excluded;
+        const unknown=claim.cells.flatMap(c=>c.unknown.map(field=>({field,line:c.line})));
+        if (unknown.length) {
+          row.unknown=unknown;
+          row.reason="Unresolved reply assignments";
+          continue;
+        }
+        if (!fresh) {
+          fresh=await enforcedProgram(compiler,file,p);
+          if (!same(p.machine.source,fresh.machine.source) || !same(p.machine.inputs,fresh.machine.inputs) ||
+            !same(p.machine.terminalTags,fresh.machine.terminalTags))
+            throw new CoverageError("Changed generated dispatch in fresh reply build");
+        }
+        const examples=await remoteExamples(plan,p,fresh,h,claim,search,gaps);
+        const proof={digest:hash(script),expected};
+        const result={...row,status:"proved",claim,examples,targets:examples.length,complete:true,proof};
+        validate(result);
+        if (out) {
+          proof.file="remote-rule-"+(i+1)+".smt2";
+          writeFileSync(join(out,proof.file),script,{flag:"wx"});
+        }
+        Object.assign(row,result);
+      } catch (e) {
+        if (e instanceof RequestMismatch || e instanceof CoverageError) throw e;
+        row.reason=e.message.slice(0,170);
+        if (gaps.size) row.gaps=[...gaps];
+      }
+    }
+    report.totals=totals(rows);
+    return {...report,evidence:stamp(report)};
+  } catch (e) {
+    const disagreement=e instanceof RequestMismatch || e instanceof CoverageError;
+    return {status:disagreement?"disagreement":"unverified",digest,error:e.message.slice(0,190)};
+  }
+}
+
+export function checkedRemoteCoverage(report,digest) {
+  if (!digest || report?.digest!==digest || report.status!=="analyzed") return;
+  try {
+    const {rows}=report;
+    if (report.evidence!==stamp(report) || !same(report.totals,totals(rows)) ||
+      new Set(rows.map(r=>id(r.state,r.event))).size!==rows.length) return;
+    for (const r of rows) if (proved(r)) validate(r);
+    return report;
+  } catch { return; }
+}
+
+export function checkedRemoteRules(report,digest) {
+  return checkedRemoteCoverage(report,digest)?.rows.filter(proved)??[];
+}

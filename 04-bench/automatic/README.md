@@ -69,6 +69,25 @@ On 52 existing programs at `5d383be`, the [audit](decision-audit.mjs) compared t
 
 In a [blind census trial](../field-trial/README.md#could-a-reader-spot-the-wrong-count), each of two AI readers using this view flagged all fourteen departures from a written brief. Each reader with just `--brief` flagged six. The reports supplied the checked decisions. The brief supplied which count the atlas should keep.
 
+### What exactly happened on a remote reply?
+
+A [census](../field-trial/packet/baseline.gamma) submits a bird count. After an interrupted write the field desk looks up the original survey and species. Does the lookup get a new five-second timeout? In the [reading trial](../field-trial/README.md#could-a-reader-spot-the-wrong-count) the long report showed the submission timeout alone. Both readers withheld judgment.
+
+```sh
+npm run build:compiler
+compiler/bin/gamma review 04-bench/field-trial/packet/baseline.gamma --decisions
+node --test 04-bench/automatic/remote-rules.test.mjs 04-bench/automatic/remote-review.test.mjs
+node 04-bench/automatic/remote-audit.mjs "$(mktemp -d)/audit"
+```
+
+Find `Atlas.submit::TimedOut` and `Atlas.submit::UncertainCrash`. Both queue `Atlas.find` with a new five seconds. The [client test](remote-review.test.mjs) changes only the lookup timeout to four. It checks both reports and what the [atlas adapter](../field-trial/atlas.mjs) actually receives, including after a lost reply and reopening.
+
+The [inventory](../../compiler/bin/model/remote-rules.mjs) compares every explicit remote reply handler against the generated dispatch, even when the application has no public view. `evidence.remoteRules` counts each handler once. A complete rule checks the partition, every live destination, the stored fields, the ordered requests with timing and any newly armed timer. The [replay](../../compiler/bin/model/remote-replay.mjs) requires a real SQLite commit for each proposed case with the matching request and attempt. The example also checks the view. These claims describe successful decisions, with simulated external services. They leave the caller's intent, delivery and admission separate.
+
+A [fresh-only rule](../../compiler/bin/model/remote-domain.mjs) uses an extra induction over the incoming transitions. For example, a pending budget check requires a live handle in payout. Starting from a saved image written by another version could break that implication. Otherwise an untried case stays open.
+
+The [first audit](remote-audit.mjs) checked 320 of 359 handlers on 53 programs, including 86 without a public view. All 320 archived solver files reproduced their answers. The 389 SQLite histories include 47 reopens and four recoveries of one abandoned write with siblings still running. Thirty-five handlers needed a local peer. Four could run an earlier deferred approval before commit. The audit also accepts a [decision audit](decision-audit.mjs) directory followed by `--saved`.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

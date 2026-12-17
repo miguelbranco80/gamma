@@ -85,7 +85,11 @@ export function decisionLines(report) {
   issues(report,e,x=>notes.push(x),()=>Infinity);
   if (e.currentExecutions.program.ignoredEnforcements)
     notes.push("Executable guards can block these decisions. Graph samples omit guards.");
-  const all=[start,...complete].filter(Boolean);
+  const remote=replies.remote;
+  if (remote && remote.totals.complete<remote.totals.handlers)
+    caveats.push("Complete remote decisions · "+remote.totals.complete+" of "+remote.totals.handlers+
+      " explicit handlers. See full review for gaps.");
+  const all=[start,...complete,...(remote?.rows??[]).map(r=>r.claim)].filter(Boolean);
   if (all.some(c=>c.boundary?.deferred?.length))
     caveats.push("A deferred event can change the state, requests and alarms again before commit.");
   if (all.some(c=>c.boundary?.emits)) caveats.push("Host emissions are sampled only.");

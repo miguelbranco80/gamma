@@ -19,7 +19,7 @@ export function formulaErrors(h,strings,value,type,actual) {
 
 // This filter is optional. The final proof rebuilds the obligations from
 // the published equations, even for values repeated in a saved request.
-export function computed(plan,h,check) {
+export function computed(plan,h,check,variableDivisors=false) {
   let reader,textReader;
   const cache=new Map();
   return (route,term,type)=>{
@@ -34,7 +34,7 @@ export function computed(plan,h,check) {
         textReader??=formulaReader(plan,h);
         value=chooseString(h,plan.strings,textReader.term(term),term,route.when,check);
       } else {
-        reader??=formulaReader(plan,h);
+        reader??=formulaReader(plan,h,{variableDivisors});
         const proposal={formula:reader.term(term)};
         const bad=formulaErrors(h,plan.strings,proposal,type,term);
         if (!check([and([route.when,or(bad)])])[0]) value=proposal;
