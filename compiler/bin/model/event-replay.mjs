@@ -45,7 +45,7 @@ export async function replayEvent(p,path,claim) {
   checkEarly(matches.length===1 && prior.state.tag===claim.state &&
     end.input.event.kind===claim.event,"Event rules missed or overlapped a committed input");
   const [c]=matches;
-  const {commits,requests}=await replayEarly(p,path);
+  const {commits,requests}=await replayEarly(p,path,undefined,{observeExpiry:true});
   const last=commits.at(-1), [step]=last.decisions;
   checkEarly(last.decisions.length===1 && !step.deferred && !step.ignored && end.entries[0]===c.entered &&
     last.state.tag===c.to && end.observation.done===c.terminal &&
@@ -62,7 +62,8 @@ export async function replayEvent(p,path,claim) {
     checkEarly(actual!==undefined && actual===valueAt(value,vars),"Event rule disagrees on "+field);
   }
   return {index:c.index,inputs:commits.map(x=>x.input),prior:prior.state,context:prior.context,
-    state:last.state,timers:last.timers,views:last.views,...request && {request}};
+    state:last.state,timers:last.timers,views:last.views,...request && {request},
+    ...last.afterPump && {afterPump:last.afterPump}};
 }
 
 async function confirm(plan,p,fresh,h,claim,explored,gaps) {

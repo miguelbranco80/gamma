@@ -4,6 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
 import {test} from "node:test";
+import {SqliteGammaStore} from "@gamma/runtime";
 import {pathToFileURL} from "node:url";
 import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
 import {eventRules,checkedRules,replayEvent} from "../../compiler/bin/model/event-replay.mjs";
@@ -166,7 +167,19 @@ test("one-line field, clock, eligibility and alarm edits have distinct rules",as
     const edited=await fixture(t,original.replace(from,to));
     assert.doesNotMatch(base.text,pattern);
     assert.match(edited.text,pattern,key);
-    if (key==="r28308b21") assert.equal(edited.rows[2].complete,false);
+    if (key==="r28308b21") {
+      const alarm=edited.rows[2];
+      assert.equal(alarm.complete,true,JSON.stringify(alarm.gaps));
+      const x=alarm.examples.find(x=>x.request);
+      assert.equal(x.state.tag,"Queued");
+      assert.equal(x.views.v1,"queued");
+      assert.equal(x.request.status,"Settled");
+      assert.equal(x.request.claimGen,1);
+      assert.equal(x.afterPump.decisions[0].event,"Camera.take::Expired");
+      assert.equal(x.afterPump.state.tag,"Missed");
+      assert.equal(x.afterPump.views.v1,"missed");
+      assert.equal(x.afterPump.input.atMs,x.inputs.at(-1).atMs);
+    }
   }
 });
 
@@ -252,4 +265,26 @@ test("a changed outbox value defeats the rule and fails the installed command",a
   assert.equal(report.evidence.eventRules.status,"disagreement");
   assert.match(cli.stdout,/SQLite queue differs/);
   assert.deepEqual(checkedRules(report.evidence.eventRules,report.evidence.currentInduction.digest),[]);
+});
+
+test("a matching expiry result cannot hide a changed timer request or claim",async t=>{
+  const [,from,to]=edits.r28308b21;
+  const {file,rows}=await fixture(t,original.replace(from,to));
+  const p=await enforcedProgram(bin,file), fresh=await enforcedProgram(bin,file,p);
+  const alarm=rows.find(r=>r.event==="Gap"), path=[];
+  for (const input of alarm.examples.find(x=>x.request).inputs)
+    path.push(decideEarly(p,path.at(-1)?.frame,input));
+  assert.equal((await replayEvent(fresh,path,alarm.claim)).afterPump.views.v1,"missed");
+  const {claimPendingOutbox}=SqliteGammaStore.prototype;
+  for (const [change,reason] of [
+    [function(rows){ this.db.exec("UPDATE outbox SET timeout_ms=timeout_ms+1"); return rows; },/queue differs/],
+    [rows=>rows.map(c=>({...c,claimGen:c.claimGen+1})),/expiry without an adapter call|different sequence/],
+    [rows=>rows.map(c=>({...c,safeUntilMs:c.safeUntilMs+1})),/different sequence/],
+  ]) {
+    const mock=t.mock.method(SqliteGammaStore.prototype,"claimPendingOutbox",function(...args){
+      return change.call(this,claimPendingOutbox.apply(this,args));
+    });
+    try { await assert.rejects(replayEvent(fresh,path,alarm.claim),reason); }
+    finally { mock.mock.restore(); }
+  }
 });

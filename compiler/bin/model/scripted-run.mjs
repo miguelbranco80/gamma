@@ -12,6 +12,7 @@ export async function scriptedRun({ machine, replayWriter }, script, { startMs =
   // Retain the group as returned by SQLite, distinct from execSend.
   class ObservedStore extends SqliteGammaStore {
     claimPendingOutbox(...args) {
+      witness?.beforeClaim?.();
       const group = super.claimPendingOutbox(...args);
       claims.push(...structuredClone(group));
       // The generation and lease are already durable. A worker can be

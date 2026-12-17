@@ -50,7 +50,7 @@ async function handoff(run,frame,{event,atMs},sent) {
   checkEarly(claim && run.store.ownsClaim(claim),"SQLite lost the live reply claim");
 }
 
-function checkpoint(p,run,step,witness,ledger) {
+function checkpoint(p,run,step,witness,ledger,expired=0) {
   const {db}=run.store, {input,steps,states,frame,observation}=step;
   const {issued,sent,settled,consumed}=ledger;
   if (input.event?.attemptId) settled.add(input.event.attemptId);
@@ -72,7 +72,7 @@ function checkpoint(p,run,step,witness,ledger) {
   checkEarly(same(timers,frame.timers) && same(inbox,frame.deferred.map(({eventId,...e})=>e)),
     "SQLite retained different timers or deferred inputs");
   const rows=checkCommands(run,issued,step);
-  checkEarly(same(run.calls.map(c=>[c.attemptId,c.atMs]),[...sent]) && run.claims.length===sent.size,
+  checkEarly(same(run.calls.map(c=>[c.attemptId,c.atMs]),[...sent]) && run.claims.length===sent.size+expired,
     "Different handoff order or time");
   const live=new Set(frame.pending.map(c=>c.attemptId));
   for (const {attemptId:id,status} of rows) {
@@ -84,7 +84,33 @@ function checkpoint(p,run,step,witness,ledger) {
     attempts:rows.map(({attemptId,status})=>({attemptId,status}))};
 }
 
-export async function replayEarly(p,path,trigger) {
+// On the last alarm only, the worker can commit the decision and
+// immediately expire its one new command. Take the ordinary SQLite
+// checkpoint between these two commits, before the worker claims it.
+// Never give the caller an opportunity to act at this internal point.
+async function expiringAlarm(p,run,step,witness,ledger,cmd) {
+  const {atMs}=step.input;
+  const {attemptId,kind}=cmd;
+  const expiry={atMs,event:{kind:kind+"::Expired",attemptId,claimGen:1,payload:{at:atMs}}};
+  const after=decideEarly(p,step.frame,expiry);
+  requireThat(after?.steps.length===1 && !after.queued.flat().length,"Complex expiry in the timer round");
+  let issued;
+  witness.beforeClaim=()=>{
+    checkEarly(!issued,"Second claim in the timer round");
+    issued=checkpoint(p,run,step,witness,ledger);
+  };
+  let delivered;
+  try { delivered=await commitStep(run,{input:step.input,steps:[...step.steps,...after.steps]}); }
+  catch (e) { throw new RequestMismatch(e.message); }
+  finally { delete witness.beforeClaim; }
+  const claim=run.claims.at(-1);
+  checkEarly(issued && claim?.attemptId===attemptId && claim.claimGen===1 &&
+    !run.calls.some(c=>c.attemptId===attemptId),"Expected expiry without an adapter call");
+  const settled=checkpoint(p,run,after,witness,ledger,1);
+  return {...issued,input:{...step.input,...delivered},afterPump:settled};
+}
+
+export async function replayEarly(p,path,trigger,{observeExpiry=false}={}) {
   const witness={states:[]};
   return scriptedRun(p,async run=>{
     const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0};
@@ -97,6 +123,13 @@ export async function replayEarly(p,path,trigger) {
       const alarm=step.input.event?.timerId;
       // The same pump that fires the timer starts surviving work. Do
       // not invent a separate later claim for a timer-triggered write.
+      const [cmd]=step.queued[0];
+      if (observeExpiry && !trigger && alarm && i===path.length-1 && step.steps.length===1 &&
+          step.queued[0].length===1 && cmd.safeUntilMs!=null && step.input.atMs>=cmd.safeUntilMs &&
+          step.frame.pending.length===1 && !step.frame.timers.length && !step.frame.deferred.length) {
+        commits.push(await expiringAlarm(p,run,step,witness,ledger,cmd));
+        break;
+      }
       if (alarm) for (const c of step.frame.pending) if (!ledger.sent.has(c.attemptId)) {
         requireThat(c.safeUntilMs==null || step.input.atMs<c.safeUntilMs,"Expiry in the timer round");
         ledger.sent.set(c.attemptId,step.input.atMs);
