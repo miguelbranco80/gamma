@@ -11,7 +11,7 @@ import { same, requireThat } from "./load.mjs";
 import { program, session } from "./upgrade-store.mjs";
 import { compareCopies, defaults, writeCheckpoint } from "./upgrade.mjs";
 
-const bounds = { ...defaults, prefixes: 16, depth: 3, trials: 24, histories: 6, targets: 24, shapes: 512, nesting: 12 };
+const bounds = { ...defaults, searchMs: 5000, prefixes: 16, depth: 3, trials: 24, histories: 6, targets: 24, shapes: 512, nesting: 12 };
 
 function trial({ event:kind }, checkpoint, atMs) {
   const [route, tag] = kind.split("::");
@@ -81,12 +81,12 @@ async function visit(p, prefix, gaps) {
   } finally { run.close(); }
 }
 
-async function search(dir, pair, report, targets, gaps) {
-  const deadline = performance.now() + 5000;
+async function search(dir, pair, report, targets, gaps, now) {
+  const deadline = now() + bounds.searchMs;
   const seen = new Set(), hits = new Set();
   const budget = () => {
     if (hits.size === targets.length) return false;
-    if (performance.now() > deadline) gaps.add("elapsed search time");
+    if (now() > deadline) gaps.add("elapsed search time");
     if (report.trials >= bounds.trials) gaps.add("trials");
     if (report.witnesses.length >= bounds.histories) gaps.add("histories");
     return !["elapsed search time", "trials", "histories"].some(k => gaps.has(k));
@@ -159,7 +159,9 @@ async function search(dir, pair, report, targets, gaps) {
   }
 }
 
-export async function retainedValues(compiler, files, validators) {
+// The elapsed budget limits exploration independently of the clocks
+// replayed in the old programs and the bounds on witnesses and trials.
+export async function retainedValues(compiler, files, validators, now = () => performance.now()) {
   if (!validators?.digests || validators.status === "disagreement") return;
   const losses = validators.checks.filter(v => v.status === "loss");
   if (!losses.length) return;
@@ -180,7 +182,7 @@ export async function retainedValues(compiler, files, validators) {
     report.targets = targets.length;
     if (!targets.length) gaps.add("No supported retained input");
     dir = mkdtempSync(join(tmpdir(), "gamma-retained-"));
-    await search(dir, pair, report, targets, gaps);
+    await search(dir, pair, report, targets, gaps, now);
     report.status = report.witnesses.length ? "changed" : "unreplayed";
   } catch (e) { report.error = e.message.slice(0, 240); }
   finally { if (dir) rmSync(dir, { recursive:true, force:true }); }

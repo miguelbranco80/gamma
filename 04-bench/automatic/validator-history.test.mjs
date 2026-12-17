@@ -41,11 +41,11 @@ function releases(t, source = machine, next = "n > 0") {
     .replace("machine Quiz", `states v2 { Before Fetching terminal Done }
 migrate v1 -> v2 { Before => Before Fetching => Fetching Done => Done }
 machine Quiz`));
-  async function inspect() {
+  async function inspect(now) {
     const p = spawnSync(gamma, ["compat", ...files, "--json"], { encoding:"utf8", timeout:10000 });
     assert.equal(p.status, 2, p.stderr + p.stdout);
     const validators = await validatorEvidence(gamma, files, { compatibility:JSON.parse(p.stdout) });
-    return { validators, h:await retainedValues(gamma, files, validators) };
+    return { validators, h:await retainedValues(gamma, files, validators, now) };
   }
   return { files, inspect };
 }
@@ -230,12 +230,28 @@ test("a pre-existing invalid start cannot pass as a deferred input failure",asyn
   assert.ok(h.trials > 1);
 });
 
+test("elapsed budget leaves an unreplayed loss visible even before the first trial",async t=>{
+  const {files,inspect}=releases(t);
+  const {validators,h}=await inspect();
+  assert.equal(h.status,"changed",h.error);
+  assert.equal(h.bounds.searchMs,5000);
+  let tick=0;
+  const short=await retainedValues(gamma,files,validators,()=>tick++===0 ? 1000 : 6001);
+  assert.equal(short.status,"unreplayed",short.error);
+  assert.equal(short.targets,h.targets);
+  assert.equal(short.trials,0);
+  assert.deepEqual(short.witnesses,[]);
+  assert.deepEqual(short.gaps,["elapsed search time"]);
+});
+
 test("bounded targets and histories cannot attribute a sibling's rejection to another leaf",async t => {
   const fields = Array.from({length:30},(_,i) => "field"+i+":Option<Score>");
   const code = channel("Sheet","Int","","type Sheet { "+fields.join(",")+" }");
-  const {h} = await releases(t,code).inspect();
+  // Exercise the count caps independently of wall time on a busy runner.
+  const {h} = await releases(t,code).inspect(()=>0);
   assert.equal(h.status,"changed",h.error);
   assert.equal(h.targets,h.bounds.targets);
+  assert(!h.gaps.includes("elapsed search time"));
   assert.equal(h.witnesses.length,h.bounds.histories);
   assert.ok(h.trials <= h.bounds.trials);
   assert.ok(h.gaps.includes("targets") && h.gaps.includes("histories"));

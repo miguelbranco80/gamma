@@ -570,3 +570,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 498. [How many spaces did we actually reserve?](2026-12-17-spaces-that-were-queued.md) a rejected load and a successful undercount need different evidence.
 499. [Which lot did the lab measure?](2026-12-17-lab-replies.md) one correct rejection hid 1,001 decisions about a different lot.
 500. [What happens if the driver withdraws during the second test?](2026-12-17-same-wait-twice.md) one state can have two different answers to the same event.
+501. [Why did the history test find only two examples?](2026-12-17-separate-search-budgets.md) time and example limits can interrupt the same search.
