@@ -64,7 +64,10 @@ export function checkRemoteExample(claim,example) {
   if (example.schedule) checkSchedule(example);
   const fresh=claim.fresh;
   check((!fresh?.liveFlag || observed(vars,fresh.liveFlag)===true) &&
-    (fresh?.absent??[]).every(key=>observed(vars,key)===false),"Missing fresh reply invariant");
+    (fresh?.absent??[]).every(key=>observed(vars,key)===false) &&
+    (fresh?.pending??[]).every(({field,value,single})=>
+      typeof single==="boolean" && typeof value==="boolean" && observed(vars,field)===value),
+    "Missing fresh reply invariant");
   check(matchesRemote(claim,target,prior,context,input) && claim.cells.filter(x=>fits(x,vars)).length===1 &&
     c.index===index && c.entered===entered && c.to===state.tag && c.terminal===terminal,
     "Committed reply disagrees with the proved exit");

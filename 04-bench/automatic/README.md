@@ -155,6 +155,47 @@ A [fresh-only rule](../../compiler/bin/model/remote-domain.mjs) uses an extra in
 
 The [first audit](remote-audit.mjs) checked 320 of 359 handlers on 53 programs, including 86 without a public view. All 320 archived solver files reproduced their answers. The 389 SQLite histories include 47 reopens and four recoveries of one abandoned write with siblings still running. Thirty-five handlers needed a local peer. Four could run an earlier deferred approval before commit. The audit also accepts a [decision audit](decision-audit.mjs) directory followed by `--saved`.
 
+### What can a live reply tell us about the state?
+
+Imagine two [map requests](remote-pending.test.mjs) arriving at
+the same state. The first reply goes to `enter Loading(true)`.
+That entry cancels the other request. Either request can win,
+but no matching second reply can observe `true`. Change just
+`enter` to `stay`. The other request can still arrive and finish
+the work.
+
+For each relevant Boolean or optional field, the [induction](../../compiler/bin/model/reply-outstanding.mjs)
+asks whether any transition can leave a request live with the wrong
+value. The first attempt allows any number of siblings, including
+identical operations. If an argument depends on the reply consuming
+the last live attempt, we must also prove that there can be at most
+one such attempt. A second lane can have its own live request.
+Only use the result when it eliminates a source possibility. Check
+the surviving paths in SQLite with the actual attempts. Fresh
+instances exclude state imported, migrated, restored or replaced
+from another execution.
+
+### Can the clock advance while the inbox drains?
+
+A [gate](remote-same-clock.test.mjs) assigns a code and gives the
+visitor seven seconds to use it. Earlier punches can be waiting.
+If the reply commits at 75 ms the code runs out at 7,075 ms. A
+punch replayed during that commit cannot already be late.
+A new punch at 7,075 ms can be.
+
+[The proof](../../compiler/bin/model/remote-same-clock.mjs) connects
+the exact clock, start values and saved fields of the two decisions.
+Each intervening stay must preserve the payload and queue nothing.
+After an entry the remaining inputs can only be ignored or deferred.
+The check needs a single buffered kind and complete scalar rules.
+It verifies every remaining caller exit in SQLite. Removing the clock
+equality lets the solver exhibit an expiry. Changing the saved code
+on a stay also defeats the argument.
+
+```sh
+node --test 04-bench/automatic/remote-pending.test.mjs 04-bench/automatic/remote-same-clock.test.mjs
+```
+
 ### Why could the review miss a reachable reply?
 
 A [print desk](../auto-holdout/dispatch/README.md#reaching-the-booking)

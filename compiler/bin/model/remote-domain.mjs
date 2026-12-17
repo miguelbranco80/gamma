@@ -4,8 +4,9 @@
 import {formulaReader} from "./decision-formula.mjs";
 import {and,or} from "./induction-logic.mjs";
 import {requireThat} from "./load.mjs";
+import {dependencies} from "./numeric-thresholds.mjs";
 import {conditionTerm} from "./reply-conditions.mjs";
-import {outstanding} from "./reply-outstanding.mjs";
+import {outstanding,pendingFlag} from "./reply-outstanding.mjs";
 import {solve} from "./source-prefix.mjs";
 
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
@@ -31,10 +32,10 @@ export function freshDomain(plan,h,limits) {
   const run=body=>solve(plan.smt+body,limits);
   const terms=[],fresh={},expected=[];
   let proof="";
+  const effects=h.routes.flatMap(r=>[r.when,...r.sends.filter(s=>s.when!=="true").map(s=>and([r.when,no(s.when)]))]);
   function include(term,body) {
     // A stronger hypothesis that removes nothing would needlessly
     // restrict the scope of an ordinary single-decision rule.
-    const effects=h.routes.flatMap(r=>[r.when,...r.sends.filter(s=>s.when!=="true").map(s=>and([r.when,no(s.when)]))]);
     const tests=effects.flatMap(effect=>{
       const enabled=and([h.domain,h.valid,effect]);
       return [query(enabled),query(and([enabled,term]))];
@@ -54,6 +55,14 @@ export function freshDomain(plan,h,limits) {
   for (const field of candidates.slice(0,8)) {
     const body=absent(plan,h,field);
     if (body && run(body)==="sat\nunsat" && include(no(h.vars[field]),body)) (fresh.absent??=[]).push(field);
+  }
+  const flags=dependencies(plan.smt)(h,effects).filter(([field,type])=>type==="Bool" &&
+    field!==fresh.liveFlag && /^saved(?:\.\w+)*(?:\.#isSome)?$/.test(field));
+  for (const [field] of flags.slice(0,8)) {
+    const fact=pendingFlag(plan,h,field,run);
+    if (!fact) continue;
+    const term=fact.flag.value?h.vars[field]:no(h.vars[field]);
+    if (include(term,fact.proof)) (fresh.pending??=[]).push(fact.flag);
   }
   if (terms.length) return {handler:{...h,valid:and([h.valid,...terms])},fresh,proof,expected};
 }

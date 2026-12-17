@@ -7,6 +7,7 @@ import {inductRelations,relationCandidates,relationCertificate} from "./inductio
 import {and} from "./induction-logic.mjs";
 import {inspectFact} from "./invariant-samples.mjs";
 import {hash,requireThat,same} from "./load.mjs";
+import {checkClock,clockAnswers,sameClockProof} from "./remote-same-clock.mjs";
 
 const scope="Fresh starts with this program only. Excludes migration, imported, restored or replaced state and earlier releases. Covers the matching reply and every prefix of caller replay in its transaction.";
 const replay=tag=>"replay/"+tag;
@@ -49,24 +50,35 @@ function history(plan,claim) {
 }
 
 // Bind the fresh theorem, the structural inventory and the exact omitted
-// goals to this reply. Keep its two solver queries in the rule's archive.
+// goals to this reply. Keep its solver queries in the rule's archive.
 function binding({state,event,line,fifo},evidence) {
   return hash(JSON.stringify({state,event,line,fifo,evidence}));
 }
 
-export function excludeDestinations(plan,claim,goals) {
-  const model=history(plan,claim);
-  const {stats,proof}=inductRelations(model);
+export function excludeDestinations(plan,p,claim,goals) {
   const tags=destinations(goals);
-  requireThat(tags.every(tag=>model.states.get(replay(tag))?.excluded),"No FIFO witness for "+tags.join(", "));
-  const body=relationCertificate(model);
-  requireThat(hash(body)===proof.digest,"Different FIFO induction certificate");
-  const fifoExclusions={scope,digest:plan.digest,goals,destinations:tags,states:[...model.states.values()],stats,proof};
+  const fifoExclusions={scope,digest:plan.digest,goals,destinations:tags};
+  let body;
+  if (claim.fifo.mixed) {
+    const model=history(plan,claim);
+    const {stats,proof}=inductRelations(model);
+    requireThat(tags.every(tag=>model.states.get(replay(tag))?.excluded),"No FIFO witness for "+tags.join(", "));
+    body=relationCertificate(model);
+    requireThat(hash(body)===proof.digest,"Different FIFO induction certificate");
+    Object.assign(fifoExclusions,{states:[...model.states.values()],stats,proof});
+  } else {
+    const linked=sameClockProof(plan,p,claim,tags);
+    body=linked.body;
+    fifoExclusions.clock=linked.clock;
+    fifoExclusions.proof={digest:hash(body),expected:clockAnswers(linked.clock)};
+  }
   const key=binding(claim,fifoExclusions);
   const script="(reset)\n; "+scope+"\n; "+claim.state+" on "+claim.event+" excludes "+tags.join(", ")+
     " during replay\n; FIFO evidence "+key+"\n"+body;
   return {fifoExclusions,key,script};
 }
+
+export const fifoAnswers=x=>x?.clock?clockAnswers(x.clock):["sat","unsat"];
 
 export function checkedExclusions(row,digest) {
   const {fifoExclusions:x,claim,proof,examples,buffered}=row;
@@ -74,10 +86,16 @@ export function checkedExclusions(row,digest) {
     check(claim.fresh?.fifo===undefined && proof?.fifo===undefined,"Missing FIFO exclusions");
     return [];
   }
-  check(claim.fresh?.fifo===true && claim.fifo?.mixed && !claim.peer && x.scope===scope &&
+  const expected=fifoAnswers(x);
+  check(claim.fresh?.fifo===true && claim.fifo?.decision && !!x.clock===!claim.fifo.mixed &&
+    !claim.peer && x.scope===scope &&
     x.digest && x.digest===digest && proof.fifo===hash(proof.digest+binding(claim,x)) &&
-    same(x.proof.expected,["sat","unsat"]) && same(proof.expected.slice(-2),x.proof.expected) &&
+    same(x.proof.expected,expected) && same(proof.expected.slice(-expected.length),expected) &&
     x.goals.length && same(x.destinations,destinations(x.goals)),"Different fresh FIFO proof");
+  if (x.clock) {
+    checkClock(row);
+    return x.destinations;
+  }
   const states=new Map(x.states.map(s=>[s.tag,s]));
   check(states.size===x.states.length && x.destinations.every(tag=>states.get(replay(tag))?.excluded===true),
     "Unproved FIFO exclusion");

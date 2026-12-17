@@ -225,13 +225,13 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
       }
       const missing=needed.filter(tag=>!found.has(tag));
       // Even a proof of unreachability cannot replace the last real
-      // SQLite trial of an ordered pair, or any single-kind obligation.
-      requireThat(found.size && (!missing.length || claim.fifo.mixed),"No FIFO witness for "+missing.join(", "));
+      // SQLite trial of an ordered pair.
+      requireThat(found.size,"No FIFO witness for "+missing.join(", "));
       for (const tag of needed) {
         if (found.has(tag)) buffered.push(found.get(tag));
         else goals.push({example,order:[left,right],tag});
       }
     }
   }
-  return {buffered,...goals.length && excludeDestinations(plan,claim,goals)};
+  return {buffered,...goals.length && excludeDestinations(plan,p,claim,goals)};
 }

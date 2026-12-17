@@ -8,6 +8,7 @@ import {hash} from "./load.mjs";
 import {answerText} from "./read-answers.mjs";
 import {readAnswer} from "./read-formula.mjs";
 import {checkPrefix} from "./remote-prefix-run.mjs";
+import {checkClock} from "./remote-same-clock.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {replyBoundary} from "./reply-fifo.mjs";
 
@@ -51,13 +52,20 @@ export function committedAnswers(plan,p,h,row,answers) {
     // The tag-only induction permits callers that rewrite the payload.
     // Prefix induction also proves every saved field up to the first
     // entry, the selected record and the inert suffix.
-    if (commit?.status!=="proved" || !commit.prefix) return [];
-    checkPrefix(row);
-    method="prefix";
+    if (commit?.status!=="proved") return [];
+    if (row.fifoExclusions?.clock) {
+      checkClock(row);
+      method="clock";
+      for (const g of commit.graph) for (const r of g.routes)
+        if (!row.fifoExclusions.destinations.includes(r.to)) states.add(r.to);
+    } else if (commit.prefix) {
+      checkPrefix(row);
+      method="prefix";
+      const to=commit.prefix.select?.to;
+      if (to && !row.fifoExclusions?.destinations.includes(to)) states.add(to);
+    } else return [];
     histories.push(...commit.extended);
     if (commit.replacement) histories.push(commit.replacement);
-    const to=commit.prefix.select?.to;
-    if (to && !row.fifoExclusions?.destinations.includes(to)) states.add(to);
   } else {
     // Recheck the boundary from the independent dispatch inventory.
     // Ignored and re-deferred inputs cannot change the answer.

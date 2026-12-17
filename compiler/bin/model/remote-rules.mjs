@@ -10,6 +10,7 @@ import {hash,requireThat,same} from "./load.mjs";
 import {checkAdmission,standaloneExamples,standaloneReply} from "./remote-admission.mjs";
 import {checkCommit,finalCommit} from "./remote-commit.mjs";
 import {remoteBounds,remoteTargets} from "./remote-examples.mjs";
+import {fifoAnswers} from "./remote-fifo-exclusions.mjs";
 import {bufferedExamples,checkBuffered} from "./remote-fifo-run.mjs";
 import {remotePeer,checkRemotePeerExample} from "./remote-peer.mjs";
 import {checkRemoteExample} from "./remote-replay.mjs";
@@ -22,10 +23,11 @@ const id=(state,event)=>JSON.stringify([state,event]);
 const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
 const proved=r=>r.status==="proved";
 const requests=c=>c.requests?.length??Number(!!c.queue);
-const answers=c=>[...(c.fresh?.admission?.blocked??[]).map(()=>"sat"),
+const answers=(c,fifo)=>[...(c.fresh?.admission?.blocked??[]).map(()=>"sat"),
   ...c.fresh?.liveFlag?["sat","unsat"]:[],...(c.fresh?.absent??[]).flatMap(()=>["sat","unsat"]),
+  ...(c.fresh?.pending??[]).flatMap(()=>["sat","unsat"]),
   ...c.cells.flatMap(x=>x.calculation?x.calculation.cases.map(()=>"sat"):["sat"]),
-  ...(c.excluded??[]).map(()=>"unsat"),"unsat",...c.fresh?.fifo?["sat","unsat"]:[]];
+  ...(c.excluded??[]).map(()=>"unsat"),"unsat",...c.fresh?.fifo?fifoAnswers(fifo):[]];
 
 function inventory(plan,p) {
   const {inputs}=replyInventory(plan,p);
@@ -89,7 +91,7 @@ function validate(row,digest) {
   }
   requireThat(row.complete===true && c.state===row.state && c.event===row.event && c.line===row.line &&
     c.timer===false && !!c.fifo===!!c.boundary?.deferred.length && targets.length && targets.length===row.targets &&
-    proof.digest && same(proof.expected,answers(c)) && same(examples.map(e=>e.target),targets),
+    proof.digest && same(proof.expected,answers(c,row.fifoExclusions)) && same(examples.map(e=>e.target),targets),
     "Incomplete reply proof or examples");
   requireThat(row.requests.length===exits && same([...indices,...excluded.map(x=>x.index)].sort((a,b)=>a-b),
     Array.from({length:exits},(_,i)=>i)) &&
@@ -174,8 +176,10 @@ export async function remoteRules(compiler,file,digest,out,hints,peerFile) {
       }
     }
     // Extra suffix trials must never displace a direct reply example.
-    for (const [i,{h,row}] of jobs.entries()) if (proved(row) && row.buffered)
+    for (const [i,{h,row}] of jobs.entries()) if (proved(row) && row.buffered) {
       row.commit=await finalCommit(plan,p,fresh,h,row,explored,remoteBounds,out,i+1);
+      if (row.fifoExclusions?.clock) checkBuffered(row,digest);
+    }
     report.totals=totals(rows);
     return {...report,evidence:stamp(report)};
   } catch (e) {
