@@ -12,13 +12,14 @@ import {checkFold,foldSuffix} from "./remote-fold-run.mjs";
 import {prefixPlan} from "./remote-prefix-plan.mjs";
 import {prefixProof} from "./remote-prefix-proof.mjs";
 import {checkPrefix,replacementTrial} from "./remote-prefix-run.mjs";
+import {checkClock} from "./remote-same-clock.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault} from "./source-inputs.mjs";
 import {solve} from "./source-prefix.mjs";
 
 // Check the induction result against the actual ordered decisions and
 // persisted rows. Payloads and request timing are checked by replayCallers.
-function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
+function checkTrial(c,g,e,{batch,state,outbox,timers,terminal},update) {
   const {order,before,inbox,alarms}=batch, [reply,...later]=order;
   const first=later.findIndex(d=>d.entered && d.next.tag!==c.to)+1;
   const renewals=later.filter(d=>d.entered && d.next.tag===c.to);
@@ -31,7 +32,7 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
     later.length===visits && same(inbox,kept) && later.every((d,i)=>{
       if (i+1===first) return !d.deferred && !d.ignored;
       if (d.entered && d.next.tag===c.to) return (!first || i<first) && !d.deferred && !d.ignored &&
-        !d.queued.length && same(d.next,reply.next) && g.routes.some(r=>r.renewal && r.caller===d.input.kind);
+        !d.queued.length && (update || same(d.next,reply.next)) && g.routes.some(r=>r.renewal && r.caller===d.input.kind);
       if (d.entered || d.queued.length) return false;
       const action=passive(d.input.kind);
       if (action) return d.deferred===(action==="defer") && !!d.ignored===(action==="ignore") &&
@@ -170,8 +171,12 @@ export function checkCommit(row,digest) {
       added.batch.order[3].entered,"Different replacement history");
   }
   if (commit.prefix) checkPrefix(row);
+  // A renewal can rewrite fields only under the linked caller proof.
+  // Check *every* resulting assignment against the live payload first.
+  const updates=row.fifoExclusions?.clock?.steps.filter(s=>s.update)??[];
+  if (updates.length) checkClock(row);
   for (const t of [...buffered,...extended,...added?[added]:[]]) {
     const e=examples[t.example], i=e.target.i;
-    checkTrial(claim.cells[i],graph[i],e,t);
+    checkTrial(claim.cells[i],graph[i],e,t,updates.some(s=>s.i===i));
   }
 }

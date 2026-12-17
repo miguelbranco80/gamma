@@ -134,6 +134,8 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 - [ ] **More than one interruption during a read.** [Two queued callers](04-bench/automatic/README.md#can-two-waiting-callers-survive-a-crash) now survive a process kill before the first answer in selected cases. The check stops at the first retry. Repeated interruption with intervening callers and several outstanding reads remain open.
 
+- [ ] **Changing evidence while callers wait.** [Clock and branch proofs](04-bench/automatic/README.md#can-the-clock-advance-while-the-inbox-drains) allow updates on stays and timer renewals when they leave every branch choice intact. Updates to a field read by a later guard can change which caller wins. The stronger statement must stay open on such programs.
+
 - [ ] **Does the offer survive until dispatch?** [Exact quantities](04-bench/automatic/README.md#does-it-offer-the-largest-quantity-that-fits) cover entry to the offer state. Connect that result to every later write, including a scan already waiting in the queue. A stock reading can still be wrong and a recipient can still reserve the wrong amount.
 
 - [ ] **Which returned values matter?** [Changing one reply field](04-bench/automatic/README.md#which-part-of-the-reply-changed-the-decision) can now show a missed match on a typed record, including after a lost acknowledgement. [A checked condition](04-bench/automatic/README.md#what-makes-a-receipt-count) can also explain exactly when one particular result follows. A sample keeping the same exit can still change another saved value. A matching service record, a valid business identity and a justified decision to accept it are separate questions.

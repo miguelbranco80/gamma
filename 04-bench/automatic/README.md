@@ -206,18 +206,28 @@ A new punch at 7,075 ms can be.
 
 [The proof](../../compiler/bin/model/remote-same-clock.mjs) connects
 the exact clock, start values and saved fields of the two decisions.
-Each intervening stay must preserve the payload and queue nothing.
-A timed re-entry can consume an input and re-arm the same timer
-at the same due time. It must preserve the record and cannot cancel
-outstanding work. After a change of state the remaining inputs can
-only be ignored or deferred. The check needs a single buffered kind and complete scalar rules.
-It verifies every remaining caller exit in SQLite. Removing the clock
-equality lets the solver exhibit an expiry. Changing the saved code
-on a stay also defeats the argument.
+A stay cannot queue work. A timed re-entry can consume an input and
+re-arm the timer at the same due time without cancelling outstanding
+work. After a change of state the remaining inputs can only be ignored
+or deferred. The check needs a single buffered kind and complete
+scalar rules. It exercises every remaining caller exit in SQLite.
+Removing the clock equality lets the solver exhibit an expiry.
+
+First try preserving the entire saved record. If that fails, compare
+two copies of the caller. One sees the reply's original record. The
+other sees arbitrary values for every field that could be rewritten.
+Keep the clock, start, caller input and preserved fields fixed. Check
+every route for a different choice. Recheck safety, exclusion of the
+missing destinations and preservation of the stable fields on every
+step. When this works, read assignments against the latest data.
+An [inspection revision](remote-clock-updates.test.mjs) can change
+before a later scan sends it. A gate that replaces the very code
+used for admission fails the second proof too.
 
 ```sh
 node --test 04-bench/automatic/remote-pending.test.mjs 04-bench/automatic/remote-same-clock.test.mjs
 node --test 04-bench/automatic/remote-clock-branches.test.mjs 04-bench/exp12-transfer/reply.test.mjs
+node --test 04-bench/automatic/remote-clock-updates.test.mjs
 ```
 
 An [inspection](../exp12-transfer/README.md#which-result-can-the-queued-scan-change)

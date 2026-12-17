@@ -82,10 +82,12 @@ export function remoteBranches(label,row,{compact=false,callers=[]}={}) {
     lines.push(clock?"      Fresh starts only · replay buffered inputs in order at the reply's clock.":
       "      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");
     lines.push("      Excludes migration, restored or imported state and earlier releases.");
-    for (const {rule,excluded,i} of clock?.steps??[]) {
+    for (const {rule,excluded,i,update} of clock?.steps??[]) {
       const from=rule.state+(clock.steps.some(s=>s.i!==i && s.rule.state===rule.state)?" (L"+c.cells[i].line+")":"");
       const shown=compact && callers.some(c=>same(c,rule));
-      lines.push(shown?"      Apply "+rule.state+" + "+rule.event+" with the saved values from this reply.":
+      if (update) lines.push("      In "+from+", apply "+rule.event+" to the latest saved values. "+
+        update.varying.join(", ")+" can be reassigned before the next caller. For the same input, successful decisions choose the same branch.");
+      else lines.push(shown?"      Apply "+rule.state+" + "+rule.event+" with the saved values from this reply.":
         "      In "+from+", saved is the reply's result. Each earlier "+rule.event+" supplies input.");
       if (excluded.length) lines.push("      Replay from "+from+" cannot enter "+excluded.join(" or ")+".");
       if (shown) continue;
