@@ -317,7 +317,7 @@ async function inspect(name, file, observeWrite, peer) {
     const retries = await timeoutLoops(compiler,file,facts.digest);
     if (retries) report.evidence.timeoutLoops = retries;
     const samples = report.evidence.currentExecutions?.authorityPairs?.pairs;
-    const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples });
+    const fields = await exchanges(compiler, file, facts.digest, out && dir, { samples, remoteRules:report.evidence.remoteRules });
     if (fields) report.evidence.currentExchanges = fields;
   }
   const expressions = await expressionReplay(compiler, file, facts, out && dir);

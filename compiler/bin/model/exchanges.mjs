@@ -18,6 +18,7 @@ import { requestConditions } from "./request-conditions.mjs";
 import { variationSearch } from "./exchange-variations.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
+import { checkedRemoteRules } from "./remote-rules.mjs";
 import { suggestions } from "./exchange-search.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { requireThat, same, wireKey } from "./load.mjs";
@@ -63,6 +64,30 @@ function* proposals(plan, g, stats, gaps, samples) {
     yield { sides, from:"authorityPairs" };
   }
   yield* suggestions(plan,g,bounds,stats,gaps);
+}
+
+// A later reply suggests a write attempt and the inputs before it.
+// Stop at a possible issuing decision, even if other inputs intervened.
+// The exchange runner independently checks the anchor, actual issue,
+// saved row and adapter handoff in a new guarded store.
+function replyPrefixes(g, histories) {
+  const questions = [], seen = new Set();
+  for (const inputs of histories) {
+    const {kind,attemptId} = inputs.at(-1).event;
+    if (kind.split("::")[0] !== g.row.operation) continue;
+    const first = inputs.findIndex(s => s.event?.kind === g.row.event);
+    if (first < 1) continue;
+    for (let i = Math.min(inputs.length-2,bounds.steps-1); i >= first; i--) {
+      if (!g.targets.some(t => t.h.event === inputs[i].event?.kind)) continue;
+      const side = { attempt:attemptId, inputs:inputs.slice(0,i+1) };
+      const key = JSON.stringify(side);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      questions.push({ sides:[structuredClone(side)] });
+      if (questions.length === bounds.prefixes) return questions;
+    }
+  }
+  return questions;
 }
 
 async function observe(p,g,stats,gaps,questions,variations) {
@@ -134,7 +159,7 @@ async function observe(p,g,stats,gaps,questions,variations) {
   if (row.pairs) delete row.example;
 }
 
-export async function exchanges(compiler, file, digest, out, { peerFile, samples = [] } = {}) {
+export async function exchanges(compiler, file, digest, out, { peerFile, samples = [], remoteRules } = {}) {
   const gaps = new Set(), stats = { paths:0, routes:0, routeMoves:0, queries:0, assignments:0,
     decisions:0, rejected:0, guarded:0, replays:0 };
   const result = { status:"unverified", bounds, explored: stats,
@@ -179,16 +204,29 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
       }
       const questions = p.writerTrials ? p.writerTrials.get(g) : proposals(plan,g,stats,gaps,samples);
       await observe(p,g,stats,gaps,questions,variations);
-      if (!p.writerTrials && g.row.later && !g.row.example && !g.row.pairs) unresolved.push(g);
+      if (!p.writerTrials && !g.row.example && !g.row.pairs) unresolved.push(g);
     }
     const reach = afterInput(plan,prior.machine,groups,bounds);
     if (reach) {
       if (reach.graph) {
-        const trials = routeSearch(plan,reach.graph,unresolved,bounds,gaps,stats,[...samples,...routeSamples(groups)]);
+        const trials = routeSearch(plan,reach.graph,unresolved.filter(g=>g.row.later),bounds,gaps,stats,[...samples,...routeSamples(groups)]);
         for (const {g,questions} of trials) await observe(p,g,stats,gaps,questions,variations);
       }
       result.afterInput = reach.summary;
       if (out && reach.script) writeFileSync(join(out,"after-input.smt2"),reach.script);
+    }
+    // A bounded retry cannot displace existing pairs or exclusions.
+    const missing = unresolved.filter(({row}) => !row.example && !row.pairs && !row.reachability);
+    if (missing.length && remoteRules && !p.machine.local) {
+      const histories = checkedRemoteRules(remoteRules,plan.digest).filter(r => r.mode === "write" && !r.claim.peer)
+        .flatMap(r => r.examples.map(e => e.inputs));
+      for (const g of missing) {
+        const questions = replyPrefixes(g,histories);
+        if (!questions.length) continue;
+        const retry = stats.replyPrefixes ??= { assignments:0, decisions:0, rejected:0, guarded:0, replays:0 };
+        await observe(p,g,retry,gaps,questions,variations);
+      }
+      if (stats.replyPrefixes) result.limits += " A separate retry of remote reply inputs uses the same execution limits.";
     }
     if (variations) result.variations = variations.summary();
     result.earlierWrites = await earlierWrites(plan,prior.machine,p,groups,reach?.retireOnly);

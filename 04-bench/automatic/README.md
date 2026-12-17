@@ -155,6 +155,27 @@ A [fresh-only rule](../../compiler/bin/model/remote-domain.mjs) uses an extra in
 
 The [first audit](remote-audit.mjs) checked 320 of 359 handlers on 53 programs, including 86 without a public view. All 320 archived solver files reproduced their answers. The 389 SQLite histories include 47 reopens and four recoveries of one abandoned write with siblings still running. Thirty-five handlers needed a local peer. Four could run an earlier deferred approval before commit. The audit also accepts a [decision audit](decision-audit.mjs) directory followed by `--saved`.
 
+### Which reply questions are still open in the historical programs?
+
+At `7e6d9f4` the audit covered **2,893 of 2,899** questions on the
+189 programs that compiled in [eight historical suites](../auto-holdout/README.md#run-all-eight-historical-suites).
+Five were in states without a path from init on this release.
+The other reply was explicitly ignored. All six remain open. Even
+a program that gets stuck can return a perfectly predictable value
+from its current state.
+
+These are conditional field equations. The audit includes impossible
+handlers and programs that fail other checks. A literal can answer
+a field question without any proof of how a handler is reached.
+Across these programs the 189 whole reads covered 1,194 state arms.
+There are two more programs with deliberate compile errors.
+
+After `history.mjs single` with `out` set as in the linked instructions, run
+
+```sh
+node 04-bench/automatic/reply-coverage-audit.mjs $(find "$out/single" -name app.gamma | grep -vE '/root/(776b5d|31e35e)/' | sort)
+```
+
 ### What can a live reply tell us about the state?
 
 Imagine two [map requests](remote-pending.test.mjs) arriving at
@@ -3140,6 +3161,27 @@ The conclusion covers **new commands** in one fresh SQLite instance from this ha
 The same graph can [suggest an experiment](../../compiler/bin/model/exchange-routes.mjs) if the source check is inconclusive. After the budget cancellation finishes, its sibling can still time out five seconds later and reissue. After the bank times out and returns `NotFound` on lookup, a retry timer can issue a new payment. In the two SQLite histories the lookup key and answer agree while the amounts differ. Each earlier check saw its own amount. This asks whether a lookup key alone was meant to identify that amount.
 
 Run `node --test 04-bench/automatic/exchange-routes.test.mjs`. The [independent driver](exchange-routes.test.mjs) checks the live claims, answers, persisted rows, deadlines and exact retry attempt. Proposed paths never establish the existence of a write on their own. Switching a stay to an entry retires a sibling and removes the evidence.
+
+### Can a later reply help us find the original send?
+
+In the [two-offer print desk](remote-witnesses.test.mjs) the reply
+check found a booking but the exchange check could not get both
+quotes before the alarm. A [second attempt](exchange-reply-prefixes.test.mjs)
+can now reuse just the inputs leading to the write. It identifies
+a possible send and stops there. The later receipt stays out of
+the new run. The input of interest, pending command, stored row
+and adapter call must agree in a new guarded execution.
+
+The extra search keeps earlier examples and exclusions. It uses a
+separate allowance with the original execution limits. See
+`currentExchanges.explored.replyPrefixes`. On this program eight
+additional decisions and two SQLite replays linked the same
+booking to both earlier offers. A booking must preserve the order
+when the whole launch is fixed. Other fields can still vary.
+
+```sh
+node --test 04-bench/automatic/exchange-reply-prefixes.test.mjs
+```
 
 ### What can a Writer do with one answer?
 

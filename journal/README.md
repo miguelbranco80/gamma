@@ -769,3 +769,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 697. [Finding both offers](2026-12-17-finding-both-offers.md) A search limit left the receipt open. Earlier saved fields led to a path. Other handlers had no path from init.
 698. [What happened to the other attempt?](2026-12-17-the-other-attempt.md) A matching reply constrains the old state. Caller replay preserves the transaction clock. Each removes branches with a separate proof.
 699. [Before the next answer key](2026-12-17-before-the-next-key.md) Lock a new application, reader instructions and a compiler revision before looking at the edits.
+700. [Let the checks share inputs](2026-12-17-let-the-checks-share-inputs.md) A later reply can suggest how to reach a write. A second store still has to confirm the exchange.
