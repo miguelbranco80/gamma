@@ -148,11 +148,11 @@ export function initialLines(e,digest) {
     "  "+(c.terminal?"Finish in ":"Enter ")+c.to+". "+
     (c.arm?"Arm "+c.arm.event+" in "+duration(c.arm.delayMs)+".":"Arm no timer.")+
     (c.requests.length?"":" Queue no request.")];
-  for (const text of assignmentLines(c)) lines.push("  "+text);
+  for (const text of assignmentLines(c,!!a)) lines.push("  "+text);
   for (const {view,text} of reads) lines.push("  Initial "+view+" = "+(text.length<=2048?text:"see the checked read and startup equations")+".");
   for (const q of c.requests) {
     lines.push("  Queue "+q.queue.operation+" ("+q.queue.kind+") · L"+q.queue.line+".");
-    for (const text of assignmentLines(q)) lines.push("    "+text);
+    for (const text of assignmentLines(q,!!a)) lines.push("    "+text);
   }
   lines.push("  Start fields include init-only arguments. The clock is in milliseconds.",
     "  Checks or evaluation errors can prevent creation."+

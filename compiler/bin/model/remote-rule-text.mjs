@@ -1,4 +1,5 @@
 import {append,branches,wrap} from "./decision-rows.mjs";
+import {same} from "./load.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 
 // A queued caller can run between the decision and the return from
@@ -23,6 +24,31 @@ export function remoteBranches(label,row) {
   return lines;
 }
 
+// Only combine substantial repetitions within one source handler. Keep
+// every line number, guard scope, assignment, and relative handoff order.
+// The replies still have separate solver checks and SQLite examples.
+export function replyGroups(rows) {
+  const groups=[];
+  const key=({claim,mode})=>{
+    if (!claim || claim.boundary?.emits || claim.fifo?.decision || claim.cells.some(x=>x.unknown.length)) return;
+    const {event,...effects}=claim;
+    return {operation:event.split("::")[0],effects,mode};
+  };
+  for (let i=0;i<rows.length;) {
+    const row=rows[i], k=key(row);
+    let j=i+1;
+    while (k && j<rows.length && same(k,key(rows[j]))) j++;
+    const events=rows.slice(i,j).map(x=>x.event);
+    if (events.length>=3) {
+      groups.push({row,events,label:k.operation+"::{"+events.map(x=>x.split("::")[1]).join(" | ")+"}"});
+    } else {
+      for (const item of rows.slice(i,j)) groups.push({row:item,events:[item.event],label:item.event});
+    }
+    i=j;
+  }
+  return groups;
+}
+
 export function remoteLines(report,digest) {
   const coverage=checkedRemoteCoverage(report,digest);
   if (!coverage) {
@@ -42,9 +68,9 @@ export function remoteLines(report,digest) {
   }
   for (const [state,group] of Map.groupBy(rows,x=>x.state)) {
     lines.push("  "+state);
-    for (const row of group) {
-      const {event,line,claim:c,reason}=row;
-      const label="    "+event+" L"+line;
+    for (const {row,label:name} of replyGroups(group)) {
+      const {line,claim:c,reason}=row;
+      const label="    "+name+" L"+line;
       if (!c) lines.push(label+" · open · "+reason);
       else lines.push(...remoteBranches(label+(c.fresh?" (fresh only)":""),row));
     }

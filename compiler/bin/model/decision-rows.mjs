@@ -31,15 +31,15 @@ export function cases(cells) {
   return labeledCases(cells).map(([c,formula])=>[c,formula??simple(c)]);
 }
 
-function fields(c) {
+function fields(c,compact) {
   c={...c,values:c.values.map(v=>v.field.includes(".#as_") ?
     {...v,field:v.field.replace(/\.#as_(\w+)/g,".as($1)")} : v)};
   // Suppress only exact copies through a stay. A re-entry to the same
   // state can reset fields, arm timers and replace outstanding work.
-  if (c.entered!==false) return assignmentText(c);
+  if (c.entered!==false) return assignmentText(c,compact);
   return assignmentText({...c,
     values:c.values.filter(({field,value})=>field!==value.key || Object.keys(value).length!==1),
-    options:c.options?.filter(({field,kind,from})=>kind!=="copy" || field!==from)});
+    options:c.options?.filter(({field,kind,from})=>kind!=="copy" || field!==from)},compact);
 }
 
 export function append(lines,text,indent="      ",between=" · ") {
@@ -71,14 +71,14 @@ export function branches(name,claim) {
     // request in the same step. Preserve the source order of both.
     const resume=()=>{
       append(rows,"reply to "+c.reply.operation);
-      for (const value of assignmentText(c.reply)) append(rows,value);
+      for (const value of assignmentText(c.reply,!!claim.peer)) append(rows,value);
     };
     if (c.reply?.before===0) resume();
     if (c.queue) push(c.queue);
-    for (const value of fields(c)) append(rows,value);
+    for (const value of fields(c,!!claim.peer)) append(rows,value);
     for (const q of c.requests??[]) {
       push(q.queue??q,q.when?" if "+show(["and",...q.when]):"");
-      for (const value of fields(q)) append(rows,value);
+      for (const value of fields(q,!!claim.peer)) append(rows,value);
       if (q.unknown?.length) append(rows,"open fields "+q.unknown.join(", "));
     }
     if (c.reply?.before===1) resume();

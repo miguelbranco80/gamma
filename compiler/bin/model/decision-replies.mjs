@@ -1,7 +1,7 @@
 import {cases,branches,append,arrow} from "./decision-rows.mjs";
 import {same} from "./load.mjs";
 import {answer} from "./reply-table-text.mjs";
-import {remoteBranches} from "./remote-rule-text.mjs";
+import {remoteBranches,replyGroups} from "./remote-rule-text.mjs";
 import {checkedRemoteCoverage} from "./remote-rules.mjs";
 import {checkedTables} from "./reply-table-run.mjs";
 import {checkedAssignments} from "./reply-assignments.mjs";
@@ -50,14 +50,19 @@ export function replyRows(e,digest,answers) {
   const remote=checkedRemoteCoverage(e.remoteRules,digest);
   const proved=remote?.rows.filter(x=>x.status==="proved")??[];
   const beforeReplay=new Set();
-  for (const row of [...proved,...checkedAssignments(e.replyAssignments,digest)]) {
-    const {claim:c}=row;
+  for (const {row,events,label} of replyGroups(proved)) {
+    const {state,fifo}=row.claim;
+    add(state,...remoteBranches("  "+label,row));
+    for (const event of events) {
+      const k=key(state,event);
+      if (fifo?.decision) beforeReplay.add(k);
+      written.add(k);
+    }
+  }
+  for (const {claim:c} of checkedAssignments(e.replyAssignments,digest)) {
     const k=key(c.state,c.event);
     if (written.has(k) || c.cells.some(x=>x.unknown.length)) continue;
-    if (c.fifo?.decision) {
-      add(c.state,...remoteBranches("  "+c.event,row));
-      beforeReplay.add(k);
-    } else add(c.state,...branches("  "+c.event,c));
+    add(c.state,...branches("  "+c.event,c));
     written.add(k);
   }
   for (const [k,tables] of byEvent) {

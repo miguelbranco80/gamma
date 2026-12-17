@@ -103,6 +103,10 @@ Look for `reply to Ledger.record`. `subject` is the original item and `answer` i
 
 The [audit](remote-peer-audit.mjs) covers 35 explicit remote handlers in two versions of the payment task, the ledger Writer, the publisher and its indexer. Across 39 histories it observed five new local calls, four nested answers and four reopens. This brought the full 53-source count to 355 of 359. Each pair needs compatible builds. The external service and host validator are simulated. A production verifier could veto the same receipt. The [separate control](remote-peer.test.mjs) does so and checks rollback.
 
+A Writer often reacts identically to a submission, a timeout and an interrupted attempt. The [formatter](../../compiler/bin/model/remote-rule-text.mjs) prints three or more consecutive replies together only for the same operation and complete checked effect at the same source line. Each reply keeps its own schedule, example and solver query. Emissions and buffered examples stay separate. For a large record the report lists the exact fields copied from one place. A change of source, a rename or an arithmetic operation interrupts that list.
+
+Run `node --test 04-bench/automatic/remote-peer.test.mjs`. The [controls](remote-peer.test.mjs) split out a four-second watch on timeout and display a changed fee source on its own. The full JSON keeps the individual assignments.
+
 ### Does the reply state survive commit?
 
 In [Payout](../exp2-payout/payout.gamma), both checks pass. The second reply enters `WaitingApproval`. If two approvals arrived while the checks ran, the first can fail validation and the second can release a bank payment in that same transaction. The public read still says `Pending`.

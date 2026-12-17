@@ -44,8 +44,36 @@ function describe(c) {
   return [...effects,...assignmentLines(c)];
 }
 
-export function assignmentText(c) {
-  const shown=c.values.map(assignment);
+// Describe only the named leaves, never the whole record. An arithmetic
+// edit, rename, or a switch to a different source ends the run of copies.
+function copies(values) {
+  const result=[];
+  for (let i=0;i<values.length;) {
+    const x=values[i], dot=x.field.lastIndexOf("."), dest=x.field.slice(0,dot);
+    const source=x.value.key?.slice(0,x.value.key.lastIndexOf("."));
+    const names=[];
+    if (dest.includes(".") && dot>=0 && source && !dest.includes("#") && !source.includes("#as_")) {
+      for (let j=i;j<values.length;j++) {
+        const {field,value}=values[j];
+        const name=field.slice(dot+1);
+        if (!field.startsWith(dest+".") || !/^\w+$/.test(name) ||
+            Object.keys(value).length!==1 || value.key!==source+"."+name) break;
+        names.push(name);
+      }
+    }
+    if (names.length<4) {
+      result.push(assignment(x));
+      i++;
+    } else {
+      result.push(dest.replace(/^saved\./,"next.")+" copies "+names.join(", ")+" from "+valueText({key:source}));
+      i+=names.length;
+    }
+  }
+  return result;
+}
+
+export function assignmentText(c,compact=false) {
+  const shown=compact ? copies(c.values) : c.values.map(assignment);
   for (const {field,tag,from,values,carry} of c.tags ?? []) {
     if (carry) { shown.push(field.replace(/^saved/,"next")+" = "+field); continue; }
     const body=!values ? from : values[0].suffix ?
@@ -67,8 +95,8 @@ export function assignmentText(c) {
   return shown;
 }
 
-export function assignmentLines(c) {
-  const effects=[],shown=assignmentText(c);
+export function assignmentLines(c,compact=false) {
+  const effects=[],shown=assignmentText(c,compact);
   // Keep an assignment intact, including spaces inside a literal.
   // Put the outgoing fields on their own line after the state.
   let row="";

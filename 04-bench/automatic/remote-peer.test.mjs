@@ -6,6 +6,9 @@ import {tmpdir} from "node:os";
 import {dirname,join} from "node:path";
 import {test} from "node:test";
 import {createRunner,SqliteGammaStore} from "../../runtime/src/index.ts";
+import {replyRows} from "../../compiler/bin/model/decision-replies.mjs";
+import {remoteLines,replyGroups} from "../../compiler/bin/model/remote-rule-text.mjs";
+import {remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
 import {branches} from "../../compiler/bin/model/decision-rows.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
@@ -135,6 +138,55 @@ test("a source edit changes the fee on the queued subject without exposing a new
   const changed=clone(e);
   changed.caller.waiting.subject.posting+="?";
   assert.throws(()=>checkRemotePeerExample(claim,changed,entry.plan.digest),RequestMismatch);
+});
+
+test("one shared handler can fit on the page without losing a changed timeout or field",async t=>{
+  async function displays(f,target) {
+    const r=await remoteRules(gamma,f,undefined,undefined,undefined,target);
+    assert.equal(r.totals?.complete,5,r.error??JSON.stringify(r.rows?.map(x=>x.reason)));
+    const short=replyRows({remoteRules:r},r.digest,[]).byState.get("Writing");
+    const full=remoteLines(r,r.digest);
+    return {rows:r.rows.slice(0,3),texts:[short,full].map(lines=>lines.join("\n"))};
+  }
+  const {rows,texts}=await displays(source("writer"));
+  assert.deepEqual(rows.map(x=>x.examples[0].request.timeoutMs),[5000,5000,5000]);
+  for (const text of texts) {
+    assert.match(text,/Storage\.write::\{Submitted \| TimedOut \| UncertainCrash\}/);
+    assert.match(text,/sent\.item\.payment copies currency, fee, gross, net, operation, payee from saved\.head\.payment/);
+    assert.match(text,/sent\.item\.posting = saved\.head\.posting/);
+    assert.match(text,/timeout = 5s/);
+  }
+  for (const change of [
+    r=>r.claim.cells[0].values.at(-1).value.literal=4000,
+    r=>r.claim.cells[0].options.pop(),r=>r.claim.cells[0].unknown.push("x"),
+    r=>r.claim.boundary.emits=true,r=>r.claim.line++,r=>r.claim.state+="2",
+    r=>r.claim.fresh={liveFlag:"x"},r=>r.claim.event="Other.write::TimedOut",
+    r=>r.claim.cells[0].reply={before:1},
+  ]) {
+    const copy=clone(rows);
+    change(copy[1]);
+    assert.equal(replyGroups(copy).length,3);
+  }
+  const changed=clone(rows);
+  value(changed[1].claim.cells[0],"sent.item.payment.fee").key="saved.head.payment.net";
+  assert.equal(replyGroups(changed).length,3);
+  const text=branches("TimedOut",changed[1].claim).join("\n");
+  assert.match(text,/sent\.item\.payment\.fee = saved\.head\.payment\.net/);
+  assert.doesNotMatch(text,/sent\.item\.payment copies currency, fee/);
+  const {file,target}=await edit(t,"writer",s=>s.replace("on Storage.write::{Submitted | TimedOut | UncertainCrash}",`
+    on Storage.write::TimedOut => {
+      send Storage.watch(batch, s.head, timeout: 4s)
+      enter Watching { head: s.head, tail: s.tail }
+    }
+    on Storage.write::{Submitted | UncertainCrash}`));
+  const split=await displays(file,target);
+  assert.equal(method(split.rows,"Storage.write::TimedOut").examples[0].request.timeoutMs,4000);
+  for (const output of split.texts) {
+    assert.doesNotMatch(output,/Storage\.write::\{/);
+    const result=output.split("Storage.write::TimedOut")[1].split("Storage.write::")[0];
+    assert.match(result,/timeout = 4s/);
+    assert.match(output,/timeout = 5s/);
+  }
 });
 
 test("a local answer after a send, an earlier caller release and tampered certificates",async t=>{
