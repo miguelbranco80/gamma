@@ -1,0 +1,829 @@
+{
+  "seed": "litter-pick-500",
+  "inputs": {
+    "BRIEF.md": "0c9aff2ea061bb039977ba5e56d18de166f55d0ca8defee3662809af405c87bb",
+    "cleanup.gamma": "db18531858b852f8f28e042d91311cb358bab03937e89896db69668a4ed121af",
+    "adapters.mjs": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+    "edits.mjs": "4a3627b822e8c0ee1cd2fb4501b8d1e280828f22bcfff20cce2fc25e4bfee904",
+    "scenarios.mjs": "ed2d03e2d0deaaa05ccd53f390e6ef47eb1051c2b0f625cbd5061062289434da",
+    "experiment.mjs": "3e6ed0a4af2f6568acc9da793f004ef8133e1097b25cd8b5a2e3b636e9f92c98"
+  },
+  "scenarios": 256,
+  "cases": {
+    "baseline": {
+      "edit": null,
+      "gamma": "db18531858b852f8f28e042d91311cb358bab03937e89896db69668a4ed121af",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h01": {
+      "edit": {
+        "name": "Resend after restart",
+        "file": "cleanup.gamma",
+        "from": "UncertainCrash => { enter Unsure(teams) }",
+        "to": "UncertainCrash => { send Phone.text(captain, site, date, teams, timeout: 5s) enter Texting(teams) }"
+      },
+      "gamma": "8b2d28b9837a9784fa2bc192a2f9cce74bfb3cf2030a478fe0177184d2274cc9",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "2906ad1c270afa04a1538b07406fa6742c730939c445a83e8eb2b410d43bf60c",
+      "verdict": "different",
+      "failedScenarios": 1,
+      "first": {
+        "board": {
+          "scenario": "lost after save",
+          "action": "recover",
+          "expected": {
+            "message": "Check phone",
+            "teams": 5
+          },
+          "actual": {
+            "message": "Text sent",
+            "teams": 5
+          }
+        },
+        "calls": {
+          "scenario": "lost after save",
+          "action": "recover",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 5
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 5
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 5
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "lost after save",
+          "action": "recover",
+          "expected": [
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 5
+            }
+          ],
+          "actual": [
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 5
+            },
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 5
+            }
+          ]
+        }
+      }
+    },
+    "h02": {
+      "edit": {
+        "name": "Permit late cancellation",
+        "file": "cleanup.gamma",
+        "from": "ignore Cancel",
+        "to": "on Cancel => { enter Cancelled }"
+      },
+      "gamma": "8d1b77600d71374c79291b27498c57e75e1f7249e06f2f35694d9a993a85ab31",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "aa52734344385f1bc92743cf0b46c4c88b5d0bc3a5c8efa4a07d262c35c4ae56",
+      "verdict": "different",
+      "failedScenarios": 1,
+      "first": {
+        "board": {
+          "scenario": "late cancel",
+          "action": "cancel",
+          "expected": {
+            "message": "Texting",
+            "teams": 3
+          },
+          "actual": {
+            "message": "Cancelled",
+            "teams": 0
+          }
+        },
+        "calls": {
+          "scenario": "late cancel",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 3
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "late cancel",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ],
+          "actual": []
+        }
+      }
+    },
+    "h03": {
+      "edit": {
+        "name": "Add one team at recipient",
+        "file": "adapters.mjs",
+        "from": "save.run(to, site, date, teams)",
+        "to": "save.run(to, site, date, teams + 1)"
+      },
+      "gamma": "db18531858b852f8f28e042d91311cb358bab03937e89896db69668a4ed121af",
+      "adapter": "389ad9c258e03bfcad665a672ff73394abb3ac0b7b0094c8adf75c22bf29d377",
+      "observed": "05afce1f0d2c8faea04233f9b3287e832fef3666980b64de2736dec472ab0f54",
+      "verdict": "different",
+      "failedScenarios": 246,
+      "first": {
+        "texts": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ],
+          "actual": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 4
+            }
+          ]
+        }
+      }
+    },
+    "h04": {
+      "edit": {
+        "name": "Change field rounding",
+        "file": "cleanup.gamma",
+        "from": "(people + 3) / 4",
+        "to": "(people + 2) / 4"
+      },
+      "gamma": "b1d6b69c20f5cb78976cf1a0bce2077d5a75c0db33142e82afbc1afe63ff3211",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "c279dcbfee6b7719df7859ca97dbc2066cb29b106a48fbfe061496e9e7a498f6",
+      "verdict": "different",
+      "failedScenarios": 34,
+      "first": {
+        "board": {
+          "scenario": "early path",
+          "action": "field",
+          "expected": {
+            "message": "Texting",
+            "teams": 3
+          },
+          "actual": {
+            "message": "Texting",
+            "teams": 2
+          }
+        },
+        "calls": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 3
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 2
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ],
+          "actual": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 2
+            }
+          ]
+        }
+      }
+    },
+    "h05": {
+      "edit": {
+        "name": "Remember an early choice",
+        "file": "cleanup.gamma",
+        "from": "state Counting {\n    ignore Choose",
+        "to": "state Counting {\n    defer Choose"
+      },
+      "gamma": "a3777da1439b7858f788a9769092a143b5a9c56df23f8302b94948d788821d46",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "5a27d7f7b2bba639ae77d06174665ffd481ed49a1318689c98a30ca753a4eabf",
+      "verdict": "different",
+      "failedScenarios": 1,
+      "first": {
+        "board": {
+          "scenario": "early path",
+          "action": "desk",
+          "expected": {
+            "message": "Choose route",
+            "teams": 0
+          },
+          "actual": {
+            "message": "Texting",
+            "teams": 5
+          }
+        },
+        "calls": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 3
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 5
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ],
+          "actual": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 5
+            }
+          ]
+        }
+      }
+    },
+    "h06": {
+      "edit": {
+        "name": "Test the field first",
+        "file": "cleanup.gamma",
+        "from": "if narrow { (people + 1) / 2 } else { (people + 3) / 4 }",
+        "to": "if !narrow { (people + 3) / 4 } else { (people + 1) / 2 }"
+      },
+      "gamma": "143b1ead38077bae4cd0253514e22006f1cdc818f872a006a4b1ef742350df42",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h07": {
+      "edit": {
+        "name": "Treat refusal as sent",
+        "file": "cleanup.gamma",
+        "from": "Refused => { enter Call(teams) }",
+        "to": "Refused => { enter Sent(teams) }"
+      },
+      "gamma": "4fec359ca04ae16345d61bb1c7fa998ea025ed49b6b1ad16c1b5683f47b535e5",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "1a9fd816395dff24e99c973bbe2dbbd40468c590e23c51b8632a05536948628a",
+      "verdict": "different",
+      "failedScenarios": 1,
+      "first": {
+        "board": {
+          "scenario": "refused",
+          "action": "phone",
+          "expected": {
+            "message": "Call captain",
+            "teams": 5
+          },
+          "actual": {
+            "message": "Text sent",
+            "teams": 5
+          }
+        }
+      }
+    },
+    "h08": {
+      "edit": {
+        "name": "Round pairs down",
+        "file": "cleanup.gamma",
+        "from": "(people + 1) / 2",
+        "to": "people / 2"
+      },
+      "gamma": "0d865d0becdc3fdb20ec477eafaa9459dcf31e559449c4475e9745c865fe844d",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "ab6be429a9706727699e51c2da6622660099a49960ab84e4274145432032397b",
+      "verdict": "different",
+      "failedScenarios": 64,
+      "first": {
+        "board": {
+          "scenario": "two choices",
+          "action": "path",
+          "expected": {
+            "message": "Texting",
+            "teams": 5
+          },
+          "actual": {
+            "message": "Texting",
+            "teams": 4
+          }
+        },
+        "calls": {
+          "scenario": "two choices",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 5
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 4
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "two choices",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 5
+            }
+          ],
+          "actual": [
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 4
+            }
+          ]
+        }
+      }
+    },
+    "h09": {
+      "edit": {
+        "name": "Express an exclusive limit",
+        "file": "cleanup.gamma",
+        "from": "self >= 0 && self <= 120",
+        "to": "0 <= self && self < 121"
+      },
+      "gamma": "c8b1d9ae25921ecef363b36915fbef67de25fb44060c3b400067228baaed708d",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h10": {
+      "edit": {
+        "name": "Reverse phone fields",
+        "file": "cleanup.gamma",
+        "from": "Phone.text(captain, site,",
+        "to": "Phone.text(site, captain,"
+      },
+      "gamma": "f96b82582022bd63f18cb6d5d6fff91cd550e313c90237cca1d60c8a9c4a93b6",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "abfa2524543133f49211a1d8145bb65099437360c5553959bc26fb2eb5e6c591",
+      "verdict": "different",
+      "failedScenarios": 248,
+      "first": {
+        "calls": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550113",
+                "site": "Île Sud",
+                "date": "2027-04-03",
+                "teams": 3
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Île Sud",
+                "date": "2027-04-03"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "Île Sud",
+                "site": "+12025550113",
+                "date": "2027-04-03",
+                "teams": 3
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "early path",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550113",
+              "site": "Île Sud",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ],
+          "actual": [
+            {
+              "to": "Île Sud",
+              "site": "+12025550113",
+              "date": "2027-04-03",
+              "teams": 3
+            }
+          ]
+        }
+      }
+    },
+    "h11": {
+      "edit": {
+        "name": "Reverse desk fields",
+        "file": "cleanup.gamma",
+        "from": "Desk.count(site, date,",
+        "to": "Desk.count(date, site,"
+      },
+      "gamma": "1ec6156562dfc13d92068846ac567c795f1e0e46d4d33065a812e26735deeb45",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "553fb29f05303a728fbcbcac89490728a1e0924545bf6828aa2480f22d80e49d",
+      "verdict": "different",
+      "failedScenarios": 255,
+      "first": {
+        "calls": {
+          "scenario": "empty",
+          "action": "desk",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "2027-04-10",
+                "date": "Old Mill"
+              }
+            ]
+          ]
+        }
+      }
+    },
+    "h12": {
+      "edit": {
+        "name": "Count pairs by subtraction",
+        "file": "cleanup.gamma",
+        "from": "(people + 1) / 2",
+        "to": "people - people / 2"
+      },
+      "gamma": "e7bbd213c4941691e4fc0365834920d7c8fbe97c354f6e7b6f1775c0a7ebea3d",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h13": {
+      "edit": {
+        "name": "Clear count on uncertainty",
+        "file": "cleanup.gamma",
+        "from": "\"Check phone\", teams: n",
+        "to": "\"Check phone\", teams: 0"
+      },
+      "gamma": "d41a8f283d7417ab63530b9bf7d4027f1a0f2437828ba380fd7032271d2ea839",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "a5034b68655e897deeb4a793b59bc707db1a828f0bb8fe16802fc0a331ec8c18",
+      "verdict": "different",
+      "failedScenarios": 3,
+      "first": {
+        "board": {
+          "scenario": "timeout before save",
+          "action": "phone",
+          "expected": {
+            "message": "Check phone",
+            "teams": 3
+          },
+          "actual": {
+            "message": "Check phone",
+            "teams": 0
+          }
+        }
+      }
+    },
+    "h14": {
+      "edit": {
+        "name": "Name the choice",
+        "file": "cleanup.gamma",
+        "from": "let teams = teamCount(people, route.narrow)",
+        "to": "let narrow = route.narrow\n      let teams = teamCount(people, narrow)"
+      },
+      "gamma": "cf761b355c7d13dbf32ad7c068f1f4c3fbc215952c0404c589d3272f43d05eb0",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h15": {
+      "edit": {
+        "name": "Separate desk failures",
+        "file": "cleanup.gamma",
+        "from": "on Desk.count::{Missing | TimedOut} => { enter MissingList }",
+        "to": "on Desk.count::Missing => { enter MissingList }\n    on Desk.count::TimedOut => { enter MissingList }"
+      },
+      "gamma": "ef041cab3eed2d9df9474d5094eb64067326c250290a733bbf0bbecbe7dbe19c",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h16": {
+      "edit": {
+        "name": "Require two volunteers",
+        "file": "cleanup.gamma",
+        "from": "if people == 0",
+        "to": "if people <= 1"
+      },
+      "gamma": "886aee244665eedef07edec2ae199e3a2d4dacb5b7810e38732b217f85a458e4",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "42ed7ab6ca8d9fac7819fe77b887cb77382a440ca61e9d5bc8e0a7291b89d6b1",
+      "verdict": "different",
+      "failedScenarios": 2,
+      "first": {
+        "board": {
+          "scenario": "path 1",
+          "action": "desk",
+          "expected": {
+            "message": "Choose route",
+            "teams": 0
+          },
+          "actual": {
+            "message": "No volunteers",
+            "teams": 0
+          }
+        },
+        "calls": {
+          "scenario": "path 1",
+          "action": "phone",
+          "expected": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ],
+            [
+              "text",
+              {
+                "to": "+12025550172",
+                "site": "Old Mill",
+                "date": "2027-04-10",
+                "teams": 1
+              }
+            ]
+          ],
+          "actual": [
+            [
+              "count",
+              {
+                "site": "Old Mill",
+                "date": "2027-04-10"
+              }
+            ]
+          ]
+        },
+        "texts": {
+          "scenario": "path 1",
+          "action": "phone",
+          "expected": [
+            {
+              "to": "+12025550172",
+              "site": "Old Mill",
+              "date": "2027-04-10",
+              "teams": 1
+            }
+          ],
+          "actual": []
+        }
+      }
+    },
+    "h17": {
+      "edit": {
+        "name": "Keep pending text explicitly",
+        "file": "cleanup.gamma",
+        "from": "state Texting(teams) {\n    ignore Choose",
+        "to": "state Texting(teams) {\n    on Choose(other) => { stay Texting(teams) }"
+      },
+      "gamma": "5ef472416718d0299f7ec2436068ca68b06ae8254126bc29a8be8528f3bca675",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    },
+    "h18": {
+      "edit": {
+        "name": "Use a lower threshold",
+        "file": "cleanup.gamma",
+        "from": "if people == 0",
+        "to": "if people < 1"
+      },
+      "gamma": "0b7043f01511c29a6bd7ed507a8679e684c6c64ac2c3531e81800ca184145abb",
+      "adapter": "b89a97ec4210c6a997e1ac00ed61b235673e3ed481531a6a8e1914a837f35200",
+      "observed": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09",
+      "verdict": "same on scenarios",
+      "failedScenarios": 0,
+      "first": {}
+    }
+  },
+  "observations": 1274,
+  "oracle": "d9963ea259275e68129df28e599e22f75a25aeb4885c961f34e872430d2e3b09"
+}

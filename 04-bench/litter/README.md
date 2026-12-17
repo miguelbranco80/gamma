@@ -1,0 +1,115 @@
+# Saturday litter pick
+
+Read the [organiser's brief](BRIEF.md) and [program](cleanup.gamma). The
+[examples](scenarios.mjs) specify what a caller sees after each turn, which
+calls reach the desk and phone service, and what the phone service saves.
+They do not read the program, generated code or private state names.
+
+## Reproduce
+
+Use Node 24.3 or newer in the 24 series and a built Gamma CLI. From the
+checkout root, if necessary, run `npm run build:compiler` with Rust installed.
+Then run `export PATH="$PWD/compiler/bin:$PATH"` at the root and change into
+this folder. No packages or network service are needed.
+
+```sh
+gamma check cleanup.gamma
+node experiment.mjs
+node experiment.mjs --export ../litter-inputs
+```
+
+The first script run builds and exercises every case, compares the full
+manifest byte for byte, and prints its SHA-256. The export command needs
+a new directory. It writes only `baseline.gamma` and `h01.gamma` through
+`h18.gamma`. Keep [the manifest](manifest.json), [edits](edits.mjs) and
+examples away from anyone rating the programs blind. One edit is in the
+[phone adapter](adapters.mjs) alone. Its exported Gamma bytes match the
+baseline. Rate that case separately when measuring source comparisons.
+
+## How the observations work
+
+The initial freeze used `node experiment.mjs --record > manifest.json`.
+The seed in `edits.mjs` fixes the order by sorting the SHA-256 digests of
+the seed, a newline and each edit name. Each edit replaces one unique
+span of the original file. The compiler receives only the Gamma program.
+The script builds fresh bindings in a temporary directory and removes it
+after the run.
+
+Each case runs 256 scenarios. Two close and reopen the file-backed SQLite
+client. In one, the phone adapter saves a text in a second SQLite database
+and throws before replying. The next client recovers the pending request.
+The other scenarios get fresh in-memory SQLite databases. The caller drives
+one turn at a time and gives outstanding work up to three extra turns at
+the end. Timeouts are explicit provider replies. Nothing contacts a phone.
+
+We check both routes for every count from 1 through 120. Separate examples
+cover zero, invalid counts, missing data, repeated and mistimed choices,
+cancellations, failed texts, lost replies and reopening. The script hashes
+all 1,274 observations per case and saves the first difference for each of
+the board, requests, recipient rows and errors. A difference is a concrete
+example. Agreement covers only these scenarios, two sets of contact details
+and the observations in the brief. It does not establish equivalence for
+other schedules, process failures or real providers.
+
+## First reading at `0aa5f9a`
+
+An agent wrote the application and independent examples from the programming
+guides, then sealed the manifest before seeing a review. The original and
+18 variants ran through 4,864 SQLite scenarios. A clean rerun reproduced
+the manifest byte for byte. The compiler received only the source.
+
+Two other agents read the organiser's brief and anonymous short reports.
+They had no source, earlier version, labels or trace oracle. [The saved
+reports and judgments](0aa5f9a.json) preserve what they saw and how they
+voted. Both flagged the repeated send after restart, cancellation after
+handoff and the swapped phone fields. Both left every other case open.
+Every single-file review exited successfully.
+
+| Change to the program | Scenarios differing from the brief | Flagged by either reader |
+|---|---:|---|
+| h01 resend after restart | 1 | Yes |
+| h02 allow late cancellation | 1 | Yes |
+| h04 change the field calculation | 34 | No |
+| h05 remember an early route choice | 1 | No |
+| h07 display a refused text as sent | 1 | No |
+| h08 round pairs down | 64 | No |
+| h10 swap two phone arguments | 248 | Yes |
+| h11 swap the site and date at the desk | 255 | No |
+| h13 clear the team count after uncertainty | 3 | No |
+| h16 require at least two volunteers | 2 | No |
+
+**Fifteen reports were identical.** That group includes the seven missed
+Gamma changes, all seven matching rewrites and h03. No reader can separate
+them from this text alone. The report proves the number of teams cannot
+exceed the number of volunteers. Every incorrect calculation here obeys
+that bound.
+
+In [pair comparisons](compare.py) with the original, all ten Gamma
+departures were marked changed. Five of the seven matching rewrites
+got proofs. Naming the chosen route h14 remained unverified. The explicit
+stay in h17 changed a progress assumption and drew review. Its handler
+counts an input that the original ignores.
+
+The host-only h03 saved an extra team at the phone service in 246
+scenarios. No Gamma source changed. Fresh Gamma decisions were correctly
+reported preserved. The recipient rows were visible to the organiser's
+test alone. A second call to the adapter need not yield a second text.
+
+### Repeat the reading
+
+In this directory run
+
+```sh
+python3 -B collect.py new-study
+python3 -B compare.py new-pairs
+python3 -B score.py
+```
+
+[Collection](collect.py) puts the anonymous reports and brief in
+`new-study/packet`. A blind reader sees only that directory. Ask whether
+the text establishes a violation, supports the brief or leaves it
+unsettled. Avoid inferring intent from other versions or their ordering.
+The [scorer](score.py) checks the archived report bytes and votes against
+the sealed labels. The first two commands measure the installed compiler.
+The third scores the archive by default. These judgments do not measure
+human review time.

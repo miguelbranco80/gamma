@@ -574,3 +574,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 502. [Why could an enum retry forever when a Boolean stopped?](2026-12-17-remember-the-attempt.md) track a saved constructor when a later decision reads it.
 503. [What did we save before showing the ticket?](2026-12-17-screen-after-a-reply.md) trace a terminal field back through the assignment that produced it.
 504. [Why did ten reports persuade readers while only one failed?](2026-12-17-read-the-same-yard-again.md) a second blind reading and a separate rerun of the eight historical suites.
+505. [How far did the grain checks transfer?](2026-12-17-volunteer-coordinator.md) a new application exposed seven missed Gamma changes and one host-only change.

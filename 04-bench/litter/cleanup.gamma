@@ -1,0 +1,83 @@
+module Cleanup
+version 1
+
+type Volunteers = Int where self >= 0 && self <= 120
+type Board { message: String, teams: Int }
+
+fn teamCount(people: Volunteers, narrow: Bool) -> Int {
+  if narrow { (people + 1) / 2 } else { (people + 3) / 4 }
+}
+
+event {
+  Choose { narrow: Bool }
+  Cancel
+}
+
+external Desk {
+  send readonly count(site: String, date: String, timeout: Duration)
+    -> SignedUp(Volunteers) | Missing | TimedOut
+}
+
+external Phone {
+  send text(to: String, site: String, date: String, teams: Int, timeout: Duration)
+    -> Accepted | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Counting
+  Choosing(Volunteers)
+  Texting(Int)
+  terminal Empty
+  terminal MissingList
+  terminal Cancelled
+  terminal Sent(Int)
+  terminal Call(Int)
+  terminal Unsure(Int)
+}
+
+machine Cleanup(site: String, date: String, captain: String) uses Desk, Phone {
+  init() => {
+    send Desk.count(site, date, timeout: 5s)
+    enter Counting
+  }
+
+  state Counting {
+    ignore Choose
+    on Cancel => { enter Cancelled }
+    on Desk.count::SignedUp(people) => {
+      if people == 0 { enter Empty }
+      else { enter Choosing(people) }
+    }
+    on Desk.count::{Missing | TimedOut} => { enter MissingList }
+  }
+
+  state Choosing(people) {
+    on Cancel => { enter Cancelled }
+    on Choose(route) => {
+      let teams = teamCount(people, route.narrow)
+      send Phone.text(captain, site, date, teams, timeout: 5s)
+      enter Texting(teams)
+    }
+  }
+
+  state Texting(teams) {
+    ignore Choose
+    ignore Cancel
+    on Phone.text::Accepted => { enter Sent(teams) }
+    on Phone.text::Refused => { enter Call(teams) }
+    on Phone.text::TimedOut => { enter Unsure(teams) }
+    on Phone.text::UncertainCrash => { enter Unsure(teams) }
+  }
+}
+
+view v1 -> Board {
+  Counting => Board { message: "Counting", teams: 0 }
+  Choosing => Board { message: "Choose route", teams: 0 }
+  Texting(n) => Board { message: "Texting", teams: n }
+  Empty => Board { message: "No volunteers", teams: 0 }
+  MissingList => Board { message: "Call desk", teams: 0 }
+  Cancelled => Board { message: "Cancelled", teams: 0 }
+  Sent(n) => Board { message: "Text sent", teams: n }
+  Call(n) => Board { message: "Call captain", teams: n }
+  Unsure(n) => Board { message: "Check phone", teams: n }
+}

@@ -1,0 +1,373 @@
+{
+  "frozen": "81ed40e49a999d095debf71fab5ae2fff67e0146224db6326a4da32a528c7d2a",
+  "brief": "0c9aff2ea061bb039977ba5e56d18de166f55d0ca8defee3662809af405c87bb",
+  "command": "gamma review main.gamma --brief",
+  "reports": {
+    "h01": {
+      "sha256": "4db4163223f029a61dc3bc08a644d04d21325b53cdf7d8da553c4fb969eeee75",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Phone.text · worker replacement at 0s → adapter called again with identical arguments.",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h02": {
+      "sha256": "6922403db932cd7d21d7e26111a7579fdf6a28b09b0dee66084be0f486722339",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  After handoff · Cancel ended in v1 {\"message\":\"Cancelled\",\"teams\":0} with either zero or one Phone.text record.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h03": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h04": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h05": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h06": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h07": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h08": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h09": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h10": {
+      "sha256": "0dd4ded1ca919cd1bee94b7148e126f39589d0471d3a28b65b52ea8a6146f9db",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Choose · Phone.text.site was \"captain-1\" with start.site \"site-1\".",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h11": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h12": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h13": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h14": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h15": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h16": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h17": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    },
+    "h18": {
+      "sha256": "ba4cd1657adf6e60b86cec7c8bd49aebc653d25cbcceba4961e8c77d78bd5c4c",
+      "text": [
+        "ANALYZED  main.gamma",
+        "  Proved · Phone.text.teams ≤ last handled Desk.count::SignedUp.",
+        "  Proved queue limits per fresh instance · Phone.text ≤ 1.",
+        "  A wait in Choosing can need caller input. Handlers include Choose, Cancel.",
+        "  Examples use simulated clocks and services. Check the results against your requirements.",
+        "  Omit --brief for details and assumptions."
+      ],
+      "exit": 0
+    }
+  },
+  "readers": [
+    {
+      "h01": "violates",
+      "h02": "violates",
+      "h03": "unknown",
+      "h04": "unknown",
+      "h05": "unknown",
+      "h06": "unknown",
+      "h07": "unknown",
+      "h08": "unknown",
+      "h09": "unknown",
+      "h10": "violates",
+      "h11": "unknown",
+      "h12": "unknown",
+      "h13": "unknown",
+      "h14": "unknown",
+      "h15": "unknown",
+      "h16": "unknown",
+      "h17": "unknown",
+      "h18": "unknown"
+    },
+    {
+      "h01": "violates",
+      "h02": "violates",
+      "h03": "unknown",
+      "h04": "unknown",
+      "h05": "unknown",
+      "h06": "unknown",
+      "h07": "unknown",
+      "h08": "unknown",
+      "h09": "unknown",
+      "h10": "violates",
+      "h11": "unknown",
+      "h12": "unknown",
+      "h13": "unknown",
+      "h14": "unknown",
+      "h15": "unknown",
+      "h16": "unknown",
+      "h17": "unknown",
+      "h18": "unknown"
+    }
+  ],
+  "pairs": {
+    "h01": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h02": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h03": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h04": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h05": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h06": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h07": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h08": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h09": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h10": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h11": {
+      "status": "changed",
+      "evidence": [
+        "proof"
+      ]
+    },
+    "h12": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h13": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h14": {
+      "status": "unverified",
+      "evidence": []
+    },
+    "h15": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    },
+    "h16": {
+      "status": "changed",
+      "evidence": [
+        "search"
+      ]
+    },
+    "h17": {
+      "status": "review",
+      "evidence": []
+    },
+    "h18": {
+      "status": "preserved",
+      "evidence": [
+        "freshDecisionEquivalence"
+      ]
+    }
+  }
+}
