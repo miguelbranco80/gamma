@@ -1,6 +1,7 @@
 // Control only. Plan::walk in refine/scalar/induction.rs visits both exits
 // of every branch and all case arms. Never prune a route by its predicate,
 // by its projected values, or by the path taken on the sampled start.
+import { batchOrigins } from "./batch-origins.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
 import { inductionPlan } from "./induction.mjs";
 import { keys, methodOf, requireThat, same } from "./load.mjs";
@@ -160,17 +161,21 @@ export async function batchControl(compiler,file,batch) {
   let status = "open";
   try {
     const p = await program(compiler,file), {digest} = p.info;
-    const table = controls(p,inductionPlan(compiler,file,digest));
+    const plan = inductionPlan(compiler,file,digest);
+    const table = controls(p,plan);
     requireThat(batch?.status==="explored",batch?.reason ?? "Expected a complete write batch graph");
     requireThat(batch.digest===digest,"Missing or changed batch digest");
     const result = {...table,...graph(p.machine,table)};
     status = "disagreement";
     const concrete = audit(p.machine,batch,result);
     const maxPending = Math.max(...result.nodes.map(n=>n.pending));
-    return {status:"proved",digest,...result,maxPending,concrete,
+    const control = {status:"proved",digest,...result,maxPending,concrete,
       scope:"For every successful fresh launch and successful live-slot unit reply decision, the state tag, terminality, entry, surviving slot order and number of new writes follow this graph. Slots and node IDs start at zero.",
       assumptions:"Exhaustive checked routes, pure generated decisions, fresh attempt IDs and the standard settlement, retirement and append rules.",
       limits:"All slot and tag choices are hypothetical. No claim about feasibility, payloads, close ownership, delivery, timing, progress or storage."};
+    control.origins = batchOrigins(p,plan,control,batch);
+    if (control.origins.status==="disagreement") return control.origins;
+    return control;
   } catch (e) {
     return {status:e instanceof Unsupported ? "unsupported" : e instanceof CoverageError ? "disagreement" : status,reason:e.message.slice(0,200)};
   }

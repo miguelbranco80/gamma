@@ -120,6 +120,7 @@ test("a contrary source projection loses the proof while the model limitation st
     assert.ifError(r.error);
     assert.equal(r.status,2);
     assert.match(r.stdout,/E0804/);
+    assert.match(r.stdout,/Every fresh run reaching Clear received Filed for a request with code from start.second/);
     if (flags.length) assert.match(r.stdout,/Proved .*either initial Filed.*First\.a.*First\.b\.code/);
     else {
       assert.match(r.stdout,/Proved for all fresh inputs/);

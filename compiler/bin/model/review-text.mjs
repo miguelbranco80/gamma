@@ -1,3 +1,4 @@
+import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
@@ -106,6 +107,12 @@ function printWriteBatch(batch) {
     console.log("    Checked",c.nodes.length,"state and queue sizes,",c.edges,
       "slot and reply choices. This counts live requests. It says nothing about their contents or delivery.");
     for (const i of c.idle) console.log("    The graph allows",c.nodes[i].tag,"with no pending request.");
+    const g = c.origins;
+    if (g?.status==="proved") {
+      console.log("  Tracked request arguments across",g.nodes.length,"snapshots and",g.edges,"reply choices.");
+      for (const line of requiredAnswers(c)) console.log("   ",line);
+      console.log("    This tracks values through retries, including equal inputs. Completion and recipient effects remain open.");
+    } else if (g) console.log("    Argument sources remain open.",g.reason);
   } else if (c) console.log("  No general queue claim.",c.reason);
   if (!batch.pair) return;
   const [first,second] = batch.pair;

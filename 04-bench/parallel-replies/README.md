@@ -51,6 +51,22 @@ The [independent test](origins.test.mjs) follows hand-written rules. It starts a
 
 Across the plain and labelled programs, 414 runs agreed with the rules. A deliberate change to the retried loan was invisible with equal codes alone. Distinct codes and the labelled build exposed it. Delivering to the wrong slot instead was visible even with equal codes in the plain build. The replies are injected. The experiment leaves timing, real crashes and recipient outcomes open.
 
+## Which request always gets a reply before completion?
+
+Run `node --test 04-bench/parallel-replies/batch-origins.test.mjs`. In the [review above](#does-every-start-have-the-same-queue-rules), look for this line.
+
+```text
+Every fresh run reaching Aboard received Loaded for a request with stamp = "amber".
+```
+
+[Review](../../compiler/bin/model/batch-origins.mjs) derives all the rows in the table above from the original programs. It needs no extra labels. For returns, every completed fresh run has a `Filed` for a request built from `start.second`, even after arbitrarily many retries. Swapping the saved loans removes that guarantee.
+
+For each field in the generated layout, Gamma follows direct copies of launch inputs and literals through the saved state and every live request. It keeps those sources in order. Each ordinary answer adds the source of that request to a set, even if the handler ignores the answer. Timeout and crash tags leave the set alone. It compares the sets across **all** terminal nodes. Without a terminal node it reports no required answer.
+
+See `evidence.writeBatches.control.origins`. Numbers index the `bodies` table from zero. The entry `required` lists sources seen in every terminal answer set. Review checks the graph against all the choices from the sample, allowing equal values to hide a difference in sources. A computed field, disagreeing branches or a graph beyond the budget can leave this check open.
+
+An input label says which value was copied. Two different resources created with the same argument can still have the same label. The graph covers successful decisions and can include hypothetical paths. It cannot say a run will finish or what happened to a request at the remote service.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

@@ -297,12 +297,15 @@ test("default verification and declared contracts still refuse overlapping write
   const short = run(2,"review",file,"--brief");
   assert.match(short,/E0804/);
   assert.match(short,/Every successful start queues 3 writes.*At most 3/);
+  assert.match(short,/Every fresh run reaching Aboard received Loaded for a request with stamp = "amber"/);
+  assert.deepEqual(c.origins.required,[0]);
   assert.match(short,/Both runs reached "Loaded".*no ordinary reply committed for .*coral/);
   assert.match(short,/reply for .*amber.*closed .*coral.*line/);
   const text = run(2,"review",file);
   assert.match(text,/E0804 still applies/);
   assert.match(text,/All successful starts queue 3 writes.*At most 3/);
   assert.match(text,/Checked 4 state and queue sizes, 18 slot and reply choices/);
+  assert.match(text,/Tracked request arguments across 19 snapshots and 87 reply choices/);
   assert.match(text,/Loaded #1 .*amber.*Loaded #5 .*blue.*Loaded #6 .*amber/);
   assert.match(text,/No ordinary reply committed for .*coral.*may already have taken effect/);
 });

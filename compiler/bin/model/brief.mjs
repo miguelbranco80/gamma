@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
@@ -535,9 +536,11 @@ function issues(r,e,add,remaining) {
     if (lines.length<=remaining() && lines.every(line=>short(line)===line)) lines.forEach(add);
   }
   const control = batch?.control;
-  if (r.files.length===1 && control?.status==="proved" && remaining()>0)
-    add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
+  if (r.files.length===1 && control?.status==="proved") {
+    for (const line of requiredAnswers(control)) if (remaining()>0 && short(line)===line) add(line);
+    if (remaining()>0) add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
       " are pending after any committed reply.");
+  }
 }
 
 export function brief(r,out) {
