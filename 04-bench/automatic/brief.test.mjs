@@ -8,6 +8,7 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { ArithmeticError, SqliteGammaStore } from "@gamma/runtime";
 import { compile } from "../../compiler/bin/model/load.mjs";
+import { answerMessage } from "../../compiler/bin/model/answer-text.mjs";
 import { brief } from "../../compiler/bin/model/brief.mjs";
 import { subjects } from "../auto-holdout/subjects.mjs";
 import { variants } from "../auto-holdout/fresh/conference/variants.mjs";
@@ -247,4 +248,19 @@ test("skipped reply fields never lose their separate guard qualification to clip
   row.unused[0]="veryLongField".repeat(12);
   assert.match(brief(sample),/skip 2 fields\. Separate reply rules apply\./);
   assert.doesNotMatch(brief(sample),/…/);
+});
+
+test("name every required field that fits and keep the complete mapping in the full report",()=>{
+  const matches=["attempt","bib","heat","millis"].map(answer=>({request:"score."+answer,answer,
+    comparison:"equal",examples:{equal:0}}));
+  const row={state:"Sending",event:"Board.post::Saved",to:"Posted",lines:[60],witness:0,fields:matches};
+  const r={files:["desk.gamma"],status:"analyzed",evidence:{current:{},
+    currentExecutions:{status:"sampled"},currentAnswers:{status:"analyzed",rows:[row]}}};
+  assert.match(brief(r),/requires matching score\.attempt, score\.bib, score\.heat, score\.millis\./);
+  matches[2].answer="track";
+  assert.match(brief(r),/score\.heat → track/);
+  matches.push({...matches[0],request:"score."+"long".repeat(32),answer:"clock"});
+  assert.match(brief(r),/score\.millis and 1 more/);
+  assert.doesNotMatch(brief(r),/…/);
+  assert.ok(answerMessage({row,matches}).includes(matches[4].request+" → clock"));
 });

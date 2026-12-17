@@ -24,7 +24,7 @@ export function answerExamples(result) {
 export function answerMessage(example,value=JSON.stringify) {
   const {row,field:f,witness:w,matches} = example;
   if (!f) return where(row)+". The reply must match the request on "+
-    matches.slice(0,4).map(pair).join(", ")+(matches.length>4 ? " and more" : "")+".";
+    matches.map(pair).join(", ")+".";
   const left = value(read(w.call.payload,f.request)), right = value(read(w.answer,f.answer));
   const claim = f.comparison==="different" ? "must differ" : "can differ";
   const sample = " Sent "+f.request+" "+left+", received "+(f.answer || "reply value")+" "+right+" on attempt "+w.call.attemptId+".";

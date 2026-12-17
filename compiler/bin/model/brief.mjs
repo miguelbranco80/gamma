@@ -148,7 +148,16 @@ function comparison(r,e,add,remaining) {
 
 function reply({row,field:f,matches,witness}) {
   const to = row.event+" → "+row.to+" (line "+row.lines[0]+")";
-  if (!f) return to+" requires matching "+first(matches.map(m=>m.request))+".";
+  if (!f) {
+    const names=matches.map(m=>m.request===m.answer || m.request.endsWith("."+m.answer) ?
+      m.request : m.request+" → "+(m.answer || "reply value"));
+    // Never hide a check behind "one more" if the full list fits.
+    for (let n=names.length;n>0;n--) {
+      const line=to+" requires matching "+first(names,n)+".";
+      if (short(line)===line) return line;
+    }
+    return to+" checks "+names.length+" matching fields. See full report.";
+  }
   const read = (x,key) => key ? key.split(".").reduce((a,k)=>a[k],x) : x;
   const asked = value(read(witness.call.payload,f.request));
   const received = value(read(witness.answer,f.answer));
