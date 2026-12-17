@@ -21,7 +21,10 @@ for key,info in reports['reports'].items():
     assert sha(root/key/'main.gamma')==labels[key]['sha256']
     assert sha(root/key/'differences.json')==labels[key]['differences']
     raw=file.read_bytes()
-    assert raw and b'/' not in raw and key.encode() not in raw
+    # Allow division and "Replay 1/2" in the body. Never show a source path.
+    assert re.fullmatch(rb'[A-Z-]+  main\.gamma',raw.splitlines()[0])
+    assert b'/' not in re.sub(rb' / |Replay \d+/\d+',b'',raw)
+    assert key.encode() not in raw
     groups[0][raw].append(key)
     groups[1][re.sub(rb'\(line \d+\)',b'(line #)',raw)].append(key)
 print('labels',collections.Counter(v['role'] for k,v in labels.items() if k!='base'))

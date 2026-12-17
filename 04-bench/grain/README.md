@@ -85,3 +85,23 @@ SQLite saw 248 differences in 1,568 candidate scenarios. The oracle
 supplies reply tags through generated clients. A timeout or uncertain
 crash here is a scripted input. No worker restart or recipient ledger
 is tested. Agreement on all examples does not prove equivalence.
+
+## Whole spaces
+
+Once you have generated the `fresh` directory above, run
+
+```sh
+node rounding.mjs fresh
+```
+
+[This pass](rounding.mjs) checks the source hashes and calls the generated
+machine for every allowed weight with seed grain and one matching lab
+result at 100 tenths. The original and R05 both reserved the expected
+number of spaces for all 44,000 weights. R15 refused 1 through 99 kg
+and reserved too few spaces for 43,461 of the remaining 43,901 weights.
+Only the 440 exact multiples were correct.
+
+The [automatic check](../automatic/README.md#how-many-whole-spaces-will-the-yard-reserve)
+received none of these expectations. It inferred ceiling on the original
+and floor on R15. The failed refinement and the successful undercount
+are separate observations.

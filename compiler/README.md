@@ -258,6 +258,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Choosing between two labels](../04-bench/automatic/README.md#what-decides-the-label-on-a-request) can depend on a flag and a size limit. Review can prove the rule for a request field on commit and show SQLite examples that change just one input at a time.
 
+[Whole spaces](../04-bench/automatic/README.md#how-many-whole-spaces-will-the-yard-reserve) shows how a queued field rounds a fraction of one input. `evidence.rounding` includes the formula, the handlers it covers and SQLite examples. Check for input rejections separately.
+
 [Scaling two numbers](../04-bench/automatic/README.md#how-much-does-each-number-shrink) checks field pairing, the size limit, rounding and the smallest result after scaling. `evidence.scaling` includes solver questions and the actual requests reaching a simulated adapter.
 
 [Caller updates](../04-bench/automatic/README.md#can-the-caller-raise-the-budget) compare the prior number, the proposal and what survived the commit. `evidence.numericUpdates` also reports what happened to the current alarm and pending calls in the examples. Reentering a state can replace its alarm even when the number stays the same.

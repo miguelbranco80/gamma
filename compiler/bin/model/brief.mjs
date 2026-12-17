@@ -17,6 +17,7 @@ import { shortReplyWindows } from "./reply-window-text.mjs";
 import { updateShort } from "./numeric-updates.mjs";
 import { textChoiceShort } from "./text-choice.mjs";
 import { scaleShort } from "./scale-law.mjs";
+import { roundShort } from "./round-law.mjs";
 import { recordShort } from "./request-record-text.mjs";
 import { shortEqualArguments } from "./outgoing-text.mjs";
 import { choiceShort } from "./choice-law.mjs";
@@ -420,12 +421,13 @@ function facts(e,r,add) {
   }
 }
 
-// A small last input can overflow together with a much earlier value.
+// The input that triggered a bad calculation or refinement check can be
+// older than the last event.
 // Keep the actual order, including repeated events. No individual field
 // or source location is identified as the cause by this replay.
-function arithmeticReplay(f,room) {
+function expressionReplay(f,room) {
   const { trace } = f;
-  if (f.name!=="ArithmeticError" || !f.replayed || !trace?.[0]?.init ||
+  if (!["ArithmeticError","RefinementError"].includes(f.name) || !f.replayed || !trace?.[0]?.init ||
       trace.length<2 || f.step!==trace.length-1) return;
   if (room<1) return [];
   if (trace.length===2 && !trace[0].atMs && !Object.keys(trace[0].init).length) return;
@@ -509,7 +511,7 @@ function issues(r,e,add,remaining) {
       const data = input?.init ?? input?.event?.payload;
       const error = checked.message.replace(/ \(where .*\): received /," · received ");
       add(prefix+"SQLite with guards · "+at+" · "+error);
-      const replay = !prefix && arithmeticReplay(checked,remaining()-1);
+      const replay = !prefix && expressionReplay(checked,remaining()-1);
       if (replay) replay.forEach(add);
       else if (data!==undefined) add("Input at "+when(input.atMs)+" · "+JSON.stringify(data));
       // Finding an input for one expression can expose an earlier error
@@ -592,6 +594,7 @@ export function brief(r,out) {
   const limit = 8;
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
+  if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
   if (pair) comparison(r,e,add);
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     if (!pair) notable(e,r,add,()=>limit-lines.length);

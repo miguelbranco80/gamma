@@ -11,6 +11,7 @@ import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { numericUpdates } from "./model/numeric-updates.mjs";
 import { textChoices } from "./model/text-choice.mjs";
 import { scaleLaws } from "./model/scale-law.mjs";
+import { roundLaws } from "./model/round-law.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
 import { emptySlots } from "./model/empty-slots.mjs";
@@ -168,6 +169,8 @@ async function inspect(name, file, observeWrite) {
       if (text) report.evidence.textChoices = text;
       const scaling = await scaleLaws(compiler,file,facts.digest,out && dir);
       if (scaling) report.evidence.scaling = scaling;
+      const rounding = await roundLaws(compiler,file,facts.digest,out && dir);
+      if (rounding) report.evidence.rounding = rounding;
       const records = await requestRecords(compiler,file,facts);
       if (records) report.evidence.requestRecords = records;
       const choices = await choiceLaws(compiler,file,facts.digest,out && dir);
@@ -362,6 +365,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.rounding?.status==="disagreement") {
+    report.error = e.rounding.error;
     return "failed";
   }
   if (e.requestRecords?.status==="disagreement") {

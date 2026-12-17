@@ -349,6 +349,21 @@ The first 16 solver answers establish feasible inputs for the examples. The last
 
 [The quota example](scale-law.test.mjs) changes the limits, pairing, lower bound and rounding. It also tests an exception on a pair absent from the examples, a failing calculation whose value is discarded, a blocking guard and a changed request. A blocked replay cannot support a printed rule. Neither the formula nor the examples prescribe the correct limit for an owner.
 
+### How many whole spaces will the yard reserve?
+
+```sh
+compiler/bin/gamma review 04-bench/grain/main.gamma --brief --out audit
+z3 audit/current/round-0.smt2
+```
+
+A 201 kg load takes three spaces of 100 kg. [North Yard](../grain/README.md#whole-spaces) gets the same rule from two implementations. Even when a load of 1 kg fails a refinement check, the [rounding check](../../compiler/bin/model/round-law.mjs) can describe the requests that do get queued. Look for `evidence.rounding` in `audit/report.json`.
+
+For a field calculated from a single integer, the checker tries ratios suggested by exact multiples. It then discards the samples. For every path that can send that operation in the same handler it asks whether the result `y` can break the rule. Rounding `x / 100` up requires `−100 < x − 100y ≤ 0`. Rounding down requires `0 ≤ x − 100y < 100`. The last solver answer must be `unsat`. This includes repeated sends and branches the examples never reach.
+
+The earlier `sat` answers require two different nonzero exact multiples and at least one rounded result. Each case must also reach a simulated adapter via SQLite with guards enabled. [Tests](round-law.test.mjs) cover signed values, truncation toward zero, nearest with ties up, hidden exceptions, a blocked send and an altered adapter.
+
+This conclusion relies on the compiler's integer model and Z3. The search can miss a useful scale or lack examples. The rule describes a successful queue on valid inputs. It says nothing about how often the handler runs, which loads get rejected or which rule the yard wanted.
+
 ### Can the caller raise the budget?
 
 Run `node --test 04-bench/automatic/numeric-updates.test.mjs`. For the [desk command below](#which-parts-of-the-saved-order-reach-the-booking), also run `z3 "$out/run/current/numeric-updates.smt2"`. Look for `evidence.numericUpdates`. Lower, equal and higher proposals must each be possible. The final question asks whether any successful update breaks the proposed formula.
