@@ -160,7 +160,7 @@ Run `compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief`. In [the or
 
 [The short summary](../../compiler/bin/model/caller-brief.mjs) combines checked starts and small caller tables. Read `Open/Signed + Pull` as the same choice in both states. `Signed(input.dj)` saves the supplied name. `Sign → Sending` describes the paths in the listed caller states. The saved and queued record can share one line only if every assignment agrees. Each conditional path must have a committed SQLite example. A fixed timeout and direct copies from like-named starting fields may stay in the detailed report. Long or incomplete groups stay there in full.
 
-When a whole reply table would overflow, one [named reply](../../compiler/bin/model/reply-table-text.mjs) can still show every equality and both public answers. The [controls](caller-brief.test.mjs) change a signer, the allowed role, a length, only one copy of a record and a stored name. Try `node --test 04-bench/automatic/caller-brief.test.mjs`.
+When a whole reply table would overflow, one [named reply](../../compiler/bin/model/reply-table-text.mjs) can still show every equality and both public answers. The [controls](caller-brief.test.mjs) change a signer, the allowed role, a length, only one copy of a record and a stored name. Try `node --test 04-bench/automatic/caller-brief.test.mjs`. When `--recover` adds restart findings, a complete caller sequence may use [up to two additional lines](../aircheck/README.md#what-does-recovery-add).
 
 ### What exactly triggers the camera?
 

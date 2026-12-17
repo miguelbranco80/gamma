@@ -630,7 +630,7 @@ function issues(r,e,add,remaining) {
 
 export function brief(r,out) {
   const e = r.evidence, pair = r.files.length===2;
-  const limit = 8;
+  let limit = 8;
   const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
   const callerLines = !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements ?
     callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
@@ -647,12 +647,18 @@ export function brief(r,out) {
     const firstChoice=lines.length;
     const detail=s=>{ later.push(short(s)); add(s); };
     if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines,choices.length ? detail : add);
+    const beforeRestart=lines.length;
     recovery(e,r,add);
+    // Asking for restart trials should not discard an entire sequence
+    // that fits on its own. Charge at most two extra lines, and only
+    // for actual restart findings with a complete caller sequence.
+    const withRestart=limit+Math.min(2,lines.length-beforeRestart);
     tables.forEach(add);
     // Reserve space for concrete discrepancies and complete reply
     // tables. Present a whole decision group in execution order.
     const keep=choices.length && lines.filter((s,i)=>i<firstChoice || !later.includes(s));
-    if (keep && keep.length+choices.length<=limit) {
+    if (keep && keep.length+choices.length<=withRestart) {
+      limit=withRestart;
       eventLines=choices;
       lines.splice(firstChoice,lines.length-firstChoice,...choices,...keep.slice(firstChoice));
       const matches=matchLines(e.replyTables,digest);

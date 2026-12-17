@@ -125,3 +125,17 @@ exposed all eleven changed cases. The two new proofs cover rebuilding the
 whole cut (`44c48d2bbf36`) and reading the launch cue directly on a repeated
 lookup (`6a7e879683ca`). The entry marker (`d2cc497d18b5`) still differs. A [separate proof about the views](../automatic/view-split/README.md#does-entering-the-same-state-change-the-answer) establishes what the station can see.
 This is a repeat on exposed cases. It does not update either original ballot.
+
+## What does recovery add?
+
+Compare the two readings from the checkout root.
+
+```sh
+compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief
+compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief --recover
+node --test 04-bench/automatic/caller-brief.test.mjs
+```
+
+The [selection](../../compiler/bin/model/brief.mjs) can now keep a complete sequence that fits in the ordinary eight findings and add up to two restart findings. The actual crashes and recipient observations still matter. Longer groups and other programs can still lose detail.
+
+We reproduced the frozen recovery reports at `2aff719` byte for byte and then reapplied the new selection to those same 18 evidence files. All 144 ordinary findings remained, along with all 36 restart findings. Only two matching edits shared a report. The [test](../automatic/caller-brief.test.mjs) also runs the changed DJ example through the CLI with actual worker interruptions. The archived reports and votes above refer to the older selection.

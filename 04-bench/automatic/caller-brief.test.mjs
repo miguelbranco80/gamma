@@ -65,6 +65,30 @@ test("follow the real start, callers and receipt in a short review",t=>{
   }
 });
 
+test("asking for restart trials keeps the decision and the saved caller visible",t=>{
+  const {file,dir}=fixture(t,program("db0b08727eb6")),out=join(dir,"review");
+  const text=execFileSync(gamma,["review",file,"--brief","--recover","--out",out],{encoding:"utf8",timeout:90000});
+  const r=JSON.parse(readFileSync(join(out,"report.json")));
+  assert.equal(r.status,"analyzed");
+  const original=structuredClone(r);
+  assert.equal(text,brief(r,out)+"\n");
+  assert.deepEqual(r,original);
+  assert.match(text,/stay and set saved = input.dj/);
+  assert.match(text,/Restart tests .* process kills/);
+  assert.match(text,/program repeated Playout.add.* exact deduplication/);
+  assert.match(text,/if cue, length, reel, start match saved/);
+  const lines=text.trimEnd().split("\n");
+  assert.ok(lines.length<=13 && lines.every(s=>s.length<=128));
+  delete r.evidence.recovery;
+  const normal=brief(r,out).split("\n");
+  assert.ok(normal.length<=11);
+  assert.deepEqual(lines.filter(s=>!/Restart tests|program repeated/.test(s)),normal);
+  r.evidence.recovery={status:"unsupported",message:"No restart here"};
+  const unsupported=brief(r,out);
+  assert.match(unsupported,/Recovery unsupported/);
+  assert.ok(unsupported.split("\n").length<=11);
+});
+
 test("distinguish the two roles, a changed stay, the opening test and an extra two seconds",async t=>{
   const cases=[
     ["210008ffb188",/Signed \+ Pull · input.by = saved → Withdrawn/],

@@ -630,3 +630,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 558. [The payout passed the model and still could not cancel](2026-12-17-both-cancellations.md) a wrong job ID blocks a specific combination of checks in flight.
 559. [Which lane did the caller name?](2026-12-17-which-lane-did-the-caller-name.md) check the spelling shared by a branch and its guards.
 560. [Which mistakes disappeared when we tested restart?](2026-12-17-lost-when-we-added-recovery.md) repeat the station reading on known edits and keep the recovery failure visible.
+561. [What did a restart have to do with a signature?](2026-12-17-restart-and-signatures.md) give the explicitly requested restart trials room without dropping a complete decision sequence.
