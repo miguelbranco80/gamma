@@ -168,3 +168,63 @@ test("a different build or a corrupted stored lookup cannot supply a contrast",a
   assert.match(result.error,/Different persisted request/);
   assert.deepEqual(result.samples,[]);
 });
+
+// Two corrections at the same instant create two alarms with the same
+// name and deadline. Only the last one should survive the second enter.
+async function delayed(t,verb="enter") {
+  const text=source().replace("states v1 { Writing","event { Revise }\nstates v1 { Waiting Writing")
+    .replace("init() => { send",`init() => enter Waiting
+  state Waiting after 5ms => Due {
+    on Revise => ${verb} Waiting
+    on Due => { send`)
+    .replace("  state Writing {","  }\n  state Writing {\n    ignore Revise")
+    .replace("  state Reading {","  state Reading {\n    ignore Revise")
+    .replace("Writing | Reading","Waiting | Writing | Reading");
+  const {file}=await fixture(t,text);
+  const {digest}=await compile(gamma,file);
+  return (timerId,loss="TimedOut")=>{
+    const inputs=[
+      {init:{item},atMs:0},
+      {event:{kind:"Revise"},atMs:0},
+      {event:{kind:"Revise"},atMs:0},
+      {event:{kind:"Due",timerId,payload:{at:5}},atMs:5},
+    ];
+    return receiptPaths(gamma,file,digest,{groups:new Map([[0,[inputs]]]),gaps:[]},undefined,undefined,loss);
+  };
+}
+
+test("receipt replay distinguishes two replacements at the very same deadline",async t=>{
+  const run=await delayed(t);
+  for (const loss of ["TimedOut","UncertainCrash"]) {
+    for (const id of [1,3]) {
+      const report=await run(id,loss);
+      assert.equal(report.status,"sampled",report.error);
+      const [s]=report.samples;
+      assert.deepEqual(s.start.inputs.at(-1),{event:{kind:"Due",timerId:3,payload:{at:5}},atMs:5});
+      assert.equal(s.recovered.history.inputs[0].event.kind,"Desk.book::"+loss);
+      assert.equal(s.write.atMs,5);
+    }
+    const stale=await run(2,loss);
+    assert.equal(stale.status,"unverified");
+    assert.match(stale.error,/matching active timer/);
+    assert.deepEqual(stale.samples,[]);
+  }
+  const keep=await delayed(t,"stay");
+  const r=await keep(1);
+  assert.equal(r.status,"sampled",r.error);
+  assert.equal(r.samples[0].start.inputs.at(-1).event.timerId,1);
+});
+
+test("the correct final firing cannot hide a rewritten cancelled alarm",async t=>{
+  const run=await delayed(t);
+  const {dispatchEvent}=SqliteGammaStore.prototype;
+  t.mock.method(SqliteGammaStore.prototype,"dispatchEvent",function(...args) {
+    const result=dispatchEvent.apply(this,args);
+    this.db.exec("UPDATE timers SET due_at_ms=9 WHERE timer_id=1 AND status='Cancelled'");
+    return result;
+  });
+  const report=await run(1);
+  assert.equal(report.status,"unverified");
+  assert.match(report.error,/timer history/);
+  assert.deepEqual(report.samples,[]);
+});

@@ -122,6 +122,18 @@ between agents trained on similar material.
   of the 30 station cases respectively. The compiler has no
   information about those edits in the Gamma file.
 
+### Why did the receipt replay stop?
+
+The replacement bell can be the only active alarm and still have
+ID 2. The original replay expected ID 1. Even with the right fired row,
+the call into the generated step then looked wrong.
+
+The [timer check](../automatic/README.md#can-a-recovered-receipt-change-the-answer)
+now reconstructs the history independently. Running `m10` again with
+and without `--recover` gave `ANALYZED`. Both receipt routes observed
+ID 2 and the report still showed the later bell. The [test](../automatic/receipt-contrast.test.mjs)
+has two replacements with identical deadlines. Only ID 3 should fire.
+
 ### Reproduce the reading
 
 Run `node 04-bench/exp11-encore/reading.mjs score 04-bench/exp11-encore/readers-7652e42.json`

@@ -2,6 +2,7 @@
 // answer and a matching state tag alone would miss a dropped payload.
 import { sameValue } from "../../../runtime/src/index.ts";
 import { requireThat,same } from "./load.mjs";
+import { arm,checkTimers,firing } from "./timer-history.mjs";
 import { writeHistory } from "./write-observer.mjs";
 
 export function answer({ views,result }) {
@@ -43,9 +44,18 @@ export function observingInputs(m,observed) {
 
 async function run(p,prefix,plan,stats) {
   const observed = [], machine = observingInputs(p.machine,observed);
-  const expected = [...prefix,plan.lost,plan.last].filter(Boolean).map(s => s.input);
+  const path = [...prefix,plan.lost,plan.last].filter(Boolean);
+  const expected=[], alarms=[];
+  let index=0;
+  function committed(db) {
+    const step=path[index++];
+    expected.push(firing(step.input,alarms,requireThat));
+    for (const {entered,timers} of step.alarms) arm(alarms,"sample",entered,timers);
+    checkTimers(db,alarms,requireThat);
+  }
   stats.replays++;
-  const result = await writeHistory({ ...p,machine },structuredClone(prefix),structuredClone(plan),true);
+  const result = await writeHistory({ ...p,machine },structuredClone(prefix),structuredClone(plan),true,committed);
+  requireThat(index===path.length,"Incomplete receipt history");
   requireThat(sameValue(observed,expected),"Different arguments, replies or clock at the generated decision");
   requireThat(sameValue([...result.start.inputs,...result.history.inputs],expected),"Different committed script");
   return result;

@@ -6,6 +6,7 @@ import { ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { alarmSamples } from "./event-boundary.mjs";
 import { eventSamples } from "./event-words.mjs";
 import { decideEarly } from "./early-input-run.mjs";
+import { arm,checkTimers,firing } from "./timer-history.mjs";
 import { commitStep } from "./guided-replay.mjs";
 import { fault,rebootInputs,valid } from "./source-inputs.mjs";
 
@@ -79,29 +80,16 @@ export function* replyPrefixes(plan,p,job,goals,found,explored,gaps,bounds) {
 // A recorded history already carries the durable ID. The claim time
 // belongs to the scheduler and is checked separately by scriptedRun.
 export async function commitReplyStep(run,step,received,alarms,check,owner) {
-  const {claimAtMs,...expected}=step.input;
+  const {claimAtMs,...expected}=firing(step.input,alarms,check);
   const entered=expected.init || (step.entries?.[0] ?? run.state().tag!==step.frame.state.tag);
-  const active=alarms.filter(t=>t.status==="Active");
-  if (expected.event?.timerId) {
-    const id=expected.event.timerId;
-    const fired=active[id-1]??active.find(t=>t.id===id);
-    check(fired && fired.name===expected.event.kind && fired.due===expected.event.payload.at,
-      "No matching active timer");
-    expected.event={...expected.event,timerId:fired.id};
-    fired.status="Fired";
-  }
   const delivered=await commitStep(run,step,check);
   check(sameValue(received.at(-1),expected) && delivered.claimAtMs===claimAtMs,
     "Different input to the generated decision");
   const {db}=run.store;
   check(!step.frame.deferred.length && !db.prepare("SELECT 1 FROM deferred_inbox LIMIT 1").get(),
     "Unexpected deferred input in SQLite");
-  if (entered) {
-    for (const t of active) if (t.status==="Active") t.status="Cancelled";
-    for (const t of step.frame.timers) alarms.push({...t,id:alarms.length+1,owner,status:"Active"});
-  }
-  const timers=db.prepare("SELECT timer_id AS id, instance_id AS owner, name, due_at_ms AS due, status FROM timers ORDER BY timer_id").all();
-  check(sameValue(timers,alarms),"SQLite saved different timer history");
+  if (entered) arm(alarms,owner,true,step.frame.timers);
+  checkTimers(db,alarms,check);
   if (step.observation) check(sameValue(run.emits.splice(0),step.observation.emits),"Different committed emissions");
   return delivered;
 }

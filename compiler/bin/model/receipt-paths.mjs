@@ -1,6 +1,6 @@
 // Try the same typed value on two executable paths. Matching shapes
 // propose a question, never a contract about what either reply means.
-import { ContractError,sameValue } from "../../../runtime/src/index.ts";
+import { arithmetic,ContractError,sameValue } from "../../../runtime/src/index.ts";
 import { enforcedProgram } from "./compare-rules.mjs";
 import { decision } from "./guided-replay.mjs";
 import { requireThat,same } from "./load.mjs";
@@ -19,8 +19,16 @@ const operation = (p,c) => p.layout.operations[c.kind];
 
 function attempt(p,frame,input,gaps) {
   try {
-    const step = decision(p,frame,input);
-    if (step.frame) return { ...step,input };
+    // Preserve each timer effect. Reentering the same state, even at
+    // the same instant, replaces the alarm without changing its due time.
+    const alarms = [];
+    const step = decision(p,frame,input,undefined,next=>{
+      if (next.deferred) return;
+      alarms.push({entered:next.entered,timers:next.timers.map(t=>({
+        name:t.name,due:arithmetic("+",t.absolute ? 0 : input.atMs,t.delayMs),
+      }))});
+    });
+    if (step.frame) return { ...step,input,alarms };
   } catch (e) {
     if (!fault(e) && !(e instanceof ContractError)) throw e;
     gaps.add(e.name);

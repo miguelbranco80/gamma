@@ -562,6 +562,14 @@ Two [independent SQLite runs](../../compiler/bin/model/receipt-run.mjs) must agr
 
 The [locker](../auto-holdout/field/README.md#two-routes-for-a-single-receipt) says Opened on both paths. One version shows the slip number on a direct reply and the lease number after recovery. Changing only the slip changes only the first answer. Both routes use a simulated reply. A separate [recipient](receipt-paths.test.mjs) stores and retrieves a real receipt in a small desk application.
 
+When a receipt follows an alarm, the decision model refers to the
+alarm by its position among active timers. SQLite assigns a permanent
+ID at every entry. [Rebuild the timer history](../../compiler/bin/model/timer-history.mjs)
+from the decisions, including repeated entries into the same state.
+The runner compares all rows, even cancelled ones, after every
+commit. It also checks the input that reached the generated function.
+Two generations can have the same name and deadline.
+
 For a receipt that wraps a whole request alongside another field,
 try changing one scalar inside that request too. For example, keep
 the reference and the rest of the move and change only its origin.

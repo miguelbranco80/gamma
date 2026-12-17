@@ -71,7 +71,7 @@ export function retired(run,c,before,status) {
 
 // All inputs come from generated decisions. A crash input only instructs
 // the runner to reopen. The new owner must itself commit UncertainCrash.
-export async function writeHistory(p,prefix,{ lost,last },record) {
+export async function writeHistory(p,prefix,{ lost,last },record,onCommit) {
   const dir = mkdtempSync(join(tmpdir(),"gamma-write-"));
   const log = join(dir,"recipient.db");
   const witness = { dbPath:join(dir,"machine.db"),states:[],reboots:[],reclaims:[] };
@@ -81,6 +81,7 @@ export async function writeHistory(p,prefix,{ lost,last },record) {
       async function deliver(step) {
         const actual = await commitStep(run,step);
         requireThat(same(run.state(),step.frame.state),"Different committed state");
+        onCommit?.(run.store.db);
         inputs.push({ atMs:step.input.atMs,...actual });
       }
       for (const step of prefix) await deliver(step);

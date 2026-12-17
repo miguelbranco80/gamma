@@ -8,9 +8,10 @@ import { program } from "./upgrade-store.mjs";
 
 const timeout = event => event?.kind.endsWith("::TimedOut");
 
-export function decision(p, frame, input, onViewError) {
+export function decision(p, frame, input, onViewError, onDecision) {
   const steps = [], queued = [];
   const result = advance(p, frame, input, (before, event, next) => {
+    onDecision?.(next);
     const replay = event && event !== input.event;
     // Still deferred items stay in the FIFO. Only newly queued items
     // and actual replays generate a trace entry in the store.
