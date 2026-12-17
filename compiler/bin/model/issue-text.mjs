@@ -23,7 +23,7 @@ function describe(f) {
 export function printIssueCutoffs(report) {
   if (!report || report.status === "disagreement") return;
   if (report.status !== "analyzed") {
-    console.log("  No request cutoff confirmed.",report.error ?? "");
+    console.log("  The separate cutoff check at queue time produced no example.",report.error ?? "");
     return;
   }
   console.log("  Dispatch cutoffs at queue time · handoff can be later");

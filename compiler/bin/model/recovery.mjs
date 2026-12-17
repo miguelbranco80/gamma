@@ -190,9 +190,9 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
     async execSend(claim) {
       metadata.check(db, claim);
       const { instanceId, kind, payload, attemptId, claimGen, readonly, timeoutMs, safeUntilMs } = claim;
-      if (round.hold && attemptId !== round.confirmed.attemptId) {
-        // A confirmed prefix only answered one read. Keep its companions
-        // reserved in the real pump, without inventing any answer.
+      const read = round.hold?.reads.get(attemptId);
+      if (round.hold && !read) {
+        // Keep the unanswered companions reserved in the real pump.
         requireThat(readonly && claimGen === 1, "Expected a fresh sibling read");
         trace.push({ atMs: now, send: kind, payload, attemptId, claimGen, readonly, timeoutMs, safeUntilMs, repeat: false });
         return (round.hold.pending ??= Promise.withResolvers()).promise;
@@ -213,13 +213,13 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
         requireThat(selected && now===restart.now && !round.calls.length && !round.confirmed && !round.echo,
           "Lookup receipt or live handoff changed on replay");
         choices = selected.replies;
-      } else if (round.confirmed) {
+      } else if (round.confirmed || read) {
         // This extra script came from a separate guarded execution. Do
         // not trust its values here. The live handoff owns the reply.
-        const [answer] = round.script;
-        requireThat(!restart && !p.writer && instanceId===id && round.calls.length===0 &&
-          round.script.length===1 && kind===round.confirmed.kind &&
-          attemptId===round.confirmed.attemptId && claimGen===1 &&
+        const expected = read ?? round.confirmed, answer = read?.reply ?? round.script[0];
+        requireThat(!restart && !p.writer && instanceId===id &&
+          (read ? readonly && !read.gate : round.calls.length===0 && round.script.length===1) &&
+          kind===expected.kind && attemptId===expected.attemptId && claimGen===1 &&
           !["UncertainCrash","Expired"].includes(answer.tag),"A reply path used a different handoff");
         machine.protocol.reply(kind,answer);
         machine.protocol.exchange(kind,payload,store.getContext(instanceId),answer);
@@ -246,6 +246,7 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
       if (round.echo) sent.nestedEcho = true;
       trace.push(sent);
       if (!readonly) hit?.("after-write", at);
+      if (read) await (read.gate = Promise.withResolvers()).promise;
       if (round.during) {
         requireThat(!readonly && round.calls.length === 1 && p.layout.events[round.during.kind] === null,
           "Expected one write and a caller without a payload");
@@ -365,29 +366,41 @@ export function session(p, { dir, restart, hit, gaps = new Set() } = {}) {
   // The first pump can still be waiting for sibling reads when a
   // second pump fires the timer and claims its write in that same round.
   async function timed({ prefix, during, ...action }) {
-    const { confirmed, reply, timer } = prefix;
+    const { reads, timer } = prefix;
+    const byAttempt = new Map(reads.map(r=>[r.attemptId,{...r}]));
     const { work, timers, buffered } = saved();
     requireThat(!restart && !p.writer && now===0, "Expected a fresh start for timed handoff");
-    if (buffered || !work.length || timers.length!==1 || !same(timers[0],timer) ||
+    if (buffered || !reads.length || byAttempt.size!==reads.length || timers.length!==1 || !same(timers[0],timer) ||
+        !reads.every(r=>work.some(w=>w.attemptId===r.attemptId && w.kind===r.kind)) ||
         timer.dueAtMs!==action.atMs || action.atMs<=0 || !work.every(w=>
           w.readonly && w.status==="Pending" && (w.safeUntilMs==null || w.safeUntilMs>0) &&
-          w.timeoutMs>(w.attemptId===confirmed.attemptId ? 0 : action.atMs)))
+          w.timeoutMs>(byAttempt.has(w.attemptId) ? 0 : action.atMs)))
       throw new Unsupported("Different reads or timer before the timed handoff");
-    const hold = {}, stop = new Error("End of timed prefix");
-    round = { hold, confirmed, script:[reply], calls:[], instanceId:id };
+    const hold = {reads:byAttempt}, stop = new Error("End of timed prefix");
+    round = { hold, script:[], calls:[], instanceId:id };
     let failure;
     const pending = runner.pump(id).catch(e=>{ if (e!==stop) failure = e; });
     try {
+      // The adapter calls can arrive in a different order than their
+      // answers. Release one at a time and verify its actual settlement.
       await setImmediate();
-      const next = saved();
-      requireThat(round.calls.length===1 && round.calls[0].seen && next.settled.length===1,
-        "Expected one read settlement before the timed handoff");
-      if (next.buffered || !same(next.timers,timers) || next.work.length!==work.length-1 ||
-          !next.work.every(w=>w.readonly && w.status==="Dispatched" && w.claimGen===1))
-        throw new Unsupported("Other work intervened before the timed handoff");
+      for (const [i,{attemptId}] of reads.entries()) {
+        const call = round.calls.find(c=>c.claim.attemptId===attemptId);
+        const {gate} = byAttempt.get(attemptId);
+        requireThat(round.calls.length===reads.length && call && gate,"Missing live read before the timed handoff");
+        gate.resolve();
+        await setImmediate();
+        const next = saved();
+        requireThat(call.seen && next.settled.length===i+1 && next.settled[i].attemptId===attemptId,
+          "Expected one read settlement before the timed handoff");
+        if (next.buffered || !same(next.timers,timers) || next.work.length!==work.length-i-1 ||
+            !next.work.every(w=>w.readonly && w.status==="Dispatched" && w.claimGen===1))
+          throw new Unsupported("Other work intervened before the timed handoff");
+      }
       return await apply(action,during);
     } finally {
       hold.pending?.reject(stop);
+      for (const read of byAttempt.values()) read.gate?.reject(stop);
       await pending;
       if (failure) throw failure;
     }

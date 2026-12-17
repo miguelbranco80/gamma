@@ -162,3 +162,70 @@ test("the reserved sibling cannot be held through its own timeout", t=>{
   assert.equal(r.discovery.replyPaths?.timed,undefined);
   assert.ok(r.gaps.includes("No interrupted send for Lab.file"));
 });
+
+// The first test counts only after the second one unlocks it. Returning
+// in issue order, or holding either result until Finish, cannot file.
+const paired = lab
+  .replace("type Label","type Batch { armed: Bool, reading: Option<Reading> }\ntype Label")
+  .replace("Sampling(Option<Reading>)","Sampling(Batch)")
+  .replace("enter Sampling(None)","enter Sampling(Batch { armed: false, reading: None })")
+  .replace("stay Sampling(Some(r))","if data.armed { stay Sampling(data with { reading: Some(r) }) } else { stay Sampling(data) }")
+  .replace("stay Sampling(None)","stay Sampling(data with { armed: true })")
+  .replace("match data {","match data.reading {");
+
+test("a reply example alone reaches the timed write and a second record on reboot", t=>{
+  const retry = paired.replace("on Lab.file::{TimedOut | UncertainCrash | Expired} => { enter Audit }",
+    `on Lab.file::{TimedOut | Expired} => { enter Audit }
+    on Lab.file::UncertainCrash => {
+      send Lab.file(lot, x, timeout: 1s, safe_until: x.valid)
+      enter Filing(x)
+    }`);
+  const f = fixture(t,retry);
+  const head = "export async function issueCutoffs(compiler,file,digest,out) {";
+  f.mutate("compiler/bin/model/issue-cutoff.mjs",head,head+' return {status:"no-replay"};');
+  const r = f.run();
+  assert.match(r.discovery.replyPaths.timed[0].id,/^timer-reply-/);
+  const [before,after] = r.cases.filter(c=>c.kind==="Lab.file");
+  assert.equal(before.machineDigest,after.machineDigest);
+  assert.deepEqual(after.prefix.map(t=>t.event??t.send),["Init","Lab.test.first","Lab.test.second",
+    "Lab.test.second::Result","Lab.test.first::Result","Finish","Lab.file"]);
+  assert.deepEqual(after.saved.settled.map(s=>s.attemptId),[2,1]);
+  assert.deepEqual(after.interrupted.payload.reading,after.prefix[4].answer);
+  const repeated = r.programRepeats.find(x=>x.operation==="Lab.file");
+  assert.equal(r.cases[repeated.caseIndex],after);
+  const out = after.recovery.outcomes[repeated.outcomeIndex];
+  assert.equal(out.trace[0].event,"Lab.file::UncertainCrash");
+  assert.notEqual(out.trace[repeated.stepIndex].attemptId,after.interrupted.attemptId);
+  assert.deepEqual(out.writes,[{kind:"Lab.file",payload:after.interrupted.payload,ordinary:2,idempotent:1}]);
+  const claim = "const {atMs,attemptId,safeUntilMs} = call;";
+  f.mutate("compiler/bin/model/recovery-timers.mjs",claim,claim+" call.payload = {};");
+  f.run(/Timed handoff disagreed/);
+});
+
+test("each read costs a step and both must actually settle before the timed handoff",async t=>{
+  const f = fixture(t,paired);
+  const file = join(f.dir,"app.gamma"), p = await load(gamma,file);
+  async function extra(depth) {
+    const cases = ["Lab.test.first","Lab.test.second"].map(kind=>({cut:"read-in-flight",kind}));
+    await extraCrashes(gamma,file,p,cases,{...bounds,depth},new Set());
+    return cases.slice(2);
+  }
+  assert.deepEqual(await extra(2),[]);
+  const [target] = await extra(3);
+  const attempt = c=>crash(gamma,file,p,mkdtempSync(join(f.dir,"kill-")),c);
+  assert.equal(target.cut,"before-write");
+  const dir = mkdtempSync(join(f.dir,"worker-"));
+  crash(gamma,file,p,dir,target);
+  const db = new DatabaseSync(join(dir,"gamma.sqlite"),{readOnly:true});
+  try {
+    assert.deepEqual(db.prepare("SELECT kind,status FROM outbox ORDER BY attempt_id").all().map(Object.values),
+      [["Lab.test.first","Settled"],["Lab.test.second","Settled"],["Lab.file","Dispatched"]]);
+    assert.equal(db.prepare("SELECT status FROM timers").get().status,"Fired");
+  } finally { db.close(); }
+  const wrong = structuredClone(target);
+  wrong.path[0].prefix.reads[1].attemptId = 2;
+  assert.throws(()=>attempt(wrong),/Different reads or timer/);
+  const reversed = structuredClone(target);
+  reversed.path[0].prefix.reads.reverse();
+  assert.throws(()=>attempt(reversed),/Different crash point|Crash point not reached/);
+});

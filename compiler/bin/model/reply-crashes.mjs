@@ -100,7 +100,7 @@ export async function extraCrashes(compiler,file,p,cases,bounds,gaps) {
     cases.push(t);
     audit.added.push({caseIndex:cases.length-1,operation:t.kind,cut:t.cut});
   }
-  await timedCrashes(compiler,file,p,cases,bounds,gaps,missing,audit);
+  await timedCrashes(compiler,file,p,cases,bounds,gaps,missing,audit,replies || []);
   if (!replies && evidence && missing.size) gaps.add("No additional confirmed reply paths for "+[...missing].join(", "));
   if (replies || audit.timed) return audit;
 }

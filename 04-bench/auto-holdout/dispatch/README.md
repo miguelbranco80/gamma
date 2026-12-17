@@ -131,6 +131,23 @@ node --test 04-bench/automatic/retry-handoffs.test.mjs
 
 [The replay](../../automatic/README.md#did-the-retry-reach-the-adapter) also tests the exact cutoff, a different order number in a retry and a change to request data between the generated decision and the store.
 
+## Can a restarting worker reach the booking?
+
+Generate `$out` with [the release exercise](#blind-release-exercise). Then run
+
+```sh
+for id in 80008537 b1e7688e; do
+  compiler/bin/gamma recover "$out/blind/"$id*.gamma --out "$out/recovery-$id"
+done
+node --test 04-bench/automatic/recovery-timers.test.mjs
+```
+
+The three ordinary launches for these two versions supplied deadlines of 100, 100 and 1 ms. The desk chooses a shop at 10,000 ms. No offer can satisfy `now < ready <= due` then. The cutoff search also found no example. [Reusing a confirmed booking reply](../../../compiler/bin/model/recovery-timers.mjs) supplied viable initial deadlines of 10,002 and 10,003 ms, respectively. Replay the read replies in their actual order, advance the timer and compare the resulting claim before supplying a new reply.
+
+Across 23 sources this kept all 21 previously observed booking claims and reached the two missing ones. For each of those two, recovery rose from 11 to 16 process kills and from 11 to 20 rejected duplicate or stale deliveries. In 18 separate reopens we checked both sides of the simulated recipient commit at 10,000, 10,001 and 12,000 ms for these versions and the original. Only `80008537` produced two recipient records, and only after the first commit with a restart at 10,000 ms. One millisecond later the new attempt expired. Exact deduplication stored one record in the immediate retry case.
+
+The sampled times describe this choice of inputs and a simulated service. Other deadlines and delays can change which attempts reach it.
+
 ## Second reading at d30432b
 
 We reran the 23 sources with the [same driver](../blind-review.mjs) and original answer key. Both new readers could compare reports and had the owner requirements. Each saw just one report format and no program text. This is a regression exercise after disclosure. The compiler authors knew the examples.
