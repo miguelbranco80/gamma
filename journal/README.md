@@ -805,3 +805,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 733. [Keep the calculation small](2026-12-17-do-not-inline-the-calculation.md) Sharing intermediate values restores four missing publication equations without increasing the expression budget.
 734. [Reuse the premise](2026-12-17-reuse-the-premise.md) The same solver budget reaches more questions by sharing the guard while keeping the weaker bounds.
 735. [One exit, three answers](2026-12-17-one-exit-three-answers.md) Exercise the computed labels inside an exit and keep unreachable outcomes visible.
+736. [Two amounts before reading the next application](2026-12-17-two-amounts-before-reading.md) Freeze a second implementation and the question we want the verifier to answer.
