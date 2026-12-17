@@ -43,3 +43,17 @@ test("the selected start reaches SQLite, with a separate opt-in for replay", asy
     assert.equal(run.wake().dueAtMs,15345);
   },{ startMs });
 });
+
+test("an optional example cannot erase a satisfiable path or invent one", () => {
+  const h=plan.handlers.find(x=>x.event===null);
+  const trial=(goal,prefer)=>{
+    const result={explored:{assignments:0}};
+    return [...proposals(plan,[{h,goal,prefer}],result,new Set(),
+      {...prefixLimits,bytes:100000,startMs:"symbolic",maxClockMs:14})];
+  };
+  const clock="(= "+h.vars.now+" 11)";
+  assert.equal(trial("true",clock)[0].steps[0].fields.now,11);
+  assert.deepEqual(trial(clock,"false"),trial(clock));
+  assert.deepEqual(trial(clock,"(and "+"true ".repeat(20000)+")"),trial(clock));
+  assert.deepEqual(trial("false",clock),[]);
+});

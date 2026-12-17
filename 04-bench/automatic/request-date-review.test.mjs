@@ -22,10 +22,14 @@ test("the brief distinguishes a minimum cutoff from a confirmed later handoff", 
     } else {
       assert.match(run.stdout,/cutoff = sent.card.use_by/);
       assert.match(run.stdout,/Claim #1 at 60ms · test adapter called at sent.card.inspect_by/);
+      assert.match(run.stdout,/and \d+ms in separate runs\. Cutoff/);
       const full = invoke(dir,gamma,["review",file]);
       assert.equal(full.status,0,full.stderr);
       assert.match(full.stdout,/Expired without handoff at sent.card.use_by/);
       assert.match(full.stdout,/test adapter called at sent.card.inspect_by/);
+      const stale = structuredClone(report);
+      stale.evidence.requestDates.program.digest = "older source";
+      assert.doesNotMatch(brief(stale),/test adapter called at/);
     }
     r.rows[0].samples = [];
     assert.doesNotMatch(brief(report),/cutoff = /);

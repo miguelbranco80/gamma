@@ -165,9 +165,28 @@ export function* proposals(plan, targets, report, gaps, bounds = prefixLimits, r
     const immediate = checks[4*i + 1] === "sat";
     const small = checks[4*i + (immediate ? 2 : 3)] === "sat";
     const test = and([q.test, immediate ? q.immediate : "true", small ? q.small : "true"]);
-    const script = head.slice(0, q.path.length).join("") + "(assert " + test + ")\n(check-sat)\n" +
-      "(get-value (" + q.variables.map(v => v.id).join(" ") + "))\n";
-    const answer = solve(script, bounds);
+    // A preferred example is optional on this exact path. Keep the
+    // normal model when the stronger condition cannot be satisfied.
+    const prefix = head.slice(0, q.path.length).join("") + "(assert " + test + ")\n";
+    const modelQuery = "(check-sat)\n(get-value (" + q.variables.map(v => v.id).join(" ") + "))\n";
+    const prefer = q.path.at(-1).prefer;
+    let script = prefix + modelQuery, answer;
+    if (prefer) {
+      const extra = "(assert " + rename(prefer,q.path.length-1) + ")\n";
+      try {
+        if (script.length+extra.length<=bounds.bytes &&
+            solve(prefix + extra + "(check-sat)\n",bounds) === "sat") {
+          const candidate = solve(prefix + extra + modelQuery,bounds);
+          if (candidate.startsWith("sat\n")) {
+            script=prefix + extra + modelQuery;
+            answer=candidate;
+          }
+        }
+      } catch {
+        gaps.add("Optional example search unavailable");
+      }
+    }
+    answer ??= solve(script, bounds);
     requireThat(answer.startsWith("sat\n"), "Could not reproduce selected prefix");
     const values = model(q, answer.slice(4));
     const steps = q.path.map(({ h, r }, j) => {

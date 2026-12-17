@@ -7,6 +7,7 @@ import { SqliteGammaStore,createRunner } from "../../runtime/src/index.ts";
 import { compile,hash } from "../../compiler/bin/model/load.mjs";
 import { scriptedRun } from "../../compiler/bin/model/scripted-run.mjs";
 import { requestDates } from "../../compiler/bin/model/request-dates.mjs";
+import { shortRequestDates } from "../../compiler/bin/model/request-date-text.mjs";
 import { example,gamma,parcel,later,fixed } from "./request-date-cases.mjs";
 
 async function check(t,source) {
@@ -63,6 +64,11 @@ test("a claim can expire between queueing the write and invoking the adapter", a
       assert.equal(s.queued,60);
       const [a,b] = fields.map(k=>s.dates[k]);
       assert.equal(s.command.safeUntilMs,cut(a,b));
+      if (cut(a,b)>Math.min(a,b)) {
+        const inside = Math.min(a,b)+1;
+        assert.ok(inside<cut(a,b));
+        assert.equal(s.points.find(p=>p.atMs===inside).status,"adapter");
+      }
       const times = s.points.map(p=>p.atMs);
       for (const edge of [a,b]) for (const d of [-1,0,1]) assert.ok(times.includes(edge+d));
       for (const point of s.points) {
@@ -79,6 +85,31 @@ test("a claim can expire between queueing the write and invoking the adapter", a
       assert.deepEqual(await delayed(machine,a,b,when),expected);
     }
   }
+});
+
+test("a lost handoff strictly between dates contradicts the separate trial", async t => {
+  const { file } = example(t,fixed);
+  const proto = SqliteGammaStore.prototype, check = proto.checkHandoff;
+  t.mock.method(proto,"checkHandoff",function(cmd,start,at) {
+    if (cmd.payload.card.inspectBy<at && at<cmd.safeUntilMs) return false;
+    return check.call(this,cmd,start,at);
+  });
+  const report = await requestDates(gamma,file);
+  assert.equal(report.status,"disagreement");
+  const { command,atMs } = report.disagreement;
+  assert.ok(command.payload.card.inspectBy<atMs && atMs<command.safeUntilMs);
+  assert.deepEqual(shortRequestDates(report),[]);
+});
+
+test("a one-tick gap still tests equality without suggesting a later handoff", async t => {
+  const { row,result } = await check(t,fixed.replace("use_by: b","use_by: a + 1ms"));
+  assert.equal(row.samples.length,1);
+  const [s] = row.samples, at = s.dates[s.first];
+  assert.equal(s.command.safeUntilMs,at+1);
+  assert.equal(s.points.find(p=>p.atMs===at).status,"adapter");
+  assert.equal(s.points.find(p=>p.atMs===at+1).status,"expired");
+  assert.match(shortRequestDates(result).join(" "),/test adapter called at sent.card.inspect_by/);
+  assert.doesNotMatch(shortRequestDates(result).join(" "),/separate runs/);
 });
 
 test("an initial write and a helper choosing among three outgoing dates", async t => {

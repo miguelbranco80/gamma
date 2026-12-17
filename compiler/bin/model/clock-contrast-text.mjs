@@ -3,7 +3,18 @@ import {checkedClockContrasts} from "./clock-contrast.mjs";
 const time=ms=>ms+" ms";
 const effect=r=>r.commands.length?"queues "+r.commands[0].kind:"finishes in "+r.state.tag;
 
-function line({kind,state,event,key,runs}) {
+function contrast(row) {
+  const [a,b,,alarm]=row.runs, {field,run}=row.alternative;
+  const key=field.path.join(".")||"payload";
+  return "At "+time(a.alarm.dueAtMs)+", "+row.event+" with "+key+" = "+JSON.stringify(field.before)+
+    " → "+b.state.tag+", "+JSON.stringify(field.after)+" → "+run.state.tag+". "+
+    a.alarm.name+" → "+alarm.state.tag+".";
+}
+
+function line(row) {
+  const {kind,state,event,key,runs}=row;
+  if (row.alternative) return contrast(row)+" Only that field changed. At "+time(runs[2].input.atMs)+
+    ", the first input "+effect(runs[2])+".";
   const [a,b,c,alarm,otherAt]=runs, t=time(a.alarm.dueAtMs), name=a.alarm.name;
   const field=key==="saved"?"the saved date":key;
   const before=time(a.input.atMs);
@@ -31,7 +42,12 @@ export function clockContrastLines(report,digest) {
 // The brief already shows rearming and dispatch cutoffs elsewhere.
 // Name the competing actions when they land at the same instant.
 export function clockTies(report,digest) {
-  return checkedClockContrasts(report,digest).flatMap(({kind,event,runs})=>{
+  return checkedClockContrasts(report,digest).flatMap(row=>{
+    const {kind,event,runs}=row;
+    if (row.alternative) {
+      const summary="SQLite · "+contrast(row);
+      if (summary.length<=126 && summary.replace(/\s+/g," ")===summary) return [summary];
+    }
     const [a,b,,alarm,other]=runs;
     const start="SQLite at "+time(a.alarm.dueAtMs)+" · ";
     if (kind==="lanes") return [start+event+" changed saved data. "+other.input.event.kind+" left it unchanged."];

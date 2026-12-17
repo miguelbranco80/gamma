@@ -58,7 +58,13 @@ function prove(plan,items,out) {
       if (!at || !fields.every(k => s.fields[k])) continue;
       const earliest = fields.filter(k => k !== field).map(k => "(< " + at + " " + s.fields[k] + ")");
       const goal = and([r.when,s.when,"(< " + h.vars.now + " " + at + ")",...earliest]);
-      goals.push({ h,goal,target:{ row,field } });
+      // When possible, leave room for a handoff strictly after this
+      // date and before every other date and the cutoff. A one-tick
+      // gap still admits the ordinary equality trial.
+      const next = "(+ " + at + " 1)";
+      const prefer = s.safeUntil && and([s.safeUntil,...fields.filter(k=>k!==field).map(k=>s.fields[k])]
+        .map(t=>"(< " + next + " " + t + ")"));
+      goals.push({ h,goal,prefer,target:{ row,field } });
     }
   }
   const answers = solve(script,bounds).split("\n");
@@ -66,6 +72,10 @@ function prove(plan,items,out) {
     "Incomplete request date checks");
   for (const [i,{ row,name }] of checks.entries()) {
     if (answers[row.check] === "sat" && answers[i] === "unsat") row.conditional.push(name);
+  }
+  for (const g of goals) {
+    const { row,field } = g.target;
+    if (row.conditional.includes("minimum") || row.conditional.includes(field)) delete g.prefer;
   }
   const proof = { digest:hash(script),expected:answers };
   if (out) {

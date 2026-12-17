@@ -477,6 +477,11 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
     add("On fresh starts, each closed handle was already held when its request was queued. SQLite exercised every close site.");
   }
   for (const line of emptyShort(e.emptySlots)) add(line);
+  // A witnessed call at a carried date needs both the cutoff equation
+  // and the example. Keep them together before ordinary field summaries.
+  const dates = e.requestDates?.program?.digest === e.currentInduction?.digest
+    ? shortRequestDates(e.requestDates) : [];
+  if (dates.length===2 && remaining()>=2) dates.forEach(add);
   for (const line of choiceShort(e.choices)) add(line);
   for (const line of recordShort(e.requestRecords)) add(line);
   for (const line of requestValueLines(e,{includeCondition:true})) {
@@ -494,7 +499,7 @@ function notable(e,r,add,remaining,callerLines,detail=add,stop) {
     e.rounding?.rows.find(row=>row.status==="proved");
   for (const line of shortRequestLimits(e.currentInduction,exact)) detail(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
-  for (const line of shortRequestDates(e.requestDates)) add(line);
+  for (const line of dates) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
   if (answer?.rank<=1) add(reply(answer));
   terminal(e,add,stop);

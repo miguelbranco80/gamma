@@ -8,7 +8,7 @@ import {createRunner,SqliteGammaStore} from "../../runtime/src/index.ts";
 import {brief} from "../../compiler/bin/model/brief.mjs";
 import {decisionLines} from "../../compiler/bin/model/decisions.mjs";
 import {clockContrast,checkedClockContrasts} from "../../compiler/bin/model/clock-contrast.mjs";
-import {clockContrastLines} from "../../compiler/bin/model/clock-contrast-text.mjs";
+import {clockContrastLines,clockTies} from "../../compiler/bin/model/clock-contrast-text.mjs";
 import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {compile} from "../../compiler/bin/model/load.mjs";
 import {remoteRules} from "../../compiler/bin/model/remote-rules.mjs";
@@ -238,4 +238,75 @@ test("literal labels and application names do not select a clock comparison",asy
   const x=await fixture(t,renamed);
   assert.deepEqual(x.rows.map(r=>[r.kind,r.event,r.key]),[["expiry","X","saved.tick"]]);
   assert.match(x.lines[0],/X at 17 ms queued Worker.post.*16 ms/);
+});
+
+const ballot=`module Ballot
+version 1
+event { Finish { gain: Option<Nat> } }
+states v1 { Running(Instant) terminal High terminal Low terminal Closed }
+machine Ballot() {
+  init() => enter Running(now + 11ms)
+  state Running(at) after 11ms => Ring {
+    on Ring => enter Closed
+    on Finish(report) => {
+      if now > at { enter Closed }
+      else {
+        match report.gain {
+          None => stay Running(at)
+          Some(n) => { if n < 7 { enter Low } else { enter High } }
+        }
+      }
+    }
+  }
+}`;
+
+test("one caller field can select another terminal result at exactly the same time",async t=>{
+  const x=await fixture(t,ballot);
+  const {runs,alternative}=x.rows[0];
+  assert.deepEqual(runs.map(r=>[r.input.atMs,r.state.tag]),[[10,"Low"],[11,"Low"],[12,"Closed"],[11,"Closed"]]);
+  const {field,run}=alternative;
+  assert.deepEqual(field.path,["gain","value"]);
+  assert.ok(field.before<7 && field.after>=7);
+  assert.equal(run.input.atMs,11);
+  assert.equal(run.state.tag,"High");
+  assert.match(x.lines[0],/11 ms.*Finish.*gain.value.*Low.*High.*Ring.*Closed/);
+  assert.match(clockTies(x.report,x.digest)[0],/Low.*High.*Closed/);
+  for (const [gain,at,expected] of [[0,11,"Low"],[7,11,"High"],[7,12,"Closed"],[null,11,"Closed"]]) {
+    let now=0;
+    const db=new SqliteGammaStore({dbPath:":memory:",bootId:"ballot",nowMs:()=>now});
+    try {
+      const r=createRunner(x.bindings.ballotMachine,db,{});
+      r.create("b",{});
+      now=at;
+      if (gain!==null) r.dispatch("b",{kind:"Finish",payload:{gain:{tag:"Some",value:gain}}});
+      await r.pump("b");
+      assert.equal(r.getState("b").state.tag,expected);
+    } finally { db.close(); }
+  }
+  run.input.event.payload.gain.value++;
+  assert.deepEqual(clockTies(x.report,x.digest),[]);
+  assert.deepEqual((await fixture(t,ballot.replace("now >","now >="))).rows,[]);
+});
+
+test("two simultaneous edits cannot explain which field changed the outcome",async t=>{
+  const both=ballot.replace("gain: Option<Nat>","gain: Option<Nat>, signed: Bool")
+    .replace("if n < 7 { enter Low } else { enter High }",
+      "if n < 7 && report.signed { enter Low } else if n >= 7 && !report.signed { enter High } else { stay Running(at) }");
+  const x=await fixture(t,both);
+  assert.equal(x.rows.length,1);
+  assert.equal(x.rows[0].alternative,undefined);
+});
+
+test("matching state tags do not excuse a changed input at the generated decision",async t=>{
+  const x=await fixture(t,ballot);
+  const {dispatchEvent}=SqliteGammaStore.prototype;
+  t.mock.method(SqliteGammaStore.prototype,"dispatchEvent",function(...args){
+    const gain=args[2].payload?.gain;
+    if (gain?.value>=7) gain.value++;
+    return dispatchEvent.apply(this,args);
+  });
+  const report=await x.run();
+  assert.equal(report.status,"disagreement");
+  assert.match(report.error,/Different input/);
+  assert.deepEqual(clockContrastLines(report,x.digest),[]);
 });

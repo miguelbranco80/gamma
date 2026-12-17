@@ -18,18 +18,23 @@ function equation(row) {
   return subject + " · cutoff = " + rhs + ".";
 }
 
-function trial(s) {
+function trial(s,compact=false) {
   const point = firstPoint(s);
   const result = point.status === "adapter" ? "test adapter called" : "Expired without handoff";
-  return "Claim #" + s.command.attemptId + " at " + time(point.claimedAtMs) + " · " + result +
-    " at " + s.first + " (" + time(point.atMs) + "). Cutoff " + time(s.command.safeUntilMs) + ".";
+  const start = "Claim #" + s.command.attemptId + " at " + time(point.claimedAtMs) + " · " + result +
+    " at " + s.first + " (" + time(point.atMs) + ")";
+  const end = ". Cutoff " + time(s.command.safeUntilMs) + ".";
+  const inside = s.points.find(p => p.status === "adapter" && p.atMs > point.atMs &&
+    p.atMs < s.command.safeUntilMs && Object.values(s.dates).every(t=>t===point.atMs || p.atMs<t));
+  const extra = inside ? " and " + time(inside.atMs) + " in separate runs" : "";
+  return compact && (start+extra+end).length > 126 ? start+end : start+extra+end;
 }
 
 export function shortRequestDates(report) {
   const row = rows(report)[0];
   if (!row) return [];
   const example = late(row);
-  return [equation(row),...(example ? [trial(example)] : [])].filter(s=>s.length<=126);
+  return [equation(row),...(example ? [trial(example,true)] : [])].filter(s=>s.length<=126);
 }
 
 export function printRequestDates(report,log = console.log) {

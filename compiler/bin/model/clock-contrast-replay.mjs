@@ -4,6 +4,7 @@ import {checkEarly as agree} from "./early-input-run.mjs";
 import {commitStep} from "./guided-replay.mjs";
 import {pumpIssue} from "./issue-pump.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
+import {observingInputs} from "./receipt-run.mjs";
 import {checkCommands} from "./replay-commands.mjs";
 import {scriptedRun} from "./scripted-run.mjs";
 
@@ -33,10 +34,16 @@ function snapshot(p,run,step,issued,settled) {
 }
 
 export async function replayClock(p,path,step,key,{pumpAt,quietAt}={}) {
-  return scriptedRun(p,async run=>{
+  const observed=[], machine=observingInputs(p.machine,observed);
+  return scriptedRun({...p,machine},async run=>{
     const issued=[], settled=new Set();
     async function commit(s) {
-      const input=await commitStep(run,s,agree);
+      const {claimAtMs,...expected}=s.input;
+      const count=observed.length;
+      const input=await commitStep(run,structuredClone(s),agree);
+      if (expected.event?.timerId) expected.event={...expected.event,timerId:input.event.timerId};
+      agree(observed.length===count+1 && same(observed[count],expected) && input.claimAtMs===claimAtMs,
+        "Different input or clock at the generated decision");
       const saved=snapshot(p,run,s,issued,settled);
       return {...saved,input:{...input,atMs:s.input.atMs}};
     }

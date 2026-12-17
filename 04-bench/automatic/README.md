@@ -1669,7 +1669,7 @@ The [print desk](../auto-holdout/dispatch/dispatch.gamma) sets a cutoff for book
 
 The [same comparison](../../compiler/bin/model/date-equation.mjs) can also explain an individual branch, such as `safe_until = min(sent.quote.expires, sent.quote.ready)` on `Select`. That proof uses the dates in the one outgoing request. A time one millisecond before both may respect both bounds but cannot equal their minimum. [The controls](event-options.test.mjs) change the ordering, the set of dates, the application and the durable cutoff at claim time. This equation covers queueing. The worker experiment below checks dispatch separately.
 
-A [worker](../../compiler/bin/model/request-date-replay.mjs) must also reach a single write with guards active. It can pause just after the claim becomes durable. The check uses a simulated clock and a test adapter. It asks for examples where each field comes first, including a real dispatch or an expiry at that instant. Seeing an adapter call at the earlier date is evidence about that run. Whether that date is supposed to govern dispatch and how long the shop takes remain independent questions.
+A [worker](../../compiler/bin/model/request-date-replay.mjs) must also reach a single write with guards active. It can pause just after the claim becomes durable. The check uses a simulated clock and a test adapter. It asks for examples where each field comes first, including a real dispatch or an expiry at that instant. When possible the solver leaves a full millisecond between the earliest date and the next boundary. A worker can then start the adapter strictly inside that interval in a separate run. Adjacent dates still allow an equality test. Whether the earlier date should govern dispatch and how long the shop takes remain independent questions.
 
 ### When is the timer due?
 
@@ -1864,17 +1864,21 @@ node --test 04-bench/automatic/clock-contrast.test.mjs
 | A checked example | What happened |
 | --- | --- |
 | Inclusive check-in | At 3,000 ms the customer reached `Present`. The alarm first reached `NoShow`. At 3,001 ms the same customer reached `NoShow`. |
+| Two possible inputs at the alarm | At 11 ms, a gain of 0 reached `Low` and 7 reached `High`. Firing the alarm first reached `Closed`. |
 | Re-entering a waiting state | The stored date stayed at 2,000 ms. The new timer waited until 2,001 ms. |
 | Command at the cutoff | SQLite queued the command but the worker expired it before calling the adapter. |
 | Call at the cutoff | A command queued earlier could reach the adapter at the instant the machine stopped accepting new work. |
 
 The [search](../../compiler/bin/model/clock-contrast.mjs)
 uses the saved dates, active alarm and existing caller or reply
-histories as starting points. It can also compare the same reply on
-two different lanes. Each displayed outcome requires a
+histories as starting points. At equality it can show a second
+terminal outcome when one scalar in the caller input changes.
+The prefix, clock and active timer must match. It also compares
+the same reply on two different lanes. Each displayed outcome requires a
 [new SQLite run](../../compiler/bin/model/clock-contrast-replay.mjs)
-with the matching alarm, stored values and commands. The tested
-clock and service replies are simulated. The trials cover short
+with the matching arguments to generated code, alarm, stored values
+and commands. The tested clock and service replies are simulated.
+The trials cover short
 histories without earlier writes, restarts or deferred replay.
 
 A deadline can deliberately include the last millisecond. The

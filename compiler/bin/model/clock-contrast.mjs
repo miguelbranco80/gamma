@@ -8,6 +8,7 @@ import {checkEarly as agree,decideEarly} from "./early-input-run.mjs";
 import {checkedRules} from "./event-replay.mjs";
 import {inductionPlan} from "./induction.mjs";
 import {hash,methodOf,requireThat,same} from "./load.mjs";
+import {change as difference} from "./receipt-run.mjs";
 import {checkedRemoteRules} from "./remote-rules.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {valid} from "./source-inputs.mjs";
@@ -127,6 +128,25 @@ function* candidates(plan,e,digest) {
   }
 }
 
+// A second terminal result can occur at the very same instant. Keep
+// one such example when only a single scalar in the caller input varies.
+// Require the exact same prefix and clock, including the timer generation.
+async function alternative(p,row,{path,steps},explored) {
+  if (row.kind!=="tie" || row.alternative) return;
+  const a=row.runs[1], b=steps[1][0];
+  if (a.commands.length || !finishes(b) || a.state.tag===b.frame.state.tag ||
+      a.input.event.attemptId || !same(row.prefix,path.map(s=>s.input))) return;
+  const field=difference(a.input.event.payload,b.input.event.payload,true);
+  if (!field || typeof field.before!==typeof field.after ||
+      !same(a.input,{...b.input,event:{...b.input.event,payload:a.input.event.payload}})) return;
+  requireThat(explored.stores<bounds.stores,"Store budget");
+  explored.stores++;
+  const run=await replayClock(p,path,b,row.key);
+  agree(same(a.alarm,run.alarm) && a.saved===run.saved && same(run.input,b.input),
+    "Different alarm or caller on the alternative path");
+  row.alternative={field,run};
+}
+
 export async function clockContrast(compiler,file,digest,e) {
   if (!e?.currentTimers?.timers?.some(t=>t.fields?.length)) return;
   const rows=[], gaps=new Set(), explored={examples:0,decisions:0,stores:0};
@@ -150,7 +170,11 @@ export async function clockContrast(compiler,file,digest,e) {
         const trial=proposal(model,t,key,inputs,reset);
         if (!trial) continue;
         const {kind,state,event,path,steps}=trial;
-        if (rows.some(r=>r.kind===kind && r.state===state && r.event===event && r.key===key)) continue;
+        const known=rows.find(r=>r.kind===kind && r.state===state && r.event===event && r.key===key);
+        if (known) {
+          await alternative(fresh,known,trial,explored);
+          continue;
+        }
         requireThat(explored.stores+steps.length<=bounds.stores,"Store budget");
         const runs=[];
         for (const [s,options] of steps) {
