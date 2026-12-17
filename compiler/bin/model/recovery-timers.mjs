@@ -2,7 +2,7 @@
 // serial reads, an optional final read batch and the timer in a fresh
 // store. Only the live worker can claim work or advance a timer.
 import { issueCutoffs } from "./issue-cutoff.mjs";
-import { hash, requireThat, same } from "./load.mjs";
+import { hash, methodOf, requireThat, same } from "./load.mjs";
 import { session, Unsupported } from "./recovery.mjs";
 
 function script(p,trace,bounds) {
@@ -66,14 +66,73 @@ async function prepare(run,path,action) {
   return prior.length ? {...action,prefix:{prior,reads:reads.slice(prior.length),timer}} : action;
 }
 
-async function sites(p,{args,action},operation,example) {
+function confirm(before,after,atMs,example) {
+  const {attemptId,safeUntilMs,claimGen} = before.claim;
+  requireThat(claimGen===1 && attemptId===example.attemptId && safeUntilMs===example.safeUntilMs &&
+    atMs===example.atMs && same(before.claim,after.claim) &&
+    (example.call ? same({...before.claim,atMs},example.call) : atMs===example.claimedAtMs),
+    "Timed handoff disagreed with the confirmed dispatch");
+}
+
+// Each proposal must agree on the entire history through the timer. Verify
+// all writes together in the worker's actual order, with both interruption
+// points per recipient and no intervening settlement.
+function batch(issued,offers,action,found,images,trace,gaps) {
+  const {atMs,prefix:{timer}} = action, n = issued.length;
+  if (new Set(issued.map(c=>c.kind)).size!==n || issued.some(c=>c.readonly || !(c.safeUntilMs>atMs))) {
+    gaps.add("Timed batch needs distinct write routes with future cutoffs");
+    return;
+  }
+  const sources = issued.map(c=>offers.find(o=>o.operation===c.kind));
+  if (sources.some(o=>!o)) {
+    gaps.add("Timed batch needs a confirmed dispatch for every write on the same path");
+    return;
+  }
+  const cuts = found.slice(0,-1), end = found.at(-1);
+  requireThat(cuts.length===2*n && end.cut==="pump-committed" && end.kind===timer.name,
+    "Incomplete timed write batch");
+  const work = issued.map(c=>({...c,claimGen:1,status:"Dispatched"})), writes = [];
+  let settled = true;
+  for (const [i,cmd] of issued.entries()) {
+    const {kind,attemptId,payload} = cmd;
+    const before = cuts[2*i], after = cuts[2*i+1];
+    requireThat(before.cut==="before-write" && after.cut==="after-write" &&
+      before.kind===kind && after.kind===kind && same(before.claim,{...cmd,instanceId:"sample",claimGen:1}),
+      "Timed batch did not hand off the ordered commands");
+    confirm(before,after,atMs,sources[i].sample);
+    for (const j of [2*i,2*i+1]) {
+      // Lanes share a recipient. Count an exact copy under the same
+      // method and body, while keeping both worker attempts distinct.
+      if (j%2) {
+        const method = methodOf(kind);
+        const prior = writes.find(row=>row.kind===method && same(row.payload,payload));
+        if (prior) prior.ordinary++;
+        else writes.push({kind:method,payload,ordinary:1,idempotent:1});
+      }
+      const {machineDigest,saved} = images[j];
+      requireThat(machineDigest===images[0].machineDigest && saved.nowMs===atMs &&
+        same(saved.work,work) && same(saved.writes,writes),"Timed batch changed worker or recipient rows");
+    }
+    const send = trace.find(t=>t.send===kind && t.attemptId===attemptId);
+    if (send.reply.tag==="TimedOut") {
+      gaps.add("Timed batch needs immediate simulated replies");
+      return;
+    }
+    if (!trace.some(t=>t.event===kind+"::"+send.reply.tag && t.replyTo?.attemptId===attemptId &&
+      t.replyTo.claimGen===1)) settled = false;
+  }
+  return {batch:{cuts,end:settled ? end : undefined,sources}};
+}
+
+async function sites(p,{args,action},operation,example,offers,gaps) {
   let index = 0, isolated = false, timed = false;
-  const found = [], path = [];
+  const found = [], path = [], images = [];
   const run = session(p,{hit(cut,{kind,state,claim}) {
     index++;
     if (!timed || cut==="read-in-flight") return;
     const image = run.snapshot();
     if (cut==="before-write") isolated = image.saved.work.length===1;
+    if (offers) images.push({machineDigest:image.machineDigest,saved:image.saved});
     found.push({args,path,cut,kind,state,index,claim,checkpoint:hash(JSON.stringify(image))});
   }});
   try {
@@ -85,12 +144,13 @@ async function sites(p,{args,action},operation,example) {
     const variants = await run.apply(target);
     const [before,after,end] = found;
     if (found.length!==3 || !isolated || before.cut!=="before-write" || after.cut!=="after-write" ||
-        end.cut!=="pump-committed" || end.kind!==action.prefix.timer.name || before.kind!==operation) return;
-    const {attemptId,safeUntilMs,claimGen} = before.claim;
-    requireThat(claimGen===1 && attemptId===example.attemptId && safeUntilMs===example.safeUntilMs &&
-      action.atMs===example.atMs && same(before.claim,after.claim) &&
-      (example.call ? same({...before.claim,atMs:action.atMs},example.call) : action.atMs===example.claimedAtMs),
-      "Timed handoff disagreed with the confirmed dispatch");
+        end.cut!=="pump-committed" || end.kind!==action.prefix.timer.name || before.kind!==operation) {
+      const issued = run.trace.find(t=>t.event===action.prefix.timer.name && t.atMs===action.atMs)?.issued;
+      if (offers && issued?.length>1) return batch(issued,offers,action,found,images,run.trace,gaps);
+      return;
+    }
+    const {attemptId,claimGen} = before.claim;
+    confirm(before,after,action.atMs,example);
     const send = run.trace.find(t=>t.send===operation && t.attemptId===attemptId);
     if (send.reply.tag==="TimedOut") return; // the sampled response is immediate
     requireThat(action.during || run.trace.some(t=>t.event===operation+"::"+send.reply.tag &&
@@ -117,14 +177,16 @@ export async function timedCrashes(compiler,file,p,cases,bounds,gaps,missing,aud
   const dates = await issueCutoffs(compiler,file,p.digest);
   requireThat(dates?.status!=="disagreement","Dispatch date example disagreed with execution during crash discovery");
   if (dates?.status==="analyzed") requireThat(dates.program.digest===p.digest,"Source changed during timed crash discovery");
-  for (const {operation,id,trace,sample} of handoffs(dates,replies)) {
+  const offers = [...handoffs(dates,replies)], batches = [];
+  for (const {operation,id,trace,sample} of offers) {
     if (!missing.has(operation) || p.layout.operations[operation].mode!=="write" ||
         cases.length>=bounds.crashes) continue;
     const proposal = script(p,trace,bounds);
-    if (!proposal) continue;
+    if (!proposal || batches.some(b=>same(b.trace,trace))) continue;
     audit.tried++;
-    const base = await sites(p,proposal,operation,sample);
+    const base = await sites(p,proposal,operation,sample,offers.filter(o=>same(o.trace,trace)),gaps);
     if (!base) continue;
+    if (base.batch) {batches.push({...base.batch,id,trace}); continue;}
     audit.matched++;
     missing.delete(operation);
     audit.starts.push({id,args:structuredClone(proposal.args)});
@@ -154,5 +216,31 @@ export async function timedCrashes(compiler,file,p,cases,bounds,gaps,missing,aud
       requireThat(trial?.after.checkpoint===base.after.checkpoint,"Different rows before the timed write reply");
       add(trial.end,info);
     }
+  }
+  // Preserve ordinary and singleton coverage. Never spend the last few
+  // slots on a partial set of recipient cuts for a batch.
+  for (const {id,cuts,end,sources} of batches) {
+    if (!cuts.some(c=>missing.has(c.kind))) continue;
+    if (cases.length+cuts.length>bounds.crashes) {
+      gaps.add("Additional crash points beyond the limit");
+      continue;
+    }
+    audit.matched++;
+    audit.starts.push({id,args:structuredClone(cuts[0].args)});
+    function add(site) {
+      const caseIndex = cases.push({...site,fromReply:id})-1;
+      audit.added.push({caseIndex,operation:site.kind,cut:site.cut});
+      return caseIndex;
+    }
+    const writes = sources.map(({operation,id:source},i)=>{
+      missing.delete(operation);
+      return {operation,source,beforeCase:add(cuts[2*i]),afterCase:add(cuts[2*i+1])};
+    });
+    const {atMs,prefix:{timer}} = cuts[0].path.at(-1);
+    const result = {id,atMs,timer:timer.name,writes};
+    if (end && cases.length<bounds.crashes) result.committedCase = add(end);
+    else if (end) gaps.add("Additional crash points beyond the limit");
+    else gaps.add("Not all simulated replies settled after the timed batch");
+    (audit.timedBatches ??= []).push(result);
   }
 }

@@ -102,5 +102,5 @@ export async function extraCrashes(compiler,file,p,cases,bounds,gaps) {
   }
   await timedCrashes(compiler,file,p,cases,bounds,gaps,missing,audit,replies || []);
   if (!replies && evidence && missing.size) gaps.add("No additional confirmed reply paths for "+[...missing].join(", "));
-  if (replies || audit.timed) return audit;
+  if (replies || audit.timed || audit.timedBatches) return audit;
 }

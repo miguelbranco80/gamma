@@ -2660,6 +2660,24 @@ Run `node --test 04-bench/automatic/recovery-timers.test.mjs`. The [worker](../.
 
 The first 12 process kills were unchanged. The extra five include a crash before recording the archive, one after recording it and three committed outcomes. Nine more redelivery checks bring the total to 20. Reissuing after a lost acknowledgment can give two ordinary archive records. [Controls](recovery-timers.test.mjs) check the cold databases and change an earlier claim generation, the settlement order and the timer identity. The existing 20-kill cap and depth limit still apply. Expiry and timeout remain unobserved on this path.
 
+### Did the carrier take the shipment?
+
+Run `node --test 04-bench/automatic/recovery-timer-writes.test.mjs`. A permit arrives before a one-second timer. The [test program](recovery-timer-writes.test.mjs) then asks Accounts to charge and Carrier to release. Their ordinary replies lead to Shipped. The worker claims both before committing either reply.
+
+| Where the process dies | Charge records | Carrier records | Local result after reopening |
+| --- | ---: | ---: | --- |
+| Before charging | 0 | 0 | Cancelled |
+| After charging | 1 | 0 | Cancelled |
+| Before release | 1 | 0 | Cancelled |
+| After release | 1 | 1 | Cancelled |
+| After both replies settle | 1 | 1 | Shipped |
+
+The last interruption before settlement matters. The worker handles `Accounts.charge::UncertainCrash` and leaves Sending. That cancels the local carrier attempt without hearing its answer. The separate simulated recipient still has a release. Keeping Sending on the first uncertainty lets the second uncertainty reach CheckCarrier. No business rule is supplied to `review --recover`. The reviewer decides what the recorded shipment means.
+
+The [search](../../compiler/bin/model/recovery-timers.mjs) retains the four original kills and adds five. Each route needs a confirmed dispatch on the same history through the alarm. The test checks the cold stores with the ordinary runtime. It changes the order of claims and a timeout independently. Two named lanes can call one method even with identical bodies. The worker tracks two attempts while a recipient deduplicating by method and body sees one distinct record.
+
+All interruptions around the recipients must fit under the existing cap of twenty. A final committed case needs room and actual settlements. Repeated identical routes, mixed reads and writes on this alarm, expired commands, delayed replies and other delivery orders stay outside the check.
+
 ### Can the worker accept a matching receipt after a crash?
 
 ```sh
