@@ -29,6 +29,7 @@ pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Comm
     let mut candidate = b.clone();
     let mut queries = vec![];
     let mut specialized = BTreeSet::new();
+    let mut omitted_guard = false;
     let states = &mut candidate.machine.as_mut()?.handlers;
     let copies = &mut reference.machine.as_mut()?.handlers;
     for ((s, t), copy) in a.machine.as_ref()?.handlers.iter().zip(states).zip(copies) {
@@ -44,7 +45,10 @@ pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Comm
             }
             let mut before = old.body.clone();
             let mut after = new.body.clone();
-            if let Ok((query, used)) = compare(a, b, s, x, &mut before, &mut after, reverse) {
+            if let Ok((query, used, omitted)) =
+                compare(a, b, s, x, &mut before, &mut after, reverse)
+            {
+                omitted_guard |= omitted;
                 target.body = before;
                 new.body = after;
                 specialized.extend(used);
@@ -54,6 +58,14 @@ pub(in crate::refine) fn common(left: &Program, right: &Program) -> Option<(Comm
     }
     if queries.is_empty() {
         return None;
+    }
+    // A scalar replacement can forget a record comparison enclosing
+    // the changed argument. Prefer the complete paths when available.
+    // Work from both originals, never the provisional substitutions.
+    if omitted_guard {
+        if let Some(paths) = commits(left, right) {
+            return Some(paths);
+        }
     }
     candidate
         .functions
@@ -97,10 +109,10 @@ fn private(name: &str) -> String {
     format!("gammaProofSlotCall{name}")
 }
 
-// Select candidates throughout the pure decision tree. An unchanged
+// Select candidates throughout the decision tree. An unchanged
 // outer test can still guard a changed local, branch or saved value.
 // This filter supplies no proof. Skipped bodies remain in the comparison
-// of complete generated programs, and the solver rejects effects.
+// of complete generated programs. A syntactic match alone proves nothing.
 fn changed(a: &Decision, b: &Decision) -> bool {
     use Exit::{Branch, Commit};
     use Step::Let;
@@ -109,6 +121,26 @@ fn changed(a: &Decision, b: &Decision) -> bool {
         return true;
     }
     for pair in a.steps.iter().zip(&b.steps) {
+        match pair {
+            (
+                Step::Send { key, args, .. },
+                Step::Send {
+                    key: other,
+                    args: next,
+                    ..
+                },
+            ) if key == other
+                && args.len() == next.len()
+                && args
+                    .iter()
+                    .zip(next)
+                    .all(|(x, y)| x.param.name == y.param.name && same(x.value, y.value)) =>
+            {
+                continue
+            }
+            (Step::Send { .. }, _) | (_, Step::Send { .. }) => return true,
+            _ => {}
+        }
         if let (
             Let { name, value, .. },
             Let {
@@ -173,13 +205,16 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
     let mut queries = vec![];
     let states = &mut candidate.machine.as_mut()?.handlers;
     for ((s, t), copy) in left.states.iter().zip(&right.states).zip(states) {
-        if s.source.state_tag != t.source.state_tag || s.source.binding != t.source.binding
+        if s.source.state_tag != t.source.state_tag
+            || s.source.binding != t.source.binding
             || s.source.needs_active_timer() != t.source.needs_active_timer()
         {
             return None;
         }
         for (i, (old, new)) in s.reactions.iter().zip(&t.reactions).enumerate() {
-            let ([x], [y]) = (old.patterns, new.patterns) else { continue };
+            let ([x], [y]) = (old.patterns, new.patterns) else {
+                continue;
+            };
             if x.event_key != y.event_key || x.binding != y.binding {
                 continue;
             }
@@ -194,7 +229,8 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
             let label = format!("{} on {}", s.source.state_tag, x.event_key);
             let xs = inputs(a, s.source, x, true).ok()?;
             let ys = inputs(b, t.source, y, true).ok()?;
-            queries.push(Query::pure_decisions(a, b, &xs, &ys, &old.body, &new.body, &label).ok()?);
+            queries
+                .push(Query::handler_decisions(a, b, &xs, &ys, &old.body, &new.body, &label).ok()?);
             copy.ons.get_mut(i)?.body = s.source.ons.get(i)?.body.clone();
         }
     }
@@ -205,7 +241,15 @@ pub(in crate::refine) fn commits(a: &Program, b: &Program) -> Option<(Common, Ve
     if emitted(&candidate).ok()? != source {
         return None;
     }
-    Some((Common { left: a.clone(), right: candidate, source, rules: vec![] }, queries))
+    Some((
+        Common {
+            left: a.clone(),
+            right: candidate,
+            source,
+            rules: vec![],
+        },
+        queries,
+    ))
 }
 
 // Scalar replacements use one level of projections. Whole-decision
@@ -289,7 +333,7 @@ fn compare(
     old: &mut Block,
     new: &mut Block,
     reverse: bool,
-) -> Check<(String, BTreeSet<String>)> {
+) -> Check<(String, BTreeSet<String>, bool)> {
     let mut q = Query::default();
     // A variant itself is never a scalar. Introduce a fresh input for
     // its validated payload only inside the selected match arm.
@@ -303,6 +347,7 @@ fn compare(
         q,
         variants,
         specialized: BTreeSet::new(),
+        omitted_guard: false,
         left: vec![],
         right: vec![],
     };
@@ -315,7 +360,7 @@ fn compare(
         &proof.left,
         &proof.right,
     )?;
-    Ok((query, proof.specialized))
+    Ok((query, proof.specialized, proof.omitted_guard))
 }
 
 struct Proof<'a> {
@@ -324,6 +369,7 @@ struct Proof<'a> {
     q: Query,
     variants: Vec<FieldDecl>,
     specialized: BTreeSet<String>,
+    omitted_guard: bool,
     left: Vec<Value>,
     right: Vec<Value>,
 }
@@ -502,6 +548,7 @@ impl<'a> Proof<'a> {
                     Err(_) if !swapped && same(x, y) => {
                         // An unchanged non-scalar guard gives no assumption.
                         // Check each arm on the entire incoming domain.
+                        self.omitted_guard = true;
                         self.block(env.clone(), path.clone(), yes, first)?;
                         return self.block(env, path, no, second);
                     }

@@ -680,3 +680,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 608. [Can a cancelled shipment already be on its way?](2026-12-17-carrier-released.md) check four moments during a single worker pump and find a release recorded before its local cancellation.
 609. [Where did the other two answers go?](2026-12-17-an-impossible-tint.md) retain reply equations when one alternative has a separate proof of impossibility.
 610. [Can a record rewrite change an error?](2026-12-17-same-record-same-error.md) sort record keys in refinement diagnostics and keep the original structured value.
+611. [Can either copy supply the duration?](2026-12-17-inside-the-consent-gate.md) check entire sequences of requests using the facts that hold on each branch, proving three more gallery rewrites.

@@ -71,3 +71,17 @@ python3 -B "$check" "$out/brief" "$out/pair" "$out/recover"
 ```
 
 Each complete report uses an ordered list of indices into a common dictionary of lines. Join the lines with newlines including one at the end. [The scorer](review.py) checks that text against the digest sealed for that filename before voting. New packet generation never reuses a reader’s decision.
+
+## Does copying the other clip change the request?
+
+The saved draft and the speaker's copy can disagree. Once the program has checked `e.clip == draft`, either copy gives the same start and duration. Similarly `e.who == speaker` lets the program use either name in the credit. A third rewrite compares the fields of the clip separately.
+
+```sh
+node --test 04-bench/automatic/refine-requests.test.mjs
+```
+
+The [comparison](../../compiler/src/refine/scalar/induction/expressions/replacement/commits.rs) checks both decision trees over the same inputs, including saved values a fresh service might never reach. It compares their committed state, timer and **every request in order** for each combination of branches that can occur together. It can prove the two expressions equal inside the gate while allowing them to differ outside it. The unchanged generated program, protocol and enforcement remain part of the comparison.
+
+The [controls](../automatic/refine-requests.test.mjs) compare each source edit both ways. All six agreeing edits now have proofs. None of the other fourteen does. Rerunning the `pair` command above gave six `preserved`, twelve `changed` and two `review`. The remaining two are keeping an older draft and interpreting uncertainty as refusal. A separate parcel program tests two requests, order, extra copies, timeouts, cutoffs and a failed calculation. The proof covers decisions from a fresh instance. Nothing here guarantees a successful external call or an upgrade of a live request.
+
+One subtlety is where evaluation ends. The tests compare the original gate and three rewrites on 648 combinations each, including states that the program never builds. When the saved and approved start are both 1 and the end is 0, all versions compute −1. The shared runtime then rejects that duration as an invalid `Nat`. An arithmetic overflow or an eager refinement failure inside a replaced argument blocks this proof even if later validation would have rejected the command anyway.
