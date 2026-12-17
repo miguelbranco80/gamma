@@ -561,3 +561,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 489. [Can a rolled-back reservation reach the provider?](2026-12-17-pump-before-commit.md) reproduce six calls with one committed hold, stop early pumping and deliver nested notifications only after commit.
 490. [What if the program retries after expiry?](2026-12-17-deadline-at-the-door.md) separate a bound on attempts eligible for dispatch from a bound on the entire queue.
 491. [Did we assume late queues away?](2026-12-17-mark-the-handoffs.md) keep every late attempt in the theorem and count only those that can pass the dispatch deadline.
+492. [Which original handle closed on the reply?](2026-12-17-answer-and-close.md) tracing equal objects through retries distinguishes an answer from a matching close.

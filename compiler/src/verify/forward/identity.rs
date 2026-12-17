@@ -3,6 +3,8 @@
 //! sends *into this state* and decisions that stay here matter. A stay may
 //! preserve other attempts, even another attempt of the very same method.
 mod affix;
+mod batch;
+pub(crate) use batch::batch_moves;
 mod continuity;
 mod earlier;
 pub(super) mod inferred;

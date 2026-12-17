@@ -4,7 +4,7 @@ mod coverage;
 mod declared;
 mod forward;
 pub(crate) use forward::exchange_terms;
-pub(crate) use forward::check_release_keys;
+pub(crate) use forward::{batch_moves, check_release_keys};
 mod outcomes;
 mod policy;
 mod projection;

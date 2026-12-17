@@ -67,6 +67,45 @@ See `evidence.writeBatches.control.origins`. Numbers index the `bodies` table fr
 
 An input label says which value was copied. Two different resources created with the same argument can still have the same label. The graph covers successful decisions and can include hypothetical paths. It cannot say a run will finish or what happened to a request at the remote service.
 
+## Did the reply close the handle that supplied the request?
+
+Give both loans the same code. Suppose only B gets two `Filed` replies.
+The first closes A and the second closes B. We can now say which object
+was used even though inspecting the two requests would tell us nothing.
+
+Look under `evidence.writeBatches.control.handles`. Name an allocation by
+its initial position in `slots`. The first has index zero. An entry in
+`required` means that every completed run contains an ordinary reply to
+a request made from a field of that handle. An entry in `matched` means
+the handle itself closed on such a reply in every completed run.
+
+| Program | Always answered | Always closed on its own answer |
+| --- | --- | --- |
+| Two loans | B | B |
+| Exchange their places on retry | Neither | Neither |
+| Three crates | A | A |
+| Send A again as A closes, with no retry in the second state | A | Neither |
+
+Read `endings` for the full sequences of pairs. In the last case the
+pairs can be B closing A, then A closing B. If there is no ending, both
+lists are empty. A result about completed runs does not imply completion.
+
+[The analysis](../../compiler/bin/model/batch-handles.mjs) follows up to
+four launch constructors through direct moves, saved positions, field
+reads and unconditional closes. It checks every decision in the sample
+against a private build, including copies made by validators. The normal
+build still erases unkeyed closes. A branch, rebuilt handle or large graph
+can leave the check open. The field, value and attempt may change between
+sends. A field may have been read before the handle closed. This cannot
+establish what the recipient did or which relationship the application
+needs.
+
+Run `node 04-bench/parallel-replies/handle-matrix.mjs` from the repository
+root. The [matrix](handle-matrix.mjs) checks 128 variants against rules
+written separately. Four always answer a particular handle but can close
+it on another handle's reply. The [SQLite test](origins.test.mjs) also
+runs 210 paths with explicit identity labels, plus a path with 257 retries.
+
 ## What can we assume about progress?
 
 A request is retired when it is answered or when re-entry cancels it. TLA+ can mark any pending attempt, then follow its position. The mark never passes to a replacement. If the oldest request is still pending, assume that eventually it gets an answer or some answer causes re-entry. With this assumption, **every marked attempt is eventually retired**. Each time the head answers, the mark disappears or moves one position closer to the front. New requests join at the back.

@@ -1,4 +1,4 @@
-// Independent examples. Only gamma build, ordinary SQLite and scripted
+// Independent oracle. Only gamma build, ordinary SQLite and scripted
 // replies. A TimedOut or UncertainCrash here is a tag, not a real failure.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,6 +7,11 @@ import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { SqliteGammaStore } from "@gamma/runtime";
+import { batchControl } from "../../compiler/bin/model/batch-control.mjs";
+import { batchHandles } from "../../compiler/bin/model/batch-handles.mjs";
+import { inductionPlan } from "../../compiler/bin/model/induction.mjs";
+import { compile } from "../../compiler/bin/model/load.mjs";
+import { writeBatches } from "../../compiler/bin/model/write-batches.mjs";
 import { subjects } from "../auto-holdout/subjects.mjs";
 
 const gamma = resolve(import.meta.dirname,"../../compiler/bin/gamma");
@@ -41,12 +46,13 @@ async function build(t,source) {
 
 // Independent rules. A and B are first and second loan, or amber and
 // blue. C is coral. The reply names a position, never a unique value.
-function explore(source) {
+function explore(source,ordered=false) {
   const dock = source===crates, start = dock ? "ABC" : "AB";
   const ok = dock ? "Loaded" : "Filed";
   const nodes = new Map(), paths = [];
   function visit(saved,queue,answered,path) {
-    const key = [saved,queue,answered].join("/");
+    const history = ordered ? path.filter(a=>a.success).map(a=>a.body+a.target).join("") : "";
+    const key = [saved,queue,answered,history].join("/");
     if (!nodes.has(key)) nodes.set(key,{saved,queue,answered,path});
   }
   visit(start,start,"",[]);
@@ -58,7 +64,7 @@ function explore(source) {
       const sent = success ? after : target;
       const pending = success ? sent : queue.slice(0,slot)+queue.slice(slot+1)+sent;
       const seen = success ? [...new Set(answered+body)].sort().join("") : answered;
-      const next = [...path,{slot,reply,success,target,after,sent,pending}];
+      const next = [...path,{slot,reply,success,body,target,after,sent,pending}];
       paths.push(next);
       visit(after,pending,seen,next);
     }
@@ -139,4 +145,168 @@ test("even equal arguments expose a different retry origin or settlement slot",a
   assert.throws(()=>replay(tagged,start,equal,true,path),/wrong queued argument/);
   const baseline = await build(t,returns);
   assert.throws(()=>replay(baseline,start,equal,false,path,true),/wrong attempt settled or cancelled/);
+});
+
+async function analyze(t,source,status="proved") {
+  const dir = mkdtempSync(join(import.meta.dirname,".handles-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const file = join(dir,"app.gamma");
+  writeFileSync(file,source);
+  const batch = await writeBatches(gamma,file,inductionPlan(gamma,file).digest);
+  const control = await batchControl(gamma,file,batch);
+  assert.equal(control.status,"proved",control.reason);
+  const g = control.handles;
+  assert.equal(g.status,status,g.reason);
+  if (status!=="proved") assert.equal(g.nodes,undefined);
+  return {g,file,batch,control};
+}
+
+const shared = app=>app.replace("code: second","code: first");
+
+test("compare every request and actual close to the ordered SQLite histories",async t=>{
+  for (const [rules,text,size,edges,must] of [
+    [returns,returns,7,24,[1]],[returns,shared(returns),7,24,[1]],
+    [swap,swap,12,36,[]],[swap,shared(swap),12,36,[]],[crates,crates,22,90,[0]],
+  ]) {
+    const {start,paths} = explore(rules,true);
+    const m = await build(t,marked(text));
+    const {g,control} = await analyze(t,text);
+    assert.deepEqual([g.nodes.length,g.edges,g.required,g.matched],[size,edges,must,must]);
+    if (rules!==text) assert.equal(control.origins.bodies.length,1);
+    const seen = new Set(), labels = ids=>ids.map(i=>start[i]).join("");
+    for (const path of paths) {
+      replay(m,start,rules===crates ? {} : equal,true,path);
+      let at=0;
+      const history = [];
+      for (const {slot,reply,success,body,target,pending,after} of path) {
+        const n = g.nodes[at];
+        seen.add([at,slot,reply].join("/"));
+        const step = n.steps.find(s=>s.slot===slot && s.reply===reply);
+        assert.ok(step);
+        if (success) history.push({answer:start.indexOf(body),closed:start.indexOf(target)});
+        at = step.to;
+        const next = g.nodes[at];
+        assert.equal(labels(next.pending),pending);
+        assert.equal(labels(Object.values(next.saved)),after);
+        assert.deepEqual(next.history,history);
+      }
+    }
+    assert.equal(seen.size,edges);
+    assert.equal(paths.length,edges);
+  }
+});
+
+test("a required answer can belong to a different loan than the actual terminal close",async t=>{
+  const wrong = shared(returns).replace("close s.a\n      send Desk.return_item(s.b.code, timeout: 3s)",
+    "send Desk.return_item(s.a.code, timeout: 3s)\n      close s.a")
+    .replace("send Desk.return_item(s.current.code, timeout: 3s)","");
+  const {g} = await analyze(t,wrong);
+  assert.deepEqual(g.required,[0]);
+  assert.deepEqual(g.matched,[]);
+  const history = [{answer:1,closed:0},{answer:0,closed:1}];
+  assert.deepEqual(g.endings[1],{tag:"Clear",history});
+  const path = [
+    {slot:1,reply:"Filed",success:true,target:"A",after:"B",sent:"A",pending:"A"},
+    {slot:0,reply:"Filed",success:true,target:"B",after:"",sent:"",pending:""}
+  ];
+  replay(await build(t,marked(wrong)),"AB",equal,true,path);
+  const stopped = await analyze(t,returns.replace("send Desk.return_item(s.b.code, timeout: 3s)",""));
+  assert.deepEqual([stopped.g.endings,stopped.g.required,stopped.g.matched],[[],[],[]]);
+});
+
+test("swaps, repeated reads, pure moves and unsupported rebuilds",async t=>{
+  const app = shared(returns);
+  const reverse = await analyze(t,app.replace("a: x, b: y","a: y, b: x"));
+  assert.deepEqual(reverse.g.slots,["saved.b","saved.a"]);
+  assert.deepEqual(reverse.g.required,[0]);
+  const retry = await analyze(t,app.replace("s.a.code","s.b.code"));
+  const step = retry.g.nodes[0].steps.find(s=>s.reply==="TimedOut" && s.slot===0);
+  assert.deepEqual(retry.g.nodes[step.to].pending,[1,1]);
+  const via = await analyze(t,app.replace("external Desk","fn relay(h: Loan) -> Loan { h }\nexternal Desk")
+    .replace("b: y","b: relay(y)").replace("current: s.b","current: relay(s.b)"));
+  assert.deepEqual(via.g.required,[1]);
+  const computed = await analyze(t,returns.replace("code: first",'code: first + "!"'));
+  assert.equal(computed.control.origins.status,"unsupported");
+  assert.deepEqual(computed.g.required,[1]);
+  for (const text of [
+    app.replace("close s.current","let v = s.current.code let h = s.current with { code: v } close h"),
+    app.replace("stay First(s)",'if first == "rare" { stay First { a: s.b, b: s.a } } else { stay First(s) }'),
+    app.replace("s.a.code","first")
+  ]) await analyze(t,text,"unsupported");
+});
+
+test("changed projections disagree even with identical request and saved values",async t=>{
+  const {file,control,batch} = await analyze(t,shared(returns));
+  const runtime = new URL("../../compiler/bin/model/ownership-probe.mjs",import.meta.url).href;
+  const build = await compile(gamma,file,runtime,{observeReleases:true});
+  for (const change of [
+    rows=>rows[0].sends[0].source="new.2",
+    rows=>{
+      // A coordinated relabeling preserves the apparent relation between
+      // the request and the saved slot. Only the constructor can reject it.
+      rows[0].saved = {"saved.a":"new.2","saved.b":"new.1"};
+      for (const s of rows[0].sends) s.source=s.source==="new.1" ? "new.2" : "new.1";
+    },
+    rows=>rows.find(r=>r.from==="First" && r.event.endsWith("::TimedOut")).saved=
+      {"saved.a":"saved.b","saved.b":"saved.a"},
+    rows=>rows.find(r=>r.to==="Clear").closes[0].ordinal++,
+    rows=>rows.find(r=>r.to==="Clear").closes.pop(),
+    (_,m)=>m.resource="Other",
+    (_,m)=>m.sites[0].line++,
+    (_,m)=>m.sites.reverse()
+  ]) {
+    const copy = structuredClone(build.observed.$batchMoves);
+    change(copy.rows,copy);
+    const result = await batchHandles(gamma,file,control,batch,{...build,observed:{...build.observed,$batchMoves:copy}});
+    assert.equal(result.status,"disagreement",result.reason);
+    assert.equal(result.nodes,undefined);
+  }
+});
+
+test("constructor positions survive same-line declarations and unrelated external definitions",async t=>{
+  const app = shared(returns).replace("external Desk",`external Elsewhere {
+    send other(c: String, timeout: Duration) -> Done closes Loan | TimedOut | UncertainCrash
+  } external Desk`).replace(/\s*\n\s*/g," ");
+  const {g} = await analyze(t,app);
+  assert.deepEqual(g.sites,[{index:0,line:1},{index:1,line:1}]);
+  assert.deepEqual(g.matched,[1]);
+});
+
+test("close observations must come from the same state and reply",async t=>{
+  const {file,control,batch} = await analyze(t,shared(returns));
+  const runtime = new URL("../../compiler/bin/model/ownership-probe.mjs",import.meta.url).href;
+  const build = await compile(gamma,file,runtime,{observeReleases:true});
+  const {returnsMachine:m,$releases} = build.observed;
+  for (const wrong of [{event:{kind:"Desk.return_item::TimedOut"}},{state:"Wrong"}]) {
+    const changed = {...m,step(...args) {
+      const d = m.step(...args);
+      for (const actual of $releases) Object.assign(actual,wrong);
+      return d;
+    }};
+    const observed = {...build.observed,returnsMachine:changed};
+    const g = await batchHandles(gamma,file,control,batch,{...build,observed});
+    assert.equal(g.status,"disagreement",g.reason);
+    assert.match(g.reason,/Different handle closed/);
+    assert.equal(g.endings,undefined);
+  }
+});
+
+test("a long sequence of swaps and later retries still closes the two original objects",async t=>{
+  const {g} = await analyze(t,shared(swap));
+  let saved = "AB", pending = "AB", at = 0;
+  const path = [];
+  function append(slot,reply) {
+    const success = reply==="Filed", target = saved[0];
+    saved = success ? saved.slice(1) : [...saved].reverse().join("");
+    const sent = success ? saved : target;
+    pending = success ? sent : pending.slice(0,slot)+pending.slice(slot+1)+sent;
+    path.push({slot,reply,success,target,after:saved,sent,pending});
+    at = g.nodes[at].steps.find(s=>s.slot===slot && s.reply===reply).to;
+  }
+  for (let i=0;i<129;i++) append(i%2,i%3 ? "TimedOut" : "UncertainCrash");
+  append(1,"Filed");
+  for (let i=0;i<128;i++) append(0,"TimedOut");
+  append(0,"Filed");
+  replay(await build(t,marked(shared(swap))),"AB",equal,true,path);
+  assert.deepEqual(g.nodes[at].history.map(h=>h.closed),[1,0]);
 });

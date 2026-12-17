@@ -2,7 +2,7 @@
 //! The pass never assumes anything about an upgraded snapshot.
 mod answers;
 mod identity;
-pub(crate) use identity::check_release_keys;
+pub(crate) use identity::{batch_moves, check_release_keys};
 mod lineage;
 pub(crate) use lineage::exchange_terms;
 mod origin;

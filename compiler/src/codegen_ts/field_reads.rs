@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) const PRELUDE: &str = r#"
 type $Read = { holder: object, field: string, line: number };
 type $Source = $Read & { argument: string };
+export const $recordSites = new WeakMap<object, { resource: string, index: number, line: number }>();
 export const $fieldSources = new WeakMap<object, { line: number, fields: $Source[] }>();
 function $read<T extends object, K extends keyof T>(holder: T, field: K, line: number) {
   return { source: { holder, field: String(field), line }, value: holder[field] };

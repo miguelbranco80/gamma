@@ -125,6 +125,9 @@ fn emit(module: &Module, source_filename: &str, runtime_import: &str, observe_re
     if observe_releases {
         let _ = writeln!(out, "export const $releases: {{ state: string, event: unknown, line: number, ordinal: number, handle: unknown }}[] = [];");
         out.push_str(field_reads::PRELUDE);
+        if let Some(rows) = module.machine.as_ref().and_then(|m| crate::verify::batch_moves(prog, m)) {
+            let _ = writeln!(out, "export const $batchMoves = {rows};");
+        }
     }
 
     // Call targets live in their own private namespace. A helper named
@@ -1059,6 +1062,12 @@ fn emit_stmts(
                     None => expr,
                 };
                 emit_let(out, &mut indent, &mut scope.names, name, &checked);
+                if scope.reads.is_some() {
+                    if let Expr::RecordLit { type_name, line, .. } = value {
+                        let binding = local_ident(name);
+                        let _ = writeln!(out, "{pad}$recordSites.set({binding}, {{ resource: {type_name:?}, index: {idx}, line: {line} }});");
+                    }
+                }
             }
             Step::Emit { key, args, .. } => {
                 let fields: Vec<_> = args.iter().map(|a| {

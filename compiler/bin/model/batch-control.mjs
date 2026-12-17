@@ -1,6 +1,7 @@
 // Control only. Plan::walk in refine/scalar/induction.rs visits both exits
 // of every branch and all case arms. Never prune a route by its predicate,
 // by its projected values, or by the path taken on the sampled start.
+import { batchHandles } from "./batch-handles.mjs";
 import { batchOrigins } from "./batch-origins.mjs";
 import { CoverageError } from "./decision-coverage.mjs";
 import { inductionPlan } from "./induction.mjs";
@@ -175,6 +176,8 @@ export async function batchControl(compiler,file,batch) {
       limits:"All slot and tag choices are hypothetical. No claim about feasibility, payloads, close ownership, delivery, timing, progress or storage."};
     control.origins = batchOrigins(p,plan,control,batch);
     if (control.origins.status==="disagreement") return control.origins;
+    control.handles = await batchHandles(compiler,file,control,batch);
+    if (control.handles.status==="disagreement") return control.handles;
     return control;
   } catch (e) {
     return {status:e instanceof Unsupported ? "unsupported" : e instanceof CoverageError ? "disagreement" : status,reason:e.message.slice(0,200)};

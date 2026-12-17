@@ -88,7 +88,7 @@ fn fresh(origin: &Origin) -> bool {
     matches!(origin, Origin::Path(p) if p.len() == 2 && p[0] == "new")
 }
 
-fn read(command: &Issued) -> Option<&(String, String, Origin)> {
+pub(super) fn read(command: &Issued) -> Option<&(String, String, Origin)> {
     let [single] = command.reads.as_slice() else {
         return None;
     };
