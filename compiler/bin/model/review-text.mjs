@@ -1,3 +1,4 @@
+import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
@@ -812,6 +813,7 @@ export function printReview(r, out) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
     printRecurrence(e.recurrence);
     printTimeoutLoops(e.timeoutLoops);
+    for (const line of repeatLines(e.repeatEntry,false)) console.log("  "+line);
   }
   printSamples(r, e, false);
   console.log("  Business requirements and actual recipients need separate checks.");

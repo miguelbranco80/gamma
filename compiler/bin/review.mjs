@@ -1,5 +1,6 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
+import { repeatEntry } from "./model/repeat-entry.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -180,6 +181,11 @@ async function inspect(name, file, observeWrite) {
       if (choices) report.evidence.choices = choices;
       const empty = emptySlots(facts,report.evidence.replyWindows,choices);
       if (empty) report.evidence.emptySlots = empty;
+    }
+    if (report.files.length===1 && report.evidence.currentExecutions?.status==="sampled" &&
+        facts.ranking?.steps?.some(s=>s.from===s.to && s.possibleSends?.includes(s.event.split("::")[0]))) {
+      const visits = await repeatEntry(compiler,file,facts.digest,out && dir);
+      if (visits) report.evidence.repeatEntry = visits;
     }
     const retries = await timeoutLoops(compiler,file,facts.digest);
     if (retries) report.evidence.timeoutLoops = retries;
@@ -396,6 +402,10 @@ async function review(files, recover, peer) {
   }
   if ([e.currentTimers,e.previousTimers].some(x => x?.status === "disagreement")) {
     report.error = "The active timer or its saved instant disagrees with the decision analysis.";
+    return "failed";
+  }
+  if (e.repeatEntry?.status === "disagreement") {
+    report.error = e.repeatEntry.error;
     return "failed";
   }
   if (e.timeoutLoops?.status === "disagreement") {

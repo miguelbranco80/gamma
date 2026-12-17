@@ -125,3 +125,16 @@ R01 changes only seed at exactly 120 with a matching lot. R10 accepts
 a different lot's result for ordinary grain at every reading. Some readings
 lead to drying, others to booking. The [source check](../automatic/README.md#which-lab-replies-can-lead-to-a-booking)
 receives no SQL expectations.
+
+## Two lab requests
+
+The [initial wait and retry check](../automatic/README.md#what-can-happen-on-the-second-wait)
+finds two departures in the sixteen edits. R03 also retries a missing
+result. R04 accepts withdrawal during the second test and keeps the request
+outstanding. On actual SQLite runs its status stayed Pending before handoff
+and Dispatched after handoff. The reference cancels it either way.
+
+The original and the Boolean rewrite R16 agree. To repeat the comparison,
+run `node --test 04-bench/automatic/repeat-entry.test.mjs` from the root.
+The [owner scenarios](cases.sql) differ on 79 and 85 for R03 and on 93
+and 97 for R04.

@@ -128,6 +128,19 @@ See `evidence.receiptPaths`. The [search](../../compiler/bin/model/receipt-paths
 
 Run `node --test 04-bench/automatic/receipt-fields.test.mjs 04-bench/auto-holdout/radio/reply-guards.test.mjs`. The [radio comparison](../auto-holdout/radio/README.md#same-station-after-a-timeout) varies one scalar at a time starting with the record the caller sent. A guard that rejects the reply prevents using that path. A wrong retrieval key can still receive a matching synthetic answer. Inspect `matching` even when there is no reported difference.
 
+### What can happen on the second wait?
+
+[North Yard](../grain/README.md#two-lab-requests) waits in the same state for both lab tests. A timeout can queue one more test on the first visit. A timeout on the second goes to Hold. A missing result goes to Hold either time. Withdrawal can cancel either request.
+
+```sh
+compiler/bin/gamma review 04-bench/grain/main.gamma --out visits --brief
+z3 visits/current/repeat-entry.smt2
+```
+
+[This check](../../compiler/bin/model/repeat-entry.mjs) connects every arrival to every possible next decision using the saved values. A solver answer of `unsat` rules out a pair. Keep the rest and follow the possible paths, including callers that leave the request outstanding. Reaching a third request, an ambiguous retry or another way back into the state prevents this conclusion. Compare solver output with `evidence.repeatEntry.proof.expected`.
+
+The program must start by queuing a single remote request and waiting without timers or deferred inputs. For each reported event, [SQLite tests](repeat-entry.test.mjs) exercise it both on the initial visit and after each possible first retry trigger. A caller can arrive before or after handoff. A requeue names the operation. Its arguments may change. Cancellation of a dispatched request cannot undo a service effect.
+
 ### What does the retry counter count?
 
 In [payout](../exp2-payout/payout.gamma), replace `p.attempts + 1` with `1` and remove the contract. Gamma can still prove that the lookup handler only enters `RetryWait` when `attempts < 5`. The counter stays at one. Six identical adapter calls occur in 75 simulated seconds. In the original, at most five requests queue per fresh instance. All five time out in this example and five negative lookups lead to `NeedsReconciliation`.
