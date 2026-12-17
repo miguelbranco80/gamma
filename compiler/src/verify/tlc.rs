@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 mod ordered;
@@ -19,7 +20,18 @@ impl Workspace {
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("gamma-verify-{}-{nonce}", std::process::id()));
+        Self::with_nonce(nonce)
+    }
+
+    fn with_nonce(nonce: u128) -> io::Result<Self> {
+        // Two checks in one process can read the very same timestamp.
+        // Never join another check's directory on a collision.
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "gamma-verify-{}-{nonce}-{sequence}",
+            std::process::id()
+        ));
         fs::create_dir(&dir)?;
         Ok(Self { dir })
     }
@@ -314,6 +326,20 @@ impl Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn simultaneous_checks_with_the_same_timestamp_own_separate_models() {
+        let first = Workspace::with_nonce(1).unwrap();
+        let second = Workspace::with_nonce(1).unwrap();
+        let a = first.dir.join("Model.tla");
+        let b = second.dir.join("Model.tla");
+        fs::write(&a, "first").unwrap();
+        fs::write(&b, "second").unwrap();
+        assert_eq!(fs::read_to_string(&a).unwrap(), "first");
+        drop(first);
+        assert!(!a.exists());
+        assert_eq!(fs::read_to_string(b).unwrap(), "second");
+    }
+
     #[test]
     fn explain_listener_failure_without_claiming_a_counterexample() {
         let result = Outcome::read(false, "Error: TLC threw an unexpected exception.\n: java.rmi.server.ExportException: Listen failed on port: 0\n\tjava.net.SocketException: Operation not permitted".into());
