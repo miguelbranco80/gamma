@@ -2186,7 +2186,8 @@ Run `node --test 04-bench/automatic/timer-exits.test.mjs`. Delaying the pump mov
 ```sh
 compiler/bin/gamma review 04-bench/exp2-payout/intro/review.gamma
 compiler/bin/gamma review 04-bench/exp6-first-use/library/main.gamma
-node --test 04-bench/automatic/caller-strategy.test.mjs
+compiler/bin/gamma review 04-bench/depot/packet/baseline.gamma
+node --test 04-bench/automatic/caller-strategy*.test.mjs
 node 04-bench/automatic/caller-strategy-audit.mjs
 ```
 
@@ -2201,7 +2202,26 @@ The [proof](../../compiler/bin/model/caller-strategy-proof.mjs) tries constants 
 
 A caller must know those values. The proof assumes no intervening decisions, enough clock range and storage, an intact fresh instance, no extra host checks and no event ID. It cannot promise delivery, a caller showing up or a successful outcome.
 
-Of 53 programs, 21 could need a caller. The [audit](caller-strategy-audit.mjs) rechecked 112 solver answers covering all 31 possible idle states of 19 programs. From every covered state, 12 programs allow a route to some terminal state, six start work on at least one route and Lending only demonstrates movement. The depot's recount and the museum's notifications remain open in this run.
+A caller can get out of a recount without choosing where it ends up.
+In [the depot](../depot/packet/baseline.gamma), the checker finds a
+synthetic badge distinct from the stored badges. It repeats the first
+count with that badge and the current revision. If the first count and
+the expected amount differ by more than three, that input leads to
+`Manual`. Otherwise it queues `Register.file`. Both alternatives have
+a fresh committed example. This checks the protocol. It gives no basis
+to submit an invented tally or claim a second person actually counted.
+
+A [separate check](../../compiler/bin/model/caller-strategy-inventory.mjs)
+shows that no series of caller actions on a book can take it out of
+`Available`, `Held` and `Issued` or start work. It also separates a
+limited class of unguarded post-commit notifications from the caller
+transaction. A museum reminder callback can still fail after commit.
+
+At `1d52dac` plus this change the [audit](caller-strategy-audit.mjs)
+checked 54 programs. In 22 a caller may be needed. The checker found
+a sufficient call in all 36 possible idle states of 21, with 37 SQLite
+histories and 135 solver answers. The [recall machine](../exp9-field-recalls/README.md)
+defers inputs and remained open in that run.
 
 ### Can the caller get out of this wait?
 

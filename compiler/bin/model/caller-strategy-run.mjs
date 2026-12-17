@@ -1,6 +1,7 @@
 // Search can only supply examples. Every affirmative row needs a
 // separate generated build and an ordinary guarded SQLite transaction.
 import {ContractError,sameValue} from "../../../runtime/src/index.ts";
+import {branchTarget} from "./caller-strategy-branches.mjs";
 import {callerInput,earliest} from "./caller-strategy-inputs.mjs";
 import {candidates} from "./compare-probe.mjs";
 import {actions,starts} from "./decision-model.mjs";
@@ -54,16 +55,19 @@ async function replay(p,fresh,prefix,chain) {
   }});
   const first=commits[offset], previous=commits[offset-1];
   const commands=requests.filter(c=>first.decisions[0].queued.includes(c.attemptId));
+  const notifications=commits.flatMap(({input,emits},step)=>
+    emits.map(cmd=>({step,event:input.event?.kind??"init",atMs:input.atMs,...cmd})));
   check(index===path.length && commands.every(c=>c.status==="Pending"),"Caller requests were not pending");
   return {before:{state:previous.state,context:prefix.at(-1).frame.context},
     inputs:commits.slice(0,offset+1).map(c=>c.input),after:first.state,
-    timers:first.timers.map(t=>({...t})),commands,calls,
+    timers:first.timers.map(t=>({...t})),commands,calls,...notifications.length && {notifications},
     continuation:commits.slice(offset+1).map(({input,state,timers})=>({input,state,timers})),
     pending:requests.filter(c=>c.status==="Pending")};
 }
 
-export async function callerExamples(p,fresh,plan,chains,gaps) {
+async function search(p,fresh,plan,chains,gaps,branch) {
   const examples=new Map(), explored={assignments:0,decisions:0,stores:0};
+  let probes=0;
   const enough=()=>examples.size===chains.size || explored.stores>=bounds.stores;
   function decision(path,input,execute=f=>f()) {
     const prior=path.at(-1)?.frame;
@@ -90,6 +94,7 @@ export async function callerExamples(p,fresh,plan,chains,gaps) {
   async function visit(path) {
     const frame=path.at(-1)?.frame, tag=frame?.state.tag;
     if (!chains.has(tag) || examples.has(tag) || !idle(frame) || enough()) return;
+    if (branch && (++probes>bounds.stores || !branch.eligible(frame))) return;
     explored.stores++;
     try {
       const sample=await replay(p,fresh,path,chains.get(tag));
@@ -102,7 +107,7 @@ export async function callerExamples(p,fresh,plan,chains,gaps) {
   // The last step is a placeholder. Rebuild the entire prefix using
   // validated actions and insert our own caller only at an actual wait.
   const targets=[...chains.values()].map(({rules:[rule]})=>({
-    h:plan.handlers.find(h=>h.from===rule.state && h.event===rule.event),goal:"true",target:rule.state
+    h:plan.handlers.find(h=>h.from===rule.state && h.event===rule.event),goal:branch?.goal??"true",target:rule.state
   }));
   for (const {target,steps} of proposals(plan,targets,{explored},gaps,bounds)) {
     if (examples.has(target)) continue;
@@ -138,6 +143,24 @@ export async function callerExamples(p,fresh,plan,chains,gaps) {
       queue.push(next);
       await visit(next);
     }
+  }
+  return {explored,examples};
+}
+
+export async function callerExamples(p,fresh,plan,chains,gaps) {
+  const simple=new Map([...chains].filter(([,c])=>c.rules[0].effect.kind!=="choice"));
+  const {explored,examples}=await search(p,fresh,plan,simple,gaps);
+  for (const [tag,{rules:[rule]}] of chains) if (!simple.has(tag)) {
+    const samples=[];
+    for (const option of rule.effect.options) {
+      const branch=branchTarget(plan,rule,option);
+      const found=await search(p,fresh,branch.plan,new Map([[tag,branch.chain]]),gaps,branch);
+      for (const [key,n] of Object.entries(found.explored)) explored[key]=(explored[key]??0)+n;
+      if (!found.examples.has(tag)) break;
+      samples.push({index:option.index,...found.examples.get(tag)});
+    }
+    if (samples.length===rule.effect.options.length)
+      examples.set(tag,{...samples[0],additional:samples.slice(1)});
   }
   return {explored,examples};
 }

@@ -11,7 +11,7 @@ import {liveWork} from "../../compiler/bin/model/live-work.mjs";
 import {hash} from "../../compiler/bin/model/load.mjs";
 import {gamma} from "./choice-cases.mjs";
 
-const count={files:0,caller:0,proved:0,clocks:0,steps:{},ends:{},programs:{},queries:0,remaining:[]};
+const count={files:0,caller:0,proved:0,clocks:0,steps:{},ends:{},programs:{},histories:0,queries:0,remaining:[]};
 const add=(set,key)=>set[key]=(set[key]??0)+1;
 for (const file of globSync(["04-bench/**/*.gamma","compiler/starter/**/*.gamma"]).sort()) {
   if (!/^(machine|task) /m.test(readFileSync(file,"utf8"))) continue;
@@ -36,14 +36,15 @@ for (const file of globSync(["04-bench/**/*.gamma","compiler/starter/**/*.gamma"
     assert.deepEqual(execFileSync("z3",[path],{encoding:"utf8",timeout:15000}).trim().split(/\s+/),proof.expected);
     count.proved++;
     count.queries+=proof.expected.length;
-    for (const {rule,sequence} of rows) {
+    for (const {rule,sequence,example} of rows) {
+      count.histories+=1+(example.additional?.length??0);
       add(count.steps,rule.effect.kind);
       add(count.ends,sequence.kind);
     }
     if (rows.some(({rule:{clock:c}})=>c.min>Number.MIN_SAFE_INTEGER || c.max<Number.MAX_SAFE_INTEGER || c.waitFor))
       count.clocks++;
     const result=rows.some(x=>x.sequence.kind==="move")?"move":
-      rows.some(x=>x.sequence.kind==="work")?"work":"terminal";
+      rows.some(x=>x.sequence.kind==="choice")?"choice":rows.some(x=>x.sequence.kind==="work")?"work":"terminal";
     add(count.programs,result);
     console.log(file,result,rows.length);
   } finally {rmSync(dir,{recursive:true,force:true});}

@@ -734,3 +734,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 662. [Which inputs stay queued after one reply?](2026-12-17-one-position-in-a-queue.md) track a position through any finite mix of callers, even when later moves are ignored and notices deferred.
 663. [Where did my second call go?](2026-12-17-a-call-while-it-waits.md) reconcile the generated switch with the caller inventory and a real SQLite delivery for each waiting state.
 664. [What if the radio needs two readings?](2026-12-17-two-receivers.md) follow missing examples through the fields that change. Reach all five exits in each of 96 variations.
+665. [Can I leave the recount without choosing its outcome?](2026-12-17-two-ways-out.md) check both possible exits under one call, distinguish a notification from its delivery and identify a closed lending cycle.

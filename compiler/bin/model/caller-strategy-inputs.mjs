@@ -29,7 +29,25 @@ function leaf(layout,roots,key) {
   return t;
 }
 
-export function callerValues(p,plan,h) {
+// One more distinct constant than the number of saved strings gives a
+// total choice, even when every optional field is present. Never use
+// this choice for a refined type. A String establishes no authority.
+function freshChoice(h,field,t) {
+  if (t!=="String") return [];
+  const avoid=[];
+  for (const [key,type] of Object.entries({...h.shape,...h.slots})) {
+    if (type!=="String" || !/^saved(\.|$)/.test(key)) continue;
+    if (!key.includes("#")) avoid.push({key});
+    else if (key.includes(".#Some")) {
+      const flag=key.split(".#Some")[0]+".#isSome";
+      if (h.vars[flag]) avoid.push({key,flag});
+    }
+  }
+  if (!avoid.length || avoid.length>8) return [];
+  return [{field,avoid,choose:Array.from({length:avoid.length+1},(_,i)=>"sample-"+(i+1))}];
+}
+
+export function callerValues(p,plan,h,adaptive=false) {
   const {layout,machine}=p, input=layout.events[h.event];
   const roots={input,saved:layout.states[machine.version][h.from],start:["record",layout.context],now:"Instant"};
   layoutCheck(layout,h,roots,true);
@@ -54,16 +72,32 @@ export function callerValues(p,plan,h) {
       try { check(t,value,field); return true; }
       catch (e) { if (fault(e)) return false; throw e; }
     }).slice(0,12).map(value=>({field,value}));
-    const alternatives=[...literals.slice(0,1),...copies,...literals.slice(1)];
+    const last=k=>k.split(".").at(-1);
+    if (adaptive) copies.sort((a,b)=>Number(last(b.from)===last(field))-Number(last(a.from)===last(field)));
+    const alternatives=adaptive?[...freshChoice(h,field,t),...copies,...literals.slice(0,2)]:
+      [...literals.slice(0,1),...copies,...literals.slice(1)];
     choices=alternatives.flatMap(a=>choices.map(xs=>[...xs,a])).slice(0,96);
   }
   return choices;
 }
 
 export function callerPins(h,values,strings) {
-  return values.map(({field,value,from})=>{
-    if (typeof value==="string" && !strings.includes(value)) strings.push(value);
-    const term=from?h.vars[from]:typeof value==="string"?strings.indexOf(value):num(value);
+  function atom(s) {
+    if (!strings.includes(s)) strings.push(s);
+    return strings.indexOf(s);
+  }
+  return values.map(({field,value,from,avoid,choose})=>{
+    let term;
+    if (avoid) {
+      const names=choose.map(atom);
+      term=names.slice(0,-1).reduceRight((rest,id)=>{
+        const free=avoid.map(({key,flag})=>{
+          const different="(distinct "+id+" "+h.vars[key]+")";
+          return flag?"(=> "+h.vars[flag]+" "+different+")":different;
+        });
+        return "(ite (and "+free.join(" ")+") "+id+" "+rest+")";
+      },names.at(-1));
+    } else term=from?h.vars[from]:typeof value==="string"?atom(value):num(value);
     return "(= "+h.vars[field]+" "+term+")";
   });
 }
@@ -75,8 +109,11 @@ export function earliest(clock,{state,context}) {
 export function callerInput({event:kind,values,clock},{state,context},atMs) {
   requireThat(Number.isSafeInteger(atMs) && atMs>=earliest(clock,{state,context}) &&
     atMs<=clock.max,"Outside caller clock interval");
-  const fields=Object.fromEntries(values.map(({field,value,from})=>
-    [field,from?observed({start:context,saved:state.value},from):value]));
+  const read=key=>observed({start:context,saved:state.value},key);
+  const fields=Object.fromEntries(values.map(({field,value,from,avoid,choose})=>{
+    if (avoid) value=choose.find(x=>avoid.every(a=>read(a.key)!==x));
+    return [field,from?read(from):value];
+  }));
   const payload=substitute(undefined,fields,["input"]);
   return {atMs,event:{kind,...payload!==undefined && {payload}}};
 }

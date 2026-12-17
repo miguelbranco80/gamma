@@ -1,11 +1,11 @@
 // One sufficient caller action, quantified over *all* valid saved data
 // and startup arguments in its tag. A refusal, arithmetic trap, missing
 // branch or different outcome defeats the same candidate.
-import {callerTable} from "./caller-actions.mjs";
+import {branchPolicy,unsafeSites} from "./caller-strategy-branches.mjs";
 import {callerInput,callerPins,callerValues,destination} from "./caller-strategy-inputs.mjs";
+import {strategyInventory} from "./caller-strategy-inventory.mjs";
 import {checkEarly as check} from "./early-input-run.mjs";
 import {linkedRequest} from "./event-admission.mjs";
-import {eventBoundary} from "./event-boundary.mjs";
 import {layoutCheck} from "./event-options.mjs";
 import {requestPins} from "./event-requests.mjs";
 import {guardCoverage} from "./guard-evidence.mjs";
@@ -20,7 +20,7 @@ const num=n=>n<0?"(- "+-n+")":String(n);
 const not=t=>"(not "+t+")";
 const run=script=>solve(script,{bytes:8<<20},3000).split("\n");
 
-function discharge(p,plan,h,index,requests) {
+function discharge(p,plan,h,index,requests,branch=false) {
   const r=h.routes[index], state=h.from, {event}=h, m=p.machine;
   requireThat(r && m.inputs.events.has(event) && !m.inputs.timers.has(event) &&
     m.source.states[state].on[event]===h.line && h.ambient?.bind===null && h.ambient.cancel===null &&
@@ -53,13 +53,9 @@ function discharge(p,plan,h,index,requests) {
   });
   // Only the prefix that reaches an expression may guard its safety
   // check. Never assume the successful exit or any guard has passed.
-  const sites=h.sites.map(s=>{
-    requireThat(s.when,"Missing evaluation path");
-    return and([s.when,s.safe && !s.text?not(s.safe):"true"]);
-  });
-  const violation=or([...sites,...invalid,...h.routes.map(a=>a===r?not(a.when):a.when)]);
+  const violation=or([...unsafeSites(h),...invalid,...h.routes.map(a=>a===r?not(a.when):a.when)]);
   const header=plan.smt+parts.map(x=>x.header).join("");
-  const values=callerValues(p,plan,h);
+  const values=callerValues(p,plan,h,branch);
   const all={min,max:max-(timer?.delayMs??0)}, clocks=[all];
   if (h.ambient.clock!==null) {
     // Any saved Instant admits a nondecreasing clock at least that
@@ -72,7 +68,9 @@ function discharge(p,plan,h,index,requests) {
       if (lower<=all.max) clocks.push({...all,min:lower});
   }
   function goal(choice,clock) {
-    const base=and([h.domain,h.valid,...callerPins(h,choice,strings),
+    // In a partition only the per-exit consequences use r.when.
+    // branchPolicy checks totality and all earlier sites independently.
+    const base=and([h.domain,h.valid,...branch?[r.when]:[],...callerPins(h,choice,strings),
       "(<= "+(clock.waitFor?h.vars[clock.waitFor]:num(clock.min))+" "+h.vars.now+" "+num(clock.max)+")"]);
     return {base,failure:and([base,violation])};
   }
@@ -110,13 +108,17 @@ function discharge(p,plan,h,index,requests) {
       query(base)+query(failure)+query(sample);
     return {script,expected:["sat","unsat","sat"]};
   }
-  return {discover,certificate};
+  function permits(choice) {
+    const {base,failure}=goal(choice,all);
+    return same(run(header+query(base)+query(failure)),["sat","unsat"]);
+  }
+  return {discover,certificate,permits,effect};
 }
 
 export function strategyProof(p,plan,requests) {
-  const table=callerTable(plan,p);
-  eventBoundary(p);
+  const table=strategyInventory(plan,p);
   const until=performance.now()+5000;
+  const branches=h=>branchPolicy(p,plan,h,i=>discharge(p,plan,h,i,requests,true));
   function propose(state,gaps) {
     const orders=[];
     for (const h of plan.handlers) if (h.from===state && table.callers.includes(h.event))
@@ -131,11 +133,18 @@ export function strategyProof(p,plan,requests) {
         if (rule) return rule;
       } catch (e) { gaps.add(e.message.slice(0,140)); }
     }
+    for (const h of new Set(orders.map(o=>o.h))) if (h.routes.length>1 && performance.now()<until) {
+      try {
+        const rule=branches(h).discover(until);
+        if (rule) return rule;
+      } catch (e) { gaps.add(e.message.slice(0,140)); }
+    }
   }
   function certificate(rule,example) {
     const h=plan.handlers.find(a=>a.from===rule.state && a.event===rule.event);
     requireThat(h,"Missing caller handler");
+    if (rule.effect.kind==="choice") return branches(h).certificate(rule,example);
     return discharge(p,plan,h,rule.index,requests).certificate(rule,example);
   }
-  return {propose,certificate};
+  return {propose,certificate,notifications:table.notifications};
 }
