@@ -8,7 +8,7 @@ const key = x => typeof x === "string" && x.length > 0;
 const scalar = x => typeof x === "string" || Number.isSafeInteger(x);
 const positive = x => Number.isSafeInteger(x) && x > 0;
 
-function snapshot(path, sql) {
+export function snapshot(path, sql) {
   let db;
   try {
     db = new DatabaseSync(path, { readOnly: true });
@@ -21,7 +21,7 @@ function snapshot(path, sql) {
 
 // Match the dispatch identity and payload even if no reply returned.
 // Multiple attempts are comparable only if they sent the same request.
-function sent(h, method) {
+export function sent(h, method) {
   if (!Array.isArray(h?.outbox) || !Array.isArray(h.calls) ||
       !Array.from(h.outbox).every(r => key(r?.kind)) ||
       !Array.from(h.calls).every(c => key(c?.claim?.kind))) return;

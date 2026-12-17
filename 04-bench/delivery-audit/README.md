@@ -48,6 +48,35 @@ Two callers send identical payments. The second commits first. The first loses i
 
 The [phone adapter](../litter/adapters.mjs) needs a separate operation stamp. The test uses a dedicated SQLite connection per operation and a trigger that saves the stamp with the message. Missing stamps, a pre-existing key, a reused receipt or no visible commit leave the comparison open. The check also rejects a projection where a previously visible row changes or disappears. It still assumes a complete append-only record at a quiet checkpoint. A row written and removed between observations can be invisible. A later delivery can change the count.
 
+## Which request fields reached the recipient?
+
+When we can give **one instance and one write method** a fresh recipient for each run, [this experiment](learn-copies.mjs) needs no operation stamp or field map. Supply a reference release you trust, the method, the two fresh SQLite paths, the recipient table and a test that runs to a quiet checkpoint. Build both releases with `--runtime-import` set to the file URL of [record-runtime.mjs](record-runtime.mjs). The [driver](observe-hosts.mjs) shows the setup. For example, inside this directory a camera test can use
+
+```js
+import { delivery, learnCopies } from "./learn-copies.mjs";
+const record = ({ worker, recipient, run }) =>
+  delivery({ worker, recipient, table: "log", method: "Camera.take" }, run);
+
+const rule = learnCopies([await record(first), await record(second)]);
+if (rule.status === "identified") console.log(rule.compare(await record(changed)));
+else console.log(rule.reason);
+```
+
+Each text or safe integer in the request must match exactly one distinct column across the reference runs with one dispatch and one row. A single photo with `frames = saved = 1` leaves two possible columns. Another photo can separate them. The rule then stays fixed. Relearning it after a swap can silently accept the swap. `fixed` lists fields that never varied. Constant output can look like a copy. In the [camera control](learn-copies.test.mjs), a host that hardcodes `autumn-17` passed all ten original exposures. Changing only the episode to `winter-18` revealed the error.
+
+After building the compiler, run the [controls](learn-copies.test.mjs) or the full comparison from the repository root.
+
+```sh
+node --test 04-bench/delivery-audit/learn-copies.test.mjs
+node 04-bench/delivery-audit/observe-hosts.mjs
+```
+
+The camera host substituted the station for the episode on all ten recorded exposures, including a child exit before reply. One row recorded a full card. The phone adapter changed the team count on all 246 comparable runs of its faulty revision. Another revision sent twice and left two messages after a lost reply.
+
+`sends` counts entries to generated write dispatch matched against the outbox. `rows` counts visible recipient records. No dispatch, no visible row, multiple calls or rows, and uncertain evidence stay separate from field agreement. Repeated sends require identical payloads. A correct copy can carry a wrong decision. This checks the observed data only. It requires an independent, complete, append-only table with no other writer. An unrelated writer can fake agreement.
+
+Use disposable test data. To survive a child exit the recorder briefly stores request payloads in a private `.calls` file next to the worker database. The harness removes it on return or error. Killing the harness itself can leave the file behind.
+
 ## One history, two ledgers
 
 [This test](delays.test.mjs) changes nothing in PayoutFlow, its compiled code or the database. Two replies and their lookups time out. The worker reopens SQLite twice and ends in `NeedsReconciliation`. The local audit passes. We feed the two actual adapter calls to a simulated recipient in different orders. All times below are relative to the first payment request, which the recipient applies immediately.
