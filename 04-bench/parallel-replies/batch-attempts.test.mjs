@@ -246,17 +246,19 @@ test("the managed client settles the oldest at 3 s, even with 64 faster sibling 
   }
 });
 
-test("review retains E0804, with failure only on a confirmed stop", t=>{
+test("review analyzes ordered writes and fails on a confirmed stop", t=>{
   for (const [source,status] of [[returns,"checked"],[returns.replace(retry,""),"idle"]]) {
     const dir=temp(t), file=join(dir,"app.gamma"), out=join(dir,"report");
     writeFileSync(file,source);
     const run=spawnSync(gamma,["review",file,"--out",out],{encoding:"utf8",timeout:90000});
     assert.ifError(run.error);
-    assert.equal(run.status,status==="idle"?1:2,run.stdout+run.stderr);
+    assert.equal(run.status,status==="idle"?1:0,run.stdout+run.stderr);
     const r=JSON.parse(read(join(out,"report.json")));
-    assert.equal(r.evidence.current.status,"unverified");
-    assert.equal(r.status,status==="idle"?"failed":"unverified");
-    assert.match(run.stdout,/E0804/);
+    assert.equal(r.evidence.current.status,status==="idle"?"counterexample":"analyzed");
+    assert.equal(r.status,status==="idle"?"failed":"analyzed");
+    assert.doesNotMatch(run.stdout,/E0804/);
+    if (status==="idle") assert.equal(r.evidence.deadlock.status,"replayed");
+    else assert.equal(r.evidence.currentExecutions.ordered.status,"matched");
     const a=r.evidence.writeBatches.attempts;
     assert.equal(a.status,status,a.reason);
     const copy=join(out,"current","batch-attempts");

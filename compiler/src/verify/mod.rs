@@ -255,7 +255,7 @@ impl Report<'_> {
             .file_name()
             .and_then(|s| s.to_str())
             .unwrap_or(self.file);
-        let model = match codegen_tla::projected(&module, file_name, opts.automatic) {
+        let model = match codegen_tla::projected(&module, file_name, opts.automatic, omitted.0 == 0) {
             Ok(t) => t,
             Err(errors) => {
                 self.diagnostics.extend(errors);
@@ -367,7 +367,14 @@ impl Report<'_> {
                 }
             }
             if opts.automatic {
-                self.automatic = Some(checked.automatic(&program, &model, omitted, self.lineage.as_ref().unwrap()));
+                let automatic = checked.automatic(&program, &model, omitted, self.lineage.as_ref().unwrap());
+                if let Some(done) = automatic.batch_terminates() {
+                    if let Err(message) = workspace.batch_terminal(&jar, name, &model, opts.out.as_deref(), &outcome, &checked, done) {
+                        self.issue("E0819", machine.decl.line, message);
+                        return Ok(());
+                    }
+                }
+                self.automatic = Some(automatic);
             }
             if let Some(source) = original.as_ref().filter(|_| self.diagnostics.is_empty()) {
                 match policy::preserve(source, file_name, &model, &checked, &jar, opts.out.as_deref()) {

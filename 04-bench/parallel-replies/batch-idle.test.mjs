@@ -37,13 +37,20 @@ function confirm(t,source) {
   assert.equal(run.status,1,run.stdout+run.stderr);
   const {status,evidence:e}=JSON.parse(readFileSync(join(out,"report.json")));
   assert.equal(status,"failed");
-  assert.equal(e.current.status,"unverified");
+  assert.equal(e.current.status,"counterexample");
+  assert.ok(e.current.diagnostics.some(d=>d.code==="E0807"));
+  // A different reachable order is evidence of a real stop, but it
+  // must never count as a replay of this particular TLC path.
+  if (source===reverse) {
+    assert.equal(e.deadlock.status,"unreplayed");
+    assert.match(e.deadlock.reason,/different ordered path/);
+  } else assert.equal(e.deadlock.status,"replayed");
   const x=e.writeBatches.attempts.execution;
   assert.equal(x.status,"replayed",x.reason);
   assert.equal(x.digest,e.writeBatches.digest);
   assert.deepEqual(x.final,{state:"First",terminal:false,wake:"Blocked",pending:0,timers:0,deferred:[],
     callers:{handled:[],deferred:[],ignored:[]}});
-  assert.match(run.stdout,/E0804/);
+  assert.match(run.stdout,/E0807/);
   assert.match(run.stdout,/No active timer or caller input/);
   assert.doesNotMatch(run.stdout,/Both runs reached/);
   return {x,text:run.stdout,dir,file};

@@ -28,6 +28,7 @@ pub(super) struct Point {
     pub event: String,
     pub line: Option<usize>,
     pub reply_inputs: Assignment,
+    pub batch_position: Option<usize>,
 }
 
 #[derive(Debug)]
@@ -157,6 +158,7 @@ impl<'a> Graph<'a> {
             tag: self.states[root].tag.clone(),
             label: self.initial[&root].clone(),
             event: "Init".into(),
+            batch_position: None,
             line: None,
             reply_inputs: Assignment::new(),
         }];
@@ -176,6 +178,8 @@ impl<'a> Graph<'a> {
             label: e.label.into(),
             event: e.event.into(),
             line: e.line,
+            batch_position: self.states[s].batch_action.as_ref()
+                .and_then(|_| e.label.rsplit_once("__Slot")?.1.parse().ok()),
             reply_inputs: self
                 .joint_inputs
                 .get(e.label)
@@ -364,6 +368,7 @@ impl<'a> Graph<'a> {
                 tag: self.states[start].tag.clone(),
                 label: "Stutter".into(),
                 event: "Stutter".into(),
+                batch_position: None,
                 line: None,
                 reply_inputs: Assignment::new(),
             });

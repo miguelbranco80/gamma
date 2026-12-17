@@ -44,6 +44,7 @@ struct Deferred {
 
 pub(in crate::verify) struct Automatic {
     omitted: (usize, usize),
+    batch: bool,
     open: bool,
     terminals: Tags,
     unreached: Tags,
@@ -176,9 +177,8 @@ impl Checked<'_> {
                     }
                 }
                 // A reply consumes one request. Entry also cancels all
-                // of its siblings. When several reads share the route
-                // they can only be replenished by entry, so a suffix
-                // preserving an attempt eventually has no route replies.
+                // of its siblings. Ordered stays can append a fresh
+                // attempt behind the surviving head on younger replies.
                 let count = |s: &State| s.pending.iter().filter(|n| **n == op).count();
                 let peak = states.iter().map(|s| count(s)).max().unwrap_or(0);
                 let cancels = |s: &State, e: &graph::Step| {
@@ -202,7 +202,8 @@ impl Checked<'_> {
                         }),
                         retained: g.forever(
                             |i| pending(states[i]),
-                            |e| !e.entered && e.reply() != Some(&op),
+                            |e| !e.entered && (e.reply() != Some(&op) ||
+                                (m.batch_capacity.is_some() && !e.label.ends_with("__Slot1"))),
                         ),
                     },
                 );
@@ -239,6 +240,7 @@ impl Checked<'_> {
         let requests = requests::analyze(&g, self, p, m);
         Automatic {
             omitted,
+            batch: m.batch_capacity.is_some(),
             history: history::analyze(&g, self, m, &terminals),
             live: tags(&holds),
             occupied: g.forever(holds, |_| true),

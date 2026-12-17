@@ -466,6 +466,14 @@ const checks = {
       if (!evidence.ok) annotate("04-bench/request-proofs/claims.mjs", 1, "Review request theorems or missing evidence");
     }
     controlMutations();
+    const ordered = "verify::coverage::tests::ordered_mutants::equal_routes_still_need_every_position_and_ordered_fairness";
+    const checks = spawnSync("cargo", ["test", "--locked", "--manifest-path", "compiler/Cargo.toml", ordered,
+      "--", "--ignored", "--exact", "--nocapture"], { encoding:"utf8" });
+    const log = checks.stdout + checks.stderr;
+    writeFileSync(path.join(out, "ordered-mutations.log"), log);
+    const orderedOk = checks.status===0 && log.includes("test result: ok. 1 passed;");
+    if (!orderedOk) console.error(log);
+    results.push({name:"Ordered write position and fairness mutations",ok:orderedOk});
     for (const program of programs) verify(program);
     for (const [name, policy] of Object.entries(policies)) {
       verifyPolicy(programs.find(p => p.name === name), policy);
@@ -539,6 +547,8 @@ const checks = {
     gate("View preservation under a state split", process.execPath, "--test",
       "04-bench/automatic/view-split/replay.test.mjs", "04-bench/automatic/view-split/machines.test.mjs");
     gate("Pending fields and cancelled history", process.execPath, "04-bench/automatic/order-request-matrix.mjs");
+    gate("Ordered automatic writes and service assumptions", process.execPath, "--test",
+      "04-bench/parallel-replies/ordered-automatic.test.mjs", "04-bench/parallel-replies/ordered-fairness.test.mjs");
     gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/parallel-replies/batch-control.test.mjs", "04-bench/parallel-replies/origins.test.mjs", "04-bench/parallel-replies/batch-origins.test.mjs", "04-bench/parallel-replies/batch-attempts.test.mjs", "04-bench/parallel-replies/batch-idle.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
     gate("Request fields and their own answers", process.execPath, "--test",
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");

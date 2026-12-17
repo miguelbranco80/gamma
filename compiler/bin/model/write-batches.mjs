@@ -159,7 +159,7 @@ export async function writeBatches(compiler,file,digest) {
     scope:"One displayed launch. All finite sequences of unit reply decisions on any live slot, including hypothetical timeouts and crash tags. " +
       "Assume fresh IDs, successful steps and pure generated code. Zero-based answered indexes refer to distinct launch bodies. " +
       "A matching ordinary reply counts at settlement, even on a later attempt or an ignored reply.",
-    limits:"No guarantee about other starts, timing, fairness, storage, actual crashes, recipient effects or which body a close should cover. This separate check leaves E0804 and the review verdict unchanged."};
+    limits:"No guarantee about other starts, timing, fairness, storage, actual crashes, recipient effects or which body a close should cover."};
   try {
     const p = await program(compiler,file);
     requireThat(digest && p.info.digest===digest,"Missing or changed program digest");

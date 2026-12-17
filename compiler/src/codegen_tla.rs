@@ -1,4 +1,5 @@
 mod attempts;
+mod batch;
 pub(crate) mod booleans;
 mod clock;
 mod counts;
@@ -48,6 +49,7 @@ pub struct Location {
 }
 
 pub struct TlaOutput {
+    pub batch_capacity: Option<usize>,
     pub tla: String,
     pub cfg: String,
     pub witnesses: BTreeMap<String, String>,
@@ -131,10 +133,10 @@ struct LeafTransition {
 /// - Multi-send / multi-linear mode (`outbox \subseteq OutboxOps`, per-slot `lin_<field> \in BOOLEAN`)
 ///   when a machine issues multiple concurrent `send`s in one transition or tracks `Option<Linear>` fields.
 pub fn emit_tla(module: &Module, source_filename: &str) -> Result<TlaOutput, Vec<Diagnostic>> {
-    projected(module, source_filename, false)
+    projected(module, source_filename, false, false)
 }
 
-pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool) -> Result<TlaOutput, Vec<Diagnostic>> {
+pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool, allow_batch: bool) -> Result<TlaOutput, Vec<Diagnostic>> {
     // Preserve the original static checks even when a caller uses this API directly.
     if !module.model_errors.is_empty() {
         return Err(module.model_errors.clone());
@@ -271,7 +273,6 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
         }
         groups.push((sb, handlers));
     }
-    outbox.check(&mut errors);
     // All alternatives contribute to the slot capacity. Analyze clocks
     // first so the route table carries the final projection of each guard.
     let clock = clock::Clock::analyze(cur_sv, &init_leaves, &mut groups);
@@ -281,7 +282,11 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
             routes.extend(leaves.iter().map(|leaf| Route::new(Some(&sb.state_tag), patterns, leaf)));
         }
     }
-    memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
+    let batch_capacity = if automatic && allow_batch { batch::capacity(prog, &routes) } else { None };
+    if batch_capacity.is_none() {
+        outbox.check(&mut errors);
+        memory.copies = outbox::Copies::collect(prog, &routes, &mut errors);
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -323,6 +328,7 @@ pub(crate) fn projected(module: &Module, source_filename: &str, automatic: bool)
         "replay_pending".into(),
         "seen".into(),
     ]);
+    if batch_capacity.is_some() { var_names.push("batchAction".into()); }
     if clock.field.is_some() { var_names.push("past_safe_until".into()); }
     if timers.tracked() { var_names.push("timerTurn".into()); }
     if clock.turns { var_names.push("cutoffTurn".into()); }
@@ -441,7 +447,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
     for name in resources.names() {
         let _ = writeln!(tla, "  /\\ {name} \\in BOOLEAN");
     }
-    if multi_outbox {
+    if let Some(n) = batch_capacity {
+        let _ = writeln!(tla, "  /\\ outbox \\in Seq(OutboxOps) /\\ Len(outbox) <= {n}");
+        let _ = writeln!(tla, "  /\\ batchAction \\in STRING");
+    } else if multi_outbox {
         let _ = writeln!(tla, "  /\\ outbox \\subseteq OutboxOps");
     } else {
         let _ = writeln!(tla, "  /\\ outbox \\in OutboxOps");
@@ -488,7 +497,10 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         }
         let _ = writeln!(tla, "  /\\ state = \"{}\"", init_leaf.next_state);
         resources.init(&mut tla, init_leaf);
-        if multi_outbox {
+        if batch_capacity.is_some() {
+            let _ = writeln!(tla, "  /\\ outbox = <<{}>>", quote_set(&init_leaf.sent_ops));
+            let _ = writeln!(tla, "  /\\ batchAction = \"Init\"");
+        } else if multi_outbox {
             let _ = writeln!(tla, "  /\\ outbox = {{{}}}", memory.copies.tokens(&init_leaf.sent_ops));
         } else {
             let _ = writeln!(
@@ -534,6 +546,12 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(tla);
     }
 
+    // Record the chosen action as a state variable. TLA+ weak fairness
+    // observes state pairs, so labels alone would let a younger reply
+    // count as retiring the head when their other effects coincide.
+    let positions = |base: &str| (1..=batch_capacity.unwrap_or(1)).map(|i| {
+        batch_capacity.map_or_else(|| (base.to_owned(), None), |_| (format!("{base}__Slot{i}"), Some(i)))
+    }).collect::<Vec<_>>();
     let mut actions = Vec::new();
     let mut fair_actions: Vec<String> = Vec::new();
     let fair_calls: BTreeSet<_> = prog.contract.iter().flat_map(|c| &c.items).filter_map(|item| match item {
@@ -594,19 +612,21 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                 // An unrelated machine cannot receive that reply.
                 if !remote_ops.contains(op) { continue; }
                 let act = format!("IgnoreReply_{}_{}", s_tag, sanitize(ev));
-                actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: ev.clone(), line: *line }));
                 let stay = LeafTransition {
                     line: *line, next_state: s_tag.clone(), entered: false,
                     facts: PathFacts::default(), sent_ops: vec![],
                     enum_updates: BTreeMap::new(), opt_lin_updates: BTreeMap::new(),
                 };
-                emit_action(
-                    &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
-                    &attempts, Some(op), &clock, multi_outbox, &resources,
-                    &stay, &slot_fields,
-                );
-                if !has_timer {
-                    deliveries.entry(op.into()).or_default().push(act.clone());
+                for (act, position) in positions(&act) {
+                    actions.push((act.clone(), Location { choice: None, reply_inputs: Default::default(), event: ev.clone(), line: *line }));
+                    emit_action(
+                        &mut tla, &act, s_tag, ev, Delivery::Ignored, &memory, &timers,
+                        &attempts, Some(op), &clock, multi_outbox, &resources,
+                        &stay, &slot_fields, position,
+                    );
+                    if !has_timer && position.is_none_or(|i| i == 1) {
+                        deliveries.entry(op.into()).or_default().push(act);
+                    }
                 }
                 continue;
             }
@@ -668,13 +688,17 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                     };
                     let remember = is_global || observed.contains(ev_key);
                     if direct {
-                        actions.push((act.clone(), location.clone()));
-                        emit_action(
-                            &mut tla, &act, s_tag, ev_key, Delivery::Input { remember },
-                            &memory, &timers, &attempts, reply_op.as_deref(), &clock,
-                            multi_outbox, &resources, leaf, &slot_fields,
-                        );
-                        steps.push(act);
+                        for (act, position) in positions(&act) {
+                            actions.push((act.clone(), location.clone()));
+                            emit_action(
+                                &mut tla, &act, s_tag, ev_key, Delivery::Input { remember },
+                                &memory, &timers, &attempts, reply_op.as_deref(), &clock,
+                                multi_outbox, &resources, leaf, &slot_fields, position,
+                            );
+                            if position.is_none_or(|i| i == 1 || leaf.entered) {
+                                steps.push(act);
+                            }
+                        }
                     }
 
                     if replay {
@@ -694,7 +718,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
                             multi_outbox,
                             &resources,
                             leaf,
-                            &slot_fields,
+                            &slot_fields, None,
                         );
                         replays.push(ract.clone());
                     }
@@ -782,6 +806,9 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         }
     }
 
+    if batch_capacity.is_some() {
+        let _ = writeln!(tla, "BatchTerminal == <>(state \\in TerminalStates)");
+    }
     let _ = writeln!(tla, "====");
 
     let mut cfg = String::new();
@@ -799,7 +826,7 @@ RemoveAt(q, i) == SubSeq(q, 1, i - 1) \o SubSeq(q, i + 1, Len(q))
         let _ = writeln!(cfg, "\\* {key} requires a separate reachability run. Use gamma verify.");
     }
     let timer_turns = timers.tracked();
-    Ok(TlaOutput { tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns, deferred_timers,
+    Ok(TlaOutput { batch_capacity, tla, cfg, witnesses, locations, fair_actions, routes, clock, timer_turns, deferred_timers,
         views, flags: memory.replies.fields, reply_inputs: memory.replies.inputs,
         counts: memory.counts, numbers: memory.numbers,
         booleans: memory.booleans, resources, slots:slot_fields, renewals: attempts.turns })
@@ -838,6 +865,7 @@ fn emit_action(
     resources: &resources::Resources,
     leaf: &LeafTransition,
     slot_fields: &[String],
+    position: Option<usize>,
 ) {
     let _ = writeln!(out, "{} ==", act_name);
     for (field, bit) in &leaf.facts.reply_inputs {
@@ -850,7 +878,10 @@ fn emit_action(
         let _ = writeln!(out, "  /\\ ~replay_pending");
     }
     if let Some(op) = reply_op {
-        if multi_outbox {
+        if let Some(i) = position {
+            let _ = writeln!(out, "  /\\ Len(outbox) >= {i}");
+            let _ = writeln!(out, "  /\\ outbox[{i}] = \"{op}\"");
+        } else if multi_outbox {
             let _ = writeln!(out, "  /\\ \"{}\" \\in outbox", op);
         } else {
             let _ = writeln!(out, "  /\\ outbox = \"{}\"", op);
@@ -866,7 +897,15 @@ fn emit_action(
     let _ = writeln!(out, "  /\\ state' = \"{}\"", leaf.next_state);
     resources.step(out,from_state,leaf);
 
-    if multi_outbox {
+    if let Some(i) = position {
+        let _ = writeln!(out, "  /\\ batchAction' = \"{act_name}\"");
+        let issued = quote_set(&leaf.sent_ops);
+        if leaf.entered {
+            let _ = writeln!(out, "  /\\ outbox' = <<{issued}>>");
+        } else {
+            let _ = writeln!(out, "  /\\ outbox' = RemoveAt(outbox, {i}) \\o <<{issued}>>");
+        }
+    } else if multi_outbox {
         let sent_set = format!("{{{}}}", memory.copies.tokens(&leaf.sent_ops));
         if leaf.entered {
             let _ = writeln!(out, "  /\\ outbox' = {}", sent_set);

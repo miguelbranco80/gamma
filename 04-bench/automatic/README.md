@@ -240,7 +240,7 @@ Run `node 04-bench/automatic/order-request-matrix.mjs` to [check 24 programs](or
 
 ### Which requests received an answer?
 
-From the repository root with Node 24, the [verification tools](../../scripts/README.md#tools), `npm ci` and `npm run build:compiler`, run these commands. The review exits 2 because the control model still reports `E0804`.
+From the repository root with Node 24, the [verification tools](../../scripts/README.md#tools), `npm ci` and `npm run build:compiler`, run these commands. This example also has an [ordered TLA+ model](../parallel-replies/README.md#will-the-queue-finish). It can keep retrying even with service of every attempt.
 
 ```sh
 node --test 04-bench/automatic/write-batches.test.mjs

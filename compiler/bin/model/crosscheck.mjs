@@ -5,6 +5,7 @@ import { ArithmeticError, ProtocolError, RefinementError } from "../../../runtim
 import { requireThat, same, wireKey } from "./load.mjs";
 import { checkFailures,limits as failureLimits } from "./failure-guards.mjs";
 import { callerCombinations } from "./caller-values.mjs";
+import { compareOrdered } from "./ordered-writes.mjs";
 import { graph, readArchive } from "./control-archive.mjs";
 import { replyDecisions } from "./reply-decisions.mjs";
 import { publicCoverage, publicStep } from "./public-answers.mjs";
@@ -68,6 +69,7 @@ function follow(g, from, taken, edgeIds) {
       if (edge.label === "ClockAdvancePastSafe") { now.add(edge.dst); continue; }
       if (edge.label === "TerminalStutter") continue;
       if (edge.event !== taken.event || before.replay !== taken.replay) continue;
+      if (edge.slot!==undefined && (edge.slot!==taken.selected || edge.entered!==taken.entered)) continue;
       if (edge.label.startsWith("Defer_") !== taken.deferred) continue;
       if (edge.replyInputs?.some(({ field, value }) => {
         const key = field === "<payload>" ? "value" : "field_" + wireKey(field);
@@ -97,7 +99,8 @@ function detail(p, old, input, site) {
     const handled = !!event && Object.hasOwn(p.machine.source.states[state].on, event.kind);
     snapshots.push({ from: state ?? null, event, handled, entered: decision.entered, next: decision.nextState, sends,
       alarms: decision.timers.map(t => t.name), requests: commands.slice(offset) });
-    path.push({ start: !event, event: event?.kind ?? "Init", state: decision.nextState.tag,
+    const selected = event?.attemptId && old?.pending.findIndex(c=>c.attemptId===event.attemptId);
+    path.push({ start: !event, ...(selected!==undefined && { selected,entered:decision.entered }), event: event?.kind ?? "Init", state: decision.nextState.tag,
       replyBits: event?.kind.includes("::") ? saved(event.payload) : undefined,
       bits: saved(decision.nextState.value), replay: !!event && event !== input.event, deferred: !!decision.deferred, sends: sends.sort() });
   }, site && markRead(site));
@@ -358,7 +361,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   return "sampled";
 }
 
-export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite, answers) {
+export async function crosscheck(compiler, file, dir, bounds = defaults, induction, out, observeWrite, answers, control) {
   const report = {
     status: "unverified", bounds,
     explored: { tried: 0, invalid: 0, failed: 0, starts: 0, decisions: 0, depth: 0, commands: 0, values: 0, copies: 0, answers: 0 },
@@ -368,6 +371,12 @@ export async function crosscheck(compiler, file, dir, bounds = defaults, inducti
   try {
     const input = readArchive(dir, limits);
     const g = graph(input, limits);
+    if (control?.status==="proved") {
+      try { report.ordered = compareOrdered(g,control); }
+      catch (error) {
+        return {...report,status:"disagreement",disagreement:{check:"ordered writes",reason:error.message}};
+      }
+    }
     report.model = { hashes: input.hashes, states: g.vertices.length, edges: g.edges.length };
     const exchanges = authorityPairs(input.report);
     const joins = textAssemblies(input.report);

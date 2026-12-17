@@ -99,8 +99,12 @@ pub(super) fn labelled<'a>(
                             groups.push(Fair::Timer(tag));
                         }
                     } else {
-                        for op in &s.pending {
-                            if remote.contains(op) && (entered || answer == Some(op)) {
+                        // If an attempt survives forever, eventually no older
+                        // sibling retires. Conversely a suffix without a head
+                        // reply or entry retains the same head indefinitely.
+                        let head = m.batch_capacity.is_none() || label.ends_with("__Slot1");
+                        for op in s.pending.iter().collect::<BTreeSet<_>>() {
+                            if remote.contains(op) && (entered || (head && answer == Some(op))) {
                                 groups.push(Fair::Answer(tag, op));
                             }
                         }

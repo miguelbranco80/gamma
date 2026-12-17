@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+mod ordered;
+
 pub struct Workspace {
     dir: PathBuf,
 }
@@ -128,6 +130,13 @@ impl Workspace {
                 "1",
                 "-cleanup",
             ])
+            // Require the temporal pass to see the full reachable graph,
+            // even when the smallest loop is found near the start.
+            .args(if config.ends_with(".BatchTerminal") {
+                &["-lncheck", "final"][..]
+            } else {
+                &[]
+            })
             // Focused liveness and witness runs must never replace the
             // labelled relation from the complete model.
             .args(if config == name {
@@ -161,6 +170,9 @@ impl Workspace {
             }
             std::thread::sleep(Duration::from_millis(30));
         };
+        if config.ends_with(".BatchTerminal") && !matches!(exit.code(), Some(0 | 13)) {
+            return Err(io::Error::other(format!("unexpected TLC exit for BatchTerminal: {exit}")));
+        }
         Ok(Outcome::read(exit.success(), fs::read_to_string(path)?))
     }
 }

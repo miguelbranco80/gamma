@@ -188,8 +188,9 @@ impl Projection {
             }));
             format!(r#","viewSlot":{slot},"viewCopies":{},"separateArms":{arms}"#, view_copies::read(p))
         } else { String::new() };
+        let batch = m.batch_capacity.map_or_else(String::new, |n| format!(r#""batchCapacity":{n},"#));
         let data = format!(
-            r#"{{"views":{table}{observed},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
+            r#"{{{batch}"views":{table}{observed},"replyFlags":{selections},"replyInputs":{inputs},"sent":{},"savedNumbers":{},"savedBooleans":{saved_bits},"cutoff":{cutoff},"timerDeclarations":[{timers}],"expiry":{{"linked":[{}],"independent":[{}],"renewable":{}}}}}"#,
             bounds(&sent),
             bounds(&saved),
             list(&m.clock.linked),
@@ -248,6 +249,11 @@ impl Projection {
             .as_ref()
             .map(|l| reply_json(&l.reply_inputs))
             .unwrap_or_default();
+        if let Some((_,i)) = s.batch_action.as_deref().and_then(|a| a.rsplit_once("__Slot")) {
+            if let Ok(position) = i.parse::<usize>() {
+                fields.push_str(&format!(r#","batchPosition":{position}"#));
+            }
+        }
         if !self.flags.is_empty() {
             let bits = self
                 .flags

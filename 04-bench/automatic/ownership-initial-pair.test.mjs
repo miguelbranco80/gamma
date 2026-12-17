@@ -61,7 +61,8 @@ test("both first replies under every allocation, slot, close and equal-code choi
       .replace("current: s.b","current: s."+d)
       .replace(first+"\n    "+second,[x,y].map(v=>first.replace("x.code",v+".code")).join(" "))
       .replace("code: second",i&8 ? "code: first" : "code: second");
-    const {file,dir,report} = inspect(t,text,"unverified");
+    const {file,dir,report} = inspect(t,text);
+    assert.equal(report.automatic.orderedWrites.allFairRunsTerminate,false);
     const p = proof(report);
     const slots = {a,b}, path = k=>"saved."+k;
     assert.deepEqual(p.issued.map(s=>s.slot),[x,y].map(v=>path(v===a?"a":"b")));
@@ -88,7 +89,7 @@ test("pure moves, argument aliases and renamed fields preserve the proof",t=>{
   assert.deepEqual([p.argument,p.field,p.state,p.next],["parcel_id","loan_id","Checking","Waiting"]);
   // Timeout equality is a different question.
   const changed = app.replace(repeated,repeated.replace("3s","4s"));
-  assert.equal(proof(inspect(t,changed,"unverified").report).retained,"saved.b");
+  assert.equal(proof(inspect(t,changed).report).retained,"saved.b");
 });
 
 test("equal data, conditional effects and new handles cannot substitute for a move",t=>{
@@ -103,11 +104,17 @@ test("equal data, conditional effects and new handles cannot substitute for a mo
     app.replace(carry,"if first == second { "+carry+" } else { "+carry+" }"),
     app.replace("second: String)","second: String, maybe: Option<String>)")
       .replace(first,"if let Some(q) = maybe { "+first+" }"),
-  ]) assert.equal(proof(inspect(t,text,"unverified").report),undefined);
+  ]) {
+    const guarded = text.includes("if ") || text.includes(" with {");
+    const {report} = inspect(t,text,guarded ? "unverified" : "analyzed");
+    if (guarded) assert.ok(report.diagnostics.some(d=>d.code==="E0804"));
+    else assert.equal(report.projection.batchCapacity,2);
+    assert.equal(proof(report),undefined);
+  }
 });
 
-test("a contrary source projection loses the proof while the model limitation stays visible",async t=>{
-  const {file,report} = inspect(t,app,"unverified");
+test("a contrary source projection loses the proof even with ordered writes",async t=>{
+  const {file,report} = inspect(t,app);
   for (const alter of [p=>p.issued.reverse(),p=>p.retained=p.closed,p=>p.sendLine++,p=>p.carried="saved.other"]) {
     const r = structuredClone(report);
     alter(proof(r));
@@ -118,8 +125,8 @@ test("a contrary source projection loses the proof while the model limitation st
   for (const flags of [[],["--brief"]]) {
     const r = spawnSync(gamma,["review",file,...flags],{encoding:"utf8",timeout:90000});
     assert.ifError(r.error);
-    assert.equal(r.status,2);
-    assert.match(r.stdout,/E0804/);
+    assert.equal(r.status,0);
+    assert.doesNotMatch(r.stdout,/E0804/);
     assert.match(r.stdout,/Every fresh run reaching Clear received Filed for a request with code from start.second/);
     if (flags.length) assert.match(r.stdout,/Proved .*either initial Filed.*First\.a.*First\.b\.code/);
     else {
@@ -133,7 +140,7 @@ test("a contrary source projection loses the proof while the model limitation st
 test("a timeout can swap the loans before either Filed arrives",async t=>{
   const source = app.replace("stay First(s)","stay First { a: s.b, b: s.a }")
     .replace(second,second.replace("3s","4s"));
-  const {dir,report} = inspect(t,source,"unverified");
+  const {dir,report} = inspect(t,source);
   const p = proof(report);
   assert.equal(p.closed,"saved.a");
   assert.match(p.scope,/No intervening decisions/);

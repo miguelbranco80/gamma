@@ -16,6 +16,7 @@ fn armed(p: &Program, tag: &str) -> bool {
 }
 
 fn same_requests(mut want: Vec<String>, s: &State) -> bool {
+    if s.batch_action.is_some() { return want == s.pending; }
     let mut actual = s.pending.clone();
     actual.sort();
     want.sort();
@@ -127,6 +128,7 @@ pub(super) fn initial(p: &Program, m: &TlaOutput, s: &State, start: &Route) -> b
         m.clock.states.contains(&start.to) && start.fields.get(f) == Update::After(0)
     });
     !(s.tag != start.to
+        || s.batch_action.as_deref() != m.batch_capacity.map(|_| "Init")
         || !same_requests(start.sends.clone(), s)
         || !counted(m, None, s, &start.sends)
         || !numbers(m, None, s, Some(start))
@@ -207,7 +209,17 @@ pub(super) fn step<'m>(
     // Consume only the attempted operation. Entry cancels any survivors
     // before installing the new requests. A stay preserves the siblings.
     let mut requests = s.pending.clone();
-    if entered {
+    if let Some(limit) = m.batch_capacity.filter(|_| label != "TerminalStutter") {
+        let slot = label.rsplit_once("__Slot").and_then(|(_, i)| i.parse::<usize>().ok())
+            .and_then(|i| i.checked_sub(1)).ok_or_else(|| error("reply position"))?;
+        let (op, _) = event.split_once("::").ok_or_else(|| error("batch reply"))?;
+        if s.batch_action.is_none() || next.batch_action.as_deref() != Some(label) ||
+            requests.get(slot).map(String::as_str) != Some(op) || next.pending.len() > limit {
+            return Err(error("batch position or bound"));
+        }
+        requests.remove(slot);
+        if entered { requests.clear(); }
+    } else if entered {
         requests.clear();
     } else if let Some((op, _)) = event.split_once("::") {
         let at = requests.iter().position(|other| other == op)

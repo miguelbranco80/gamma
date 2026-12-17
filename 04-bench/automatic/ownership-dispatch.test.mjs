@@ -19,20 +19,23 @@ const field = async (t,text,status="unverified")=>{
   return result.fieldSource;
 };
 
-test("overlap still prevents model verification, even when two distinct loans have equal fields",t=>{
+test("the ordered model preserves close evidence even when two distinct loans have equal fields",t=>{
   for (const text of [app,twins]) {
-    const {dir,file} = inspect(t,text,"unverified");
+    const {dir,file} = inspect(t,text);
     const cli = (...args)=>{
       const r = spawnSync(gamma,["review",file,...args],{encoding:"utf8",cwd:dir,timeout:90000});
       assert.ifError(r.error);
-      assert.equal(r.status,2,r.stderr+r.stdout);
+      assert.equal(r.status,0,r.stderr+r.stdout);
       return r.stdout;
     };
     const brief = cli("--brief","--out","audit");
     const {evidence:e,status} = JSON.parse(readFileSync(join(dir,"audit/report.json")));
-    assert.equal(status,"unverified");
-    assert.equal(e.current.distinctStates,null);
-    assert.match(brief,/E0804/);
+    assert.equal(status,"analyzed");
+    assert.equal(e.current.distinctStates,16);
+    assert.equal(e.current.automatic.orderedWrites.allFairRunsTerminate,false);
+    assert.equal(e.currentExecutions.ordered.choices,72);
+    assert.deepEqual(e.writeBatches.control.handles.matched,[1]);
+    assert.doesNotMatch(brief,/E0804/);
     assert.match(brief,/#1 used First\.a\.code\. #2 used First\.b\.code\. Filed #2 closed First\.a and cancelled #1/);
     assert.match(brief,/#3 used First\.b\.code again, with the same arguments as #2.*Filed #3 closed that Loan in Second\.current/);
     assert.match(brief,/cancelled write may already have taken effect/);
@@ -60,7 +63,7 @@ test("read exact active slots under renaming, reordered allocation, helper copie
     .replace("return_item(z","return_item(y");
   const named = reverse.replaceAll("First","Busy").replaceAll("code","label").replaceAll("Loan","Parcel")
     .replaceAll("a: ","origin: ").replaceAll("s.a","s.origin");
-  const reordered = await field(t,named);
+  const reordered = await field(t,named,"analyzed");
   assert.deepEqual([reordered.witness.command.attemptId,reordered.dispatch.cancelled],[1,2]);
   assert.equal(reordered.witness.state,"Busy");
   assert.deepEqual(reordered.dispatch.closed,["value","origin"]);
@@ -107,13 +110,13 @@ test("matching arguments alone do not establish an original handle or a repeated
     twins.replace(rhs,rhs.replace("3s","5s")),
     twins.replace("enter Second { current: s.b }","let v = s.b.code enter Second { current: s.b with { code: v } }"),
   ]) {
-    const r = await field(t,source);
+    const r = await field(t,source,source.includes(" with {") ? "unverified" : "analyzed");
     assert.equal(r.dispatch,undefined);
   }
 });
 
 test("a different third claim or an accepted late answer invalidates the extra history",async t=>{
-  const {file,report} = inspect(t,twins,"unverified");
+  const {file,report} = inspect(t,twins);
   const proto = SqliteGammaStore.prototype;
   const check = async hook=>{
     try {

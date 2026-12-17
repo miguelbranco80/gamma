@@ -555,9 +555,9 @@ function issues(r,e,add,remaining) {
     const message = x.error ?? x.message ?? x.disagreement?.error ?? x.disagreement?.reason ?? x.failure?.message;
     if (message) add(message);
   }
-  // A standalone ownership replay can run even without a model graph.
-  if (r.files.length===1 && e.currentExecutions?.status!=="sampled" &&
-      e.current?.diagnostics?.some(d=>d.code==="E0804") && e.ownership?.status==="sampled") {
+  // Retain both linked closes together, including when the ordered
+  // graph now admits a program that once stopped at E0804.
+  if (r.files.length===1 && batch && e.ownership?.status==="sampled") {
     const lines = fieldLines(e.ownership.fieldSource);
     if (!batch?.pair && lines.length>1) lines.push("A cancelled write may already have taken effect.");
     // When the pair already shows this close, leave room for a conclusion
@@ -570,6 +570,12 @@ function issues(r,e,add,remaining) {
     const [fact] = handleLines(control);
     if (fact && remaining()>0 && short(fact)===fact) add(fact);
     for (const line of requiredAnswers(control)) if (remaining()>0 && short(line)===line) add(line);
+    const ordered = e.current?.automatic?.orderedWrites;
+    if (ordered && e.currentExecutions?.ordered?.status==="matched" && remaining()>0) {
+      add(ordered.allFairRunsTerminate ?
+        "Queue model · Every run ends within "+e.current.automatic.requests[0].maxSends+" writes if each attempt gets a reply or is cancelled." :
+        "Queue model · Even if every attempt gets a reply or is cancelled, writes can continue forever.");
+    }
     if (remaining()>0) add("Every successful start queues "+control.initial.sends+" writes. At most "+control.maxPending+
       " are pending after any committed reply.");
     const a = batch.attempts;

@@ -5,6 +5,7 @@ mod automatic;
 mod claims;
 mod dot;
 mod effects;
+mod ordered;
 mod preservation;
 mod progress;
 mod windows;
@@ -46,7 +47,7 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
             .filter(|v| v.version == p.version)
             .flat_map(|v| &v.states)
             .any(|st| st.tag == s.tag && st.is_terminal);
-        if !terminal || s.replay || s.timer.is_some_and(|v| v != 0) {
+        if !terminal || s.replay || s.timer.is_some_and(|v| v != 0) || (model.batch_capacity.is_some() && !s.pending.is_empty()) {
             return Err((
                 machine.line,
                 format!("invalid terminal snapshot in {}", s.tag),
@@ -80,13 +81,15 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
             })
             .unwrap_or(block.line);
         let key = event.replace([':', '.'], "_");
-        required.insert(
-            format!("{mode}_{}_{key}", s.tag),
-            Input {
-                event: event.into(),
-                line,
-            },
-        );
+        let base = format!("{mode}_{}_{key}", s.tag);
+        let mut put = |name| { required.insert(name, Input { event: event.into(), line }); };
+        if model.batch_capacity.is_some() {
+            for slot in 1..=s.pending.len() {
+                put(format!("{base}__Slot{slot}"));
+            }
+        } else {
+            put(base);
+        }
     };
 
     // The store scans in FIFO order, skipping items still deferred here.
@@ -158,7 +161,7 @@ fn expected(p: &Program, s: &State, model: &TlaOutput) -> Result<Expected, Probl
     }
 
     // Start from each outstanding operation's full declared reply alphabet.
-    for op in &s.pending {
+    for op in s.pending.iter().collect::<BTreeSet<_>>() {
         let replies = p
             .externals
             .iter()
@@ -205,6 +208,10 @@ fn group<'a>(expected: &'a Expected, model: &TlaOutput, label: &str) -> Option<&
         return expected.get_key_value(label).map(|(k, _)| k.as_str());
     }
     let at = model.locations.get(label)?;
+    if model.batch_capacity.is_some() {
+        let (key, input) = expected.get_key_value(label)?;
+        return (input.event == at.event).then_some(key.as_str());
+    }
     // Multiple leaves have suffixes _0, _1, ... . A source event itself
     // may end in "_1", so check the exact event and the whole label.
     let base = label
@@ -297,6 +304,7 @@ pub(super) fn check<'a>(
                 "missing or inconsistent labelled control graph from TLC".to_owned(),
             )
         })?;
+    ordered::audit(p,model)?;
     let claims = claims::Claims::read(p, model)?;
     for id in &graph.initial {
         if !claims.history(None, None, None, &graph.nodes[id].state) {

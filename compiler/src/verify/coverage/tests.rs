@@ -1,5 +1,6 @@
 mod boolean_mutants;
 mod initial_mutants;
+mod ordered_mutants;
 mod input_mutants;
 mod policy_mutants;
 use super::*;
@@ -52,6 +53,7 @@ fn queue_bound_reply_variants_and_timer_lifetime() {
         seen: Default::default(),
         recent: None,
         retry_turns: None,
+        batch_action: None,
         required: Some(false),
         handles: Default::default(),
         slots: Default::default(),

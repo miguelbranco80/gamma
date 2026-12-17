@@ -20,9 +20,62 @@ The [test](replies.test.mjs) writes disposable modules and checks the full label
 | Returns | 7 | 24 | 141 | 1,004 |
 | Crates | 19 | 87 | 484 | 5,292 |
 
+## Will the queue finish?
+
+From the root, use a new output directory for each invocation.
+
+```sh
+compiler/bin/gamma verify 04-bench/automatic/crates.gamma --automatic --out gamma-reports/ordered
+compiler/bin/gamma review 04-bench/automatic/crates.gamma --brief
+node --test 04-bench/parallel-replies/ordered-automatic.test.mjs 04-bench/parallel-replies/ordered-fairness.test.mjs
+cargo test --manifest-path compiler/Cargo.toml ordered_mutants -- --ignored
+```
+
+| Fresh program | TLC states | Reply choices | Peak live | Total writes in one run | Must finish under service? |
+| --- | ---: | ---: | ---: | --- | --- |
+| Returns | 16 | 72 | 2 | No finite limit | No |
+| Crates | 31 | 201 | 3 | No finite limit | No |
+| [Terminating example](ordered-automatic.test.mjs) | 10 | 12 | 2 | At most three | Yes |
+
+Here service means the oldest pending attempt eventually gets a reply or
+is cancelled by entry. It can be a timeout. Every attempt can leave the
+queue and the whole job can still run forever. To see the difference,
+inspect `automatic.orderedWrites`, `automatic.fairActiveLoop` and the
+request counts. `ANALYZED` means the automatic checks ran. It does not
+require the answer to the completion question to be yes.
+
+The [automatic model](../../compiler/src/codegen_tla/batch.rs) covers
+a single fresh machine and state version, one remote write operation
+with unit replies, and two to four launch writes. Each handler uses
+straight-line copies, constants, records and direct moves. It can ignore
+a reply. A stay consumes the selected position before appending at most
+one write. Entry retires all siblings before appending up to four.
+TLA+ numbers positions from one. The last action and a retry bit keep
+identical retries visible. This model tracks order and counts. It
+cannot identify the remote job represented by each message.
+
+Branches, helpers, timers, caller events, lanes, local operations, bound
+IDs, cutoffs, keyed closes and owner checks stay outside this fragment.
+Ordinary contract verification still reports `E0804` for these overlaps.
+The restriction also applies to automatic review of such a program with
+a declared claim, even though automatic review normally omits claims.
+The separate decision checks below can still supply evidence.
+
+The first TLC run checks safety and exports a graph. The second checks
+whether a terminal state is inevitable under service. Both runs must
+exhaust the same numbers of states and edges. A counterexample must
+follow the first graph, return to the stated point and satisfy the
+fairness rules along its cycle. See `BatchTerminal.log` and the matching
+configuration. [The archive reader](../../compiler/bin/model/ordered-writes.mjs)
+also checks the generated queue equations and compares every slot with
+the [decision graph](../../compiler/bin/model/batch-control.mjs).
+The [tests](ordered-fairness.test.mjs) challenge which events count as
+service. Removing a retry can leave a nonterminal state with no work,
+which is a deadlock independently of any fairness assumption.
+
 ## Does every start have the same queue rules?
 
-Run these from the root with the [review tools](../../scripts/README.md#tools). The second command exits 2 because `E0804` still applies.
+Run these from the root with the [review tools](../../scripts/README.md#tools). The second command also checks [completion](#will-the-queue-finish).
 
 ```sh
 node --test 04-bench/parallel-replies/batch-control.test.mjs
@@ -171,7 +224,7 @@ For [supported queues](#does-every-start-have-the-same-queue-rules), `gamma revi
 | Returns | 45 | 318 |
 | Crates | 112 | 1,238 |
 
-An `idle` result gives a path to a nonterminal queue with no work. It carries no progress guarantee. An `open` result can indicate a tool or graph limit. `E0804` remains visible in every case. With `--out`, inspect `current/batch-attempts/` for the module, configuration, number-to-name table, TLC log and graph. Human text and the model count positions from one. JSON slot indices start at zero.
+An `idle` result gives a path to a nonterminal queue with no work. It carries no progress guarantee. An `open` result can indicate a tool or graph limit. With `--out`, inspect `current/batch-attempts/` for the module, configuration, number-to-name table, TLC log and graph. Human text and the model count positions from one. JSON slot indices start at zero.
 
 Run `node --test 04-bench/parallel-replies/batch-attempts.test.mjs`. The [controls](batch-attempts.test.mjs) change the assumption, lose a position, require eventual completion and remove a retry. A low-level SQLite runner also holds attempt 1 open while 64 younger requests time out under overlapping pump calls. A 500 ms lease cannot recover a reserved local call. In the generated managed client the three-second deadline retires attempt 1, even with 64 shorter timeouts in the meantime. A late answer has no effect. Both tests use simulated clocks. The managed client still needs timers to run and commits to succeed.
 
@@ -181,7 +234,7 @@ Remove the retry in `First` in the returns example. Two timeout answers can leav
 
 The replay starts all new calls together and answers at the current time or the exact timeout. A simulated restart closes SQLite with the claims outstanding and reopens it with a new boot ID. The runner processes the old claims in order, including any cancellations caused by earlier replies. Each saved state, settlement, queue and wake decision must agree. Late replies must leave the stop intact.
 
-A confirmed stop changes `review` to `FAILED` (exit 1). The separate automatic projection still reports `E0804`. Inspect `evidence.writeBatches.attempts.execution`. The `samePath` flag refers to the positions and tags in the TLC path. A different schedule confirms a real stop in the same state and leaves the original path unconfirmed. A search miss within 512 situations and 48 decisions leaves the question open.
+A confirmed stop changes `review` to `FAILED` (exit 1). For these simple examples the automatic projection reports `E0807`. It can choose a different sequence from the marked-attempt check. Inspect `evidence.writeBatches.attempts.execution`. The `samePath` flag refers to the positions and tags in the TLC path. A different schedule confirms a real stop in the same state and leaves the original path unconfirmed. A search miss within 512 situations and 48 decisions leaves the question open.
 
 Run `node --test 04-bench/parallel-replies/batch-idle.test.mjs`. With equal deadlines both requests time out at three seconds. With the second due earlier, SQLite stops after the reverse order. In a third case one worker replacement settles both requests even though the machine ignores those crash replies.
 
@@ -191,4 +244,4 @@ Run `node --test 04-bench/parallel-replies/batch-idle.test.mjs`. With equal dead
 2. [TLA+](Replies.tla) chooses a position and applies the row, removes the answered attempt, cancels siblings on entry and appends new requests. The model records the action, changes a bit even on an identical retry and counts sends up to five.
 3. [Audit the graph](audit.mjs) against the [separate explorer](../../compiler/bin/model/write-batches.mjs). Check every initial marking and each successor, including the chosen slot when two commands are identical. Both paths use the Gamma compiler. This checks the translation and its relation to execution. It assumes the compiler implements the source correctly.
 
-The input is one sampled start with a complete exploration under the [batch restrictions](../automatic/README.md#which-requests-received-an-answer). The monitor covers logical reply decisions. It cannot establish delivery, successful commits, physical crashes, externally applied effects or which real-world object an equal string names. `E0804` continues to protect the main projection.
+The input is one sampled start with a complete exploration under the [batch restrictions](../automatic/README.md#which-requests-received-an-answer). The monitor covers logical reply decisions. It cannot establish delivery, successful commits, physical crashes, externally applied effects or which real-world object an equal string names. The [automatic projection](#will-the-queue-finish) has its own restrictions.

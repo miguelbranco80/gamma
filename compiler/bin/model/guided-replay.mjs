@@ -80,6 +80,8 @@ export async function guidedReplay(compiler, file, p, model, result, gaps, optio
       }
       explored.tried++;
       if ((input.event?.kind ?? "init") !== model[index].event) continue;
+      const position = model[index].batchPosition;
+      if (position!==undefined && (!input.event?.attemptId || frame?.pending[position-1]?.attemptId!==input.event.attemptId)) continue;
       if (timeout(input.event) && input.atMs === frame.now) continue;
       let step;
       try { step = execute(() => decision(p, frame, input)); }

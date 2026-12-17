@@ -93,14 +93,14 @@ function loop(ex) {
   return steps.slice(0, 5).join(" → ") + (steps.length > 5 ? " → …" : "");
 }
 
-function printWriteBatch(batch) {
+function printWriteBatch(batch,blocked) {
   if (!batch || batch.status==="unsupported") return;
   if (batch.status!=="explored") {
     console.log("  Write batch check incomplete.",batch.reason);
     return;
   }
   console.log("  One example launch of",batch.operation,"·",batch.nodes.length,"snapshots and",batch.edges,
-    "reply choices, including hypothetical timeouts and crash tags. E0804 still applies.");
+    "reply choices, including hypothetical timeouts and crash tags."+(blocked?" E0804 still applies.":""));
   const c = batch.control;
   if (c?.status==="proved") {
     console.log("  All successful starts queue",c.initial.sends,"writes. At most",c.maxPending,
@@ -289,6 +289,12 @@ function describe(current, connections, replies, replyRules) {
   console.log("  Model explored", g.states, "snapshots and", g.edges, "steps." + (a.openGuards ? " Some data tests allow both branches." : ""));
   if (a.noTerminalRoute) console.log("  No way to finish from", list(a.noTerminalRoute.tags));
   if (a.obligations.noRouteToEmpty) console.log("  Jobs can get stranded in", list(a.obligations.noRouteToEmpty.tags));
+  if (a.orderedWrites) {
+    console.log("  TLC checked completion assuming each oldest attempt eventually gets a reply or is cancelled on entry.");
+    console.log(a.orderedWrites.allFairRunsTerminate ?
+      "    Under that assumption every model run finishes." :
+      "    Even with that service, the model allows writes to continue forever.");
+  }
   if (a.fairActiveLoopWithoutNewCallers) {
     const p = a.conditionalProgress;
     if (p.activeLoopWithBoth && (p.remoteRoutes.length || p.localCalls.length)) {
@@ -692,7 +698,7 @@ function candidateExamples(e, both) {
     if (e.orders?.error || pairs?.error) console.log("  Some candidate examples unavailable. See --json.");
     return;
   }
-  printWriteBatch(e.writeBatches);
+  printWriteBatch(e.writeBatches,e.current?.diagnostics?.some(d=>d.code==="E0804"));
   printOrders(e.orders);
   printAnswers(e.currentAnswers,value);
   printRepeatedCallers(e.repeatedCallers);

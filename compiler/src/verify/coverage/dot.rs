@@ -12,6 +12,7 @@ pub(in crate::verify) struct State {
     pub required: Option<bool>,
     pub tag: String,
     pub pending: Vec<String>,
+    pub batch_action: Option<String>,
     pub queue: Vec<String>,
     pub replay: bool,
     pub past: Option<bool>,
@@ -55,26 +56,37 @@ impl State {
             "FALSE" => Some(false),
             _ => None,
         };
-        let mut pending = match *fields.get("outbox")? {
-            "\"NONE\"" => vec![],
-            v if v.starts_with('{') => items(v, "{", "}")?,
-            v => vec![quoted(v)?],
+        let outbox = *fields.get("outbox")?;
+        let batch_action = match fields.get("batchAction") {
+            Some(v) if outbox.starts_with("<<") => Some(quoted(v)?),
+            Some(_) => return None,
+            None => None,
         };
-        // A slot suffixed #n must have every predecessor. Decoding a
-        // sparse set as a smaller count would hide a broken retirement.
-        let raw: BTreeSet<_> = pending.iter().cloned().collect();
-        if raw.len() != pending.len() { return None; }
-        for token in &mut pending {
-            if let Some((op, index)) = token.split_once('#') {
-                let n: usize = index.parse().ok()?;
-                if n < 2 || index != n.to_string() || !raw.contains(op)
-                    || (n > 2 && !raw.contains(&format!("{op}#{}", n - 1))) {
-                    return None;
+        let pending = if batch_action.is_some() {
+            items(outbox, "<<", ">>")?
+        } else {
+            let mut pending = match outbox {
+                "\"NONE\"" => vec![],
+                v if v.starts_with('{') => items(v, "{", "}")?,
+                v => vec![quoted(v)?],
+            };
+            // A slot suffixed #n must have every predecessor. Decoding a
+            // sparse set as a smaller count would hide a broken retirement.
+            let raw: BTreeSet<_> = pending.iter().cloned().collect();
+            if raw.len() != pending.len() { return None; }
+            for token in &mut pending {
+                if let Some((op, index)) = token.split_once('#') {
+                    let n: usize = index.parse().ok()?;
+                    if n < 2 || index != n.to_string() || !raw.contains(op)
+                        || (n > 2 && !raw.contains(&format!("{op}#{}", n - 1))) {
+                        return None;
+                    }
+                    *token = op.to_owned();
                 }
-                *token = op.to_owned();
             }
-        }
-        pending.sort();
+            pending.sort();
+            pending
+        };
         let set = |v: &str| -> Option<BTreeSet<String>> {
             let keys = items(v, "{", "}")?;
             let distinct: BTreeSet<_> = keys.iter().cloned().collect();
@@ -113,6 +125,7 @@ impl State {
                 key,
                 "state"
                     | "outbox"
+                    | "batchAction"
                     | "deferred"
                     | "replay_pending"
                     | "seen"
@@ -161,6 +174,7 @@ impl State {
             bits,
             tag: quoted(fields.get("state")?)?,
             pending,
+            batch_action,
             queue: items(fields.get("deferred")?, "<<", ">>")?,
             replay: flag("replay_pending")?,
             past: if fields.contains_key("past_safe_until") {

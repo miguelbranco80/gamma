@@ -103,6 +103,16 @@ function check(name, command, params) {
   return result;
 }
 
+async function checkBatch(name,file,dir) {
+  const e = report.evidence;
+  const batch = await writeBatches(compiler,file,e[name+"Induction"]?.digest);
+  e[name==="current" ? "writeBatches" : "previousWriteBatches"] = batch;
+  if (batch.status==="explored") batch.control = await batchControl(compiler,file,batch);
+  if (batch.control?.status==="proved") batch.attempts = batchAttempts(batch,out && dir);
+  if (batch.attempts?.status==="idle") batch.attempts.execution = await replayBatchIdle(compiler,file,batch);
+  return batch;
+}
+
 async function inspect(name, file, observeWrite) {
   const result = check(name, "verify", [file, "--automatic"]);
   if (result.status === "invalid") return;
@@ -112,8 +122,9 @@ async function inspect(name, file, observeWrite) {
   report.evidence[name + "Induction"] = facts;
   const answers = name==="current" && facts.digest ? await answerFields(compiler,file,facts.digest,out && dir) : undefined;
   if (answers) report.evidence.currentAnswers = answers;
+  const ordered = result.projection?.batchCapacity ? await checkBatch(name,file,dir) : undefined;
   if (result.status === "analyzed") {
-    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers);
+    const runs = await crosscheck(compiler, file, dir, undefined, facts, out && dir, observeWrite, answers, ordered?.control);
     if (runs.disagreement?.check === "induction") facts.status = "contradicted";
     if (runs.disagreement?.check === "ranking") facts.ranking.status = "contradicted";
     report.evidence[name + "Executions"] = runs;
@@ -190,9 +201,22 @@ async function review(files, recover, peer) {
   try { checkViolation(e.currentContract, e.currentInduction?.digest); }
   catch (error) { report.error = error.message; return "failed"; }
   if (e.current.status === "counterexample") {
-    e.deadlock = await deadlockReplay(compiler, candidate, e.current,
-      { facts:e.currentInduction, out:out && join(out,"current") });
-    if (e.deadlock && e.deadlock.status !== "replayed") {
+    const x = e.writeBatches?.attempts?.execution;
+    if (e.current.projection?.batchCapacity && x?.status==="replayed") {
+      // Timeouts can coincide. A restart can retire several claims.
+      // Keep the automatic path and the marked-attempt path separate.
+      const path = e.current.trace;
+      const exact = path.length===x.trace.length && path.every((step,i)=>
+        step.state===x.trace[i].state && step.event===x.trace[i].event &&
+        (!i || (step.batchPosition===x.choices[i-1].slot+1 &&
+          step.action.startsWith("IgnoreReply_")===x.trace[i].ignored)));
+      e.deadlock = exact ? {...x,samePath:true} : {status:"unreplayed",
+        reason:"SQLite confirmed a stop on a different ordered path."};
+    } else {
+      e.deadlock = await deadlockReplay(compiler, candidate, e.current,
+        { facts:e.currentInduction, out:out && join(out,"current") });
+    }
+    if (e.deadlock && e.deadlock.status !== "replayed" && x?.status!=="replayed") {
       report.blocked = e.deadlock.status === "caller-wait"
         ? "SQLite still accepts caller inputs at the end of the model path."
         : "The model's deadlock has no confirmed SQLite replay.";
@@ -209,10 +233,10 @@ async function review(files, recover, peer) {
   // A narrower decision check cannot lift E0804. An internal
   // disagreement between projections is a failure of the review.
   if (e.current.diagnostics.some(d=>d.code==="E0804")) {
-    const batch = e.writeBatches = await writeBatches(compiler,candidate,e.currentInduction?.digest);
-    if (batch.status==="explored") batch.control = await batchControl(compiler,candidate,batch);
-    if (batch.control?.status==="proved") batch.attempts = batchAttempts(batch,out && join(out,"current"));
-    if (batch.attempts?.status==="idle") batch.attempts.execution = await replayBatchIdle(compiler,candidate,batch);
+    await checkBatch("current",candidate,join(out ?? temporary,"current"));
+  }
+  if (e.writeBatches) {
+    const batch = e.writeBatches;
     const conflict = [batch,batch.control,batch.attempts,batch.attempts?.execution].find(c=>c?.status==="disagreement");
     if (conflict) {
       report.error = conflict.reason;
@@ -411,6 +435,15 @@ async function review(files, recover, peer) {
       e.currentExpressions?.status === "failed" || e.previousExpressions?.status === "failed" ||
       e.currentViews?.status === "failed" || e.previousViews?.status === "failed" ||
       runs.some(r => r?.status === "disagreement" || (r?.status === "failed" && !allRefused(r)))) return "failed";
+  // An open or contradictory queue experiment cannot promote a
+  // previously unsupported overlapping machine to a successful review.
+  for (const side of both ? ["current","previous"] : ["current"]) {
+    if (!e[side]?.projection?.batchCapacity) continue;
+    const b = side==="current" ? e.writeBatches : e.previousWriteBatches;
+    if ([b,b?.control,b?.attempts,b?.attempts?.execution].some(x=>x?.status==="disagreement")) return "failed";
+    if (b?.attempts?.status!=="checked" || e[side+"Executions"]?.ordered?.status!=="matched")
+      return "unverified";
+  }
   if (e.compatibility?.status === "incompatible") return "incompatible";
   if (e.guardHistories?.status === "changed" || e.validatorHistories?.status === "changed" || e.migrationHistory?.status === "changed" || changedCount || e.sourceReplay?.change || e.proof?.status === "changed" || e.search?.status === "changed" || e.upgrade?.status === "changed") return "changed";
   // The equivalence proof still belongs in the report. Even equal

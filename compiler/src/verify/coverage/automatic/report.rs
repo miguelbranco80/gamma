@@ -22,11 +22,12 @@ fn path_json(path: &graph::Example, tags: &Tags) -> String {
         .iter()
         .map(|p| {
             format!(
-                r#"{{"state":{},"action":{},"event":{},"line":{}{}}}"#,
+                r#"{{"state":{},"action":{},"event":{},"line":{}{}{}}}"#,
                 string(&p.tag),
                 string(&p.label),
                 string(&p.event),
                 num(p.line),
+                p.batch_position.map_or_else(String::new, |i| format!(r#","batchPosition":{i}"#)),
                 crate::verify::projection::reply_json(&p.reply_inputs)
             )
         })
@@ -49,7 +50,13 @@ fn rows<T>(map: &BTreeMap<String, T>, row: impl Fn(String, &T) -> String) -> Str
 }
 
 impl Automatic {
+    pub(in crate::verify) fn batch_terminates(&self) -> Option<bool> {
+        self.batch.then_some(self.busy.is_none())
+    }
+
     pub(in crate::verify) fn json(&self) -> String {
+        let batch = self.batch_terminates().map_or_else(String::new, |done| format!(
+            r#""orderedWrites":{{"allFairRunsTerminate":{done},"fairness":"oldest-or-entry","slotBase":1,"terminalCheck":"TLC and graph","assumption":"The oldest live request eventually gets a reply or is cancelled on entry. Timeouts count as replies.","scope":"Successful decisions from a fresh start. Slots track queue order. Delivery, timing, recipient effects and the identity of a closed handle require separate evidence."}},"#));
         let histories = self.history.iter().map(|h| format!(
             r#"{{"kind":{},"name":{},"triggeredBy":{},"alwaysHandled":{},"minimumHandled":{},"alwaysQueuedEarlier":{}}}"#,
             string(h.kind), string(&h.name), names(&h.triggers), names(&h.handled.keys().cloned().collect()), counts(&h.handled), names(&h.issued)
@@ -112,11 +119,12 @@ impl Automatic {
         });
         format!(
             concat!(
-                r#"{{"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
+                r#"{{{}"omittedContractItems":{},"omittedRuntimeRules":{},"ownerEnforcementAssumed":false,"openGuards":{},"declaredTerminals":{},"unreached":{},"activeSnapshots":{},"callerWaits":{},"#,
                 r#""noStateExit":{},"noTerminalRoute":{},"fairActiveLoop":{},"fairActiveLoopWithoutNewCallers":{},"#,
                 r#""conditionalProgress":{},"#,
                 r#""ignoredInputs":{},"operations":{},"timers":{},"deferred":{},"requests":[{}],"recipientWrites":{},"timing":{},"history":[{}],"obligations":{{"liveIn":{},"neverEmpty":{},"noRouteToEmpty":{}}}}}"#
             ),
+            batch,
             self.omitted.0,
             self.omitted.1,
             self.open,
@@ -146,6 +154,11 @@ impl Automatic {
     pub(in crate::verify) fn print(&self) {
         let tags = |t: &Tags| t.iter().cloned().collect::<Vec<_>>().join(", ");
         println!("  Control paths under default weak fairness. No owner claims checked.");
+        if let Some(done) = self.batch_terminates() {
+            println!("  Ordered writes assume the oldest live request eventually receives a reply or is cancelled on entry.");
+            println!("  Only successful decisions count. Positions start at one. No delivery or request body is proved.");
+            println!("  {}", if done { "Every fair model run reaches a terminal." } else { "A fair model run can avoid completion." });
+        }
         if self.omitted.0 > 0 {
             println!(
                 "  Omitted {} contract items, including {} runtime rules.",
@@ -172,7 +185,8 @@ impl Automatic {
                     display.push_str(" [repeat");
                 }
                 let line = pt.line.map_or_else(String::new, |n| format!(" L{n}"));
-                display.push_str(&format!(" --{}{line}--> {}", pt.event, pt.tag));
+                let slot = pt.batch_position.map_or_else(String::new, |i| format!(" at position {i}"));
+                display.push_str(&format!(" --{}{slot}{line}--> {}", pt.event, pt.tag));
             }
             if path.cycle_start.is_some() {
                 display.push(']');
