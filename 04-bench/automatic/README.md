@@ -1388,6 +1388,30 @@ For two calls queued at startup, `evidence.orders.orderCheck` can also prove ide
 
 Run `compiler/bin/gamma review 04-bench/automatic/timing/safe.gamma --out NEW_DIRECTORY`, then `z3 NEW_DIRECTORY/current/reply-orders.smt2`. Each group of five answers checks a possible launch, hazards before the second answer, a possible pair of orders, uncovered outcomes or calculations, then differing terminal tags or data. The required answers are `sat unsat sat unsat unsat`. A missing proof remains open.
 
+### What if two people submit at once?
+
+Two reviewers give a paper scores of 5 and 2. With both submissions
+at the same simulated instant, one particular edit produces `Poster`
+in that order and `Declined` in the other. In a warehouse example
+one order calls `Inventory.post`. The other ends in `Review`.
+
+[The comparison](../../compiler/bin/model/ordering-contrast.mjs)
+uses two distinct IDs for one caller event and keeps each ID with
+its original payload. It tries a common start and the same submissions
+on two new SQLite stores. The first submission must leave a live
+machine with no request. After the second submission the worker
+pumps immediately. Compare the public ending or the actual first
+write handoff, including method and arguments. Private state alone
+is insufficient.
+
+Run `node --test 04-bench/automatic/ordering-contrast.test.mjs`.
+An intentional first submission priority also gives a difference.
+Equal public endings with different private tags do not. These
+examples use at most 64 proposed pairs, eight stores and a simulated
+day, without earlier requests, overdue timers, deferred replay,
+restart or emissions. No result excludes other orders. See the
+[historical controls](../auto-holdout/README.md#can-we-observe-a-difference-without-the-earlier-program).
+
 ### Do both orders queue the same work?
 
 Run `node --test 04-bench/automatic/order-requests.test.mjs` or review the [caption publisher](../auto-holdout/field/subtitle/app.gamma) with `--out NEW_DIRECTORY`. Two `Found` replies can leave a command pending in a nonterminal state. The [queue check](../../compiler/bin/model/order-request-formula.mjs) compares operation, mode, complete scalar payload, timeout and absolute cutoff. One [edit](order-requests.test.mjs) reverses a signed shift depending on which reply arrives first. Re-entering the checking state instead retires the other reply. In the [parcel check](scales.gamma), reversing the readings determines whether a diversion is queued.

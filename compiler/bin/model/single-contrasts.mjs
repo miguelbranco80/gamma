@@ -1,0 +1,25 @@
+// All comparisons below start from one program's examples. Keep the
+// command, the failure checks, both long views and the corpus audit on
+// the same list. A missing example cannot supply a positive answer.
+import {clockContrast} from "./clock-contrast.mjs";
+import {clockContrastLines} from "./clock-contrast-text.mjs";
+import {stopContrast} from "./stop-contrast.mjs";
+import {stopContrastLines} from "./stop-contrast-text.mjs";
+import {orderingContrast} from "./ordering-contrast.mjs";
+import {orderingContrastLines} from "./ordering-contrast-text.mjs";
+
+export const singleContrasts=[
+  {key:"stop",check:stopContrast,lines:stopContrastLines},
+  {key:"ordering",check:orderingContrast,lines:orderingContrastLines},
+  {key:"clock",check:clockContrast,lines:clockContrastLines,
+    heading:"Fresh SQLite examples at the alarm · simulated clocks and services."},
+];
+
+export function contrastSections(e,digest) {
+  const sections=[];
+  for (const {key,lines,heading} of singleContrasts) {
+    const examples=lines(e[key+"Contrast"],digest);
+    if (examples.length) sections.push({heading,examples});
+  }
+  return sections;
+}

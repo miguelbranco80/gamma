@@ -96,6 +96,14 @@ only to close a local view deliberately produces this pattern
 in the tests. These counts measure example coverage. They cannot
 estimate a false alarm rate.
 
+[Reversing two distinct caller submissions](../automatic/README.md#what-if-two-people-submit-at-once)
+gave four more examples from two programs. The check tried pairs
+on 15 faulty edits, seven controls and two policy changes. All
+four examples came from the first group. The other 157 analyzed
+inputs supplied no eligible pair. Recomputing handler inputs for
+all 24 programs gave the same outcomes. A deliberate first-wins
+rule in the tests also produces a difference.
+
 ### Ordered replies at `f5c527b`
 
 A fresh build ran the same 460 commands. The scorer validated all 191 single reports, 185 comparisons and 84 separate recovery runs. Only one verdict changed. The parallel returns case `a63b22` moved from unverified to analyzed. The [ordered queue model](../parallel-replies/README.md) can follow the attempts and still permits an endless fair run.

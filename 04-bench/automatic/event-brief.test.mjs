@@ -53,6 +53,10 @@ function inspect(t,source) {
 
 test("the complete two-way choices, exact cutoffs, reply and order fit together",t=>{
   const {r,text}=inspect(t,base);
+  // Swapping the two beam reports really does reverse travel.
+  // Keep both complete rules even with that additional observation.
+  const [comparison]=r.evidence.orderingContrast.rows;
+  assert.deepEqual(comparison.runs.map(x=>x.call.payload.shot.direction).sort(),["east","west"]);
   assert.match(text,/Reversing Gap \/ Stop/);
   assert.match(text,/Saved "saved " \+ reply.*UncertainCrash "inspect"/);
   assert.match(text,/Waiting \+ Beam · station = start.station and strength ≥ 60 → Tracking, arm Gap in 4s\. Else stay\./);
