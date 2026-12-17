@@ -1,0 +1,15 @@
+# Field trial
+
+Reproduce the independently authored application and examples with Node 24, npm, Rust and a local filesystem supporting SQLite. Start at the Gamma repository root. With a populated npm cache the installation can run offline.
+
+```sh
+npm ci --offline --no-audit --no-fund
+npm run build:compiler
+cd 04-bench/field-trial
+node trial.mjs check
+node trial.mjs run
+```
+
+[The packet](packet/BRIEF.md) contains only a user brief, the baseline and complete anonymous source alternatives. Keep everything outside that directory away from independent readers until they finish. [The plan](plan.md) explains the observable behavior and boundaries. The local scoreboard and desk each use a real SQLite file. No external API credentials or proof tools are needed.
+
+The author first ran `node trial.mjs baseline`. A one-time `node trial.mjs freeze` repeats that baseline, writes the source alternatives and host controls and seals all inputs in `SHA256SUMS`. It refuses to replace existing controls. Replay uses the checked-in files as supplied. The run checks the manifest on both sides, compiles each source with the CLI, drives the generated client, and writes `dist/results.json` including prediction and witness misses. The two host controls run against the same original source. A zero exit on replay means all frozen predictions and named witnesses matched the observations. Passing these concrete examples does not prove equivalence.

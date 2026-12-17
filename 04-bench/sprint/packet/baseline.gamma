@@ -1,0 +1,74 @@
+module Rally
+version 1
+
+type Elapsed = Nat where self >= 1 && self <= 600000
+type Misses = Nat where self <= 20
+type Run { elapsed: Elapsed, misses: Misses }
+type Score { heat: String, bib: String, attempt: Nat, millis: Nat }
+type Display { status: String, attempt: Nat, millis: Nat }
+
+fn adjusted(run: Run) -> Nat { run.elapsed + run.misses * 2500 }
+
+fn preferSecond(first: Run, second: Run) -> Bool {
+  let a = adjusted(first)
+  let b = adjusted(second)
+  b < a || (b == a && second.misses < first.misses)
+}
+
+event {
+  Second { heat: String, bib: String, run: Run }
+}
+external Board {
+  send post(score: Score, timeout: Duration) -> Saved(Score) | Refused | TimedOut | UncertainCrash
+}
+
+states v1 {
+  Waiting(Instant)
+  Sending(Score)
+  terminal Posted(Score)
+  terminal Rejected
+  terminal CheckDesk
+}
+
+machine Rally(heat: String, bib: String, first: Run) uses Board {
+  init() => { enter Waiting(now + 90s) }
+
+  state Waiting(cutoff) after 90s => Finish {
+    on Second(report) => {
+      if report.heat != heat || report.bib != bib {
+        stay Waiting(cutoff)
+      } else {
+        let initial = Score { heat: heat, bib: bib, attempt: 1, millis: adjusted(first) }
+        let useSecond = now < cutoff && preferSecond(first, report.run)
+        let best = if useSecond {
+          initial with { attempt: 2, millis: adjusted(report.run) }
+        } else { initial }
+        send Board.post(best, timeout: 5s)
+        enter Sending(best)
+      }
+    }
+    on Finish => {
+      let only = Score { heat: heat, bib: bib, attempt: 1, millis: adjusted(first) }
+      send Board.post(only, timeout: 5s)
+      enter Sending(only)
+    }
+  }
+
+  state Sending(expected) {
+    ignore Second
+    on Board.post::Saved(receipt) => {
+      if receipt == expected { enter Posted(expected) }
+      else { enter CheckDesk }
+    }
+    on Board.post::Refused => { enter Rejected }
+    on Board.post::{TimedOut | UncertainCrash} => { enter CheckDesk }
+  }
+}
+
+view v1 -> Display {
+  Waiting => Display { status: "Waiting", attempt: 0, millis: 0 }
+  Sending => Display { status: "Sending", attempt: 0, millis: 0 }
+  Posted(s) => Display { status: "Posted", attempt: s.attempt, millis: s.millis }
+  Rejected => Display { status: "Rejected", attempt: 0, millis: 0 }
+  CheckDesk => Display { status: "Check desk", attempt: 0, millis: 0 }
+}

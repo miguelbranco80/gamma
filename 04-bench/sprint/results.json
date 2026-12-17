@@ -1,0 +1,707 @@
+{
+  "manifestSha256": "7a9d9475e354796e5ddfcf9b3c10ab40192027d12af976bb07c85fe28a52447f",
+  "baseline": {
+    "observed": "agrees",
+    "total": 27,
+    "failures": []
+  },
+  "misses": [],
+  "results": [
+    {
+      "id": "04f77f95c53b",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "alarm alone at upper limits",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other bib cannot postpone alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "2127c7057b54",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "reply lost at board commit",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "269469bbbf16",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    },
+    {
+      "id": "2a9d2bba19e5",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "report races alarm at cutoff",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "404c187c461c",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "other bib cannot postpone alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "46f2f7a4efad",
+      "target": "host",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "new worker accepts timely second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "already posted at restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reply lost at board commit",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "56939f042a69",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "exact tie keeps first run",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "59f2cb4ad94e",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "lower total despite slower clock",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "last eligible millisecond",
+          "type": "AssertionError"
+        },
+        {
+          "name": "bounds inclusive on both attempts",
+          "type": "AssertionError"
+        },
+        {
+          "name": "one millisecond decides",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "new worker accepts timely second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reject long second then finish normally",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "6096ab7fda49",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "lower total despite slower clock",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "last eligible millisecond",
+          "type": "AssertionError"
+        },
+        {
+          "name": "bounds inclusive on both attempts",
+          "type": "AssertionError"
+        },
+        {
+          "name": "one millisecond decides",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "new worker accepts timely second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reply lost at board commit",
+          "type": "AssertionError"
+        },
+        {
+          "name": "rejected before storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "timeout despite storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other heat",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other bib",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for wrong run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt rounded down",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reject long second then finish normally",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "6f2c298338df",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    },
+    {
+      "id": "7b458296b03b",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "bounds inclusive on both attempts",
+          "type": "RefinementError"
+        },
+        {
+          "name": "alarm alone at upper limits",
+          "type": "RefinementError"
+        }
+      ]
+    },
+    {
+      "id": "8080a8839421",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "lower total despite slower clock",
+          "type": "AssertionError"
+        },
+        {
+          "name": "faster clock loses on penalties",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with more misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "exact tie keeps first run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "last eligible millisecond",
+          "type": "AssertionError"
+        },
+        {
+          "name": "report races alarm at cutoff",
+          "type": "AssertionError"
+        },
+        {
+          "name": "overdue report before alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "one millisecond decides",
+          "type": "AssertionError"
+        },
+        {
+          "name": "alarm alone at upper limits",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other bib cannot postpone alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "rejected before storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "timeout despite storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other heat",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other bib",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for wrong run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt rounded down",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "94a470ec7164",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    },
+    {
+      "id": "9e4553229e8c",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "faster clock loses on penalties",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with more misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "exact tie keeps first run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "already posted at restart",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "9f9eb5eee7f2",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "lower total despite slower clock",
+          "type": "AssertionError"
+        },
+        {
+          "name": "faster clock loses on penalties",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with more misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "exact tie keeps first run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "last eligible millisecond",
+          "type": "AssertionError"
+        },
+        {
+          "name": "report races alarm at cutoff",
+          "type": "AssertionError"
+        },
+        {
+          "name": "overdue report before alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "bounds inclusive on both attempts",
+          "type": "AssertionError"
+        },
+        {
+          "name": "one millisecond decides",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "new worker accepts timely second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "already posted at restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reply lost at board commit",
+          "type": "AssertionError"
+        },
+        {
+          "name": "rejected before storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "timeout despite storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other heat",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other bib",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for wrong run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt rounded down",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reject long second then finish normally",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "b99f577a410a",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "receipt for other heat",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "c3f504bd161a",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    },
+    {
+      "id": "c58783b7978f",
+      "target": "host",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "lower total despite slower clock",
+          "type": "AssertionError"
+        },
+        {
+          "name": "faster clock loses on penalties",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "tied total with more misses",
+          "type": "AssertionError"
+        },
+        {
+          "name": "exact tie keeps first run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "last eligible millisecond",
+          "type": "AssertionError"
+        },
+        {
+          "name": "report races alarm at cutoff",
+          "type": "AssertionError"
+        },
+        {
+          "name": "overdue report before alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "bounds inclusive on both attempts",
+          "type": "AssertionError"
+        },
+        {
+          "name": "one millisecond decides",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other bib cannot postpone alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "unrelated report then real second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "new worker accepts timely second run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "queued score survives restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "already posted at restart",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reply lost at board commit",
+          "type": "AssertionError"
+        },
+        {
+          "name": "rejected before storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "timeout despite storage",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other heat",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for other bib",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt for wrong run",
+          "type": "AssertionError"
+        },
+        {
+          "name": "receipt rounded down",
+          "type": "AssertionError"
+        },
+        {
+          "name": "reject long second then finish normally",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "e53212da4417",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "tied total with fewer misses",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "eb632b072854",
+      "target": "source",
+      "prediction": "disagrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "disagrees",
+      "total": 27,
+      "failures": [
+        {
+          "name": "other bib cannot postpone alarm",
+          "type": "AssertionError"
+        },
+        {
+          "name": "other heat before restart",
+          "type": "AssertionError"
+        }
+      ]
+    },
+    {
+      "id": "f237f22715f9",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    },
+    {
+      "id": "ff78910f1421",
+      "target": "source",
+      "prediction": "agrees",
+      "predictionMissed": false,
+      "witnessMissed": false,
+      "observed": "agrees",
+      "total": 27,
+      "failures": []
+    }
+  ]
+}
