@@ -69,9 +69,13 @@ const priority = a=>a.op==="==" ? 0 : a.op==="!=" ? 3 : 1;
 // Prefer equalities and field comparisons, then the tightest bound.
 function sort(a,b) {
   const first=priority(a)-priority(b) || Number(!a.right)-Number(!b.right) ||
-    a.left.localeCompare(b.left,"en") || a.op.localeCompare(b.op,"en");
-  if (first || a.type!=="number" || a.right) return first;
-  return (a.literal-b.literal)*(a.op.startsWith(">") ? -1 : 1);
+    a.left.localeCompare(b.left,"en");
+  if (first) return first;
+  // Sort strict and inclusive bounds together. Otherwise a weak > 3
+  // can survive immediately before a stronger >= 60 on the same value.
+  if (a.type==="number" && !a.right && a.op[0]===b.op[0] && a.literal!==b.literal)
+    return (a.literal-b.literal)*(a.op[0]===">" ? -1 : 1);
+  return a.op.localeCompare(b.op,"en");
 }
 
 // Keep conditions true for every way of reaching this destination. A

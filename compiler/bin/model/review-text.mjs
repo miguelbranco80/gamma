@@ -1,5 +1,6 @@
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
+import { eventRuleLines } from "./event-rule-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
@@ -837,6 +838,7 @@ export function printReview(r, out) {
     printRecurrence(e.recurrence);
     printTimeoutLoops(e.timeoutLoops);
     for (const line of callerActionLines(e.callerActions,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of eventRuleLines(e.eventRules,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of earlyInputLines(e.earlyInputs,e.currentInduction?.digest,false)) console.log("  "+line);
     for (const line of repeatLines(e.repeatEntry,false)) console.log("  "+line);
   }

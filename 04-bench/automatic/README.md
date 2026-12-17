@@ -138,6 +138,25 @@ Run `node --test 04-bench/automatic/early-inputs.test.mjs 04-bench/automatic/ear
 
 The [search](../../compiler/bin/model/early-inputs.mjs) looks for adjacent decisions on a fresh execution. A caller event ignored or deferred in one state has a handler in the next. Both orderings must be legal. The [paired runs](../../compiler/bin/model/early-input-run.mjs) keep the same prefix and handoff, check the order of decisions and compare the SQLite inbox, timers, emitted values, requests and public reads. The outcome can be a pending write with no adapter call yet. Look for `evidence.earlyInputs`. A missing example leaves the question open. A disagreement with the generated decisions fails the review. This search samples ordinary callers and replies. Enabling the input by a timer or worker replacement remains outside it.
 
+### What exactly triggers the camera?
+
+[The wildlife survey](../wildlife/BRIEF.md) waits for another beam reading. A second signal from the same side, a signal from another station and an alarm due at exactly four seconds have different implications. A reviewer needs the exact rule that queues the camera and the values in the command.
+
+Run from the repository root after the compiler build, with Z3 and the ordinary review tools installed.
+
+```sh
+out=$(mktemp -d)
+compiler/bin/gamma review 04-bench/wildlife/crossing.gamma --out "$out/camera"
+node --test 04-bench/automatic/event-rules.test.mjs
+node 04-bench/automatic/event-rules-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+Look for `evidence.eventRules`. In `Tracking`, a committed `Beam` queues three frames when the station matches the original, the strength is at least 60, the side differs from the first and the clock is strictly before `saved.pair_by`. The alarm instead checks the saved strength against 90 and the clock against `saved.shoot_by`. Its command requests one frame. Both use the saved shooting deadline. These statements concern one committed decision. Nothing guarantees the alarm runs promptly or the camera saves a picture.
+
+The [checker](../../compiler/bin/model/event-rules.mjs) takes a handler with two or more exits. It proposes comparisons between inputs, immutable arguments, saved fields and the current clock. For each rule the solver needs an admissible assignment. A final query rules out a missing case, two cases applying together, a different exit or a wrong [field equation](../../compiler/bin/model/event-values.mjs). This distinguishes two paths into the same state. The compiler supplies the route and type inventory. A calculation outside the supported expressions stays unresolved.
+
+The [replays](../../compiler/bin/model/event-replay.mjs) check the generated decisions, timers and committed outbox in SQLite. They try both values of an output flag. An unreachable example can leave a source rule without a replay. An actual disagreement fails review. The [audit](event-rules-audit.mjs) rereads the source exit inventory and reruns the SMT files. Across 47 programs it found 22 branching caller or timer handlers, 14 proved tables, 33 exits and 34 examples. The other eight needed more complex conditions, optional payloads or additional delivery features. The [tests](event-rules.test.mjs) also check 128 camera cases and 48 warehouse counts against separate expectations.
+
 ### Can the organiser still cancel?
 
 In [the cleanup program](../litter/cleanup.gamma), cancel while the desk is counting volunteers or while the organiser is choosing a route. If the input commits, it stops the plan. No write can have been queued for that instance. Choose the route first and it queues exactly one text. Further choices and cancellations are ignored.

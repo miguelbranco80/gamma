@@ -12,7 +12,7 @@ export function checkEarly(ok,message) {
 }
 
 export function decideEarly(p,previous,input) {
-  const steps=[], states=[], queued=[];
+  const steps=[], states=[], queued=[], entries=[];
   const {frame,observation}=advance(p,previous,input,(before,event,out)=>{
     const replay=event && event!==input.event;
     if (replay && out.deferred) return;
@@ -21,9 +21,10 @@ export function decideEarly(p,previous,input) {
     steps.push({phase:!event?"Init":replay?"Replay":"Step",event:event?.kind??"init",
       state:out.nextState.tag,atMs:input.atMs,deferred,ignored});
     states.push(out.nextState);
+    entries.push(out.entered);
     queued.push(out.outboxCmds);
   });
-  if (frame) return {input,steps,states,queued,frame,observation};
+  if (frame) return {input,steps,states,queued,frame,observation,entries};
 }
 
 // A reply must belong to this live generation. A pump claims the entire

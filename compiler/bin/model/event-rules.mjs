@@ -1,0 +1,132 @@
+// Derive a complete partition of the exits of one caller or timer
+// decision. Use the exact route index, since two exits entering the
+// same state may update different values or send different commands.
+import { and, or } from "./induction-logic.mjs";
+import { requireThat, same } from "./load.mjs";
+import { dependencies } from "./numeric-thresholds.mjs";
+import { conditionalParts, conditionTerm } from "./reply-conditions.mjs";
+import { solve } from "./source-prefix.mjs";
+import { suggestValues, valueTerm } from "./event-values.mjs";
+
+const limits={bytes:2<<20,branches:8,values:48};
+const no=x=>"(not "+x+")";
+const once=xs=>xs.length===1 ? xs[0] : "(= 1 (+ "+xs.map(x=>"(ite "+x+" 1 0)").join(" ")+"))";
+const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
+const sorted=xs=>[...xs].sort();
+export const guard=(h,c,strings)=>c.condition ? conditionTerm(h,c.condition,strings) : "true";
+
+export function eventJobs(plan) {
+  return plan.handlers.filter(h=>h.routes.length>1 &&
+    (plan.callers.includes(h.event) || plan.timers.some(t=>t.state===h.from && t.event===h.event)));
+}
+
+function inventory(plan,p,h) {
+  const m=p.machine, states=m.source.states, from=states[h.from];
+  requireThat(plan.digest && p.info.digest===plan.digest && !plan.gaps.length &&
+    plan.handlers.filter(k=>k.from===h.from && k.event===h.event).length===1 &&
+    from?.on[h.event]===h.line && h.domain && h.valid,"Incomplete handler inventory");
+  requireThat(!m.local && !m.keyedReplies?.size && !m.protocol.guarded && !p.layout.rules?.length &&
+    !h.ambient.bind && !h.ambient.cancel && Object.values(states).every(s=>!s.defer.length),
+    "Local, keyed, guarded, bound, cancelled or deferred work");
+  const timer=m.inputs.timers.has(h.event);
+  requireThat(timer!==m.inputs.events.has(h.event) && (timer ? from.timer===h.event : plan.callers.includes(h.event)) &&
+    h.routes.length<=limits.branches && !Object.keys(h.slots).length,
+    "Unsupported event or optional payload");
+  const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
+  requireThat(timers.size===plan.entryTimers.length &&
+    same(sorted(Object.keys(states).filter(s=>states[s].timer)),sorted(timers.keys())) &&
+    plan.entryTimers.every(t=>states[t.state].timer===t.event && Number.isSafeInteger(t.delayMs) && t.delayMs>=0),
+    "Different timer inventory");
+  for (const r of h.routes) {
+    const dest=plan.states.find(s=>s.tag===r.to);
+    requireThat(dest && dest.terminal===m.terminalTags.has(r.to) && (dest.terminal || Object.hasOwn(states,r.to)) &&
+      !Object.keys(dest.slots).length && (r.entered || r.to===h.from) && r.when &&
+      !r.localReplies.length && r.sends.length<=1 &&
+      r.sends.every(s=>["read","write"].includes(s.kind) && p.layout.operations[s.operation]?.mode===s.kind &&
+        s.when==="true" && !Object.keys(s.slots).length),
+      "Unsupported destination, conditional send or overlapping effects");
+  }
+  return {timer,timers};
+}
+
+// A partial account of assigned fields is explicit. In particular an
+// unsupported expression cannot look like an instruction to keep a value.
+function describe(plan,h,r,read,timers) {
+  const dest=plan.states.find(s=>s.tag===r.to), [s]=r.sends;
+  const values=[], unknown=[];
+  function suggest(field,type,term) {
+    const x=read(term,type);
+    if (x) values.push({field,type,value:x});
+    else unknown.push(field);
+  }
+  for (const [field,t] of Object.entries(dest.shape)) suggest(field,t,r.updates[field]);
+  if (s) {
+    for (const [field,t] of Object.entries(s.shape)) suggest(field,t,s.fields[field]);
+    suggest("timeout","Duration",s.timeout);
+    if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
+  }
+  requireThat(values.length+unknown.length<=limits.values,"Oversized event result");
+  const alarm=r.entered ? timers.get(r.to) : undefined;
+  return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,
+    ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}}),
+    ...(s && {queue:{operation:s.operation,kind:s.kind,line:s.line}}),values,unknown};
+}
+
+function actual(r,k) {
+  const s=r.sends[0];
+  if (k==="timeout" || k==="safeUntil") return s?.[k];
+  return k.startsWith("sent.") ? s?.fields[k] : r.updates[k];
+}
+
+// Check the proposed public rules without trusting proposal order,
+// simplification, sample values or optimizer results.
+export function proveCases(plan,h,cells) {
+  const terms=cells.map(c=>guard(h,c,plan.strings)), paths=h.routes.map(r=>r.when);
+  const wrong=[no(once(terms)),no(once(paths))];
+  for (const [i,c] of cells.entries()) {
+    const r=h.routes[c.index], s=r?.sends[0];
+    requireThat(r && r.to===c.to && r.entered===c.entered && r.line===c.line &&
+      s?.operation===c.queue?.operation && s?.kind===c.queue?.kind,"Changed event exit");
+    const state=plan.states.find(x=>x.tag===r.to);
+    const alarm=r.entered && plan.entryTimers.find(x=>x.state===r.to);
+    requireThat(state && c.terminal===state.terminal && c.arm?.event===(alarm || {}).event &&
+      c.arm?.delayMs===(alarm || {}).delayMs,"Changed terminal or alarm");
+    const fields={...state.shape,...s?.shape,...s && {timeout:"Duration"},
+      ...s?.safeUntil!==undefined && {safeUntil:"Instant"}};
+    requireThat(same(sorted(Object.keys(fields)),sorted([...c.unknown,...c.values.map(v=>v.field)])) &&
+      c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
+    const differences=[no(r.when)];
+    for (const {field,type,value} of c.values) {
+      const term=actual(r,field);
+      requireThat(term,"Missing field on this exit");
+      differences.push("(distinct "+term+" "+valueTerm(value,type,h,plan.strings)+")");
+    }
+    wrong.push(and([terms[i],or(differences)]));
+  }
+  const head=plan.smt+"; "+h.from+" on "+h.event+" L"+h.line+"\n; "+
+    Object.entries(h.vars).map(([k,v])=>k+"="+v).join(" ")+"\n(assert "+and([h.domain,h.valid])+")\n";
+  const script=head+terms.map((x,i)=>"; L"+cells[i].line+"\n"+query(x)).join("")+
+    "; Uncovered, overlapping, wrong exit or mismatched assignment?\n"+query(or(wrong));
+  const expected=[...terms.map(()=>"sat"),"unsat"];
+  requireThat(solve(script,limits)===expected.join("\n"),"Incomplete or conflicting event rule");
+  return {script,expected};
+}
+
+export function eventRule(plan,p,h) {
+  const {timer,timers}=inventory(plan,p,h);
+  const used=dependencies(plan.smt)(h,h.routes.map(r=>r.when));
+  requireThat(used.every(([k])=>!k.includes("#")),"Conditional input projection");
+  const check=terms=>{
+    if (!terms.length) return [];
+    const answers=solve(plan.smt+"(assert "+and([h.domain,h.valid])+")\n"+terms.map(query).join(""),limits).split("\n");
+    requireThat(answers.length===terms.length && answers.every(x=>x==="sat" || x==="unsat"),"Incomplete event proposals");
+    return answers.map(x=>x==="sat");
+  };
+  const distinct={...h,routes:h.routes.map((r,i)=>({...r,to:i}))};
+  const parts=conditionalParts(plan,distinct,used,check);
+  const read=suggestValues(plan,h);
+  const cells=parts.map(({to:index,condition})=>({index,...condition && {condition},
+    ...describe(plan,h,h.routes[index],read,timers)}));
+  const claim={state:h.from,event:h.event,timer,line:h.line,cells};
+  return {claim,...proveCases(plan,h,cells)};
+}

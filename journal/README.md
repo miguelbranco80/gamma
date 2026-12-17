@@ -601,3 +601,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 529. [Which crossings deserve a photograph?](2026-12-17-the-camera-at-the-other-end.md) a fresh camera application exposed twelve missed changes in single-file reading while comparison found every changed Gamma behavior in the trial.
 530. [Can the worker enforce the order of its clocks?](2026-12-17-a-clock-that-goes-back.md) an optional SQLite check survives a restart and refuses the late reading that let five more calls through.
 531. [Can the store keep the second worker out?](2026-12-17-one-local-recovery-owner.md) a durable ownership requirement closes the live takeover race and leaves real lost answers open.
+532. [What has to happen to queue three frames?](2026-12-17-committed-input-rules.md) Z3 checks the conditions and field equations for a whole caller or alarm decision. SQLite tests each alternative.

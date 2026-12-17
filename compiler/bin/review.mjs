@@ -2,6 +2,7 @@
 // comparison without a difference can never pass the two-release check.
 import { earlyInputs } from "./model/early-inputs.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
+import { eventRules } from "./model/event-replay.mjs";
 import { repeatEntry } from "./model/repeat-entry.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -179,6 +180,8 @@ async function inspect(name, file, observeWrite) {
       if (early) report.evidence.earlyInputs = early;
       const actions = await callerActions(compiler,file,facts.digest,result.projection);
       if (actions) report.evidence.callerActions = actions;
+      const rules = await eventRules(compiler,file,facts.digest,out && dir);
+      if (rules) report.evidence.eventRules = rules;
       const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
       if (shown) report.evidence.displayFields = shown;
       const carry = await displayCarry(compiler,file,facts.digest,out && dir);
@@ -415,6 +418,10 @@ async function review(files, recover, peer) {
   }
   if (e.replyTables?.status==="disagreement") {
     report.error = e.replyTables.error;
+    return "failed";
+  }
+  if (e.eventRules?.status==="disagreement") {
+    report.error = e.eventRules.error;
     return "failed";
   }
   if (e.callerActions?.status==="disagreement") {
