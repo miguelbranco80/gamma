@@ -398,6 +398,26 @@ A quote reaching an empty slot at exactly ten seconds is too late in the [origin
 
 The [SQLite examples](../../compiler/bin/model/reply-window-run.mjs) require the same timer and live claim. The outcomes after both deliveries are observations on those inputs. A missing example, changed timer generation or rejecting guard prevents a witnessed rule. A contradiction fails review.
 
+### Can a caller discard an answer that arrived on time?
+
+Compare these two handlers while a read is in progress. Both end in `Waiting` with one `API.fetch` due.
+
+```gamma
+on Restart => stay Waiting
+```
+
+```gamma
+on Restart => { send API.fetch(timeout: 1s) enter Waiting }
+```
+
+Only the first keeps the original request. For the second, the [review](../../compiler/bin/model/restart-reads.mjs) checks every projected route of the handler. Each successful execution re-enters the state and issues the same sequence of reads. The old replies now belong to retired attempts. This is conditional on handling that event successfully.
+
+In a separate SQLite run, Gamma holds the adapter answers, repeats an input with fresh IDs and releases each retired answer **before** its timeout. The earlier attempts must be cancelled, with no new step or change in the six saved tables when their replies arrive. With a single read, the checker also tries answering the live attempt. Read `evidence.currentExecutions.restartReads` for the exact inputs, request bodies and IDs. The [print desk](../auto-holdout/dispatch/dispatch.gamma) shows both behaviors on **two** concurrent quotes. `Revise` replaces them and `SetBudget` keeps them.
+
+This samples up to two event kinds directly after initialization, three submissions each, with up to four reads and ordinary payload-free replies. It covers a fixed operation sequence, with either all new IDs or all the original ones. A sample alone cannot show what happens on every branch. The test makes no claim about eventual completion or what a recipient already did.
+
+Run `node --test 04-bench/automatic/restart-reads.test.mjs`. An independent adapter returns answers in a different order. A store mutation changes the saved revision while leaving the visible tag intact.
+
 ### Can a caller keep resetting a timer?
 
 When a handler returns to the same state with `enter` it starts a new timer. A `stay` preserves the old one. For the [pickup service](../auto-holdout/field/pickup/app.gamma), edit `p08` rearms `Elapsed` on a wrong scan. Two identical scans at 30,000 and 59,999 ms move the original 60,000 ms date to 90,000 and then 119,999. Pumping the worker at the original date leaves the service in `Offered`. Without those scans it reaches `Lapsed`. Every further reentry still has to beat the original saved deadline. The last attainable due date is 119,999 for this start.

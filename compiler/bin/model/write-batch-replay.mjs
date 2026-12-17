@@ -4,13 +4,8 @@
 import { sameValue } from "../../../runtime/src/index.ts";
 import { decision, commitStep } from "./guided-replay.mjs";
 import { requireThat, same } from "./load.mjs";
-import { checkCommands } from "./replay-commands.mjs";
+import { checkCommands, snapshot } from "./replay-commands.mjs";
 import { scriptedRun } from "./scripted-run.mjs";
-
-function snapshot(run) {
-  return ["envelopes","outbox","timers","deferred_inbox","consumed_events","machine_owners"].map(table=>
-    run.store.db.prepare("SELECT * FROM "+table+" ORDER BY rowid").all());
-}
 
 async function replay(p,{init,nodes,bodies},path,observer) {
   return scriptedRun(p,async run=>{

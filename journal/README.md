@@ -537,3 +537,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 465. [What did the refusal return?](2026-12-17-refusal-and-publication.md) check a decision table against the source and show it without requiring a policy.
 466. [Five checks, six requests](2026-12-17-five-checks-six-requests.md) derive a retry condition independently of the field’s invariant and count actual calls.
 467. [Which clock started the six days?](2026-12-17-first-queue-clock.md) infer a shared deadline on first issue and prove its preservation across later sends.
+468. [Can a reply arrive on time and still not count?](2026-12-17-on-time-replies-to-retired-requests.md) separate the fate of an earlier request from the existence of pending work.

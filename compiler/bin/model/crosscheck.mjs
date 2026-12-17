@@ -20,6 +20,7 @@ import { authorityPairs } from "./authority-pairs.mjs";
 import { textAssemblies } from "./text-assemblies.mjs";
 import { invariantAudit } from "./invariant-samples.mjs";
 import { stateInputs } from "./state-inputs.mjs";
+import { restartReads } from "./restart-reads.mjs";
 import { callerExits } from "./caller-exits.mjs";
 import { liveWork, missingWork } from "./live-work.mjs";
 import { auditFacts } from "./sample-facts.mjs";
@@ -188,6 +189,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
   if (induction?.digest || induction?.status === "proved")
     requireThat(induction.digest === p.info.digest, "Program changed since source induction");
   if (induction?.status === "proved") report.liveWork = liveWork(compiler,p,out);
+  const restarts = restartReads(p);
   const waits = callerExits(p,report.liveWork);
   const e = report.explored;
   const truncation = new Set(), seen = new Set(), visited = new Set(), matched = new Set();
@@ -219,6 +221,7 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     if (result.miss) return { change: result.miss };
     if (step.commands.length || step.observation.done || step.received) exchanges?.observe(step, prefix);
     waits?.observe(frame,step.frame,prefix);
+    restarts?.observe(frame,step.frame,prefix);
     e.starts += Number(!frame);
     e.decisions += step.path.length;
     e.depth = Math.max(e.depth, trace.length);
@@ -344,6 +347,13 @@ async function search(compiler, file, g, report, bounds, audit, exchanges, induc
     }
   }
   if (tickets) report.ticketAnswers = await tickets.replay(compiler, file, p.info.digest, bounds);
+  if (restarts) {
+    report.restartReads = await restarts.check(compiler,file);
+    if (report.restartReads?.disagreement) {
+      report.disagreement = report.restartReads.disagreement;
+      return "disagreement";
+    }
+  }
   if (g.replyFields.size) report.replyDecisions = replyDecisions(compiler,file,p,g,out);
   return "sampled";
 }

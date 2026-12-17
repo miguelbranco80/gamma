@@ -1,3 +1,4 @@
+import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { viewFailureLines } from "./view-replay.mjs";
@@ -586,6 +587,7 @@ function printSamples(r, e, failures) {
       const note = (inspected?.automatic?.omittedRuntimeRules ? " Model samples omit executable guards." : "") +
         (runs.truncated.includes("limit") ? " Input limit reached." : "");
       console.log(" ", prefix + " matched the model on", x.decisions, "sampled decisions." + note);
+      for (const line of restartLines(runs)) console.log("    "+line);
       const lines = decisionLines(runs);
       if (lines.length) {
         console.log("    Proved terminal states or result tags. A public view can display other text.");

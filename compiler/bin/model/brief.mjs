@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { restartLines } from "./restart-reads.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
 import { callerWaitLines } from "./caller-exits.mjs";
@@ -319,6 +320,8 @@ function notable(e,r,add,remaining) {
   lossFields(e,add);
   unused(e,add);
   timerChange(e,add);
+  const restarts = restartLines(e.currentExecutions,true);
+  if (restarts.length<=remaining() && restarts.every(s=>short(s)===s)) restarts.forEach(add);
   ordering(e,add,remaining);
   cutoff(e,add);
   const cycle = e.recurrence;

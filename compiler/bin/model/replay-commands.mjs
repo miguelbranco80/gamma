@@ -10,6 +10,13 @@ function check(ok,message) {
 const command = ({ attemptId, kind, payload, readonly, timeoutMs, safeUntilMs }) =>
   ({ attemptId, kind, payload: payload ?? null, readonly: !!readonly, timeoutMs, safeUntilMs: safeUntilMs ?? null });
 
+// Include the owner revision and all receipts when checking that a
+// retired claim had no durable effect.
+export function snapshot(run) {
+  return ["envelopes","outbox","timers","deferred_inbox","consumed_events","machine_owners"].map(table=>
+    run.store.db.prepare("SELECT * FROM "+table+" ORDER BY rowid").all());
+}
+
 export function outbox(run) {
   return run.store.db.prepare(`SELECT attempt_id AS attemptId, kind, payload_json, readonly,
       timeout_ms AS timeoutMs, safe_until_ms AS safeUntilMs, status, claim_gen AS claimGen
