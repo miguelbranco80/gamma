@@ -559,6 +559,9 @@ const checks = {
       "04-bench/exp13-radio/radio.test.mjs");
     gate("Blind readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
       "score", "04-bench/exp13-radio/readers-cc3fc0df.json");
+    gate("Solver answers for calculated labels and caller branches", process.execPath,
+      "04-bench/automatic/event-rules-audit.mjs", "04-bench/exp13-radio/original.gamma",
+      "04-bench/exp14-split/workshop.gamma", "04-bench/exp15-counter/original.gamma");
     gate("Repeat readings of the radio mix desk", process.execPath, "04-bench/exp13-radio/reading.mjs",
       "score", "04-bench/exp13-radio/readers-afc257f3.json");
     gate("City bike reservations, interrupted handoffs and fleet balances", process.execPath,

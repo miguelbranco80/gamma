@@ -1088,6 +1088,21 @@ The [checker](../../compiler/bin/model/event-rules.mjs) starts with handlers tha
 
 The [replays](../../compiler/bin/model/event-replay.mjs) check the generated decisions, timers and committed outbox in SQLite. They try both values of an output flag. If the last alarm queues one already expired request, inspect `afterPump`. The first checkpoint records the just committed alarm, before the real worker claims the request. The second records the expiry in the same worker pass. These observations do not give a caller an opportunity to intervene between them. An unreachable example can leave a source rule without a replay. An actual disagreement fails review. The [audit](event-rules-audit.mjs) rereads the source exit inventory and reruns the SMT files. On the original 47 programs it now covers all 22 branching caller and timer handlers, 56 exits and 57 direct examples. Adding [the radio station](../aircheck/README.md) gives 26 proved tables, 65 exits, 66 direct examples and four further trials with two buffered inputs each. [Checking computed values](#what-value-did-the-calculation-save) and the [dates within a selected request](#which-date-stops-dispatch) accounts for all projected assignments in those tables. There are also eight exits on four branching starts. This count excludes replies and single-exit handlers. These counts cover handlers with multiple source exits, even when several exits enter the same state. The [tests](event-rules.test.mjs) also check 128 camera cases and 48 warehouse counts against separate expectations.
 
+A source exit can select several result labels. The audit counts a
+feasibility check for each represented label before the final check
+for an uncovered or incorrect decision. It also compares the labels
+with the strings in the result calculation. For a quick check of all
+three recent programs run
+
+```sh
+node 04-bench/automatic/event-rules-audit.mjs 04-bench/exp13-radio/original.gamma 04-bench/exp14-split/workshop.gamma 04-bench/exp15-counter/original.gamma
+```
+
+The desk, workshop and counter have nine caller handlers and 23 direct
+examples between them. The first two contribute five separate label
+questions. An example establishes one execution. Each exclusion still
+needs a negative solver result.
+
 ### What if the handler makes no choice?
 
 ```sh

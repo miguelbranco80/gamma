@@ -44,7 +44,33 @@ function auditConflict({state,event,line,refusal},coverage,dir) {
   } else assert.deepEqual(answers,[...response,"sat"]);
 }
 
-let activations=0;
+// The union proof has a feasibility question per represented choice.
+// A calculated label can split a single source exit into several such
+// questions. An infeasible source exit has its own negative check.
+function alternatives(cell) {
+  const {calculation,outcomes}=cell;
+  assert.ok(!(calculation && outcomes));
+  if (calculation) return calculation.cases;
+  if (!outcomes) return [cell];
+  const values=outcomes.values;
+  assert.ok(values.length>1 && values.every(x=>typeof x==="string"));
+  assert.equal(new Set(values).size,values.length);
+  const output=cell.equations.outputs.find(x=>x.field===outcomes.field);
+  assert.equal(output.type,"String");
+  const literals=new Set();
+  function visit(term) {
+    if (typeof term==="string") { literals.add(term); return; }
+    assert.equal(term[0],"ite");
+    visit(term[2]);
+    visit(term[3]);
+  }
+  visit(output.formula);
+  assert.deepEqual([...literals].filter(v=>values.includes(v)),values);
+  labels+=values.length;
+  return values;
+}
+
+let activations=0,labels=0;
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const p=JSON.parse(execFileSync(bin,["__induction-plan",file],{maxBuffer:16<<20}));
@@ -178,7 +204,7 @@ for (const file of process.argv.slice(2)) {
       } else {
         const excluded=exits.flatMap((x,index)=>claim.cells.some(c=>c.index===index)?[]:[{index,line:x[2]}]);
         assert.deepEqual(claim.excluded??[],excluded);
-        assert.deepEqual(answers,[...claim.cells.flatMap(c=>c.calculation?c.calculation.cases.map(()=>"sat"):["sat"]),
+        assert.deepEqual(answers,[...claim.cells.flatMap(c=>alternatives(c).map(()=>"sat")),
           ...excluded.map(()=>"unsat"),"unsat"]);
       }
       for (const c of claim.cells) {
@@ -215,6 +241,7 @@ for (const file of process.argv.slice(2)) {
 assert.equal(extra.forks+extra.noSend+extra.oneSend+extra.multiple,totals.candidates);
 assert.equal(totals.proved+totals.open,totals.candidates);
 assert.equal(singles.conflicts+singles.open,singles.guarded);
+if (labels) console.log(JSON.stringify({labels}));
 if (activations) console.log(JSON.stringify({activations}));
 console.log(JSON.stringify({singleExits:singles}));
 console.log(JSON.stringify({extra}));
