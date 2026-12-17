@@ -5,9 +5,10 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {DatabaseSync} from "node:sqlite";
-import {ContractError,createRunner,sameValue as same,SqliteGammaStore} from "../../../runtime/src/index.ts";
+import {ContractError,createRunner,RefinementError,sameValue as same,SqliteGammaStore} from "../../../runtime/src/index.ts";
 import {fingerprint} from "./batch-probe.mjs";
 import {checkEarly as check,decideEarly} from "./early-input-run.mjs";
+import {argumentFailure,observeRequests} from "./event-multiple-payload.mjs";
 import {commitStep} from "./guided-replay.mjs";
 import {requireThat} from "./load.mjs";
 import {checkCommands} from "./replay-commands.mjs";
@@ -26,41 +27,52 @@ function envelope(db,m,frame,version) {
     !db.prepare("SELECT 1 FROM deferred_inbox LIMIT 1").get(),"Changed persisted timer owner, state or attempts");
 }
 
-// Distinguish the actual alarm refusal from a failed recovery, a different
-// generated validator, or a later error after the timer already committed.
-function watch(m) {
-  const calls=[], decisions=[];
-  const machine={...m,step(prior,event,next,now,context,...rest) {
-    calls.push(structuredClone({prior,event,now,context}));
-    return m.step(prior,event,next,now,context,...rest);
-  },protocol:{...m.protocol,decision(...args) {
-    const observed={args:structuredClone(args.slice(0,3))};
-    decisions.push(observed);
-    try { return m.protocol.decision(...args); }
-    catch (e) { observed.error=e; throw e; }
-  }}};
-  return {machine,calls,decisions};
+// A failure inside step has no decision to validate. On retry the clock
+// may even change which of these two stages fails.
+function generated(p,frame,input) {
+  const record={calls:[],admitted:[]};
+  let move,error,rule;
+  try { move=decideEarly({...p,machine:observeRequests(p.machine,record)},frame,input); }
+  catch (e) {
+    if (e===record.error && e instanceof RefinementError) rule=argumentFailure(e);
+    else if (e===record.validationError && e instanceof ContractError) rule=p.checks.failure(e);
+    else throw e;
+    error=e;
+  }
+  const [call]=record.calls;
+  requireThat(record.calls.length===1 && !record.admitted.length && !call.out?.deferred,
+    "Expected one direct alarm decision");
+  return {move,call,error,rule};
 }
 
-function verify(p,observer,frame,input,error,rule) {
-  const {state:prior,context}=frame, {event,atMs:now}=input;
-  const {calls,decisions}=observer;
-  check(same(calls,[{prior,event,now,context}]) && decisions.length===1,
-    "Wrong timer input or number of validations");
-  let next=frame.next;
-  const decision=p.machine.step(prior,event,()=>next++,now,context);
-  check(same(decisions[0].args,[p.machine.version,decision,context]) && !decision.deferred,
-    "Different generated alarm decision or validation arguments");
-  if (rule) check(error instanceof ContractError && decisions[0].error===error &&
-    same(p.checks.failure(error),rule),"Different alarm refusal");
-  else check(!error && !decisions[0].error,"A later alarm did not commit");
-  return decision.outboxCmds;
+// The timer must actually retire inside the transaction. A worker that
+// skipped retirement could leave the same rows even without rollback.
+function watch(record,db) {
+  record.calls=[];
+  record.admitted=[];
+  record.onStep=event=>{
+    const timer=db.prepare("SELECT status,due_at_ms FROM timers WHERE instance_id=? AND timer_id=? AND name=?")
+      .get(id,event.timerId,event.kind);
+    check(db.isTransaction && timer?.status==="Fired" && timer.due_at_ms===event.payload.at,
+      "Timer did not retire before the alarm decision");
+  };
+}
+
+function verify(p,record,{call,rule},error) {
+  check(!record.admitted.length && same(record.calls,[call]),"Different timer input, allocations or decision");
+  if (rule?.error==="RefinementError") {
+    check(error instanceof RefinementError && record.error===error && !record.validationError && !call.out &&
+      same(argumentFailure(error),rule),"Different alarm evaluation failure");
+  } else if (rule) {
+    check(error instanceof ContractError && record.validationError===error && !record.error &&
+      same(p.checks.failure(error),rule),"Different alarm refusal");
+  } else check(!error && !record.error && !record.validationError,"A later alarm did not commit");
 }
 
 async function checkpoint(p,fresh,refusal,dbPath) {
   const {inputs,prior,context,rule,commands}=refusal, last=inputs.at(-1);
-  const observer=watch(fresh.machine), issued=[], witness={dbPath,states:[],reboots:[]};
-  return scriptedRun({...fresh,machine:observer.machine},async run=>{
+  const observer={}, issued=[], witness={dbPath,states:[],reboots:[]};
+  return scriptedRun({...fresh,machine:observeRequests(fresh.machine,observer)},async run=>{
     let frame,rows;
     for (const input of inputs.slice(0,-1)) {
       requireThat(!input.event?.timerId && !input.event?.kind.endsWith("::UncertainCrash"),"Complex alarm prefix");
@@ -82,13 +94,18 @@ async function checkpoint(p,fresh,refusal,dbPath) {
     check(same(live.map(q=>q.attemptId),frame.pending.map(q=>q.attemptId)) &&
       live.every(q=>q.status===(q.claimGen?"Dispatched":"Pending")),"Different outstanding alarm work");
     const image=fingerprint(db), counts=[run.trace.length,run.claims.length,run.calls.length];
-    observer.calls.length=observer.decisions.length=0;
+    const trial=generated(p,frame,last);
+    const {operation,line,...failure}=rule;
+    check(rule.error==="RefinementError" ? same(trial.rule,failure) && same(trial.call.allocated,refusal.allocated) &&
+      !commands : same(trial.rule,rule) && same(trial.call.out?.outboxCmds,commands),"Changed original refusal");
+    watch(observer,db);
     let error;
     try { await run.fireForRefusal(last); } catch (e) { error=e; }
-    check(same(verify(p,observer,frame,last,error,rule),commands) && same(run.wake(),ready(last.event.kind)) &&
+    verify(fresh,observer,trial,error);
+    check(same(run.wake(),ready(last.event.kind)) &&
       same(counts,[run.trace.length,run.claims.length,run.calls.length]) && !run.emits.length &&
       !db.isTransaction && image===fingerprint(db),"Refusal changed work or observations");
-    return {image,frame,issued,rows,live,claims:run.claims,calls:run.calls};
+    return {image,frame,issued,rows,live,claims:run.claims,calls:run.calls,trial};
   },{witness,startMs:inputs[0].atMs});
 }
 
@@ -97,11 +114,11 @@ async function retry(p,fresh,refusal,dbPath,before,choose) {
   const pending=live.filter(q=>q.status==="Pending"), dispatched=live.filter(q=>q.status==="Dispatched");
   const checkpoint={image,pending,dispatched};
   let now=last.atMs;
-  const trace=[], emits=[], calls=[], observer=watch(fresh.machine);
+  const trace=[], emits=[], calls=[], observer={};
   const store=new SqliteGammaStore({dbPath,bootId:"retry",nowMs:()=>now,onTrace:t=>trace.push(t)});
   const {db}=store, hold=new Error("Stop at the adapter");
   try {
-    const runner=createRunner(observer.machine,store,{execEmit:e=>emits.push(e),
+    const runner=createRunner(observeRequests(fresh.machine,observer),store,{execEmit:e=>emits.push(e),
       async execSend(c){calls.push(c);throw hold;}});
     check(image===fingerprint(db),"Different alarm checkpoint after reopening");
     if (dispatched.length) {
@@ -110,24 +127,26 @@ async function retry(p,fresh,refusal,dbPath,before,choose) {
         "Outstanding work was lost on reopening");
       return {...checkpoint,reason:"An outstanding claim may answer or recover before the next alarm attempt"};
     }
-    const result=choose(), blocked=result.status==="blocked";
+    const result=choose(before.trial), blocked=result.status==="blocked";
     now=result.atMs;
     const input={event,atMs:now}, retry={input};
-    let move;
-    try { move=decideEarly(p,frame,input); }
-    catch(e) {
-      if (!blocked || !(e instanceof ContractError)) throw e;
-      retry.rule=p.checks.failure(e);
-    }
-    check(!!retry.rule===blocked,"Alarm proof disagrees with the generated retry");
+    const trial=generated(p,frame,input), {move,rule,call}=trial;
+    if (rule) retry.rule=rule;
+    if (call.out) retry.commands=call.out.outboxCmds;
+    else retry.allocated=call.allocated;
+    // The projection only needs to include every real commit. A proposed
+    // time can still hit an unrelated evaluation error in the handler.
+    requireThat(blocked || !rule,"The proposed retry failed during evaluation or validation");
+    check(!blocked || rule,"Alarm proof disagrees with the generated retry");
     requireThat(blocked || move?.steps.length===1 && move.frame.pending.every(q=>
       q.safeUntilMs==null || now<q.safeUntilMs) && Number.isSafeInteger(now+store.leaseDurationMs),
       "Complex or expired work at retry");
     check(same(runner.wake(id),ready(event.kind)) && image===fingerprint(db),"Retry did not start at the alarm");
+    watch(observer,db);
     let error;
     try { await runner.pump(id); } catch (e) { error=e; }
     check(!db.isTransaction && (error===hold)===!!calls.length,"Different handoff at retry");
-    retry.commands=verify(p,observer,frame,input,error===hold?undefined:error,retry.rule);
+    verify(fresh,observer,trial,error===hold?undefined:error);
     if (blocked) {
       check(!trace.length && !calls.length && !emits.length && same(runner.wake(id),ready(event.kind)) &&
         image===fingerprint(db),"Retry changed durable work or observations");

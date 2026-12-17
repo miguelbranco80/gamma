@@ -706,6 +706,22 @@ A worker wakes after 30 seconds. The alarm tries to cancel two outstanding check
 
 The [solver](../../compiler/bin/model/blocked-alarm.mjs) fixes the actual state, context and fired timer but leaves the worker clock free from the rejection through the largest safe integer. It recomputes which requests run, with their type constraints and guards. The [second worker](../../compiler/bin/model/blocked-alarm-run.mjs) opens the original SQLite file under another boot ID.
 
+The [press test](blocked-alarm.test.mjs) has no guard. Its alarm is due
+at 3,000 ms and tries to record the start and current times. Each must
+be below 7,531 ms. If the worker wakes at 7,531 ms, the second argument
+fails while the command is being built. The alarm fires inside the
+transaction, both request numbers are allocated, and the transaction
+rolls back before command validation. There is no committed command
+list. An older scan stays pending.
+
+The check links the failed field to that invocation and the earlier
+evaluations. It confirms the same error and unchanged store on a second
+boot. No safe later clock admits the two arguments. Change the allowed
+times to zero or exactly 7,531 ms. A refusal at 3,000 ms now has one
+later solution. The second worker commits at that time and hands off
+both requests. A different helper failure on a proposed retry leaves
+the answer open.
+
 | Result | What the evidence says |
 | --- | --- |
 | `blocked` | No such time admits the group. A later retry left the file's logical contents unchanged and called no adapter. |

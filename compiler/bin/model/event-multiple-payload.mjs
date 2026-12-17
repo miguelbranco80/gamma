@@ -14,11 +14,13 @@ import {solve} from "./source-prefix.mjs";
 
 const no=t=>"(not "+t+")";
 const failure=e=>({error:e.name,name:e.typeName,predicate:e.predicate,value:e.value});
+export {failure as argumentFailure,observe as observeRequests};
 
 function observe(m,record) {
   return {...m,step(prior,event,allocate,atMs,context,...rest) {
     if (!record.calls) return m.step(prior,event,allocate,atMs,context,...rest);
     if (record.admitted) check(sameValue(record.admitted.shift(),event),"SQLite skipped input validation");
+    record.onStep?.(event);
     const call=structuredClone({prior,event,atMs,context,allocated:[]});
     if (call.event.payload===undefined) delete call.event.payload;
     record.calls.push(call);
@@ -39,7 +41,8 @@ function observe(m,record) {
         "Different decision validated before payload failure");
       c.validated=true;
     }
-    return m.protocol.decision(...args);
+    try { return m.protocol.decision(...args); }
+    catch (e) { record.validationError=e; throw e; }
   }}};
 }
 
@@ -79,7 +82,7 @@ async function confirm(p,path,input,calls,expected) {
 
 // A timeout evaluation marks each send, even when the same operation
 // occurs twice on one source line. Bound the field search to this send.
-function certificate({plan,h,guards,strings,parts},p,active,site,call,error,limits) {
+export function payloadObligation({plan,h,guards,strings,parts},p,active,site,call,error) {
   const [r]=h.routes, send=r.sends[site], {operation,line}=send;
   const ends=h.sites.flatMap((s,i)=>s.kind==="timeout"?[i]:[]);
   if (ends.length!==r.sends.length || ends.some((n,i)=>h.sites[n].label!==r.sends[i].operation+".timeout")) return;
@@ -112,7 +115,6 @@ function certificate({plan,h,guards,strings,parts},p,active,site,call,error,limi
     "; Can that same linked payload violate its type before checking a guard?\n"+
     query(and([base,parts[site].denied,no(parts[site].typed)]));
   const expected=["sat","unsat","sat"];
-  if (solve(text,limits)!==expected.join("\n")) return;
   return {text,expected,field,rule:{...failure(error),operation,line}};
 }
 
@@ -123,8 +125,8 @@ export async function payloadRefusal(spec,p,fresh,path,input,error,active,site,l
   if (calls?.length!==1) return;
   const [call]=calls, {allocated,prior,context}=call;
   if (active[allocated.length-1]!==site || !allocated.every((id,i)=>id===frame.next+i)) return;
-  const proof=certificate(spec,p,active,site,call,error,limits);
-  if (!proof) return;
+  const proof=payloadObligation(spec,p,active,site,call,error);
+  if (!proof || solve(proof.text,limits)!==proof.expected.join("\n")) return;
   const {rule,text,expected,field}=proof;
   const inputs=await confirm(fresh,path,input,calls,failure(error));
   const refusal={rule,inputs,prior,context,site,field,allocated};

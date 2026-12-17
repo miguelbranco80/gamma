@@ -9,6 +9,7 @@ import {enforcedProgram} from "./compare-rules.mjs";
 import {CoverageError} from "./decision-coverage.mjs";
 import {checkEarly as check} from "./early-input-run.mjs";
 import {linkedRequest,requestChecks} from "./event-admission.mjs";
+import {payloadObligation} from "./event-multiple-payload.mjs";
 import {multipleProof} from "./event-multiple-proof.mjs";
 import {checkedJointRefusals} from "./event-multiple.mjs";
 import {requestPins} from "./event-requests.mjs";
@@ -26,42 +27,54 @@ import {solve} from "./source-prefix.mjs";
 const ask=script=>solve(script,{bytes:4<<20});
 const stamp=({evidence,...report})=>hash(JSON.stringify(report));
 
-function clocks(plan,h,p,checks,refusal) {
+function clocks(plan,h,p,checks,refusal,first) {
   const {claim}=multipleProof(plan,p,h);
   const {inputs,commands,prior,active,mask,rule,site}=refusal, last=inputs.at(-1), {atMs}=last;
   const {now,...fixed}=h.vars, [{sends,when}]=h.routes;
-  const group=sends.filter((_,i)=>active.includes(i));
+  const payload=rule.error==="RefinementError", group=sends.filter((_,i)=>active.includes(i));
   requireThat(claim.timer && !claim.outside && now && h.shape.now==="Instant" &&
     prior.tag===h.from && last.event.kind===h.event && last.event.timerId &&
     Number.isSafeInteger(atMs) && atMs>=0 && atMs<Number.MAX_SAFE_INTEGER &&
     same(active,claim.activations.find(a=>a.mask===mask)?.sites) &&
-    same(group.map(s=>s.operation),commands.map(c=>c.kind)) &&
     active.includes(site) && sends[site].operation===rule.operation &&
-    p.layout.rules.some(g=>g.name===rule.name && g.line===rule.line &&
-      g.operation===rule.operation && !g.reply && !g.from),"Incomplete timer refusal");
+    (payload ? active[refusal.allocated.length-1]===site :
+      same(group.map(s=>s.operation),commands.map(c=>c.kind)) &&
+      p.layout.rules.some(g=>g.name===rule.name && g.line===rule.line &&
+        g.operation===rule.operation && !g.reply && !g.from)),"Incomplete timer refusal");
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
   // Number concrete text atoms before translating any guard literals.
   const pins=requestPins({...h,vars:fixed},refusal,strings).decision;
-  const observed=requestPins(h,refusal,strings,group).all;
+  const observed=!payload && requestPins(h,refusal,strings,group).all;
+  if (typeof rule.value==="string" && !strings.includes(rule.value)) strings.push(rule.value);
   const context=cells("context",plan.context,h.vars);
   const parts=sends.map((s,i)=>linkedRequest(checks,s,context,strings,i));
   requireThat(context.size===Object.keys(plan.context).length && parts.every((part,i)=>
     new Set(part.linked).size===context.size+Object.keys(sends[i].shape).length),"Missing timer request inputs");
   const source=and([h.domain,h.valid,when,pins,"(<= "+atMs+" "+now+" "+Number.MAX_SAFE_INTEGER+")"]);
-  const failed=and([...active.filter(i=>i<site).map(i=>parts[i].condition),
-    ...active.map(i=>parts[i].typed),parts[site].denied]);
-  const original=and([source,observed,failed,...sends.map((s,i)=>active.includes(i)?s.when:"(not "+s.when+")")]);
-  // No sampled requests, masks or accepted siblings constrain this test.
+  const guards=(parts.some(q=>q.joined)?wordTable(strings):"")+parts.map(q=>q.header).join("");
+  const header=plan.smt+"; "+plan.digest+" · "+h.from+" + "+h.event+" L"+h.line+"\n"+guards;
+  let match;
+  if (payload) {
+    // Rebuild the first failing evaluation, including prior evaluations.
+    // There is no command list, and no earlier guard need have passed.
+    match=payloadObligation({plan,h,guards,strings,parts},p,active,site,first.call,first.error);
+    check(match && same(match.rule,rule) && match.field===refusal.field,"Changed alarm argument failure");
+  } else {
+    const failed=and([...active.filter(i=>i<site).map(i=>parts[i].condition),
+      ...active.map(i=>parts[i].typed),parts[site].denied]);
+    const original=and([source,observed,failed,...sends.map((s,i)=>active.includes(i)?s.when:"(not "+s.when+")")]);
+    match={text:header+"; Match the rejected commands.\n"+query(original),expected:["sat"]};
+  }
+  // Every real commit needs every active payload and guard to pass. No
+  // sampled requests, sites, masks or earlier successes restrict the clock.
   const pass=and([source,...sends.map((s,i)=>"(=> "+s.when+" "+parts[i].condition+")")]);
-  const header=plan.smt+"; "+plan.digest+" · "+h.from+" + "+h.event+" L"+h.line+"\n"+
-    "; "+JSON.stringify({vars:h.vars,strings,rule,alarm:last.event})+"\n"+
-    (parts.some(q=>q.joined)?wordTable(strings):"")+parts.map(q=>q.header).join("");
-  const script=header+"; Match the rejected trial. Can the same checkpoint admit every active request?\n"+
-    query(original)+query(pass);
+  const script=match.text+"; "+JSON.stringify({vars:h.vars,strings,rule,alarm:last.event})+"\n"+
+    "; Can the same checkpoint admit every active request?\n"+query(pass);
   const expected=ask(script).split("\n");
-  requireThat(expected.length===2 && expected.every(x=>x==="sat" || x==="unsat"),"Incomplete alarm time check");
-  check(expected[0]==="sat","The observed timer rejection is missing from the projection");
-  if (expected[1]==="unsat") return {status:"blocked",atMs:atMs+1,script,expected};
+  requireThat(expected.length===match.expected.length+1 && expected.every(x=>x==="sat" || x==="unsat"),
+    "Incomplete alarm time check");
+  check(same(expected.slice(0,-1),match.expected),"The observed timer rejection is missing from the projection");
+  if (expected.at(-1)==="unsat") return {status:"blocked",atMs:atMs+1,script,expected};
   const later=and([pass,"(> "+now+" "+atMs+")"]);
   const answer=ask(header+"(assert "+later+")\n(check-sat)\n(get-value ("+now+"))\n");
   requireThat(answer.startsWith("sat\n"),"No later dispatch candidate");
@@ -74,11 +87,11 @@ function clocks(plan,h,p,checks,refusal) {
 
 export async function blockedAlarms(compiler,file,digest,multiple,out) {
   const rows=[], report={status:"analyzed",digest,rows,
-    scope:"One rejected timer per example. For blocked rows no safe dispatch clock from that rejection onward admits the alarm on the unchanged checkpoint. Pending work waits behind it even though wake returns RunnableNow. A later row records one successful timer commit.",
+    scope:"One rejected timer per example. At a blocked checkpoint no safe dispatch clock from that rejection onward admits every active request's payload and guards. Pending work waits behind the alarm even though wake returns RunnableNow. A later row records one successful timer commit.",
     limits:"Ordinary pump order, atomic rollback, nondecreasing safe integer clocks and no intervening input, recovery, upgrade or other worker. Trust the source translation, Z3 and runtime. No claim about subsequent replies or progress."};
   try {
     const jobs=checkedJointRefusals(multiple,digest).filter(({refusal:r})=>
-      r.rule.error==="ContractError" && r.inputs.at(-1).event?.timerId);
+      ["ContractError","RefinementError"].includes(r.rule.error) && r.inputs.at(-1).event?.timerId);
     if (!jobs.length) return;
     const plan=inductionPlan(compiler,file,digest,{events:true});
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
@@ -89,7 +102,7 @@ export async function blockedAlarms(compiler,file,digest,multiple,out) {
       rows.push(row);
       try {
         const h=plan.handlers.find(h=>h.from===state && h.event===event);
-        const result=await alarmReplay(p,fresh,refusal,()=>clocks(plan,h,p,checks,refusal));
+        const result=await alarmReplay(p,fresh,refusal,trial=>clocks(plan,h,p,checks,refusal,trial));
         const {script,expected,...evidence}=result;
         if (script) {
           const proof={digest:hash(script),expected};
@@ -112,15 +125,25 @@ export async function blockedAlarms(compiler,file,digest,multiple,out) {
   }
 }
 
+function refused({rule,allocated,commands}) {
+  if (rule?.error==="RefinementError")
+    return commands===undefined && typeof rule.predicate==="string" && Array.isArray(allocated) &&
+      allocated.every((id,i)=>Number.isSafeInteger(id) && id>0 && id===allocated[0]+i);
+  return rule?.error==="ContractError" && allocated===undefined && Array.isArray(commands);
+}
+
 export function checkedAlarms(report,digest) {
   if (!digest || report?.digest!==digest || report.status!=="analyzed" || report.evidence!==stamp(report)) return [];
   return report.rows.filter(r=>{
-    const last=r.refusal.inputs.at(-1), blocked=r.status==="blocked";
+    const {refusal,retry}=r, last=refusal.inputs.at(-1), blocked=r.status==="blocked";
+    const payload=refusal.rule.error==="RefinementError", initial=payload?["sat","unsat","sat"]:["sat"];
     return (blocked || r.status==="later") && r.proof?.digest && r.image && !r.dispatched.length &&
-      r.pending.every(q=>q.status==="Pending" && !q.claimGen) && same(r.retry?.input.event,last.event) &&
-      r.retry.input.atMs===r.atMs && r.atMs>last.atMs && r.after &&
-      (blocked ? r.image===r.after && !!r.retry.rule : r.image!==r.after && !!r.retry.state) &&
-      same(r.proof.expected,blocked?["sat","unsat"]:["sat","sat","sat"]);
+      refused(refusal) && same(refusal.proof?.expected,initial) &&
+      (!payload || refusal.field && refusal.active[refusal.allocated.length-1]===refusal.site) &&
+      r.pending.every(q=>q.status==="Pending" && !q.claimGen) && same(retry?.input.event,last.event) &&
+      retry.input.atMs===r.atMs && Number.isSafeInteger(r.atMs) && r.atMs>last.atMs && r.after &&
+      (blocked ? r.image===r.after && refused(retry) : r.image!==r.after && !!retry.state && !retry.rule) &&
+      same(r.proof.expected,[...initial,...(blocked?["unsat"]:["sat","sat"])]);
   });
 }
 
@@ -144,9 +167,14 @@ export function alarmLines(e,short=false) {
     if (short) continue;
     const last=r.refusal.inputs.at(-1);
     lines.push("  Timer #"+last.event.timerId+" rejected at "+last.atMs+" ms. Reopened SQLite and retried at "+atMs+" ms.");
-    if (status==="blocked")
-      lines.push("  "+retry.rule.name+" rejected the retry. The worker still reports RunnableNow and handed off nothing.");
-    else lines.push("  Adapter calls after the commit · "+(retry.calls.map(x=>x.kind).join(", ")||"none")+".");
+    if (r.refusal.rule.error==="RefinementError")
+      lines.push("  Request "+(r.refusal.site+1)+" "+r.refusal.rule.operation+" failed the "+r.refusal.rule.name+
+        " check on "+r.refusal.field+" before command validation.");
+    if (status==="blocked") {
+      const reason=retry.rule.error==="RefinementError" ? "The retry failed the "+retry.rule.name+
+        " check before command validation." : retry.rule.name+" rejected the retry.";
+      lines.push("  "+reason+" The worker still reports RunnableNow and handed off nothing.");
+    } else lines.push("  Adapter calls after the commit · "+(retry.calls.map(x=>x.kind).join(", ")||"none")+".");
   }
   if (!short) {
     for (const row of report.rows) if (row.status==="open")

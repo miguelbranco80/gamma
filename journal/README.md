@@ -730,3 +730,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 658. [Which of two correct bookings wins?](2026-12-17-price-or-pickup.md) put the checked priorities and final tie beside the event that chooses a record.
 659. [Can I give the order constructor a name?](2026-12-17-naming-the-order.md) the two remaining recall rewrites prove equal on fresh starts. A changed migration stays separate.
 660. [Does the second example still change the decision?](2026-12-17-another-recall.md) keep the zero case, repeat a positive notice and show when waiting callers are ignored.
+661. [Can a rejected argument keep a worker awake forever?](2026-12-17-before-the-command-list.md) follow the timer through argument checks and rollback, then contrast a permanent refusal with a one-millisecond window.
