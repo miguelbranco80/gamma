@@ -875,7 +875,11 @@ Run `node --test 04-bench/automatic/display-options.test.mjs` and `compiler/bin/
 
 `evidence.displayOptions` maps a public optional value to its [source](../../compiler/bin/model/display-options.mjs) on a successful read. For each state and supported terminal variant, compare the checked constructor, the public tag and the exact copy path or literal. `saved` is the current payload. In a matched case `saved.value` is the payload of that variant. The short report can show one complete mapping.
 
-This covers direct constructors at the root or in a top-level record, including arms no run reaches. A missing copy never implies `None`. A partial or computed mapping can remain open. A field with no recognized constructor can be absent from the report. The result says nothing about the last saved value, the availability of reads or code that formats a successful answer for a customer.
+The [expression check](../../compiler/bin/model/option-expressions.mjs) also follows an integer offset and a comparison with an integer literal when one branch returns `None`. It checks a payload only on the branch that uses it. A shelf can show `None` when empty and `Some(0)` when stocked but nothing has sold. The SQLite test reopens that shelf and changes the guard, copied field and offset separately. All three changes disagree with the old replay.
+
+The [grid](display-options.test.mjs) has six expressions in three states. The check covers all 216 combinations, including arms no run reaches. A second grid exercises both branch orders of all six comparisons, including empty text, false and zero. Literal tags still come from the control table. A conditional tag requires both alternatives in the checked source.
+
+The check is limited to direct constructors or these expressions at the root or in a top-level record. A missing copy never implies `None`. Other computations can remain open or absent. The result says nothing about the last saved value, read availability or host formatting. For example, adding one to the largest safe integer can fail during a read even when the constructor is known.
 
 ### Does the exact threshold count?
 

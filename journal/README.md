@@ -646,3 +646,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 574. [Which lookup said Pending?](2026-12-17-pending-after-which-lookup.md) keep the payout tables that can survive an earlier deferral.
 575. [Who gets the tie?](2026-12-17-one-millisecond-and-two-databases.md) a fresh scoring app fixes its expected results before the review.
 576. [Can a reader decide a race?](2026-12-17-a-report-cannot-pick-a-winner.md) thirteen anonymous programs produced one identical report.
+577. [What does an empty answer mean?](2026-12-17-zero-on-a-stocked-shelf.md) check the condition that hides an optional value and the arithmetic that calculates it.

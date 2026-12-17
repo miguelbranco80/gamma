@@ -1,6 +1,7 @@
 // Sample each source copy on the state committed after all automatic
 // replays. These checks compare actual values outside the finite TLC model.
 import { requireThat, same, wireKey } from "./load.mjs";
+import { optionAudit } from "./option-expressions.mjs";
 
 function read(value, path) {
   for (const part of path) {
@@ -11,7 +12,7 @@ function read(value, path) {
   return value;
 }
 
-export function publicCopies({ views, viewCopies: rows, viewConstants: literals }) {
+export function publicCopies({ views, viewCopies: rows, viewConstants: literals, viewOptionExpressions }) {
   const name = s => typeof s === "string" && /^[a-zA-Z_]\w*$/.test(s);
   const path = p => Array.isArray(p) && p.every(name);
   const versions = new Set(Object.keys(views).map(p => p.split(".")[0]));
@@ -22,7 +23,10 @@ export function publicCopies({ views, viewCopies: rows, viewConstants: literals 
     path(r.to) && Number.isSafeInteger(r.line) && r.line > 0 &&
     (typeof r.value === "boolean" || typeof r.value === "string" || Number.isSafeInteger(r.value))),
     "Malformed public literal table");
+  const options = optionAudit(views, viewOptionExpressions);
   return ({ frame: { state }, observation }, stats) => {
+    const miss = options?.(state, observation.views, stats);
+    if (miss) return miss;
     if (literals.length) {
       const checked = stats.viewConstants ??= { comparisons: 0, byRow: Array(literals.length).fill(0) };
       for (const [i, row] of literals.entries()) {

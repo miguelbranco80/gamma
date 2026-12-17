@@ -105,24 +105,126 @@ fn literal(expr: &Expr) -> Option<String> {
     }
 }
 
+fn saved(expr: &Expr, binding: &str) -> Option<String> {
+    let mut parts = vec!["saved".to_owned()];
+    origin(expr, binding, &mut parts).then(|| string(&parts.join(".")))
+}
+
+// Use the decision-rule vocabulary. The checked right operand is an
+// integer literal, ruling out text concatenation. Keep the original
+// operation and ordering, including any overflow on a selected branch.
+fn numeric(expr: &Expr, binding: &str, test: bool) -> Option<String> {
+    let Expr::BinOp { op, lhs, rhs, .. } = expr else {
+        return None;
+    };
+    if !matches!(rhs.as_ref(), Expr::IntLit(..)) {
+        return None;
+    }
+    let op = match (test, op.as_str()) {
+        (true, "==") => "=",
+        (true, "!=") => "distinct",
+        (true, op @ ("<" | "<=" | ">" | ">=")) | (false, op @ ("+" | "-")) => op,
+        _ => return None,
+    };
+    let field = saved(lhs, binding)?;
+    let n = literal(rhs)?;
+    Some(format!(r#"["{op}",["field",{field},"number"],{n}]"#))
+}
+
+// Only two explicit, opposite constructors give a presence condition.
+// Unknown branches never stand for None. Direct copies in a conditional
+// are local to its Some branch, not unconditional viewCopies.
+fn computed(expr: &Expr, binding: &str) -> Option<(&'static str, String)> {
+    let (tag, value, present) = match expr {
+        Expr::If {
+            cond,
+            then_expr,
+            else_expr,
+            ..
+        } => {
+            let absent = |e: &Expr| matches!(e, Expr::Variant { tag, payload: TransitionPayload::Unit, .. } if tag == "None");
+            let guard = numeric(cond, binding, true)?;
+            if absent(then_expr) {
+                (
+                    "Conditional",
+                    else_expr.as_ref(),
+                    format!(r#"["not",{guard}]"#),
+                )
+            } else if absent(else_expr) {
+                ("Conditional", then_expr.as_ref(), guard)
+            } else {
+                return None;
+            }
+        }
+        _ => ("Some", expr, String::new()),
+    };
+    let Expr::Variant {
+        tag: name,
+        payload: TransitionPayload::Expr(x),
+        ..
+    } = value
+    else {
+        return None;
+    };
+    if name != "Some" {
+        return None;
+    }
+    let mut extra = String::new();
+    if !present.is_empty() {
+        extra = format!(r#","present":{present}"#);
+        if let Some(path) = saved(x, binding) {
+            return Some((tag, format!(r#"{extra},"source":{path}"#)));
+        }
+        if let Some(n) = literal(x) {
+            return Some((tag, format!(r#"{extra},"literal":{n}"#)));
+        }
+    }
+    let formula = numeric(x, binding, false)?;
+    Some((tag, format!(r#"{extra},"formula":{formula}"#)))
+}
+
+pub(crate) fn computed_options(p: &Program) -> String {
+    option_rows(p, true)
+}
+
 // The control table alone has no build digest. Export the checked
 // constructors alongside viewCopies in the source plan. A missing
 // constructor is unknown, including for a helper that returns an Option.
 pub(crate) fn options(p: &Program) -> String {
+    option_rows(p, false)
+}
+
+fn option_rows(p: &Program, computed_only: bool) -> String {
     let mut rows = Vec::new();
     for view in &p.views {
         for arm in &view.arms {
             let mut visit = |body: &Expr, variant: Option<&str>| {
                 let mut emit = |field: Option<&str>, value: &Expr| {
-                    let Expr::Variant { tag, payload, line } = value else {
-                        return;
+                    let formula = arm
+                        .binding
+                        .as_deref()
+                        .filter(|_| variant.is_none())
+                        .and_then(|name| computed(value, name));
+                    let (tag, extra) = if let Some(x) = formula {
+                        x
+                    } else {
+                        let Expr::Variant { tag, payload, .. } = value else {
+                            return;
+                        };
+                        if computed_only {
+                            return;
+                        }
+                        let known = match (tag.as_str(), payload) {
+                            ("None", TransitionPayload::Unit) => None,
+                            ("Some", TransitionPayload::Expr(x)) => literal(x),
+                            _ => return,
+                        };
+                        (
+                            tag.as_str(),
+                            known.map_or_else(String::new, |v| format!(r#","literal":{v}"#)),
+                        )
                     };
-                    let known = match (tag.as_str(), payload) {
-                        ("None", TransitionPayload::Unit) => None,
-                        ("Some", TransitionPayload::Expr(x)) => literal(x),
-                        _ => return,
-                    };
-                    let extra = known.map_or_else(String::new, |v| format!(r#","literal":{v}"#));
+                    let line = value.line();
                     rows.push(format!(
                         r#"{{"view":{},"to":[{}],"state":{},"variant":{},"tag":{},"line":{line}{extra}}}"#,
                         string(&view.name),
