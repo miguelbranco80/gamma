@@ -1,6 +1,6 @@
 //! Expose the actual finite domains and their values without presenting
 //! a saturated count as an exact observation or an unknown as a number.
-mod view_copies;
+pub(super) mod view_copies;
 use super::{coverage::State, Trace};
 use crate::{
     ast::{Program, ViewValue},

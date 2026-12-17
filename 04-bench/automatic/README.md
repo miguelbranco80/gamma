@@ -602,6 +602,21 @@ Run `node --test 04-bench/automatic/initial.test.mjs 04-bench/automatic/bounds/b
 
 Each bound in the [Lean checks](bounds/README.md) must cover every possible start, including the requests already queued at creation. A model trace with more than one distinct start identifies its predicate when unique (`InitialCase_0` and so on), or the merged snapshot in fingerprint order (`Init_` with its index). Ordinary TLC counterexamples and witnesses still begin with `Init`. The archive checks the full starting state. Open data conditions can admit extra cases, so model reachability alone cannot supply the real inputs.
 
+### Which value did the ticket screen show?
+
+```sh
+compiler/bin/gamma review 04-bench/grain/main.gamma --out tickets --brief
+z3 tickets/current/display-0.smt2
+```
+
+Both the original and [R12](../grain/README.md#booking-tickets) display exactly what they saved. The original saves the yard's booking reply. R12 saves the lot number. A check that only compares the public field with storage misses the difference.
+
+[Compose the direct read](../../compiler/bin/model/display-fields.mjs) with every assignment entering this terminal from the same state and reply. The first solver answer, `sat`, checks for a feasible combination of scalar values. The second, `unsat`, excludes a conflicting assignment on every projected route. The certificate covers the assignment. The compiler supplies the [lexical copy](../../compiler/src/verify/projection/view_copies.rs) in the public reader. The analysis checks that both compiler exports agree on the copy.
+
+Two guarded SQLite histories must also reach that terminal with only one reply field changed. Check the issued commands, the settled reply, stored value and generated public read. See `evidence.displayFields`. Here `prior` means the state payload before the reply and `start` means launch arguments. A computed view, two equally good source fields or a missing second example can prevent a conclusion.
+
+[The tests](display-fields.test.mjs) include different wire names, a rare disagreeing branch, a changed adapter and an incorrect display. The result describes equality on successful reads of the indicated transition. It cannot establish that every reply reaches that terminal or the meaning of a ticket.
+
 ### Can this terminal actually give that answer?
 
 Run `node --test 04-bench/automatic/witness-source.test.mjs 04-bench/automatic/witness-results.test.mjs` with the release compiler, Node 24, TLC and Z3. The [desk](witness-source.test.mjs) always reaches `Done`. It rejects a request only when `x < 5 && x > 7`. The model can choose that result. The source rules it out. Replace `&&` with `||` and SQLite demonstrates both outcomes. A different result that prints the same public answer can also keep the witness open.

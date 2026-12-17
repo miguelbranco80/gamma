@@ -715,7 +715,7 @@ fn build(
     Ok(format!(
         concat!(
             r#"{{"textComparisons":[{}],"source":{},"smt":{},"context":{{{}}},"states":[{}],"handlers":[{}],"#,
-            r#""coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
+            r#""viewCopies":{},"coverage":{},"callers":[{}],"timers":[{}],"constants":[{}],"strings":[{}],"joins":[{}],"gaps":[{}],"snapshots":{}}}"#
         ),
         comparisons,
         string(&source),
@@ -723,6 +723,7 @@ fn build(
         primitives(p, &context),
         states.join(","),
         plan.rows.join(","),
+        crate::verify::view_copies(p),
         coverage::inventory(machine),
         strings(&callers),
         timers.join(","),

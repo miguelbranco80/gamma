@@ -1,5 +1,5 @@
-//! Recover exact copy relationships for the sample runner directly from
-//! checked view expressions. No identities or unbounded values enter TLC.
+//! Exact copies in checked public views. Export alongside the decision
+//! assignments and the control model. No unbounded values enter TLC.
 use crate::ast::{Expr, Program, TransitionPayload};
 use crate::json::{string, strings};
 
@@ -60,7 +60,7 @@ impl Arm<'_> {
     }
 }
 
-pub(super) fn read(p: &Program) -> String {
+pub(crate) fn read(p: &Program) -> String {
     let mut rows = Vec::new();
     for view in &p.views {
         for arm in &view.arms {

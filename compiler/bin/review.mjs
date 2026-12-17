@@ -12,6 +12,7 @@ import { issueCutoffs } from "./model/issue-cutoff.mjs";
 import { numericUpdates } from "./model/numeric-updates.mjs";
 import { textChoices } from "./model/text-choice.mjs";
 import { scaleLaws } from "./model/scale-law.mjs";
+import { displayFields } from "./model/display-fields.mjs";
 import { roundLaws } from "./model/round-law.mjs";
 import { requestRecords } from "./model/request-records.mjs";
 import { choiceLaws } from "./model/choice-law.mjs";
@@ -165,6 +166,8 @@ async function inspect(name, file, observeWrite) {
     const domain = await guardsAtSource(compiler,file,report.evidence.currentExecutions?.program,out && dir);
     if (domain) report.evidence.guardDomain = domain;
     if (report.files.length===1) {
+      const shown = await displayFields(compiler,file,facts.digest,result.projection,out && dir);
+      if (shown) report.evidence.displayFields = shown;
       const regions = replyRegions(compiler,file,facts.digest,out && dir);
       if (regions) report.evidence.replyRegions = regions;
       const updates = await numericUpdates(compiler,file,facts.digest,out && dir);
@@ -374,6 +377,10 @@ async function review(files, recover, peer) {
   }
   if (e.scaling?.status==="disagreement") {
     report.error = e.scaling.error;
+    return "failed";
+  }
+  if (e.displayFields?.status==="disagreement") {
+    report.error = e.displayFields.error;
     return "failed";
   }
   if (e.rounding?.status==="disagreement") {

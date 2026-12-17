@@ -572,3 +572,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 500. [What happens if the driver withdraws during the second test?](2026-12-17-same-wait-twice.md) one state can have two different answers to the same event.
 501. [Why did the history test find only two examples?](2026-12-17-separate-search-budgets.md) time and example limits can interrupt the same search.
 502. [Why could an enum retry forever when a Boolean stopped?](2026-12-17-remember-the-attempt.md) track a saved constructor when a later decision reads it.
+503. [What did we save before showing the ticket?](2026-12-17-screen-after-a-reply.md) trace a terminal field back through the assignment that produced it.

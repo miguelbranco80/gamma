@@ -21,10 +21,11 @@ for key,info in reports['reports'].items():
     assert sha(root/key/'main.gamma')==labels[key]['sha256']
     assert sha(root/key/'differences.json')==labels[key]['differences']
     raw=file.read_bytes()
-    # Allow division and "Replay 1/2" in the body. Never show a source path.
+    # A division, a retry pair or "Replay 1/2" can occur in the body.
+    # Only an anonymous basename may occur in the heading.
     assert re.fullmatch(rb'[A-Z-]+  main\.gamma',raw.splitlines()[0])
-    assert b'/' not in re.sub(rb' / |Replay \d+/\d+',b'',raw)
-    assert key.encode() not in raw
+    assert b'/main.gamma' not in raw and b'\\main.gamma' not in raw
+    assert not any(candidate.encode() in raw for candidate in reports['reports'])
     groups[0][raw].append(key)
     groups[1][re.sub(rb'\(line \d+\)',b'(line #)',raw)].append(key)
 print('labels',collections.Counter(v['role'] for k,v in labels.items() if k!='base'))

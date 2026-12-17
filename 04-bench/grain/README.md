@@ -160,3 +160,16 @@ reservation loop after an uncertain result. Across 12,468 sampled decisions
 we checked 424 saved constructors. R15 still has 12 failed samples from
 its rounding change. [Tracking the enum](../automatic/README.md#does-a-saved-enum-stop-a-retry)
 neither masks that failure nor proves that every run completes.
+
+## Booking tickets
+
+Read [the two versions](edits.py) of the assignment to Ready. Both screens
+copy the saved code. The [public field check](../automatic/README.md#which-value-did-the-ticket-screen-show)
+also checks every assignment reaching Ready through the booking reply.
+With R12, changing only the yard's reply left the screen showing the lot
+number. The original showed each new ticket. A reply that happens to equal
+the lot number makes the two agree on that run.
+
+The [CLI and independent SQLite test](../automatic/display-fields.test.mjs)
+supplies two distinct bookings, an equal ticket and lot, and an empty
+ticket. The business requirement comes from the dispatcher.

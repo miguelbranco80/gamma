@@ -4,6 +4,7 @@ import { repeatLines } from "./repeat-entry.mjs";
 import { handleLines } from "./handle-answers.mjs";
 import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
+import { displayLines } from "./display-fields.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { requestValueLines } from "./request-values.mjs";
@@ -344,6 +345,7 @@ function notable(e,r,add,remaining) {
   for (const line of shortEqualArguments(e.currentInduction)) if (short(line)===line) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of repeatLines(e.repeatEntry)) add(line);
+  for (const line of displayLines(e.displayFields,e.currentExecutions.program?.digest,true)) if (short(line)===line) add(line);
   for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);
   for (const line of afterReadShort(e.afterRead)) add(line);
   for (const line of scaleShort(e.scaling)) add(line);
