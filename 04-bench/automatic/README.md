@@ -4553,6 +4553,35 @@ Run `node --test 04-bench/automatic/retired-writes.test.mjs`. The [test](retired
 
 A separate test uses two SQLite files. It records X alone or X and Y before reopening the same kind of worker. Both runs inspect only X, finish and leave the second attempt cancelled. The test also repeats the same payload, handles both replies on `stay` and alters the generation reported by the host. These runs establish a possibility under the tested schedule. A recipient that deduplicates on a different key can see another outcome. The finite control check still returns `E0804` on these overlapping writes.
 
+### Why did this publication run long?
+
+```sh
+compiler/bin/gamma review 04-bench/exp13-radio/original.gamma --decisions
+node --test 04-bench/automatic/shared-calculation.test.mjs
+```
+
+Read `Publish`. After checking three revisions, the machine adds the
+durations, computes two limits and a common capacity, then chooses
+two fades. A positive difference from the slot gives `"Long"`. Shorten
+the slot by a second and both fades might change. To see whether a new
+version counts the first fade twice, read the line for `drift`.
+
+The [review](../../compiler/bin/model/shared-calculation.mjs) keeps
+shared integer calculations once. It can do this for a terminal
+caller decision with ordinary scalar fields, no requests and a supported
+number of intermediate results. A proposed name comes from a checked
+binding. Each line must type check, have safe arithmetic and agree with
+its original term on the whole selected exit. The solver separately
+checks every output, including the strings a nested decision returns.
+An inconclusive proposal leaves the earlier unanswered fields visible.
+
+The [controls](shared-calculation.test.mjs) change an intermediate,
+a status, a threshold, the set of fields, the order of definitions,
+a dependency and the stored answer. Each invalidates the relevant check.
+An unrelated packing rule doubles a quantity eight times. An unconstrained
+input would allow overflow and prevents the equation. These are facts
+about one committed decision. They do not say whether its split is best.
+
 ### Which version did the update keep?
 
 ```sh

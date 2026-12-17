@@ -8,7 +8,7 @@ import {same} from "./load.mjs";
 import {checkedStart} from "./start-replay.mjs";
 
 const fits=s=>s.length<=126 && s.trim().replace(/\s+/g," ")===s;
-const simple=c=>!c.unknown.length && !c.arm && !c.options?.length && !c.tags?.length && !c.selection;
+const simple=c=>!c.equations && !c.unknown.length && !c.arm && !c.options?.length && !c.tags?.length && !c.selection;
 const inverse={"==":"!=","!=":"==",">":"<=","<":">=",">=":"<","<=":">"};
 
 function test(t) {

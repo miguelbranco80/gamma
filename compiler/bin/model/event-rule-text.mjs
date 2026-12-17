@@ -2,6 +2,7 @@ import {labeledCases,show} from "./decision-formula-text.mjs";
 import {checkedRefusals} from "./event-refusal.mjs";
 import {checkedRules} from "./event-replay.mjs";
 import {recordText} from "./event-record-choice.mjs";
+import {equationText} from "./shared-calculation.mjs";
 
 const ops={"==":"=","!=":"≠","<=":"≤",">=":"≥"};
 const label=v=>JSON.stringify(v);
@@ -97,6 +98,7 @@ export function assignmentText(c,compact=false) {
   const record=c.calculation?.record;
   if (record) return [recordText(record),...copies(c.values.filter(v=>!v.field.startsWith(record.field+".")))];
   const shown=pairedCopies(c)??(compact || c.arm ? copies(c.values) : c.values.map(assignment));
+  if (c.equations) shown.push(...equationText(c.equations));
   for (const {field,tag,from,values,carry} of c.tags ?? []) {
     if (carry) { shown.push(field.replace(/^saved/,"next")+" = "+field); continue; }
     const body=!values ? from : values[0].suffix ?

@@ -17,6 +17,7 @@ export function show(x,negated=false,inside="") {
     const text=marker ? a.slice(0,-8)+(negated ? " is absent" : " is present") : not+a.replace(".#Some",".value");
     return (marker || negated) && inside==="comparison" ? "("+text+")" : text;
   }
+  if (op==="ref") return not+a;
   if (op==="word") return b.map(term).join(" + ");
   if (op==="not") return show(a,!negated,inside);
   if (op==="and" || op==="or") {

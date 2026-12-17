@@ -14,6 +14,7 @@ import {branchReads,eventWords} from "./event-words.mjs";
 import { solve } from "./source-prefix.mjs";
 import { cutoffError, cutoffValue } from "./date-equation.mjs";
 import { computed, formulaErrors } from "./event-formulas.mjs";
+import { calculations, equationError } from "./shared-calculation.mjs";
 import { calculation, calculationProof, conditionalRequest } from "./event-calculations.mjs";
 import { suggestValues, valueTerm } from "./event-values.mjs";
 import { checkOptions, fixedTags, optionErrors, optionRead, optionRoots, optionTests, readErrors, selection, suggestOptions } from "./event-options.mjs";
@@ -173,10 +174,19 @@ export function proveCases(plan,h,cells,omitted=new Map(),local) {
     requireThat(!c.selection || (pick && same(pick.claim,c.selection)),"Changed event selection");
     const known=[...c.values.map(v=>v.field),...(pick?.fields ?? [])];
     const hidden=omitted.get(original) ?? [];
+    const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
+    if (c.equations) {
+      requireThat(c.terminal && c.entered && plan.callers.includes(h.event) && h.from!==null &&
+        !c.queue && !c.requests && !c.options && !c.tags && !c.selection && !hidden.length &&
+        !c.unknown.length && !Object.keys(h.slots).length && !Object.keys(state.slots).length,
+        "Expected a complete terminal calculation");
+      const remaining=Object.fromEntries(Object.entries(fields).filter(([k])=>!known.includes(k)));
+      differences.push(equationError(h,r,remaining,plan.strings,c.equations));
+      known.push(...Object.keys(remaining));
+    }
     requireThat(hidden.every(k=>c.unknown.includes(k)) &&
       same(sorted([...Object.keys(fields),...hidden]),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
-    const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
     if (c.sites) for (const [j,s] of original.sends.entries())
       differences.push(c.sites.includes(j)?no(s.when):s.when);
     if (r.localReplies.length || r.localAnswers || c.reply) {
@@ -277,6 +287,8 @@ export function decisionCases(plan,p,h,{timer,timers,omitted,refine,variableDivi
   });
   for (const cell of cells) {
     const r=active(h.routes[cell.index],cell.sites), pick=selection(plan.states.find(s=>s.tag===r.to),h,r);
+    if (!refine && !scope.boundary && !local && !omitted.get(h.routes[cell.index])?.length)
+      calculations(plan,h,r,cell,plan.states.find(s=>s.tag===r.to),check);
     const update=h.routes.length===1 && !cell.entered && plan.callers.includes(h.event);
     if (!refine && h.from!==null && !scope.boundary && (cell.queue || update)) {
       const choice=calculation(h,cell,plan.strings,r.when,check,p);

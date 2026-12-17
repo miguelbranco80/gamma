@@ -40,7 +40,7 @@ function quotient(test,yes,no,body,variableDivisors) {
       same(test,["=",["<",a,"0"],["<",b,"0"]]) && same(no,["-",yes])) return [a,b];
 }
 
-export function formulaReader(plan,h,{variableDivisors=false}={}) {
+export function formulaReader(plan,h,{variableDivisors=false,bind}={}) {
   const names=new Map(Object.entries(h.vars).map(([key,x])=>[x,key]));
   const defs=new Map(), parsed=new Map();
   for (const line of plan.smt.split("\n")) {
@@ -60,7 +60,10 @@ export function formulaReader(plan,h,{variableDivisors=false}={}) {
   function read(x,facts=new Map(),depth=0) {
     requireThat(--fuel>0 && depth<64,"Decision formula too large");
     if (facts.has(x)) return facts.get(x);
-    if (defs.has(x)) return read(body(x),facts,depth+1);
+    // Shared definitions cannot depend on facts from the first arm
+    // to read them. The final equation check covers every use.
+    if (defs.has(x)) return bind ? bind(x,()=>read(body(x),new Map(),depth+1)) :
+      read(body(x),facts,depth+1);
     if (h.words?.has(x)) return h.words.get(x);
     if (names.has(x)) {
       const key=names.get(x);

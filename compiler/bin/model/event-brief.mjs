@@ -7,7 +7,7 @@ import {same} from "./load.mjs";
 
 const fits=s=>s.length<=126 && s.trim().replace(/\s+/g," ")===s;
 const unchanged=({field,value})=>field===value.key && !value.delta && !value.flag;
-const simple=cell=>!cell.unknown.length && !cell.options?.length && !cell.tags?.length && !cell.selection;
+const simple=cell=>!cell.equations && !cell.unknown.length && !cell.options?.length && !cell.tags?.length && !cell.selection;
 const next=cell=>cell.entered ? cell.to : "stay";
 
 function details(pos,event) {

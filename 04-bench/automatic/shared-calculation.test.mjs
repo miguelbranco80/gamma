@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {test} from "node:test";
+import {SqliteGammaStore} from "@gamma/runtime";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {branches} from "../../compiler/bin/model/decision-rows.mjs";
+import {countEvents} from "../../compiler/bin/model/event-coverage.mjs";
+import {eventRules,checkedRules} from "../../compiler/bin/model/event-replay.mjs";
+import {eventRule,proveCases} from "../../compiler/bin/model/event-rules.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
+import {calculationMatches,equationText} from "../../compiler/bin/model/shared-calculation.mjs";
+import {programs} from "../exp13-radio/edits.mjs";
+import {expected} from "../exp13-radio/oracle.mjs";
+import {fixture,gamma,rerunProof} from "./choice-cases.mjs";
+
+const radio=readFileSync(new URL("../exp13-radio/original.gamma",import.meta.url),"utf8");
+
+async function open(t,source,event) {
+  const {file,dir}=fixture(t,source);
+  const plan=inductionPlan(gamma,file,undefined,{events:true}), p=await enforcedProgram(gamma,file);
+  const h=plan.handlers.find(h=>h.event===event);
+  const report=JSON.parse(JSON.stringify(await eventRules(gamma,file,plan.digest,dir,{direct:h.routes.length===1})));
+  const row=checkedRules(report,plan.digest,{direct:true}).find(r=>r.event===event);
+  assert.ok(row,report.error??JSON.stringify(report.rows.map(r=>r.reason)));
+  const coverage=countEvents(plan,p,{eventRules:report}).rows.find(r=>r.event===event);
+  const cell=row.claim.cells.find(c=>c.terminal);
+  return {dir,file,plan,h,row,cell,report,coverage};
+}
+
+test("all radio edits have a checked calculation and a real publication",async t=>{
+  for (const {id,source} of programs(radio)) {
+    const {dir,row,cell,coverage}=await open(t,source,"Publish");
+    assert.equal(coverage.status,"complete",id);
+    rerunProof(row,dir,["sat","sat","unsat"]);
+    const {equations}=cell;
+    assert.equal(equations.lets.length,8,id);
+    assert.equal(equations.outputs.length,4,id);
+    const text=equationText(equations).join("\n");
+    assert.ok(text.length<800 && branches("Publish",row.claim).join("\n").includes("next.status = "));
+    if (id==="m01") assert.match(text,/raw − first\) − first/);
+    if (id==="m06") assert.doesNotMatch(text,/overlap − right/);
+    if (id==="m07") assert.match(text,/if drift < -1/);
+    if (id==="m11") assert.match(text,/saved.closer.outro/);
+    if (id==="m14") assert.match(text,/saved.opener.seconds − 2/);
+    const runs=row.examples.filter(x=>x.index===cell.index);
+    assert.ok(runs.length);
+    for (const {inputs,state,views} of runs) {
+      assert.equal(state.tag,"Published");
+      assert.deepEqual(views.v1,state.value);
+      if (["original","m05","m10","m13","m15"].includes(id)) {
+        const history=inputs.slice(1).map(({event:{kind,payload}})=>kind==="Publish" ?
+          {publish:payload} : {position:kind.slice(3).toLowerCase(),...payload.sheet});
+        assert.deepEqual(views.v1,expected(inputs[0].init.slot,history));
+      }
+    }
+  }
+});
+
+test("the final query rechecks every name, safe intermediate, output and text choice",async t=>{
+  const {row,h,plan,report,file}=await open(t,radio,"Publish");
+  const local=(q,k)=>q.lets.find(x=>x.name===k);
+  const output=(q,k)=>q.outputs.find(x=>x.field==="saved."+k);
+  for (const edit of [
+    q=>q.outputs.pop(),
+    q=>q.outputs.push({...q.outputs[0]}),
+    q=>q.lets.pop(),
+    q=>q.lets.reverse(),
+    q=>local(q,"raw").name="saved",
+    q=>local(q,"raw").term=local(q,"drift").term,
+    q=>local(q,"raw").formula=["ref","raw"],
+    q=>local(q,"capacity").formula=["ref","left"],
+    q=>output(q,"drift").formula=["ref","first"],
+    q=>output(q,"status").formula[2]="Ready",
+    q=>output(q,"status").formula[2]=0,
+    q=>output(q,"status").formula[1][2]=-1,
+    q=>output(q,"first").formula=["-",["+",Number.MAX_SAFE_INTEGER,["ref","first"]],Number.MAX_SAFE_INTEGER],
+    q=>output(q,"second").formula=["/",["ref","second"],0],
+  ]) {
+    const cells=structuredClone(row.claim.cells);
+    edit(cells.find(c=>c.terminal).equations);
+    assert.throws(()=>proveCases(plan,h,cells),undefined,String(edit));
+  }
+  const changed=structuredClone(report);
+  changed.rows[0].claim.cells.find(c=>c.terminal).equations.lets[0].formula=1;
+  assert.ok(!checkedRules(changed,plan.digest).some(x=>x.event==="Publish"));
+  const noNames=structuredClone(h);
+  noNames.names={};
+  const {claim}=eventRule(plan,await enforcedProgram(gamma,file),noNames);
+  assert.equal(claim.cells.find(c=>c.terminal).unknown.length,4);
+});
+
+test("a changed stored answer invalidates the published calculation",async t=>{
+  const {file}=fixture(t,radio), {digest}=inductionPlan(gamma,file);
+  const proto=SqliteGammaStore.prototype, persist=proto.persistTransitionInTx;
+  let writes=0;
+  t.mock.method(proto,"persistTransitionInTx",function(...args) {
+    persist.apply(this,args);
+    writes+=this.db.prepare("UPDATE envelopes SET state_json=json_set(state_json,'$.value.second',-10) "+
+      "WHERE json_extract(state_json,'$.tag')='Published'").run().changes;
+  });
+  const report=await eventRules(gamma,file,digest,undefined,{direct:true});
+  assert.ok(writes);
+  assert.equal(report.status,"disagreement",report.error);
+  assert.deepEqual(checkedRules(report,digest,{direct:true}),[]);
+});
+
+// Repeated doublings would expand past the ordinary expression limit.
+// Source names are allowed to shadow each other in different scopes.
+const packing=`module Packs
+version 1
+type Cases = Nat where self <= 3000
+type Label { pieces: Int, size: String }
+fn count(n: Cases) -> Label {
+  let a = n + n
+  let b = a + a
+  let c = b + b
+  let d = c + c
+  let e = d + d
+  let f = e + e
+  let g = f + f
+  let total = g + g
+  Label { pieces: total, size: if total < 256 { "empty" } else { "full" } }
+}
+event { Pack(Cases) }
+states v1 { Waiting terminal Packed(Label) }
+machine Packing {
+  init() => enter Waiting
+  state Waiting { on Pack(n) => enter Packed(count(n)) }
+}`;
+
+test("repeated arithmetic stays linear in depth and cannot conceal a possible overflow",async t=>{
+  const {cell,coverage,h,plan,file}=await open(t,packing,"Pack");
+  assert.equal(coverage.status,"complete");
+  assert.equal(cell.equations.lets.length,8);
+  for (const n of [0,1,2,120,2999,3000]) {
+    const result={pieces:n*256,size:n?"full":"empty"};
+    assert.ok(calculationMatches(cell.equations,{input:n},result));
+    assert.ok(!calculationMatches(cell.equations,{input:n},{...result,pieces:n*256+1}));
+  }
+  const renamed=structuredClone(h);
+  for (const k of Object.keys(renamed.names)) renamed.names[k]="part";
+  const {claim}=eventRule(plan,await enforcedProgram(gamma,file),renamed);
+  assert.equal(new Set(claim.cells[0].equations.lets.map(x=>x.name)).size,8);
+  const unsafe=packing.replace("Nat where self <= 3000","Nat");
+  const {file:other}=fixture(t,unsafe);
+  const check=inductionPlan(gamma,other,undefined,{events:true}), run=await enforcedProgram(gamma,other);
+  const incomplete=eventRule(check,run,check.handlers.find(x=>x.event==="Pack")).claim.cells[0];
+  assert.ok(!incomplete.equations && incomplete.unknown.includes("saved.pieces"));
+});

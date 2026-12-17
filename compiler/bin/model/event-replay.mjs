@@ -11,6 +11,7 @@ import {admissionQuery,branchConflict,requestChecks,singleCandidates} from "./ev
 import {alarmSamples,callerPreference,callerSamples,eventBoundary} from "./event-boundary.mjs";
 import {calculationExample,calculationTerm} from "./event-calculations.mjs";
 import {recordPreference} from "./event-record-choice.mjs";
+import {calculationMatches} from "./shared-calculation.mjs";
 import {transferExamples} from "./event-deferred.mjs";
 import {jointAdmission,jointTrial} from "./event-requests.mjs";
 import {confirmRefusal,refusalStamp} from "./event-refusal.mjs";
@@ -112,6 +113,8 @@ export async function replayEvent(p,path,claim,position=0) {
     c.unknown.includes("safeUntil")),"Different cutoff on this exit");
   checkEarly(optionsMatch(c,vars,{saved:next.value,sent:request?.payload}),
     "Event rule disagrees on optional result");
+  if (c.equations) checkEarly(calculationMatches(c.equations,vars,next.value),
+    "Event rule disagrees on calculated result");
   for (const {field,value} of c.values) {
     const actual=field==="timeout" ? request.timeoutMs : field==="safeUntil" ? request.safeUntilMs :
       observed({saved:next.value,sent:request?.payload},field);

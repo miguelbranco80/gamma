@@ -30,7 +30,7 @@ export function ruleTerm(h,rule,strings) {
 // A computed output needs extra checks. Collect any missing payload or
 // unsafe intermediate on the paths where the expression would use it.
 // A condition still requires a syntactically guarded optional read.
-export function expressionTerm(h,expression,strings,errors,{textChoice=false}={}) {
+export function expressionTerm(h,expression,strings,errors,{textChoice=false,bindings}={}) {
   let left=192;
   function emit(expr,active,path) {
     function ensure(test) {
@@ -51,6 +51,10 @@ export function expressionTerm(h,expression,strings,errors,{textChoice=false}={}
     if (Number.isSafeInteger(expr)) return ["number",integer(expr)];
     valid(Array.isArray(expr));
     const [op,...args]=expr;
+    if (op==="ref") {
+      valid(args.length===1 && bindings?.has(args[0]));
+      return bindings.get(args[0]);
+    }
     if (op==="word") {
       const [key]=args;
       valid(/^x\d+$/.test(key) && same(h.words?.get(key),expr));
@@ -128,7 +132,7 @@ export function matchesRule(rule,vars) {
   return evaluate(["and",...rule],vars)===true;
 }
 
-export function evaluate(expression,vars) {
+export function evaluate(expression,vars,bindings) {
   const missing=Symbol();
   const integer=x=>{
     if (!Number.isSafeInteger(Number(x))) throw missing;
@@ -137,6 +141,11 @@ export function evaluate(expression,vars) {
   function run(expr) {
     if (!Array.isArray(expr)) return typeof expr==="number" ? integer(expr) : expr;
     const [op,a,b,c]=expr;
+    if (op==="ref") {
+      if (!bindings?.has(a)) throw missing;
+      const v=bindings.get(a);
+      return typeof v==="number" ? integer(v) : v;
+    }
     if (op==="field") {
       const value=observed(vars,a);
       if (typeof value!==b) throw missing;

@@ -197,6 +197,7 @@ struct Plan<'a> {
     paths: usize,
     commits: usize,
     sites: Vec<String>,
+    names: BTreeMap<String, String>,
     work: usize,
     projections: usize,
     nesting: usize,
@@ -223,6 +224,7 @@ impl<'a> Plan<'a> {
             paths: 0,
             commits: 0,
             sites: vec![],
+            names: BTreeMap::new(),
             work: 0,
             projections: 0,
             nesting: 0,
@@ -302,6 +304,21 @@ impl Plan<'_> {
         value
     }
 
+    // Names are display hints only. Terms remain the sole identity of
+    // the calculated values even when a helper rebinds a source name.
+    fn name_number(&mut self, name: &str, values: &Env) {
+        if self.names.len() >= 128 || name.len() > 40 {
+            return;
+        }
+        if let Some(v) = values.get(name) {
+            if v.kind == Kind::Number && v.term.starts_with('t') {
+                self.names
+                    .entry(v.term.clone())
+                    .or_insert_with(|| name.into());
+            }
+        }
+    }
+
     fn project(&mut self, dest: &str, env: &Env, expr: &Expr) -> Env {
         if let Some(source) = name(expr) {
             return copy(env, &source, dest);
@@ -312,6 +329,7 @@ impl Plan<'_> {
                 let mut local = env.clone();
                 for binding in lets {
                     let value = self.value(&binding.name, &local, &binding.value);
+                    self.name_number(&binding.name, &value);
                     clear(&mut local, &binding.name);
                     local.extend(value);
                 }
@@ -392,6 +410,7 @@ impl Plan<'_> {
                     let first = self.q.text_joins.len();
                     let start = self.q.text_comparisons.len();
                     let mut new = self.value(name, &route.env, value);
+                    self.name_number(name, &new);
                     // The projected constructor flags travel with aliases.
                     // Attach any word conditions to the original helper
                     // evaluation while the caller's inputs are still in scope.
@@ -640,6 +659,7 @@ impl Plan<'_> {
         }
         let mut routes = vec![];
         self.sites.clear();
+        self.names.clear();
         let mut valid = self.validated(&inputs, &env);
         if let Some(payload) = payload {
             let mut tests = self.input_records(payload, &env);
@@ -653,8 +673,8 @@ impl Plan<'_> {
         domain.extend_from_slice(&self.word_tests[start..]);
         ensure(!routes.is_empty(), "Handler without a commit")?;
         self.rows.push(format!(
-            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"ambient":{}}}"#,
-            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), ambient::reads(d)
+            r#"{{"from":{from},"event":{trigger},"line":{line},"domain":{},"valid":{},"shape":{{{}}},"slots":{{{}}},"vars":{{{}}},"routes":[{}],"sites":[{}],"names":{{{}}},"ambient":{}}}"#,
+            string(&and(&domain)), string(&valid), primitives(self.p, &inputs), types(self.p, &inputs, true), terms(&env), routes.join(","), self.sites.join(","), object(self.names.iter()), ambient::reads(d)
         ));
         Ok(())
     }

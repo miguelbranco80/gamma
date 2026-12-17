@@ -802,3 +802,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 730. [The sheet that disappeared at the input](2026-12-17-incoming-sheets.md) A parent predicate permits a stronger event proof while an independent launch check needs the complete combination.
 731. [Change one member](2026-12-17-change-one-member.md) A proposed numeric range has to work with every valid set of other fields.
 732. [What wins a tie?](2026-12-17-what-wins-a-tie.md) Three orders, partial updates and revised sheets with identical timing now have their own examples.
+733. [Keep the calculation small](2026-12-17-do-not-inline-the-calculation.md) Sharing intermediate values restores four missing publication equations without increasing the expression budget.
