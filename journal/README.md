@@ -819,3 +819,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 747. [All five before the retry](2026-12-18-all-five-before-retry.md) One program found all five examples immediately. Another needed the second search and still had two unreachable exits.
 748. [The missing sheet starts at zero](2026-12-18-the-missing-sheet-starts-at-zero.md) Publishing names positive revisions. Putting both facts on the same page answers a question neither can answer alone.
 749. [Before the counter opens](2026-12-18-before-the-counter-opens.md) Freeze the new application and the compiler before reading any of the new code, reports or answer key.
+750. [A refusal after a loss](2026-12-18-refusal-after-a-loss.md) The refusal branch can stay intact and a later public read can still show the wrong answer.

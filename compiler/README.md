@@ -344,6 +344,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Two caller submissions](../04-bench/automatic/README.md#what-if-two-people-submit-at-once) in `evidence.orderingContrast` keep their IDs and data while SQLite tries both orders at the same time. A different public ending or first write to a test adapter is an example. Whether arrival order should matter is a business rule.
 
+In a single-file review [a handled write loss](../04-bench/automatic/README.md#can-a-later-refusal-erase-an-earlier-loss) can rule out a terminal answer across later decisions. In `evidence.lossAnswers.rows`, `excluded` applies to the named operation and listed loss replies. A false value leaves that question open. The proof uses no owner annotations. It assumes fresh successful decisions on this build and does not establish recipient behavior or eventual completion.
+
 [Before and after a write](../04-bench/automatic/README.md#can-the-same-answer-mean-two-different-things), `evidence.stopContrast` tries the same caller at the same time in fresh SQLite stores. It shows when the answer is identical with no write, a handoff to a test adapter and either zero or one record at a simulated recipient. The owner decides which promise the answer makes.
 
 [A retry with the same saved data](../04-bench/automatic/README.md#which-field-changes-on-retry) can use a different argument. `evidence.retryContrast` checks a second start where the calls agree and records any earlier request that also changed. Replies are simulated. A different fallback address can be intentional.

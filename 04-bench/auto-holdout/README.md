@@ -218,6 +218,24 @@ program can choose 24 crates for 21 free spaces and send 24 unchanged.
 The history here includes no buffered writes. The [crew trials](../exp12-transfer/README.md#what-happens-between-offer-and-handoff)
 supply those.
 
+### Which answers can a write loss rule out?
+
+After collecting the single-file history, run
+`node 04-bench/auto-holdout/loss-answers.mjs "$dir"` with the same
+directory. The [script](loss-answers.mjs) verifies the archived reports
+and sources, rebuilds each eligible [loss proof](../automatic/README.md#can-a-later-refusal-erase-an-earlier-loss)
+and runs Z3 again on the saved certificate.
+
+The capture at `9d13d2de` includes 185 reports with an executable sample
+among 191 programs. The later proof selected 151 programs and 798
+questions. It ruled out 235 terminal values and left 563 questions open.
+All 1,100 answers matched, including the two induction checks per program.
+The 16 Pocket Copy versions needed the tag stored in a public variant.
+Removing those questions would hide 32 exclusions. These totals count
+programs with related edits and include programs with other findings.
+They measure conditional exclusions, with no estimate of how often the
+events occur or whether a business requirement was met.
+
 ### Can a receipt confirm another request?
 
 After `plan` and `single` run the following at the repository root.

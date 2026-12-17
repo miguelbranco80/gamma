@@ -93,6 +93,7 @@ import { ticketLookups } from "./model/ticket-lookups.mjs";
 import { lossLookups } from "./model/lost-replies.mjs";
 import { retryHandoffs } from "./model/retry-handoffs.mjs";
 import { afterRead } from "./model/after-read.mjs";
+import { lossAnswerProof } from "./model/loss-answer-proof.mjs";
 import { afterLoss } from "./model/loss-review.mjs";
 import { replayBatchIdle } from "./model/batch-idle.mjs";
 import { batchAttempts } from "./model/batch-attempts.mjs";
@@ -526,6 +527,8 @@ async function review(files, recover, peer) {
     }
   }
   if (!both && e.currentExecutions?.status==="sampled") {
+    const losses=await lossAnswerProof(compiler,candidate,e,out && join(out,"current"));
+    if (losses) e.lossAnswers=losses;
     const retries = await retryHandoffs(compiler,candidate,e.currentExecutions.program.digest,writes);
     if (retries) e.retryHandoffs = retries;
     if (retries?.status==="disagreement") {
@@ -565,7 +568,7 @@ async function review(files, recover, peer) {
     return "failed";
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
-    e.replyCoverage,e.replyAssignments,e.replyTables,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
+    e.replyCoverage,e.replyAssignments,e.replyTables,e.lossAnswers,e.remoteRules,e.followupAdmission,e.eventRules,e.eventMultiple,e.blockedAlarms,e.blockedReplies,e.eventStops,e.workExclusion,e.callerStrategies,e.messagePairs,e.eventCoverage,
     e.launchIntervals,e.replyContrasts,e.receiptOrigins,e.quantities,e.offeredRecords,e.intervalMultiples,e.eventOpening,e.readSafety,e.inputRanges,e.writerCompletion,e.recordMatches,e.recordAgreement,e.fixedAlarm,e.finalReads,
     ...singleContrasts.map(({key})=>e[key+"Contrast"])]) {
     if (check?.status==="disagreement") {

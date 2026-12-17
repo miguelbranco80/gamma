@@ -3602,6 +3602,45 @@ The [22 stripped entries](after-loss-corpus.mjs) gave 39 groups across 15 progra
 
 Single outstanding requests supplied 644 observations in 35 groups. Two overlapping Payout cancellations supplied 12 observations in four more groups. This gives at least one example in all 39 groups. Keeping the first repeated write as a stop and trying one more pump on a separate copy added 30 histories in six applications. In the [drain control](after-loss.test.mjs), only a timeout of the repeat changes the job sent to the service. The [overlap check](after-loss.test.mjs) requires the matching interrupted claim, the same durable generation and a handler for its exact reply before comparing later requests. Cancelling a sibling without handling its reply supplies no example for that sibling. Counts include shared prefixes once per outcome. These counts cover only scalar projections, successful decisions, the same write route and reads of the same declared service. They establish no liveness, recipient semantics or general protection against duplicate effects.
 
+### Can a later refusal erase an earlier loss?
+
+```sh
+node --test 04-bench/automatic/loss-answer-proof.test.mjs
+d=$(mktemp -d)
+compiler/bin/gamma review 04-bench/exp2-payout/payout.gamma --out "$d/payout"
+z3 "$d/payout/current/loss-answers.smt2"
+```
+
+[Payment](../exp2-payout/payout.gamma) can finish as `Rejected` on a
+first refusal. After handling a timeout or uncertain crash of
+`Bank.bank_payout`, no successful terminal read of `v1` can give
+that answer. This applies to the loss step itself, retries and later
+successful decisions on the same fresh build. A timeout during an
+earlier compliance check is a different question.
+
+The [proof](../../compiler/bin/model/loss-answer-proof.mjs) keeps a
+second copy of the states downstream of the handled loss. It checks each
+entrance, including through timers, re-entry and queued callers. Later
+steps remain in that copy. An inductive bound on attempts in this copy
+can differ from the one that applies before the first payment. The check
+accounts for every terminal state that could show a selected answer.
+Changing only the display can destroy the proof. The application keeps
+no extra flag.
+
+`evidence.lossAnswers` lists the operation, triggering events, public
+field and value, or a terminal tag for a machine without views. Candidates
+include literal fields, some copied strings and tags of directly copied
+variants. Arbitrary payloads and combinations of fields are outside this
+check. A missing projection can leave every value possible. The first two
+solver answers check the underlying induction. Each further `unsat` rules
+out the corresponding selected value. A `sat` answer needs a real history
+before anyone can claim that a caller can see it.
+
+This proves neither that the loss occurs nor that the program finishes.
+The service can record the request with no answer reaching Gamma. The
+check concerns successful managed decisions and reads, with no upgrades
+or external changes to storage. See the [corpus replay](../auto-holdout/README.md#which-answers-can-a-write-loss-rule-out).
+
 ### What if the next write also loses its reply?
 
 The [two-interruption benchmark](lost-twice.mjs) runs separately from ordinary review. From the repository root with the release compiler, Node 24 and Z3, use a new directory for the corpus.

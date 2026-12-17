@@ -85,6 +85,7 @@ import { recordFull } from "./request-record-text.mjs";
 import { choiceFull } from "./choice-law.mjs";
 import { retryLines } from "./retry-handoffs.mjs";
 import { afterReadFull } from "./after-read-text.mjs";
+import { lossAnswerLines } from "./loss-answer-text.mjs";
 import { receiptActionLines } from "./receipt-actions.mjs";
 import { emptyFull } from "./empty-slots.mjs";
 import { printRequestDates } from "./request-date-text.mjs";
@@ -861,6 +862,7 @@ export function printReview(r, out) {
     for (const line of receiptActionLines(e)) console.log("  "+line);
     for (const line of retryLines(e.retryHandoffs,e.afterRead)) console.log("  "+line);
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
+    for (const line of lossAnswerLines(e,e.currentExecutions?.program?.digest)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of tableLines(e.replyTables,e.currentInduction?.digest)) console.log("  "+line);
     for (const line of coverageLines(e.replyCoverage,e.currentInduction?.digest,e)) console.log("  "+line);
