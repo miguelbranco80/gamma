@@ -650,3 +650,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 578. [Which two checks have to pass together?](2026-12-17-which-two-requests.md) nine more contradictions once the solver accounts for the calls that stay off.
 579. [What did the table count leave out?](2026-12-17-more-questions-than-tables.md) count declared replies and public fields before asking the proof search.
 580. [The label was right. Why did we retint?](2026-12-17-right-label-wrong-reading.md) follow a reply through a state assignment to the displayed value.
+581. [Did we count that field twice?](2026-12-17-one-question-one-answer.md) the first combined audit finds 55 unanswered questions in seven programs.

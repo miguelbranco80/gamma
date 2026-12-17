@@ -1,0 +1,31 @@
+// Replay the component checks independently of the CLI's presentation.
+import assert from "node:assert/strict";
+import {resolve} from "node:path";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
+import {replyAssignments} from "../../compiler/bin/model/reply-assignments.mjs";
+import {countReplies,coverageLines} from "../../compiler/bin/model/reply-coverage.mjs";
+import {replyTables} from "../../compiler/bin/model/reply-table-run.mjs";
+
+const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
+const args=process.argv.slice(2);
+assert(args.length && new Set(args).size===args.length,"supply different Gamma sources");
+const sum={programs:args.length};
+for (const file of args) {
+  const plan=inductionPlan(gamma,file);
+  const p=await enforcedProgram(gamma,file);
+  const e={replyTables:await replyTables(gamma,file,plan.digest,plan)};
+  e.replyAssignments=await replyAssignments(gamma,file,plan.digest,plan,e.replyTables);
+  for (const report of Object.values(e)) if (report) assert.equal(report.status,"analyzed",file+" · "+report.error);
+  const r=countReplies(plan,p,JSON.parse(JSON.stringify(e)));
+  const lines=coverageLines(JSON.parse(JSON.stringify(r)),plan.digest);
+  const {rows,table,assignment,constant,partition,open}=r.totals;
+  assert.equal(rows,table+assignment+constant+partition+open);
+  assert.equal(rows,new Set(r.answers.map(a=>[a.state,a.event,a.field].join(" "))).size);
+  assert.equal(lines.length>0,rows>0);
+  if (rows) console.log(file,rows-open,"of",rows,JSON.stringify(r.totals));
+  for (const {state,event,field,method,reason} of r.answers) if (method==="open")
+    console.log("   ",state,event,field,reason);
+  for (const [key,n] of Object.entries(r.totals)) sum[key]=(sum[key]??0)+n;
+}
+console.log(JSON.stringify(sum));

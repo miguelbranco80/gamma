@@ -937,6 +937,22 @@ node 04-bench/automatic/reply-inventory-audit.mjs 04-bench/sprint/packet/baselin
 
 The original 49 include 34 with public views and 43 with reply inputs. Just 28 have both. Of 343 reply inputs, 102 had no view. The rest gave 454 questions, including 12 local and 11 returning a named variant. Group by state, operation and public field to get 144 possible tables. The original decision-table search proposed 65, proved 63 and covered **216 of 454 questions**. The count requires every declared tag and the correct source lines in a proved table. Other checks may know something about the remaining fields. This is coverage by one method. It measures neither program correctness nor the fraction of reachable states.
 
+### Can two checks answer the same question?
+
+Use the [combined audit](reply-coverage-audit.mjs) with the same program list. A normal one-file `review` prints the counts and names the missing fields. `evidence.replyCoverage.answers` gives one entry per declared state, reply and public field.
+
+```sh
+node --test 04-bench/automatic/reply-coverage.test.mjs
+node 04-bench/automatic/reply-coverage-audit.mjs $(git grep -lE '^(machine|task) ' 34a1eb3 -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^34a1eb3://')
+compiler/bin/gamma review 04-bench/sprint/packet/baseline.gamma
+```
+
+[The count](../../compiler/bin/model/reply-coverage.mjs) first takes whole proved tables. For another field it can use a checked assignment if every deciding case has the equation or a checked literal fallback. Replays read the same view on each branch, including an answer with no copied values. A field can also have one fixed value on every possible destination, or use literal values under the proved conditions of another field. These structural answers require no extra SQLite replay. The review distinguishes them from the tables and assignments.
+
+On the original set, decision tables accounted for 216 questions, assignments for another 60, and fixed answers for 123. That left **55 open of 454**. We covered every tag in 107 of 144 groups. Seven programs still had gaps. Examples include a result built by a helper, an input processed before commit and a task resuming from its Writer.
+
+The sprint desk adds twelve questions. Four concern status. Two concern the values shown after `Saved`, where even a mismatch must show zero. The other six are the zeros shown on refusal, timeout and a lost acknowledgment. An edit that always displays attempt one can also have full coverage. Compare the answers with the owner's rules or with a previous version.
+
 ### What does the screen say after each reply?
 
 In the [cleanup](../litter/README.md#one-volunteer) two handlers display different results for one volunteer. A different edit displays a success after a refusal. With the usual verification tools at the checkout root run

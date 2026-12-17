@@ -1,5 +1,6 @@
 import { earlyInputLines } from "./early-inputs.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
+import { coverageLines } from "./reply-coverage.mjs";
 import { assignmentSummary } from "./reply-assignments.mjs";
 import { optionLines } from "./display-options.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
@@ -817,6 +818,7 @@ export function printReview(r, out) {
     for (const line of afterReadFull(e.afterRead)) console.log("  "+line);
     for (const line of emptyFull(e.emptySlots)) console.log("  "+line);
     for (const line of tableLines(e.replyTables,e.currentInduction?.digest)) console.log("  "+line);
+    for (const line of coverageLines(e.replyCoverage,e.currentInduction?.digest)) console.log("  "+line);
     const assignments=assignmentSummary(e.replyAssignments,e.currentInduction?.digest);
     if (assignments.length) {
       console.log("  Proved on a matching reply and successful read. saved is the prior state, next the committed state.");

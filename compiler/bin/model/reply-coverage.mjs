@@ -1,0 +1,169 @@
+// One question per declared public field and reply tag, independent of
+// which proof searches ran. Never credit half an answer. Every possible
+// case, including a literal fallback, needs a source for the same field.
+import {enforcedProgram} from "./compare-rules.mjs";
+import {CoverageError} from "./decision-coverage.mjs";
+import {inductionPlan} from "./induction.mjs";
+import {observed} from "./invariant-samples.mjs";
+import {hash,requireThat,same} from "./load.mjs";
+import {RequestMismatch} from "./replay-commands.mjs";
+import {checkedAssignments} from "./reply-assignments.mjs";
+import {replyBoundary} from "./reply-fifo.mjs";
+import {replyInventory} from "./reply-inventory.mjs";
+import {remoteCaller} from "./reply-table-local.mjs";
+import {checkedTables} from "./reply-table-run.mjs";
+
+const path=f=>[f.view,...f.to].join(".");
+const key=r=>JSON.stringify([r.state,r.event]);
+const group=r=>JSON.stringify([r.state,r.operation,path(r.field)]);
+const sameField=(a,b)=>a.view===b.view && same(a.to,b.to);
+const stamp=({evidence,...rest})=>hash(JSON.stringify(rest));
+const scalar=x=>typeof x==="string" || typeof x==="boolean" || Number.isSafeInteger(x);
+
+function literal(plan,field,tag) {
+  const matches=r=>r.state===tag && sameField(r,field);
+  if (field.type==="Option") {
+    const cells=plan.viewOptions.filter(matches);
+    if (cells.length!==1 || cells[0].variant!==null) return;
+    const [{tag:name,literal:value,line}]=cells;
+    if (name==="None") return {line,value:{tag:name}};
+    if (name==="Some" && scalar(value)) return {line,value:{tag:name,value}};
+  } else {
+    const cells=plan.viewConstants.filter(matches);
+    if (cells.length===1 && scalar(cells[0].value)) return {line:cells[0].line,value:cells[0].value};
+  }
+}
+
+// A condition proof can supply the split for a second field. Where a
+// branch uses a literal, also compare that literal to every saved read
+// from the assignment replay. No implied None from a missing equation.
+function assignmentAnswer(plan,field,row) {
+  if (!row.copies.some(xs=>xs.some(c=>sameField(c,field)))) return;
+  const cases=[];
+  let copied=false;
+  for (const [index,cell] of row.claim.cells.entries()) {
+    const hits=row.copies[index].filter(c=>sameField(c,field));
+    if (hits.length===1 && hits[0].some===(field.type==="Option")) {
+      cases.push({index,to:cell.to,copy:hits[0].line});
+      copied=true;
+    } else {
+      const fixed=literal(plan,field,cell.to);
+      if (hits.length || !fixed) return;
+      for (const example of row.examples) if (example.case===index &&
+        !same(observed(example.views,path(field)),fixed.value))
+        throw new RequestMismatch("Different literal in a reply example for "+path(field));
+      cases.push({index,to:cell.to,...fixed});
+    }
+  }
+  if (copied) return {method:"assignment",cases};
+}
+
+function answer(plan,p,row,handler,tables,saved) {
+  const {field,state,event,operation,handling,mode}=row;
+  const open=reason=>({method:"open",reason});
+  if (handling!=="on") return open(handling+" reply");
+  if (field.unsupported) return open(field.unsupported);
+  const matches=tables.filter(t=>t.operation===operation);
+  const t=matches.find(t=>sameField(t.field,field));
+  if (t) return {method:"table"};
+  if (mode==="local") return open("local delivery");
+  if (saved) {
+    const result=assignmentAnswer(plan,field,saved);
+    if (result) return result;
+  }
+
+  // Recover constant outcomes even if no decision table was proposed.
+  // Use all branches, even impossible ones, unless an exact proof gives
+  // the partition. A later handler must not be able to change the answer.
+  if (!handler?.routes.length || plan.gaps.length || p.machine.keyedReplies?.size ||
+      !remoteCaller(p,operation,[handler])) return open("unsupported reply boundary");
+  try { replyBoundary(plan,p,state,[handler]); }
+  catch (e) { return open(e.message.slice(0,160)); }
+  const peer=matches[0], entry=peer?.entries.find(e=>e.event===event);
+  const states=entry?.cells.map(c=>c.state) ?? saved?.claim.cells.map(c=>c.to) ?? handler.routes.map(r=>r.to);
+  const cases=[];
+  for (const to of new Set(states)) {
+    const fixed=literal(plan,field,to);
+    if (!fixed) return open("no complete assignment for "+to);
+    cases.push({to,...fixed});
+  }
+  if (!cases.length) return open("missing destinations");
+  if (cases.every(c=>same(c.value,cases[0].value))) return {method:"constant",cases};
+  if (peer || saved) return {method:"partition",via:peer ? path(peer.field) : "assignment",cases};
+  return open("different answers without a proved condition");
+}
+
+export function countReplies(plan,p,e) {
+  const {inputs,fields,rows,gaps}=replyInventory(plan,p), digest=plan.digest;
+  const tables=checkedTables(e.replyTables,digest);
+  const assignments=checkedAssignments(e.replyAssignments,digest);
+  const handlers=new Map(plan.handlers.map(h=>[key({state:h.from,event:h.event}),h]));
+  const groups=Map.groupBy(rows,group);
+  const byInput=new Map(inputs.map(input=>[key(input),input]));
+  const byGroup=Map.groupBy(tables,group);
+  const byHandler=new Map(assignments.map(a=>[key(a),a]));
+  const dispatch=new Map();
+  for (const [k,proofs] of byGroup) {
+    const table=proofs[0], expected=groups.get(k);
+    requireThat(proofs.length===1 && expected?.length===table.entries.length &&
+      expected.every(r=>r.handling==="on" &&
+        table.entries.some(x=>x.event===r.event && x.line===r.line)),"Unlisted reply table");
+    for (const entry of table.entries) {
+      const id=key({state:table.state,event:entry.event});
+      if (!dispatch.has(id)) dispatch.set(id,[]);
+      dispatch.get(id).push(table);
+    }
+  }
+  for (const [k,a] of byHandler) {
+    const input=byInput.get(k);
+    requireThat(input?.handling==="on" && input.line===a.line && input.mode!=="local","Unlisted reply assignment");
+  }
+  const totals={fields:fields.length,inputs:inputs.length,groups:groups.size,complete:0,rows:rows.length,
+    table:0,assignment:0,constant:0,partition:0,open:0};
+  const answers=[];
+  for (const cells of groups.values()) {
+    let complete=true;
+    for (const r of cells) {
+      const k=key(r);
+      const a=answer(plan,p,r,handlers.get(k),dispatch.get(k)??[],byHandler.get(k));
+      totals[a.method]++;
+      if (a.method==="open") complete=false;
+      answers.push({state:r.state,event:r.event,field:path(r.field),...a});
+    }
+    if (complete) totals.complete++;
+  }
+  const result={status:"counted",digest,totals,answers,gaps,
+    scope:"Public fields after matching replies that commit, on successful reads. Includes unreachable handlers. Local delivery counts separately from a remote commit.",
+    limits:"Counts fields once each. Table and assignment checks include SQLite examples. Constant and partition answers use source literals, without a separate replay of this field. No claim about reachability, business intent or adapter behavior."};
+  return {...result,evidence:stamp(result)};
+}
+
+export async function replyCoverage(compiler,file,digest,e) {
+  if (!digest) return;
+  try {
+    const plan=inductionPlan(compiler,file,digest);
+    if (!plan.replySchema.views.length || !plan.replySchema.operations.length) return;
+    const p=await enforcedProgram(compiler,file);
+    const result=countReplies(plan,p,e);
+    if (result.totals.inputs) return result;
+  } catch (error) {
+    return {status:error instanceof RequestMismatch || error instanceof CoverageError ? "disagreement":"unverified",
+      digest,error:error.message.slice(0,200)};
+  }
+}
+
+export function coverageLines(report,digest) {
+  if (!digest || report?.digest!==digest) return [];
+  if (report.status!=="counted") return ["Reply coverage unavailable · "+report.error];
+  if (report.evidence!==stamp(report)) return [];
+  const {table,assignment,constant,partition,open,rows}=report.totals;
+  if (!rows) return [];
+  const lines=["Public fields after reply commits · "+rows+" questions. "+table+" by table, "+
+    assignment+" by assignment, "+(constant+partition)+" by source literals, "+open+" open."];
+  for (const group of Map.groupBy(report.answers.filter(r=>r.method==="open"),
+    r=>JSON.stringify([r.state,r.event])).values()) {
+    const [r]=group;
+    lines.push("Open · "+r.state+" + "+r.event+" · "+group.map(a=>a.field).join(", ")+".");
+  }
+  return lines;
+}
