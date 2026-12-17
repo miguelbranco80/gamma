@@ -85,8 +85,9 @@ function describe(plan,h,r,read,timers,omitted,calculate) {
     suggest("timeout","Duration",s.timeout);
     if (s.safeUntil!==undefined) suggest("safeUntil","Instant",s.safeUntil);
   }
-  const options=suggestOptions(dest,h,r,unknown),tags=fixedTags(dest,r,h);
-  requireThat(values.length+unknown.length+options.length+tags.length<=limits.values,"Oversized event result");
+  const options=suggestOptions(dest,h,r,unknown,read),tags=fixedTags(dest,r,h);
+  const count=options.reduce((n,o)=>n+(o.values?.length??1),0);
+  requireThat(values.length+unknown.length+count+tags.length<=limits.values,"Oversized event result");
   const alarm=r.entered ? timers.get(r.to) : undefined;
   return {to:r.to,entered:r.entered,terminal:dest.terminal,line:r.line,
     ...(alarm && {arm:{event:alarm.event,delayMs:alarm.delayMs}}),
@@ -125,7 +126,7 @@ export function proveCases(plan,h,cells,omitted=new Map()) {
     requireThat(hidden.every(k=>c.unknown.includes(k)) &&
       same(sorted([...Object.keys(fields),...hidden]),sorted([...c.unknown.filter(k=>!roots.includes(k)),...known])) &&
       c.values.every(v=>v.type===fields[v.field]),"Missing or mistyped assignment");
-    const differences=[no(r.when),...optionErrors(state,h,r,c)];
+    const differences=[no(r.when),...optionErrors(state,h,r,c,{strings:plan.strings})];
     const tests=c.calculation ? calculationProof(h,c,plan.strings,differences) : [];
     if (tests.length) {
       differences.push(no(once(tests)));

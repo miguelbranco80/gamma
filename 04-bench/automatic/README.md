@@ -188,6 +188,27 @@ Look for `evidence.startRules`. The [startup check](../../compiler/bin/model/sta
 
 The [audit](start-rules-audit.mjs) found four branching starts in 48 programs at `db7eb13`. All eight cases had SQLite examples. They queued four requests across the examples, including two separate subtitle lanes. The scheduler's saved deadline and outgoing cutoff are now [checked calculations](#what-value-did-the-calculation-save). The [controls](start-rules.test.mjs) check 440 creations against a separate station rule, change the boundary and the second request, and alter the saved context, timer and outbox.
 
+### What is visible when creation commits?
+
+Run a one-file review of the [oral history gallery](../gallery/packet/baseline.gamma). Before anyone suggests an excerpt we can establish the state, the lack of an alarm or request, and the public status and link.
+
+```text
+Enter Choosing. Arm no timer. Queue no request.
+Initial v1 = { status = "Choose excerpt", link = "" }.
+```
+
+The [start proof](../../compiler/bin/model/start-rule.mjs) compares a direct initial transition with its assignments and requests, including order and deadlines. To obtain a public answer we [substitute those assignments](../../compiler/bin/model/start-read.mjs) into an independently checked view for the same build. Each case needs a fresh [SQLite execution](../../compiler/bin/model/start-replay.mjs). A displayed value in an example cannot fill an unresolved equation.
+
+```sh
+compiler/bin/gamma review 04-bench/gallery/packet/baseline.gamma
+node --test 04-bench/automatic/start-direct.test.mjs
+node 04-bench/automatic/start-direct-audit.mjs --graph $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
+```
+
+On the 51 programs at `7fc4793` the [audit](start-direct-audit.mjs) found four branching starts and 47 direct ones. All four branch tables and 45 direct rules passed. For the direct cases TLC agreed with all 45 initial examples on the projected graph. We resolved 37 saved assignments and 95 fields of 38 queued requests. Seven creations armed an alarm. The checker derived initial formulas for all 35 available public views in that group.
+
+The proof assumes creation commits. A caller can fail validation, an executable guard can veto a write, and the host chooses which instances to start. Three task examples used an actual Writer binding before handoff. The two Writers themselves need an assigned queue and stay outside this independent creation check. The [controls](start-direct.test.mjs) also change saved values, timers, caller bindings and reads.
+
 ### Who can sign or withdraw?
 
 Run `compiler/bin/gamma review 04-bench/aircheck/desk.gamma --brief`. In [the original desk](../aircheck/desk.gamma), the second signer must differ from both the producer and the saved signer. If the test fails, `stay` leaves the first name alone. Another version prints `stay and set saved = input.dj`. The next attempt now compares against the latest name, even though the screen still asks for another DJ.

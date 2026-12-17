@@ -49,6 +49,8 @@ The [tests](write-starts.test.mjs) exit a child process without closing either d
 
 **Check phone** can mean either zero or one saved message. Changing the handler to retry after a lost reply queues another attempt and saves two messages. Declaring the operation `readonly` also allows two messages, this time for one attempt. The worker can retry an unanswered read. Restoring only the worker to an earlier snapshot duplicates even the original write's attempt and generation.
 
+Across 51 programs the same audit now finds 44 method and program pairs in 37 programs. Thirty have a bound of one, one has a bound of five, and thirteen totals remain open. All 44 write routes have [dispatch rules](#did-the-score-leave-the-worker). Twelve require a cutoff and 32 can wait without one.
+
 ### Why does the bound transfer?
 
 A [SQLite claim](../../../runtime/src/sqlite-store.ts) moves a row out of `Pending` in a transaction. Only a read can return. The [runner](../../../runtime/src/runner.ts) invokes each returned write at most once. A missing write reply leads to `UncertainCrash` on recovery. The program chooses whether to queue new work. Reply acceptance needs a matching retirement. Six claims of one read in the tests authorize only one follow-up write.

@@ -40,8 +40,8 @@ export function readFormula(result,paths) {
   catch (e) { if (e!==limit) throw e; }
 }
 
-export function readAnswer(formula,state) {
-  const vars={saved:state.value};
+export function readAnswer(formula,state,{start,now}={}) {
+  const vars={saved:state.value,start,now};
   function run(x) {
     if (x.from) return observed(vars,x.from);
     if (Object.hasOwn(x,"literal")) return x.literal;

@@ -47,8 +47,13 @@ export function assignmentLines(c) {
     shown.push(field.replace(/^saved/,"next")+" = "+tag+(from?"("+from+")":""));
   if (c.selection) shown.push("next and "+c.selection.outputs[1]+" match the same present value from "+
     c.selection.inputs.join(" or "));
-  for (const {field,kind,from} of c.options ?? []) {
+  for (const {field,kind,from,values} of c.options ?? []) {
     const target=field.replace(/^saved(?=\.|$)/,"next");
+    if (kind==="build") {
+      const body=values.map(v=>(v.suffix?v.suffix.slice(1)+" = ":"")+valueText(v.value,v.type)).join(", ");
+      shown.push(target+" = Some("+(values[0].suffix?"{ "+body+" }":body)+")");
+      continue;
+    }
     shown.push(target+" = "+(kind==="none" ? "None" : kind==="copy" ? from : "Some("+from+")"));
   }
   // Keep an assignment intact, including spaces inside a literal.

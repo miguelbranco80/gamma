@@ -2,6 +2,7 @@ import {labeledCases} from "./decision-formula-text.mjs";
 import {assignmentLines,duration,testText} from "./event-rule-text.mjs";
 import {launchLines} from "./launch-fields.mjs";
 import {checkedStart} from "./start-replay.mjs";
+import {initialLines} from "./start-read.mjs";
 
 // The separate launch report already lists stable request copies at
 // every send. Retain all branch-specific assignments in the evidence.
@@ -17,6 +18,7 @@ export function startRuleLines(e) {
   if (!r || !digest || digest!==r.digest) return [];
   if (r.status==="open") return ["Initial choices unresolved. "+r.error+"."];
   if (!checkedStart(r,digest)) return [];
+  if (r.claim.direct) return initialLines(e,digest);
   const known=launchLines(e).length ? e.launchFields.rows : [];
   const lines=["Proved initial choices for starts that commit · L"+r.claim.line+". SQLite checked every case.",
     "  Start fields are the supplied arguments. Runtime checks or evaluation errors can prevent creation."];

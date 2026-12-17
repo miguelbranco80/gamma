@@ -15,9 +15,13 @@ function initial(plan,p) {
   const [h,other]=plan.handlers.filter(h=>h.from===null), m=p.machine;
   requireThat(plan.digest && plan.digest===p.info.digest && !plan.gaps.length && !other &&
     h?.event===null && h.line===m.source.init && h.domain && h.valid &&
-    h.routes.length>1 && h.routes.length<=8,"Incomplete start inventory");
-  requireThat(!m.local && !m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
-    "Local, keyed, bound or cancelled work at start");
+    h.routes.length>0 && h.routes.length<=8,"Incomplete start inventory");
+  const direct=h.routes.length===1;
+  requireThat(!direct || h.routes[0].when==="true","Conditional initial exit");
+  requireThat(m.local?.role!=="writer","A Writer must start from an assigned queue");
+  requireThat(!m.local || direct && m.local.role==="task" && m.source.task,"Unsupported local start");
+  requireThat(!m.keyedReplies?.size && !h.ambient.bind && !h.ambient.cancel,
+    "Keyed, bound or cancelled work at start");
   const timers=new Map(plan.entryTimers.map(t=>[t.state,t]));
   for (const r of h.routes) {
     const dest=plan.states.find(x=>x.tag===r.to), alarm=timers.get(r.to);
@@ -54,7 +58,8 @@ export function startRule(plan,p) {
     const view={...h,routes:h.routes.map(r=>({...r,sends:r.sends.slice(i,i+1)}))};
     const omitted=checkOptions(plan,p,view);
     const proof=decisionCases(plan,p,view,{timer:false,timers,omitted});
-    scripts.push("; Start request position "+(i+1)+"\n"+proof.script);
+    const label=view.routes.some(r=>r.sends.length)?"Start request position "+(i+1):"No initial request";
+    scripts.push("; "+label+"\n"+proof.script);
     expected.push(...proof.expected);
     const rows=proof.claim.cells.map(split);
     if (!cells) {
@@ -74,6 +79,6 @@ export function startRule(plan,p) {
   }
   requireThat(cells.length && new Set(cells.map(x=>x.index)).size===cells.length &&
     cells.every(c=>c.requests.length===h.routes[c.index].sends.length),"Incomplete initial effects");
-  const claim={line:h.line,cells,...boundary && {boundary}};
+  const claim={line:h.line,cells,...h.routes.length===1 && {direct:true},...boundary && {boundary}};
   return {h,claim,script:scripts.join("(reset)\n"),expected};
 }

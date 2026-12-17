@@ -155,7 +155,7 @@ async function inspect(name, file, observeWrite, peer) {
   const rules = name==="current" && report.files.length===1 && facts.digest ?
     await eventRules(compiler,file,facts.digest,out && dir,{direct:true,peer}) : undefined;
   const start = name==="current" && report.files.length===1 && facts.digest ?
-    await startRules(compiler,file,facts.digest,out && dir) : undefined;
+    await startRules(compiler,file,facts.digest,out && dir,{direct:true,peer}) : undefined;
   const ordered = result.projection?.batchCapacity ? await checkBatch(name,file,dir) : undefined;
   if (result.status === "analyzed") {
     const paths = start ? {eventRules:rules,startRules:start} : rules;

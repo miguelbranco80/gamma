@@ -2,6 +2,7 @@
 // scalar projection's depth and width limits. Verify all leaves before
 // suggesting that a whole payload was wrapped or retained.
 import {and,or} from "./induction-logic.mjs";
+import {valueAt,valueTerm} from "./event-values.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {requireThat,same,wireKey} from "./load.mjs";
 
@@ -67,7 +68,8 @@ export function checkOptions(plan,{layout,machine},h,input=layout.events[h.event
   const pair=optionRoots(h.slots).length===2;
   const omitted=new Map();
   for (const r of h.routes) {
-    const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair,h.from!==null && !h.event.includes("::"));
+    const variants=h.from===null ? h.routes.length===1 : !h.event.includes("::");
+    const paths=layoutCheck(layout,plan.states.find(s=>s.tag===r.to),{saved:states[r.to]},pair,variants);
     for (const s of r.sends) paths.push(...layoutCheck(layout,s,{sent:layout.operations[s.operation].payload},pair));
     omitted.set(r,paths);
   }
@@ -113,7 +115,7 @@ export function fixedTags(state,r,h) {
   return tags;
 }
 
-export function suggestOptions(state,h,r,unknown) {
+export function suggestOptions(state,h,r,unknown,read) {
   const slots=schema(state,r), facts=[];
   for (const field of optionRoots(slots)) {
     const tag=term(r,marker(field)), target=payload(field), fields=below(slots,target);
@@ -125,14 +127,20 @@ export function suggestOptions(state,h,r,unknown) {
         same(fields,below({...h.shape,...h.slots},from)) &&
         fields.every(([k])=>term(r,target+k) && term(r,target+k)===h.vars[from+k]))
       facts.push({field,kind:copy ? "copy" : "some",from:copy ?? from,leaves:fields});
-    else unknown.push(field);
+    else if (read && h.from===null && h.routes.length===1 && tag==="true" && fields.length) {
+      // An initial Some can construct a fresh payload instead of wrapping
+      // a supplied argument. Never retain only part of the construction.
+      const values=fields.map(([suffix,type])=>({suffix,type,value:read(term(r,target+suffix),type)}));
+      if (values.every(v=>v.value)) facts.push({field,kind:"build",values});
+      else unknown.push(field);
+    } else unknown.push(field);
   }
   return facts;
 }
 
 // Absence needs an explicit tag. A copied None may have completely
 // unrelated internal payload terms. Never compare those inactive terms.
-export function optionErrors(state,h,r,c,{separatePayloads=false}={}) {
+export function optionErrors(state,h,r,c,{separatePayloads=false,strings}={}) {
   const tags=separatePayloads ? activeTags(state,r) : fixedTags(state,r,h);
   requireThat(same(c.tags??[],tags),"Changed enum result");
   const slots=schema(state,r), bad=[];
@@ -147,11 +155,22 @@ export function optionErrors(state,h,r,c,{separatePayloads=false}={}) {
   const options=c.options ?? [];
   requireThat(same(fields.sort(),[...options.map(o=>o.field),...c.unknown.filter(k=>fields.includes(k))].sort()),
     "Missing optional assignment");
-  for (const {field,kind,from,leaves:expected} of options) {
+  for (const {field,kind,from,leaves:expected,values} of options) {
     const tag=term(r,marker(field));
     requireThat(tag && slots[marker(field)]==="Bool","Missing optional output tag");
     if (kind==="none") { bad.push(tag); continue; }
     const copy=kind==="copy", target=payload(field), leaves=below(slots,target);
+    if (kind==="build") {
+      requireThat(h.from===null && h.routes.length===1 && leaves.length &&
+        same(leaves,values.map(v=>[v.suffix,v.type])),"Incomplete initial Some");
+      bad.push("(not "+tag+")");
+      for (const {suffix,type,value} of values) {
+        const x=term(r,target+suffix);
+        requireThat(x,"Missing initial Some field");
+        bad.push("(distinct "+x+" "+valueTerm(value,type,h,strings)+")");
+      }
+      continue;
+    }
     const input=copy ? payload(from) : from, present=copy ? h.vars[marker(from)] : "true";
     requireThat(typeof from==="string" && !from.includes("#") && (copy || kind==="some") &&
       present && (!copy || h.slots[marker(from)]==="Bool") &&
@@ -211,9 +230,13 @@ export function optionsMatch(c,vars,output) {
     return x?.tag==="Some" && complete(x.value,pick.leaves) &&
       pick.outputs.every(key=>same(observed(output,key),x.value));
   })) return false;
-  return (c.options ?? []).every(({field,kind,from,leaves})=>{
+  return (c.options ?? []).every(({field,kind,from,leaves,values})=>{
     const after=observed(output,field);
     if (kind==="none") return same(after,{tag:"None"});
+    if (kind==="build") return after?.tag==="Some" && values.every(({suffix,value})=>{
+      const x=observed(after,"value"+suffix);
+      return x!==undefined && x===valueAt(value,vars);
+    });
     const before=observed(vars,from);
     if (before===undefined) return false;
     if (kind==="some") return complete(before,leaves) && same(after,{tag:"Some",value:before});
