@@ -3,7 +3,7 @@
 //! computes. Keep behavior tests, model checking and admission guards separate.
 mod guards;
 mod validators;
-pub(crate) use guards::build as guard_plan;
+pub(crate) use guards::{build as guard_plan, requests as request_plan};
 pub(crate) use validators::plan::build as validator_plan;
 use crate::ast::*;
 use crate::checker::{Checker, Diagnostic};

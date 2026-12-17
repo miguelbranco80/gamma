@@ -5,6 +5,9 @@ import {join} from "node:path";
 import {test} from "node:test";
 import {RefinementError,SqliteGammaStore} from "@gamma/runtime";
 import {checkedJointRefusals,checkedMultiple,eventMultiple} from "../../compiler/bin/model/event-multiple.mjs";
+import {enforcedProgram} from "../../compiler/bin/model/compare-rules.mjs";
+import {guardCoverage} from "../../compiler/bin/model/guard-evidence.mjs";
+import {guardPlan,requestPlan} from "../../compiler/bin/model/guard-provenance.mjs";
 import {brief} from "../../compiler/bin/model/brief.mjs";
 import {multipleLines} from "../../compiler/bin/model/event-multiple-text.mjs";
 import {compile,hash} from "../../compiler/bin/model/load.mjs";
@@ -186,6 +189,56 @@ test("typed guard failures and refinement failures on the same site have distinc
     assert.equal(refinement.rule.value,713);
     assert.equal(refinement.commands,undefined);
   }
+});
+
+const bare=source.split("contract")[0];
+
+test("removing a tautological guard keeps both sites and both replay failures",async t=>{
+  const {refusals,m}=await inspect(t,bare);
+  assert.deepEqual(refusals.map(x=>[x.site,x.rule.value,!!x.replay]),[[0,713,true],[1,713,true]]);
+  oracle(m,{first:2,second:713},true,[1,2]);
+  const {report,row,digest}=await inspect(t,bare.replace("first: Int, second: Int","first: Allowed, second: Allowed"));
+  assert.equal(row.admission.status,"proved",row.admission.reason);
+  assert.deepEqual(row.admission.sites.map(s=>s.rules),[[],[]]);
+  const text=multipleLines(report,digest).join("\n");
+  assert.match(text,/all active requests pass payload validation together/);
+  assert.doesNotMatch(text,/context-dependent guards/);
+});
+
+test("one guarded site cannot hide the next unguarded one or change the release inventory",async t=>{
+  const mixed=source.replace("external Recorder {","external Recorder {\n  send readonly note(label: Allowed, timeout: Duration) -> Done | TimedOut")
+    .replace("send Recorder.mark(n.second","send Recorder.note(n.second")
+    .replace("on Recorder.mark::","on Recorder.note::{Done | TimedOut} => enter Finished\n    on Recorder.mark::")
+    .replace("y == y","y != 714");
+  const {file}=fixture(t,mixed),p=await enforcedProgram(gamma,file);
+  const {checks}=requestPlan(gamma,file), old=guardPlan(gamma,[file,file]).checks;
+  assert.deepEqual(old.map(x=>x.operation),["Recorder.mark"]);
+  assert.deepEqual(checks.map(x=>x.operation),["Recorder.note","Recorder.mark"]);
+  guardCoverage([p,p],old);
+  guardCoverage([p,p],checks,{allRequests:true});
+  for (const partial of [old,[old[0],old[0]],[checks[0]]])
+    assert.throws(()=>guardCoverage([p,p],partial,{allRequests:true}));
+  assert.throws(()=>guardCoverage([p,p],checks));
+  const {refusals}=await inspect(t,mixed);
+  assert.deepEqual(refusals.map(r=>[r.site,r.rule.operation,r.rule.error]),[
+    [0,"Recorder.mark","ContractError"],[0,"Recorder.mark","RefinementError"],[1,"Recorder.note","RefinementError"]]);
+});
+
+test("a host skipping the unguarded payload checks invalidates otherwise correct rows",async t=>{
+  const {file}=fixture(t,bare), proto=SqliteGammaStore.prototype, dispatch=proto.dispatchEvent;
+  let skipped=0;
+  t.mock.method(proto,"dispatchEvent",function(m,...args) {
+    const protocol={...m.protocol,decision(version,out,...rest) {
+      if (out.outboxCmds.length===2) { skipped++; return; }
+      return m.protocol.decision(version,out,...rest);
+    }};
+    return dispatch.call(this,{...m,protocol},...args);
+  });
+  const report=await eventMultiple(gamma,file);
+  assert.ok(skipped);
+  assert.equal(report.status,"disagreement");
+  assert.match(report.error,/validation/);
+  assert.deepEqual(checkedMultiple(report,report.digest),[]);
 });
 
 test("a real timer failure records its durable generation and never fabricates caller replay",async t=>{

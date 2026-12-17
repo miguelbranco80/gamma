@@ -38,7 +38,7 @@ function maskAt(c,vars) {
 export async function replayMultiple(p,path,claim,mask,position=0) {
   const [c]=claim.cells;
   check(same(eventBoundary(p).boundary,claim.boundary),"Changed event boundary");
-  const {commits,selected,batch,requests}=await eventTransaction(p,path,position,{validation:claim.boundary?.guarded});
+  const {commits,selected,batch,requests}=await eventTransaction(p,path,position,{validation:true});
   const {prior,context,input,atMs,n,step,out}=selected, last=commits.at(-1);
   const vars=before(prior,context,input,atMs), next=step.state;
   check(prior.tag===claim.state && input.kind===claim.event && !!input.timerId===claim.timer &&
@@ -159,7 +159,6 @@ export async function eventMultiple(compiler,file,digest,out) {
       (plan.callers.includes(h.event) || plan.timers.some(t=>t.event===h.event)));
     if (!jobs.length) return;
     const p=await enforcedProgram(compiler,file), fresh=await enforcedProgram(compiler,file,p);
-    const guarded=new Set(p.layout.rules?.filter(g=>!g.reply && !g.from).map(g=>g.operation));
     let checks;
     for (const h of jobs) {
       if (rows.length>=limits.rows) { report.truncated=true; break; }
@@ -177,8 +176,8 @@ export async function eventMultiple(compiler,file,digest,out) {
         Object.assign(row,{status:"proved",claim:rule.claim,proof,...samples});
         // A successful example for each combination is independent
         // of the stronger question about *all* valid decisions.
-        if (h.routes[0].sends.some(s=>guarded.has(s.operation))) try {
-          checks??=requestChecks(compiler,file,plan);
+        try {
+          checks??=requestChecks(compiler,file,plan,{allRequests:true});
           row.admission=await multipleAdmission(plan,p,h,checks,samples,out,rows.length,fresh,
             (frame,input)=>maskAt(rule.claim.cells[0],before(frame.state,frame.context,input.event,input.atMs)));
         } catch (e) {

@@ -5,7 +5,7 @@ import {writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {wordTable} from "./guard-words.mjs";
 import {guardCoverage} from "./guard-evidence.mjs";
-import {guardPlan} from "./guard-provenance.mjs";
+import {guardPlan,requestPlan} from "./guard-provenance.mjs";
 import {cells,requestTerms} from "./guard-terms.mjs";
 import {and} from "./induction-logic.mjs";
 import {hash,requireThat,same} from "./load.mjs";
@@ -13,8 +13,8 @@ import {solve} from "./source-prefix.mjs";
 
 const query=x=>"(push 1)\n(assert "+x+")\n(check-sat)\n(pop 1)\n";
 
-export function requestChecks(compiler,file,plan) {
-  const raw=guardPlan(compiler,[file,file]);
+export function requestChecks(compiler,file,plan,{allRequests=false}={}) {
+  const raw=allRequests ? requestPlan(compiler,file) : guardPlan(compiler,[file,file]);
   requireThat(raw.before===raw.after && hash(raw.before)===plan.digest,"Different request guard build");
   return raw.checks;
 }

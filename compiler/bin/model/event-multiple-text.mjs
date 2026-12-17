@@ -59,7 +59,8 @@ export function multipleLines(report,digest) {
     const cases=examples.map(e=>names(e.mask)).join(", ");
     lines.push("    SQLite examples by request number · "+cases+"."+(replays?" Plus "+replays.length+(replays.length===1?" FIFO trial.":" FIFO trials."):""));
     if (admission?.status==="proved") {
-      lines.push("    Proved on fresh runs · all active requests pass payload validation and context-dependent guards together.");
+      const checks=admission.sites.some(x=>x.rules.length) ? " and context-dependent guards" : "";
+      lines.push("    Proved on fresh runs · all active requests pass payload validation"+checks+" together.");
       for (const {field,present,value,type} of admission.fields) {
         const name=field.replace(".#Some",".value");
         const prefix=present ? "When present, " : "";

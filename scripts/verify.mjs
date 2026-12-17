@@ -566,6 +566,7 @@ const checks = {
     gate("Two replies in either order", process.execPath, "--test", "04-bench/parallel-replies/replies.test.mjs", "04-bench/parallel-replies/batch-control.test.mjs", "04-bench/parallel-replies/origins.test.mjs", "04-bench/parallel-replies/batch-origins.test.mjs", "04-bench/parallel-replies/batch-attempts.test.mjs", "04-bench/parallel-replies/batch-idle.test.mjs", "04-bench/automatic/order-replies.test.mjs", "04-bench/automatic/order-requests.test.mjs");
     gate("Request fields and their own answers", process.execPath, "--test",
       "04-bench/automatic/answer-recovery.test.mjs", "04-bench/automatic/answer-timer.test.mjs", "04-bench/automatic/answer-fields.test.mjs", "04-bench/automatic/answer-oracle.test.mjs");
+    gate("Grouped requests with and without explicit guards", process.execPath, "04-bench/automatic/request-audit.mjs");
     gate("Independent checks of fields after a reply", process.execPath, "04-bench/automatic/exchange-audit.mjs");
     delete process.env.GAMMA_REFINE_EVIDENCE;
   },

@@ -18,8 +18,10 @@ function invoke(command, args, input, timeout = 15000) {
 
 // Reconstruct the exact set of retained guarded routes a second time
 // from the generated protocols. Always include the request for a reply.
-export function guardCoverage(pair, checks) {
+export function guardCoverage(pair, checks, {allRequests=false}={}) {
   const expected = new Set();
+  if (allRequests) for (const {layout} of pair) for (const [operation,op] of Object.entries(layout.operations))
+    if (["read","write"].includes(op.mode)) expected.add(operation);
   for (const { layout } of pair) for (const { operation, reply } of layout.rules ?? []) {
     if (!["read", "write"].includes(pair[0].layout.operations[operation]?.mode)) continue;
     expected.add(operation);

@@ -120,16 +120,16 @@ export async function multipleAdmission(plan,p,h,checks,samples,out,number,fresh
   const [r]=h.routes;
   requireThat(plan.digest && plan.digest===p.info.digest && !plan.gaps.length &&
     h.routes.length===1 && h.valid && h.domain && r.when && r.sends.length>1 &&
-    r.sends.every(s=>s.when && p.layout.rules.some(g=>g.operation===s.operation && !g.reply && !g.from)),
-    "Need a guarded request at each site");
-  guardCoverage([p,p],checks);
+    r.sends.every(s=>s.when && ["read","write"].includes(p.layout.operations[s.operation]?.mode)),
+    "Need a remote request at each site");
+  guardCoverage([p,p],checks,{allRequests:true});
   const context=cells("context",plan.context,h.vars);
   const strings=[...new Set([...plan.strings,...(plan.snapshots?.strings??[]),...checks.flatMap(c=>c.query?.strings??[])])];
   const parts=r.sends.map((s,i)=>linkedRequest(checks,s,context,strings,i));
   requireThat(context.size===Object.keys(plan.context).length && parts.every((q,i)=>
     new Set(q.linked).size===context.size+Object.keys(r.sends[i].shape).length),"Incomplete joint guard inputs");
   const sites=r.sends.map(({operation,line},i)=>({operation,line,linked:parts[i].linked,
-    rules:p.layout.rules.filter(g=>g.operation===operation && !g.reply && !g.from)
+    rules:(p.layout.rules??[]).filter(g=>g.operation===operation && !g.reply && !g.from)
       .map(({name,line})=>({name,line}))}));
   const launch=launchValues(plan,h);
   const source=and([h.domain,h.valid,r.when,launch.before]);

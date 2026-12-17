@@ -41,7 +41,7 @@ A helper inside a library calls siblings in that library. Use the module name fo
   ```gamma
   type Amount = Int where self > 0
   ```
-  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and generated code checks refined arguments at initialization and before a `send` or `emit` commits. A failing check raises `RefinementError` and rolls back the transaction. Refined `Int` and `Nat` inputs must fit a JavaScript safe integer. An exported `assertAmount` checks every underlying type and each `where` clause. [`gamma review`](04-bench/automatic/README.md#can-this-expression-fail) also checks whether a value stored inside a record or active option can fail its destination rule.
+  Bad constants (`0`, `-5`) are rejected at compile time (`E0109`), and generated code checks refined arguments at initialization and before a `send` or `emit` commits. A failing check raises `RefinementError` and rolls back the transaction. Refined `Int` and `Nat` inputs must fit a JavaScript safe integer. An exported `assertAmount` checks every underlying type and each `where` clause. [`gamma review`](04-bench/automatic/README.md#can-this-expression-fail) also checks whether a value stored inside a record or active option can fail its destination rule. For [multiple sends](04-bench/automatic/README.md#which-send-rejected-the-argument) it can identify the failing argument even without an `enforce` rule.
 - **`sealed type` (module firewall):**
   ```gamma
   sealed type ApprovalToken { who: String }

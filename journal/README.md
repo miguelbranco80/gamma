@@ -712,3 +712,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 640. [Which reply state did the client see?](2026-12-17-before-caller-replay.md) checked the last four immediate decisions and separated them from eight commits with earlier approvals.
 641. [Can I see the next item without reading the same fields three times?](2026-12-17-read-the-writer.md) shortened the two paired reports while keeping each proof and source of a copied value.
 642. [Which of two identical sends failed?](2026-12-17-before-the-second-send.md) separated argument construction from guard refusal and replayed a buffered caller in another store.
+643. [Why did deleting a redundant rule lose the diagnosis?](2026-12-17-argument-checks-without-guards.md) included unguarded remote payloads in the request check while keeping upgrade comparisons stable.

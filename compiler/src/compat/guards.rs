@@ -7,6 +7,16 @@ use crate::refine::guard_query;
 use std::collections::BTreeSet;
 
 pub(crate) fn build(previous: &str, candidate: &str) -> Result<String, String> {
+    inventory(previous, candidate, false)
+}
+
+// A payload refinement runs even when an operation has no enforce rule.
+// Keep the two-release guard comparison on its original guarded subset.
+pub(crate) fn requests(path: &str) -> Result<String, String> {
+    inventory(path, path, true)
+}
+
+fn inventory(previous: &str, candidate: &str, all_requests: bool) -> Result<String, String> {
     let a = checked(previous).map_err(|_| "Invalid previous release")?;
     let b = checked(candidate).map_err(|_| "Invalid candidate release")?;
     if !compare(&a, &b).is_empty() {
@@ -29,6 +39,9 @@ pub(crate) fn build(previous: &str, candidate: &str) -> Result<String, String> {
             let operation = format!("{}.{name}", ext.name);
             let expiry = replies.iter().any(|r| r.tag == "Expired");
             let mut targets = BTreeSet::new();
+            if all_requests {
+                targets.insert(None);
+            }
             for p in [&a, &b] {
                 for item in p.contract.iter().flat_map(|c| &c.items) {
                     if let ContractItem::Enforce(rule) = item {
