@@ -1,5 +1,6 @@
 // A reading aid for the same review. Never run a separate search or vote
 // on the verdict here. Keep visible behavior ahead of internal facts.
+import { addEventRules } from "./event-brief.mjs";
 import { earlyInputLines } from "./early-inputs.mjs";
 import { callerActionLines } from "./caller-action-text.mjs";
 import { repeatLines } from "./repeat-entry.mjs";
@@ -629,6 +630,7 @@ export function brief(r,out) {
   const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
   const callerLines = !pair && r.status==="analyzed" && !e.currentExecutions?.program?.ignoredEnforcements ?
     callerActionLines(e.callerActions,e.currentExecutions?.program?.digest,true) : [];
+  let eventLines = [];
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
@@ -638,6 +640,8 @@ export function brief(r,out) {
     if (!pair) notable(e,r,add,()=>limit-lines.length,callerLines);
     recovery(e,r,add);
     tables.forEach(add);
+    if (!pair && r.status==="analyzed" && !e.currentExecutions.program?.ignoredEnforcements)
+      eventLines = addEventRules(e,e.currentExecutions.program?.digest,lines,limit);
     if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
     if (!pair && !tables.length) launchLines(e,true).forEach(add);
@@ -660,7 +664,10 @@ export function brief(r,out) {
   } else if (r.status!=="invalid" && e.current) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
     const replies = body.some(s=>tables.includes(s));
-    body.push(omitted && replies ?
+    body.push(eventLines.length ?
+      replies ? "Event rules and reply tables assume commits and successful reads. Queues can expire. Simulated clocks and services." :
+      "Event rules assume commits. A queued write can expire before dispatch. Examples use simulated clocks and services." :
+      omitted && replies ?
       "Graph samples omit executable guards. Reply tables assume commits and successful reads. Clocks and services are simulated." :
       omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
       body.some(s=>callerLines.includes(s)) ?
@@ -669,7 +676,7 @@ export function brief(r,out) {
       "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");
   }
-  const rest = lines.length-body.length;
+  const rest = Math.max(0,lines.length-limit);
   body.push((rest===1 ? "1 more highlight. " : rest>1 ? rest+" more highlights. " : "")+
     (out ? "Full evidence in "+short(out,70)+"/report.json" : "Omit --brief for details and assumptions."));
   return [heading,...body.map(line=>"  "+line)].join("\n");

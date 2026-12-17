@@ -606,3 +606,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 534. [Which receipt is shown?](2026-12-17-which-receipt-is-shown.md) check a copied String as well as the literal replies around it.
 535. [Can we safely swap the two branches?](2026-12-17-swapping-decision-branches.md) separate reversing a choice from reordering its tests.
 536. [What happened between the alarm and expiry?](2026-12-17-seeing-both-commits-in-one-pump.md) check both SQLite commits without introducing an artificial pause.
+537. [Can the first screen show both branches?](2026-12-17-compact-event-rules.md) retain the test, both exits and the consequential assignments together.

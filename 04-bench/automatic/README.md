@@ -146,12 +146,14 @@ Run from the repository root after the compiler build, with Z3 and the ordinary 
 
 ```sh
 out=$(mktemp -d)
-compiler/bin/gamma review 04-bench/wildlife/crossing.gamma --out "$out/camera"
-node --test 04-bench/automatic/event-rules.test.mjs
+compiler/bin/gamma review 04-bench/wildlife/crossing.gamma --brief --out "$out/camera"
+node --test 04-bench/automatic/event-rules.test.mjs 04-bench/automatic/event-brief.test.mjs
 node 04-bench/automatic/event-rules-audit.mjs $(git grep -lE '^(machine|task) ' -- '04-bench/*.gamma' 'compiler/starter/*.gamma')
 ```
 
 Look for `evidence.eventRules`. In `Tracking`, a committed `Beam` queues three frames when the station matches the original, the strength is at least 60, the side differs from the first and the clock is strictly before `saved.pair_by`. The alarm instead checks the saved strength against 90 and the clock against `saved.shoot_by`. Its command requests one frame. Both use the saved shooting deadline. These statements concern one committed decision. Nothing guarantees the alarm runs promptly or the camera saves a picture.
+
+Read `Tracking + Beam` as a new Beam report arriving in Tracking. An unqualified input field belongs to that report. `saved.west` belongs to the reading already stored. “On match” describes the first branch. The [short report](../../compiler/bin/model/event-brief.mjs) shows two-way choices with successful SQLite examples for the alternatives. Each block has to fit in full. An unchanged field copied from the same starting argument and a fixed timeout can stay in the detailed report. A late queue example takes priority over additional blocks. The count at the bottom covers other selected highlights, not every fact in the evidence.
 
 The [checker](../../compiler/bin/model/event-rules.mjs) takes a handler with two or more exits. It proposes comparisons between inputs, immutable arguments, saved fields and the current clock. For each rule the solver needs an admissible assignment. A final query rules out a missing case, two cases applying together, a different exit or a wrong [field equation](../../compiler/bin/model/event-values.mjs). This distinguishes two paths into the same state. The compiler supplies the route and type inventory. A calculation outside the supported expressions stays unresolved.
 
