@@ -228,3 +228,22 @@ test("never clip an exceptional answer, merge spaces or reuse the wrong proof",a
     assert.deepEqual(tableLines(r,"old",true),[]);
   }
 });
+
+test("the short report retains both threshold outcomes, all phone answers, and a swapped lookup",t=>{
+  const {dir,file}=build(t,wrong.replace("Desk.count(site, date, timeout: 5s)","Desk.count(date, site, timeout: 5s)"));
+  const out=join(dir,"review");
+  const text=execFileSync(gamma,["review",file,"--brief","--out",out],{encoding:"utf8",timeout:90000});
+  const {evidence}=JSON.parse(readFileSync(join(out,"report.json")));
+  const {replyTables:r}=evidence;
+  assert.equal(r.status,"analyzed");
+  for (const row of r.rows) audit(row,join(out,"current"));
+  const lines=tableLines(r,r.digest,true);
+  assert.equal(lines.length,2);
+  assert.ok(lines.every(s=>text.includes(s)));
+  assert.match(text,/SignedUp 0…1 "No volunteers", 2…120 "Choose route". Missing\/TimedOut "Call desk"/);
+  assert.match(text,/Accepted "Text sent". Refused "Call captain". TimedOut\/UncertainCrash "Check phone"/);
+  assert.match(text,/site ← date, date ← site/);
+  assert.match(text,/reply tables assume commits and successful reads/i);
+  assert.match(text,/Phone\.text ≤ 1/);
+  assert.ok(text.trimEnd().split("\n").length<=11);
+});

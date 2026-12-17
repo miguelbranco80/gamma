@@ -125,14 +125,14 @@ export async function launchFields(compiler,file,facts) {
   return result;
 }
 
-export function launchLines({launchFields:x,currentInduction:facts,currentExecutions:r},short=false) {
+export function launchLines({launchFields:x,currentInduction:facts,currentExecutions:r},short=false,combine=false) {
   if (x?.status!=="analyzed" || !linked(facts) || r?.status!=="sampled" ||
       facts.digest!==x.digest || r.program?.digest!==x.digest || x.program?.digest!==x.digest ||
       x.program?.ignoredEnforcements!==0 || r.program.ignoredEnforcements!==x.program.enforcements ||
       x.induction!==facts.proof.digest || x.outgoing!==facts.outgoing.proof.digest ||
       x.source!==digest([facts.proof,facts.outgoing]) ||
       x.observations!==digest([x.program,x.rows,x.traces])) return [];
-  const changes = [], maps = [];
+  const changes = [], maps = [], groups = [];
   for (const row of x.rows) {
     const {operation,stable,witness,change} = row;
     if (change) {
@@ -143,6 +143,14 @@ export function launchLines({launchFields:x,currentInduction:facts,currentExecut
     if (!witness || !stable.length || short && stable.length<2) continue;
     const terms = stable.map(({a,b})=>a.slice(5)+" ← "+b);
     maps.push("Fresh runs · "+operation+" · "+terms.join(", ")+".");
+    if (combine && stable.every(f=>f.b.startsWith("start."))) {
+      const pairs=stable.map(({a,b})=>a.slice(5)+" ← "+b.slice(6));
+      groups.push(operation+" ("+pairs.join(", ")+")");
+    }
+  }
+  if (short && !changes.length && groups.length>=2 && groups.length===maps.length) {
+    const joined="Fresh runs · From start · "+groups.join(". ")+".";
+    if (joined.length<=126) return [joined];
   }
   const lines = [...changes,...maps];
   return short ? lines.filter(line=>line.length<=126).slice(0,2) : lines;

@@ -89,7 +89,7 @@ Running ledger of real gaps, missing language features, and compiler/runtime edg
 
 ## Verification & Backends
 
-- [x] **A helper rewrite lost the radio proof.** The [radio split](04-bench/auto-holdout/radio/refine.mjs) exposed a binding erased after only the first use. [Later reads](04-bench/automatic/helper-arguments.test.mjs) now keep the binding even when one helper argument can be simplified.
+- [x] **A helper rewrite lost the radio proof.** (`83417d4`) The [radio split](04-bench/auto-holdout/radio/refine.mjs) exposed a binding erased after only the first use. [Later reads](04-bench/automatic/helper-arguments.test.mjs) now keep the binding even when one helper argument can be simplified.
 
 - [x] **An enum made a bounded wait look endless.** [Remember the entire saved constructor](04-bench/automatic/README.md#does-a-saved-enum-stop-a-retry) where it determines control. A Boolean and an enum now give the same two-request bound on [grain intake](04-bench/grain/README.md#saved-attempts). Constructors containing data and unknown expressions can still leave guards unresolved.
 

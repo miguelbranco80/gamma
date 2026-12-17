@@ -91,12 +91,19 @@ export function requestLimitChanges(before, after) {
 }
 
 // Never cut a margin off the end of a bound in the short report.
-export function shortRequestLimits(proof) {
+export function shortRequestLimits(proof, priority) {
   if (proof?.status!=="proved" || proof.requestLimits?.status!=="proved") return [];
   const rows = visible(proof.requestLimits,proof.outgoing).sort((a,b)=>
     Number(b.kind==="write")-Number(a.kind==="write") || b.facts.length-a.facts.length);
   const lines = [];
-  for (const {operation,field,facts} of rows) {
+  for (const {operation,field,facts,lines:sites} of rows) {
+    // Save the plain upper bound for the detailed report when the brief
+    // already shows the calculation and its origin at every issue site.
+    const [f] = facts;
+    if (priority?.operation===operation && priority.field===field &&
+        sites.length===priority.lines.length && sites.every(n=>priority.lines.includes(n)) &&
+        facts.length===1 && f.op==="<=" && f.shift===0 && f.event===priority.source?.event &&
+        f.source===priority.source?.field) continue;
     const name = operation+"."+field.replace(/^sent\./,"");
     for (const group of [facts.filter(f=>!f.event),facts.filter(f=>f.event)]) {
       if (!group.length) continue;

@@ -7,6 +7,7 @@ import { requiredAnswers } from "./batch-origins.mjs";
 import { restartLines } from "./restart-reads.mjs";
 import { carryLines } from "./display-carry.mjs";
 import { displayLines } from "./display-fields.mjs";
+import { tableLines } from "./reply-table-text.mjs";
 import { replyRegionLines } from "./reply-regions.mjs";
 import { decisionLines } from "./reply-decisions.mjs";
 import { launchLines } from "./launch-fields.mjs";
@@ -351,7 +352,9 @@ function notable(e,r,add,remaining) {
   for (const line of afterReadShort(e.afterRead)) add(line);
   for (const line of scaleShort(e.scaling)) add(line);
   for (const line of textChoiceShort(e.textChoices)) add(line);
-  for (const line of shortRequestLimits(e.currentInduction)) add(line);
+  const exact=e.rounding?.digest===e.currentInduction?.digest && roundShort(e.rounding).length===2 &&
+    e.rounding?.rows.find(row=>row.status==="proved");
+  for (const line of shortRequestLimits(e.currentInduction,exact)) add(line);
   for (const line of shortReplyWindows(e.replyWindows,highlightedOrder(e))) add(line);
   for (const line of shortRequestDates(e.requestDates)) add(line);
   const answer = answerExamples(e.currentAnswers)[0];
@@ -605,6 +608,7 @@ function issues(r,e,add,remaining) {
 export function brief(r,out) {
   const e = r.evidence, pair = r.files.length===2;
   const limit = 8;
+  const tables = pair ? [] : tableLines(e.replyTables,e.currentExecutions?.program?.digest,true);
   const lines = [], add = s=>{ const x=short(s); if (!lines.includes(x)) lines.push(x); };
   issues(r,e,add,()=>limit-lines.length);
   if (!pair && r.status!=="invalid") for (const line of roundShort(e.rounding)) if (short(line)===line) add(line);
@@ -612,8 +616,10 @@ export function brief(r,out) {
   if (r.status!=="invalid" && e.currentExecutions?.status==="sampled") {
     if (!pair) notable(e,r,add,()=>limit-lines.length);
     recovery(e,r,add);
+    tables.forEach(add);
+    if (!pair && tables.length) launchLines(e,true,true).forEach(add);
     if (!pair) facts(e,r,add);
-    if (!pair) launchLines(e,true).forEach(add);
+    if (!pair && !tables.length) launchLines(e,true).forEach(add);
   }
   if (!pair && r.status==="analyzed" && lines.length<=limit-2) {
     const matches = stateInputLines(e.currentInduction,e.currentExecutions);
@@ -630,6 +636,8 @@ export function brief(r,out) {
   } else if (r.status!=="invalid" && e.current) {
     const omitted = e.currentExecutions?.program?.ignoredEnforcements;
     body.push(omitted ? "Graph samples omit executable guards. Examples use simulated clocks and services." :
+      body.some(s=>tables.includes(s)) ?
+      "Reply tables assume commits and successful reads. Examples use simulated clocks and services." :
       "Examples use simulated clocks and services. Check the results against your requirements.");
   }
   const rest = lines.length-body.length;
