@@ -166,6 +166,8 @@ With Z3 on PATH, [source induction](../04-bench/automatic/README.md#what-stays-t
 
 [Match analysis](../04-bench/automatic/README.md#which-arm-supplied-the-value) follows selected `Option` and `Result` constructors and their bindings. In JSON, `#isSome` and `#isOk` are Boolean tests. `#Some`, `#Ok` and `#Err` read the indicated payload. A condition using such a payload must prove all the enclosing tags select it. These paths belong to the proof report only.
 
+[When do two amounts differ?](../04-bench/automatic/README.md#did-the-two-services-see-the-same-amount) `evidence.currentExchanges.requestConditions` can give the exact input condition for direct integer copies and constants across all queue sites in a fresh instance. Gamma still needs a requirement to decide if the difference is acceptable.
+
 [A saved number and an actual retry](../04-bench/automatic/README.md#what-does-the-retry-counter-count) can tell different stories. `evidence.afterRead.retryCounts` compares a handler’s numerical condition with the bound inferred from the rest of the program and records the writes, clocks and saved values from a fresh SQLite execution.
 
 [Repetition checks](../04-bench/automatic/README.md#can-the-handler-keep-running) use saved integers and control flow to exclude routes that cannot recur forever. For example, the payout retry increments its counter only while the old value is at most four. Inspect `evidence.currentInduction.ranking` for the scope, assumptions, remaining routes and proof digest. When exported, run `z3 inspection/current/ranking.smt2` after the named induction certificate and expect `unsat`. Even a proof that handlers stop committing permits an endless wait.

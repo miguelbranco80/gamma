@@ -3,6 +3,7 @@
 // The bare fixtures omit every contract. The final pair restores the original
 // compliance guard to distinguish a blocked creation from an outbox mismatch.
 import assert from "node:assert/strict";
+import { compareAmounts } from "./original-amounts.mjs";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -350,3 +351,8 @@ for (const amount of [100, 1]) {
 
 recipient.close();
 assert.equal(Object.keys(data).length, 25);
+
+const amounts = {};
+for (const id of ["payout","reset","cutoff","amount"])
+  amounts[id] = compareAmounts(id,(await build(id)).payoutFlowMachine);
+writeFileSync(join(out,"amounts.json"),JSON.stringify(amounts,null,2)+"\n");

@@ -326,7 +326,10 @@ function notable(e,r,add,remaining) {
   for (const line of emptyShort(e.emptySlots)) add(line);
   for (const line of choiceShort(e.choices)) add(line);
   for (const line of recordShort(e.requestRecords)) add(line);
-  for (const line of requestValueLines(e)) if (short(line)===line) add(line);
+  for (const line of requestValueLines(e,{includeCondition:true})) {
+    if (short(line)!==line) break;
+    add(line);
+  }
   for (const line of shortEqualArguments(e.currentInduction)) if (short(line)===line) add(line);
   for (const line of updateShort(e.numericUpdates)) add(line);
   for (const line of retryLines(e.retryHandoffs,e.afterRead).slice(0,2)) add(line);

@@ -11,6 +11,7 @@ import { compareExchange, replayExchange } from "./exchange-replay.mjs";
 import { withDecisionScopes } from "./exchange-scopes.mjs";
 import { routeSamples, routeSearch } from "./exchange-routes.mjs";
 import { proveTerms } from "./exchange-terms.mjs";
+import { requestConditions } from "./request-conditions.mjs";
 import { variationSearch } from "./exchange-variations.mjs";
 import { writerExchanges } from "./writer-exchanges.mjs";
 import { recordObservations } from "./record-flow.mjs";
@@ -183,6 +184,7 @@ export async function exchanges(compiler, file, digest, out, { peerFile, samples
     const disagrees = f => f.status === "disagreement";
     result.status = result.afterInput?.status === "disagreement" || result.rows.some(r => r.fields.some(disagrees) || r.recordChecks?.some(disagrees)) ? "disagreement" :
       result.rows.some(r => r.example || r.pairs) ? "analyzed" : "no-replay";
+    if (result.status==="analyzed") result.requestConditions = requestConditions(plan,result.rows);
   } catch (e) { result.error = e.message.slice(0,280); }
   return { ...result, gaps: [...gaps] };
 }

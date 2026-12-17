@@ -104,7 +104,15 @@ function requireExample(id,r,text) {
         .some(run=>run?.request && run.write && run.request.payload.req===run.write.payload.token.req &&
           run.request.payload.amount===1 && run.write.payload.amount===100));
       assert.match(text,/Checks.run_compliance.amount = 1, then Bank.bank_payout.amount = 100/);
-    } else assert.doesNotMatch(text,/Checks.run_compliance.amount = 1, then Bank.bank_payout.amount = 100/);
+      const rule=e.currentExchanges.requestConditions.rows.find(r=>r.request.operation==="Checks.run_compliance" &&
+        r.write.operation===w.operation && r.write.field==="amount");
+      assert.deepEqual(rule.whenDifferent,{a:"start.amount",op:"!=",b:1});
+      assert.equal(rule.write.lines.length,2);
+      assert.match(text,/amount differs exactly when start.amount != 1\./);
+    } else {
+      assert.doesNotMatch(text,/Checks.run_compliance.amount = 1, then Bank.bank_payout.amount = 100/);
+      assert.doesNotMatch(text,/amount differs exactly when/);
+    }
   }
 }
 

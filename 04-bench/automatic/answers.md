@@ -13,7 +13,7 @@ A timer that keeps moving, a rejected publication that looks successful and a ba
 | Can the program leave `Idle`? | Every committed `Begin` enters `Busy`. If `Elapsed` commits next it enters `Done`. | `always (in Idle)` fails on the first call. |
 | What does refusal mean? | On the changed decision, `accepted=false` leads to `Published` and `true` to `Conflict`. | The publication policy fails. A rule requiring only eventual completion still passes its bounded check. |
 | Is the retry counter effective? | The handler checks for a value below five. SQLite saw 1 at each of five checks, then a sixth send. | TLC violates the five-request limit. A separate policy rejects losing track of an earlier debit. |
-| What amount was checked? | One SQLite history shows compliance checking 1 before the bank receives 100 for the same request. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
+| What amount was checked? | Compliance checks 1 and the bank receives 100 in one run. [Every pair](README.md#did-the-two-services-see-the-same-amount) of these amounts in a fresh run differs exactly when `start.amount != 1`. | Requiring `Send_compliance_order` reports `E0825` at the call site. |
 | Which deadline does Gamma give the adapter? | Every queued payout carries the same cutoff, eight days after the first queueing decision in the edit. | Requiring six days reports `E0822`. The bank's retention is a separate input. |
 
 The first five owner checks returned counterexamples. The last two stopped with specific diagnostics. The general payout policy alone passed its bounded check on both of those versions. The reader still needs the intended compliance rule and the retention agreement. No theorem or hand-written TLA+ was needed to obtain the middle column.
@@ -23,6 +23,8 @@ The comparison for `Idle` is a constructed version that stays put. The other row
 ## Check the behavior first
 
 The [independent script](original-controls.mjs) uses the ordinary compiler, generated TypeScript, SQLite, a simulated clock and separate adapters. It has no dependency on the review code. It asserts 25 results across the seven examples and their controls. The test restores the owner guard for two final launches.
+
+A [second check](original-amounts.mjs) varies the launch amount, check order and approval timing across four payout versions. Of 144 launches, 48 stopped at cancellation. The others gave 288 payment commands, including retries. In the edited compliance case, 60 of 72 were for a different amount. The remaining twelve started at 1. All 216 comparisons in the other versions agreed.
 
 | Edit | What happened in the independent run |
 | --- | --- |
@@ -50,6 +52,7 @@ npm run build:compiler
 work=$(mktemp -d)
 node 04-bench/automatic/original-controls.mjs "$work/seven"
 cat "$work/seven/observed.json"
+cat "$work/seven/amounts.json"
 ```
 
 The destination must be new. It contains the generated fixtures, SQLite files and observations. Only the two guarded launches restore user declarations. No live bank, remote repository or customer data is involved.

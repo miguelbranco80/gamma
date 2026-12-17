@@ -546,3 +546,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 474. [Does the same loan close whichever reply arrives first?](2026-12-17-either-first-reply.md) trace the two fresh linear handles in the source and check the limit with a timeout that swaps them.
 475. [Did a branch disappear before the proof?](2026-12-17-branches-before-proofs.md) compare the full list of commits and effects with a second walk of the executable decisions.
 476. [How many requests can stay live?](2026-12-17-same-queue-rules.md) derive a bound for every start and check it against every decision in a concrete launch.
+477. [When do the two amounts disagree?](2026-12-17-two-queued-amounts.md) check the exact condition across all queue sites and exercise it with 144 independent launches.

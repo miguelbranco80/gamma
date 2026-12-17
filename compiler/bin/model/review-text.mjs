@@ -719,7 +719,7 @@ export function printReview(r, out) {
   const agreed = e.currentExecutions?.status !== "disagreement";
   if (!both && agreed) {
     printExchanges(e.currentExchanges);
-    for (const line of requestValueLines(e)) console.log("  "+line);
+    for (const line of requestValueLines(e,{includeCondition:true})) console.log("  "+line);
     printIssueCutoffs(e.currentCutoffs);
     for (const line of receiptActionLines(e)) console.log("  "+line);
     for (const line of retryLines(e.retryHandoffs,e.afterRead)) console.log("  "+line);

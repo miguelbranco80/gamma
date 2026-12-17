@@ -343,11 +343,14 @@ Take [payout](../exp2-payout/payout.gamma) without its contract. Change `Checks.
 
 ```text
 SQLite replay · same start.req · Checks.run_compliance.amount = 1, then Bank.bank_payout.amount = 100 (start.amount).
+Source check · For every pair queued in one fresh run, amount differs exactly when start.amount != 1.
 ```
 
 [The reader](../../compiler/bin/model/request-values.mjs) uses one existing SQLite execution that links a settled request to a later write. The two payloads must share a nonempty string equal to the same starting field, backed by the operation-wide proofs. One numeric field is a stable integer literal. The other has the same field path and a proved equality to a launch argument. The observed numbers have to differ. A shared field can be a label instead of an order identifier.
 
-Run `node --test 04-bench/automatic/request-values.test.mjs`. It independently claims the requests for amounts 1 and 347. A print shop that always orders two proof sheets before a batch can give the same observation deliberately. The [owner rule](../verification-results.md#try-that-edit) blocks the payout mistake even if no simulation reaches the bank. Neither arithmetic transformations nor differently named fields are covered by this short comparison.
+The [second line](../../compiler/bin/model/request-conditions.mjs) needs more. Every site that queues one of these operations has to use the same literal or copy the same immutable integer, including retries. The check compares both projections of each argument in the same build. The condition applies whenever both requests queue in a fresh instance. Some runs stop before either request reaches a recipient. See `evidence.currentExchanges.requestConditions` and [the independent SQLite runs](answers.md#check-the-behavior-first).
+
+Run `node --test 04-bench/automatic/request-conditions.test.mjs` to change a rare branch and a retry. Either change removes the claim. Run `node --test 04-bench/automatic/request-values.test.mjs`. It independently claims the requests for amounts 1 and 347. A print shop that always orders two proof sheets before a batch can give the same observation deliberately. The [owner rule](../verification-results.md#try-that-edit) blocks the payout mistake even if no simulation reaches the bank. Neither arithmetic transformations nor differently named fields are covered by this short comparison.
 
 ### Did we send the same value twice?
 
