@@ -176,6 +176,8 @@ Where a write copies a field from an answer, [two guarded runs](bin/model/author
 
 A [handler](../04-bench/automatic/record-conditions.test.mjs) or [helper](../04-bench/automatic/evaluation-records.test.mjs) can compare two whole records. For a direct comparison, review can follow all scalar fields, including nested records, when both shapes are fully known. The projection visits at most 128 nodes through four levels and uses at most 64 scalar fields. A list or another unsupported member keeps this comparison open. The caller still has to satisfy every argument check.
 
+The [inductive search](../04-bench/automatic/README.md#how-can-a-weaker-bound-survive) shares a premise within one solver round. It keeps weaker bounds among the questions even if a stronger one is still being considered. See `stats.unresolved` for candidates dropped without an answer.
+
 For [shared calculations](../04-bench/automatic/README.md#why-did-this-publication-run-long), `--decisions` names intermediate results once. Each displayed equation has its own comparison with the original term inside the event proof. The SQLite replay recomputes the results using integer arithmetic.
 
 For a [conditional record update](../04-bench/automatic/README.md#which-version-did-the-update-keep), `--decisions` can show which version wins, any fields that stay behind and the comparison that selects the source. A reversed order of tests can produce the same line.

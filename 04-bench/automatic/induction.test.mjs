@@ -407,6 +407,51 @@ test("terms for nested outgoing records distinguish text, numeric fields and omi
   assert.equal(entry.shape["sent.item.payment.fee"], "Int");
 });
 
+test("weaker bounds survive when a shift invalidates the strongest premise one field at a time", async t => {
+  const names = Array.from({ length: 12 }, (_, i) => "v" + i);
+  const fields = value => names.map((name, i) => name + ": " + value(i)).join(", ");
+  const empty = "Row { " + fields(() => 0) + " }";
+  const last = "row." + names.at(-1);
+  for (const cap of [9, 10]) {
+    const { file, dir, prove } = setup(t);
+    const proof = prove(`module Window
+version 1
+type Row { ${fields(() => "Nat")} }
+event { Push(Nat) Clear Edit(Nat) Finish }
+states v1 { Open(Row) terminal Done(Nat) terminal Over }
+machine Window {
+  init() => enter Open(${empty})
+  state Open(row) {
+    on Push(n) => {
+      let next = if n <= 9 { n } else { ${cap} }
+      stay Open(Row { ${fields(i => i ? "row." + names[i - 1] : "next")} })
+    }
+    on Clear => stay Open(${empty})
+    on Edit(n) => stay Open(row with { v0: if n < 8 { n } else { 8 } })
+    on Finish => if ${last} > 9 { enter Over } else { enter Done(${last}) }
+  }
+}`, true);
+    assert.equal(proof.stats.unresolved ?? 0, 0);
+    const { facts } = state(proof, "Open");
+    for (const name of names) {
+      assert.ok(facts.some(f => f.a === "saved." + name && f.op === "<=" && f.b === cap));
+    }
+    assert.equal(state(proof, "Over").excluded, cap === 9);
+    assert.deepEqual(invoke(dir, "z3", [proof.proof.file]).stdout.trim().split(/\s+/), ["sat", "unsat"]);
+    const { bindings: { windowMachine: m } } = await compile(gamma, file);
+    const db = new SqliteGammaStore({ dbPath: ":memory:", bootId: "shift", nowMs: () => 0 });
+    t.after(() => db.close());
+    db.createInstance(m, "one", {});
+    for (let i = 0; i < names.length; i++) {
+      const push = db.dispatchEvent(m, "one", { kind: "Push", payload: i ? 0 : 10 });
+      assert.equal(push.accepted, true);
+    }
+    assert.equal(db.getState("one").state.value[names.at(-1)], cap);
+    const result = db.dispatchEvent(m, "one", { kind: "Finish" });
+    assert.equal(result.state.tag, cap === 9 ? "Done" : "Over");
+  }
+});
+
 test("an interrupted search drops unresolved guesses and rechecks every retained fact", t => {
   const { file, dir } = setup(t);
   writeFileSync(file, `module Count

@@ -3749,6 +3749,22 @@ On the fixed corpus, 51 operation/program pairs included 22 remote writes, 26 re
 
 The [independent reader and Lean proofs](bounds/README.md) recompute which actions add work from the raw graph and generated model. Lean checks a path attaining each finite maximum and proves that every path respects it. For an unbounded operation, Lean proves there is a path exceeding any given count. The model can admit impossible input values, so a repeatable loop here still needs a concrete explanation.
 
+### How can a weaker bound survive?
+
+Fill a twelve-place window by pushing one number at a time. Each push
+moves the earlier numbers along by one place. If a number can reach ten,
+the claim that every place holds at most nine must eventually go. A
+weaker claim that every place holds at most ten can survive. One changed
+digit in the cap makes the stronger claim true again.
+
+The [search](../../compiler/bin/model/induction.mjs) can leave the weaker
+bound out of a premise that already includes the stronger bound. It
+still asks both questions. A fresh Boolean constrained to equal the
+entire premise lets several questions share it. Each round rebuilds the
+premises after dropping invalid claims. Every survivor must still pass
+the final induction proof. Run `node --test 04-bench/automatic/induction.test.mjs`
+for the [window, interrupted search and second solver run](induction.test.mjs).
+
 ## What stays true across any number of steps?
 
 A conjecture is a candidate fact about a state. During the search, an inconclusive answer or a solver timeout after some decisions can [drop unresolved candidates](../auto-holdout/pocket/README.md#one-unresolved-guess). Every surviving fact must pass the same final induction proof. See `stats.unresolved`. A missing or incomplete certificate leaves the proof open. If only the program digest is available, independent checks can still test a request calculation against that build. The [quota example](scale-law.test.mjs) exceeds the state budget while retaining independently checked field equations.

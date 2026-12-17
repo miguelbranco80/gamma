@@ -220,11 +220,21 @@ function infer(model, check, stats, work = new Set([null])) {
     requireThat(++stats.rounds <= caps.rounds, "Induction did not converge within the round limit");
     const active = steps.filter(s => work.has(s.h.from));
     if (!active.length) break;
+    // Shorten only the premise. A weaker bound still needs its own
+    // check, since it may survive after a stronger one is refuted.
+    const premises = new Map();
+    for (const tag of work) {
+      const state = states.get(tag);
+      if (state) premises.set(tag, { ...state, facts: compact(state.facts) });
+    }
     work = new Set();
     const groups = Map.groupBy(active, s => s.r.to);
     let prefix = model.header;
     for (const { h, pre, guard, id } of active) {
-      prefix += "(define-fun " + id + " () Bool " + and([guard, invariant(states.get(h.from), pre)]) + ")\n";
+      // Share each premise across the batch. A zero-argument define-fun
+      // expands the entire conjunction again in every candidate check.
+      const enabled = and([guard, invariant(premises.get(h.from), pre)]);
+      prefix += "(declare-const " + id + " Bool)\n(assert (= " + id + " " + enabled + "))\n";
     }
     const questions = [], discard = [];
     for (const [to, incoming] of groups) {
