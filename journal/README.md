@@ -673,3 +673,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 601. [Did the posted score keep the winning attempt?](2026-12-17-the-score-at-both-ends.md) connect the two inputs, saved cutoff, queued score, reply and public display before repeating the reading trial.
 602. [How can a complete rule have fewer exits than its source?](2026-12-17-two-exits-one-possible.md) check each excluded path and count deferred alarm handlers outside the state that armed the timer.
 603. [What if the second read arms the timer?](2026-12-17-after-two-reads-the-archive.md) restart a worker after successive real replies and catch a duplicate archive record on retry.
+604. [Which integers can a caller submit?](2026-12-17-all-the-numeric-inputs.md) check 29 launch fields and 13 incoming event fields, including predicates on optional payloads.

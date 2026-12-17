@@ -1,28 +1,15 @@
 // One checked declaration and one full argument record. Only a required
 // field under plain records can be varied independently of its siblings.
-import {spawnSync} from "node:child_process";
 import {writeFileSync} from "node:fs";
 import {join} from "node:path";
-import {ArithmeticError,ProtocolError,RefinementError} from "../../../runtime/src/index.ts";
-import {enforcedProgram} from "./compare-rules.mjs";
+import {checkType,mismatch,projection,validate,validationBuild} from "./input-range-checks.mjs";
 import {intervalSolver,limits,proveIntervals} from "./launch-interval-proof.mjs";
-import {compile,hash,requireThat,wireKey} from "./load.mjs";
+import {hash,requireThat,wireKey} from "./load.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {examples} from "./sample-values.mjs";
 
 const stamp = ({evidence,...rest})=>hash(JSON.stringify(rest));
 const pathOf = k=>k.split(".").slice(1).map(wireKey);
-const mismatch = (ok,message)=>{ if (!ok) throw new RequestMismatch(message); };
-
-function projection(compiler,file,digest) {
-  const r = spawnSync(compiler,["__launch-plan",file],{encoding:"utf8",timeout:12000,maxBuffer:16<<20});
-  if (r.error) throw r.error;
-  requireThat(r.status===0 && !r.stderr.trim(),r.stderr.trim() || "Missing launch declarations");
-  const {source,...plan} = JSON.parse(r.stdout);
-  plan.digest = hash(source);
-  requireThat(digest===undefined || plan.digest===digest,"Changed launch projection");
-  return plan;
-}
 
 // Check the real wire path and every enclosing type. An outer refinement
 // of a record could constrain its fields jointly, even if they have the
@@ -52,33 +39,6 @@ function assertion({args,context,types},{name,base,paths}) {
   }
   requireThat(type===base,"Different launch base for "+name);
   return alias;
-}
-
-function validate(check) {
-  try { check(); return {accepted:true}; }
-  catch (e) {
-    if (!(e instanceof RefinementError || e instanceof ProtocolError || e instanceof ArithmeticError)) throw e;
-    return {accepted:false,error:e.name};
-  }
-}
-
-function boundaries(intervals) {
-  // The two immediate neighbors of the safe-integer domain are exactly
-  // representable doubles. They too must be refused at the wire boundary.
-  const values = new Set(intervals.flatMap(([a,b])=>[a-1,a,b,b+1]));
-  return [...values].sort((a,b)=>a-b).map(value=>({
-    value,accepted:intervals.some(([a,b])=>a<=value && value<=b),
-  }));
-}
-
-function checkType(bindings,alias,intervals) {
-  const validateType = bindings["assert"+alias];
-  requireThat(typeof validateType==="function","Missing generated assertion for "+alias);
-  return boundaries(intervals).map(({value,accepted})=>{
-    const result = validate(()=>mismatch(validateType(value)===value,"Launch assertion changed its input"));
-    mismatch(result.accepted===accepted,"Generated "+alias+" and launch proof differ at "+value);
-    return {value,...result};
-  });
 }
 
 function replay(p,machine,plan,report) {
@@ -118,12 +78,7 @@ export async function launchIntervals(compiler,file,digest,out) {
     const plan = projection(compiler,file,digest);
     if (!plan.checks.length) return;
     report.digest = plan.digest;
-    const p = await enforcedProgram(compiler,file);
-    const fresh = await compile(compiler,file);
-    requireThat(plan.digest===p.info.digest && plan.digest===fresh.digest,"Changed launch validator build");
-    const [machine,other] = Object.entries(fresh.bindings)
-      .filter(([k,v])=>k.endsWith("Machine") && v?.protocol).map(([,v])=>v);
-    requireThat(!other && machine?.name===p.info.machine && machine.version===p.info.version,"Unmatched launch validator");
+    const {p,fresh,machine} = await validationBuild(compiler,file,plan.digest);
     report.program = p.info;
     const run = intervalSolver(report.explored);
     for (const [i,q] of plan.checks.entries()) {
@@ -159,7 +114,7 @@ export async function launchIntervals(compiler,file,digest,out) {
   return report;
 }
 
-function allowed(intervals) {
+export function allowed(intervals) {
   const [[a,b]] = intervals;
   if (intervals.length===1) {
     if (a===b) return "only "+a;

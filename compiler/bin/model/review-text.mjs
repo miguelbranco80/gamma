@@ -1,4 +1,5 @@
 import { earlyInputLines } from "./early-inputs.mjs";
+import { inputRangeLines } from "./input-ranges.mjs";
 import { launchIntervalLines } from "./launch-intervals.mjs";
 import { taskReadLines } from "./reply-task-reads.mjs";
 import { helperSummary } from "./reply-helpers.mjs";
@@ -889,6 +890,7 @@ export function printReview(r, out) {
     describe(e.current ?? {}, r.connections ?? [], r.replyOrigins ?? [], e.currentExecutions?.separateReplyRules);
     printRecurrence(e.recurrence);
     printTimeoutLoops(e.timeoutLoops);
+    for (const line of inputRangeLines(e.inputRanges,e.currentInduction?.digest)) console.log("  "+line);
     const intervals=launchIntervalLines(e);
     for (const line of intervals) console.log("  "+line);
     if (intervals.length) console.log("  Other arguments must be valid. Startup, guards and commit can still fail.");

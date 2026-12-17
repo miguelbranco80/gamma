@@ -10,7 +10,7 @@ mod positions;
 mod scalar;
 
 pub(crate) use normalize::projected::plan as projected_plan;
-pub(crate) use scalar::induction::launch::plan as launch_plan;
+pub(crate) use scalar::induction::launch::{inputs as input_plan, plan as launch_plan};
 pub(crate) use scalar::induction::{
     event_plan, observation_plan, plan as induction_plan, receipt_plan, witness_plan,
 };

@@ -1,7 +1,7 @@
-//! Exact declaration checks for individual launch arguments. The ordinary
+//! Exact declaration checks for launch and caller fields. The ordinary
 //! induction plan can omit a refinement to overapproximate its input set.
 //! Here the whole chain must translate, including evaluation failures.
-use super::{aliases, components, Check, Kind, Query};
+use super::{aliases, components, shape, Check, Kind, Query};
 use crate::{
     codegen_ts,
     decision::Module,
@@ -10,6 +10,14 @@ use crate::{
 use std::collections::BTreeMap;
 
 pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
+    declarations(module, label, false)
+}
+
+pub(crate) fn inputs(module: &Module, label: &str) -> Check<String> {
+    declarations(module, label, true)
+}
+
+fn declarations(module: &Module, label: &str, all_inputs: bool) -> Check<String> {
     let p = module.program;
     let m = module.machine.as_ref().ok_or("Expected a machine")?.decl;
     let start = m
@@ -22,10 +30,18 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         .iter()
         .map(|f| (format!("init.{}", f.name), &f.ty));
     let mut paths = BTreeMap::<String, Vec<String>>::new();
-    // components descends through plain records and transparent aliases.
-    // Conditional payloads and refined records never give independent leaves.
-    for (path, ty) in components(p, start.chain(init).collect(), 0) {
-        if !path.contains('#') && ty != aliases::base(p, &ty) {
+    // The launch-only query still selects unconditional named arguments.
+    // For input validation keep constructor markers on conditional leaves.
+    // The independent wire inventory counts any omissions at a projection
+    // limit and requires a valid complete value with that arm selected.
+    let mut fields = components(p, start.chain(init).collect(), 0);
+    if all_inputs {
+        for event in &p.events {
+            fields.extend(shape(p, &format!("event.{}", event.tag), &event.payload));
+        }
+    }
+    for (path, ty) in fields {
+        if all_inputs || (!path.contains('#') && ty != aliases::base(p, &ty)) {
             paths.entry(ty).or_default().push(path);
         }
     }
@@ -66,4 +82,32 @@ pub(crate) fn plan(module: &Module, label: &str) -> Check<String> {
         checks.join(","),
         strings(&hints)
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{inputs, plan, Module};
+    use crate::{checker::Checker, parser::Parser};
+
+    #[test]
+    fn conditional_caller_predicates_stay_separate_from_launch() {
+        let p = Parser::parse_source(
+            "module Auction
+             version 1
+             type Bid = Nat where self <= 15
+             event { Quote { price: Option<Bid> } }
+             states v1 { Open terminal Done }
+             machine Auction(limit: Int) { init() => enter Open
+               state Open { on Quote(q) => enter Done } }",
+        )
+        .unwrap();
+        assert!(Checker::check(&p).is_empty());
+        let module = Module::lower(&p).unwrap();
+        let launch = plan(&module, "test.gamma").unwrap();
+        assert!(launch.contains(r#""checks":[]"#));
+        let all = inputs(&module, "test.gamma").unwrap();
+        assert!(all.contains(r#""paths":["start.limit"]"#));
+        assert!(all.contains(r#""paths":["event.Quote.price.#Some"]"#));
+        assert!(all.contains("(<= x0 15)"));
+    }
 }

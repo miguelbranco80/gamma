@@ -1,6 +1,7 @@
 // Keep analysis, proofs and observed differences distinct. A sampled
 // comparison without a difference can never pass the two-release check.
 import { earlyInputs } from "./model/early-inputs.mjs";
+import { inputRanges } from "./model/input-ranges.mjs";
 import { launchIntervals } from "./model/launch-intervals.mjs";
 import { displayOptions } from "./model/display-options.mjs";
 import { callerActions } from "./model/caller-action-run.mjs";
@@ -209,6 +210,8 @@ async function inspect(name, file, observeWrite, peer) {
       if (reads) report.evidence.readSafety = reads;
       const intervals = await launchIntervals(compiler,file,facts.digest,out && dir);
       if (intervals) report.evidence.launchIntervals = intervals;
+      const numeric = await inputRanges(compiler,file,facts.digest,out && dir);
+      if (numeric) report.evidence.inputRanges = numeric;
       const opening = await eventOpening(compiler,file,facts.digest,report.evidence,out && dir);
       if (opening) report.evidence.eventOpening = opening;
       const options = displayOptions(compiler,file,facts.digest,result.projection);
@@ -464,7 +467,7 @@ async function review(files, recover, peer) {
   }
   for (const check of [e.replyVariants,e.replyTaskReads,e.replyHelpers,e.replyLocalReads,
     e.replyCoverage,e.replyAssignments,e.replyTables,e.eventRules,e.eventMultiple,e.messagePairs,e.eventCoverage,
-    e.eventOpening,e.readSafety]) {
+    e.launchIntervals,e.eventOpening,e.readSafety,e.inputRanges]) {
     if (check?.status==="disagreement") {
       report.error = check.error;
       return "failed";
@@ -478,10 +481,6 @@ async function review(files, recover, peer) {
   if (e.replyCoverage?.writer && e.recovery?.local?.writer &&
       e.replyCoverage.writer!==e.recovery.local.writer.compiled) {
     report.error = "Recovery and the caller review used different Writer builds.";
-    return "failed";
-  }
-  if (e.launchIntervals?.status==="disagreement") {
-    report.error = e.launchIntervals.error;
     return "failed";
   }
   if (e.callerActions?.status==="disagreement") {

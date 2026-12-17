@@ -158,6 +158,20 @@ See `evidence.launchIntervals` for selected integer arguments at creation, inclu
 
 These are launch **argument** checks. All other fields must be valid. Initialization, guards, storage and subsequent commands can still fail. A restricted parent record, optional payload, unsupported test, empty type or exhausted budget can leave a range open or absent. A short report selects at most one full row.
 
+### Which numbers can a caller submit?
+
+```sh
+compiler/bin/gamma review 04-bench/auto-holdout/museum/loan.gamma --out /tmp/museum-inputs
+node --test 04-bench/automatic/input-ranges.test.mjs
+node 04-bench/automatic/input-ranges-audit.mjs $(git grep -lE '^(machine|task) ' 7c2652e -- '04-bench/*.gamma' 'compiler/starter/*.gamma' | sed 's/^7c2652e://')
+```
+
+Look for `event.Reading.humidity`. The museum accepts 0 through 100 inclusive. Whether it acts on that reading depends on the state. In a different program an optional measurement admits −2, −1, 1, 2 and 4 through 7. The program explicitly excludes zero. Evaluating the predicate at 3 divides by zero. Both values are refused for different reasons. The bounds apply to `Some`. A valid `None` proves nothing about the contents of `Some`.
+
+The [wire inventory](../../compiler/bin/model/input-range-schema.mjs) starts from every declared caller and the launch arguments even if the program ignores the message. For each integer path the [check](../../compiler/bin/model/input-ranges.mjs) needs the exact scalar predicate, independently validated siblings and a complete record containing the selected payload. Try each boundary and its neighbours plus a fractional number and a string. Use `evidence.inputRanges` and `current/input-ranges-*.smt2`. All other fields must be valid. There is no dispatch or commit guarantee.
+
+The [audit](input-ranges-audit.mjs) covered all 42 numeric fields in 50 launches and 65 caller event types, split into 29 launch fields and 13 caller fields. Five require a selected payload. It reran 30 archived solver checks and 168 validator probes. Compared with launch intervals and the timed opening this adds 20 paths across 12 programs. Dependent records, collections and omitted types stay open.
+
 ### Can the recording open?
 
 A radio producer supplies a start, stop and budget. [Aircheck](../aircheck/desk.gamma) opens only for a positive duration with room for two extra seconds. A ten-second cut with a budget of twelve fits. With eleven, it goes straight to `Rejected`. Both choices follow from the code, including the call to `fits`. Deciding how much room the station *should* reserve still needs someone who knows the station.

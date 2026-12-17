@@ -272,6 +272,8 @@ If a write has a cutoff and carries several dates, [single-file review](../04-be
 
 [Whole public reads](../04-bench/automatic/README.md#can-the-entire-public-response-be-read) check every arm of a view on fresh validated data, including argument, intermediate and result checks. `evidence.readSafety` records the proof or the missing step for each arm. [Value expressions](../04-bench/automatic/README.md#which-values-are-on-the-screen) show the entire result in each state and compare it with a fresh generated read. The probes can include unreachable data. A field equation alone can survive a broken calculation in a different field.
 
+[All numeric inputs](../04-bench/automatic/README.md#which-numbers-can-a-caller-submit) are counted in `evidence.inputRanges` for supported wire schemas. An event field can have an exact range even if the event is ignored. A `#` path needs the named variant. Other fields must be valid. The detailed review separates unsupported paths from solver results.
+
 [Integer ranges at creation](../04-bench/automatic/README.md#which-integers-can-i-give-the-program) give exact admitted sets for selected required fields under `evidence.launchIntervals`. With `--out` rerun the `current/launch-intervals-*.smt2` files individually. A successful argument check can still lead to a failed start.
 
 [Starting arguments](../04-bench/automatic/README.md#which-starting-values-reach-the-service) shows where values from the caller appear in queued requests. `evidence.launchFields` connects the outgoing equality proofs to distinct launch values, committed SQLite rows and simulated adapter calls.
