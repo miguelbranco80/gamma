@@ -26,6 +26,7 @@ import { shortRequestDates } from "./request-date-text.mjs";
 import { ambiguityLines } from "./view-ambiguity.mjs";
 import { answerExamples } from "./answer-text.mjs";
 import { stateInputLines } from "./state-inputs.mjs";
+import { dispatchLines } from "./ownership-dispatch.mjs";
 import { same,wireKey } from "./load.mjs";
 
 const short = (s,n=126) => {
@@ -251,6 +252,17 @@ function ordering(e,add,remaining) {
   } else add(head+"Reversing "+who+" · "+what);
 }
 
+function fieldLines(source) {
+  const w = source?.status==="replayed" && source.witness;
+  if (!w) return [];
+  const linked = dispatchLines(source);
+  if (linked.length && linked.every(line=>short(line)===line)) return linked;
+  const read = w.reads.find(r=>r.different), slot = path=>[w.state,...path.slice(1)].join(".");
+  return [w.command.kind+" #"+w.command.attemptId+" used "+slot(read.slot)+"."+read.field+
+    ". Its reply closed the handle from "+slot(w.slots[0])+"."+
+    (same(read.handle,w.handle) ? " All fields matched." : "")];
+}
+
 function notable(e,r,add,remaining) {
   for (const line of decisionLines(e.currentExecutions,true)) add(line);
   for (const line of callerWaitLines(e.currentExecutions.liveWork)) add(line);
@@ -286,13 +298,7 @@ function notable(e,r,add,remaining) {
   if (paired) add(choice.message);
   const source = e.ownership?.fieldSource;
   const different = source?.status === "replayed" && source.witness;
-  if (different) {
-    const w = source.witness, read = w.reads.find(r=>r.different);
-    const slot = path => [w.state,...path.slice(1)].join(".");
-    add(w.command.kind+" #"+w.command.attemptId+" used "+slot(read.slot)+"."+read.field+
-      ". Its reply closed the handle from "+slot(w.slots[0])+"."+
-      (same(read.handle,w.handle) ? " All fields matched." : ""));
-  }
+  if (different) fieldLines(source).forEach(add);
   if (late) {
     const verb = late.sample.introduced.received ? "received" : "built";
     add(late.reply+" #"+late.sample.command.attemptId+" closed a "+late.resource+" "+verb+" after the request was queued."+
@@ -494,6 +500,13 @@ function issues(r,e,add,remaining) {
     if (!["unverified","failed","disagreement"].includes(x?.status)) continue;
     const message = x.error ?? x.message ?? x.disagreement?.error ?? x.disagreement?.reason ?? x.failure?.message;
     if (message) add(message);
+  }
+  // A standalone ownership replay can run even without a model graph.
+  if (r.files.length===1 && e.currentExecutions?.status!=="sampled" &&
+      e.current?.diagnostics?.some(d=>d.code==="E0804") && e.ownership?.status==="sampled") {
+    const lines = fieldLines(e.ownership.fieldSource);
+    if (!batch?.pair && lines.length>1) lines.push("A cancelled write may already have taken effect.");
+    if (lines.length<=remaining() && lines.every(line=>short(line)===line)) lines.forEach(add);
   }
 }
 

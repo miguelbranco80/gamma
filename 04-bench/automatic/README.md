@@ -1164,6 +1164,21 @@ The reverse result needs a separate argument. [Follow every route](../../compile
 
 Run `GAMMA_OWNER_FULL=1 node --test 04-bench/automatic/ownership-field.test.mjs`. In [96 variants](ownership-field.test.mjs), the test removes distinguishable labels and asks which ticket supplied the argument. It compares the resulting evidence to an independent build with numbered jobs and a notification carrying the closed number. No branch reads the label. Across 752 releases there were 72 programs with at least one mismatch. The check reproduced all 72, including 48 where comparing two histories found nothing. The other 24 had a same-handle proof. Of 11 close sites on the stripped applications, seven gained a same-handle field proof.
 
+### What if both loans look identical?
+
+The [returns example](../auto-holdout/subjects.mjs) sends two `Desk.return_item` requests. When the **second** one succeeds first, which loan gets closed?
+
+| SQLite event | What happened |
+| --- | --- |
+| Start | Request 1 used `First.a.code`. Request 2 used `First.b.code`. |
+| `Filed` for 2 | Closed `First.a` and cancelled 1. Request 3 used `First.b.code` again. |
+| Late `Filed` for 1 | No new commit. All six stored tables stayed unchanged. |
+| `Filed` for 3 | Closed the loan carried from `First.b` to `Second.current`. |
+
+This can happen even if both codes are equal. The [replay](../../compiler/bin/model/ownership-dispatch.mjs) follows the object that provided each field and its tracked copies inside each step. Between steps it checks which state slot was saved and read. Starting over with equal data, rebuilding the loan or changing the timeout drops the complete explanation. The ordinary build must agree with the observing build on committed rows and adapter calls.
+
+Run `node --test 04-bench/automatic/ownership-dispatch.test.mjs`. An independent adapter labels the two loans and records both closes. The tests also change which field is sent, one claim, a late commit and a source proof. This single fresh launch is recorded under `evidence.ownership.fieldSource.dispatch`. A cancelled write can still have taken effect externally. Overlapping writes remain outside the main control model.
+
 ### Which request fields match?
 
 A job can also [change slots](handle-movement.test.mjs). Run `node --test 04-bench/automatic/handle-movement.test.mjs`. After moving the job out of `left` a test for an empty `left` enables a write. SQLite queues one command, TLC finds the write and the inspection reports a maximum of one. A second example passes through a required state before the move. A helper obscuring that transfer stops export. The same test file distinguishes an empty optional field from `Some(None)` where `None` belongs to the inner job type. The latter exposed a [false zero bound](../../journal/2026-12-16-one-none-too-many.md) even with a valid Lean certificate.

@@ -4,6 +4,7 @@ import { ArithmeticError, ContractError, ProtocolError, RefinementError } from "
 import { actions, advance, starts } from "./decision-model.mjs";
 import { compile, requireThat, same, wireKey } from "./load.mjs";
 import { compareFields, compareOrigins } from "./ownership-choice.mjs";
+import { dispatchClose, dispatchLines } from "./ownership-dispatch.mjs";
 import { confirm, follow } from "./ownership-store.mjs";
 import { observe } from "./ownership-probe.mjs";
 import { program } from "./upgrade-store.mjs";
@@ -94,9 +95,14 @@ async function search(compiler, file, digest, targets, report, gaps) {
   }
   const field = compareFields(report.sites, pair, run, consistent);
   if (field) report.fieldSource = field;
-  if (field?.status === "disagreement") {
+  if (field?.witness) {
+    const dispatch = await dispatchClose(p,pair,report.sites,field.witness,consistent);
+    if (dispatch) field.dispatch = dispatch;
+  }
+  const disagreement = [field,field?.dispatch].find(x=>x?.status==="disagreement");
+  if (disagreement) {
     report.status = "disagreement";
-    report.error = field.error;
+    report.error = disagreement.error;
   }
 }
 
@@ -183,6 +189,11 @@ export function printOwnership(report, log = console.log) {
   const f = report.fieldSource;
   if (f?.status === "replayed" && f.witness) log("  SQLite · " + f.message);
   else if (f?.error) log("  Could not trace the request field. " + f.error);
+  if (f?.dispatch?.status==="replayed") {
+    for (const line of dispatchLines(f)) log("    "+line);
+    log("    Fresh SQLite launch. The late reply for #"+f.dispatch.cancelled+
+      " changed nothing. The cancelled write may already have taken effect.");
+  }
   const open = report.sites.length - carried.length - changes.length;
   if (open) log("  No confirmed ownership result at " + open + " other close " + (open === 1 ? "site." : "sites."));
 }
