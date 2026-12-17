@@ -125,8 +125,8 @@ async function expiringAlarm(p,run,step,witness,ledger,cmd) {
   return {...issued,input:{...step.input,...delivered},afterPump:settled};
 }
 
-export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map()}={}) {
-  const witness={states:[]};
+export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,after,startMs=0,fired=new Map(),restartFile}={}) {
+  const witness={states:[],...restartFile && {dbPath:restartFile,reboots:[]}};
   return scriptedRun(p,async run=>{
     const commits=[], ledger={issued:[],sent:new Map(),settled:new Set(),consumed:[],revision:0,onCommit,fired};
     for (const [i,step] of path.entries()) {
@@ -145,8 +145,19 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
         commits.push(await expiringAlarm(p,run,step,witness,ledger,cmd));
         break;
       }
-      if (alarm) for (const c of step.frame.pending) if (!ledger.sent.has(c.attemptId)) {
-        requireThat(c.safeUntilMs==null || step.input.atMs<c.safeUntilMs,"Expiry in the timer round");
+      // On a new boot, recovering a lone abandoned write, firing
+      // timers and claiming surviving work share one pump. Only try
+      // a single recovery with no other decisions due in that pump.
+      const restart=restartFile && step.input.event?.kind.endsWith("::UncertainCrash");
+      if (restart) {
+        const prior=path[i-1].frame;
+        requireThat(!trigger && !witness.reboots.length && prior.pending.length===1 &&
+          prior.pending[0].kind===step.input.event.kind.split("::")[0] && !prior.pending[0].readonly &&
+          prior.timers.every(t=>t.due>step.input.atMs) && step.frame.timers.every(t=>t.due>step.input.atMs),
+          "Complex recovery pump");
+      }
+      if (alarm || restart) for (const c of step.frame.pending) if (!ledger.sent.has(c.attemptId)) {
+        requireThat(c.safeUntilMs==null || step.input.atMs<c.safeUntilMs,"Expiry in the worker round");
         ledger.sent.set(c.attemptId,step.input.atMs);
       }
       let delivered;
@@ -157,6 +168,10 @@ export async function replayEarly(p,path,trigger,{observeExpiry=false,onCommit,a
       commits.push(checkpoint(p,run,actual,witness,ledger));
     }
     if (after) await after(run);
-    return {commits,calls:run.calls.slice(),requests:outbox(run)};
+    if (restartFile) checkEarly(witness.reboots.length===1 &&
+      run.calls.every(c=>c.boot===(c.attemptId<=witness.reboots[0].attemptId?1:2)) &&
+      run.calls.some(c=>c.attemptId===witness.reboots[0].attemptId && c.kind===witness.reboots[0].kind),
+      "Different calls across restart");
+    return {commits,calls:run.calls.slice(),requests:outbox(run),...restartFile && {reboots:witness.reboots}};
   },{witness,startMs});
 }

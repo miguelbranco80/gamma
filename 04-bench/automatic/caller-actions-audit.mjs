@@ -5,16 +5,19 @@ import {execFileSync} from "node:child_process";
 import {resolve} from "node:path";
 import {callerActions,checkedActions} from "../../compiler/bin/model/caller-action-run.mjs";
 import {callerActionLines} from "../../compiler/bin/model/caller-action-text.mjs";
+import {replyTables} from "../../compiler/bin/model/reply-table-run.mjs";
 import {eventRules} from "../../compiler/bin/model/event-replay.mjs";
 import {inductionPlan} from "../../compiler/bin/model/induction.mjs";
 const gamma=resolve(import.meta.dirname,"../../compiler/bin/gamma");
 assert(process.argv.length>2,"Pass one or more Gamma sources");
 const totals={files:0,outside:0,unverified:0,proved:0,cells:0,stop:0,queue:0,read:0,ignore:0,handler:0,
-  cleanStops:0,once:0,edges:0,samples:0,complete:0,compact:0,readRules:0,changedInputs:0};
+  cleanStops:0,once:0,edges:0,targets:0,samples:0,restarts:0,complete:0,compact:0,readRules:0,changedInputs:0};
 for (const file of process.argv.slice(2)) {
   totals.files++;
   const raw=JSON.parse(execFileSync(gamma,["__induction-plan",file],{maxBuffer:16<<20})), plan=inductionPlan(gamma,file);
-  const report=await callerActions(gamma,file,plan.digest,plan,await eventRules(gamma,file,plan.digest));
+  const rules=await eventRules(gamma,file,plan.digest,undefined,{direct:true});
+  const tables=await replyTables(gamma,file,plan.digest,plan,undefined,undefined,rules);
+  const report=await callerActions(gamma,file,plan.digest,plan,rules,undefined,tables);
   if (!report) {totals.outside++;continue;}
   if (report.status==="unverified") {
     totals.unverified++;
@@ -76,6 +79,15 @@ for (const file of process.argv.slice(2)) {
   }
   assert.equal(report.samples.length,new Set(report.samples.map(s=>s.cell)).size);
   const confirmed=report.samples.length;
+  for (const s of report.samples) {
+    assert.notEqual(c.rows[s.cell].kind,"handler");
+    if (s.reboots) {
+      assert.equal(s.reboots.length,1);
+      assert.ok(s.inputs.some(x=>x.event?.kind===s.reboots[0].kind+"::UncertainCrash"));
+      totals.restarts++;
+    }
+  }
+  totals.targets+=c.rows.filter(r=>r.kind!=="handler").length;
   totals.samples+=confirmed;
   totals.complete+=Number(confirmed===n);
   const compact=callerActionLines(report,plan.digest,true);

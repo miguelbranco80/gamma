@@ -583,6 +583,21 @@ The [audit](caller-actions-audit.mjs) found 16 tables in 46 programs. Among 93 a
 
 This applies to fresh instances, new committed inputs and successful reads. See `evidence.callerActions` for individual histories. The table excludes deferrals, local peers, keyed replies and emissions. A [control](caller-actions.test.mjs) saves a message in a declared read. Even a proof of zero queued writes cannot rule that out.
 
+### What happens to the next caller?
+
+A conditional handler can lead to a state with no explicit caller handlers at all. At the [depot](../depot/packet/baseline.gamma), file two agreeing counts, then send another count or feed message. Both are ignored. The committed request remains pending with the same payload. At the [print desk](../auto-holdout/dispatch/dispatch.gamma) the alarm has already started the booking by the time another input can arrive.
+
+Run the audit [above](#can-the-organiser-still-cancel) or try the [focused tests](caller-continuation.test.mjs).
+
+```sh
+node --test 04-bench/automatic/caller-continuation.test.mjs
+compiler/bin/gamma review 04-bench/automatic/view-split/pickup.gamma --out /tmp/locker-continuation
+```
+
+The [caller search](../../compiler/bin/model/caller-action-run.mjs) can take suggestions from completed event and reply examples. It starts with fresh storage and executes every input again. The [replay](../../compiler/bin/model/early-input-run.mjs) checks consumed IDs, requests, actual calls, timers and state. At the locker the worker reopens an abandoned release, commits the recovery decision and starts the history read in the same pump. A new scan and a cancellation are tried separately after that pump. See `evidence.callerActions.samples` and the `reboots` entries. These are real reopens under a simulated interruption.
+
+Across 52 programs, 14 had no applicable caller table and six used excluded features. The other 32 had 184 combinations of active state and caller. SQLite confirmed all 141 simple cases, comprising 99 ignores, 32 stops, six reads and four writes. The 43 other handlers have separate event rules. The count excludes their branches. Multiple abandoned claims and additional due work in the recovery pump are outside this replay.
+
 ### Can we discard during a read?
 
 Run `compiler/bin/gamma review 04-bench/tint/tint.gamma --brief` and `node --test 04-bench/automatic/caller-reads.test.mjs`. In the paint shop a discard in `Measuring` cancels the pending meter read. An [edit](../tint/edits.json) turns that handler into an ignore. Now the queued read survives and the shop can still get an answer. Repeating the same event ID does nothing.

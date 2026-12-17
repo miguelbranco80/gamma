@@ -64,7 +64,7 @@ function compact(c,samples) {
 
 export function callerActionLines(report,digest,brief=false) {
   const c=checkedActions(report,digest);
-  if (!c) return [];
+  if (!c || c.rows.every(r=>r.kind==="handler")) return [];
   if (brief) return c.rows.some(r=>r.kind==="read") ? readStops(c,report.samples) : compact(c,report.samples);
   const lines=["Caller actions on fresh instances · Assumes the new input commits and the view can be read.",
     "  A write here means a queued command. Cancellation cannot recall an earlier delivery."];
@@ -99,7 +99,11 @@ export function callerActionLines(report,digest,brief=false) {
       lines.push("  "+state+" handles "+r.event+". See line "+r.line+" for the outcome.");
   }
   const n=c.rows.filter(r=>r.kind!=="handler").length;
-  lines.push("  Terminal states ignore further caller inputs. Ignoring an input can still consume its ID.",
+  const recovered=report.samples.filter(s=>s.reboots?.length);
+  if (recovered.length)
+    lines.push("  SQLite reopened after an abandoned write before "+
+      recovered.map(s=>c.rows[s.cell].event+" in "+c.rows[s.cell].state).join(", ")+".");
+  if (n) lines.push("  Terminal states ignore further caller inputs. Ignoring an input can still consume its ID.",
     "  SQLite examples for "+report.samples.length+" of "+n+" stops, reads, writes or ignores. Some inputs may be unreachable.");
   return lines;
 }

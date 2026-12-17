@@ -1,6 +1,9 @@
 // Confirm the rows with ordinary generated bindings and real SQLite
 // commits. The search never decides whether a source route is possible.
 import { ContractError, sameValue as same } from "../../../runtime/src/index.ts";
+import {mkdtempSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import { certifyReads } from "./caller-read-rules.mjs";
 import { callerTable } from "./caller-actions.mjs";
 import { candidates } from "./compare-probe.mjs";
@@ -59,6 +62,7 @@ function checkSample(claim,row,path,history) {
         c.readonly===read),"Caller did not queue the expected "+(read?"read":"write"));
   }
   return {inputs:commits.map(c=>c.input),result:last.state,views:last.views,
+    ...history.reboots && {reboots:history.reboots},
     attempts:last.attempts,timers:last.timers,writes:writes.map(c=>c.kind)};
 }
 
@@ -74,16 +78,26 @@ async function sample(p,fresh,report,gaps,rules,tables) {
   // checked rule. They supply no premise for the caller inventory and
   // must pass validation and the full SQLite replay again.
   function* suggestions() {
-    for (const row of checkedRules(rules,report.digest)) {
+    const checked=checkedRules(rules,report.digest,{direct:true});
+    for (const row of checked) {
       const hint=row.examples[0];
       if (!row.claim.boundary && !row.claim.timer && hint)
         yield {state:row.state,inputs:hint.inputs.slice(0,-1),prior:hint.prior};
     }
-    if (!claim.rows.some(r=>r.kind==="read")) return;
+    // A conditional write can be the only way to reach a state that
+    // ignores every caller. In that case no rule starts in that state.
+    // Keep the last input too and reconstruct the entire prefix.
+    for (const row of checked) {
+      if (row.claim.boundary) continue;
+      for (const s of row.examples)
+        if (claim.live.includes(s.state?.tag) && s.inputs?.[0]?.atMs===0)
+          yield {state:s.state.tag,inputs:s.inputs,prior:s.state};
+    }
     const accepted=new Set(checkedTables(tables,report.digest));
     for (const row of tables?.rows??[]) if (accepted.has(row.claim)) {
       for (const {reboots,trace,state} of row.samples) {
-        if (reboots.length || !claim.live.includes(state) || trace[0].atMs!==0) continue;
+        if (!claim.live.includes(state) || trace[0].atMs!==0 ||
+            reboots.length && (reboots.length!==1 || !trace.at(-1).event?.kind.endsWith("::UncertainCrash"))) continue;
         // Restore a fresh event ID for each caller in this new run. The
         // reply still has to match a live SQLite claim from this prefix.
         const inputs=trace.map(({atMs,init,event},i)=>init ? {atMs,init} :
@@ -140,13 +154,15 @@ async function sample(p,fresh,report,gaps,rules,tables) {
       const cell=claim.rows.findIndex(r=>r.state===state && r.event===input.event?.kind);
       if (cell<0 || claim.rows[cell].kind==="handler" || samples.some(s=>s.cell===cell)) continue;
       explored.stores++;
+      const reboot=more.some(x=>x.input.event?.kind.endsWith("::UncertainCrash"));
+      const dir=reboot && mkdtempSync(join(tmpdir(),"gamma-caller-"));
       try {
-        const history=await replayEarly(fresh,more);
+        const history=await replayEarly(fresh,more,undefined,dir ? {restartFile:join(dir,"run.db")} : {});
         samples.push({cell,...checkSample(claim,claim.rows[cell],more,history)});
       } catch (e) {
         if (e instanceof RequestMismatch) throw e;
         gaps.add(e.message.slice(0,120));
-      }
+      } finally { if (dir) rmSync(dir,{recursive:true,force:true}); }
     }
   }
 }
@@ -158,11 +174,14 @@ export async function callerActions(compiler,file,digest,projection,rules,out,ta
   const gaps=new Set();
   try {
     const plan=inductionPlan(compiler,file,digest);
-    if (!plan.callers.length || !plan.handlers.some(h=>h.routes.some(r=>r.sends.length))) return;
+    if (!plan.callers.length) return;
     requireThat(same(projection?.viewConstants,plan.viewConstants),"Changed source view metadata");
     const p=await enforcedProgram(compiler,file);
     const claim=callerTable(plan,p);
-    if (!claim.rows.some(r=>r.kind==="stop" || r.kind==="queue" || r.kind==="read")) return;
+    // Conditional decisions can have a complete event proof and still
+    // share a later state where a new caller input must be ignored.
+    // Keep the entire cross product, including handler-only inventories.
+    if (!claim.rows.length) return;
     report.claim=claim;
     const fresh=await enforcedProgram(compiler,file,p);
     await sample(p,fresh,report,gaps,rules,tables);
