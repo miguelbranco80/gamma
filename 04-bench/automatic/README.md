@@ -67,6 +67,8 @@ This mode shows one file on fresh committed steps and successful reads. Guards c
 
 On 52 existing programs at `5d383be`, the [audit](decision-audit.mjs) compared the original reports and the new formatter against the same JSON. It checked the generated program digest again on reload. The full reviews totalled 6,164 lines, the new view 1,582 (median 27) and `--brief` 492. The checked evidence included 52 starts, 124 complete caller or alarm rules and 39 read versions. Some programs have no public read. A total for explicit handlers excludes ignores, deferrals and service replies. Run the audit on a new directory or append `--saved` to rerender an existing one.
 
+In a [blind census trial](../field-trial/README.md#could-a-reader-spot-the-wrong-count), each of two AI readers using this view flagged all fourteen departures from a written brief. Each reader with just `--brief` flagged six. The reports supplied the checked decisions. The brief supplied which count the atlas should keep.
+
 ### Was the failing input accepted?
 
 The ordinary graph deliberately sets aside executable rules. A [sensor example](failure-guards.test.mjs) divides by the reported count. Zero breaks that calculation during rule-free exploration. The service rejects zero before the handler runs. `gamma review` reports `REVIEW` and names the rule. The exit code remains 1. A rejected reply can still prevent progress.

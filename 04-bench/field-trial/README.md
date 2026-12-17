@@ -40,3 +40,24 @@ node 04-bench/field-trial/replay.mjs lost-after-store
 The [sealed brief](packet/BRIEF.md) and [32 schedules](histories.mjs) came from an independent AI author. The [wrapper](replay.mjs) verifies the [manifest](SHA256SUMS) and reassembles the full packet from the original text and edits in a temporary directory. It reruns the generator's byte checks and the author's unmodified runner. The [original instructions](AUTHOR.md) describe that temporary layout. Use the wrapper above in this checkout.
 
 All 736 histories passed their stated expectations. Fourteen of twenty edits diverged, six rewrites matched, and the two adapter edits failed at the predicted boundaries. This is finite evidence on fresh and reopened clients in one process. See the [author's observations](2026-12-17-paired-counts.md).
+
+## Could a reader spot the wrong count?
+
+Six fresh AI readers worked independently. Each got only the brief and twenty anonymous reports in one format. Each judged one file at a time with no reference implementation. They had to name a concrete departure to say `violates`, support every requirement to say `meets` and otherwise say `unknown`. We sealed the votes and reasons before opening the author's answer key.
+
+| Format at `ad6f382` | Lines per file | Departures flagged by each reader | Matching edits flagged | Unknown per reader |
+| --- | ---: | ---: | ---: | ---: |
+| `--brief` | 11 | 6 of 14 | 0 of 6 | 14 |
+| `--decisions` | 54–57 | 14 of 14 | 0 of 6 | 0 |
+| Full | 175–189 | 14 of 14 | 0 of 6 | 6 |
+
+The same eleven lines described seven faulty programs and five matching ones. No reader with just that text can separate those twelve. In `73ec62953f33` both readers of the full report found five seconds for submission and left the lookup duration open. The checked decisions show five seconds for each lookup, after a timeout and after a lost reply.
+
+All twenty reviews said `analyzed`. The brief supplied the rule about taking the lower count. The readers compared it with the calculation in the report. An AI reader's judgment measures what that reader could extract. The matching edits agree on the 32 histories. Neither result establishes correctness for every input or measures human review time.
+
+Check the [saved reports, votes and reasons](ad6f382.json) with Python 3.10+ and Node 24. To run fresh reviews, also install the [review tools](../../scripts/README.md#tools) and choose a new output directory. Give a fresh reader only the resulting `packet` folder. The short reports first collected at `797576f` were byte-identical on `ad6f382`.
+
+```sh
+python3 -B 04-bench/field-trial/review.py
+python3 -B 04-bench/field-trial/review.py decisions "$(mktemp -d)/reviews"
+```

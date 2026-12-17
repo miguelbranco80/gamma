@@ -704,3 +704,4 @@ The [13 December review](../03-designs/safe-changes.md) separates the case for a
 632. [Which approval did we keep fixed?](2026-12-17-hold-the-token-fixed.md) Two accepted inputs can reuse a token. Adding the checked amount to that record changes what follows.
 633. [Can the gross change on its own?](2026-12-17-what-fixes-the-gross.md) Both remaining questions on each payment task had answers. One took a different search, the other a proof.
 634. [Can a correct receipt credit the wrong observer?](2026-12-17-independent-census-receipts.md) The census checks calls, views and the receiving atlas independently over 736 histories.
+635. [Could the readers tell which count got sent?](2026-12-17-the-missing-five-seconds.md) Each decision reader caught all fourteen departures. The longest report left the lookup duration implicit.
