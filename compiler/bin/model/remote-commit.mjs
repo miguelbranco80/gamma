@@ -20,7 +20,8 @@ import {solve} from "./source-prefix.mjs";
 // persisted rows. Payloads and request timing are checked by replayCallers.
 function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
   const {order,before,inbox,alarms}=batch, [reply,...later]=order;
-  const first=later.findIndex(d=>d.entered)+1;
+  const first=later.findIndex(d=>d.entered && d.next.tag!==c.to)+1;
+  const renewals=later.filter(d=>d.entered && d.next.tag===c.to);
   const entry=first && exits(g).find(r=>r.to===order[first].next.tag && r.caller===order[first].input.kind);
   const end=entry || c, visits=!g.scan?0:end.terminal?first:before.length;
   const passive=kind=>g.passive?.find(x=>x.caller===kind)?.action;
@@ -29,6 +30,8 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
   check((!first || entry) && state.tag===end.to && terminal===end.terminal &&
     later.length===visits && same(inbox,kept) && later.every((d,i)=>{
       if (i+1===first) return !d.deferred && !d.ignored;
+      if (d.entered && d.next.tag===c.to) return (!first || i<first) && !d.deferred && !d.ignored &&
+        !d.queued.length && same(d.next,reply.next) && g.routes.some(r=>r.renewal && r.caller===d.input.kind);
       if (d.entered || d.queued.length) return false;
       const action=passive(d.input.kind);
       if (action) return d.deferred===(action==="defer") && !!d.ignored===(action==="ignore") &&
@@ -48,7 +51,8 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
       q.status===(entry && i<issued(c).length?"Cancelled":"Pending")),
     "Different request issuer or survival after caller replay");
   const alarm=(s,status)=>s.arm?[{name:s.arm.event,due:reply.atMs+s.arm.delayMs,status}]:[];
-  const added=[...alarm(c,entry?"Cancelled":"Active"),...entry?alarm(entry,"Active"):[]];
+  const added=[...renewals.flatMap(()=>alarm(c,"Cancelled")),
+    ...alarm(c,entry?"Cancelled":"Active"),...entry?alarm(entry,"Active"):[]];
   const active=added.flatMap(({status,...a})=>status==="Active"?[a]:[]);
   check(same(timers,c.entered?active:e.schedule.beforeTimers) &&
     same(added,alarms.slice(alarms.length-added.length).map(({name,due,status})=>({name,due,status}))),
@@ -58,7 +62,8 @@ function checkTrial(c,g,e,{batch,state,outbox,timers,terminal}) {
 // A pair can exhibit the first entry without showing the remaining
 // suffix. Repeat that pair to exercise the sink. For a repeated entry
 // try numeric boundaries too. No inbox bound enters either proof.
-const sinks=row=>row.buffered.filter(t=>!t.terminal && t.batch.order.slice(1).some(d=>d.entered));
+const sinks=row=>row.buffered.filter(t=>!t.terminal &&
+  t.batch.order.slice(1).some(d=>d.entered && d.next.tag!==t.batch.order[0].next.tag));
 async function longer(p,fresh,row,t,explored,bounds,fold) {
   const {example}=t, e=row.examples[example];
   const more=fold?foldSuffix(p,e,t,fold):
@@ -101,7 +106,7 @@ export async function finalCommit(plan,p,fresh,h,row,explored,bounds,out,number)
   if (!row.claim.fifo?.decision) return;
   try {
     const repeated=foldPlan(plan,p,h,row.claim,bounds);
-    const graph=repeated?.graph??commitGraph(plan,p,h,row.claim);
+    const graph=repeated?.graph??commitGraph(plan,p,h,row.claim,{renewals:!!row.fifoExclusions?.clock});
     const fold=repeated?.fold;
     const commit={status:"proved",graph,extended:[],...fold && {fold}};
     function prove(scope) {

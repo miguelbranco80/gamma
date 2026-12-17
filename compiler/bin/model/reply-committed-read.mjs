@@ -9,6 +9,7 @@ import {answerText} from "./read-answers.mjs";
 import {readAnswer} from "./read-formula.mjs";
 import {checkPrefix} from "./remote-prefix-run.mjs";
 import {checkClock} from "./remote-same-clock.mjs";
+import {excludedAt} from "./remote-fifo-exclusions.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {replyBoundary} from "./reply-fifo.mjs";
 
@@ -56,8 +57,8 @@ export function committedAnswers(plan,p,h,row,answers) {
     if (row.fifoExclusions?.clock) {
       checkClock(row);
       method="clock";
-      for (const g of commit.graph) for (const r of g.routes)
-        if (!row.fifoExclusions.destinations.includes(r.to)) states.add(r.to);
+      for (const [i,g] of commit.graph.entries()) for (const r of g.routes)
+        if (!excludedAt(row.fifoExclusions,i).includes(r.to)) states.add(r.to);
     } else if (commit.prefix) {
       checkPrefix(row);
       method="prefix";

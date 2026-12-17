@@ -83,6 +83,27 @@ Even the full reports left the exact load and those two exits unclear.
 A bound of at most four bikes is consistent with refusing all partial
 loads. Read this result before tuning the reports on the exercise.
 
+## Which result can the queued scan change?
+
+No capacity ends the job directly. Otherwise the inspection opens a
+90-second window. Any queued scans run at that same instant. They
+can start the hold but cannot expire the offer. Excluding expiry
+there must leave the direct no-capacity result possible.
+
+The [reply check](reply.test.mjs) now accounts for all eleven handlers
+and the three panel fields after every reply in each of the seventeen
+programs. It compares the committed panel with independent expectations,
+including a restart with scans waiting. A mismatched scan that re-enters
+the state replaces the alarm at the original due time during replay.
+A later live mismatch can still extend the timer.
+
+```sh
+node --test 04-bench/exp12-transfer/reply.test.mjs
+```
+
+These checks explain how the versions differ. The frozen results above
+use the older compiler.
+
 ## Reproduce the original evidence
 
 Use the current repository root and [review tools](../../scripts/README.md#tools).

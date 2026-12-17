@@ -40,7 +40,7 @@ function entries(answers,tables) {
   return lines;
 }
 
-export function replyRows(e,digest,answers) {
+export function replyRows(e,digest,answers,callers=[]) {
   const byEvent=new Map(),byState=new Map(),destinations=new Map(),written=new Set();
   const add=(state,...lines)=>byState.set(state,[...byState.get(state)??[],...lines]);
   for (const t of checkedTables(e.replyTables,digest)) for (const entry of t.entries) {
@@ -54,7 +54,7 @@ export function replyRows(e,digest,answers) {
   const beforeReplay=new Set();
   for (const {row,events,label} of replyGroups(proved)) {
     const {state,fifo}=row.claim;
-    add(state,...remoteBranches("  "+label,row,{compact:true}));
+    add(state,...remoteBranches("  "+label,row,{compact:true,callers}));
     for (const event of events) {
       const k=key(state,event);
       if (row.commit?.fold && covered?.folds && covered.folds.remote===remote.evidence &&

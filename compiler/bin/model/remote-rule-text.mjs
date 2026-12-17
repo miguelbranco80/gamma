@@ -1,6 +1,7 @@
 import {prefixLines} from "./remote-prefix-text.mjs";
 import {foldLines} from "./remote-fold-text.mjs";
 import {canStay,exits,issued} from "./remote-commit-proof.mjs";
+import {excludedAt} from "./remote-fifo-exclusions.mjs";
 import {append,branches,wrap} from "./decision-rows.mjs";
 import {testText} from "./event-rule-text.mjs";
 import {same} from "./load.mjs";
@@ -24,7 +25,8 @@ function commitLines(row,compact) {
   const add=x=>append(lines,x,"          ");
   for (const [i,c] of claim.cells.entries()) {
     const g=commit.graph[i], start=issued(c);
-    const when=!g.scan?"no replay":canStay(g)?"no caller enters a state":"empty inbox";
+    const renew=g.routes.some(r=>r.renewal);
+    const when=!g.scan?"no replay":renew?"no caller changes state":canStay(g)?"no caller enters a state":"empty inbox";
     lines.push("        "+c.to+" · "+when+" → commit "+c.to);
     if (!g.scan) add("all inputs stay buffered");
     else if (g.passive) {
@@ -34,11 +36,12 @@ function commitLines(row,compact) {
       }
     } else if (canStay(g)) add("all inputs consumed");
     if (c.arm) add(c.arm.event+" active"+(commit.prefix?" (requires a representable due time)":""));
+    if (renew) add("each re-entry replaces "+c.arm.event+" at the same due time");
     if (!c.entered) add("prior timers unchanged");
     if (!start.length) add("no new requests");
     for (const q of start) add(q.operation+" pending");
     for (const r of exits(g)) {
-      if (fifoExclusions?.destinations.includes(r.to)) continue;
+      if (excludedAt(fifoExclusions,i).includes(r.to)) continue;
       const first=canStay(g)?"first "+r.caller+" to enter "+r.to:"first "+r.caller;
       lines.push("        "+c.to+" · "+first+" → commit "+r.to);
       if (c.arm) add(c.arm.event+" cancelled");
@@ -59,7 +62,7 @@ function commitLines(row,compact) {
 
 // A queued caller can run between the decision and the return from
 // dispatch. Separate checked step semantics from particular final commits.
-export function remoteBranches(label,row,{compact=false}={}) {
+export function remoteBranches(label,row,{compact=false,callers=[]}={}) {
   const {claim:c,buffered}=row;
   const lines=branches(label+(c.fifo?.decision?" (before caller replay)":""),c);
   for (const {field,value} of c.fresh?.pending??[])
@@ -75,19 +78,28 @@ export function remoteBranches(label,row,{compact=false}={}) {
   if (!c.fifo?.decision) return lines;
   if (row.fifoExclusions) {
     const tags=row.fifoExclusions.destinations.join(" or ");
-    lines.push("      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");
+    const clock=row.fifoExclusions.clock;
+    lines.push(clock?"      Fresh starts only · replay buffered inputs in order at the reply's clock.":
+      "      Fresh starts only · earlier callers cannot enter "+tags+" during this reply.");
     lines.push("      Excludes migration, restored or imported state and earlier releases.");
-    for (const {rule} of row.fifoExclusions.clock?.steps??[]) {
-      lines.push("      Earlier "+rule.event+" inputs in "+rule.state+" use the reply's clock and saved values until entry.");
-      const cells=rule.cells.filter(c=>!row.fifoExclusions.destinations.includes(c.to));
-      lines.push(...branches("        "+rule.event,{cells}));
+    for (const {rule,excluded,i} of clock?.steps??[]) {
+      const from=rule.state+(clock.steps.some(s=>s.i!==i && s.rule.state===rule.state)?" (L"+c.cells[i].line+")":"");
+      const shown=compact && callers.some(c=>same(c,rule));
+      lines.push(shown?"      Apply "+rule.state+" + "+rule.event+" with the saved values from this reply.":
+        "      In "+from+", saved is the reply's result. Each earlier "+rule.event+" supplies input.");
+      if (excluded.length) lines.push("      Replay from "+from+" cannot enter "+excluded.join(" or ")+".");
+      if (shown) continue;
+      const cells=rule.cells.filter(c=>!excluded.includes(c.to));
+      const visible=cells.length===1?[{...cells[0],condition:undefined}]:cells;
+      lines.push(...branches(rule.event,{cells:visible}).map(x=>"        "+x));
     }
   }
   lines.push(...commitLines(row,compact));
   const mixed=!!c.fifo.mixed;
   if (buffered.some(t=>t.recovery))
     lines.push("      Recovered a dispatched write after restart. Request statuses are at commit, before the next handoff.");
-  if (compact && row.commit?.status==="proved" && (row.commit.fold || row.commit.prefix)) return lines;
+  if (compact && row.commit?.status==="proved" && (row.commit.fold || row.commit.prefix || row.fifoExclusions?.clock))
+    return lines;
   lines.push(mixed?"      SQLite examples with earlier callers in arrival order":
     "      SQLite examples with two earlier "+c.fifo.possible[0]+" inputs");
   for (const {batch,state,outbox,timers} of buffered) {

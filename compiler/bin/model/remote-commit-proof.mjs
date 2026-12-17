@@ -1,17 +1,18 @@
 // Include every caller exit, even when a guard may be impossible.
 // With no possible entry, a receiver can leave some kinds buffered.
-// Otherwise it handles each kind until a first entry, then can only
-// ignore or defer the remaining inputs. Neither case needs a second pass.
+// Otherwise it handles each kind until a first change of state, then
+// can only ignore or defer the remaining inputs. A timed self-entry
+// consumes the current input with no skipped prefix to revisit.
 import {and,or} from "./induction-logic.mjs";
 import {requireThat,same} from "./load.mjs";
 import {remoteBoundary} from "./remote-fifo.mjs";
 import {query} from "./reply-result.mjs";
 
 export const issued=c=>c.requests??(c.queue?[c.queue]:[]);
-export const exits=g=>g.routes.filter(r=>r.entered);
-export const canStay=g=>!!g.passive?.length || g.routes.some(r=>!r.entered);
+export const exits=g=>g.routes.filter(r=>r.entered && !r.renewal);
+export const canStay=g=>!!g.passive?.length || g.routes.some(r=>!r.entered || r.renewal);
 
-export function commitGraph(plan,p,h,claim) {
+export function commitGraph(plan,p,h,claim,{renewals=false}={}) {
   const m=p.machine, states=m.source.states, {possible}=claim.fifo;
   requireThat(!plan.gaps.length && !m.local && !m.keyedReplies?.size && !h.ambient.cancel &&
     same(remoteBoundary(plan,p,h),claim.fifo),"Incomplete replay inventory");
@@ -35,8 +36,16 @@ export function commitGraph(plan,p,h,claim) {
           return {operation,line,kind};
         });
         requireThat(!r.localReplies.length && (entered || to===c.to),"Unexpected replay effect");
+        // Only the same-clock proof can justify repeated entries with
+        // the entire original payload and deadline. No reply request
+        // may be cancelled implicitly by such a step.
+        const renewal=renewals && entered && to===c.to;
         let retain;
-        if (entered) {
+        if (renewal) {
+          requireThat(possible.length===1 && !issued(c).length && !requests.length && c.arm &&
+            same(plan.entryTimers.find(t=>t.state===to),{state:to,...c.arm}),
+            "Need a repeated alarm without intervening work");
+        } else if (entered) {
           requireThat(!seen.has(to) && (terminal || states[to] &&
             possible.every(k=>!Object.hasOwn(states[to].on,k))),"Another handler or entry can run in "+to);
           seen.add(to);
@@ -44,7 +53,7 @@ export function commitGraph(plan,p,h,claim) {
         }
         const timer=entered && plan.entryTimers.find(t=>t.state===to);
         requireThat(!entered || states[to]?.timer===timer?.event,"Incomplete replay alarm");
-        routes.push({caller,to,entered,line,terminal,requests,...entered && {retain},
+        routes.push({caller,to,entered,line,terminal,requests,...retain && {retain},...renewal && {renewal},
           ...timer && {arm:{event:timer.event,delayMs:timer.delayMs}}});
       }
     }
@@ -63,7 +72,14 @@ export function commitGraph(plan,p,h,claim) {
 // even for two equal payloads or a mix of ignoring and deferring.
 function induction(c,g,kinds,ask) {
   const places=[c,...exits(g)], start=issued(c).length;
+  // `first` marks the first state change, `last` the last renewal
+  // before it. Zero names the alarm installed by the reply itself.
+  const renew=g.routes.some(r=>r.renewal);
+  if (renew) requireThat(g.scan && !g.passive && kinds.length===1 && c.arm && !start &&
+    g.routes.every(r=>!r.renewal || r.to===c.to && r.entered && !r.requests.length && same(r.arm,c.arm)),
+    "Changed FIFO renewal");
   const fields=["taken","place","first","issued","pending","issuer","alarm","held"];
+  if (renew) fields.push("last");
   const invoke=args=>"(inv "+args.join(" ")+")";
   const at=j=>"(= place "+j+")";
   const retained=c.entered ? c.arm?0:-1 : -2;
@@ -79,11 +95,12 @@ function induction(c,g,kinds,ask) {
   const sameAt=places.map((s,j)=>{
     const q=issued(s).length;
     return and([at(j),j?"(<= 1 first taken)":"(= first 0)",
+      ...renew?[j?"(and (<= 0 last) (< last first))":"(<= 0 last taken)"]:[],
       ...canStay(g)?[]:[j?"(= first 1)":"(= taken 0)"],
       ...s.terminal?["(= taken first)"]:[],
       "(= issued "+(j?start+q:start)+")","(= pending "+q+")",
       "(= issuer "+(j && q?"first":"0")+")",
-      "(= alarm "+(j?s.arm?"first":"(- 1)":numeral(retained))+")",
+      "(= alarm "+(j?s.arm?"first":"(- 1)":renew?"last":numeral(retained))+")",
       holds(or(["(> mark taken)",keep(s,j)]))]);
   });
   const inv=invoke(fields);
@@ -93,22 +110,22 @@ function induction(c,g,kinds,ask) {
     fields.map(k=>"(declare-const "+k+" Int)\n").join("")+
     "(define-fun inv ("+fields.map(k=>"("+k+" Int)").join(" ")+") Bool\n  "+
     and(["(<= 0 taken n)",or(sameAt)])+")\n";
-  const base=invoke([0,0,0,start,start,0,numeral(retained),1]);
+  const base=invoke([0,0,0,start,start,0,numeral(retained),1,...renew?[0]:[]]);
   text+="; Base for every n. Alarm -2 keeps prior timers, -1 has none.\n"+
     ask(base,"sat")+ask("(not "+base+")","unsat");
-  function step(j,k,caller,entered,count,arm,defer) {
+  function step(j,k,caller,entered,count,arm,defer,renewal=false) {
     const pos="(+ taken 1)", hit="(= mark "+pos+")";
     const before=and([inv,at(j),"(< taken n)","(=> "+hit+" "+index(caller)+")"]);
-    const after=invoke([pos,k,entered?"(ite (= first 0) "+pos+" first)":"first",
+    const after=invoke([pos,k,entered && !renewal?"(ite (= first 0) "+pos+" first)":"first",
       "(+ issued "+count+")",entered?count:"(+ pending "+count+")",
       count?pos:entered?0:"issuer",entered?arm?pos:"(- 1)":"alarm",
-      "(ite "+hit+" "+(defer?1:0)+" held)"]);
+      "(ite "+hit+" "+(defer?1:0)+" held)",...renew?[renewal?pos:"last"]:[]]);
     return ask(before,"sat")+ask(and([before,"(not "+after+")"]),"unsat");
   }
   for (const r of g.routes) {
     const k=places.findIndex(s=>s.to===r.to);
     text+="; Replay L"+r.line+" · "+JSON.stringify(r)+"\n"+
-      step(0,k,r.caller,r.entered,r.requests.length,r.arm,false);
+      step(0,k,r.caller,r.entered,r.requests.length,r.arm,false,r.renewal);
   }
   for (const {caller,action} of g.passive??[]) {
     text+="; "+c.to+" · "+action+" "+caller+"\n"+

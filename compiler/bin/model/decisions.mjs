@@ -34,11 +34,9 @@ export function decisionLines(report) {
   const deferred=!action && deferralRows(e.callerDeferrals,d);
   const inventory=action || deferred || undefined;
   const answers=checkedAnswers(e.readSafety,d);
-  const replies=replyRows(e,d,answers);
   const rows=coverage ? [...checkedRules(e.eventRules,d,{direct:true}),...checkedMultiple(e.eventMultiple,d)] : [];
   const complete=rows.map(r=>r.claim).filter(c=>coverage.rows.some(x=>
     x.status==="complete" && x.state===c.state && x.event===c.event));
-  if (!start && !complete.length && !replies.byState.size && !answers.length && !deferred?.byState?.size) return [];
   const body=[],states=new Map(),gaps=[],caveats=[];
   const add=(state,...lines)=>{
     if (!states.has(state)) states.set(state,[]);
@@ -67,6 +65,10 @@ export function decisionLines(report) {
     if (!printed.has(c)) add(c.state,...branches("  "+eventLabel(c),c));
     for (const x of c.cells) if (!x.terminal) add(x.to);
   }
+  // A replay can refer to an entire caller rule only when it has
+  // actually been printed, with all its assignments, in this view.
+  const replies=replyRows(e,d,answers,complete.filter(c=>!printed.has(c)));
+  if (!start && !complete.length && !replies.byState.size && !answers.length && !deferred?.byState?.size) return [];
   if (action) {
     for (const state of action.live) {
       const ignored=action.rows.filter(x=>x.state===state && x.kind==="ignore");

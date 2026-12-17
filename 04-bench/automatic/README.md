@@ -207,15 +207,26 @@ A new punch at 7,075 ms can be.
 [The proof](../../compiler/bin/model/remote-same-clock.mjs) connects
 the exact clock, start values and saved fields of the two decisions.
 Each intervening stay must preserve the payload and queue nothing.
-After an entry the remaining inputs can only be ignored or deferred.
-The check needs a single buffered kind and complete scalar rules.
+A timed re-entry can consume an input and re-arm the same timer
+at the same due time. It must preserve the record and cannot cancel
+outstanding work. After a change of state the remaining inputs can
+only be ignored or deferred. The check needs a single buffered kind and complete scalar rules.
 It verifies every remaining caller exit in SQLite. Removing the clock
 equality lets the solver exhibit an expiry. Changing the saved code
 on a stay also defeats the argument.
 
 ```sh
 node --test 04-bench/automatic/remote-pending.test.mjs 04-bench/automatic/remote-same-clock.test.mjs
+node --test 04-bench/automatic/remote-clock-branches.test.mjs 04-bench/exp12-transfer/reply.test.mjs
 ```
+
+An [inspection](../exp12-transfer/README.md#which-result-can-the-queued-scan-change)
+can finish immediately when the van is full. An early scan replayed
+on the other branch cannot finish by expiry at that instant.
+[Exclusions](../../compiler/bin/model/remote-fifo-exclusions.mjs)
+now attach to one branch of the reply. A third branch could even
+allow another caller to reach that same state. The
+[test](remote-clock-branches.test.mjs) checks all three possibilities.
 
 ### Why could the review miss a reachable reply?
 

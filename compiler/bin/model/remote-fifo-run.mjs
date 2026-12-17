@@ -8,7 +8,7 @@ import {callerTransaction,checkRecovery} from "./remote-restart.mjs";
 import {eventSamples} from "./event-words.mjs";
 import {observed} from "./invariant-samples.mjs";
 import {requireThat} from "./load.mjs";
-import {checkedExclusions,excludeDestinations} from "./remote-fifo-exclusions.mjs";
+import {checkedExclusions,excludeDestinations,excludedAt} from "./remote-fifo-exclusions.mjs";
 import {checkMixed,mixedPairs} from "./remote-mixed.mjs";
 import {RequestMismatch} from "./replay-commands.mjs";
 import {fault,inputsFor,substitute,valid} from "./source-inputs.mjs";
@@ -69,10 +69,11 @@ export function compareCallers(claim,e,trial,count) {
 
 export function checkBuffered(row,digest=row.fifoExclusions?.digest) {
   const {claim,examples,buffered}=row;
-  const excluded=checkedExclusions(row,digest);
+  checkedExclusions(row,digest);
   if (!claim.fifo?.decision) return check(!buffered && !claim.fifo?.closure,"Unexpected FIFO trial");
   const targets=[], goals=[];
   for (const [example,e] of examples.entries()) for (const {order,tags} of pairs(claim,e)) {
+    const excluded=excludedAt(row.fifoExclusions,e.target.i);
     check(tags.some(tag=>!excluded.includes(tag)),"Missing concrete FIFO pair");
     for (const tag of tags) {
       if (excluded.includes(tag)) goals.push({example,order,tag});
@@ -152,6 +153,14 @@ function callers(plan,p,event,e,gaps) {
         add({...input,event:{...input.event,payload}});
       }
     }
+  }
+  // A disjunction of matching fields can reject only a simultaneous
+  // mismatch. The ordinary seeds may have just one such record, while
+  // an ordered trial needs two distinguishable payloads on that path.
+  const strings=keys.filter(k=>/^input\./.test(k) && h.shape[k]==="String");
+  if (strings.length>1 && seeds.length) for (const n of [1,2]) {
+    const {event}=seeds[0], fields=Object.fromEntries(strings.map(k=>[k,k+"-"+n]));
+    add({...seeds[0],event:{...event,payload:substitute(event.payload,fields,["input"])}});
   }
   // Prefer a caller payload distinguishable from the answer being saved.
   const overlap=x=>Number(same(x.payload,e.inputs.at(-1).event.payload));
@@ -233,5 +242,5 @@ export async function bufferedExamples(plan,p,fresh,claim,examples,explored,boun
       }
     }
   }
-  return {buffered,...goals.length && excludeDestinations(plan,p,claim,goals)};
+  return {buffered,...goals.length && excludeDestinations(plan,p,claim,goals,examples)};
 }

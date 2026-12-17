@@ -51,11 +51,11 @@ function history(plan,claim) {
 
 // Bind the fresh theorem, the structural inventory and the exact omitted
 // goals to this reply. Keep its solver queries in the rule's archive.
-function binding({state,event,line,fifo},evidence) {
-  return hash(JSON.stringify({state,event,line,fifo,evidence}));
+function binding({state,event,line,fifo,cells},evidence) {
+  return hash(JSON.stringify({state,event,line,fifo,cells,evidence}));
 }
 
-export function excludeDestinations(plan,p,claim,goals) {
+export function excludeDestinations(plan,p,claim,goals,examples) {
   const tags=destinations(goals);
   const fifoExclusions={scope,digest:plan.digest,goals,destinations:tags};
   let body;
@@ -67,18 +67,24 @@ export function excludeDestinations(plan,p,claim,goals) {
     requireThat(hash(body)===proof.digest,"Different FIFO induction certificate");
     Object.assign(fifoExclusions,{states:[...model.states.values()],stats,proof});
   } else {
-    const linked=sameClockProof(plan,p,claim,tags);
+    const linked=sameClockProof(plan,p,claim,goals,examples);
     body=linked.body;
     fifoExclusions.clock=linked.clock;
     fifoExclusions.proof={digest:hash(body),expected:clockAnswers(linked.clock)};
   }
   const key=binding(claim,fifoExclusions);
-  const script="(reset)\n; "+scope+"\n; "+claim.state+" on "+claim.event+" excludes "+tags.join(", ")+
-    " during replay\n; FIFO evidence "+key+"\n"+body;
+  const script="(reset)\n; "+scope+"\n; "+claim.state+" on "+claim.event+" · "+
+    (fifoExclusions.clock?"caller exclusions by reply exit":"excludes "+tags.join(", ")+" during replay")+
+    "\n; FIFO evidence "+key+"\n"+body;
   return {fifoExclusions,key,script};
 }
 
 export const fifoAnswers=x=>x?.clock?clockAnswers(x.clock):["sat","unsat"];
+
+// A linked caller proof can exclude a transition out of one receiver
+// even when another reply exit goes directly to the very same tag.
+export const excludedAt=(x,i)=>x?.clock ?
+  x.clock.steps.find(step=>step.i===i)?.excluded??[] : x?.destinations??[];
 
 export function checkedExclusions(row,digest) {
   const {fifoExclusions:x,claim,proof,examples,buffered}=row;
